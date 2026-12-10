@@ -45,11 +45,11 @@ than anywhere else, and none beats one that has stopped being true.
 
 - **Operators** drive the fleet through the REST API on the Operator plane, guarded by
   `[rest.auth]` beyond the loopback; the bundled UI uses the same API
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 - **Clients** reach the Agent plane over OpAMP — WebSocket or plain HTTP — admitted by the client
   certificate in the TLS 1.3 handshake alone
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
-  SEC-admission-by-client-certificate). A Client in Gateway Mode carries other Clients' Agents over
+  SEC-admission-bootstrap-ca-optional). A Client in Gateway Mode carries other Clients' Agents over
   its own upstream connections and refuses what the Server revoked
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
 - **Managed Processes** run on the Client's host under a Supervisor each; a Collector reports
@@ -72,30 +72,43 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Nine crates in one workspace
-([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
+Ten crates in one workspace
+([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
-- **`opamp`** — the OpAMP communication layer, publishable on its own
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)).
-  Always the
-  generated types (`proto`), the framing of a WebSocket message behind its varint header (`frame`),
-  and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
-  (`client::protocol`), the two transports — `client::http`, one POST per exchange, and
-  `client::ws`, one connection for every Agent of the session — and `client::connection`, which
-  builds a connection and its headers from a `Connection` the application fills in, with its TLS
-  and its HTTP client taken from the `fleet_tls::client::ClientTls` the `Connection` holds. The
-  WebSocket driver ends a connection on which nothing arrived for one heartbeat interval: it
-  derives the bounds from the heartbeat with `opamp::client::ws::silence_of` and reads its socket
-  through `fleet_transport::client::ws::Liveness`, which tells it when to ping and when to end
+- **`opamp`** — the OpAMP protocol without input or output, publishable on its own
+  ([DEV-ten-crates-drivers-apart §1](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). It has no feature and
+  depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the framing of a
+  WebSocket message behind its varint header (`frame`), and the endpoint's body rules. `uid` is
+  the `InstanceUid` and `attributes` the attribute keys both sides use. `client::protocol` is an
+  Agent's protocol state machine, and `client` holds the `Session` the application implements,
+  with `ReportSink`, `StopSignal`, `AfterReply` and `Ended`, which a driver calls and is called
+  by. The state machine logs nothing: an error the Server reported, an identity it adopted and a
+  malformed one it ignored come back in `Received`, and the Client's `supervisor::agent` logs them.
+  `server::protocol` holds an Agent's state on the server side, in no type of the application:
+  what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a reported
+  component map is taken in, the map asked for once per hash, and the `Unavailable` and
+  `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
+  Server, the Gateway and the Supervisor Endpoint call it. The crate reads no clock, sets no
+  timer, opens no socket and names neither `tokio` nor `tracing`.
+- **`opamp-connect`** — the drivers of the protocol, publishable on its own
+  ([DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). Behind `client`,
+  the two transports — `client::http`, one POST per exchange, and `client::ws`, one connection
+  for every Agent of the session — and `client::connection`, which builds a connection and its
+  headers from a `Connection` the application fills in, with its TLS and its HTTP client taken
+  from the `fleet_tls::client::ClientTls` the `Connection` holds. The WebSocket driver ends a
+  connection on which nothing arrived for one heartbeat interval: it derives the bounds from the
+  heartbeat with `opamp_connect::client::ws::silence_of` and reads its socket through
+  `fleet_transport::client::ws::Liveness`, which tells it when to ping and when to end
   ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `fleet_transport::client::Backoff`, and read a `Retry-After` with
   `fleet_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
-  message size limit with `fleet_transport::response::read_within`. What a refusal, its
-  `Retry-After` and an `Unavailable` mean to a session stays in the drivers. The WebSocket
-  driver, the probe and `Connection::connect_websocket` open their socket with
+  message size limit with `fleet_transport::response::read_within`. What an HTTP refusal and its
+  `Retry-After` mean to a session stays in the drivers; what an `Unavailable` in a `ServerToAgent`
+  means is settled by `opamp`'s state machine. The
+  WebSocket driver, the probe and `Connection::connect_websocket` open their socket with
   `fleet_transport::client::ws::open`.
-  `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it
   handles a message. Its WebSocket upgrade is `fleet-transport`'s paced upgrade: the handler's
   `on_connecting` decides between its checks and its answer, and the session loop reads the
@@ -103,30 +116,26 @@ Nine crates in one workspace
   served on. The loop keeps the framing, the `1009` close, the order of handled messages and the
   outbound side, and closes in a drain only between two messages. The application serves its
   router on `fleet-transport`'s listener.
-  `server::protocol` holds an Agent's state on the server side, in no type of the application:
-  what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a reported
-  component map is taken in, the map asked for once per hash, and the `Unavailable` and
-  `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
-  Server, the Gateway and the Supervisor Endpoint call it.
   Both sides read their frames with `tokio-tungstenite`, through sockets `fleet-transport` opens
   and takes over, with its one WebSocket configuration.
   The client side builds its TLS with `fleet-tls`, and refuses plaintext off the loopback literals
-  through `fleet-transport`'s `loopback` before it connects. These two are the workspace crates
-  `opamp` names. Its `post-quantum` feature turns on that of both.
+  through `fleet-transport`'s `loopback` before it connects. `opamp`, `fleet-tls` and
+  `fleet-transport` are the workspace crates `opamp-connect` names. Its `post-quantum` feature
+  turns on that of the two neutral ones.
 - **`fleet-transport`** — the connections every end shares, below any protocol, publishable on
   its own and named by nothing of this project: no URI, no product name, no workspace crate but
   `fleet-tls`
-  ([DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §29](adr/DEV-nine-crates-transport-apart.md)). In every build
+  ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §29](adr/DEV-ten-crates-drivers-apart.md)). In every build
   it holds `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and
   `::1` alone: `fleet_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and
   `ws://` and `http://` only to those literals, and a host name is never loopback. A build without
   a feature is this rule and has no dependency. The Server's configuration, the Client's
   configuration and every endpoint offered to it, the crate's own listener and the connection
-  description of `opamp` all check through it.
+  description of `opamp-connect` all check through it.
   Behind `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's
   two planes, the Gateway's downstream endpoint and the Supervisor Endpoint
-  ([DEV-nine-crates-transport-apart §6](adr/DEV-nine-crates-transport-apart.md)), with its TLS
+  ([DEV-ten-crates-drivers-apart §6](adr/DEV-ten-crates-drivers-apart.md)), with its TLS
   from `fleet-tls` and its bounds — among them a cap on the connections it holds and the new ones
   it takes a second, a deadline on the TLS handshake, one timeout on the time to a connection's
   first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and pings — and
@@ -180,25 +189,25 @@ Nine crates in one workspace
   connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB, the TLS handshake
   and the upgrade within one bound,
   on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
-  `200` ends the attempt with `Connect::Tunnel`. `opamp`'s connection description carries the
-  proxy, so the Client's runtime on both transports, the probe of an offered endpoint and the
+  `200` ends the attempt with `Connect::Tunnel`. `opamp-connect`'s connection description carries
+  the proxy, so the Client's runtime on both transports, the probe of an offered endpoint and the
   Gateway's upstream pool open through it; the Client's downloads, floors, own telemetry and the
   Gateway's fetches build their clients through `client::https` with it. It holds `Silence`, the
   ping and end bounds of a silent WebSocket, and `Liveness`, the watch that reads a socket within
-  them and tells its caller when to ping and when to end; `opamp`'s WebSocket driver and the
-  Gateway's upstream pool read their sockets through it. `client` turns on `response`, which adds
-  `reqwest` alone. Its adapter `response` holds what a client reads of an HTTP response:
+  them and tells its caller when to ping and when to end; `opamp-connect`'s WebSocket driver and
+  the Gateway's upstream pool read their sockets through it. `client` turns on `response`, which
+  adds `reqwest` alone. Its adapter `response` holds what a client reads of an HTTP response:
   `read_within`, a body read into memory within a limit, refused before it is read when its
   `Content-Length` states more and at the first chunk past the limit otherwise, with an error that
   says which, so that each caller words the refusal itself; `retry_after`, the `Retry-After` of a
-  header map in delta-seconds; and `retry_after_seconds`, the reading of the value. `opamp`'s
-  drivers, the Client's package download, the Gateway's fetches of the revocation list and the
-  floors, and the operator tool read through it.
+  header map in delta-seconds; and `retry_after_seconds`, the reading of the value.
+  `opamp-connect`'s drivers, the Client's package download, the Gateway's fetches of the
+  revocation list and the floors, and the operator tool read through it.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`
-  ([DEV-nine-crates-transport-apart §25](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root reads
+  ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads
   PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
   It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
@@ -215,8 +224,8 @@ Nine crates in one workspace
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-nine-crates-transport-apart §24](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root is the
+  ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it — read with
   `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
@@ -259,11 +268,11 @@ Nine crates in one workspace
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
   token's signature
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -292,7 +301,8 @@ Nine crates in one workspace
   library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
   (Q-2). What it holds in memory it reads with `fleet_transport::response::read_within`, and it
   names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
-  through it. It builds its HTTPS clients with `fleet-tls` and names no `opamp`. The crate
+  through it. It builds its HTTPS clients with `fleet-tls` and names neither `opamp` nor
+  `opamp-connect`. The crate
   depends on neither end: what it shares with the Client — the 7z Unix-mode convention
   (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
   keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
@@ -495,11 +505,11 @@ nowhere and the test does not exempt it.
   modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
   an operator approves or rejects through `operator_cases`, and the rejected keys, refused beyond
   the window, and `throttle`, the per-address back-off after repeated failures, which both planes
-  use ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  use ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   `revocation` holds the register of issued certificates, the revocation list and the Hosts —
   each with the subject values of its certificate, its Gateway mark and the Agents bound to it —
   behind the `LedgerStore` port
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md),
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md),
   [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)).
   `agent_rate` holds the token buckets that bound how often an admitted host, an Agent behind a
   marked Gateway, and the Gateway as a whole are heard, in the bounded tables of
@@ -544,7 +554,7 @@ nowhere and the test does not exempt it.
   `server audit-verify --audit-key` runs over either store
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
-  implements for the CSR flow and the renewal proof (SEC-admission-by-client-certificate), and the
+  implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
   key, which `ca` signs with the ML-DSA client CA behind the feature `post-quantum`, is a renewal
@@ -553,7 +563,7 @@ nowhere and the test does not exempt it.
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the
   process, and holds a place in the audit record before it signs
-  (SEC-admission-by-client-certificate);
+  (SEC-admission-bootstrap-ca-optional);
   `opamp-fleetctl`'s `token` makes the keys on it. `fleet` also owns
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed
   as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s
@@ -665,7 +675,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md));
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
@@ -675,8 +685,8 @@ nowhere and the test does not exempt it.
   describes the upstream `Connection` from `supervisor.toml` and runs the Engine over it. The
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`,
-  `fleet-transport` and `fleet-tls` building blocks
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)).
+  `opamp-connect`, `fleet-transport` and `fleet-tls` building blocks
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),

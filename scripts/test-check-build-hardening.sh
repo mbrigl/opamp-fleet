@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-build-hardening.sh. Verifies: DEV-nine-crates-transport-apart
+# Self-test of scripts/check-build-hardening.sh. Verifies: DEV-ten-crates-drivers-apart
 #
 # Each case builds a fixture under a temporary directory — a release workflow, a second workflow,
 # rust-toolchain.toml, Cargo.toml and the crate roots the check names — runs the check against
@@ -111,7 +111,8 @@ repo() {
   printf '[toolchain]\nchannel = "1.99.0"\ncomponents = ["rustfmt", "clippy"]\n' > "$dir/rust-toolchain.toml"
   printf '[workspace]\nresolver = "2"\n\n[profile.release]\noverflow-checks = true\n' > "$dir/Cargo.toml"
   devcontainer "$dir" '"deny": "cargo install --locked cargo-deny@0.20.2"'
-  for crate_root in crates/opamp/src/lib.rs crates/fleet-pki/src/lib.rs crates/fleet-tls/src/lib.rs \
+  for crate_root in crates/opamp/src/lib.rs crates/opamp-connect/src/lib.rs \
+                    crates/fleet-pki/src/lib.rs crates/fleet-tls/src/lib.rs \
                     crates/fleet-transport/src/lib.rs crates/fleet-core/src/lib.rs \
                     crates/fleet-server/src/lib.rs crates/fleet-tools/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"

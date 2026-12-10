@@ -1,4 +1,4 @@
-//! The paced WebSocket upgrade, behind the `server` feature (DEV-nine-crates-transport-apart §5,
+//! The paced WebSocket upgrade, behind the `server` feature (DEV-ten-crates-drivers-apart §5,
 //! §29): the part of a WebSocket server that knows no protocol.
 //!
 //! A route upgrades in three steps:

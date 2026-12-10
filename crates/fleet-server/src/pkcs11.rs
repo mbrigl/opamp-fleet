@@ -1,5 +1,5 @@
 //! The Server's signing keys on a PKCS#11 token
-//! (SEC-admission-by-client-certificate).
+//! (SEC-admission-bootstrap-ca-optional).
 //!
 //! `[pkcs11]` names a module, a token and a PIN file. The Server loads the module through
 //! `cryptoki`, logs in once, and keeps a pool of four sessions on the token. A key on it is named

@@ -1,4 +1,4 @@
-//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment): the approval of an
+//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment): the approval of an
 //! enrolment and its take-back, the answer an enrolling Agent is given, the issuing and renewal of
 //! a host certificate on the connection the request arrived over, the records of what was issued
 //! and signed, each written with its decision, and the mark of a host as a Gateway (SEC-bootstrap-certificates-and-enrolment §11).
@@ -25,19 +25,35 @@ use super::{
 impl AppState {
     /// Records a certificate the client CA signed on a renewal, before it is offered (SRV-state-stores-contract-pair §9,
     /// SEC-append-only-audit-record §1). An approval records through [`Approving`].
+    ///
+    /// For a move, `moves_to` picks the issuers of the kind it moves to, and the register checks
+    /// again in its write that the Host has not moved meanwhile (SEC-agent-plane-ml-dsa-chains
+    /// §14). That refusal is answered [`HOST_MOVED`](crate::revocation::HOST_MOVED), unprefixed,
+    /// so the caller can tell it from a write that failed.
     fn record_issued(
         &self,
         signed: &Signed,
         instance_uid: &[u8],
         predecessor: Option<CertId>,
+        moves_to: Option<&dyn Fn(&str) -> bool>,
     ) -> Result<(), String> {
         self.audited(self.signature_entry(signed, instance_uid, predecessor.as_ref(), None))?;
         let Some(revocations) = &self.revocations else {
             return Ok(());
         };
-        revocations
-            .record(signed.facts.clone(), instance_uid, predecessor)
-            .map_err(|e| format!("cannot record the issued certificate: {e}"))
+        let recorded = match moves_to {
+            Some(issued_by) => {
+                revocations.record_move(signed.facts.clone(), instance_uid, predecessor, issued_by)
+            }
+            None => revocations.record(signed.facts.clone(), instance_uid, predecessor),
+        };
+        recorded.map_err(|e| {
+            if e == crate::revocation::HOST_MOVED {
+                e
+            } else {
+                format!("cannot record the issued certificate: {e}")
+            }
+        })
     }
 
     /// The audit entry of a signature, `issuance.signed` (SEC-append-only-audit-record §1): `predecessor` for a
@@ -210,12 +226,14 @@ impl AppState {
     /// back to an enrolment an operator approved, and the register holds no ML-DSA certificate
     /// of the Host. Every other move is answered `BadRequest`, and nothing is signed: the pending
     /// queue of moves is deferred to the backlog, and this refusal is the behaviour until then.
+    /// Answers whether the request is a move, whose write asks the register again whether its Host
+    /// has moved meanwhile ([`record_issued`](Self::record_issued)).
     fn signs_ml_dsa_at_once(
         &self,
         ca: &dyn CertificateSigner,
         renewed: Option<&CertId>,
         host: &str,
-    ) -> Result<(), Refusal> {
+    ) -> Result<bool, Refusal> {
         let unreadable = |e: String| {
             Refusal::Unavailable(format!("cannot read the register for a renewal: {e}"))
         };
@@ -236,7 +254,7 @@ impl AppState {
             .into());
         };
         if renews_ml_dsa {
-            return Ok(());
+            return Ok(false);
         }
         if !revocations
             .rooted_in_enrolment(renewed)
@@ -254,9 +272,9 @@ impl AppState {
             })
             .map_err(unreadable)?
         {
-            return Err(format!("{MOVE_NOT_AT_ONCE}: its Host has moved already").into());
+            return Err(moved_already());
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Whether this Server signs the kind of key `csr_pem` asks to be certified
@@ -385,7 +403,7 @@ impl AppState {
         }
     }
 
-    /// Signs and records the certificate a report asked for (SEC-admission-by-client-certificate): signing it here, on the
+    /// Signs and records the certificate a report asked for (SEC-admission-bootstrap-ca-optional): signing it here, on the
     /// connection it arrived over, is the whole of the approval, since admission already required
     /// every proof this endpoint asks of any message, which is what the Baseline's flow means by
     /// awaiting one. A request the Server refuses, or one whose record cannot be written, which
@@ -459,7 +477,7 @@ impl AppState {
 
     /// Signs the request `csr` that `sender` sent over a connection that presented `presented`,
     /// and records it: the claims, what it renews, the rules of its key's kind, the signature and
-    /// the register entry, in that order (SEC-admission-by-client-certificate,
+    /// the register entry, in that order (SEC-admission-bootstrap-ca-optional,
     /// SEC-agent-plane-ml-dsa-chains §14).
     fn sign_and_record(
         &self,
@@ -468,16 +486,27 @@ impl AppState {
         sender: &[u8],
         presented: Option<&Presented>,
     ) -> Result<Signed, Refusal> {
-        // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
+        // The message's own instance_uid, before any re-key (SEC-admission-bootstrap-ca-optional).
         ca.check_claims(csr, sender)?;
         // The Gateway exception comes first (SEC-agent-plane-ml-dsa-chains §14).
         let (predecessor, host, subject, use_case) = self.renews(ca, csr, presented)?;
-        if ca.requested_kind(csr)? == KeyKind::MlDsa65 {
-            self.signs_ml_dsa_at_once(ca, predecessor.as_ref(), &host)?;
-        }
+        let moves = ca.requested_kind(csr)? == KeyKind::MlDsa65
+            && self.signs_ml_dsa_at_once(ca, predecessor.as_ref(), &host)?;
         let signed = ca.sign(csr, &host, &subject, use_case)?;
-        self.record_issued(&signed, sender, predecessor)
-            .map_err(Refusal::Unavailable)?;
+        let ml_dsa = |issuer: &str| ca.issuer_kind(issuer) == Some(KeyKind::MlDsa65);
+        self.record_issued(
+            &signed,
+            sender,
+            predecessor,
+            moves.then_some(&ml_dsa as &dyn Fn(&str) -> bool),
+        )
+        .map_err(|e| {
+            if e == crate::revocation::HOST_MOVED {
+                moved_already()
+            } else {
+                Refusal::Unavailable(e)
+            }
+        })?;
         Ok(signed)
     }
 
@@ -607,6 +636,12 @@ pub const RENEWS_A_TWIN: &str =
 /// the backlog, so such a move is refused.
 pub const MOVE_NOT_AT_ONCE: &str =
     "this Server signs a move to ML-DSA-65 only at once, and this one it does not sign";
+
+/// The refusal of a move whose Host has moved already: found before the signature, or by the
+/// register's write when another move of the Host was written meanwhile.
+fn moved_already() -> Refusal {
+    format!("{MOVE_NOT_AT_ONCE}: {}", crate::revocation::HOST_MOVED).into()
+}
 
 /// What an ML-DSA renewal of an ML-DSA certificate the register does not hold is told
 /// (SEC-agent-plane-ml-dsa-chains §14).
@@ -1119,7 +1154,7 @@ mod tests {
             assert_eq!(subject, organization("Minted"));
             let renewed = ca.sign(&csr, &host, &subject, use_case).expect("sign");
             state
-                .record_issued(&renewed, &[uid; 16], predecessor)
+                .record_issued(&renewed, &[uid; 16], predecessor, None)
                 .expect("recorded");
             assert_eq!(live("host-h"), 1, "the Host's count is unchanged");
         }
@@ -1129,7 +1164,7 @@ mod tests {
         assert_eq!(host, "host-h");
         let renewed = ca.sign(&csr, &host, &subject, use_case).expect("sign");
         state
-            .record_issued(&renewed, &[1; 16], predecessor)
+            .record_issued(&renewed, &[1; 16], predecessor, None)
             .expect("the Host's own renewal is signed");
         assert_eq!(live("host-h"), 2);
     }
@@ -1622,6 +1657,124 @@ mod tests {
             let issued = state.revocations.as_ref().expect("register").issued();
             assert_eq!(issued.len(), if signs { 2 } else { 1 }, "signed only then");
         }
+    }
+
+    /// A register on files whose check of a Host waits until two moves have each asked it, and
+    /// then answers that no other instance holds one: so every move passes the check before any
+    /// is written, the window two moves of one Host at once could each pass. A move that never
+    /// asks fails the test rather than hanging it.
+    #[cfg(feature = "post-quantum")]
+    struct Racing {
+        files: crate::fs::FsLedgerStore,
+        /// How many moves have asked.
+        asked: std::sync::Mutex<usize>,
+        racers: std::sync::Condvar,
+    }
+
+    #[cfg(feature = "post-quantum")]
+    impl crate::revocation::LedgerStore for Racing {
+        fn read_issued(
+            &self,
+            id: &crate::revocation::CertId,
+        ) -> Result<Option<crate::revocation::Issued>, String> {
+            self.files.read_issued(id)
+        }
+        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+            self.files.load()
+        }
+        fn host_holds(&self, _host: &str, _issuers: &[String]) -> Result<bool, String> {
+            let mut asked = self.asked.lock().expect("racers");
+            *asked += 1;
+            self.racers.notify_all();
+            // A move that fails before it asks fails the test instead of hanging it.
+            // timed: a bound on the wait for the other move, never reached while both ask.
+            let bound = std::time::Duration::from_secs(30);
+            let (_asked, waited) = self
+                .racers
+                .wait_timeout_while(asked, bound, |asked| *asked < 2)
+                .expect("racers");
+            assert!(!waited.timed_out(), "the other move never checked the Host");
+            Ok(false)
+        }
+        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+            self.files.put_issued(issued)
+        }
+        fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
+            self.files.remove_issued(id, now_ms)
+        }
+        fn add_revocation(
+            &self,
+            entry: &crate::revocation::Revocation,
+            bound: usize,
+        ) -> Result<crate::revocation::Added, String> {
+            self.files.add_revocation(entry, bound)
+        }
+        fn remove_revocation(&self, id: &str) -> Result<bool, String> {
+            self.files.remove_revocation(id)
+        }
+        fn save_hosts(
+            &self,
+            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+        ) -> Result<(), String> {
+            self.files.save_hosts(hosts)
+        }
+    }
+
+    /// Two moves of one Host at once, each past the check that the Host has not moved, sign one
+    /// certificate the register holds: the register asks again in its write, and the other move
+    /// is refused as one whose Host has moved already.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn two_moves_of_one_host_at_once_register_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let pem = std::fs::read_to_string(dir.path().join("client-ca-ml-dsa.pem")).expect("read");
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
+        let store = Racing {
+            files: crate::fs::FsLedgerStore::open(dir.path()).expect("ledger"),
+            asked: std::sync::Mutex::new(0),
+            racers: std::sync::Condvar::new(),
+        };
+        let state = state.with_revocations(Some(Arc::new(
+            crate::revocation::Revocations::open(
+                Box::new(store),
+                Arc::new(crate::clock::SystemClock),
+                vec![crate::revocation::Authority {
+                    role: "client".to_string(),
+                    subject: facts.id.issuer,
+                    name: facts.issuer_name,
+                }],
+            )
+            .expect("revocations"),
+        )));
+        let (enrolled, key) = signed_for(&state, "host-r", &SubjectValues::default());
+        register(&state, enrolled.facts.clone(), 1);
+        let (first, _) = moving_from(&enrolled.pem, &key);
+        let (second, _) = moving_from(&enrolled.pem, &key);
+        let answers: Vec<_> = std::thread::scope(|scope| {
+            let asks: Vec<_> = [&first, &second]
+                .into_iter()
+                .map(|csr| scope.spawn(|| ask(&state, csr, None, 1)))
+                .collect();
+            asks.into_iter()
+                .map(|ask| ask.join().expect("the move ends"))
+                .collect()
+        });
+        let signed: Vec<_> = answers
+            .iter()
+            .filter_map(|answer| answer.as_ref().ok())
+            .collect();
+        assert_eq!(signed.len(), 1, "one move signed: {answers:?}");
+        assert!(is_ml_dsa(&state, signed[0]));
+        let refused = answers
+            .into_iter()
+            .find(Result::is_err)
+            .expect("one refused");
+        refused_with(refused, MOVE_NOT_AT_ONCE);
+        let issued = state.revocations.as_ref().expect("register").issued();
+        assert_eq!(issued.len(), 2, "the enrolment and one move");
     }
 
     /// A request for `new_key` that proves, with `old_key`, the certificate `old_pem`.

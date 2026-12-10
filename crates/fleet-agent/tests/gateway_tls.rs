@@ -1,4 +1,4 @@
-//! The downstream hop's TLS (CLT-modes-and-gateway, SEC-admission-by-client-certificate): a Gateway serves the downstream endpoint over
+//! The downstream hop's TLS (CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional): a Gateway serves the downstream endpoint over
 //! mutual TLS 1.3 only, and *requires* a downstream Agent to present a certificate that chains to
 //! `client_ca_file`. Without the full `[gateway.tls]` section it does not start. That handshake is
 //! the admission: nothing a downstream peer presents beyond it travels upstream.
@@ -237,7 +237,7 @@ fn client(pki: &Pki, identity: Option<(String, String)>) -> reqwest::Client {
 /// With a client CA configured, a downstream Agent that presents a certificate reaches the Server
 /// through the Gateway over TLS — and its reply comes back addressed to it. This is the hop working
 /// end to end, encrypted, with the CA accepting a valid peer.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate, G-15, G-17
+/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional, G-15, G-17
 #[tokio::test]
 async fn a_downstream_agent_with_a_certificate_reaches_the_server_over_tls() {
     let (server, state, _server_dir) = spawn_server().await;
@@ -327,7 +327,7 @@ async fn downstream_peers_with_different_certificates_share_one_upstream_connect
 /// A downstream peer that sends an `Authorization` header is admitted by its certificate as any
 /// other, and the Server receives no `Authorization` from the Gateway: not that one, and none in
 /// its place.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate
+/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_authorization_header_is_ignored_and_not_forwarded() {
     let (server, state, seen, _server_dir) = spawn_watched_server().await;
@@ -367,7 +367,7 @@ async fn a_downstream_authorization_header_is_ignored_and_not_forwarded() {
 /// The same on the other transport: a downstream WebSocket peer whose upgrade carries an
 /// `Authorization` header is admitted by its certificate and answered, and the Server receives no
 /// `Authorization` from the Gateway.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate
+/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarded() {
     use futures_util::{SinkExt as _, StreamExt as _};
@@ -440,7 +440,7 @@ async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarde
 
 /// A peer presenting *no* certificate is turned away at the handshake.
 ///
-/// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate
+/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_peer_without_a_certificate_is_refused() {
     let (server, _state, _server_dir) = spawn_server().await;
@@ -565,7 +565,7 @@ async fn a_gateway_without_tls_on_loopback_does_not_start() {
 /// the mutual-TLS handshake and then never finishes its request headers is hung up on, as the
 /// Server's Agent plane does (`connection_setup.rs`). The handshake bound is 10 seconds; closing well
 /// inside it shows the header bound did the work.
-/// Verifies: DEV-nine-crates-transport-apart, CLT-modes-and-gateway
+/// Verifies: DEV-ten-crates-drivers-apart, CLT-modes-and-gateway
 #[tokio::test]
 async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on() {
     use std::io::{Read as _, Write as _};

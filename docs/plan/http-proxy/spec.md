@@ -92,7 +92,7 @@ one enrols in one step. The decision and its reasons are
 
 - **Order.** This plan starts after the plan `crate-split-transport`, as the human ordered on
   2026-12-07, so the tunnel lands in `fleet-transport` directly
-  ([DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md)).
+  ([DEV-ten-crates-drivers-apart §29](../../adr/DEV-ten-crates-drivers-apart.md)).
 - One proxy description belongs to `opamp`'s connection description and to the HTTPS clients the
   Client builds. One function in `fleet-transport` decides per URL; the WebSocket opening and
   `reqwest` call it, the latter through a custom proxy. The no-proxy grammar and the loopback rule
@@ -158,10 +158,10 @@ Binding: [CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fle
 [CLT-installed-service-capped-log](../../adr/CLT-installed-service-capped-log.md),
 [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md),
 [SRV-configuration-toml-and-environment](../../adr/SRV-configuration-toml-and-environment.md),
-[DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md),
+[DEV-ten-crates-drivers-apart](../../adr/DEV-ten-crates-drivers-apart.md),
 [DEV-timed-waits-need-reasons](../../adr/DEV-timed-waits-need-reasons.md),
 [DEV-maintainer-decides-agents-implement](../../adr/DEV-maintainer-decides-agents-implement.md), and
 the `NUC-` ADRs as the sensor lists them. The record touches the reasons of
 SEC-connection-settings-never-plaintext §8 and CLT-agent-and-gateway-measures §39 and the list of
-DEV-nine-crates-transport-apart §8 without contradicting them; the next normalization folds the
+DEV-ten-crates-drivers-apart §8 without contradicting them; the next normalization folds the
 new reason and the new field into them. No further ADR is needed.

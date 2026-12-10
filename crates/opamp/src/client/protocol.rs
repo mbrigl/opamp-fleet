@@ -1,4 +1,4 @@
-//! One Agent's OpAMP state machine, as the specification defines it (DEV-nine-crates-transport-apart).
+//! One Agent's OpAMP state machine, as the specification defines it (DEV-ten-crates-drivers-apart).
 //!
 //! It decides **which** fields a report carries — a full snapshot or only what changed, and only
 //! what the Server's Capability Set licenses — and settles what a reply means for the protocol:
@@ -8,8 +8,8 @@
 //! [`Received`].
 //!
 //! It performs no I/O and needs only `opamp` and the standard library, so a program that brings its
-//! own I/O can drive it directly; [`ws`](crate::client::ws) and [`http`](crate::client::http) are the drivers this
-//! crate offers on top of it.
+//! own I/O can drive it directly; the drivers of `opamp-connect` are built on top of it
+//! (DEV-ten-crates-drivers-apart §7).
 
 use std::time::Duration;
 
@@ -20,7 +20,6 @@ use crate::proto::{
     ServerErrorResponseType, ServerToAgent, ServerToAgentFlags,
 };
 use crate::uid::InstanceUid;
-use tracing::{error, info, warn};
 
 /// What a report holds, supplied by the application. The protocol asks only for what the report
 /// it is building carries.
@@ -47,6 +46,13 @@ pub struct Received<'a> {
     pub command: Option<i32>,
     /// The Server assigned a new identity, already adopted; the application persists it.
     pub new_uid: Option<InstanceUid>,
+    /// The identity given up for [`new_uid`](Self::new_uid), for the caller's log.
+    pub old_uid: Option<InstanceUid>,
+    /// The Server assigned an identity that is not one, and it was ignored; for the caller's log.
+    pub malformed_uid: bool,
+    /// The message of an error the Server reported, for the caller's log. The core logs nothing
+    /// (DEV-ten-crates-drivers-apart §7).
+    pub server_error: Option<&'a str>,
     /// The Server asked for the full components map; the application has it or not.
     pub components_requested: bool,
     pub remote_config: Option<&'a AgentRemoteConfig>,
@@ -69,7 +75,7 @@ pub struct AgentProtocol {
     settings_offered: bool,
     remote_config_status: Option<RemoteConfigStatus>,
     connection_settings_status: Option<ConnectionSettingsStatus>,
-    /// A certificate signing request to send once (SEC-admission-by-client-certificate).
+    /// A certificate signing request to send once (SEC-admission-bootstrap-ca-optional).
     pending_csr: Option<Vec<u8>>,
     // What the next report owes: a full snapshot, or each part that changed.
     send_full: bool,
@@ -174,7 +180,7 @@ impl AgentProtocol {
         self.send_components_full = true;
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-by-client-certificate).
+    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.pending_csr = Some(csr);
     }
@@ -307,7 +313,7 @@ impl AgentProtocol {
         }
 
         if let Some(response) = &reply.error_response {
-            error!(message = %response.error_message, "the server reported an error");
+            received.server_error = Some(&response.error_message);
             if response.r#type == ServerErrorResponseType::Unavailable as i32 {
                 let nanos = match &response.details {
                     Some(crate::proto::server_error_response::Details::RetryInfo(info)) => {
@@ -325,11 +331,11 @@ impl AgentProtocol {
         if let Some(identification) = &reply.agent_identification {
             match InstanceUid::from_wire(&identification.new_instance_uid) {
                 Some(new_uid) => {
-                    info!(old = %self.uid, new = %new_uid, "adopting a server-assigned identity");
+                    received.old_uid = Some(self.uid);
                     self.uid = new_uid;
                     received.new_uid = Some(new_uid);
                 }
-                None => warn!("ignoring a malformed server-assigned instance_uid"),
+                None => received.malformed_uid = true,
             }
         }
 
@@ -519,29 +525,26 @@ mod tests {
         );
     }
 
-    /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
-    /// seconds, not the day: the wait it yields is floored at the backoff step and capped.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// An `Unavailable` whose `retry_info` names a day is handed on as the day: the floor and the
+    /// cap of the wait are the driver's, whose test holds them (DEV-ten-crates-drivers-apart §7).
     #[test]
-    fn an_unavailable_of_a_day_waits_the_cap() {
+    fn an_unavailable_of_a_day_is_handed_on_as_named() {
         let mut agent = protocol();
         let day = ServerToAgent {
             error_response: Some(ServerErrorResponse {
                 r#type: ServerErrorResponseType::Unavailable as i32,
+                error_message: "busy".to_string(),
                 details: Some(crate::proto::server_error_response::Details::RetryInfo(
                     RetryInfo {
                         retry_after_nanoseconds: 86_400_000_000_000,
                     },
                 )),
-                ..Default::default()
             }),
             ..Default::default()
         };
-        let named = agent.receive(&day).retry_after.expect("a named wait");
-        assert_eq!(
-            fleet_transport::client::Backoff::new().at_least_a_step(named),
-            Duration::from_secs(300)
-        );
+        let received = agent.receive(&day);
+        assert_eq!(received.retry_after, Some(Duration::from_secs(86_400)));
+        assert_eq!(received.server_error, Some("busy"));
     }
 
     #[test]
@@ -554,12 +557,34 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(agent.receive(&reply).new_uid, Some(new_uid));
+        let old_uid = agent.uid();
+        let received = agent.receive(&reply);
+        assert_eq!(received.new_uid, Some(new_uid));
+        assert_eq!(received.old_uid, Some(old_uid));
+        assert!(!received.malformed_uid);
         assert_eq!(agent.uid(), new_uid);
         assert_eq!(
             agent.next_report(&Content::default()).instance_uid,
             new_uid.as_bytes()
         );
+    }
+
+    /// A server-assigned identity that is not one is ignored, and the caller is told so to log
+    /// it (DEV-ten-crates-drivers-apart §7).
+    #[test]
+    fn a_malformed_identity_is_ignored_and_reported() {
+        let mut agent = protocol();
+        let before = agent.uid();
+        let reply = ServerToAgent {
+            agent_identification: Some(crate::proto::AgentIdentification {
+                new_instance_uid: vec![1, 2, 3],
+            }),
+            ..Default::default()
+        };
+        let received = agent.receive(&reply);
+        assert!(received.malformed_uid);
+        assert_eq!(received.new_uid, None);
+        assert_eq!(agent.uid(), before);
     }
 
     /// Optimistic until the Server speaks, binding once it has, and a later zero is silence.

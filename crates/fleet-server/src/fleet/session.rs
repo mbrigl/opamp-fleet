@@ -199,7 +199,7 @@ impl AppState {
     ///
     /// The reported `instance_uid` is taken at face value: admission proved fleet membership, not
     /// which Agent is speaking, so within an admitted fleet a report's identity is self-asserted and
-    /// not authorized against any other Agent (SEC-admission-by-client-certificate). The plain-HTTP path in particular offers
+    /// not authorized against any other Agent (SEC-admission-bootstrap-ca-optional). The plain-HTTP path in particular offers
     /// nothing to tell two pollers apart; the WebSocket duplicate-`instance_uid` rekey below is
     /// collision handling, not authorization.
     pub fn process(
@@ -477,10 +477,10 @@ impl AppState {
         };
 
         // Admitting a genuinely new Agent past the ceiling would let a peer cycling self-asserted
-        // UIDs (SEC-admission-by-client-certificate) grow the in-memory map and its per-Agent disk mirror without bound. Known
+        // UIDs (SEC-admission-bootstrap-ca-optional) grow the in-memory map and its per-Agent disk mirror without bound. Known
         // Agents keep reporting; only a *new* UID at capacity is refused, `Unavailable` so a Client
         // that legitimately raced in retries rather than gives up. The real gate is admission
-        // (SEC-admission-by-client-certificate); this bounds the damage while the endpoint is open. On a shared store the
+        // (SEC-admission-bootstrap-ca-optional); this bounds the damage while the endpoint is open. On a shared store the
         // ceiling bounds the records stored, counted by the store as it creates this one, so it
         // holds for the fleet and not for one instance. A record stored already passes none: it
         // is another instance's, which the read before the lock missed, and this report goes on
@@ -756,7 +756,7 @@ impl AppState {
         }
         let record = fleet.get_mut(&uid).expect("the record was just written");
 
-        // The Agent asked to be issued a client certificate (SEC-admission-by-client-certificate); it is signed once the
+        // The Agent asked to be issued a client certificate (SEC-admission-bootstrap-ca-optional); it is signed once the
         // fleet lock is let go.
         let request = msg
             .connection_settings_request
@@ -1084,7 +1084,7 @@ impl AppState {
     /// The connection-settings offer for one Agent, or `None` when it cannot accept one or its
     /// reported hash says it already runs (or refused) exactly this offer.
     ///
-    /// `issued` is a certificate just signed for this Agent (SEC-admission-by-client-certificate). It overrides the hash gate
+    /// `issued` is a certificate just signed for this Agent (SEC-admission-bootstrap-ca-optional). It overrides the hash gate
     /// — the Agent asked for it in this very exchange — and rides whatever else the standing offer
     /// carries, so one message can hand over a certificate and the endpoint or heartbeat that go
     /// with it, exactly as the Baseline describes.
@@ -1443,7 +1443,7 @@ mod tests {
     }
 
     /// A new `instance_uid` past the record ceiling is refused `Unavailable` and leaves no record,
-    /// so a peer minting fresh self-asserted UIDs (SEC-admission-by-client-certificate) cannot grow the fleet — and its
+    /// so a peer minting fresh self-asserted UIDs (SEC-admission-bootstrap-ca-optional) cannot grow the fleet — and its
     /// in-memory map and per-Agent disk mirror — without bound. Agents already known keep reporting.
     /// Verifies: SRV-fleet-record-agents-hosts, Q-2
     #[test]
@@ -1577,7 +1577,7 @@ mod tests {
 
     /// A certificate of one host does not speak for another host's Agent: the reporter is re-keyed
     /// to an identity of its own, and the Agent it claimed keeps its record.
-    /// Verifies: SEC-admission-by-client-certificate, G-17
+    /// Verifies: SEC-admission-bootstrap-ca-optional, G-17
     #[test]
     fn a_host_cannot_report_for_another_hosts_agent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1727,7 +1727,7 @@ mod tests {
 
     /// A report refused at the record ceiling binds no `instance_uid` to the host that sent it,
     /// so it cannot speak for that Agent once there is room — nor lock out the host it belongs to.
-    /// Verifies: SEC-admission-by-client-certificate, SRV-fleet-record-agents-hosts
+    /// Verifies: SEC-admission-bootstrap-ca-optional, SRV-fleet-record-agents-hosts
     #[test]
     fn a_report_refused_at_the_ceiling_binds_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");

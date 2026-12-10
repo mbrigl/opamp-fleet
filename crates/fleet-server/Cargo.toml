@@ -1,6 +1,6 @@
 [package]
 name = "fleet-server"
-description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits)"
+description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,24 +17,26 @@ path = "src/main.rs"
 # verification_key_ml_dsa` only in a build with this feature, off by default and on in the release
 # artifacts. Without it the key fails the start, and the signatures are still stored, offered and
 # served as bytes.
-# It also turns on the hybrid TLS key exchange of `opamp` and `fleet-tls`
+# It also turns on the hybrid TLS key exchange of `opamp-connect` and `fleet-tls`
 # (SEC-key-exchange-hybrid-ml-kem §7).
 # It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
 # certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum", "dep:x509-cert"]
 
 [dependencies]
-opamp = { workspace = true, features = ["server"] }
+# The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).
+opamp.workspace = true
+opamp-connect = { workspace = true, features = ["server"] }
 # The TLS of both planes, of the stores' connections and of the audit export
-# (DEV-nine-crates-transport-apart §4).
+# (DEV-ten-crates-drivers-apart §4).
 fleet-tls.workspace = true
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and the
 # audit export are checked, and the listener both planes serve on
-# (DEV-nine-crates-transport-apart §6, §29).
+# (DEV-ten-crates-drivers-apart §6, §29).
 fleet-transport = { workspace = true, features = ["server"] }
-# The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
+# The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
-# The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-nine-crates-transport-apart §24).
+# The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-ten-crates-drivers-apart §24).
 fleet-pki = { workspace = true, features = ["issue"] }
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
 # dependency the Client already builds on, promoted from dev-only.
@@ -55,14 +57,14 @@ libc.workspace = true
 flate2.workspace = true
 base64.workspace = true
 constant_time_eq.workspace = true
-# SEC-admission-by-client-certificate: which CA issued the certificate a connection carries — the client CA's member, or the
+# SEC-admission-bootstrap-ca-optional: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
-# The configuration the listener of `fleet-transport` serves with (DEV-nine-crates-transport-apart).
+# The configuration the listener of `fleet-transport` serves with (DEV-ten-crates-drivers-apart).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`
-# (SEC-admission-by-client-certificate).
+# (SEC-admission-bootstrap-ca-optional).
 cryptoki.workspace = true
 time.workspace = true
 utoipa.workspace = true
@@ -98,7 +100,7 @@ zeroize.workspace = true
 x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
-# The tests connect as a Client does, through `ClientTls` (DEV-nine-crates-transport-apart §25).
+# The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
 # A Gateway in front of two instances in one test process
 # (SRV-instance-opens-chosen-planes §21).
@@ -106,7 +108,7 @@ fleet-tls = { workspace = true, features = ["client"] }
 fleet-agent = { path = "../fleet-agent" }
 tokio-tungstenite.workspace = true
 # The tests open their WebSockets as a Client does, through `fleet-transport`'s `client`
-# (DEV-nine-crates-transport-apart §29).
+# (DEV-ten-crates-drivers-apart §29).
 fleet-transport = { workspace = true, features = ["client"] }
 tempfile = "3"
 # The capability matrix reads the production code as a syntax tree (G-12).

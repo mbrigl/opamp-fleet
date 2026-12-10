@@ -11,7 +11,7 @@
 //! The test reads source text, not the compiled crate, so every `cfg` branch is checked whatever
 //! the host — the Windows and macOS paths included. Code under `#[cfg(test)]` is not checked.
 //!
-//! The crate edges of DEV-nine-crates-transport-apart §26 and §27: a crate below the ends names in
+//! The crate edges of DEV-ten-crates-drivers-apart §26 and §27: a crate below the ends names in
 //! its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports an item of a
 //! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
 //! crate of this project.
@@ -54,14 +54,26 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("endpoint", Core),
             ("frame", Core),
             ("uid", Core),
+            // The client's protocol and the traits a driver calls, with no I/O
+            // (DEV-ten-crates-drivers-apart §7).
             ("client", Core),
             ("client::protocol", Core),
+            ("server", Core),
+            // The server side of an Agent's protocol state, with no I/O.
+            ("server::protocol", Core),
+        ],
+    ),
+    (
+        "opamp-connect",
+        &[
+            ("", Root),
+            // The drivers of the protocol, on `tokio`, `reqwest`, `tokio-tungstenite`, `axum` and
+            // `fleet-transport` (DEV-ten-crates-drivers-apart §30).
+            ("client", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
             ("client::ws", Adapter),
             ("server", Adapter),
-            // The server side of an Agent's protocol state, with no I/O.
-            ("server::protocol", Core),
         ],
     ),
     (
@@ -104,7 +116,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Root),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
             // one, with `tokio` and `tungstenite`, behind `client`
-            // (DEV-nine-crates-transport-apart §29).
+            // (DEV-ten-crates-drivers-apart §29).
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
@@ -119,7 +131,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client::tunnel", Adapter),
             ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
-            // address types (DEV-nine-crates-transport-apart §29).
+            // address types (DEV-ten-crates-drivers-apart §29).
             ("loopback", Core),
             // The one proxy, its no-proxy list and the decision which connection goes through it,
             // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
@@ -128,15 +140,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // jitter.
             ("random", Adapter),
             // The read of a body within a limit and the reading of a `Retry-After`, with `reqwest`,
-            // behind `response` (DEV-nine-crates-transport-apart §29).
+            // behind `response` (DEV-ten-crates-drivers-apart §29).
             ("response", Adapter),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
-            // `rustls` and `fleet-tls`, behind `server` (DEV-nine-crates-transport-apart §6, §29).
+            // `rustls` and `fleet-tls`, behind `server` (DEV-ten-crates-drivers-apart §6, §29).
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
             // The paced WebSocket upgrade, with `axum`, `hyper` and `tungstenite`
-            // (DEV-nine-crates-transport-apart §29).
+            // (DEV-ten-crates-drivers-apart §29).
             ("server::upgrade", Adapter),
             // The WebSocket configuration both sides share, with `tungstenite`.
             ("websocket", Adapter),
@@ -169,7 +181,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),
             // What the Server and the operator program do alike on a PKCS#11 token, with
-            // `cryptoki` (SEC-admission-by-client-certificate).
+            // `cryptoki` (SEC-admission-bootstrap-ca-optional).
             ("pkcs11", Adapter),
             ("platform", Core),
             ("rate", Core),
@@ -439,6 +451,7 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
+    ("opamp_connect", "opamp-connect"),
     ("fleet_pki", "fleet-pki"),
     ("fleet_tls", "fleet-tls"),
     ("fleet_transport", "fleet-transport"),
@@ -468,7 +481,7 @@ const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
 /// that is not core — an adapter, or a composition root — is outside it, unless
 /// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
 /// root, which is the crate's own vocabulary, unless the root is itself an adapter, as the root of
-/// `fleet-tls` is (DEV-nine-crates-transport-apart §25).
+/// `fleet-tls` is (DEV-ten-crates-drivers-apart §25).
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
     if module.is_empty() {
@@ -1385,7 +1398,7 @@ fn the_rule_tells_a_value_from_a_technology() {
         "std::time::SystemTime::now",
         "crate::service::runtime::run",
         "super::process::Runner",
-        "opamp::client::ws::run",
+        "opamp_connect::client::ws::run",
     ] {
         assert!(
             judged(technology),
@@ -1404,15 +1417,15 @@ fn a_reexport_is_judged_by_where_the_item_is() {
         let segments: Vec<String> = path.split("::").map(String::from).collect();
         violation(krate, module, &segments, &locked, &reexports)
     };
-    // `opamp::client` is core and re-exports the connection description, which builds TLS and an
+    // `opamp_connect::client` re-exports the connection description, which builds TLS and an
     // HTTP client.
     assert!(judged(
         "fleet-agent",
         "supervisor::restart",
-        "opamp::client::Connection"
+        "opamp_connect::client::Connection"
     )
     .is_some());
-    assert!(judged("opamp", "client", "connection::Connection").is_some());
+    assert!(judged("opamp-connect", "client", "connection::Connection").is_some());
     // What `opamp::client` defines itself is core.
     assert!(judged(
         "fleet-agent",
@@ -1423,19 +1436,20 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 }
 
 /// The workspace crates each crate below the ends names, in any dependency table of its manifest
-/// (DEV-nine-crates-transport-apart §26). The Server, the Client and the operator tool are not held
+/// (DEV-ten-crates-drivers-apart §26). The Server, the Client and the operator tool are not held
 /// here: `who_shares.rs` and `depends_on_neither_end.rs` hold what they may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("fleet-pki", &[]),
     ("fleet-tls", &["fleet-pki"]),
     ("fleet-transport", &["fleet-tls"]),
-    ("opamp", &["fleet-tls", "fleet-transport"]),
+    ("opamp", &[]),
+    ("opamp-connect", &["opamp", "fleet-tls", "fleet-transport"]),
     ("fleet-core", &["fleet-pki"]),
     ("fleet-util", &["fleet-core"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
-/// their shipped code names nothing of this project (DEV-nine-crates-transport-apart §26, §27).
+/// their shipped code names nothing of this project (DEV-ten-crates-drivers-apart §26, §27).
 const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("fleet_pki", "fleet-pki"),
     ("fleet_tls", "fleet-tls"),
@@ -1443,7 +1457,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
-/// its URIs and its name (DEV-nine-crates-transport-apart §27).
+/// its URIs and its name (DEV-ten-crates-drivers-apart §27).
 const PROJECT_NAMES: &[&str] = &[
     "urn:opamp-fleet:",
     "opamp-fleet",
@@ -1558,8 +1572,8 @@ fn neutral_reexports(src: &str) -> Vec<String> {
 }
 
 /// Each crate names in any dependency table only the workspace crates below it, and no crate
-/// re-exports an item of a neutral crate (DEV-nine-crates-transport-apart §26).
-/// Verifies: DEV-nine-crates-transport-apart
+/// re-exports an item of a neutral crate (DEV-ten-crates-drivers-apart §26).
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn each_crate_names_only_the_workspace_crates_below_it() {
     let workspace = workspace_packages();
@@ -1593,7 +1607,7 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
     }
     assert!(
         broken.is_empty(),
-        "a crate names a workspace crate DEV-nine-crates-transport-apart §26 does not allow it, \
+        "a crate names a workspace crate DEV-ten-crates-drivers-apart §26 does not allow it, \
          or re-exports an item of a neutral crate: {broken:#?}"
     );
 }
@@ -1663,7 +1677,7 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
 
 /// The rules take `fleet-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
 /// is a re-export, and its code may name `fleet-pki` and no other workspace crate
-/// (DEV-nine-crates-transport-apart §25, §26). A path into its root leaves the core, since that
+/// (DEV-ten-crates-drivers-apart §25, §26). A path into its root leaves the core, since that
 /// root is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names
 /// the adapter `client` and left the core before it. `opamp::BASELINE` and `fleet_pki::name_hash`
 /// show that a root of role Root or Core still does not.
@@ -1690,7 +1704,7 @@ fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     assert!(!leaves_the_core("fleet-pki", &path("name_hash")));
 }
 
-/// The rules take `fleet-transport` as a neutral crate (DEV-nine-crates-transport-apart §26, §27):
+/// The rules take `fleet-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27):
 /// a `pub use` or a `pub type` of one of its items is a re-export; its manifest may name
 /// `fleet-tls` and no other workspace crate, `opamp` the two and no other; and its shipped code
 /// may name no workspace crate but the other neutral ones, so a path into `opamp` is found. A path
@@ -1789,8 +1803,8 @@ fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
 }
 
 /// The shipped code of the neutral crates names no URI of this project, not its name and no
-/// workspace crate but each other (DEV-nine-crates-transport-apart §27).
-/// Verifies: DEV-nine-crates-transport-apart
+/// workspace crate but each other (DEV-ten-crates-drivers-apart §27).
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_neutral_crates_name_nothing_of_this_project() {
     let mut found = Vec::new();
@@ -1844,6 +1858,117 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
             "3: names urn:opamp-fleet:",
             "4: names opamp-fleet",
             "5: names opamp::tls::provider",
+        ]
+    );
+}
+
+/// The crates the core of `opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart §1).
+const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
+
+/// The core of `opamp` depends on `prost`, `uuid` and `flate2` alone and declares no feature: the
+/// drivers and every dependency they bring are `opamp-connect`'s
+/// (DEV-ten-crates-drivers-apart §1, §3, §30).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
+    let manifest = read_manifest(crates_dir().join("opamp/Cargo.toml"));
+    let named: Vec<&str> = manifest
+        .get("dependencies")
+        .and_then(toml::Value::as_table)
+        .map(|deps| deps.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        named, OPAMP_CORE_DEPENDENCIES,
+        "crates/opamp/Cargo.toml: [dependencies] names other crates than prost, uuid and flate2"
+    );
+    assert!(
+        manifest.get("target").is_none(),
+        "crates/opamp/Cargo.toml: a target-specific table adds dependencies to the core"
+    );
+    let features = manifest
+        .get("features")
+        .and_then(toml::Value::as_table)
+        .map(|f| f.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    assert!(
+        features.is_empty(),
+        "crates/opamp/Cargo.toml declares features, which are opamp-connect's: {features:?}"
+    );
+}
+
+/// What in the shipped code `src` reads a clock, logs, runs on `tokio`, sleeps or spawns a thread
+/// with `std::thread`, or reaches the network, by its line (DEV-ten-crates-drivers-apart §30).
+fn opamp_core_breaks(src: &str) -> Vec<String> {
+    paths(&tokenize(src))
+        .into_iter()
+        .filter_map(|Named { segments, line, .. }| {
+            let clock = segments
+                .windows(2)
+                .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now");
+            let root = segments.first().map(String::as_str);
+            let std_module =
+                |module: &str| segments.len() > 1 && segments[0] == "std" && segments[1] == module;
+            let technology = matches!(root, Some("tokio" | "tracing"))
+                || std_module("net")
+                || std_module("thread");
+            (clock || technology).then(|| format!("{line}: names {}", segments.join("::")))
+        })
+        .collect()
+}
+
+/// The shipped code of `opamp` reads no clock, sets no timer, logs nothing and opens no socket: it
+/// names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`, `std::thread` or
+/// `std::net`
+/// (DEV-ten-crates-drivers-apart §30).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_opamp_core_reads_no_clock_and_logs_nothing() {
+    let src = crates_dir().join("opamp/src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    files.sort();
+    assert!(!files.is_empty(), "opamp has shipped code");
+    let mut found = Vec::new();
+    for file in files {
+        let shown = file
+            .strip_prefix(crates_dir())
+            .unwrap()
+            .display()
+            .to_string();
+        found.extend(
+            opamp_core_breaks(&fs::read_to_string(&file).unwrap())
+                .into_iter()
+                .map(|why| format!("{shown}:{why}")),
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "the core of opamp reads a clock, logs, or does input or output: {found:#?}"
+    );
+}
+
+/// The scan of the core finds a clock read, a log, `tokio`, `std::net` and `std::thread`, and
+/// passes a held
+/// `Duration` and test code.
+#[test]
+fn the_opamp_core_check_finds_a_clock_a_log_and_a_socket() {
+    let src = r#"use std::time::{Duration, Instant};
+pub fn f(d: Duration) { let _ = Instant::now(); }
+pub fn g() { tracing::info!("x"); }
+pub async fn h() { tokio::time::sleep(std::time::Duration::ZERO).await; } // timed: text the scan reads, never run
+pub fn i() { let _ = std::net::TcpStream::connect("x"); }
+pub fn j() { std::thread::sleep(std::time::Duration::ZERO); } // timed: text the scan reads, never run
+#[cfg(test)]
+mod tests { fn t() { let _ = std::time::SystemTime::now(); } }
+"#;
+    assert_eq!(
+        opamp_core_breaks(src),
+        [
+            "2: names Instant::now",
+            "3: names tracing::info",
+            "4: names tokio::time::sleep",
+            "5: names std::net::TcpStream::connect",
+            "6: names std::thread::sleep",
         ]
     );
 }

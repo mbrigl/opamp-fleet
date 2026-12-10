@@ -239,15 +239,23 @@ fn last_whole_in(dir: &Path, file: &Path, lines: &[String]) -> Result<Option<Str
 /// torn piece cut inside a character does, decoded the lossy way the store reads its tail and
 /// hashes it.
 ///
+/// A file that is gone when it is read is passed over: a running Server's rotation deletes the
+/// oldest file between a listing and its read (SEC-append-only-audit-record), and the record is
+/// then read as it stands after the rotation. Any other file that is gone breaks the chain of the
+/// lines read, which [`verify_in`] names.
+///
 /// # Errors
-/// Returns an error when a file cannot be read, naming it, and when a line holds bytes that are
-/// not UTF-8 anywhere but in an incomplete character at its end, naming the line: no write the
-/// store makes, whole or cut, leaves them.
+/// Returns an error when a file cannot be read for another reason, naming it, and when a line
+/// holds bytes that are not UTF-8 anywhere but in an incomplete character at its end, naming the
+/// line: no write the store makes, whole or cut, leaves them.
 pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     let mut placed = Vec::new();
     for file in files {
-        let bytes =
-            std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let bytes = match std::fs::read(file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("cannot read {}: {e}", file.display())),
+        };
         let name = file.display().to_string();
         for (index, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
             let line = line.strip_suffix(b"\r").unwrap_or(line);
@@ -271,7 +279,8 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The audit record in `dir` as [`verify`](crate::audit_log::verify) finds it: how many files it
-/// read, and the chain's [`Held`] or its first break.
+/// listed, a file a rotation deleted before its read among them, and the chain's [`Held`] or its
+/// first break.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
@@ -496,6 +505,27 @@ mod tests {
         assert_eq!(
             store.files().expect("files"),
             vec![root.join("audit-4.jsonl")]
+        );
+    }
+
+    /// Lines are read from the files a listing named as they stand when each is read: the oldest
+    /// file, which a rotation deleted after the listing, is passed over, and the rest are read.
+    /// Verifies: SEC-append-only-audit-record
+    #[test]
+    fn a_file_a_rotation_deleted_after_the_listing_is_passed_over() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut store = FsAuditStore::open(dir.path()).expect("open");
+        store.append(1, &["{\"seq\":1}"]).expect("append");
+        store.rotate(3).expect("a second file");
+        store.append(2, &["{\"seq\":2}"]).expect("append");
+        let listed = store.files().expect("files");
+        assert_eq!(listed.len(), 2);
+        store.rotate(2).expect("the oldest deleted");
+        assert!(!listed[0].exists(), "the rotation deleted the oldest file");
+        let read = read_lines(&listed).expect("read");
+        assert_eq!(
+            read.into_iter().map(|(_, line)| line).collect::<Vec<_>>(),
+            ["{\"seq\":2}"]
         );
     }
 

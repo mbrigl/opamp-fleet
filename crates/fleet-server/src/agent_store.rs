@@ -329,7 +329,7 @@ pub enum Silenced {
 /// line — the rest of the Server is, by construction, unaffected.
 pub trait AgentStore: Send + Sync {
     /// Every persisted record, once, at startup. A record that cannot be read fails loudly — a
-    /// fleet that silently lost members is worse than one that refuses to start (DEV-nine-crates-transport-apart).
+    /// fleet that silently lost members is worse than one that refuses to start (DEV-ten-crates-drivers-apart).
     fn load(&self) -> Result<HashMap<InstanceUid, PersistedAgent>, String>;
 
     /// The record of `uid` as stored now, `None` when none is: what an instance reads again when
@@ -548,7 +548,7 @@ pub trait AgentStore: Send + Sync {
 
     /// Creates the record of an Agent first heard of, unless the store holds `max_records` records
     /// already. A shared store counts them where they are stored, in the step that creates it, so
-    /// the bound holds for every Server on it, however many create at once (SEC-admission-by-client-certificate §12).
+    /// the bound holds for every Server on it, however many create at once (SEC-admission-bootstrap-ca-optional §12).
     /// A record stored already is answered as it is stored, written nothing, and passes no bound.
     /// A store whose one Server holds every record bounds them in memory, and creates it.
     ///

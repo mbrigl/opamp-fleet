@@ -1,4 +1,4 @@
-//! The Server as a local certificate authority (SEC-admission-by-client-certificate).
+//! The Server as a local certificate authority (SEC-admission-bootstrap-ca-optional).
 //!
 //! The Baseline's CSR flow lets an Agent keep its private key and ask for a certificate over the
 //! connection it already has: it sends a PEM certificate signing request, and the Server "creates a
@@ -8,7 +8,7 @@
 //!
 //! Nothing here decides *who* may enrol. A CSR from an Agent holding a certificate of the client
 //! CA is a renewal and is signed at once; a CSR on an enrolment connection waits until an operator
-//! approves it ([`crate::enrolment`], SEC-admission-by-client-certificate).
+//! approves it ([`crate::enrolment`], SEC-admission-bootstrap-ca-optional).
 
 use fleet_core::csr::Proof;
 use fleet_pki::issue::{self, Role, CLOCK_SKEW};
@@ -31,7 +31,7 @@ pub struct ClientCa {
     ca_der: Vec<u8>,
     /// The other CAs of `[tls] client_ca_file`, DER: a renewal proof's certificate may be signed
     /// by any of them, so a host renews across a move to new CA keys
-    /// (SEC-admission-by-client-certificate §40).
+    /// (SEC-admission-bootstrap-ca-optional §40).
     trusted: Vec<Vec<u8>>,
     /// The common name every certificate it signs carries, derived from the CA's (OPS-operator-program-fleetctl §19).
     leaf_name: String,
@@ -113,7 +113,7 @@ pub const NO_ML_DSA_CA: &str = "the request is for an ML-DSA-65 key, and this Se
 
 impl ClientCa {
     /// Loads the CA from `[client_ca]`, its key from a file. Either file being unreadable, or a key
-    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-nine-crates-transport-apart), and so does a
+    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-ten-crates-drivers-apart), and so does a
     /// CA whose name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     /// Whether the key belongs to the certificate is not checked here.
     ///
@@ -126,7 +126,7 @@ impl ClientCa {
     /// The client CA as the Server signs with it: loaded from `[client_ca]`, its key from a file
     /// or from `token`, and accepting a renewal proof from any CA of `tls`'s `client_ca_file`, so
     /// a host renews across a move to new CA keys
-    /// (SEC-admission-by-client-certificate §40).
+    /// (SEC-admission-bootstrap-ca-optional §40).
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on), and naming the file when `client_ca_file`
@@ -298,7 +298,7 @@ impl ClientCa {
     /// must carry exactly those values, or nothing is handed out.
     /// Nor is it bound to anything the Agent reports. Binding a certificate to an `instance_uid`
     /// would mean it dies the moment the Server re-keys that Agent through `AgentIdentification` —
-    /// an outage of the Server's own making (SEC-admission-by-client-certificate).
+    /// an outage of the Server's own making (SEC-admission-bootstrap-ca-optional).
     ///
     /// What the request may *not* dictate either is the shape of the certificate. `rcgen` carries the
     /// CSR's `basicConstraints`, `keyUsage`, `extendedKeyUsage`, and SANs into the signed output,
@@ -328,7 +328,7 @@ impl ClientCa {
     /// How far a new certificate's life starts before now, and when it ends.
     fn life(&self) -> Result<(time::Duration, time::OffsetDateTime), String> {
         // The life starts now, less a few minutes for clocks that disagree: a start in the past
-        // would put a fresh certificate into its renewal window at once (SEC-admission-by-client-certificate §10), and
+        // would put a fresh certificate into its renewal window at once (SEC-admission-bootstrap-ca-optional §10), and
         // would lengthen what a stolen one is good for.
         // A life shorter than the skew allowance keeps a tenth of itself as its allowance, or it
         // would start out in its renewal window.
@@ -408,7 +408,7 @@ impl ClientCa {
             &crate::bootstrap::carried_attributes(subject, &self.leaf_name),
         )?;
         // Never trust the request for the certificate's powers: force a client-auth leaf, with a
-        // serial of its own, so two certificates from one key are two revocable things (SEC-admission-by-client-certificate §26).
+        // serial of its own, so two certificates from one key are two revocable things (SEC-admission-bootstrap-ca-optional §26).
         // rcgen would derive the serial from the key.
         issue::leaf(&mut request.params, Role::Client)?;
         // None of the request's names — one could name another host. The one name this Server
@@ -421,7 +421,7 @@ impl ClientCa {
                 .map_err(|e| format!("cannot name the host {host:?}: {e}"))?,
         ));
         // A token key signs only with a place for its entry held in the record
-        // (SEC-admission-by-client-certificate §38).
+        // (SEC-admission-bootstrap-ca-optional §38).
         let permit = self.issuer.key().reserve()?;
         let certificate = request
             .signed_by(&self.issuer)
@@ -448,7 +448,7 @@ impl ClientCa {
     }
 
     /// Issues certificates that live `validity` instead of `validity_days` — seconds, for a test
-    /// that watches renewal happen before expiry (SEC-admission-by-client-certificate §8).
+    /// that watches renewal happen before expiry (SEC-admission-bootstrap-ca-optional §8).
     #[must_use]
     pub fn with_validity(mut self, validity: time::Duration) -> Self {
         self.validity = Some(validity);
@@ -458,7 +458,7 @@ impl ClientCa {
     /// Accepts a renewal proof whose certificate any of `cas` (DER) signed, as well as its own:
     /// the CAs of `[tls] client_ca_file`, which during a move to new CA keys name the old CA beside
     /// the new
-    /// (SEC-admission-by-client-certificate §40).
+    /// (SEC-admission-bootstrap-ca-optional §40).
     #[must_use]
     pub fn trusting(mut self, cas: Vec<Vec<u8>>) -> Self {
         self.trusted = cas;
@@ -741,7 +741,7 @@ fn distinguished_name(
     Ok(name)
 }
 
-/// Checks a CSR's claims to an `instance_uid` against its sender's (SEC-admission-by-client-certificate): every canonical
+/// Checks a CSR's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional): every canonical
 /// UUID in the subject or in a requested SAN that carries text must be `sender`.
 ///
 /// # Errors
@@ -782,7 +782,7 @@ fn claimed_values(request: &CertificateSigningRequestParams) -> Vec<String> {
     for san in &request.params.subject_alt_names {
         match san {
             SanType::DnsName(name) => values.push(name.as_str().to_string()),
-            // A renewal proof is base64 this project wrote, never a claim (SEC-admission-by-client-certificate).
+            // A renewal proof is base64 this project wrote, never a claim (SEC-admission-bootstrap-ca-optional).
             SanType::URI(uri) if uri.as_str().starts_with(fleet_core::renewal::URI_PREFIX) => {}
             // So is a bootstrap proof (CLT-modes-and-gateway).
             SanType::URI(uri)
@@ -826,7 +826,7 @@ fn ml_dsa_claimed_values(der: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// A subject attribute's value as text, whatever string type it is in, as [`dn_text`] reads a
-/// classical request's (SEC-admission-by-client-certificate §23).
+/// classical request's (SEC-admission-bootstrap-ca-optional §23).
 #[cfg(feature = "post-quantum")]
 fn attribute_text(attribute: &x509_parser::x509::AttributeTypeAndValue<'_>) -> String {
     use x509_parser::der_parser::asn1_rs::Tag;
@@ -854,7 +854,7 @@ fn attribute_text(attribute: &x509_parser::x509::AttributeTypeAndValue<'_>) -> S
 }
 
 /// Every canonical UUID text — 8-4-4-4-12 hex digits, either case — in `value`, standing alone or
-/// inside a longer value, but not as part of a longer run of hex digits (SEC-admission-by-client-certificate §22).
+/// inside a longer value, but not as part of a longer run of hex digits (SEC-admission-bootstrap-ca-optional §22).
 fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
     const GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
     let bytes = value.as_bytes();
@@ -1052,7 +1052,7 @@ fn dn_text(value: &rcgen::DnValue) -> String {
         rcgen::DnValue::PrintableString(s) => s.as_str().to_string(),
         rcgen::DnValue::Ia5String(s) => s.as_str().to_string(),
         rcgen::DnValue::TeletexString(s) => s.as_str().to_string(),
-        // Read as text, so a claim in either is found as in any other (SEC-admission-by-client-certificate §23).
+        // Read as text, so a claim in either is found as in any other (SEC-admission-bootstrap-ca-optional §23).
         rcgen::DnValue::BmpString(s) => String::from_utf16_lossy(
             &s.as_bytes()
                 .as_chunks::<2>()
@@ -1123,7 +1123,7 @@ impl BootstrapCa {
     ///
     /// # Errors
     /// Refuses a file that cannot be read, a key that is not PKCS#8, a key that does not belong
-    /// to `bootstrap_ca_file`, a key that is the client CA's (SEC-admission-by-client-certificate §17), and a CA whose
+    /// to `bootstrap_ca_file`, a key that is the client CA's (SEC-admission-bootstrap-ca-optional §17), and a CA whose
     /// name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     pub fn from_config(
         enrolment: &crate::config::EnrolmentConfig,
@@ -1150,7 +1150,14 @@ impl BootstrapCa {
             (None, Some(label)) => format!("[enrolment] bootstrap_ca_key_label {label:?}"),
             (None, None) => return Ok(None),
         };
-        let der = first_certificate(&enrolment.bootstrap_ca_file)?;
+        // The configuration's check refuses a key without its certificate first, naming the key
+        // setting (SEC-admission-bootstrap-ca-optional §17).
+        let Some(bootstrap_ca_file) = &enrolment.bootstrap_ca_file else {
+            return Err(format!(
+                "{named} is set without [enrolment] bootstrap_ca_file"
+            ));
+        };
+        let der = first_certificate(bootstrap_ca_file)?;
         let key = CaKey::load(
             (
                 "[enrolment] bootstrap_ca_key_file",
@@ -1163,11 +1170,11 @@ impl BootstrapCa {
             token,
         )?;
         let (_, cert) = X509Certificate::from_der(&der)
-            .map_err(|e| format!("cannot read {}: {e}", enrolment.bootstrap_ca_file.display()))?;
+            .map_err(|e| format!("cannot read {}: {e}", bootstrap_ca_file.display()))?;
         if cert.public_key().raw != key.subject_public_key_info().as_slice() {
             return Err(format!(
                 "{named} is not the key of bootstrap_ca_file {}",
-                enrolment.bootstrap_ca_file.display()
+                bootstrap_ca_file.display()
             ));
         }
         if let Some(client_ca) = client_ca {
@@ -1182,7 +1189,7 @@ impl BootstrapCa {
                 ));
             }
         }
-        let leaf_name = leaf_name(&enrolment.bootstrap_ca_file, &der)?;
+        let leaf_name = leaf_name(bootstrap_ca_file, &der)?;
         let key_fingerprint = {
             use sha2::{Digest, Sha256};
             hex::encode(Sha256::digest(&cert.public_key().subject_public_key.data))
@@ -1190,7 +1197,7 @@ impl BootstrapCa {
         let not_after_ms = u64::try_from(cert.validity().not_after.timestamp())
             .unwrap_or(0)
             .saturating_mul(1000);
-        let issuer = issue::authority(&enrolment.bootstrap_ca_file, &der, key)?;
+        let issuer = issue::authority(bootstrap_ca_file, &der, key)?;
         Ok(Some(BootstrapCa {
             issuer,
             leaf_name,
@@ -1264,7 +1271,7 @@ impl crate::bootstrap::BootstrapSigner for BootstrapCa {
 
 /// A CA's private key: a PKCS#8 file read at startup, or a key on the `[pkcs11]` token named by its
 /// label, which signs there
-/// (SEC-admission-by-client-certificate §37).
+/// (SEC-admission-bootstrap-ca-optional §37).
 pub enum CaKey {
     File(Box<KeyPair>),
     Token(crate::pkcs11::TokenKey),
@@ -1414,7 +1421,7 @@ mod tests {
     /// A renewal proof's certificate from another CA of `client_ca_file` holds only as the
     /// handshake would admit it: a client-authentication leaf issued directly by that CA. A
     /// serverAuth-only leaf and a CA certificate it issued are refused; a client leaf of it holds.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_proof_from_another_ca_holds_only_for_a_client_leaf_it_issued() {
         let other_key = KeyPair::generate().expect("other CA key");
@@ -1678,7 +1685,7 @@ mod tests {
             .expect("csr pem")
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn signs_a_request_into_a_certificate() {
         let issued = client_ca(90)
@@ -1699,7 +1706,7 @@ mod tests {
     /// to choose the certificate's powers (a CA cert chaining to the fleet CA could mint more). The
     /// issued certificate must be non-CA, carry only `clientAuth`, and none of the CSR's SANs — only
     /// its host.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_request_cannot_dictate_the_certificates_powers() {
         let issued = client_ca(90)
@@ -1778,7 +1785,7 @@ mod tests {
 
     /// The Baseline makes this a MUST on the Server: a request it cannot act on is answered with a
     /// `BadRequest` error response, which is what the caller does with this `Err`.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn refuses_a_request_that_does_not_parse() {
         let error = client_ca(90)
@@ -1792,7 +1799,7 @@ mod tests {
         assert!(error.contains("does not parse"), "{error}");
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn two_certificates_from_one_key_have_two_serials() {
         let ca = client_ca(90);
@@ -1825,7 +1832,7 @@ mod tests {
 
     /// The register knows a certificate's key by the fingerprint its request was listed and
     /// approved by, which is also the one the Client logs: one key, one fingerprint.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_certificate_carries_the_key_fingerprint_of_its_request() {
         let request = csr("edge-01");
@@ -1847,7 +1854,7 @@ mod tests {
         hex::decode(UID.replace('-', "")).expect("hex")
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_canonical_uuid_anywhere_in_a_value_is_a_claim() {
         let upper = UID.to_uppercase();
@@ -1867,7 +1874,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn hex_without_hyphens_is_no_claim() {
         assert!(uuid_claims(&UID.replace('-', "")).is_empty());
@@ -1888,7 +1895,7 @@ mod tests {
             .expect("csr pem")
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_san_is_read_for_claims() {
         let other = "0192a3b4-c5d6-7e8f-9a0b-000000000000";
@@ -1905,7 +1912,7 @@ mod tests {
     }
 
     /// A claim in a subject attribute of another string type is read as any other.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_claim_in_a_bmp_or_universal_string_is_read() {
         let other = "0192a3b4-c5d6-7e8f-9a0b-000000000000";
@@ -2008,7 +2015,7 @@ mod tests {
     /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
     /// on, and so does one signed with a P-384 key: each curve's arm of
     /// `fleet_pki::read::verify` is pinned by name, not by rcgen's default.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {
         let ca = client_ca(30);
@@ -2042,7 +2049,7 @@ mod tests {
     /// A renewal proof names the certificate it renews and its host; a proof signed with another
     /// key, or over a certificate of another CA, does not hold, and the issued certificate names
     /// its host and nothing the request asked for.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_renewal_proof_names_the_certificate_and_its_host() {
         let ca = client_ca(30);
@@ -2153,7 +2160,7 @@ mod tests {
     /// request into one of the attacker's, with that request after it — behind a prefix one PEM
     /// reader skips and another does not, or as a second block — is refused on every path, never
     /// read as the victim's proof over the attacker's key; and the copy alone does not hold.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_proof_and_the_key_it_signs_come_from_one_pem_block() {
@@ -2206,7 +2213,7 @@ mod tests {
     /// included — reads PEM with a reader of its own but `fleet_pki::csr::der`: a request is
     /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
     /// is read by `fleet_tls::certificates`, which no request reaches.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn no_code_reads_a_request_through_another_pem_reader() {
         fn walk(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -2263,7 +2270,7 @@ mod tests {
         std::fs::write(dir.join("bootstrap-ca.pem"), cert_pem).expect("write");
         std::fs::write(dir.join("bootstrap-ca-key.pem"), key_pem).expect("write");
         crate::config::EnrolmentConfig {
-            bootstrap_ca_file: dir.join("bootstrap-ca.pem"),
+            bootstrap_ca_file: Some(dir.join("bootstrap-ca.pem")),
             bootstrap_ca_key_file: Some(dir.join("bootstrap-ca-key.pem")),
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
@@ -2272,7 +2279,7 @@ mod tests {
     }
 
     /// The Server refuses a bootstrap CA key that is not the certificate's, or that is the client
-    /// CA's; without a key it issues nothing (SEC-admission-by-client-certificate §17).
+    /// CA's; without a key it issues nothing (SEC-admission-bootstrap-ca-optional §17).
     /// Verifies: SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn a_bootstrap_ca_key_must_be_its_own_and_its_certificates() {

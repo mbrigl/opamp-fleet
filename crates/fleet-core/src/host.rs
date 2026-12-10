@@ -4,7 +4,7 @@
 //! provisioned may name none; the Server gives it a host derived from its issuer and serial when it
 //! first renews it (SEC-bootstrap-certificates-and-enrolment §11), and a Gateway binds its Agents to that same host before the
 //! renewal (CLT-modes-and-gateway §15), so the renewal does not move them. [`read`] reads the host a
-//! certificate names, on the Server and on a Gateway alike (DEV-nine-crates-transport-apart §27).
+//! certificate names, on the Server and on a Gateway alike (DEV-ten-crates-drivers-apart §27).
 
 pub mod read;
 

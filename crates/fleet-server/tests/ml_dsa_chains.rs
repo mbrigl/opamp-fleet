@@ -259,7 +259,7 @@ async fn an_ml_dsa_member_is_admitted_over_ml_dsa_chains_on_both_sides() {
 /// A revoked ML-DSA certificate is refused, and an open session it admitted is closed with
 /// `revoked`.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-/// Verifies: SEC-admission-by-client-certificate
+/// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_revoked_ml_dsa_certificate_is_refused_and_its_session_closed() {
     use futures_util::{SinkExt as _, StreamExt as _};

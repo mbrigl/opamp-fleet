@@ -1,7 +1,7 @@
-//! `opamp`'s endpoint on the listener of `fleet-transport` (DEV-nine-crates-transport-apart §6): the
+//! `opamp-connect`'s endpoint on the listener of `fleet-transport` (DEV-ten-crates-drivers-apart §6): the
 //! WebSocket sessions under the cap and in a drain, and the pace floors on WebSocket messages and
 //! writes. The tests that reach only plain routes are in `fleet-transport`'s tests, under their
-//! names (DEV-nine-crates-transport-apart §28).
+//! names (DEV-ten-crates-drivers-apart §28).
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -71,9 +71,9 @@ fn client(pki: &Pki, identity: Option<&Identity>) -> reqwest::Client {
 #[tokio::test]
 async fn a_websocket_session_holds_its_place_of_the_cap() {
     let (listener, port) = bind();
-    let router = opamp::server::router(
+    let router = opamp_connect::server::router(
         std::sync::Arc::new(Silent),
-        opamp::server::Settings::new(1 << 20),
+        opamp_connect::server::Settings::new(1 << 20),
     );
     let listener = Listener::new(listener, Handle::new()).with_max_connections(1);
     tokio::spawn(async move { listener.serve(router).await.expect("serve") });
@@ -156,9 +156,9 @@ fn spawn_paced_over(window: Duration) -> u16 {
             "/echo",
             axum::routing::post(|body: axum::body::Bytes| async move { body.len().to_string() }),
         )
-        .merge(opamp::server::router(
+        .merge(opamp_connect::server::router(
             std::sync::Arc::new(Silent),
-            opamp::server::Settings::new(1 << 20),
+            opamp_connect::server::Settings::new(1 << 20),
         ));
     let listener = Listener::new(listener, Handle::new()).with_pace(window, FLOOR);
     tokio::spawn(async move { listener.serve(router).await.expect("serve") });
@@ -170,21 +170,21 @@ struct Silent;
 
 struct Never;
 
-impl opamp::server::Outbound for Never {
+impl opamp_connect::server::Outbound for Never {
     type Item = ();
     async fn next(&mut self) -> Option<()> {
         std::future::pending().await
     }
 }
 
-impl opamp::server::Handler for Silent {
+impl opamp_connect::server::Handler for Silent {
     type Connection = ();
     type Outbound = Never;
 
     fn on_connecting(
         &self,
-        _request: &opamp::server::RequestInfo<'_>,
-    ) -> Result<((), Option<Never>), opamp::server::Rejection> {
+        _request: &opamp_connect::server::RequestInfo<'_>,
+    ) -> Result<((), Option<Never>), opamp_connect::server::Rejection> {
         Ok(((), None))
     }
 
@@ -192,8 +192,8 @@ impl opamp::server::Handler for Silent {
         &self,
         _connection: &mut (),
         _message: opamp::proto::AgentToServer,
-    ) -> opamp::server::Reply {
-        opamp::server::Reply::Nothing
+    ) -> opamp_connect::server::Reply {
+        opamp_connect::server::Reply::Nothing
     }
 
     fn on_outbound(&self, _connection: &mut (), _item: ()) -> Vec<opamp::proto::ServerToAgent> {
@@ -284,7 +284,7 @@ fn full_ping() -> Vec<u8> {
 
 /// A message whose fragments are interleaved with Pings, which RFC 6455 allows, is judged by its
 /// data alone: the Pings are no progress on it, and it closes its connection with `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
     let port = spawn_paced();
@@ -332,7 +332,7 @@ async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
 }
 
 /// A peer that only pings has no message in flight, and is left open.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_websocket_that_only_pings_stays_open() {
     let port = spawn_paced();
@@ -374,14 +374,14 @@ impl Drop for CutFlag {
     }
 }
 
-impl opamp::server::Handler for Stuck {
+impl opamp_connect::server::Handler for Stuck {
     type Connection = ();
     type Outbound = Never;
 
     fn on_connecting(
         &self,
-        _request: &opamp::server::RequestInfo<'_>,
-    ) -> Result<((), Option<Never>), opamp::server::Rejection> {
+        _request: &opamp_connect::server::RequestInfo<'_>,
+    ) -> Result<((), Option<Never>), opamp_connect::server::Rejection> {
         Ok(((), None))
     }
 
@@ -389,7 +389,7 @@ impl opamp::server::Handler for Stuck {
         &self,
         _connection: &mut (),
         _message: opamp::proto::AgentToServer,
-    ) -> opamp::server::Reply {
+    ) -> opamp_connect::server::Reply {
         let _flag = CutFlag(self.0.clone());
         self.1.store(true, std::sync::atomic::Ordering::SeqCst);
         std::future::pending().await
@@ -404,7 +404,7 @@ impl opamp::server::Handler for Stuck {
 /// it separately: one stuck in its handler is cut at the drain's deadline, and `serve` returns only
 /// once it is — whatever follows a listener's shutdown sees no session still at work.
 ///
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
     use futures_util::SinkExt;
@@ -412,9 +412,9 @@ async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
     let cut = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let entered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (listener, port) = bind();
-    let router = opamp::server::router(
+    let router = opamp_connect::server::router(
         std::sync::Arc::new(Stuck(cut.clone(), entered.clone())),
-        opamp::server::Settings::new(1 << 20),
+        opamp_connect::server::Settings::new(1 << 20),
     );
     let handle = Handle::new();
     let serving = tokio::spawn(Listener::new(listener, handle.clone()).serve(router));
@@ -473,9 +473,9 @@ async fn a_spread_drain_closes_the_sessions_over_its_window() {
     use tokio_tungstenite::tungstenite::Message;
 
     let (listener, port) = bind();
-    let router = opamp::server::router(
+    let router = opamp_connect::server::router(
         std::sync::Arc::new(Silent),
-        opamp::server::Settings::new(1 << 20),
+        opamp_connect::server::Settings::new(1 << 20),
     );
     let handle = Handle::new();
     let serving = tokio::spawn(Listener::new(listener, handle.clone()).serve(router));
@@ -581,7 +581,7 @@ struct Loud {
 /// races a waiting send against its cut. The cut itself never comes.
 struct Waits(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
-impl opamp::server::Outbound for Waits {
+impl opamp_connect::server::Outbound for Waits {
     type Item = ();
 
     async fn next(&mut self) -> Option<()> {
@@ -597,14 +597,14 @@ impl opamp::server::Outbound for Waits {
 /// The size of each of [`Loud`]'s replies.
 const LOUD_REPLY: usize = 256 * 1024;
 
-impl opamp::server::Handler for Loud {
+impl opamp_connect::server::Handler for Loud {
     type Connection = ();
     type Outbound = Waits;
 
     fn on_connecting(
         &self,
-        _request: &opamp::server::RequestInfo<'_>,
-    ) -> Result<((), Option<Waits>), opamp::server::Rejection> {
+        _request: &opamp_connect::server::RequestInfo<'_>,
+    ) -> Result<((), Option<Waits>), opamp_connect::server::Rejection> {
         Ok(((), Some(Waits(self.waited.clone()))))
     }
 
@@ -612,8 +612,8 @@ impl opamp::server::Handler for Loud {
         &self,
         _connection: &mut (),
         message: opamp::proto::AgentToServer,
-    ) -> opamp::server::Reply {
-        opamp::server::Reply::Send(opamp::proto::ServerToAgent {
+    ) -> opamp_connect::server::Reply {
+        opamp_connect::server::Reply::Send(opamp::proto::ServerToAgent {
             instance_uid: message.instance_uid,
             error_response: Some(opamp::proto::ServerErrorResponse {
                 error_message: "x".repeat(LOUD_REPLY),
@@ -678,9 +678,9 @@ fn writing_router(loud: std::sync::Arc<Loud>) -> Router {
                 axum::body::Body::from_stream(chunks)
             }),
         )
-        .merge(opamp::server::router(
+        .merge(opamp_connect::server::router(
             loud,
-            opamp::server::Settings::new(1 << 20),
+            opamp_connect::server::Settings::new(1 << 20),
         ))
 }
 

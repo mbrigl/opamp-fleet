@@ -622,7 +622,7 @@ fn lock_lost(lease: &Renewing, instance_id: &str) {
 /// (SRV-instance-opens-chosen-planes §9 and §10):
 /// for each one announced, what its kind concerns is read again. A revocation, a
 /// Host or a register entry has the ledger read again, and the sessions check themselves against it
-/// (SEC-admission-by-client-certificate §32), and a binding of a Host that changed has the groups of that Host placed
+/// (SEC-admission-bootstrap-ca-optional §32), and a binding of a Host that changed has the groups of that Host placed
 /// again; a Client Agent first arrived over a Gateway's Host has the Gateway's groups placed again
 /// (SRV-instance-opens-chosen-planes §8);
 /// a floor has the floors read again; an enrolment request or the window has the window

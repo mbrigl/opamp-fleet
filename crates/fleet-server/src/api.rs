@@ -1,4 +1,4 @@
-//! The REST API v1 — the Server's integration contract (DEV-nine-crates-transport-apart, SRV-configurations-compose-one-map) — and the bundled
+//! The REST API v1 — the Server's integration contract (DEV-ten-crates-drivers-apart, SRV-configurations-compose-one-map) — and the bundled
 //! rudimentary UI. Both belong to the Operator plane and are served on its own listener
 //! (SEC-tls13-bounded-input-capped-waits); the Agent-facing artifact download is the Agent plane's, in
 //! `transport`.
@@ -55,9 +55,9 @@ use paging::Asked;
                                               thing rolled out (PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts)"),
         (name = "enrolment", description = "How a host gets its first certificate: a window an \
                                             operator opens, and requests an operator decides \
-                                            (SEC-admission-by-client-certificate)"),
+                                            (SEC-admission-bootstrap-ca-optional)"),
         (name = "revocation", description = "What the client CA signed, and the certificates the \
-                                             Server no longer admits (SEC-admission-by-client-certificate)")
+                                             Server no longer admits (SEC-admission-bootstrap-ca-optional)")
     )
 )]
 struct ApiDoc;
@@ -156,7 +156,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         ))
         // The one route that legitimately carries a program: the framework's 2 MiB default would
         // refuse every real agent binary, so the upload streams past it and the handler bounds it
-        // by `max_package_size_bytes` instead (DEV-nine-crates-transport-apart). No other route is unbounded.
+        // by `max_package_size_bytes` instead (DEV-ten-crates-drivers-apart). No other route is unbounded.
         .routes(routes!(put_package_entry, delete_package_entry).layer(DefaultBodyLimit::disable()))
         .routes(routes!(put_entry_signature, delete_entry_signature))
         .routes(routes!(list_package_floors))
@@ -224,7 +224,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         router
     };
     // Outside every route, so the guard covers every route on this listener — including the
-    // UI and the API docs, which are as much of the plane as `/api/v1` is (SEC-admission-by-client-certificate).
+    // UI and the API docs, which are as much of the plane as `/api/v1` is (SEC-admission-bootstrap-ca-optional).
     let router = if state.guarded() {
         router.layer(middleware::from_fn_with_state(state.clone(), authenticate))
     } else {
@@ -305,7 +305,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-/// The bundled UI: one embedded page, no frontend toolchain (DEV-nine-crates-transport-apart).
+/// The bundled UI: one embedded page, no frontend toolchain (DEV-ten-crates-drivers-apart).
 async fn index() -> Html<&'static str> {
     Html(include_str!("../static/index.html"))
 }
@@ -403,7 +403,7 @@ fn agent_response(state: &OperatorCases, uid: &InstanceUid) -> Response {
 /// scripts from setting it, so a value other than `same-origin` (the bundled UI) or `none` (a
 /// user-initiated load) marks a cross-site caller, which is refused. A non-browser client — `curl`,
 /// a portal — sends no such header and is unaffected, which is why this needs no token and no change
-/// to any API client. It is not authentication (that is a separate decision, SEC-admission-by-client-certificate); it only
+/// to any API client. It is not authentication (that is a separate decision, SEC-admission-bootstrap-ca-optional); it only
 /// keeps a browser from being turned into a confused deputy.
 ///
 /// A browser without Fetch Metadata still sends `Origin` on a `POST`, so without `Sec-Fetch-Site`
@@ -2965,7 +2965,7 @@ async fn list_bootstrap_certificates(State(state): State<Arc<OperatorCases>>) ->
         (status = 400, description = "No organization, organizational_unit or password, a subject attribute this route does not know, a country that is not two upper-case letters, another value out of bounds, validity_days outside 1 to 90, or a password outside 8 to 128 characters", body = ErrorBody),
         (status = 403, description = "Refused as a cross-site request (Sec-Fetch-Site)", body = ErrorBody),
         (status = 404, description = "Enrolment is not configured", body = ErrorBody),
-        (status = 409, description = "No bootstrap_ca_key_file is configured, the bootstrap CA has ended, or the record is full", body = ErrorBody),
+        (status = 409, description = "No bootstrap_ca_file or bootstrap_ca_key_file is configured, the bootstrap CA has ended, or the record is full", body = ErrorBody),
         (status = 503, description = "The audit record cannot be written; nothing was handed out — retry after Retry-After", content_type = "text/plain", body = String, headers(("Retry-After" = u64, description = "Seconds to wait before asking again")))
     )
 )]
@@ -3037,6 +3037,10 @@ async fn issue_bootstrap_certificate(
             )
                 .into_response()
         }
+        Err(IssueError::NoCa) => error(
+            StatusCode::CONFLICT,
+            "this Server trusts no bootstrap CA — set [enrolment] bootstrap_ca_file",
+        ),
         Err(IssueError::NoKey) => error(
             StatusCode::CONFLICT,
             "this Server does not hold the bootstrap CA's key — set [enrolment] \
@@ -3818,14 +3822,14 @@ struct CertificateRef {
     serial: String,
 }
 
-/// What to revoke: a certificate (SEC-admission-by-client-certificate §27).
+/// What to revoke: a certificate (SEC-admission-bootstrap-ca-optional §27).
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RevokeRequest {
     certificate: CertificateRef,
 }
 
-/// One revocation (SEC-admission-by-client-certificate §30).
+/// One revocation (SEC-admission-bootstrap-ca-optional §30).
 #[derive(Serialize, ToSchema)]
 struct RevocationView {
     /// What `DELETE` names.
@@ -4196,7 +4200,7 @@ async fn list_revocations(
 
 /// Revokes a certificate, and every renewal of it. Every session it admitted ends at once, and no
 /// new one is admitted. There is no credential to revoke: the Agent plane admits by client
-/// certificate alone (SEC-admission-by-client-certificate §29).
+/// certificate alone (SEC-admission-bootstrap-ca-optional §29).
 #[utoipa::path(
     post,
     path = "/api/v1/revocations",
@@ -4255,7 +4259,7 @@ async fn revoke(
             } = &entry.revoked;
             let mut withdrawn = 0;
             if authority == "bootstrap" {
-                // The requests it carried wait no longer, on every instance (SEC-admission-by-client-certificate §28);
+                // The requests it carried wait no longer, on every instance (SEC-admission-bootstrap-ca-optional §28);
                 // approving one is refused either way.
                 withdrawn = state.withdraw_revoked(issuers, serial);
             }

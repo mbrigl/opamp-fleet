@@ -1051,6 +1051,7 @@ dependencies = [
  "hex",
  "libc",
  "opamp",
+ "opamp-connect",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-http",
@@ -1159,6 +1160,7 @@ dependencies = [
  "libc",
  "object_store",
  "opamp",
+ "opamp-connect",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",
@@ -1191,7 +1193,6 @@ version = "0.1.0"
 dependencies = [
  "fleet-pki",
  "libcrux-ml-kem",
- "ml-dsa",
  "reqwest",
  "ring",
  "rustls",
@@ -2422,22 +2423,28 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 name = "opamp"
 version = "0.20.0"
 dependencies = [
- "axum",
  "flate2",
- "fleet-tls",
- "fleet-transport",
- "futures-util",
- "hyper",
- "hyper-util",
  "prost",
  "prost-build",
  "protox",
+ "uuid",
+]
+
+[[package]]
+name = "opamp-connect"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "fleet-tls",
+ "fleet-transport",
+ "futures-util",
+ "opamp",
+ "prost",
  "reqwest",
  "rustls",
  "tokio",
  "tokio-tungstenite",
  "tracing",
- "uuid",
 ]
 
 [[package]]

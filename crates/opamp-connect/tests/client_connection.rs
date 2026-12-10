@@ -1,4 +1,4 @@
-//! One upstream connection built from its description (DEV-nine-crates-transport-apart): the client's TLS, credential and
+//! One upstream connection built from its description (DEV-ten-crates-drivers-apart): the client's TLS, credential and
 //! transport against the server's listener, through the probe and through a full run.
 
 use std::sync::Arc;
@@ -10,10 +10,11 @@ use fleet_tls::client::{ClientTls, Timeouts};
 use fleet_tls::Identity;
 use fleet_transport::server::listen::{ClientAuth, Handle, Listener, PeerCertificate, ServerTls};
 use futures_util::{SinkExt, StreamExt};
-use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
+use opamp_connect::client::Connection;
+use opamp_connect::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -114,7 +115,7 @@ fn serve(pki: &Pki) -> u16 {
 fn serve_tls(tls: ServerTls) -> u16 {
     fleet_tls::install_ring_provider();
     let tls = tls.rustls_config().expect("server config");
-    let router = opamp::server::router(Arc::new(Gate), Settings::new(4096)).route(
+    let router = opamp_connect::server::router(Arc::new(Gate), Settings::new(4096)).route(
         "/moved",
         post(|| async {
             (
@@ -167,7 +168,7 @@ fn report() -> Option<AgentToServer> {
 
 /// The probe proves a connection over either transport with the trust, the identity and the
 /// credential the description names — and fails without the identity the server asks for.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn the_probe_connects_with_the_described_material_on_both_transports() {
     let pki = Pki::new();
@@ -175,12 +176,12 @@ async fn the_probe_connects_with_the_described_material_on_both_transports() {
     for scheme in ["wss", "https"] {
         let endpoint = format!("{scheme}://localhost:{port}/v1/opamp");
         let with = connection(endpoint.clone(), &pki, Some(pki.issue("agent")));
-        opamp::client::connection::probe(&with, report)
+        opamp_connect::client::connection::probe(&with, report)
             .await
             .unwrap_or_else(|e| panic!("{scheme}: {e}"));
         let without = connection(endpoint, &pki, None);
         assert!(
-            opamp::client::connection::probe(&without, report)
+            opamp_connect::client::connection::probe(&without, report)
                 .await
                 .is_err(),
             "{scheme}: a connection without the client certificate was admitted"
@@ -209,13 +210,13 @@ async fn through_the_proxy_the_server_admits_the_client_by_its_certificate() {
         connection(endpoint.clone(), &pki, Some(pki.issue("agent"))),
         &proxy,
     );
-    opamp::client::connection::probe(&with, report)
+    opamp_connect::client::connection::probe(&with, report)
         .await
         .expect("admitted through the proxy");
     assert_eq!(proxy.targets(), [format!("localhost:{port}")]);
     let without = through(connection(endpoint.clone(), &pki, None), &proxy);
     assert!(
-        opamp::client::connection::probe(&without, report)
+        opamp_connect::client::connection::probe(&without, report)
             .await
             .is_err(),
         "a connection without the client certificate was admitted"
@@ -225,7 +226,7 @@ async fn through_the_proxy_the_server_admits_the_client_by_its_certificate() {
         connection(endpoint, &other, Some(other.issue("agent"))),
         &proxy,
     );
-    let error = opamp::client::connection::probe(&untrusted, report)
+    let error = opamp_connect::client::connection::probe(&untrusted, report)
         .await
         .expect_err("a server of another CA was trusted");
     assert!(error.contains("certificate"), "{error}");
@@ -251,7 +252,7 @@ async fn a_proxy_that_demands_credentials_fails_the_probe_saying_so() {
         ),
         &proxy,
     );
-    let error = opamp::client::connection::probe(&refused, report)
+    let error = opamp_connect::client::connection::probe(&refused, report)
         .await
         .expect_err("refused by the proxy");
     assert!(error.contains("demands credentials"), "{error}");
@@ -271,12 +272,12 @@ async fn over_https_the_exchange_and_the_probe_go_through_the_proxy() {
         connection(endpoint.clone(), &pki, Some(pki.issue("agent"))),
         &proxy,
     );
-    opamp::client::connection::probe(&with, report)
+    opamp_connect::client::connection::probe(&with, report)
         .await
         .expect("admitted through the proxy");
     let without = through(connection(endpoint, &pki, None), &proxy);
     assert!(
-        opamp::client::connection::probe(&without, report)
+        opamp_connect::client::connection::probe(&without, report)
             .await
             .is_err(),
         "a connection without the client certificate was admitted"
@@ -329,7 +330,7 @@ async fn with_basic_each_connect_carries_the_credential() {
             !shown.contains("s3cret") && !shown.contains("ZmxlZXQ6"),
             "{shown}"
         );
-        opamp::client::connection::probe(&described, report)
+        opamp_connect::client::connection::probe(&described, report)
             .await
             .unwrap_or_else(|e| panic!("{scheme}: {e}"));
     }
@@ -359,7 +360,7 @@ async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
             "fleet",
             "wrong",
         );
-        let error = opamp::client::connection::probe(&refused, report)
+        let error = opamp_connect::client::connection::probe(&refused, report)
             .await
             .expect_err("refused by the proxy");
         assert!(
@@ -371,7 +372,7 @@ async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
 }
 
 /// An OpAMP endpoint never legitimately redirects, so the client does not follow one.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_redirect_is_not_followed() {
     let pki = Pki::new();
@@ -381,7 +382,7 @@ async fn a_redirect_is_not_followed() {
         &pki,
         Some(pki.issue("agent")),
     );
-    let error = opamp::client::connection::probe(&moved, report)
+    let error = opamp_connect::client::connection::probe(&moved, report)
         .await
         .expect_err("a redirect is a failure");
     assert!(error.contains("307"), "{error}");
@@ -389,7 +390,7 @@ async fn a_redirect_is_not_followed() {
 
 /// The one builder of a Client's HTTPS clients follows no redirect either: the answer to the
 /// request is the redirect itself, whoever builds the client.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn an_https_client_follows_no_redirect() {
     let pki = Pki::new();
@@ -492,7 +493,7 @@ async fn a_proxy_that_demands_credentials_fails_the_attempt_and_the_next_waits_a
     tokio::time::timeout(Duration::from_secs(60), async {
         tokio::select! {
             () = proxy.until(2) => {}
-            _ = opamp::client::connection::run(&refused, &mut once, &mut never) => {
+            _ = opamp_connect::client::connection::run(&refused, &mut once, &mut never) => {
                 panic!("the run ended")
             }
         }
@@ -518,7 +519,7 @@ async fn a_proxy_that_demands_credentials_fails_the_attempt_and_the_next_waits_a
 }
 
 /// `run` picks the transport by scheme and carries a session over it.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
     let pki = Pki::new();
@@ -532,7 +533,7 @@ async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
         let mut session = Once::default();
         let ended = tokio::time::timeout(
             Duration::from_secs(10),
-            opamp::client::connection::run(&described, &mut session, &mut Never),
+            opamp_connect::client::connection::run(&described, &mut session, &mut Never),
         )
         .await
         .expect("within the bound")
@@ -567,7 +568,7 @@ async fn a_tls12_only_server_fails_the_handshake() {
             fleet_tls::private_key(&identity.key_pem).expect("key"),
         )
         .expect("server config");
-    let router = opamp::server::router(Arc::new(Gate), Settings::new(4096));
+    let router = opamp_connect::server::router(Arc::new(Gate), Settings::new(4096));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     tokio::spawn(
@@ -581,7 +582,7 @@ async fn a_tls12_only_server_fails_the_handshake() {
             &pki,
             Some(pki.issue("agent")),
         );
-        let error = opamp::client::connection::probe(&described, report)
+        let error = opamp_connect::client::connection::probe(&described, report)
             .await
             .expect_err("a TLS 1.2 server was reached");
         assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
@@ -618,7 +619,7 @@ impl Handler for Mirror {
 #[tokio::test]
 async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
     const LIMIT: usize = 1 << 20;
-    let router = opamp::server::router(Arc::new(Mirror), Settings::new(LIMIT));
+    let router = opamp_connect::server::router(Arc::new(Mirror), Settings::new(LIMIT));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -734,7 +735,7 @@ async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(),
         let described = described(format!("{scheme}://localhost:{port}/v1/opamp"), tls.clone());
         outcomes.push((
             scheme,
-            opamp::client::connection::probe(&described, report).await,
+            opamp_connect::client::connection::probe(&described, report).await,
         ));
     }
     outcomes
@@ -813,7 +814,7 @@ async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connect
             described(format!("wss://localhost:{port}/v1/opamp"), tls.clone()),
             &proxy,
         );
-        async move { opamp::client::connection::probe(&described, report).await }
+        async move { opamp_connect::client::connection::probe(&described, report).await }
     };
     probe(both)
         .await

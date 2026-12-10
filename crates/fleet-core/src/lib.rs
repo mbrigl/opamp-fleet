@@ -1,16 +1,16 @@
 //! What the Server and the Client implement identically that is this project's own rather than
-//! OpAMP's (DEV-nine-crates-transport-apart): the `supervisor.*` attribute keys (`attributes`), the version this build reports and its grammar, the platform vocabulary,
+//! OpAMP's (DEV-ten-crates-drivers-apart): the `supervisor.*` attribute keys (`attributes`), the version this build reports and its grammar, the platform vocabulary,
 //! when a certificate counts as ending and what a certificate is called (OPS-operator-program-fleetctl), and the
 //! bootstrap certificate's PKCS#12 file (SEC-bootstrap-certificates-and-enrolment), and the host a certificate that names none is
 //! taken for (CLT-modes-and-gateway), and the proofs a renewal and an enrolment request carry in their CSR
 //! (CLT-modes-and-gateway §18, §20 and §21), what a package signature and a floor signature cover
 //! (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor), the token buckets a sender is counted in (SEC-tls13-bounded-input-capped-waits, CLT-gateway-rate-limits-hosts), where the
-//! Server serves the Gateways' revocation list and the shape of its body (SEC-admission-by-client-certificate §34), the URI
+//! Server serves the Gateways' revocation list and the shape of its body (SEC-admission-bootstrap-ca-optional §34), the URI
 //! that names a client certificate's host and its reading (`host`), and the link of an
 //! audit record's hash chain (`audit_chain`). What only the Client
-//! and the operator tool share is in `fleet-util` (DEV-nine-crates-transport-apart).
+//! and the operator tool share is in `fleet-util` (DEV-ten-crates-drivers-apart).
 //! The protocol and its transport, TLS included, are in the `opamp` crate, and keys, requests and
-//! certificates in the `fleet-pki` crate (DEV-nine-crates-transport-apart).
+//! certificates in the `fleet-pki` crate (DEV-ten-crates-drivers-apart).
 
 #![forbid(unsafe_code)]
 

@@ -154,7 +154,7 @@ pub struct Engine {
     /// to record it (CLT-agent-and-gateway-measures §15). Bounded: with no metrics destination
     /// nothing records it, and the oldest goes first.
     measured: Arc<Mutex<VecDeque<Measured>>>,
-    /// The certificate request last queued on this connection (SEC-admission-by-client-certificate): a new one goes out at
+    /// The certificate request last queued on this connection (SEC-admission-bootstrap-ca-optional): a new one goes out at
     /// once, the same one again only with the next report.
     last_csr: Option<Vec<u8>>,
     /// The high-water marks every Supervisor of this Client shares (PKG-versions-high-water-mark-floor §8), kept so a
@@ -483,7 +483,7 @@ impl Engine {
     }
 
     /// Asks the Server for a client certificate when it signs them and this Client needs one
-    /// (SEC-admission-by-client-certificate). Driven by capability rather than configuration: a Server that declares nothing
+    /// (SEC-admission-bootstrap-ca-optional). Driven by capability rather than configuration: a Server that declares nothing
     /// is never asked, and one that does hands this host an identity before mutual TLS is switched
     /// on, which is what makes switching it on uneventful.
     ///
@@ -2839,7 +2839,7 @@ mod tests {
     /// A new certificate request is owed at once, so it never waits for a heartbeat; the same one
     /// re-sent while it waits for an operator rides the next report, so it never answers every
     /// answer (SEC-bootstrap-certificates-and-enrolment §9).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_new_certificate_request_is_owed_at_once_and_a_repeated_one_is_not() {
         let dir = tempfile::tempdir().expect("tempdir");

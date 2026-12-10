@@ -1,5 +1,5 @@
 //! What a certificate signing request asks for, read with `x509-parser`: the strict decode of a
-//! request and the reading of a URI it requests (DEV-nine-crates-transport-apart §24).
+//! request and the reading of a URI it requests (DEV-ten-crates-drivers-apart §24).
 //!
 //! A request arrives as PEM and is decoded once, strictly, by [`der`]: every proof, every claim and
 //! the key that is signed are then read from those same bytes. Two PEM readers can pick different
@@ -99,7 +99,7 @@ mod tests {
     /// One block with whitespace around it is read; text before or after it or on a boundary's
     /// line, a second block, another label, a header, and content that is no request are refused — what makes every
     /// reader of a request read the same one (CLT-modes-and-gateway §18 and §21).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_request_is_exactly_one_pem_block() {

@@ -8,7 +8,7 @@
 //! CA — the Server's certificate and the package signing key; `server-cert` makes another server certificate, for the
 //! Server or a Gateway; `bootstrap-ca` makes a new bootstrap CA to replace the Server's; `status`
 //! says when the server CA in the offline directory ends. None of them makes a host certificate,
-//! which a host obtains through enrolment alone (SEC-admission-by-client-certificate), nor a bootstrap certificate, which
+//! which a host obtains through enrolment alone (SEC-admission-bootstrap-ca-optional), nor a bootstrap certificate, which
 //! the Server issues (OPS-operator-program-fleetctl). The Server binary makes no CA and no server certificate; it reads
 //! its own certificates' ends with its own `pki status`, by the same rule, [`fleet_core::ending`].
 
@@ -2395,7 +2395,7 @@ mod tests {
         assert_eq!((ca.not_after - ca.not_before).whole_days(), 365);
         // The Server starts on it and signs with it.
         let enrolment = fleet_server::config::EnrolmentConfig {
-            bootstrap_ca_file: out.join("bootstrap-ca.pem"),
+            bootstrap_ca_file: Some(out.join("bootstrap-ca.pem")),
             bootstrap_ca_key_file: Some(out.join("bootstrap-ca-key.pem")),
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
@@ -2648,7 +2648,7 @@ mod tests {
 
     /// With the CA keys on the token, `init` makes neither the client CA nor the bootstrap CA,
     /// writes none of their four files, and its fragment names `[tls]` alone.
-    /// Verifies: OPS-operator-program-fleetctl, SEC-admission-by-client-certificate
+    /// Verifies: OPS-operator-program-fleetctl, SEC-admission-bootstrap-ca-optional
     #[test]
     fn init_with_the_ca_keys_on_the_token_leaves_both_cas_to_it() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2778,7 +2778,7 @@ mod tests {
     /// `pki token-init` makes the client CA's, the bootstrap CA's and the audit key on the token,
     /// none extractable, signs both CA certificates through it, writes no key file, and refuses a
     /// label the token holds already.
-    /// Verifies: OPS-operator-program-fleetctl, SEC-admission-by-client-certificate
+    /// Verifies: OPS-operator-program-fleetctl, SEC-admission-bootstrap-ca-optional
     #[test]
     fn token_init_makes_the_keys_on_the_token_and_writes_none() {
         let Some((token, _pin)) = fresh_token() else {

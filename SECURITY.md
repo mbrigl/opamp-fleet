@@ -83,7 +83,7 @@ tag, a mutable reference accepted with its risk in
 
 **Admission is a fleet-wide trust boundary; within it the host is the only bound between Agents**
 ([SEC-bootstrap-certificates-and-enrolment §11](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
-[SEC-admission-by-client-certificate §12](docs/adr/SEC-admission-by-client-certificate.md),
+[SEC-admission-bootstrap-ca-optional §12](docs/adr/SEC-admission-bootstrap-ca-optional.md),
 and
 [CLT-modes-and-gateway §18](docs/adr/CLT-modes-and-gateway.md)). A peer reaches the OpAMP
 endpoint by proving *fleet membership* with a client certificate
@@ -122,7 +122,7 @@ partition's next rollout, and the fleet view shows such an Agent waiting before 
 trust domain, mark only real Gateways as such (`PUT /api/v1/hosts/{host}/gateway`), and do not
 place mutually distrusting Agents behind one Gateway or in one fleet; isolate them by separate
 Server instance or network segment. The alternatives that were weighed are in
-SEC-admission-by-client-certificate.
+SEC-admission-bootstrap-ca-optional.
 
 ## Supported versions
 

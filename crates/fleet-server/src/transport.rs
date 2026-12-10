@@ -4,8 +4,8 @@
 //!
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline
-//! describes. The communication is `opamp::server`'s, shared with the Gateway and the Supervisor
-//! Endpoint (DEV-nine-crates-transport-apart); what is the Server's is the [`Fleet`] handler, which hands
+//! describes. The communication is `opamp_connect::server`'s, shared with the Gateway and the Supervisor
+//! Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`] handler, which hands
 //! every decoded report to [`AgentCases`], so transport is carriage, never semantics. Every route
 //! of the plane reaches state through [`AgentCases`] alone (SRV-two-use-case-layers §2).
 
@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use fleet_transport::server::listen::PeerCertificate;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{
+use opamp_connect::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Unreadable,
 };
 use serde::Deserialize;
@@ -33,19 +33,19 @@ use crate::packages::{PackageId, Platform};
 use crate::tls::Peer;
 
 /// The endpoint path the Baseline names as the default, and the protobuf media type it requires —
-/// both from the shared crate, because the Gateway serves the same endpoint (DEV-nine-crates-transport-apart).
+/// both from the shared crate, because the Gateway serves the same endpoint (DEV-ten-crates-drivers-apart).
 pub use opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 
 /// What a message is refused with while the instance holds no lease it can prove.
 const NO_LEASE: &str = "this instance holds no lease it can prove; connect again";
 
 /// `401` without a challenge: the Agent plane admits by certificate, which no header can supply
-/// (SEC-admission-by-client-certificate §1).
+/// (SEC-admission-bootstrap-ca-optional §1).
 fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }
 
-/// Where a Gateway fetches the revoked certificates it refuses (SEC-admission-by-client-certificate §34).
+/// Where a Gateway fetches the revoked certificates it refuses (SEC-admission-bootstrap-ca-optional §34).
 pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 
 /// Where every member fetches the floor of each Agent type (PKG-versions-high-water-mark-floor §15).
@@ -72,7 +72,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
         )
         .with_state(cases.clone());
     let fleet = Fleet(cases.clone());
-    let mut router = opamp::server::router(Arc::new(fleet), settings).merge(gateways);
+    let mut router = opamp_connect::server::router(Arc::new(fleet), settings).merge(gateways);
     if cases.requires_admission() {
         // The outermost layer: every plain-HTTP POST and the upgrade GET — checked before the
         // WebSocket upgrade completes — answers 401 without a certificate that admits.
@@ -86,7 +86,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
 /// The listener asks for no client certificate, and nothing here reads one.
 pub fn enrolment_router(cases: Arc<AgentCases>) -> Router {
     let settings = Settings::new(cases.max_message_size());
-    opamp::server::router(Arc::new(Fleet(cases.clone())), settings)
+    opamp_connect::server::router(Arc::new(Fleet(cases.clone())), settings)
         // On the routes alone: a path the listener does not serve is `404` before any token is
         // read (SEC-enrolment-by-token §1).
         .route_layer(middleware::from_fn_with_state(cases, admit_token))
@@ -133,7 +133,7 @@ async fn admit_token(
     }
 }
 
-/// The package download route (SEC-admission-by-client-certificate §18), which the root wraps in
+/// The package download route (SEC-admission-bootstrap-ca-optional §18), which the root wraps in
 /// [`guard_download`]. It lives on the Agent plane rather than with the rest of `/api/v1` because
 /// the split between the two planes is by *audience*, not by path.
 pub fn download_router(cases: Arc<AgentCases>) -> Router {
@@ -313,7 +313,7 @@ fn read_chunks(
 }
 
 /// The revoked certificates of the client CA, chains resolved, for a host marked as a Gateway
-/// (SEC-admission-by-client-certificate §34). Admitted as `/v1/opamp` is, by the layer around both; what is checked
+/// (SEC-admission-bootstrap-ca-optional §34). Admitted as `/v1/opamp` is, by the layer around both; what is checked
 /// here is that the member is a Gateway.
 async fn gateway_revocations(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
     let host = match request.extensions().get::<Peer>() {
@@ -393,7 +393,7 @@ fn over_rate() -> Response {
 }
 
 async fn admit(State(cases): State<Arc<AgentCases>>, mut request: Request, next: Next) -> Response {
-    // An `Authorization` header is not read here or anywhere behind it (SEC-admission-by-client-certificate §1).
+    // An `Authorization` header is not read here or anywhere behind it (SEC-admission-bootstrap-ca-optional §1).
     let peer = peer_ip(&request);
     let websocket = request
         .headers()
@@ -469,7 +469,7 @@ impl Handler for Fleet {
                 proofs,
                 request.extensions.get::<Peer>(),
                 request.extensions.get::<crate::enrolment_token::Admitted>(),
-                request.transport == opamp::server::Transport::WebSocket,
+                request.transport == opamp_connect::server::Transport::WebSocket,
                 request.peer,
             )
             .ok_or_else(|| Rejection {

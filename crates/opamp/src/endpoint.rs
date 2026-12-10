@@ -1,5 +1,5 @@
 //! The OpAMP endpoint's protocol shell — what any server-side of this protocol must do with a
-//! request body, framework-free (DEV-nine-crates-transport-apart).
+//! request body, framework-free (DEV-ten-crates-drivers-apart).
 //!
 //! There are two OpAMP server endpoints in this project: the Server's, and the Client's own when it
 //! runs as a Gateway — downstream, a Gateway *is* an OpAMP server
@@ -138,7 +138,7 @@ mod tests {
 
     /// The rule this module exists for: a small gzip that decompresses past the limit is refused,
     /// and decompression stops at the limit rather than running to completion first.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would() {
         let body = gzipped(&vec![b'a'; 10 * 1024 * 1024]);
@@ -152,7 +152,7 @@ mod tests {
         );
     }
 
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn what_is_not_gzip_under_a_gzip_header_is_refused() {
         assert_eq!(
@@ -167,7 +167,7 @@ mod tests {
         );
     }
 
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn an_encoding_this_endpoint_does_not_implement_names_itself() {
         assert_eq!(

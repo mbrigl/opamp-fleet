@@ -415,7 +415,7 @@ cat > "$rust/bin/cargo" <<'STUB'
 # Client's names reqwest, as the check that it reads no platform proxy needs.
 case "$*" in
   "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
-  "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
+  "tree -p opamp-connect "*) printf 'opamp-connect v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
   "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac
 [ "$*" = "nextest run --workspace --locked --retries 0" ] || exit 0
@@ -445,7 +445,7 @@ echo "$*" >> "$CARGO_CALLS"
 [ "$*" = "$CARGO_FAILS" ] && exit 101
 case "$*" in
   "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
-  "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
+  "tree -p opamp-connect "*) printf 'opamp-connect v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
   "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac
 exit 0

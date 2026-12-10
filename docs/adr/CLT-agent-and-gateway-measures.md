@@ -1191,7 +1191,7 @@ These tests verify this record:
     `an_offered_private_key_is_refused_by_name` (clause 39).
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   `a_measure_is_handed_on_with_its_agents_names` (clause 15).
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp/src/client/ws.rs):
+- [`crates/opamp/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   `a_lost_connection_is_told_to_the_session` (clause 15).
 -
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):

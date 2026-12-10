@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{
+use opamp_connect::server::{
     Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Transports, Unreadable,
 };
 use prost::Message as _;
@@ -155,7 +155,7 @@ impl Handler for Echo {
 
 async fn serve(settings: Settings) -> (SocketAddr, Arc<Echo>) {
     let handler = Arc::new(Echo::default());
-    let app = opamp::server::router(handler.clone(), settings);
+    let app = opamp_connect::server::router(handler.clone(), settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -207,7 +207,7 @@ fn decoded(message: Message) -> ServerToAgent {
     frame::decode(&data, LIMIT).expect("a framed ServerToAgent")
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_plain_http_exchange_is_answered_by_the_handler() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -239,7 +239,7 @@ async fn a_plain_http_reply_past_the_limit_is_reported_unsent() {
     assert_eq!(unsent[0].instance_uid, b"agent-a");
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -257,7 +257,7 @@ async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     assert_eq!(reply.instance_uid, b"unreadable");
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn the_body_rules_are_the_specifications() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -288,7 +288,7 @@ async fn the_body_rules_are_the_specifications() {
     assert_eq!(reply.instance_uid, b"zipped");
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -304,7 +304,7 @@ async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     assert_eq!(refused.headers()["www-authenticate"], "Bearer");
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_websocket_carries_replies_and_pushes() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -516,7 +516,10 @@ fn listen(window: Option<Duration>) -> Served {
     if let Some(window) = window {
         listener = listener.with_pace(window, 1024);
     }
-    tokio::spawn(listener.serve(opamp::server::router(handler.clone(), Settings::new(LIMIT))));
+    tokio::spawn(listener.serve(opamp_connect::server::router(
+        handler.clone(),
+        Settings::new(LIMIT),
+    )));
     Served {
         addr,
         handler,
@@ -633,7 +636,7 @@ async fn a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connec
     }
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn an_oversized_websocket_message_is_closed_with_1009() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -697,7 +700,7 @@ async fn an_oversized_message_left_unread_is_answered_by_a_graceful_close() {
     .expect("the session ends");
 }
 
-// Verifies: DEV-nine-crates-transport-apart
+// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_websocket_only_endpoint_on_any_path_serves_no_plain_http() {
     let (addr, _) = serve(Settings {

@@ -1,6 +1,6 @@
 [package]
 name = "fleet-core"
-description = "What the Server and the Client of OpAMP Fleet implement identically, beyond the protocol (DEV-nine-crates-transport-apart)"
+description = "What the Server and the Client of OpAMP Fleet implement identically, beyond the protocol (DEV-ten-crates-drivers-apart)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,8 +15,8 @@ git2.workspace = true
 
 [dependencies]
 # Keys, certificate requests and certificates, read and verified: the one workspace crate this one
-# names (DEV-nine-crates-transport-apart §26). Without `issue`, so the Client links no issuing code
-# through this crate (DEV-nine-crates-transport-apart §24).
+# names (DEV-ten-crates-drivers-apart §26). Without `issue`, so the Client links no issuing code
+# through this crate (DEV-ten-crates-drivers-apart §24).
 fleet-pki.workspace = true
 # The shape of the Gateways' revocation list, which the Server writes and a Gateway reads; already
 # linked by both ends.
@@ -48,7 +48,7 @@ ml-dsa = { workspace = true, optional = true }
 # (SEC-secrets-wiped-client-copies-locked). No TLS or crypto backend comes with zeroize itself
 # (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
-# What the Server and the operator program do alike on a PKCS#11 token (SEC-admission-by-client-certificate, OPS-operator-program-fleetctl §5),
+# What the Server and the operator program do alike on a PKCS#11 token (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5),
 # behind the `pkcs11` feature: only those two turn it on, so the Client does not build it.
 cryptoki = { workspace = true, optional = true }
 
@@ -61,7 +61,7 @@ post-quantum = ["dep:ml-dsa", "fleet-pki/post-quantum"]
 
 [dev-dependencies]
 # The ML-DSA-65 tests that need both crates issue their certificates with `fleet-pki`, and name
-# them with `x509-cert` (DEV-nine-crates-transport-apart §24).
+# them with `x509-cert` (DEV-ten-crates-drivers-apart §24).
 fleet-pki = { workspace = true, features = ["issue"] }
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 # The tests sign what the pair check verifies; signing needs the system's randomness, which only
@@ -73,5 +73,5 @@ syn.workspace = true
 quote.workspace = true
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 # The crate edges are read from the dependency tables of every manifest
-# (DEV-nine-crates-transport-apart §26).
+# (DEV-ten-crates-drivers-apart §26).
 toml.workspace = true

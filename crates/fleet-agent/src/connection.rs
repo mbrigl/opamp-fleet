@@ -145,7 +145,7 @@ pub fn merge(
             destination_endpoint: pick(|s| !s.destination_endpoint.is_empty())
                 .map(|s| s.destination_endpoint)
                 .unwrap_or_default(),
-            // The issued client identity (SEC-admission-by-client-certificate). Folded like every other field: a later offer
+            // The issued client identity (SEC-admission-bootstrap-ca-optional). Folded like every other field: a later offer
             // that says nothing about the certificate leaves the one in force alone, which is what
             // makes an endpoint move safe for a fleet already on mutual TLS.
             certificate: pick(|s| s.certificate.is_some()).and_then(|s| s.certificate),
@@ -172,7 +172,7 @@ pub fn merge(
 /// `ProxyConnectionSettings` is the operator's local decision, `[proxy]` in `supervisor.toml`: a
 /// Server that set it would route the fleet's connections through a host of its choosing
 /// (CLT-proxy-tunnel-in-fleet-transport §8). Offered `headers` have no reader on the Agent plane, which
-/// admits by client certificate alone (SEC-admission-by-client-certificate): an applied one would be a value the Server plants
+/// admits by client certificate alone (SEC-admission-bootstrap-ca-optional): an applied one would be a value the Server plants
 /// on every connection of the fleet. They are named by their keys, never their values — the
 /// message travels to the Server and into the log file.
 pub fn unhonoured(settings: &OpAmpConnectionSettings) -> Result<(), String> {
@@ -269,7 +269,7 @@ pub async fn verify(
     let tls = crate::tls::client_tls_for(config, candidate_cert)?;
     let mut candidate = crate::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
-    opamp::client::connection::probe(&candidate, probe_report).await
+    opamp_connect::client::connection::probe(&candidate, probe_report).await
 }
 
 #[cfg(test)]
@@ -662,7 +662,7 @@ mod tests {
 
     /// The verification connect carries no `Authorization` on either transport — not one an offer
     /// planted in its `headers`, and not one a leftover `[auth]` in the file still names.
-    /// Verifies: SEC-connection-settings-never-plaintext, SEC-admission-by-client-certificate
+    /// Verifies: SEC-connection-settings-never-plaintext, SEC-admission-bootstrap-ca-optional
     #[tokio::test]
     async fn verify_sends_no_authorization_even_when_one_is_offered() {
         // The `http` probe builds a reqwest client, which needs a process-wide provider.

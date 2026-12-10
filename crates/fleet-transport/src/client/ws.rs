@@ -1,5 +1,5 @@
 //! The opening of a WebSocket, within its bounds, and the watch on a silent one, behind the
-//! `client` feature (API-silent-websocket-is-ended, DEV-nine-crates-transport-apart §29).
+//! `client` feature (API-silent-websocket-is-ended, DEV-ten-crates-drivers-apart §29).
 //!
 //! [`open`] resolves the endpoint's name within one bound and tries its addresses in turn, each
 //! within the same bound; it is the one way this crate opens a WebSocket. [`Silence`] holds when a

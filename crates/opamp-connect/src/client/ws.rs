@@ -4,19 +4,19 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use crate::frame;
-use crate::proto::{AgentToServer, ServerToAgent};
 use fleet_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
 use fleet_transport::client::Backoff;
 use fleet_transport::proxy::Proxy;
 use futures_util::{SinkExt, StreamExt};
+use opamp::frame;
+use opamp::proto::{AgentToServer, ServerToAgent};
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tracing::{info, warn};
 
-use super::{AfterReply, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 
 /// One WebSocket connection's material, built by the application.
 pub struct Settings {
@@ -46,7 +46,7 @@ pub const WITHOUT_HEARTBEAT: Duration = Duration::from_secs(30);
 /// The bounds of a silent connection with the heartbeat `heartbeat`, as `fleet-transport`'s
 /// `Silence` holds them: the end after one interval, the ping after half of one
 /// (API-silent-websocket-is-ended). What a heartbeat interval means is OpAMP's, so this stays here
-/// (DEV-nine-crates-transport-apart §29).
+/// (DEV-ten-crates-drivers-apart §29).
 #[must_use]
 pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
     let end_after = heartbeat
@@ -500,6 +500,38 @@ mod tests {
         assert!(floored >= Duration::from_secs(30), "the step: {floored:?}");
     }
 
+    /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
+    /// seconds, not the day: the core hands the wait on as named, and the driver floors it at the
+    /// backoff step and caps it.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    #[test]
+    fn an_unavailable_of_a_day_waits_the_cap() {
+        use opamp::client::protocol::AgentProtocol;
+        use opamp::proto::{
+            server_error_response::Details, AgentCapabilities, RetryInfo, ServerErrorResponse,
+            ServerErrorResponseType, ServerToAgent,
+        };
+        let mut agent = AgentProtocol::new(
+            opamp::uid::InstanceUid::default(),
+            AgentCapabilities::ReportsStatus as u64,
+        );
+        let day = ServerToAgent {
+            error_response: Some(ServerErrorResponse {
+                r#type: ServerErrorResponseType::Unavailable as i32,
+                details: Some(Details::RetryInfo(RetryInfo {
+                    retry_after_nanoseconds: 86_400_000_000_000,
+                })),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let named = agent.receive(&day).retry_after;
+        assert_eq!(
+            next_delay(&mut Backoff::new(), false, named),
+            Duration::from_secs(300)
+        );
+    }
+
     /// A session of one Agent that reports an empty message and asks nothing else.
     struct Quiet;
 
@@ -734,7 +766,7 @@ mod tests {
             let mut socket = accept_async(stream).await.expect("handshake");
             let _ = socket.next().await;
             let reply =
-                crate::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
+                opamp::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
             socket
                 .send(Message::Binary(reply.into()))
                 .await
@@ -804,7 +836,7 @@ mod tests {
         let (stream, _) = listener.accept().await.expect("accept");
         let mut socket = accept_async(stream).await.expect("handshake");
         let _ = socket.next().await;
-        let reply = crate::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
+        let reply = opamp::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
         socket
             .send(Message::Binary(reply.into()))
             .await

@@ -29,7 +29,7 @@ const RESTART_POLICY: RestartPolicy = RestartPolicy::OnFailure {
 
 /// Read by [`windows_config`](super::windows_config) so both platforms wait the same before a
 /// restart — and by the service smoke test, which has to outwait it before it may conclude that a
-/// killed service is not coming back (DEV-nine-crates-transport-apart widens visibility by need).
+/// killed service is not coming back (DEV-ten-crates-drivers-apart widens visibility by need).
 pub const RESTART_DELAY_SECS: u32 = 5;
 
 /// The name the service is registered under — the same on every platform (CLT-accounts-network-and-sysusers), and the

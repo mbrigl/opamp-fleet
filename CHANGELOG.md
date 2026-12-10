@@ -43,6 +43,15 @@ carries a date once its tag exists.
   [Enrolment tokens](docs/manual/server.md#enrolment-tokens) and open the listener's port to the
   hosts.
 
+- **A fleet that enrols by token alone needs no bootstrap CA**
+  ([SEC-admission-bootstrap-ca-optional §17](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
+  `[enrolment] bootstrap_ca_file` is optional; the section needs it, `token_listen` or both, and
+  with neither the Server does not start. Without it the Agent plane trusts the client CA alone,
+  no bootstrap certificate passes the handshake, and `POST /api/v1/bootstrap-certificates` answers
+  `409` naming `bootstrap_ca_file`. `bootstrap_ca_key_file` or `bootstrap_ca_key_label` without
+  `bootstrap_ca_file` fails startup, naming the key setting. **What to do:** nothing; a fleet that
+  enrols by token alone may drop `bootstrap_ca_file` and the bootstrap CA's key.
+
 - **The Client and the Gateway reach their Server through an HTTP proxy**
   ([CLT-proxy-tunnel-in-fleet-transport](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
   `[proxy] url = "http://<host>:<port>"` sends every connection off the loopback through that
@@ -219,6 +228,16 @@ carries a date once its tag exists.
   without the feature, since no setting turns the hybrid off.
 
 ### Changed
+
+- **Without a bootstrap CA, a certificate the client CA did not issue directly is refused**
+  ([SEC-admission-bootstrap-ca-optional §17](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
+  A certificate below an intermediate of the client CA passed the handshake and was admitted as a
+  member's where `server.toml` named no bootstrap CA. It now fails admission, as it only enrolled
+  where a bootstrap CA was named. **What to do:** where hosts hold certificates from an
+  intermediate below the client CA, add that intermediate to `[tls] client_ca_file` before the
+  upgrade. That includes a `[client_ca] cert_file` that `client_ca_file` does not hold: the
+  certificates this Server issued with it are refused until it is there. A CA set up by
+  `opamp-fleetctl pki init` is in `client_ca_file` already.
 
 - **The Client no longer takes a proxy from its environment**
   ([CLT-proxy-tunnel-in-fleet-transport §8](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).

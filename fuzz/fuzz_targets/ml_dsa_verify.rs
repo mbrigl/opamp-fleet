@@ -1,11 +1,13 @@
-//! The ML-DSA-65 verification of `fleet_tls` (SEC-agent-plane-ml-dsa-chains §1, §3), over the
-//! public key, the message and the signature a peer chose: a certificate's and a
-//! CertificateVerify's. The input is a public key's 1 952 bytes, a signature's 3 309 and the
-//! message; a shorter input is a shorter key or signature, which never verifies. A signature
-//! that verifies does not verify for another message. Verifies: Q-2
+//! The ML-DSA-65 verification of `fleet_pki`, which `fleet_tls`'s verification algorithm takes
+//! (SEC-agent-plane-ml-dsa-chains §1, §3), over the public key, the message and the signature a
+//! peer chose: a certificate's and a CertificateVerify's. The input is a public key's 1 952
+//! bytes, a signature's 3 309 and the message; a shorter input is a shorter key or signature,
+//! which never verifies. A signature that verifies does not verify for another message.
+//! Verifies: Q-2
 #![no_main]
 
-use fleet_tls::ml_dsa::{verifies, PUBLIC_KEY_LEN, SIGNATURE_LEN};
+use fleet_pki::ml_dsa::verifies;
+use fleet_tls::ml_dsa::{PUBLIC_KEY_LEN, SIGNATURE_LEN};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

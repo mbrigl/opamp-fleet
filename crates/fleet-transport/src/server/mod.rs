@@ -1,5 +1,5 @@
 //! The listener a server serves its router on, and the paced WebSocket upgrade, behind the
-//! `server` feature (DEV-nine-crates-transport-apart §5, §6, §29).
+//! `server` feature (DEV-ten-crates-drivers-apart §5, §6, §29).
 //!
 //! [`listen`] serves an axum router with its TLS, its bounds on connection setup, its connection
 //! cap and rate, and the request extensions a WebSocket upgrade on it reads. [`pace`] holds the

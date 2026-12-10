@@ -41,7 +41,7 @@ pub const FS_CHAIN: &str = "fs";
 pub const TAIL_INTERVALS: u32 = 3;
 
 /// The signer port for checkpoints
-/// (SEC-admission-by-client-certificate §37):
+/// (SEC-admission-bootstrap-ca-optional §37):
 /// the audit key, by its label, with its public half.
 pub trait CheckpointSigner: Send + Sync {
     /// The key's label.

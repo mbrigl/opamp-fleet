@@ -697,24 +697,39 @@ route. A Server started without `[client_ca]` says so once at startup.
 
 ### `[enrolment]`
 
-Optional. Present lets a new host enrol with a bootstrap certificate from this CA — see
+Optional. Present lets a new host enrol, with a bootstrap certificate from the bootstrap CA, with
+an [enrolment token](#enrolment-tokens), or either — see
 [Enrolment](#enrolment-a-new-host-approved-by-an-operator). It needs `[client_ca]`, which signs
-the approved request.
+the approved request, and at least one of `bootstrap_ca_file` and `token_listen`; with neither
+the Server does not start.
 
 ```toml
 [enrolment]
-bootstrap_ca_file = "bootstrap-ca.pem"
+bootstrap_ca_file = "bootstrap-ca.pem"           # optional: hosts enrol by bootstrap certificate
 bootstrap_ca_key_file = "bootstrap-ca-key.pem"   # optional: the Server issues bootstrap certificates
 max_pending_per_bootstrap = 256                  # optional: requests of one bootstrap certificate
 token_listen = "0.0.0.0:4322"                    # optional: the enrolment listener, for tokens
 ```
+
+A fleet that enrols by token alone names no bootstrap CA:
+
+```toml
+[enrolment]
+token_listen = "0.0.0.0:4322"
+```
+
+`bootstrap_ca_file` is the bootstrap CA's certificate. Only with it does the Agent plane trust
+bootstrap certificates; without it the Agent plane trusts the client CA alone, a certificate the
+client CA did not issue directly is refused, and issuing a bootstrap certificate answers `409`
+naming `bootstrap_ca_file`. Members whose certificates come from an intermediate below the client
+CA need that intermediate in `[tls] client_ca_file`.
 
 `bootstrap_ca_key_file` is the CA's key, PKCS#8 PEM; `bootstrap_ca_key_label` names it on the
 [`[pkcs11]`](#pkcs11) token instead, and the two are never set together. With either the Server
 issues bootstrap certificates on request
 ([Bootstrap certificates](#bootstrap-certificates-issued-by-the-server)); without both, hosts enrol
 with bootstrap certificates made elsewhere from the same CA. A key that is not the CA's, or that is
-the client CA's, is refused at startup.
+the client CA's, is refused at startup, and so is either key setting without `bootstrap_ca_file`.
 
 `max_pending_per_bootstrap` is the most requests of one bootstrap certificate, by its issuer and
 serial, the pending queue holds at once: 256 by default, a quarter of the queue, from 1 to 1024.

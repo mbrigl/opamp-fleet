@@ -1,5 +1,5 @@
 //! The configuration of every WebSocket the Server's endpoint and the Client's socket open, with
-//! `tungstenite` (DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits): one place, so the two ends cannot drift apart.
+//! `tungstenite` (DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits): one place, so the two ends cannot drift apart.
 
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
@@ -17,7 +17,7 @@ pub(crate) const READ_BUFFER_SIZE: usize = 4 * 1024;
 /// The configuration of every WebSocket either end opens: the receive limit, the per-frame cap
 /// moved with it, and the [`READ_BUFFER_SIZE`]. Left at its default, the per-frame cap would refuse
 /// messages *below* the configured limit, which is the limit's business, not the framing's. One
-/// function, so the Server's endpoint and the Client's socket cannot drift apart (DEV-nine-crates-transport-apart).
+/// function, so the Server's endpoint and the Client's socket cannot drift apart (DEV-ten-crates-drivers-apart).
 pub(crate) fn websocket_config(limit: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .read_buffer_size(READ_BUFFER_SIZE)
@@ -31,8 +31,8 @@ mod tests {
 
     /// A WebSocket holds a read buffer sized to an Agent's messages, not `tungstenite`'s 128 KiB,
     /// while the receive limit and the per-frame cap stay the configured limit, and the write side
-    /// stays at its defaults. That `opamp`'s endpoint builds its configuration nowhere else is held
-    /// in `opamp`, and that the opening of a client's WebSocket does is held here, each beside the
+    /// stays at its defaults. That `opamp-connect`'s endpoint builds its configuration nowhere else is
+    /// held in `opamp-connect`, and that the opening of a client's WebSocket does is held here, each beside the
     /// sources it reads.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
@@ -57,7 +57,7 @@ mod tests {
     /// The opening of a client's WebSocket and the paced upgrade of a server's build their
     /// configuration nowhere but from [`websocket_config`]. This is the half of the
     /// configuration's test that reads the sources of this crate
-    /// (DEV-nine-crates-transport-apart §29).
+    /// (DEV-ten-crates-drivers-apart §29).
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {

@@ -1,7 +1,7 @@
 //! Keys, certificate signing requests and X.509 certificates, named by nothing of any product
-//! that uses them (DEV-nine-crates-transport-apart §24, §27): what a certificate is known by, its
+//! that uses them (DEV-ten-crates-drivers-apart §24, §27): what a certificate is known by, its
 //! issuer and serial as a register or a revocation list names it, and the bound on its serial
-//! (SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment §11).
+//! (SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment §11).
 //!
 //! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and `issue`,
 //! only in a build with the feature `issue`, holds what every certificate it makes gets: its
@@ -58,7 +58,7 @@ mod tests {
     use super::*;
 
     /// Separators, case and leading zeros do not make another serial; zero stays one digit.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_serial_is_named_one_way() {
         assert_eq!(normalize_serial("00:0A:1b"), "a1b");

@@ -20,7 +20,7 @@ use opamp::proto::{
     ServerToAgent,
 };
 use opamp::uid::InstanceUid;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::supervisor::ports::{
     AgentStorage, AuditRecord, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
@@ -98,7 +98,7 @@ pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
-    /// what the next report owes, and the status messages (DEV-nine-crates-transport-apart).
+    /// what the next report owes, and the status messages (DEV-ten-crates-drivers-apart).
     protocol: AgentProtocol,
     /// What this Client reports about it.
     local: Local,
@@ -135,7 +135,7 @@ fn logged_hash(hash: &[u8]) -> String {
 }
 
 /// What this Client reports about one Agent, and the package bookkeeping behind its status — the
-/// content the protocol asks for (DEV-nine-crates-transport-apart).
+/// content the protocol asks for (DEV-ten-crates-drivers-apart).
 struct Local {
     /// What the host says about itself (CLT-agent-and-gateway-measures).
     host: Box<dyn HostFacts>,
@@ -490,7 +490,7 @@ impl AgentState {
     }
 
     /// The next `AgentToServer`: which fields it carries is the protocol's to decide, what they
-    /// hold is this Agent's (DEV-nine-crates-transport-apart).
+    /// hold is this Agent's (DEV-ten-crates-drivers-apart).
     pub fn next_report(&mut self) -> AgentToServer {
         self.note_floor();
         self.protocol.next_report(&self.local)
@@ -531,6 +531,17 @@ impl AgentState {
     /// command, a configuration, an offer — is this Agent's to decide.
     pub fn handle(&mut self, reply: &ServerToAgent) -> Handled {
         let received = self.protocol.receive(reply);
+        // The protocol logs nothing; what it settled and a reader may want is logged here
+        // (DEV-ten-crates-drivers-apart §7).
+        if let Some(message) = received.server_error {
+            error!(message = %message, "the server reported an error");
+        }
+        if let (Some(old), Some(new)) = (received.old_uid, received.new_uid) {
+            info!(old = %old, new = %new, "adopting a server-assigned identity");
+        }
+        if received.malformed_uid {
+            warn!("ignoring a malformed server-assigned instance_uid");
+        }
         let mut handled = Handled {
             send_report: received.report_now,
             retry_after: received.retry_after,
@@ -665,7 +676,7 @@ impl AgentState {
         }
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-by-client-certificate).
+    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.protocol.request_certificate(csr);
     }

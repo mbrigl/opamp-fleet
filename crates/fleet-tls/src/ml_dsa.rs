@@ -3,14 +3,15 @@
 //! that loads an ML-DSA-65 key in the PKCS#8 `seed` form and hands every other key to `ring`.
 //!
 //! Everything here goes through rustls' public traits, so `ring` stays the provider and no C
-//! enters the build. ML-DSA is the pure variant with an empty context. The key is `fleet-pki`'s:
-//! it is read from PKCS#8 and signs, hedged with randomness from `ring`'s system random source,
-//! there (DEV-nine-crates-transport-apart §25). A key is ML-DSA-65 alone: a public key, a
-//! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
+//! enters the build. ML-DSA is the pure variant with an empty context. The key and the check of a
+//! signature are `fleet-pki`'s: the key is read from PKCS#8 and signs, hedged with randomness
+//! from `ring`'s system random source, there, and a signature is verified by the same code that
+//! verifies one for the readers of certificates and requests (DEV-ten-crates-drivers-apart §25).
+//! A key is ML-DSA-65 alone: a public key, a signature or a private key of ML-DSA-44 or ML-DSA-87
+//! is refused, not read.
 
 use std::sync::{Arc, LazyLock};
 
-use ml_dsa::{EncodedVerifyingKey, MlDsa65};
 use rustls::crypto::{KeyProvider, WebPkiSupportedAlgorithms};
 use rustls::pki_types::{
     alg_id, AlgorithmIdentifier, InvalidSignature, PrivateKeyDer, SignatureVerificationAlgorithm,
@@ -24,19 +25,6 @@ pub const PUBLIC_KEY_LEN: usize = 1952;
 
 /// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
 pub const SIGNATURE_LEN: usize = 3309;
-
-/// Whether `signature` is an ML-DSA-65 signature over `message` by the public key `public_key`,
-/// in the pure variant with an empty context. A key or a signature of another length, ML-DSA-44's
-/// or ML-DSA-87's among them, does not verify.
-#[must_use]
-pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    let Ok(encoded) = EncodedVerifyingKey::<MlDsa65>::try_from(public_key) else {
-        return false;
-    };
-    let key = ml_dsa::VerifyingKey::<MlDsa65>::decode(&encoded);
-    ml_dsa::Signature::<MlDsa65>::try_from(signature)
-        .is_ok_and(|signature| key.verify_with_context(message, b"", &signature))
-}
 
 /// The issuer of the certificate `der`, as the DER of its name, outer SEQUENCE included: the form
 /// in which a ClientHello names a CA in `certificate_authorities`. `None` when `der` is not a
@@ -102,6 +90,7 @@ fn element(input: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
 }
 
 /// ML-DSA-65 as webpki and rustls verify it: a certificate's signature and a CertificateVerify.
+/// The check itself is `fleet-pki`'s, the one the readers of certificates and requests take too.
 #[derive(Debug)]
 struct MlDsa65Verification;
 
@@ -112,7 +101,7 @@ impl SignatureVerificationAlgorithm for MlDsa65Verification {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), InvalidSignature> {
-        verifies(public_key, message, signature)
+        fleet_pki::ml_dsa::verifies(public_key, message, signature)
             .then_some(())
             .ok_or(InvalidSignature)
     }
@@ -347,6 +336,7 @@ impl rustls::client::danger::ServerCertVerifier for Anchored {
 
 #[cfg(test)]
 mod tests {
+    use ml_dsa::MlDsa65;
     use ring::rand::SecureRandom as _;
 
     use super::*;
@@ -461,7 +451,11 @@ mod tests {
         assert_eq!(signer.scheme(), SignatureScheme::ML_DSA_65);
         let signature = signer.sign(b"a handshake").expect("sign");
         let public = key.expanded_key().verifying_key().encode();
-        assert!(verifies(&public, b"a handshake", &signature));
+        assert!(fleet_pki::ml_dsa::verifies(
+            &public,
+            b"a handshake",
+            &signature
+        ));
         let spki = loaded.public_key().expect("a public key");
         assert_eq!(&spki.as_ref()[SPKI_PREFIX.len()..], public.as_slice());
 

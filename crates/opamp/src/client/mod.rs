@@ -1,31 +1,22 @@
-//! An OpAMP agent's side of the protocol (DEV-nine-crates-transport-apart): one Agent's state machine, and the
-//! connection that carries any number of them to a Server. Behind the `client` feature.
+//! An OpAMP agent's side of the protocol, without input or output (DEV-ten-crates-drivers-apart
+//! §7, §30): one Agent's state machine, and the traits by which a driver carries any number of
+//! them to a Server.
 //!
-//! - [`protocol`] — the state machine, without I/O: which fields a report carries, and what a reply
-//!   means for the protocol.
-//! - [`ws`] and [`http`] — the two transports, each a driver for one connection: connecting with
-//!   backoff, the heartbeat or poll interval, framing, the message size limit in both directions,
-//!   the 1009 close, throttling, and the goodbye. The backoff, the reading of a `Retry-After`, and
-//!   on a WebSocket the bounded opening and the bounds of a silent connection are
-//!   `fleet-transport`'s (DEV-nine-crates-transport-apart §7).
-//! - [`connection`] — one connection described once, from which the transport, its TLS, its HTTP
-//!   client and its headers are built; the probe that proves offered settings.
+//! - [`protocol`] — the state machine: which fields a report carries, and what a reply means for
+//!   the protocol.
+//! - [`Session`], [`ReportSink`] and [`StopSignal`] — what a driver calls and is called by. The
+//!   drivers of `opamp-connect` implement the WebSocket and plain-HTTP transports on them, and a
+//!   program that brings its own input and output can drive a [`Session`] without that crate.
 //!
 //! What the Agents report and what is done with a reply is the application's: it implements
-//! [`Session`], and a driver calls it. Which material a connection uses is the application's too:
-//! it fills in a [`Connection`], and this module builds the rest.
+//! [`Session`], and a driver calls it.
 
 use std::future::Future;
 use std::time::Duration;
 
 use crate::proto::{AgentToServer, ServerToAgent};
 
-pub mod connection;
-pub mod http;
 pub mod protocol;
-pub mod ws;
-
-pub use connection::Connection;
 
 /// The application's side of one connection, carrying any number of Agents. A driver never calls
 /// two of these at once.

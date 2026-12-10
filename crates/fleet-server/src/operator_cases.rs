@@ -35,7 +35,7 @@ use crate::packages::{PackageError, PackageId, PackageSummary, Platform, Signatu
 use crate::revocation::{CertId, Host, Issued, Revocation, RevokeError};
 use crate::throttle::Throttle;
 
-/// The Operator plane's credential check (SEC-admission-by-client-certificate), precomputed from `[rest.auth]`. Basic only,
+/// The Operator plane's credential check (SEC-admission-bootstrap-ca-optional), precomputed from `[rest.auth]`. Basic only,
 /// and it guards the whole plane — the API, its document, the docs page, and the UI — because a
 /// browser answers a Basic challenge by itself, which is what spares the rudimentary UI a login
 /// page and a session.
@@ -59,7 +59,7 @@ impl OperatorAuth {
         self
     }
 
-    /// Counts this plane's failures in a table of its own (SEC-admission-by-client-certificate §19).
+    /// Counts this plane's failures in a table of its own (SEC-admission-bootstrap-ca-optional §19).
     #[must_use]
     pub fn with_throttle(mut self, throttle: Arc<Throttle>) -> Self {
         self.1 = Some(throttle);
@@ -132,7 +132,7 @@ impl OperatorCases {
             }
         }
         // The attempt counts before the password is hashed, so attempts sent at once cannot all pass
-        // the back-off check first (SEC-admission-by-client-certificate §2).
+        // the back-off check first (SEC-admission-bootstrap-ca-optional §2).
         let _attempt = match (&auth.1, peer) {
             (Some(throttle), Some(peer)) => match throttle.begin(peer) {
                 Some(attempt) => Some(attempt),

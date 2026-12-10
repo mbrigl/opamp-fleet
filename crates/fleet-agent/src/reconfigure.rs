@@ -1013,7 +1013,7 @@ mod tests {
     }
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
-    /// strictness DEV-nine-crates-transport-apart asks of the file.
+    /// strictness DEV-ten-crates-drivers-apart asks of the file.
     /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_malformed_block_names_its_entry() {

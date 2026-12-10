@@ -1,4 +1,4 @@
-//! The server side of an Agent's OpAMP state (DEV-nine-crates-transport-apart).
+//! The server side of an Agent's OpAMP state (DEV-ten-crates-drivers-apart).
 //!
 //! It decides what a report's `sequence_num` says, how a reported component map is taken into
 //! what a server keeps of the Agent, when a reply asks for the full component map, and the shape
@@ -166,7 +166,7 @@ mod tests {
 
     /// A compressed report after a gap in `sequence_num` asks for the full state; the next number
     /// does not, and a full report never does.
-    /// Verifies: DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_compressed_report_after_a_gap_asks_for_the_full_state() {
         assert!(Sequence::of(Some(4), &report(6, false)).report_full_state);
@@ -181,7 +181,7 @@ mod tests {
 
     /// An Agent the server does not know is asked for its full state when it describes itself
     /// with nothing, whatever its number.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn an_unknown_agent_reporting_compressed_is_asked_for_the_full_state() {
         assert_eq!(
@@ -195,7 +195,7 @@ mod tests {
     }
 
     /// A lower number is a restart; a gap upward and the same number are not.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn a_lower_number_is_a_restart() {
         assert!(Sequence::of(Some(9), &report(0, true)).restarted);
@@ -206,7 +206,7 @@ mod tests {
 
     /// A hash without the map keeps a stored map of the same hash; a changed hash, a map (also
     /// one of the same hash), or a first report replaces what is stored.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn a_hash_alone_does_not_replace_the_map_of_its_hash() {
         let mut stored = None;
@@ -243,7 +243,7 @@ mod tests {
     }
 
     /// A hash without the map is asked for once per hash; a map, or no components, is not.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn a_hash_without_the_map_is_asked_for_once_per_hash() {
         let mut asked = None;
@@ -273,7 +273,7 @@ mod tests {
 
     /// `Unavailable` carries the `instance_uid`, the capabilities, the message and the wait it is
     /// given, and a wait past `u64::MAX` nanoseconds saturates rather than wraps.
-    /// Verifies: DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn unavailable_carries_its_fields_and_a_saturated_wait() {
         let reply = unavailable(&[7; 16], 0x3, "busy", Duration::from_secs(30));
@@ -302,7 +302,7 @@ mod tests {
 
     /// `BadRequest` carries the `instance_uid`, the capabilities and the message, and no
     /// `retry_info`.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn bad_request_carries_its_fields_and_no_wait() {
         let reply = bad_request(&[], 0x3, "unreadable");

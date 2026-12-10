@@ -22,7 +22,7 @@ struct Fragment {
     audit: fleet_server::config::AuditConfig,
 }
 
-/// Verifies: OPS-operator-program-fleetctl, SEC-admission-by-client-certificate
+/// Verifies: OPS-operator-program-fleetctl, SEC-admission-bootstrap-ca-optional
 #[test]
 fn the_server_signs_with_what_token_init_made() {
     let Some(test) = token::TestToken::named() else {

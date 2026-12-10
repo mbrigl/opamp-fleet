@@ -1,4 +1,4 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart). The connection itself — the transport,
+//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart). The connection itself — the transport,
 //! its TLS, backoff, heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s.
 //! What is the Client's is which material it is built from, in [`connection`], and [`Upstream`]:
 //! the session over the [`Engine`], with the flows that follow a reply.
@@ -6,8 +6,9 @@
 use std::time::Duration;
 
 use fleet_tls::client::ClientTls;
-use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 use opamp::proto::{AgentToServer, ServerToAgent};
+use opamp_connect::client::Connection;
 use tracing::Instrument as _;
 
 use crate::config::ClientConfig;
@@ -164,13 +165,13 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
     }
 }
 
-/// The Client's own flows after a reply, the same for both transports (DEV-nine-crates-transport-apart): what the reply
+/// The Client's own flows after a reply, the same for both transports (DEV-ten-crates-drivers-apart): what the reply
 /// left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
 ///    connection; an offer applied in place owes its acknowledgement now.
 /// 2. Ask for a certificate, now that the Server's capabilities are known and an offered
-///    certificate is in force (SEC-admission-by-client-certificate).
+///    certificate is in force (SEC-admission-bootstrap-ca-optional).
 /// 3. The floors are fetched when they are due — at the first reply, once an hour, and within the
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
@@ -459,7 +460,7 @@ pub async fn process_connection_offer(
             return OfferOutcome::Applied;
         }
         // The issued certificate is stored only now, after connecting with it proved it works — the
-        // old one stays in force until here (SEC-admission-by-client-certificate).
+        // old one stays in force until here (SEC-admission-bootstrap-ca-optional).
         if let Some(certificate) = &settings.certificate {
             // An enrolment where no issued pair was in force yet, a renewal where one was.
             let renewal = config.is_enrolled();
@@ -520,7 +521,7 @@ pub async fn process_connection_offer(
 }
 
 /// The upstream connection `supervisor.toml` describes, with the client identity in force
-/// (SEC-admission-by-client-certificate).
+/// (SEC-admission-bootstrap-ca-optional).
 ///
 /// # Errors
 /// Returns an error when a TLS file cannot be read.
@@ -554,7 +555,7 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
 /// The same connection with other TLS material — a candidate certificate under test.
 ///
 /// It carries no `Authorization`: the Server admits by the client certificate alone, and this
-/// Client sends no credential upstream (SEC-admission-by-client-certificate §3).
+/// Client sends no credential upstream (SEC-admission-bootstrap-ca-optional §3).
 #[must_use]
 pub fn connection_with(config: &ClientConfig, tls: ClientTls) -> Connection {
     Connection {
@@ -594,7 +595,7 @@ pub async fn run(
         floors,
     };
     Ok(
-        match opamp::client::connection::run(&connection, &mut session, shutdown).await? {
+        match opamp_connect::client::connection::run(&connection, &mut session, shutdown).await? {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
             // The only end the Client asks for is the self-update restart (CLT-self-update-one-lifecycle).

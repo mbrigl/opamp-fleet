@@ -1,4 +1,4 @@
-//! The register, the revocation list and the Hosts on the filesystem (SEC-admission-by-client-certificate, SRV-fleet-record-agents-hosts,
+//! The register, the revocation list and the Hosts on the filesystem (SEC-admission-bootstrap-ca-optional, SRV-fleet-record-agents-hosts,
 //! SRV-state-stores-contract-pair): the default adapter behind [`LedgerStore`](crate::revocation::LedgerStore).
 
 use std::collections::BTreeMap;
@@ -88,7 +88,7 @@ impl FsLedgerStore {
     }
 
     /// The list as persisted, without the credential entries a list may still hold: the Agent
-    /// plane admits by client certificate alone, so there is no credential to revoke (SEC-admission-by-client-certificate §29).
+    /// plane admits by client certificate alone, so there is no credential to revoke (SEC-admission-bootstrap-ca-optional §29).
     /// They are dropped with one log line, and the list is written back without them.
     fn certificate_revocations(&self, bytes: &[u8]) -> Result<Vec<Revocation>, String> {
         let parse =
@@ -296,7 +296,7 @@ mod tests {
     use super::*;
     use crate::revocation::{Facts, Revoked};
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_ledger_survives_a_reopen() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -398,7 +398,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_persisted_credential_entry_is_dropped_on_load() {
         let dir = tempfile::tempdir().expect("tempdir");

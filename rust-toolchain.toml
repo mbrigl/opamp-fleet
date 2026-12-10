@@ -1,4 +1,4 @@
-# Pin the toolchain so every contributor and CI build on the same Rust (DEV-nine-crates-transport-apart): an exact
+# Pin the toolchain so every contributor and CI build on the same Rust (DEV-ten-crates-drivers-apart): an exact
 # release, raised by a reviewed commit, never a channel name that moves under a build.
 [toolchain]
 channel = "1.99.0"

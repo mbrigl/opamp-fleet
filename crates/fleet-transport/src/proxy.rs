@@ -6,7 +6,7 @@
 //! credential a proxy on the loopback may take. [`Proxy::tunnels`] decides, for a URL, whether a
 //! connection to it goes through the proxy: a host that is a loopback IP literal never does, nor
 //! one the no-proxy list names. It is built behind the `client` feature
-//! (DEV-nine-crates-transport-apart §29), with the `CONNECT` exchange a WebSocket opens its tunnel
+//! (DEV-ten-crates-drivers-apart §29), with the `CONNECT` exchange a WebSocket opens its tunnel
 //! with and the HTTPS clients of [`crate::client::https`].
 
 use std::net::{IpAddr, Ipv6Addr};

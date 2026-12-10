@@ -20,8 +20,8 @@ use opamp::proto::{
     AgentCapabilities, AgentToServer, DownloadableFile, PackageAvailable, PackagesAvailable,
     ServerToAgent,
 };
-use opamp::server::{Handler, Rejection, Reply, RequestInfo, Settings};
 use opamp::uid::InstanceUid;
+use opamp_connect::server::{Handler, Rejection, Reply, RequestInfo, Settings};
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType};
 use sha2::Digest as _;
@@ -189,7 +189,7 @@ impl Upstream {
 /// What the upstream sends a connection unasked.
 struct Pushes(tokio::sync::mpsc::UnboundedReceiver<ServerToAgent>);
 
-impl opamp::server::Outbound for Pushes {
+impl opamp_connect::server::Outbound for Pushes {
     type Item = ServerToAgent;
 
     async fn next(&mut self) -> Option<ServerToAgent> {
@@ -204,7 +204,7 @@ impl Handler for Answering {
     type Outbound = Pushes;
 
     fn on_connecting(&self, request: &RequestInfo<'_>) -> Result<((), Option<Pushes>), Rejection> {
-        if request.transport != opamp::server::Transport::WebSocket {
+        if request.transport != opamp_connect::server::Transport::WebSocket {
             return Ok(((), None));
         }
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -346,7 +346,7 @@ async fn spawn_upstream(upstream: Arc<Upstream>) -> SocketAddr {
         .route("/mirror/{file}", axum::routing::get(artifact))
         .route("/v1/gateway/revocations", axum::routing::get(revocations))
         .with_state(upstream.clone());
-    let app = opamp::server::router(
+    let app = opamp_connect::server::router(
         Arc::new(Answering(upstream)),
         Settings::new(opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
     )

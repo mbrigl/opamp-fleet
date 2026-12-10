@@ -5,7 +5,7 @@
 //! certificate into a PKCS#12 file under that password, keeps the file and hands it out on request
 //! until the certificate ends or is revoked; the password it keeps nowhere (SEC-bootstrap-certificates-and-enrolment). The Server
 //! keeps the certificate's facts, never its key in the clear, so it can list what is valid and an
-//! operator can revoke one by its serial (SEC-admission-by-client-certificate §27). A bootstrap certificate opens
+//! operator can revoke one by its serial (SEC-admission-bootstrap-ca-optional §27). A bootstrap certificate opens
 //! nothing on its own: it needs an open enrolment window and an operator's approval (SRV-state-stores-contract-pair §8 and SEC-bootstrap-certificates-and-enrolment §9).
 //!
 //! The signing is the [`BootstrapSigner`] port, the bootstrap CA in [`crate::ca`] its adapter; the
@@ -423,6 +423,8 @@ pub trait BootstrapStore: Send + Sync {
 /// Why a bootstrap certificate was not issued.
 #[derive(Debug)]
 pub enum IssueError {
+    /// No `[enrolment] bootstrap_ca_file` — `409` (SEC-admission-bootstrap-ca-optional §17).
+    NoCa,
     /// No `[enrolment] bootstrap_ca_key_file` — `409`.
     NoKey,
     /// The request is not one this Server signs — `400`.
@@ -451,6 +453,8 @@ pub enum DeleteError {
 /// The bootstrap certificates the Server issued and still holds valid.
 pub struct BootstrapCertificates {
     signer: Option<Box<dyn BootstrapSigner>>,
+    /// Whether `[enrolment]` names a bootstrap CA at all.
+    has_ca: bool,
     store: Box<dyn BootstrapStore>,
     clock: Arc<dyn Clock>,
     /// Keyed by issuer and serial.
@@ -483,12 +487,21 @@ impl BootstrapCertificates {
         }
         let record = BootstrapCertificates {
             signer,
+            has_ca: true,
             store,
             clock,
             entries: Mutex::new(entries),
         };
         record.prune(&mut record.entries.lock().expect("bootstrap record lock"))?;
         Ok(record)
+    }
+
+    /// The record of a Server whose `[enrolment]` names no bootstrap CA: it issues nothing and
+    /// answers why with [`IssueError::NoCa`] (SEC-admission-bootstrap-ca-optional §17).
+    #[must_use]
+    pub fn without_ca(mut self) -> Self {
+        self.has_ca = false;
+        self
     }
 
     /// Whether the Server holds the bootstrap CA's key.
@@ -503,6 +516,9 @@ impl BootstrapCertificates {
     /// # Errors
     /// See [`IssueError`].
     pub fn issue(&self, request: &IssueRequest) -> Result<Pair, IssueError> {
+        if !self.has_ca {
+            return Err(IssueError::NoCa);
+        }
         let Some(signer) = &self.signer else {
             return Err(IssueError::NoKey);
         };

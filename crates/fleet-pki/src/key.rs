@@ -124,7 +124,7 @@ mod tests {
 
     /// A classical key reads back from its PEM, signs what its public key verifies, and is known by
     /// the SHA-256 of its public key, as the Client logs it.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_classical_key_round_trips_and_is_known_by_its_public_key() {
         let generated = rcgen::KeyPair::generate().expect("key");

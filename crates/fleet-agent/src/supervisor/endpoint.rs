@@ -7,7 +7,7 @@
 //! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds
 //! no configuration, and serves exactly one local process; for a Foreign Agent nothing ever
 //! connects, and that is the whole of the handling. The communication itself is
-//! `opamp::server`'s, the same endpoint the Server and the Gateway sit on (DEV-nine-crates-transport-apart).
+//! `opamp_connect::server`'s, the same endpoint the Server and the Gateway sit on (DEV-ten-crates-drivers-apart).
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -16,7 +16,9 @@ use std::time::Duration;
 use crate::locked::{Locked, SecretKind};
 use fleet_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
-use opamp::server::{Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports};
+use opamp_connect::server::{
+    Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports,
+};
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
@@ -76,7 +78,7 @@ impl Endpoint {
     }
 
     /// Tightens the header bound, which also bounds the time to a connection's first request —
-    /// what a test waits out instead of the 30 seconds every OpAMP listener applies (DEV-nine-crates-transport-apart).
+    /// what a test waits out instead of the 30 seconds every OpAMP listener applies (DEV-ten-crates-drivers-apart).
     #[must_use]
     pub fn with_header_read_timeout(mut self, timeout: Duration) -> Self {
         self.header_read_timeout = timeout;
@@ -104,7 +106,7 @@ impl Endpoint {
         });
         // WebSocket-only, and on any path: this listener serves exactly one local process, so
         // there is nothing to route by.
-        let app = opamp::server::router(
+        let app = opamp_connect::server::router(
             handler,
             Settings {
                 max_message_size: self.max_message_size,
@@ -112,7 +114,7 @@ impl Endpoint {
                 any_path: true,
             },
         );
-        // On the listener every OpAMP endpoint is served on (DEV-nine-crates-transport-apart), so a local process that
+        // On the listener every OpAMP endpoint is served on (DEV-ten-crates-drivers-apart), so a local process that
         // falls silent mid-request is bounded as a remote one is.
         let handle = Handle::new();
         let trigger = handle.clone();
@@ -518,7 +520,7 @@ mod tests {
     /// the WebSocket upgrade is dropped, other connections are served while it hangs, and the
     /// endpoint serves the next one afterwards — the measure, since a listener that died would
     /// drop the first connection too.
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[tokio::test]
     async fn a_half_finished_upgrade_is_dropped_and_the_endpoint_keeps_serving() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
