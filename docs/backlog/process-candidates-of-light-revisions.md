@@ -129,8 +129,10 @@ its evidence and the date of the revision that found it.
 - 2026-12-10, review: a review finding of a product defect was fixed without a regression test,
   though [`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done) asks for one: the
   PostgreSQL share count by token, item 4 of the review of ticket 01 of `enrolment-by-token`
-  (backlog entry `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`). A
-  review could ask, for each fix of a defect it found, which test fails without it.
+  (the former backlog entry
+  `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`; the enrolment
+  store's contract now holds it). A review could ask, for each fix of a defect it
+  found, which test fails without it.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up

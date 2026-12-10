@@ -781,6 +781,140 @@ async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
     assert!(file.exists(), "the file stays");
 }
 
+/// Whether the certificate the Client holds names the client CA in `dir` as its issuer.
+fn issued_by_the_client_ca(state_dir: &Path, dir: &Path) -> bool {
+    let subject_of = |path: &Path, issuer: bool| {
+        let pem = std::fs::read(path).expect("a certificate");
+        let (_, block) = x509_parser::pem::parse_x509_pem(&pem).expect("PEM");
+        let cert = block.parse_x509().expect("a certificate").to_owned();
+        let name = if issuer {
+            cert.issuer().as_raw()
+        } else {
+            cert.subject().as_raw()
+        };
+        name.to_vec()
+    };
+    subject_of(&state_dir.join("client-cert.pem"), true)
+        == subject_of(&dir.join("client-ca.pem"), false)
+}
+
+/// A Server whose `[enrolment]` names `token_listen` and no `bootstrap_ca_file`
+/// (SEC-admission-bootstrap-ca-optional §17) enrols a Client by its token: once an operator
+/// approves, the Client holds a certificate of the client CA, and its next connection on the Agent
+/// plane is admitted as a member's (SEC-enrolment-by-token §5).
+/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fleet_without_a_bootstrap_ca_enrols_by_token_and_admits_the_issued_certificate() {
+    let served = Served::start_with_tokens_alone(600).await;
+    assert!(
+        !served.dir.path().join("bootstrap-ca.pem").exists(),
+        "no bootstrap CA"
+    );
+    let token = served.issue_token(1);
+    let file = token_file(served.dir.path(), &token);
+    let _client = served.client_by_token(
+        "wss",
+        &file,
+        "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+    );
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served.enrolment.pending().first().cloned()
+    })
+    .await;
+    let id = token.split('.').nth(1).expect("the token's id");
+    assert_eq!(pending.requester.token(), Some(id));
+    served
+        .state
+        .approve_enrolment(&pending.id)
+        .expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+        held(&served.state_dir)
+    })
+    .await;
+    assert!(
+        issued_by_the_client_ca(&served.state_dir, served.dir.path()),
+        "the Client holds a certificate the client CA did not issue"
+    );
+    // An enrolling host is no Agent of the fleet: a message the Server keeps came on the Agent
+    // plane, admitted by the issued certificate as a member's.
+    past(&served.state, 0).await;
+    let issued = served.revocations.issued();
+    assert_eq!(issued.len(), 1, "an approval issued {}", issued.len());
+    assert_eq!(issued[0].facts.key_fingerprint, pending.id);
+}
+
+/// On the same Server, a Client whose token request an operator rejects holds no certificate,
+/// and the Agent plane refuses it: no certificate is issued, no Agent appears, and a connection
+/// with what the Client holds — no client certificate — is refused in the handshake
+/// (SEC-admission-bootstrap-ca-optional §17). Over `https://`, whose poll of a second brings the
+/// rejection; a WebSocket reconnects after a lost connection at a random delay of up to 30 s.
+/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_request() {
+    let served = Served::start_with_tokens_alone(600).await;
+    let token = served.issue_token(1);
+    let file = token_file(served.dir.path(), &token);
+    let client = served.client_by_token(
+        "https",
+        &file,
+        "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+    );
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let id = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    served.enrolment.reject(&id).expect("reject");
+    let log = served.dir.path().join("client.log");
+    // The Client has its answer once it says so: every request after it is answered alike.
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    common::wait_until_within(Duration::from_secs(20), "the rejection", || {
+        std::fs::read_to_string(&log)
+            .ok()?
+            .contains("an operator rejected this enrolment request")
+            .then_some(())
+    })
+    .await;
+    drop(client);
+    assert_eq!(
+        held(&served.state_dir),
+        None,
+        "the Client holds a certificate"
+    );
+    assert!(
+        served.revocations.issued().is_empty(),
+        "a certificate issued"
+    );
+    assert_eq!(last_message(&served.state), None, "an Agent of the fleet");
+    fleet_tls::install_ring_provider();
+    let ca = std::fs::read(served.dir.path().join("client-ca.pem")).expect("client CA");
+    let tls = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(&ca).expect("roots"))
+        .with_no_client_auth();
+    let refused = reqwest::Client::builder()
+        .use_preconfigured_tls(tls)
+        .build()
+        .expect("client")
+        .post(format!("https://localhost:{}/v1/opamp", served.port))
+        .body(Vec::new())
+        .send()
+        .await;
+    let error = refused.expect_err("the Agent plane answered a connection without a certificate");
+    let mut why = Some(&error as &dyn std::error::Error);
+    let mut chain = String::new();
+    while let Some(cause) = why {
+        chain.push_str(&format!("{cause} / "));
+        why = cause.source();
+    }
+    assert!(chain.contains("CertificateRequired"), "{chain}");
+}
+
 /// What the real Client says when it refuses to start on `config`: it must exit, unsuccessfully,
 /// within the bound.
 fn refused_start(config: &str, dir: &Path) -> String {
