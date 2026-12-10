@@ -110,5 +110,5 @@ skimmed. The design revision drops what prevented nothing
 - **A test that asserts a secret is absent searches for the whole secret** — it searches for a
   value that nothing else in the file carries by chance, never for a prefix. The Basic test of
   `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
-  certificate's PEM carried now and then. It was filed as a leak (64bd85c46) and was a defect of
-  the test (c19900e50).
+  certificate's PEM carried now and then. It was filed as a possible leak (64bd85c46) and was a
+  defect of the test (c19900e50).

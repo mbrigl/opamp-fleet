@@ -128,8 +128,8 @@ impl ClientTls {
 
     /// The rustls configuration of `wss://` as an HTTP client takes it, presenting `identity`:
     /// offering HTTP/1.1 alone, as reqwest does in a build without its `http2` feature, the build
-    /// of every released program. reqwest takes a configuration it is handed as it is, and a
-    /// server that chose a protocol reqwest's build does not speak made it panic (3e490ed10).
+    /// of the Client and of `opamp-fleetctl`. reqwest takes a configuration it is handed as it is,
+    /// and a server that chose a protocol reqwest's build does not speak made it panic (3e490ed10).
     fn https_config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, String> {
         let mut config = self.config(identity)?;
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -244,7 +244,8 @@ mod tests {
 
     /// The features of reqwest in the workspace's `[workspace.dependencies]`, with `http2` when
     /// its default features are left on, which carry it. A member only adds to them, so they are
-    /// the fewest any program of the workspace builds reqwest with.
+    /// the fewest any program of the workspace builds reqwest with. The manifest is the
+    /// workspace's: a test run from the published package, which ships `src/` alone, finds none.
     fn workspace_reqwest_features() -> Vec<String> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
         let manifest: toml::Table = std::fs::read_to_string(&path)
