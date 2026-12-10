@@ -42,7 +42,7 @@ alone:
 
 ## Blocked by
 
-- docs/plan/pq-one-place/ (its last ticket), so the pass this ticket tests is the one that stays.
+- docs/plan/pq-one-place/05-one-test-build-in-the-gate.md, so it tests the gate as it stays.
 
 ## Mode
 
