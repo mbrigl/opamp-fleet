@@ -242,7 +242,7 @@ fn last_whole_in(dir: &Path, file: &Path, lines: &[String]) -> Result<Option<Str
 /// A file that is gone when it is read is passed over: a running Server's rotation deletes the
 /// oldest file between a listing and its read (SEC-append-only-audit-record), and the record is
 /// then read as it stands after the rotation. Any other file that is gone breaks the chain of the
-/// lines read, and [`verify`](crate::audit_log::verify) names the break.
+/// lines read, which [`verify_in`] names.
 ///
 /// # Errors
 /// Returns an error when a file cannot be read for another reason, naming it, and when a line
@@ -279,7 +279,8 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The audit record in `dir` as [`verify`](crate::audit_log::verify) finds it: how many files it
-/// read, and the chain's [`Held`] or its first break.
+/// listed, a file a rotation deleted before its read among them, and the chain's [`Held`] or its
+/// first break.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.

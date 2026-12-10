@@ -403,7 +403,7 @@ impl AppState {
         }
     }
 
-    /// Signs and records the certificate a report asked for (SEC-admission-by-client-certificate): signing it here, on the
+    /// Signs and records the certificate a report asked for (SEC-admission-bootstrap-ca-optional): signing it here, on the
     /// connection it arrived over, is the whole of the approval, since admission already required
     /// every proof this endpoint asks of any message, which is what the Baseline's flow means by
     /// awaiting one. A request the Server refuses, or one whose record cannot be written, which
@@ -1659,13 +1659,16 @@ mod tests {
         }
     }
 
-    /// A register on files whose check of a Host waits until `racers` moves have each asked it,
-    /// and then answers that no other instance holds one: so every move passes the check before
-    /// any is written, the window two moves of one Host at once could each pass.
+    /// A register on files whose check of a Host waits until two moves have each asked it, and
+    /// then answers that no other instance holds one: so every move passes the check before any
+    /// is written, the window two moves of one Host at once could each pass. A move that never
+    /// asks fails the test rather than hanging it.
     #[cfg(feature = "post-quantum")]
     struct Racing {
         files: crate::fs::FsLedgerStore,
-        racers: std::sync::Barrier,
+        /// How many moves have asked.
+        asked: std::sync::Mutex<usize>,
+        racers: std::sync::Condvar,
     }
 
     #[cfg(feature = "post-quantum")]
@@ -1680,7 +1683,17 @@ mod tests {
             self.files.load()
         }
         fn host_holds(&self, _host: &str, _issuers: &[String]) -> Result<bool, String> {
-            self.racers.wait();
+            let mut asked = self.asked.lock().expect("racers");
+            *asked += 1;
+            self.racers.notify_all();
+            // A move that fails before it asks fails the test instead of hanging it.
+            // timed: a bound on the wait for the other move, never reached while both ask.
+            let bound = std::time::Duration::from_secs(30);
+            let (_asked, waited) = self
+                .racers
+                .wait_timeout_while(asked, bound, |asked| *asked < 2)
+                .expect("racers");
+            assert!(!waited.timed_out(), "the other move never checked the Host");
             Ok(false)
         }
         fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
@@ -1721,7 +1734,8 @@ mod tests {
         let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
         let store = Racing {
             files: crate::fs::FsLedgerStore::open(dir.path()).expect("ledger"),
-            racers: std::sync::Barrier::new(2),
+            asked: std::sync::Mutex::new(0),
+            racers: std::sync::Condvar::new(),
         };
         let state = state.with_revocations(Some(Arc::new(
             crate::revocation::Revocations::open(

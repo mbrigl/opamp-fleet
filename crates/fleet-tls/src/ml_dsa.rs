@@ -6,8 +6,9 @@
 //! enters the build. ML-DSA is the pure variant with an empty context. The key and the check of a
 //! signature are `fleet-pki`'s: the key is read from PKCS#8 and signs, hedged with randomness
 //! from `ring`'s system random source, there, and a signature is verified by the same code that
-//! verifies one for the readers of certificates and requests (DEV-ten-crates-drivers-apart §25). A key is ML-DSA-65 alone: a public key, a
-//! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
+//! verifies one for the readers of certificates and requests (DEV-ten-crates-drivers-apart §25).
+//! A key is ML-DSA-65 alone: a public key, a signature or a private key of ML-DSA-44 or ML-DSA-87
+//! is refused, not read.
 
 use std::sync::{Arc, LazyLock};
 
