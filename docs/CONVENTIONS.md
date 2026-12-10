@@ -94,6 +94,12 @@ skimmed. The design revision drops what prevented nothing
   A review fix that the clause does not allow proposes the successor in the same branch. In
   `client-bounds`, `/norestart` and the uncounted `416` were left as notes for a normalization
   and broke two binding records.
+- **A check that differs with ML-DSA-65 takes the answer as `ml_dsa_65: bool`** — under that
+  name and no other, and is listed with its answer in `CAPABILITY_CHECKS` of
+  `dependency_direction.rs`. The test finds a capability check by that parameter alone, so one
+  named otherwise escapes it and production may pass it a literal unseen
+  (DEV-post-quantum-in-tls-pki §5; the hand-off of ticket 05 of `pq-one-place`). A test where the
+  capability is not under test passes `true`, the one test build's answer.
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.

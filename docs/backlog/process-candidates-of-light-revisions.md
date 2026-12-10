@@ -59,6 +59,34 @@ its evidence and the date of the revision that found it.
   worktree's build it can take that build as fresh where its sources are older. Nor is a target
   directory set by `build.target-dir` in a Cargo configuration read. Evidence: the review of
   ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
+- 2026-12-10, plan writing: a criterion and a decision of `pq-one-place` stated what the tree
+  holds without a look at it. Criterion 5 of tickets 03 and 04 had `cargo tree -e normal,build`
+  name no `x509-cert`, which `fleet-core` takes through `p12-keystore` (corrected in 3fdddc37f).
+  The spec's subject and SAN types had no IP name for the certificates that carry one, so ticket 03
+  stopped before its code for the human's decision. A spec could run each query its criteria quote
+  and read each call site it moves while it is written.
+  Drafted: 2026-12-10
+- 2026-12-10, check cost: the `cargo check` of the three programs without `post-quantum`
+  ([DEV-post-quantum-in-tls-pki §6](../adr/DEV-post-quantum-in-tls-pki.md)) repeats
+  `scripts/check-rust.sh`'s `cargo build` of the same selection, which takes no development
+  dependency and so builds the programs without the feature. The ADR's alternative "Nothing would
+  then compile the default binaries" does not hold. Evidence: the doubts of ticket 05 of
+  `pq-one-place`; the cost of the check was not measured. Dropping it waits for a successor of the
+  ADR.
+- 2026-12-10, plan writing: `pq-one-place` shrank the `post-quantum` pass ticket by ticket to stay
+  green, so each of its five tickets rewrote `scripts/test-check-rust.sh` (+31/-16, +80/-49,
+  +31/-31, +55/-77, +152/-111). Ticket 05 deleted the cases the first four wrote, and ticket 04 met
+  a latent bug of the shrinking pass, an empty default list read as one empty name. A spec that
+  removes a check could weigh one removal at the end against the staged one.
+- 2026-12-10, tooling: the Dev Container has no Go toolchain, so the Go side of the interop check
+  (`interop/main.go`'s `--classical`, ticket 05 of `pq-one-place`) was neither formatted, vetted
+  nor run before the branch left the session. Tickets 02, 03 and 05 compiled the Rust side alone and
+  left the Go run to CI.
+- 2026-12-10, record: DEV-post-quantum-in-tls-pki linked its backlog entry under *Sources*, so the
+  link broke `scripts/check-docs.sh` once ticket 05 of `pq-one-place` deleted the entry, as the
+  ADR's follow-up asks. The deletion waited for the human's instruction to repoint the link to a
+  permalink (fa497a382). A check could refuse a relative link from an ADR to an entry under
+  `docs/backlog/`.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up

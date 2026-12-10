@@ -257,7 +257,10 @@ Ten crates in one workspace
   that turns `issue` on. `fleet-pki` and `fleet-tls` are the only crates whose code changes with
   `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
   tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
-  and checks that the three programs compile without it
+  and checks that the three programs compile without it. `dependency_direction.rs` fails when a
+  product names the feature in code, declares it other than as the programs' forwarding, links
+  `ml-dsa`, `x509-cert` or `libcrux-ml-kem` as a normal or build dependency, or passes a check
+  that takes `ml_dsa_65` anything but the run-time answer of `fleet-pki` or `fleet-tls`
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
