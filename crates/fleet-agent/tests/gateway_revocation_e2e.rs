@@ -164,7 +164,8 @@ impl Fleet {
             pki.join("ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
+        let planes =
+            fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
         let admission = fleet_server::agent_cases::Admission::new(true)
             .with_enrolment(planes.issuers, None)
             .with_revocations(Some(revocations.clone()));
@@ -175,7 +176,7 @@ impl Fleet {
                 listener,
                 fleet_transport::server::listen::Handle::new(),
             )
-            .with_tls(planes.agent.rustls_config().expect("agent plane"))
+            .with_tls(planes.agent.rustls_config(true).expect("agent plane"))
             .serve(fleet_server::agent_app(state, admission)),
         );
 

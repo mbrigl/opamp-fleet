@@ -18,9 +18,9 @@
 # endpoint on fleet-transport's listener, which fleet-agent names with `server`; opamp has no
 # feature (DEV-ten-crates-drivers-apart §3).
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
-# included (OPS-operator-program-fleetctl). Each crate with the post-quantum feature is built with
-# it, as every release artifact is (PKG-signatures-hybrid-ml-dsa §14); the default build is
-# scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
+# included (OPS-operator-program-fleetctl). fleet-pki and fleet-tls are built with the
+# post-quantum feature, as every release artifact is (PKG-signatures-hybrid-ml-dsa §14,
+# DEV-post-quantum-in-tls-pki §3); the default build is scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
@@ -78,11 +78,12 @@ if ((list)); then
 fi
 packs=()
 for c in $crates; do packs+=(-p "$c"); done
-# The post-quantum feature of each crate tested that has it, and of fleet-tools, linted beside them.
+# The post-quantum feature of fleet-pki and fleet-tls, the two crates whose code changes with it
+# (DEV-post-quantum-in-tls-pki §1), and of fleet-tools, linted beside them.
 features=opamp-connect/client,opamp-connect/server
 for c in $crates; do
   case "$c" in
-    opamp-connect | fleet-pki | fleet-tls | fleet-transport | fleet-agent) features+=",$c/post-quantum" ;;
+    fleet-pki | fleet-tls) features+=",$c/post-quantum" ;;
   esac
 done
 

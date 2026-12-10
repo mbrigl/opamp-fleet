@@ -19,14 +19,6 @@ include = ["src/**", "README.md", "LICENSE"]
 [features]
 client = ["dep:tokio", "dep:tracing", "dep:zeroize", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "fleet-transport/client"]
 server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:tokio-tungstenite", "dep:futures-util", "fleet-transport/server"]
-# Turns on `post-quantum` of `fleet-tls` (DEV-ten-crates-drivers-apart §3): the hybrid key
-# exchange X25519MLKEM768 in `fleet_tls::provider()`, offered first beside the classical groups,
-# off by default, so a default build carries no ML-KEM code (SEC-key-exchange-hybrid-ml-kem §7);
-# and ML-DSA-65 in that provider, so both ends present and verify ML-DSA chains
-# (SEC-agent-plane-ml-dsa-chains §3). It takes effect with `client`, which builds the TLS it
-# joins. It turns on `post-quantum` of `fleet-transport` as well, whose listener serves the second,
-# ML-DSA identity with `server` (DEV-ten-crates-drivers-apart §3, §29).
-post-quantum = ["fleet-tls?/post-quantum", "fleet-transport/post-quantum"]
 
 [dependencies]
 # The protocol these drivers carry: its messages, framing, body rules and logic
@@ -57,8 +49,10 @@ zeroize = { workspace = true, optional = true }
 # The gzip a test body is sent under, as an agent would compress it.
 flate2.workspace = true
 # The TLS of the peers and the listeners in the endpoint's tests, which a build with `server` alone
-# does not name (DEV-ten-crates-drivers-apart §6).
-fleet-tls.workspace = true
+# does not name (DEV-ten-crates-drivers-apart §6). The one test build carries the hybrid key
+# exchange and ML-DSA-65, so both ends present and verify ML-DSA chains in the handshake tests
+# (DEV-post-quantum-in-tls-pki §6).
+fleet-tls = { workspace = true, features = ["post-quantum"] }
 # Virtual time, so a test of a queue or a drain decides it when every task waits, not after a wait.
 tokio = { workspace = true, features = ["test-util"] }
 # Reading back what the WebSocket driver logs, such as the delay it drew.
@@ -88,7 +82,7 @@ required-features = ["server"]
 
 [[test]]
 name = "ml_dsa_handshake"
-required-features = ["server", "client", "post-quantum"]
+required-features = ["server", "client"]
 
 [[test]]
 name = "client_connection"

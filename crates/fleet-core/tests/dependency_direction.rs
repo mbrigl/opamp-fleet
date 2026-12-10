@@ -105,9 +105,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // `ClientTls` and every HTTPS client, with `rustls`, `reqwest` and `webpki-roots`,
             // behind `client`.
             ("client", Adapter),
-            // ML-DSA-65 in the TLS provider, with `ml-dsa`, rustls' traits and `fleet-pki`'s key
-            // (SEC-agent-plane-ml-dsa-chains).
+            // Whether the provider verifies and loads ML-DSA-65, and the issuer of a certificate
+            // read from DER, in every build (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // ML-DSA-65 in the TLS provider, with rustls' traits and `fleet-pki`'s key, only with
+            // `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa::linked", Adapter),
             // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
             // (SEC-key-exchange-hybrid-ml-kem).
             ("x25519_mlkem768", Adapter),

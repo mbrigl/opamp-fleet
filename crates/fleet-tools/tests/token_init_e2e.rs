@@ -180,6 +180,6 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
         Some(&token),
     )
     .expect("the Server signs with both client CAs");
-    fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref())
+    fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
         .expect("the Server serves both chains");
 }

@@ -24,9 +24,9 @@ default = []
 # PKG-signatures-hybrid-ml-dsa §14: ML-DSA-65 only in a build with this feature, off by default and
 # on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
-# It also turns on the hybrid TLS key exchange of `opamp-connect` and `fleet-tls`
-# (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum"]
+# It also turns on the hybrid TLS key exchange and the ML-DSA-65 chains of `fleet-tls`
+# (SEC-key-exchange-hybrid-ml-kem §7, SEC-agent-plane-ml-dsa-chains §3).
+post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -188,6 +188,9 @@ post_trans_script = "../../packaging/linux/posttrans"
 # (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65; a test of a default
 # build's refusal passes the capability as absent (DEV-post-quantum-in-tls-pki §6).
 fleet-pki = { workspace = true, features = ["issue", "post-quantum"] }
+# The one test build's TLS carries the hybrid key exchange and ML-DSA-65
+# (DEV-post-quantum-in-tls-pki §6).
+fleet-tls = { workspace = true, features = ["post-quantum"] }
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"

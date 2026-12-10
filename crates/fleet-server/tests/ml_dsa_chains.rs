@@ -116,7 +116,7 @@ async fn serve() -> Served {
     let client_ca = || {
         fleet_server::ca::ClientCa::for_server(&client_ca_config, &tls, None).expect("client CA")
     };
-    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
+    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
     let data_dir = dir.path().join("fleet-configs");
     let revocations = Arc::new(
         Revocations::open(
@@ -142,7 +142,10 @@ async fn serve() -> Served {
             agent: Some(fleet_server::instance::Plane {
                 router: fleet_server::agent_app(state.clone(), admission),
                 listener,
-                tls: planes.agent.rustls_config().expect("the Agent plane's TLS"),
+                tls: planes
+                    .agent
+                    .rustls_config(true)
+                    .expect("the Agent plane's TLS"),
                 max_connections: 64,
                 max_new_connections_per_sec: None,
             }),

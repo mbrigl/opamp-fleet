@@ -233,4 +233,119 @@ mod tests {
         let error = tls.rustls_config().expect_err("no CA in it");
         assert!(error.starts_with("the CA:"), "{error}");
     }
+
+    /// A self-signed ML-DSA-65 CA, PEM: an anchor of the kind that makes a client strict in a
+    /// build with `post-quantum`.
+    fn ml_dsa_ca_pem() -> String {
+        use std::str::FromStr as _;
+
+        use ml_dsa::signature::Keypair as _;
+        use x509_cert::builder::profile::cabf::Root;
+        use x509_cert::builder::{Builder as _, CertificateBuilder};
+        use x509_cert::der::EncodePem as _;
+
+        let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&[7u8; 32].into());
+        let subject =
+            x509_cert::name::Name::from_str("CN=ML-DSA Server CA,O=Fleet,C=DE").expect("a name");
+        let spki = x509_cert::spki::SubjectPublicKeyInfoOwned::from_key(&key.verifying_key())
+            .expect("the public key");
+        CertificateBuilder::new(
+            Root::new(false, subject).expect("a profile"),
+            x509_cert::serial_number::SerialNumber::new(&[1]).expect("a serial"),
+            x509_cert::time::Validity::from_now(std::time::Duration::from_secs(3600))
+                .expect("a validity"),
+            spki,
+        )
+        .expect("a builder")
+        .build::<_, ml_dsa::Signature<ml_dsa::MlDsa65>>(&key)
+        .expect("a certificate")
+        .to_pem(x509_cert::der::pem::LineEnding::LF)
+        .expect("PEM")
+    }
+
+    /// Whether a client of `config` completes a TLS 1.3 handshake, in memory, with a server of
+    /// this crate's provider presenting `chain` and `key` for `localhost`.
+    fn completes(config: Arc<rustls::ClientConfig>, chain: &str, key: &rcgen::KeyPair) -> bool {
+        use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        let server = crate::server_builder()
+            .with_no_client_auth()
+            .with_single_cert(
+                certificates(chain.as_bytes()).expect("chain"),
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            )
+            .expect("a server config");
+        let name = ServerName::try_from("localhost").expect("a name");
+        let mut client = rustls::ClientConnection::new(config, name).expect("a client");
+        let mut server = rustls::ServerConnection::new(server.into()).expect("a server");
+        // A TLS 1.3 handshake takes two flights each way; a few more rounds change nothing.
+        for _ in 0..10 {
+            let mut bytes = Vec::new();
+            client.write_tls(&mut bytes).expect("write");
+            server.read_tls(&mut bytes.as_slice()).expect("read");
+            if server.process_new_packets().is_err() {
+                return false;
+            }
+            let mut bytes = Vec::new();
+            server.write_tls(&mut bytes).expect("write");
+            client.read_tls(&mut bytes.as_slice()).expect("read");
+            if client.process_new_packets().is_err() {
+                return false;
+            }
+            if !client.is_handshaking() && !server.is_handshaking() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A build without the feature trusts an ML-DSA anchor beside the classical CA as one more CA
+    /// of the file: it offers no `0x0905`, and it accepts the classical chain. A build with the
+    /// feature offers `0x0905` and refuses that chain (SEC-agent-plane-ml-dsa-chains §11), as
+    /// `ml_dsa::available` answers. A client without the ML-DSA anchor accepts the classical chain
+    /// in either build.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn an_ml_dsa_anchor_leaves_the_classical_chain_only_without_the_feature() {
+        let ca_key = rcgen::KeyPair::generate().expect("a key");
+        let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca.distinguished_name
+            .push(rcgen::DnType::CommonName, "Classical Server CA");
+        let ca_pem = ca.self_signed(&ca_key).expect("a CA").pem();
+        let issuer = rcgen::Issuer::new(ca, ca_key);
+        let leaf_key = rcgen::KeyPair::generate().expect("a key");
+        let leaf = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("params")
+            .signed_by(&leaf_key, &issuer)
+            .expect("a leaf")
+            .pem();
+        let strict = crate::ml_dsa::available();
+        for (anchors, anchored) in [
+            (format!("{ca_pem}{}", ml_dsa_ca_pem()), true),
+            (ca_pem.clone(), false),
+        ] {
+            let config = ClientTls {
+                ca_pem: Some(anchors.into_bytes()),
+                identity: None,
+                exempt: false,
+            }
+            .rustls_config()
+            .expect("a config")
+            .expect("built here");
+            assert_eq!(
+                config
+                    .crypto_provider()
+                    .signature_verification_algorithms
+                    .mapping
+                    .iter()
+                    .any(|(scheme, _)| *scheme == rustls::SignatureScheme::ML_DSA_65),
+                strict
+            );
+            assert_eq!(
+                completes(config, &leaf, &leaf_key),
+                !(strict && anchored),
+                "the classical chain, anchored: {anchored}"
+            );
+        }
+    }
 }

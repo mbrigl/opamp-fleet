@@ -1,5 +1,6 @@
-//! A mutual TLS 1.3 handshake over pure ML-DSA-65 chains between two `opamp` ends, in a build
-//! with `post-quantum` (SEC-agent-plane-ml-dsa-chains §1, §3, §9, §10): the tracer bullet of the
+//! A mutual TLS 1.3 handshake over pure ML-DSA-65 chains between two `opamp` ends, in the one
+//! test build, whose `fleet-tls` carries ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §1, §3, §9,
+//! §10, DEV-post-quantum-in-tls-pki §6): the tracer bullet of the
 //! certificates of H20. The ML-DSA certificates are built with `x509-cert` and `ml-dsa`, which
 //! proves the builder before anything depends on it; the classical ones with `rcgen`.
 
@@ -55,8 +56,12 @@ impl Fleet {
     }
 
     fn server(&self) -> ServerConnection {
-        ServerConnection::new(self.tls.rustls_config().expect("a server configuration"))
-            .expect("a server connection")
+        ServerConnection::new(
+            self.tls
+                .rustls_config(true)
+                .expect("a server configuration"),
+        )
+        .expect("a server connection")
     }
 }
 

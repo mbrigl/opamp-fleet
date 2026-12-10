@@ -67,7 +67,7 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
     let tls = config.tls.as_ref().expect("[tls]");
     let client_ca = config.client_ca.as_ref().expect("[client_ca]");
     let ca = || fleet_server::ca::ClientCa::for_server(client_ca, tls, None).expect("client CA");
-    let planes = fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref())
+    let planes = fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
         .expect("the Server accepts the material");
     let data_dir = config.data_dir.clone().expect("data_dir");
     let revocations = Arc::new(
@@ -92,7 +92,12 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
     tokio::spawn(
         fleet_server::listen::plane(
             listener,
-            Some(planes.agent.rustls_config().expect("agent plane config")),
+            Some(
+                planes
+                    .agent
+                    .rustls_config(true)
+                    .expect("agent plane config"),
+            ),
             64,
             fleet_transport::server::listen::Handle::new(),
         )

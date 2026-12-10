@@ -206,6 +206,7 @@ impl Served {
                 // The listener below is bound here; `server_tls` reads no address.
                 token_listen: with_tokens.then(|| "127.0.0.1:0".parse().expect("address")),
             }),
+            true,
         )
         .expect("server material");
         let admission = fleet_server::agent_cases::Admission::new(true)
@@ -216,7 +217,12 @@ impl Served {
         tokio::spawn(
             fleet_server::listen::plane(
                 listener,
-                Some(planes.agent.rustls_config().expect("agent plane config")),
+                Some(
+                    planes
+                        .agent
+                        .rustls_config(true)
+                        .expect("agent plane config"),
+                ),
                 64,
                 fleet_transport::server::listen::Handle::new(),
             )
@@ -234,7 +240,7 @@ impl Served {
                         Some(
                             planes
                                 .enrolment
-                                .rustls_config()
+                                .rustls_config(true)
                                 .expect("enrolment listener config"),
                         ),
                         64,

@@ -1,7 +1,7 @@
 //! A host or CA key, classical or ML-DSA-65: read from and written to PEM, its public key and
 //! fingerprint, and a signature with it (SEC-agent-plane-ml-dsa-chains §1, §3, §13). A classical
-//! key is `rcgen`'s; an ML-DSA-65 key is [`super::ml_dsa::MlDsaKey`], only in a build with
-//! `post-quantum`.
+//! key is `rcgen`'s; an ML-DSA-65 key is [`super::ml_dsa::MlDsaKey`], which stands in every build
+//! and of which only a build with `post-quantum` makes a value (DEV-post-quantum-in-tls-pki §4).
 
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
@@ -11,8 +11,7 @@ use zeroize::Zeroizing;
 pub enum Key {
     /// A classical key, as `rcgen` reads and signs it; boxed, as an ML-DSA key is.
     Classical(Box<rcgen::KeyPair>),
-    /// An ML-DSA-65 key in the PKCS#8 `seed` form.
-    #[cfg(feature = "post-quantum")]
+    /// An ML-DSA-65 key in the PKCS#8 `seed` form; never made without `post-quantum`.
     MlDsa65(super::ml_dsa::MlDsaKey),
 }
 
@@ -20,8 +19,8 @@ impl Key {
     /// A fresh ML-DSA-65 key from the system's secure random source.
     ///
     /// # Errors
-    /// Returns an error when the system has no secure random source.
-    #[cfg(feature = "post-quantum")]
+    /// Returns an error when the system has no secure random source, or the build carries no
+    /// ML-DSA-65.
     pub fn generate_ml_dsa_65() -> Result<Self, String> {
         super::ml_dsa::MlDsaKey::generate().map(Key::MlDsa65)
     }
@@ -50,7 +49,6 @@ impl Key {
     pub fn to_pem(&self) -> Result<Zeroizing<String>, String> {
         match self {
             Key::Classical(key) => Ok(Zeroizing::new(key.serialize_pem())),
-            #[cfg(feature = "post-quantum")]
             Key::MlDsa65(key) => key.to_pkcs8_pem(),
         }
     }
@@ -66,7 +64,6 @@ impl Key {
                 use rcgen::PublicKeyData as _;
                 Ok(key.subject_public_key_info())
             }
-            #[cfg(feature = "post-quantum")]
             Key::MlDsa65(key) => key.spki(),
         }
     }
@@ -78,7 +75,6 @@ impl Key {
     pub fn fingerprint(&self) -> String {
         let public_key = match self {
             Key::Classical(key) => key.public_key_raw().to_vec(),
-            #[cfg(feature = "post-quantum")]
             Key::MlDsa65(key) => key.public_key(),
         };
         hex::encode(Sha256::digest(public_key))
@@ -96,7 +92,6 @@ impl Key {
                 key.sign(message)
                     .map_err(|e| format!("cannot sign with the key: {e}"))
             }
-            #[cfg(feature = "post-quantum")]
             Key::MlDsa65(key) => key.sign(message),
         }
     }

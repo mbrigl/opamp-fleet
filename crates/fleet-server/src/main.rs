@@ -646,12 +646,21 @@ async fn serve() {
         .as_ref()
         .ok_or_else(|| "[tls] is required".to_string())
         .and_then(|tls| {
-            fleet_server::tls::server_tls(tls, config.rest.tls.as_ref(), config.enrolment.as_ref())
+            fleet_server::tls::server_tls(
+                tls,
+                config.rest.tls.as_ref(),
+                config.enrolment.as_ref(),
+                fleet_tls::ml_dsa::available(),
+            )
         })
         .and_then(|planes| {
-            let agent = planes.agent.rustls_config()?;
-            let operator = planes.operator.rustls_config()?;
-            let enrolment = planes.enrolment.rustls_config()?;
+            let agent = planes.agent.rustls_config(fleet_tls::ml_dsa::available())?;
+            let operator = planes
+                .operator
+                .rustls_config(fleet_tls::ml_dsa::available())?;
+            let enrolment = planes
+                .enrolment
+                .rustls_config(fleet_tls::ml_dsa::available())?;
             Ok((
                 agent,
                 operator,

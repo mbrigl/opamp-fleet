@@ -341,7 +341,7 @@ pub async fn run_on_timed(
     let upstream_cap = gateway.upstream_connections;
     let max_connections = gateway.max_connections;
     let config = server_tls
-        .rustls_config()
+        .rustls_config(fleet_tls::ml_dsa::available())
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
     // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so

@@ -55,6 +55,8 @@ use zeroize::Zeroizing;
 #[cfg(feature = "issue")]
 use crate::issue::{random_serial, Role, CLOCK_SKEW};
 
+use super::{MlDsaKey, ID_ML_DSA_65};
+
 /// The dotted identifiers of RFC 9881 and the parameter set each names.
 const PARAMETER_SETS: [(&str, &str); 3] = [
     ("2.16.840.1.101.3.4.3.17", "ML-DSA-44"),
@@ -64,16 +66,6 @@ const PARAMETER_SETS: [(&str, &str); 3] = [
 
 /// The one parameter set taken (SEC-agent-plane-ml-dsa-chains §1).
 const ML_DSA_65: &str = "ML-DSA-65";
-
-/// The dotted identifier of ML-DSA-65 (RFC 9881).
-pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
-
-/// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65, and nothing else: no
-/// error is built for another parameter set.
-#[must_use]
-pub fn names_ml_dsa_65(oid: &str) -> bool {
-    oid == ID_ML_DSA_65
-}
 
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65: `Ok(false)` for an
 /// algorithm that is no ML-DSA at all.
@@ -123,17 +115,6 @@ fn verifying_key(spki: &[u8]) -> Result<ml_dsa::VerifyingKey<MlDsa65>, String> {
     }
     ml_dsa::VerifyingKey::<MlDsa65>::try_from(info)
         .map_err(|_| "the public key is no valid ML-DSA-65 key".to_string())
-}
-
-/// An ML-DSA-65 signing key. Its seed and its expanded key are wiped when it is dropped:
-/// `ml-dsa` is built with `zeroize` (SEC-secrets-wiped-client-copies-locked).
-pub struct MlDsaKey(Box<ml_dsa::SigningKey<MlDsa65>>);
-
-/// The key is a secret, so a `Debug` never prints it.
-impl std::fmt::Debug for MlDsaKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MlDsaKey").finish_non_exhaustive()
-    }
 }
 
 impl MlDsaKey {

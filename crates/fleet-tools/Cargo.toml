@@ -98,6 +98,9 @@ zeroize.workspace = true
 # The one test build carries ML-DSA-65; a test of a default build's refusal passes the capability
 # as absent (DEV-post-quantum-in-tls-pki §6).
 fleet-pki = { workspace = true, features = ["post-quantum"] }
+# The one test build's TLS carries the hybrid key exchange and ML-DSA-65
+# (DEV-post-quantum-in-tls-pki §6).
+fleet-tls = { workspace = true, features = ["post-quantum"] }
 tempfile = "3"
 # OPS-operator-program-fleetctl: the end-to-end test runs the real Server and the real Client in-process on what
 # `pki init` wrote, reading the fragments as their configuration files are read.

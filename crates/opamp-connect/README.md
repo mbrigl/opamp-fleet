@@ -34,12 +34,12 @@ opened or taken over by `fleet-transport`, with its one configuration.
 Both refuse plaintext to any host but the loopback literals `127.0.0.1` and `::1`, by the rule of
 [fleet-transport](https://crates.io/crates/fleet-transport), `fleet_transport::loopback`.
 
-A third feature, `post-quantum`, also off by default, turns on the feature of the same name of
-`fleet-tls` and of `fleet-transport`. It adds the hybrid TLS 1.3 key exchange X25519MLKEM768 to
-`fleet_tls::provider()`, in front of ring's X25519, P-256 and P-384: ML-KEM-768 from
-`libcrux-ml-kem` beside ring's X25519. A peer that offers it first gets it; every other peer gets a
-classical group as before. It also adds ML-DSA-65 to the provider, so a listener presents an
-ML-DSA-65 chain to a peer that names its CA.
+The crate has no post-quantum switch of its own. Where the application's build turns on the
+feature `post-quantum` of `fleet-tls`, `fleet_tls::provider()` offers the hybrid TLS 1.3 key
+exchange X25519MLKEM768 in front of ring's X25519, P-256 and P-384, and verifies and loads
+ML-DSA-65, so a listener presents an ML-DSA-65 chain to a peer that names its CA where the
+application passes `fleet_tls::ml_dsa::available()`. A peer that offers the hybrid first gets it;
+every other peer gets a classical group as before.
 
 The crate names the items of `opamp` and of `fleet-transport` by their own paths and re-exports
 neither.

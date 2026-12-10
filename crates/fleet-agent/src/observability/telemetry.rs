@@ -2787,7 +2787,6 @@ mod tests {
 
     /// Whether a client of `tls` completes a TLS handshake with a server presenting the classical
     /// `chain` for `localhost`, in memory.
-    #[cfg(feature = "post-quantum")]
     fn accepts_classical(
         tls: &fleet_tls::client::ClientTls,
         chain: (String, rcgen::KeyPair),
@@ -2833,7 +2832,6 @@ mod tests {
     /// a third-party mirror take the exempt form and accept a classical chain; a connection to
     /// the Server does not.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
         use std::str::FromStr as _;

@@ -90,7 +90,7 @@ fn spawn_tls(pki: &Pki, client_auth: ClientAuth) -> u16 {
         identity: pki.issue("localhost"),
         client_auth,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let (listener, port) = bind();
     spawn(Listener::new(listener, Handle::new()).with_tls(tls));
@@ -194,7 +194,7 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let (listener, port) = bind();
     let handle = Handle::new();
@@ -364,26 +364,37 @@ fn unusable_material_names_the_part() {
         identity,
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect_err("no key");
     assert!(error.starts_with("the TLS key:"), "{error}");
 }
 
-/// A build without `post-quantum` refuses an ML-DSA identity before anything listens, naming the
-/// feature it needs (SEC-agent-plane-ml-dsa-chains §3).
-/// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(not(feature = "post-quantum"))]
+/// A build without ML-DSA-65 refuses an ML-DSA identity before anything listens, with the text
+/// naming the feature it needs (SEC-agent-plane-ml-dsa-chains §3); the capability is passed as
+/// absent, as a default build's `fleet-tls` answers (DEV-post-quantum-in-tls-pki §5). Without an
+/// ML-DSA identity the listener serves as before.
+/// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
 #[test]
-fn an_ml_dsa_identity_without_the_feature_names_the_feature() {
+fn without_ml_dsa_65_an_ml_dsa_identity_names_the_feature() {
     let pki = Pki::new();
     let error = ServerTls {
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
         ml_dsa_identity: Some(pki.issue("localhost")),
     }
-    .rustls_config()
-    .expect_err("no ML-DSA without the feature");
-    assert!(error.contains("`post-quantum`"), "{error}");
+    .rustls_config(false)
+    .expect_err("no ML-DSA without ML-DSA-65");
+    assert_eq!(
+        error,
+        "the ML-DSA TLS certificate needs a build with the feature `post-quantum`"
+    );
+    ServerTls {
+        identity: pki.issue("localhost"),
+        client_auth: ClientAuth::None,
+        ml_dsa_identity: None,
+    }
+    .rustls_config(false)
+    .expect("a listener without an ML-DSA identity");
 }
 
 /// A client that offers TLS 1.2 alone never completes the handshake: the listener speaks TLS 1.3
@@ -543,7 +554,7 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let (listener, port) = bind();
     spawn(
@@ -612,7 +623,7 @@ async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed()
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let (listener, port) = bind();
     spawn(

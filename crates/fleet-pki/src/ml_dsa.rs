@@ -7,12 +7,16 @@
 //!
 //! - [`available`] answers whether the build carries ML-DSA-65;
 //! - [`PublicKey`] is an ML-DSA-65 public key read from its bytes or its hex form;
-//! - [`verifies`] tells whether a signature verifies against such a key.
+//! - [`verifies`] tells whether a signature verifies against such a key;
+//! - [`MlDsaKey`] is an ML-DSA-65 signing key, which the Server's TLS identity reads through
+//!   [`crate::key::Key`];
+//! - [`names_ml_dsa_65`] tells the algorithm identifier of ML-DSA-65 apart.
 //!
 //! Without `post-quantum` the answer is "absent", reading a key of the right length fails saying
-//! the build carries no ML-DSA-65, and no signature verifies. The code that links `ml-dsa` and
-//! `x509-cert` stands only in a build with `post-quantum`, and the module re-exports it: the key,
-//! requests read and built, and with `issue` as well the ML-DSA-65 `Authority` and `Leaf`.
+//! the build carries no ML-DSA-65, no signing key can be made, and no signature verifies. The code
+//! that links `ml-dsa` and `x509-cert` stands only in a build with `post-quantum`, and the module
+//! re-exports it: the signing key's operations, requests read and built, and with `issue` as well
+//! the ML-DSA-65 `Authority` and `Leaf`.
 
 #[cfg(feature = "post-quantum")]
 mod linked;
@@ -31,7 +35,19 @@ const _: () = assert!(size_of::<ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65>>() 
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == SIGNATURE_LEN);
 
-/// What reading an ML-DSA-65 key answers in a build without `post-quantum`.
+/// The dotted identifier of ML-DSA-65 (RFC 9881).
+pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+
+/// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65, and nothing else: no
+/// error is built for another parameter set. It compares names alone, in every build; a product
+/// asks it only where [`available`] answers that the build carries ML-DSA-65
+/// (DEV-post-quantum-in-tls-pki §5).
+#[must_use]
+pub fn names_ml_dsa_65(oid: &str) -> bool {
+    oid == ID_ML_DSA_65
+}
+
+/// What reading or making an ML-DSA-65 key answers in a build without `post-quantum`.
 #[cfg(not(feature = "post-quantum"))]
 pub(crate) const ABSENT: &str =
     "this build carries no ML-DSA-65: it is built without the post-quantum \
@@ -126,6 +142,80 @@ impl std::fmt::Debug for PublicKey {
     }
 }
 
+/// An ML-DSA-65 signing key. Its seed and its expanded key are wiped when it is dropped:
+/// `ml-dsa` is built with `zeroize` (SEC-secrets-wiped-client-copies-locked). Without
+/// `post-quantum` no value of it exists: [`MlDsaKey::generate`] and [`MlDsaKey::from_pkcs8_der`]
+/// fail saying the build carries no ML-DSA-65.
+pub struct MlDsaKey(Signing);
+
+/// The signing key, boxed: it is a few kilobytes.
+#[cfg(feature = "post-quantum")]
+type Signing = Box<ml_dsa::SigningKey<ml_dsa::MlDsa65>>;
+
+/// A build without `post-quantum` holds no signing key: no value of this type exists.
+#[cfg(not(feature = "post-quantum"))]
+enum Signing {}
+
+/// The key is a secret, so a `Debug` never prints it.
+impl std::fmt::Debug for MlDsaKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MlDsaKey").finish_non_exhaustive()
+    }
+}
+
+/// The operations of a signing key in a build without `post-quantum`, with the signatures a build
+/// with it has (DEV-post-quantum-in-tls-pki §4): a key is never made, so the rest never runs.
+#[cfg(not(feature = "post-quantum"))]
+impl MlDsaKey {
+    /// A fresh key; fails, as the build carries no ML-DSA-65.
+    ///
+    /// # Errors
+    /// Returns that the build carries no ML-DSA-65.
+    pub fn generate() -> Result<Self, String> {
+        Err(ABSENT.to_string())
+    }
+
+    /// The key a PKCS#8 document (DER) holds; fails, as the build carries no ML-DSA-65.
+    ///
+    /// # Errors
+    /// Returns that the build carries no ML-DSA-65.
+    pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, String> {
+        let _ = der;
+        Err(ABSENT.to_string())
+    }
+
+    /// The key as PKCS#8 PEM in the `seed` form.
+    ///
+    /// # Errors
+    /// Never returns: no key exists.
+    pub fn to_pkcs8_pem(&self) -> Result<zeroize::Zeroizing<String>, String> {
+        match self.0 {}
+    }
+
+    /// The public key, FIPS 204's 1 952 bytes.
+    #[must_use]
+    pub fn public_key(&self) -> Vec<u8> {
+        match self.0 {}
+    }
+
+    /// The public key as a SubjectPublicKeyInfo (DER).
+    ///
+    /// # Errors
+    /// Never returns: no key exists.
+    pub fn spki(&self) -> Result<Vec<u8>, String> {
+        match self.0 {}
+    }
+
+    /// An ML-DSA-65 signature over `message`.
+    ///
+    /// # Errors
+    /// Never returns: no key exists.
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+        let _ = message;
+        match self.0 {}
+    }
+}
+
 /// Whether `signature` is an ML-DSA-65 signature over `message` by the public key `public_key`,
 /// FIPS 204's 1 952 bytes, in the pure variant with an empty context: the raw key rustls and webpki
 /// hand `fleet-tls`'s verification algorithm. A key or a signature of another length, ML-DSA-44's
@@ -183,6 +273,28 @@ mod tests {
         assert!(short.contains("1952"), "{short}");
         assert!(PublicKey::from_hex("zz").expect_err("hex").contains("hex"));
         assert!(!verifies(&key, b"a message", &[0; SIGNATURE_LEN]));
+    }
+
+    /// Without the feature no signing key is made, fresh or read from a PKCS#8 `seed` form, and
+    /// a key file of ML-DSA-65 is no key at all; the identifier is still told apart by its name.
+    /// Verifies: DEV-post-quantum-in-tls-pki
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_feature_no_signing_key_is_made() {
+        assert_eq!(MlDsaKey::generate().expect_err("absent"), ABSENT);
+        // The PKCS#8 `seed` form of RFC 9881: version 0, ML-DSA-65's identifier, a 32-byte seed.
+        let mut pkcs8 = vec![
+            0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
+            0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+        ];
+        pkcs8.extend_from_slice(&[7; 32]);
+        assert_eq!(
+            MlDsaKey::from_pkcs8_der(&pkcs8).expect_err("absent"),
+            ABSENT
+        );
+        assert!(crate::key::Key::generate_ml_dsa_65().is_err());
+        assert!(names_ml_dsa_65(ID_ML_DSA_65));
+        assert!(!names_ml_dsa_65("2.16.840.1.101.3.4.3.17"));
     }
 
     /// With the feature a key reads back from its bytes and its hex form, verifies what its

@@ -508,7 +508,7 @@ async fn tls_origin(
             ca_pem: pki.1.clone().into_bytes(),
         },
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("tls");
     let presented = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let seen = presented.clone();

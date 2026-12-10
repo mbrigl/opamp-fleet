@@ -414,16 +414,20 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             key_file,
         }
     });
-    let planes = fleet_server::tls::server_tls(&tls, rest_tls.as_ref(), enrolment_config.as_ref())
-        .expect("server material");
-    let agent_tls = planes.agent.rustls_config().expect("agent plane config");
+    let planes =
+        fleet_server::tls::server_tls(&tls, rest_tls.as_ref(), enrolment_config.as_ref(), true)
+            .expect("server material");
+    let agent_tls = planes
+        .agent
+        .rustls_config(true)
+        .expect("agent plane config");
     let operator_tls = planes
         .operator
-        .rustls_config()
+        .rustls_config(true)
         .expect("operator plane config");
     let enrolment_tls = planes
         .enrolment
-        .rustls_config()
+        .rustls_config(true)
         .expect("enrolment listener config");
 
     let mut admission = Admission::new(true)
@@ -1202,7 +1206,7 @@ fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
         max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
         token_listen: None,
     };
-    let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment)) else {
+    let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment), true) else {
         panic!("a bootstrap CA indistinguishable from the client CA was accepted");
     };
     assert!(

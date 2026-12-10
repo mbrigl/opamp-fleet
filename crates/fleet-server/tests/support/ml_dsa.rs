@@ -1,7 +1,8 @@
 //! ML-DSA-65 CAs and the certificates they issue, built with `fleet-core` and `x509-cert` as the
-//! Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3). Only a build with
-//! `post-quantum` includes it: the unit tests of the Server, its integration tests and the Client's
-//! interop test each take the part they need.
+//! Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3), on the ML-DSA-65
+//! of `fleet-pki`, which the one test build carries (DEV-post-quantum-in-tls-pki §6): the unit
+//! tests of the Server, its integration tests and the Client's interop test each take the part
+//! they need.
 #![allow(dead_code)]
 
 use std::str::FromStr as _;
