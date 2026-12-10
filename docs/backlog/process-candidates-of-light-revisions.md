@@ -61,18 +61,20 @@ its evidence and the date of the revision that found it.
   ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
 - 2026-12-10, plan writing: a criterion and a decision of `pq-one-place` stated what the tree
   holds without a look at it. Criterion 5 of tickets 03 and 04 had `cargo tree -e normal,build`
-  name no `x509-cert`, which `fleet-core` takes through `p12-keystore` (corrected in 3fdddc37f).
+  name no `x509-cert`, which `fleet-core` takes through `p12-keystore` (read as the ADR decides
+  in ticket 03, and for tickets 04 and 05 in 3fdddc37f).
   The spec's subject and SAN types had no IP name for the certificates that carry one, so ticket 03
   stopped before its code for the human's decision. A spec could run each query its criteria quote
   and read each call site it moves while it is written.
   Drafted: 2026-12-10
 - 2026-12-10, check cost: the `cargo check` of the three programs without `post-quantum`
-  ([DEV-post-quantum-in-tls-pki §6](../adr/DEV-post-quantum-in-tls-pki.md)) repeats
-  `scripts/check-rust.sh`'s `cargo build` of the same selection, which takes no development
-  dependency and so builds the programs without the feature. The ADR's alternative "Nothing would
-  then compile the default binaries" does not hold. Evidence: the doubts of ticket 05 of
-  `pq-one-place`; the cost of the check was not measured. Dropping it waits for a successor of the
-  ADR.
+  ([DEV-post-quantum-in-tls-pki §6](../adr/DEV-post-quantum-in-tls-pki.md)) nearly repeats
+  `scripts/check-rust.sh`'s `cargo build` of the selection, which takes no development dependency
+  and so builds the programs without the feature. In a scoped run the two name the same programs;
+  in a whole run the build unifies the features of every member, the check those of the three
+  alone. The ADR's alternative "Nothing would then compile the default binaries" does not hold.
+  Evidence: the doubts of ticket 05 of `pq-one-place`; the cost of the check was not measured.
+  Dropping it waits for a successor of the ADR.
 - 2026-12-10, plan writing: `pq-one-place` shrank the `post-quantum` pass ticket by ticket to stay
   green, so each of its five tickets rewrote `scripts/test-check-rust.sh` (+31/-16, +80/-49,
   +31/-31, +55/-77, +152/-111). Ticket 05 deleted the cases the first four wrote, and ticket 04 met
@@ -87,6 +89,11 @@ its evidence and the date of the revision that found it.
   ADR's follow-up asks. The deletion waited for the human's instruction to repoint the link to a
   permalink (fa497a382). A check could refuse a relative link from an ADR to an entry under
   `docs/backlog/`.
+- 2026-12-10, check: the capability reader of `dependency_direction.rs` knows a check by its
+  parameter `ml_dsa_65`, but `fleet-core`'s `package::pair` uses the same name for the ML-DSA-65
+  half of a pair and for `PairRefusal::Invalid`'s field. The reader takes any `self.ml_dsa_65` as
+  a held answer, and would fail a shipped literal `PairRefusal::Invalid { ml_dsa_65: true, .. }`.
+  Evidence: the review of the revision that closed `pq-one-place`.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
