@@ -46,6 +46,8 @@ alone:
 
 ## Mode
 
-unattended. The criteria are decidable by the self-tests, and no decision of the human is open.
-Stop: a case that needs the real `cargo` to build more than the fixture, or a self-test that grows
-by more than ten seconds, hands off with the state written here.
+with the human. DEV-maintainer-decides-agents-implement §5 sets the cap on open unattended agent
+work at zero, so no ticket may run unattended. Otherwise, the criteria are decidable by the
+self-tests, and no decision of the human is open. Stop: a case that needs the real `cargo` to build
+more than the fixture, or a self-test that grows by more than ten seconds, hands off with the state
+written here.

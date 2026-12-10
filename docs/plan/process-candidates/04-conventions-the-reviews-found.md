@@ -37,5 +37,7 @@ line names, and one test holds a fifth:
 
 ## Mode
 
-unattended. The criteria are decided by the doc check and one test. Stop: a convention whose
-wording would change what an accepted ADR decides hands off instead.
+with the human. DEV-maintainer-decides-agents-implement §5 sets the cap on open unattended agent
+work at zero, so no ticket may run unattended. Otherwise, the criteria are decided by the doc check
+and one test. Stop: a convention whose wording would change what an accepted ADR decides hands off
+instead.

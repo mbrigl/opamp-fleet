@@ -29,5 +29,7 @@ has none. Add it, seeded from the tunnel's tests, and fix what it finds.
 
 ## Mode
 
-unattended. The criteria are decided by the fuzz check. Stop: a crash the fix of which changes
-what that clause decides hands off with the crashing input.
+with the human. DEV-maintainer-decides-agents-implement §5 sets the cap on open unattended agent
+work at zero, so no ticket may run unattended. Otherwise, the criteria are decided by the fuzz
+check. Stop: a crash the fix of which changes what that clause decides hands off with the crashing
+input.

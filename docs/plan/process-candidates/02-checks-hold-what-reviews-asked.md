@@ -44,6 +44,7 @@ change adds, so today's tree passes:
 
 ## Mode
 
-unattended. Each criterion is decided by a self-test or by today's tree. Stop: a check that cannot
-tell a test name from other backticked text without a rule the record does not state hands off
-with its false positives listed here.
+with the human. DEV-maintainer-decides-agents-implement §5 sets the cap on open unattended agent
+work at zero, so no ticket may run unattended. Otherwise, each criterion is decided by a self-test
+or by today's tree. Stop: a check that cannot tell a test name from other backticked text without a
+rule the record does not state hands off with its false positives listed here.
