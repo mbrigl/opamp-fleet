@@ -17,7 +17,6 @@ pub mod audit;
 pub mod cli;
 pub mod config;
 pub mod connection;
-pub mod csr;
 pub mod engine;
 pub mod floors;
 pub mod gateway;
@@ -41,8 +40,6 @@ mod test_support;
 #[cfg(test)]
 #[path = "../../fleet-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
-pub mod tls;
-pub mod transport;
 pub mod update;
 #[cfg(any(windows, test))]
 pub mod win32;

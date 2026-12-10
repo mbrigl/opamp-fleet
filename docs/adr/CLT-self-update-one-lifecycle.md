@@ -873,7 +873,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `a_run_ending_with_a_held_self_update_installs_nothing` (clause 16).
 - The release after a reply (clause 11):
   `a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome` in
-  [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
+  [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
 - The record (clauses 17 to 20, 24 to 26, 35, 37). Each test of a former crash window writes the
   record as one step leaves it and calls `on_start_as`, the start's seam. The tests live in
   [`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):

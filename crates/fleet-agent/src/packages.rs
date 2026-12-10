@@ -129,7 +129,10 @@ pub async fn download_and_verify_patiently(
     let origin = ServerOrigin::new(config)?;
     // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
     // certificate belongs: the download route sits behind the Agent plane's handshake.
-    let identified = download_client(crate::tls::client_tls(config)?, config.http_proxy())?;
+    let identified = download_client(
+        crate::connection::tls::client_tls(config)?,
+        config.http_proxy(),
+    )?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
     // it. This line goes to the log file, and through the bridge to the destination the Server named
     // (CLT-agent-and-gateway-measures), which is the same reason the span below carries the redacted form: a pre-signed
@@ -1298,8 +1301,11 @@ mod tests {
         fleet_tls::install_ring_provider();
         let config: ClientConfig =
             toml::from_str(&format!("endpoint = \"{endpoint}\"\n")).expect("config");
-        let client =
-            download_client(crate::tls::client_tls(&config).expect("tls"), None).expect("client");
+        let client = download_client(
+            crate::connection::tls::client_tls(&config).expect("tls"),
+            None,
+        )
+        .expect("client");
         (ServerOrigin::new(&config).expect("origin"), client)
     }
 

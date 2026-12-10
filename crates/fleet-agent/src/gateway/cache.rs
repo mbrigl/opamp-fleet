@@ -1331,7 +1331,7 @@ impl PackageCache {
         let (url, origin, identified) = tokio::task::spawn_blocking(move || {
             let url = crate::packages::resolve_url(&path, &config.endpoint)?;
             let origin = crate::packages::ServerOrigin::new(&config)?;
-            let identified = crate::tls::client_tls(&config)
+            let identified = crate::connection::tls::client_tls(&config)
                 .and_then(|tls| crate::packages::download_client(tls, config.http_proxy()))?;
             Ok::<_, String>((url, origin, identified))
         })

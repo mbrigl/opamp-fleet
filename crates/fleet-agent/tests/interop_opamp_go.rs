@@ -475,8 +475,8 @@ fn our_client_with(
     let state_dir = dir.join("client-state");
     std::fs::create_dir_all(&state_dir).expect("create the state directory");
     for (from, name) in [
-        (member.0, fleet_agent::tls::ISSUED_CERT_FILE),
-        (member.1, fleet_agent::tls::ISSUED_KEY_FILE),
+        (member.0, fleet_agent::connection::tls::ISSUED_CERT_FILE),
+        (member.1, fleet_agent::connection::tls::ISSUED_KEY_FILE),
     ] {
         let to = state_dir.join(name);
         std::fs::copy(from, &to).expect("store the issued pair");

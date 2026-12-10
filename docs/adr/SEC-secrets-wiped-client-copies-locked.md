@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/tls.rs`, `crates/fleet-agent/src/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/ca.rs`, `Password` in `crates/fleet-server/src/bootstrap.rs`, the Basic password in `crates/fleet-server/src/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/config.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/ca.rs`, `Password` in `crates/fleet-server/src/bootstrap.rs`, the Basic password in `crates/fleet-server/src/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/config.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
 
 ## Context
 
@@ -196,8 +196,9 @@ Tests carrying `Verifies: SEC-secrets-wiped-client-copies-locked` pin the types 
 the Applies-to line names at compile time. Each binds a secret to a `Zeroizing` type, so a change
 back to a plain buffer stops compiling (clauses 2 and 3):
 
-- `crates/fleet-agent/src/tls.rs` `the_clients_secrets_are_held_in_zeroizing_buffers`: the key of
-  `BootstrapIdentity`, the key `key_file` reads and the password `read_password_file` reads;
+- `crates/fleet-agent/src/connection/tls.rs` `the_clients_secrets_are_held_in_zeroizing_buffers`:
+  the key of `BootstrapIdentity`, the key `key_file` reads and the password `read_password_file`
+  reads;
 - `crates/fleet-core/src/pkcs12/file.rs` `the_key_a_file_opens_to_is_held_in_a_zeroizing_buffer`;
 - `crates/fleet-server/src/bootstrap.rs` `a_bootstrap_password_is_held_in_a_zeroizing_buffer`;
 - `crates/fleet-server/src/config.rs` `a_secret_file_is_read_into_a_zeroizing_buffer`;
@@ -232,8 +233,9 @@ Tests with the same marker hold the lock (clauses 5, 6):
   - `a_shared_page_is_unlocked_with_its_last_buffer`;
 - `crates/fleet-agent/tests/locked_pages.rs` `a_dropped_buffer_leaves_its_page_unlocked`, in a test
   binary of its own, so no other test's buffer shares the page;
-- `crates/fleet-agent/src/tls.rs` `the_clients_long_lived_secrets_are_held_locked`, which pins the
-  types of the bootstrap identity's key, `[packages] archive_key` and the token at compile time.
+- `crates/fleet-agent/src/connection/tls.rs` `the_clients_long_lived_secrets_are_held_locked`, which
+  pins the types of the bootstrap identity's key, `[packages] archive_key` and the token at compile
+  time.
 
 **Not mechanically decidable:** whether a new secret is held in `Zeroizing` (clause 2), and whether
 a copy is made earlier than clause 3 allows. No check can tell a secret from other bytes; review

@@ -2766,12 +2766,12 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     assert_eq!(
         loaded.client_identity(),
         Some((
-            state_dir.join(fleet_agent::tls::ISSUED_CERT_FILE),
-            state_dir.join(fleet_agent::tls::ISSUED_KEY_FILE),
+            state_dir.join(fleet_agent::connection::tls::ISSUED_CERT_FILE),
+            state_dir.join(fleet_agent::connection::tls::ISSUED_KEY_FILE),
         )),
         "the Client's identity is not the issued certificate"
     );
-    let held = read(&state_dir.join(fleet_agent::tls::ISSUED_CERT_FILE));
+    let held = read(&state_dir.join(fleet_agent::connection::tls::ISSUED_CERT_FILE));
     let (_, block) = x509_parser::pem::parse_x509_pem(&held).expect("PEM");
     let held = block.parse_x509().expect("a certificate");
     assert_eq!(

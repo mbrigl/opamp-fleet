@@ -265,7 +265,7 @@ async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_n
     })
     .await;
     assert_eq!(
-        fleet_agent::csr::pending_fingerprint(&served.state_dir).as_deref(),
+        fleet_agent::connection::csr::pending_fingerprint(&served.state_dir).as_deref(),
         Some(id.as_str()),
         "a resumed enrolment prints the id the operator approves by"
     );
@@ -520,8 +520,12 @@ async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
         &output,
     );
     let left = [
-        served.state_dir.join(fleet_agent::tls::LEFT_CERT_FILE),
-        served.state_dir.join(fleet_agent::tls::LEFT_KEY_FILE),
+        served
+            .state_dir
+            .join(fleet_agent::connection::tls::LEFT_CERT_FILE),
+        served
+            .state_dir
+            .join(fleet_agent::connection::tls::LEFT_KEY_FILE),
     ];
 
     let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
@@ -587,7 +591,8 @@ async fn enrol_and_renew(scheme: &str) {
     })
     .await;
     // The request proves the bootstrap certificate it was queued under (CLT-modes-and-gateway).
-    let csr = std::fs::read(state_dir.join(fleet_agent::tls::PENDING_CSR_FILE)).expect("csr");
+    let csr =
+        std::fs::read(state_dir.join(fleet_agent::connection::tls::PENDING_CSR_FILE)).expect("csr");
     assert!(
         fleet_pki::csr::requested_uri(
             &fleet_pki::csr::der(&csr).expect("one PEM block"),

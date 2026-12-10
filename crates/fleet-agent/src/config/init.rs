@@ -696,7 +696,7 @@ pub fn copy_ca_beside(
 /// refusal never repeats what the file holds.
 ///
 /// The file is read as a privileged enrolment reads one, with `roots` and `state_dir` as the
-/// account's: a regular file of at most [`crate::tls::MAX_PEM_BYTES`], so a FIFO or a device the
+/// account's: a regular file of at most [`crate::connection::tls::MAX_PEM_BYTES`], so a FIFO or a device the
 /// service's account placed at the name never holds this step up, and through no link the account
 /// placed in its directories, such as one at the copy an earlier answer left in the data root
 /// (CLT-accounts-network-and-sysusers §11).
@@ -711,7 +711,7 @@ fn read_certificates(
         roots,
         state_dir,
         named_by,
-        crate::tls::MAX_PEM_BYTES,
+        crate::connection::tls::MAX_PEM_BYTES,
     )
     .map_err(|e| e.to_string())?;
     let certificates = fleet_tls::certificates(&bytes).map_err(|_| {
@@ -1901,7 +1901,10 @@ mod tests {
 
         loaded.state_dir = dir.path().join("state");
         std::fs::create_dir_all(&loaded.state_dir).expect("state dir");
-        for file in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for file in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(loaded.state_dir.join(file), "issued").expect("write");
         }
         loaded
@@ -2829,7 +2832,10 @@ mod tests {
         };
         assert_eq!(beside.unasked_enrolment(&loopback, None, &[]), Ok(None));
 
-        for name in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for name in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(state.path().join(name), "issued").expect("write");
         }
         assert_eq!(
@@ -3025,7 +3031,10 @@ mod tests {
             .expect_err("no file to open");
         assert!(refused.contains("--bootstrap-password-file"), "{refused}");
 
-        for name in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for name in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(state.path().join(name), "issued").expect("write");
         }
         assert_eq!(
@@ -3492,13 +3501,21 @@ mod tests {
         config.state_dir = dir.path().to_path_buf();
         assert!(!config.is_enrolled(), "a bootstrap pair is no membership");
 
-        std::fs::write(dir.path().join(crate::tls::ISSUED_CERT_FILE), "c").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_CERT_FILE),
+            "c",
+        )
+        .expect("write");
         assert!(
             !config.is_enrolled(),
             "a certificate without its key is not one"
         );
 
-        std::fs::write(dir.path().join(crate::tls::ISSUED_KEY_FILE), "k").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_KEY_FILE),
+            "k",
+        )
+        .expect("write");
         assert!(config.is_enrolled());
     }
 

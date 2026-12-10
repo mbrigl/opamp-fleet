@@ -30,7 +30,7 @@ Four facts shape the decision:
 - **One sentence of the record is wrong.**
   [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md)
   says that with 30 days "a host offline for a fortnight still renews on its own". The Client
-  renews at two thirds of the life (`RENEW_AFTER` in `crates/fleet-agent/src/csr.rs`,
+  renews at two thirds of the life (`RENEW_AFTER` in `crates/fleet-agent/src/connection/csr.rs`,
   [SEC-admission-by-client-certificate §10](SEC-admission-by-client-certificate.md)). A host
   that leaves just before that point has a third of 30 days, ten days, before its certificate
   ends.
@@ -95,7 +95,8 @@ None.
 
 None external. The number is Q-7's. The facts are read in the code: the check of `[client_ca]` in
 `crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/ca.rs`, the cap in
-`crates/fleet-server/src/bootstrap.rs`, and `RENEW_AFTER` in `crates/fleet-agent/src/csr.rs`.
+`crates/fleet-server/src/bootstrap.rs`, and `RENEW_AFTER` in
+`crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
 

@@ -219,7 +219,7 @@ async fn fetch_within(
 ) -> Result<Option<usize>, String> {
     let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
     let client = fleet_transport::client::https::client(
-        &crate::tls::client_tls(config)?,
+        &crate::connection::tls::client_tls(config)?,
         fleet_tls::client::Timeouts::Total(Duration::from_secs(30)),
         config.http_proxy(),
     )?;

@@ -3286,7 +3286,7 @@ mod tests {
             let notice = config.leftover_auth_notice().expect("a notice");
             assert!(notice.contains("[auth]"), "{notice}");
 
-            let connection = crate::transport::connection(&config).expect("connection");
+            let connection = crate::connection::transport::connection(&config).expect("connection");
             assert_eq!(connection.authorization, None, "{section:?} was sent");
             let source = config.source.expect("source");
             assert!(!source.contains("s3cret"), "{source}");

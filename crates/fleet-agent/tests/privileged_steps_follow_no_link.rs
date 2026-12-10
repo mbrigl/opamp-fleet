@@ -46,15 +46,15 @@ const PRIVILEGED: &[(&str, &str)] = &[
         "the layout, the hand-over, the registration, the rights and the enrolment",
     ),
     (
-        "src/csr.rs",
+        "src/connection/csr.rs",
         "the enrolment's key, request and certificates in the state directory",
     ),
     (
-        "src/connection.rs",
+        "src/connection/settings.rs",
         "the connection settings an enrolment stores in the state directory",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "reads the state directory's key and certificates",
     ),
 ];
@@ -142,7 +142,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
          not cover",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "read_bounded",
         "OpenOptions::new(",
         "opens a file to read it, never to change it, and without blocking, used only when it is \
@@ -416,7 +416,7 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the run-time Client's own configuration, which CLT-accounts-network-and-sysusers §11 does not cover",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "read",
         "read_bounded",
         1,

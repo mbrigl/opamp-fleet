@@ -859,7 +859,7 @@ None.
     `a_set_ignored_by_a_host_that_keeps_it_is_logged_once_per_hash`
     (`crates/fleet-agent/src/supervisor/agent.rs`, clauses 14 and 15);
   - `the_supervisor_set_apply_refuses_to_run_on_a_host_that_keeps_its_set`
-    (`crates/fleet-agent/src/transport/mod.rs`, clause 15);
+    (`crates/fleet-agent/src/connection/transport.rs`, clause 15);
   - `a_host_that_keeps_its_set_drops_the_stored_set_and_reports_no_status`,
     `a_stored_set_that_cannot_be_removed_does_not_stop_startup`,
     `a_copy_that_cannot_be_removed_still_leaves_no_hash_to_report`,

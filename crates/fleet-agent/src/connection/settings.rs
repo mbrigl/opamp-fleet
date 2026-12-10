@@ -266,8 +266,8 @@ pub async fn verify(
         .map(|certificate| certificate.cert.as_slice())
         .filter(|cert| !cert.is_empty());
 
-    let tls = crate::tls::client_tls_for(config, candidate_cert)?;
-    let mut candidate = crate::transport::connection_with(config, tls);
+    let tls = crate::connection::tls::client_tls_for(config, candidate_cert)?;
+    let mut candidate = crate::connection::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
     opamp_connect::client::connection::probe(&candidate, probe_report).await
 }
@@ -623,7 +623,7 @@ mod tests {
 
         let mut config = ClientConfig::default();
         apply(&mut config, &loaded);
-        let connection = crate::transport::connection(&config).expect("connection");
+        let connection = crate::connection::transport::connection(&config).expect("connection");
         assert_eq!(connection.authorization, None);
 
         // The planted credential has left the disk: the file was rewritten without the headers, so

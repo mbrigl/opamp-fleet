@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/opamp/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/transport/mod.rs`, `crates/fleet-agent/src/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook of the drivers in `crates/opamp/src/client/`, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages.rs` and its caller in `crates/fleet-agent/src/transport/mod.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
+- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/opamp/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook of the drivers in `crates/opamp/src/client/`, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
 
 ## Context
 
@@ -1203,7 +1203,8 @@ These tests verify this record:
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   `each_download_answer_is_counted_by_its_result` (clauses 18, 19);
   `a_range_past_the_end_and_an_unreadable_artifact_count_as_refused` (clause 19).
-- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+-
+  [`crates/fleet-agent/src/connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs):
   - `a_download_is_measured_on_success_and_on_failure` (clause 20). The transport runs the
     download, so it measures it.
   - `a_refused_telemetry_destination_is_reported_failed_on_the_same_offer` (clause 38).
@@ -1214,7 +1215,8 @@ These tests verify this record:
 -
   [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs):
   `the_phases_of_an_install_hang_off_the_span_that_came_with_it` (clause 25).
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `an_offer_naming_one_signal_stops_the_others`,
   `an_offer_silent_about_telemetry_leaves_all_three_alone` (clause 34);
   `an_empty_endpoint_withdraws_the_signal` (clause 35).

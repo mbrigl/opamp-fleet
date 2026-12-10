@@ -391,7 +391,7 @@ pub async fn fetch(config: &ClientConfig) -> Result<Vec<u8>, String> {
 pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, String> {
     let url = crate::packages::resolve_url(path, &config.endpoint)?;
     let client = fleet_transport::client::https::client(
-        &crate::tls::client_tls(config)?,
+        &crate::connection::tls::client_tls(config)?,
         fleet_tls::client::Timeouts::Total(FETCH_TIMEOUT),
         config.http_proxy(),
     )?;

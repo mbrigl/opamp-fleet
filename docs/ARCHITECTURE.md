@@ -646,25 +646,25 @@ nowhere and the test does not exempt it.
   message in `handle` and leaves three
   channels and its description each to a submodule: `packages`, `remote_config`,
   `connection_settings`, and `description`, what the Agent reports about itself.
-  `storage`, `csr`, `connection`, `tls`, `config::init`'s writers of `supervisor.toml` and its CA
-  copy, the staging, the state directory's creation and the `current` switch in `service::layout`,
-  and the re-owning in `service::run_as` reach the data root, the state directory and the layout
-  root through the adapter `nofollow`: a directory held open without following a link at its name,
-  read from and written to by name, each file written whole and renamed into place, because a
-  privileged install works in directories the service's account owns
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
-  every file one way: a regular file within a bound the caller names, into a buffer sized before it
-  reads and wiped when dropped
+  `storage`, `connection::csr`, `connection::settings`, `connection::tls`, `config::init`'s writers
+  of `supervisor.toml` and its CA copy, the staging, the state directory's creation and the
+  `current` switch in `service::layout`, and the re-owning in `service::run_as` reach the data root,
+  the state directory and the layout root through the adapter `nofollow`: a directory held open
+  without following a link at its name, read from and written to by name, each file written whole
+  and renamed into place, because a privileged install works in directories the service's account
+  owns ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow`
+  reads every file one way: a regular file within a bound the caller names, into a buffer sized
+  before it reads and wiped when dropped
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
   a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
   below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`, `config::file`,
-  `service/`, `csr`, `connection` and `tls` to that, with the path-based calls that change or read a
-  file left to them listed and justified, and each call of such a function listed by where it is
-  made and why; a by-path `metadata` or `exists` check is not among them.
-  `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and rewritten,
-  by an install and by a Server-driven apply alike, through `config::file::replace`, in the held
-  directory, which on Windows refuses a configuration directory that is a reparse point for the
-  apply too; the run-time Client reads it by path with `load`. The privileged enrolment
+  `service/`, `connection::csr`, `connection::settings` and `connection::tls` to that, with the
+  path-based calls that change or read a file left to them listed and justified, and each call of
+  such a function listed by where it is made and why; a by-path `metadata` or `exists` check is not
+  among them. `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and
+  rewritten, by an install and by a Server-driven apply alike, through `config::file::replace`, in
+  the held directory, which on Windows refuses a configuration directory that is a reparse point for
+  the apply too; the run-time Client reads it by path with `load`. The privileged enrolment
   (`service::enrol`) reads the CA file and the bootstrap pair once, before it connects, into
   `ClientConfig::ca_pem` and `bootstrap_identity`: a regular file of at most 1 MiB, opened by its
   name in a held directory. `nofollow::read_privileged` resolves the path one component at a time,
@@ -699,12 +699,12 @@ nowhere and the test does not exempt it.
   directories absolute, finds the identity the state directory holds, reads the password file
   `[proxy] password_file` names, reads and deletes the enrolment token file `[enrolment]
   token_file` names, and redacts the text the Client reports as its effective configuration.
-- **Client connection** — `tls` decides which CA and which identity are in force, and `transport`
-  describes the upstream `Connection` from `supervisor.toml` and runs the Engine over it. The
-  settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
-  downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`,
-  `opamp-connect`, `fleet-transport` and `fleet-tls` building blocks
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
+- **Client connection** — `connection::tls` decides which CA and which identity are in force, and
+  `connection::transport` describes the upstream `Connection` from `supervisor.toml` and runs the
+  Engine over it. The settings verification in `connection::settings`, the Gateway's upstream pool
+  (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
+  (`supervisor::endpoint`) use the same `opamp`, `opamp-connect`, `fleet-transport` and `fleet-tls`
+  building blocks ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
@@ -914,9 +914,9 @@ outside the register renews under the Host derived from its issuer and serial, n
 ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 `service install` — asked through its questionnaire, or unasked with the bootstrap identity found
 beside the program or in `--fleet-files` — and `service config` do this before the service is
-registered: `service::enrol` runs the Client's own Agent over the ordinary `transport` with the
-bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate is in
-the state directory
+registered: `service::enrol` runs the Client's own Agent over the ordinary `connection::transport`
+with the bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate
+is in the state directory
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
 With `--enrolment-token-file`, the install copies the token into the state directory and starts
 the service, and the service's start enrols with it (`service::enrol::with_token`) against

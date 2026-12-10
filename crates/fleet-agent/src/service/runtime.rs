@@ -16,8 +16,8 @@ use crate::shutdown::{shutdown_channel, Shutdown};
 
 use crate::config::{ClientConfig, HeldBootstrapIdentity};
 use crate::connection;
+use crate::connection::transport::{self, RunOutcome};
 use crate::supervisor;
-use crate::transport::{self, RunOutcome};
 
 /// What a daemon run needs to know: where the configuration file is, and an optional state-dir
 /// override (`--state-dir`, baked into installed units so they never depend on a relative path).
@@ -330,7 +330,7 @@ fn before_probation(
         config.process_account_group = Some(process_account_group(&agents.process)?);
     }
     // A certificate swap a crash cut short is completed before the identity in force is read.
-    crate::csr::recover(&config.state_dir)?;
+    crate::connection::csr::recover(&config.state_dir)?;
     // An enrolled Client deletes what it was left, and one that is not enrols with it.
     if let Some(left) = super::enrol::take_left(config)? {
         return Ok(Some(Enrolling::Left(left)));
@@ -628,7 +628,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The ends kept as each certificate loads are checked once an hour; the first check of each
     // runs as it is kept (CLT-certificate-expiry-measured §4).
     tokio::spawn(check_certificate_ends(shutdown.clone()));
-    if let Some(stored) = connection::load(&config.state_dir) {
+    if let Some(stored) = connection::settings::load(&config.state_dir) {
         // A restarted Client reports the persisted settings APPLIED, so the Server does not
         // re-offer what it already runs (SEC-connection-settings-never-plaintext).
         engine.adopt_connection_settings(&stored.hash);
@@ -799,7 +799,7 @@ async fn check_certificate_ends(mut shutdown: Shutdown) {
             _ = tick.tick() => {}
             () = shutdown.requested() => return,
         }
-        crate::csr::warn_near_end(
+        crate::connection::csr::warn_near_end(
             &crate::telemetry::CERTIFICATES,
             crate::telemetry::unix_seconds(),
         );
@@ -849,8 +849,8 @@ fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     if let Some(state_dir) = &spec.state_dir {
         config.state_dir = state_dir.clone();
     }
-    if let Some(stored) = connection::load(&config.state_dir) {
-        connection::apply(&mut config, &stored);
+    if let Some(stored) = connection::settings::load(&config.state_dir) {
+        connection::settings::apply(&mut config, &stored);
     }
     Ok(config)
 }
@@ -1473,9 +1473,13 @@ mod tests {
         assert_eq!(identity, configured.display().to_string());
 
         // Once the Server has issued one, that is the pair — and the line must follow.
-        let issued = dir.path().join(crate::tls::ISSUED_CERT_FILE);
+        let issued = dir.path().join(crate::connection::tls::ISSUED_CERT_FILE);
         std::fs::write(&issued, b"cert").expect("write");
-        std::fs::write(dir.path().join(crate::tls::ISSUED_KEY_FILE), b"key").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_KEY_FILE),
+            b"key",
+        )
+        .expect("write");
         let (_, identity) = tls_posture(&config);
         assert_eq!(identity, issued.display().to_string());
     }

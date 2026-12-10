@@ -160,8 +160,13 @@ impl ClientConfig {
     /// questionnaire asks for a bootstrap pair only while this is `false` (SEC-bootstrap-certificates-and-enrolment §16).
     #[must_use]
     pub fn is_enrolled(&self) -> bool {
-        self.state_dir.join(crate::tls::ISSUED_CERT_FILE).exists()
-            && self.state_dir.join(crate::tls::ISSUED_KEY_FILE).exists()
+        self.state_dir
+            .join(crate::connection::tls::ISSUED_CERT_FILE)
+            .exists()
+            && self
+                .state_dir
+                .join(crate::connection::tls::ISSUED_KEY_FILE)
+                .exists()
     }
 
     /// The client certificate and key this Client presents on both transports (SEC-admission-bootstrap-ca-optional), or
@@ -174,8 +179,9 @@ impl ClientConfig {
     pub fn client_identity(&self) -> Option<(PathBuf, PathBuf)> {
         if self.is_enrolled() {
             return Some((
-                self.state_dir.join(crate::tls::ISSUED_CERT_FILE),
-                self.state_dir.join(crate::tls::ISSUED_KEY_FILE),
+                self.state_dir
+                    .join(crate::connection::tls::ISSUED_CERT_FILE),
+                self.state_dir.join(crate::connection::tls::ISSUED_KEY_FILE),
             ));
         }
         let tls = self.tls.as_ref()?;

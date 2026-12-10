@@ -72,7 +72,7 @@ impl Upstream<'_> {
         if !self.enrolling() {
             return None;
         }
-        let csr = crate::csr::request(self.config)?;
+        let csr = crate::connection::csr::request(self.config)?;
         Some(self.engine.enrolment_report(csr).into_iter().collect())
     }
 }
@@ -204,7 +204,7 @@ pub async fn after_reply<S: ReportSink>(
     // request queued after an earlier reply has left already: an offer always owes a report, which
     // goes out before this runs on WebSocket and is the report the offer answers on plain HTTP.
     if !enrolling {
-        engine.request_certificate(|| crate::csr::request(config));
+        engine.request_certificate(|| crate::connection::csr::request(config));
     }
     if flush_owed(engine, sink).await.is_err() {
         return AfterReply::ConnectionLost;
@@ -443,7 +443,7 @@ pub async fn process_connection_offer(
 
     if let Some(settings) = &offer.opamp {
         let probe = || engine.probe_report();
-        if let Err(e) = crate::connection::verify(settings, config, probe)
+        if let Err(e) = crate::connection::settings::verify(settings, config, probe)
             .instrument(tracing::info_span!(parent: &span, "verify"))
             .await
         {
@@ -464,7 +464,7 @@ pub async fn process_connection_offer(
         if let Some(certificate) = &settings.certificate {
             // An enrolment where no issued pair was in force yet, a renewal where one was.
             let renewal = config.is_enrolled();
-            if let Err(e) = crate::csr::accept(&config.state_dir, &certificate.cert) {
+            if let Err(e) = crate::connection::csr::accept(&config.state_dir, &certificate.cert) {
                 crate::audit::record(
                     &config.state_dir,
                     crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
@@ -482,7 +482,7 @@ pub async fn process_connection_offer(
                 tracing::info!("a client certificate was issued and is now in force");
             }
         }
-        if let Err(e) = crate::connection::unhonoured(settings) {
+        if let Err(e) = crate::connection::settings::unhonoured(settings) {
             tracing::warn!(error = %e, "connection settings partly applied");
             errors.push(e);
         }
@@ -490,10 +490,12 @@ pub async fn process_connection_offer(
     }
 
     let store = tracing::info_span!(parent: &span, "store").entered();
-    let merged =
-        crate::connection::merge(crate::connection::load(&config.state_dir).as_ref(), &offer);
+    let merged = crate::connection::settings::merge(
+        crate::connection::settings::load(&config.state_dir).as_ref(),
+        &offer,
+    );
     if let Err(e) =
-        crate::connection::store(&config.state_dir, config.process_account_group, &merged)
+        crate::connection::settings::store(&config.state_dir, config.process_account_group, &merged)
     {
         tracing::warn!(error = %e, "cannot persist the connection settings");
     }
@@ -526,7 +528,10 @@ pub async fn process_connection_offer(
 /// # Errors
 /// Returns an error when a TLS file cannot be read.
 pub fn connection(config: &ClientConfig) -> Result<Connection, String> {
-    Ok(connection_with(config, crate::tls::client_tls(config)?))
+    Ok(connection_with(
+        config,
+        crate::connection::tls::client_tls(config)?,
+    ))
 }
 
 /// The connection a run opens: [`connection`], or, while this Client enrols by a token, the same
@@ -686,7 +691,8 @@ mod tests {
         assert!(telemetry.reporting(), "the exporter is in force");
 
         // Persisted — and honestly: the Server offered no OpAMP settings, so none are claimed.
-        let stored = crate::connection::load(&config.state_dir).expect("settings persisted");
+        let stored =
+            crate::connection::settings::load(&config.state_dir).expect("settings persisted");
         assert!(stored.own_metrics.is_some());
         assert!(
             stored.opamp.is_none(),

@@ -872,7 +872,7 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `the_suggested_endpoint_is_tls_on_the_loopback`.
 - [`crates/fleet-agent/src/service/enrol.rs`](../../crates/fleet-agent/src/service/enrol.rs):
   `a_run_with_no_bootstrap_identity_enrols_nothing`.
-- [`crates/fleet-agent/src/tls.rs`](../../crates/fleet-agent/src/tls.rs):
+- [`crates/fleet-agent/src/connection/tls.rs`](../../crates/fleet-agent/src/connection/tls.rs):
   `an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled`.
 - [`crates/fleet-agent/tests/enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs):
   `a_bootstrap_p12_enrols_and_its_key_is_never_written` and

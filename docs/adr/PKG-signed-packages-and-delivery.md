@@ -1874,7 +1874,8 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_download_gives_up_once_its_waits_reach_the_bound`,
   `a_retry_after_of_zero_does_not_loop_without_bound`, `request_time_counts_against_the_bound`
   and `an_unusable_retry_after_is_not_waited_out`.
-- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+-
+  [`crates/fleet-agent/src/connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs):
   `a_shutdown_stops_a_download_waiting_out_retry_after`.
 
 **Delivery on the Agent** (clauses 48 to 62):
@@ -1916,7 +1917,7 @@ Each test below carries a `Verifies:` marker citing this decision
   - `every_supervisor_declares_package_acceptance` in
     [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs).
   - `a_slow_download_is_reported_as_downloading_with_progress` in
-    [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
+    [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
 - The archive key (clause 54): `an_encrypted_7z_opens_with_the_key_and_not_without_it` in
   [`archive.rs`](../../crates/fleet-util/src/archive.rs).
   `redaction_masks_every_spelling_of_a_secret_value` and

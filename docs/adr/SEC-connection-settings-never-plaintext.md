@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-19
 - **Deciders:** Markus Brigl
-- **Applies to:** the `[connection_offer]` section of `server.toml` and its startup check in `crates/fleet-server/src/config.rs`, the offer composition in `crates/fleet-server/src/fleet.rs` (`compose_settings_offer`) and `crates/fleet-server/src/fleet/session.rs` (`settings_offer`), the capability declaration in `crates/fleet-server/src/fleet.rs`, the Client's offer handling and its verification of an offered endpoint in `crates/fleet-agent/src/connection.rs`, `crates/fleet-agent/src/transport/mod.rs` and `crates/fleet-agent/src/engine.rs`, its persisted `connection-settings.pb` and how it is loaded, every gate on a Server capability in `crates/fleet-agent/src/supervisor/agent.rs`, and every document that tells an operator where an offer may move a fleet
+- **Applies to:** the `[connection_offer]` section of `server.toml` and its startup check in `crates/fleet-server/src/config.rs`, the offer composition in `crates/fleet-server/src/fleet.rs` (`compose_settings_offer`) and `crates/fleet-server/src/fleet/session.rs` (`settings_offer`), the capability declaration in `crates/fleet-server/src/fleet.rs`, the Client's offer handling and its verification of an offered endpoint in `crates/fleet-agent/src/connection/settings.rs`, `crates/fleet-agent/src/connection/transport.rs` and `crates/fleet-agent/src/engine.rs`, its persisted `connection-settings.pb` and how it is loaded, every gate on a Server capability in `crates/fleet-agent/src/supervisor/agent.rs`, and every document that tells an operator where an offer may move a fleet
 
 ## Context
 
@@ -356,10 +356,10 @@ state how Server capabilities bind the Client.
   declares a small subset of capabilities and none of the connection-settings ones. A peer's
   declaration therefore cannot be assumed generous, and this behaviour was read from the
   specification rather than checked against that peer.
-- The code: `verify` in `crates/fleet-agent/src/connection.rs` applies the `ca_file` condition to
-  a move over TLS, `check_url` in `crates/opamp/src/endpoint.rs` admits `ws://` and `http://` on a
-  loopback IP literal, and `apply` in `crates/fleet-agent/src/connection.rs` lets a persisted
-  endpoint outrank `supervisor.toml`.
+- The code: `verify` in `crates/fleet-agent/src/connection/settings.rs` applies the `ca_file`
+  condition to a move over TLS, `check_url` in `crates/opamp/src/endpoint.rs` admits `ws://` and
+  `http://` on a loopback IP literal, and `apply` in `crates/fleet-agent/src/connection/settings.rs`
+  lets a persisted endpoint outrank `supervisor.toml`.
 - [`HARDENING.md`](../HARDENING.md), *What already holds*: an offered move to another TLS endpoint
   needs the Client's own CA file.
 
@@ -409,7 +409,8 @@ state how Server capabilities bind the Client.
   `the_reported_hash_gates_reoffering` (clause 2).
 - [`crates/fleet-server/tests/own_telemetry.rs`](../../crates/fleet-server/tests/own_telemetry.rs):
   `a_telemetry_only_server_declares_that_it_offers_connection_settings` (clauses 2, 3).
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `verify_refuses_a_plaintext_endpoint_off_loopback_without_connecting`,
   `verify_refuses_a_plaintext_endpoint_on_a_host_name`,
   `verify_presents_the_client_certificate_in_force`, `an_offered_move_needs_the_clients_own_ca`
@@ -456,7 +457,8 @@ The refusals of a credential, of offered headers and of plaintext on the loopbac
 - The offer's content:
   [`crates/fleet-server/tests/connection_settings.rs`](../../crates/fleet-server/tests/connection_settings.rs):
   `the_offer_reaches_a_capable_agent_and_carries_no_headers` (clauses 1, 2, 3).
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   - `offered_headers_are_neither_stored_nor_claimed`, which also checks that the `error_message`
     names the header keys and no value (clause 8);
   - `verify_sends_no_authorization_even_when_one_is_offered` (clauses 5, 8);
@@ -469,6 +471,6 @@ The refusals of a credential, of offered headers and of plaintext on the loopbac
     one the file names is, and a persisted `wss://` endpoint still is (clause 9).
 
 **Not mechanically decidable:** the `OfferOutcome::Applied` path in
-[`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs) and review hold clause 6's "no
-reconnect" for a telemetry-only offer. Clause 17 governs capabilities not yet added, which only the
-review of each new gate can hold.
+[`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs) and review hold
+clause 6's "no reconnect" for a telemetry-only offer. Clause 17 governs capabilities not yet added,
+which only the review of each new gate can hold.

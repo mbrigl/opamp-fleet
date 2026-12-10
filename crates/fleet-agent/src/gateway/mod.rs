@@ -432,10 +432,10 @@ fn server_tls(
         .client_ca_file
         .as_ref()
         .ok_or("[gateway.tls] client_ca_file is required")?;
-    let mut ca_pem = crate::tls::certificates_file(ca_file)?;
+    let mut ca_pem = crate::connection::tls::certificates_file(ca_file)?;
     let mut members = Members::default();
     if let Some(bootstrap_file) = &tls.bootstrap_ca_file {
-        let bootstrap_pem = crate::tls::certificates_file(bootstrap_file)?;
+        let bootstrap_pem = crate::connection::tls::certificates_file(bootstrap_file)?;
         let client_cas = cas_of(ca_file, &ca_pem)?;
         let bootstrap_cas = cas_of(bootstrap_file, &bootstrap_pem)?;
         if let Some(Ca { name, .. }) = bootstrap_cas
@@ -455,14 +455,14 @@ fn server_tls(
         ca_pem.extend_from_slice(&bootstrap_pem);
         members.client_cas = Some(Arc::new(client_cas));
     }
-    let cert_pem = crate::tls::certificates_file(&tls.cert_file)?;
-    crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
+    let cert_pem = crate::connection::tls::certificates_file(&tls.cert_file)?;
+    crate::connection::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
             ml_dsa_identity: None,
             identity: Identity {
                 cert_pem,
-                key_pem: crate::tls::key_file(&tls.key_file)?,
+                key_pem: crate::connection::tls::key_file(&tls.key_file)?,
             },
             client_auth: ClientAuth::Required { ca_pem },
         },

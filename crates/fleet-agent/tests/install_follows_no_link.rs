@@ -7,8 +7,9 @@
 use std::path::Path;
 
 use fleet_agent::config::{self, ClientConfig};
-use fleet_agent::connection::{self, SETTINGS_FILE};
-use fleet_agent::csr;
+use fleet_agent::connection;
+use fleet_agent::connection::csr;
+use fleet_agent::connection::settings::SETTINGS_FILE;
 use fleet_agent::service::layout::{self, Layout};
 use fleet_agent::storage::Storage;
 use opamp::proto::ConnectionSettingsOffers;
@@ -49,12 +50,12 @@ mod unix {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
 
+    use fleet_agent::connection::tls::{
+        ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
+    };
     use fleet_agent::service::layout::BINARY_FILENAME;
     use fleet_agent::storage::UID_FILE;
     use fleet_agent::supervisor::ports::AgentStorage as _;
-    use fleet_agent::tls::{
-        ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
-    };
 
     use super::*;
 
@@ -167,7 +168,7 @@ mod unix {
             .expect("storage")
             .load_or_create_uid()
             .expect("an identity");
-        connection::store(state.path(), None, &ConnectionSettingsOffers::default())
+        connection::settings::store(state.path(), None, &ConnectionSettingsOffers::default())
             .expect("settings stored");
 
         assert_untouched(&uid);
@@ -199,7 +200,8 @@ mod unix {
             "no request is made"
         );
         assert!(
-            connection::store(&state, None, &ConnectionSettingsOffers::default()).is_err(),
+            connection::settings::store(&state, None, &ConnectionSettingsOffers::default())
+                .is_err(),
             "no settings are stored"
         );
 
@@ -441,7 +443,8 @@ mod windows {
             "no request is made"
         );
         assert!(
-            connection::store(&state, None, &ConnectionSettingsOffers::default()).is_err(),
+            connection::settings::store(&state, None, &ConnectionSettingsOffers::default())
+                .is_err(),
             "no settings are stored"
         );
         assert_empty(outside.path());
@@ -489,7 +492,7 @@ mod windows {
         std::fs::write(&victim, UNTOUCHED).expect("victim");
         std::os::windows::fs::symlink_file(&victim, state.path().join(SETTINGS_FILE))
             .expect("plant a file symbolic link — this needs an elevated run or Developer Mode");
-        connection::store(state.path(), None, &ConnectionSettingsOffers::default())
+        connection::settings::store(state.path(), None, &ConnectionSettingsOffers::default())
             .expect("stored");
         assert_eq!(std::fs::read(&victim).expect("read"), UNTOUCHED);
         assert!(!is_link(&state.path().join(SETTINGS_FILE)));
