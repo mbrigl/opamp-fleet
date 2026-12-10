@@ -31,8 +31,8 @@ they are renewed. A rollback to an earlier Server needs no change: it accepts an
 
 ## From 0.8.8 to 0.8.9
 
-**From 0.8.11 on, a Client no longer takes over a self-update that 0.8.8 started.** A host still
-on 0.8.8 updates to a release from 0.8.9 to 0.8.10 first, and from there to the current one.
+**From 0.8.12 on, a Client no longer takes over a self-update that 0.8.8 started.** A host still
+on 0.8.8 updates to a release from 0.8.9 to 0.8.11 first, and from there to the current one.
 
 A 0.8.8 fleet takes 0.8.9 as it took every release: the Server first, then the Clients. The
 Clients update themselves through a `supervisor` Package, as

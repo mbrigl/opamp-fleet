@@ -6,9 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{
-    enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, LEGACY_CONFIG_FILE_NAME, SECRET_KEYS,
-};
+use crate::config::{enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, SECRET_KEYS};
 use fleet_util::nofollow::HeldDir;
 
 impl ClientConfig {
@@ -35,7 +33,6 @@ impl ClientConfig {
         read: impl Fn(&Path) -> std::io::Result<String>,
     ) -> Result<Self, String> {
         if !path.exists() {
-            legacy_name_beside(path)?;
             let default = ClientConfig::default();
             return Ok(ClientConfig {
                 path: Some(path.to_path_buf()),
@@ -208,34 +205,6 @@ impl StateDirSource {
             Self::Default => "the default",
         }
     }
-}
-
-/// Refuses to carry on when the file this Client looks for is absent and a `client.toml` sits
-/// beside where it would be (CLT-installed-service-capped-log §8).
-///
-/// Everywhere else a missing configuration is not an error: a Client comes up on defaults, says so,
-/// and manages nothing until one exists (CLT-installed-service-capped-log). That is exactly the wrong answer here, and the
-/// dangerous one: an upgraded host would go on running, connect to the development endpoint, report
-/// none of its Agents, and nothing about it would look like a failure. So this one case fails
-/// closed, naming both paths and the single command that fixes it.
-fn legacy_name_beside(path: &Path) -> Result<(), String> {
-    let legacy = path.with_file_name(LEGACY_CONFIG_FILE_NAME);
-    if path
-        .file_name()
-        .is_some_and(|name| name == LEGACY_CONFIG_FILE_NAME)
-        || !legacy.exists()
-    {
-        return Ok(());
-    }
-    Err(format!(
-        "no configuration at {}, but {} is beside it: the file was renamed in this release. \
-         Rename it — `mv {} {}` — and start the service again. Nothing else about it \
-         changed.",
-        path.display(),
-        legacy.display(),
-        legacy.display(),
-        path.display()
-    ))
 }
 
 /// `path` against the current working directory when it is relative, unchanged when it is not.

@@ -192,14 +192,10 @@ has neither. A rollback to it:
 - earns no retry;
 - forgets the failed offer at its next restart, and installs the new version once more.
 
-That version still hears of the rollback, with its cause. The Client leaves it
-`update-outcome.json` before it moves `current` back, and then removes `self-update.json`. A crash
-between the two leaves `self-update.json`, which that version neither reads nor removes. Before
-the next update of such a host by a package or by `service install`, remove `self-update.json`.
-
-A version before 0.8.9 that installs this one writes `update-marker.json`, without a switch time
-and without Supervisors. The new version reads it once into `self-update.json` and removes it. It
-then commits at the Server's first reply, and its deadline counts from its first start.
+A self-update that 0.8.8 starts writes `update-marker.json`. From 0.8.12 on, the new version does
+not read it: it starts with no probation, so it neither commits nor rolls back to 0.8.8, and the
+Server hears no outcome. Take a host on 0.8.8 to a release from 0.8.9 to 0.8.11 first, and from
+there to this one.
 
 A version before 0.8.9 refuses keys it does not know, such as `probation_deadline_secs`. Remove them
 before taking a host back by hand. With a process account, see

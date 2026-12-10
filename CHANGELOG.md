@@ -17,6 +17,23 @@ carries a date once its tag exists.
 
 ## [0.8.12]
 
+### Removed
+
+- **A Client no longer takes over a self-update that 0.8.8 started**
+  ([CLT-self-update-one-lifecycle §25](docs/adr/CLT-self-update-one-lifecycle.md)). It reads no
+  `update-marker.json` and writes no `update-outcome.json` for a rollback to 0.8.8. **What to do:**
+  take a host still on 0.8.8 to a release from 0.8.9 to 0.8.11 first
+  ([Upgrading](docs/manual/upgrade.md#from-088-to-089)).
+- **A Client no longer refuses to start when it finds a `client.toml` beside a missing
+  `supervisor.toml`**
+  ([CLT-installed-service-capped-log §8](docs/adr/CLT-installed-service-capped-log.md)). It comes
+  up on defaults and manages nothing, as with any missing configuration. **What to do:** a host
+  that still has only a `client.toml` renames it to `supervisor.toml` before it takes this release.
+- **A `[self_update]` section fails the load with the message of any unknown section**
+  ([CLT-self-update-one-lifecycle §2](docs/adr/CLT-self-update-one-lifecycle.md)), rather than one
+  naming `[packages] self_update`. The section is refused as before. **What to do:** nothing; a
+  configuration that loads today loads on.
+
 ## [0.8.11] - 2026-12-10
 
 ### Added

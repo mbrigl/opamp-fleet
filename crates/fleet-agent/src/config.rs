@@ -74,11 +74,6 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// A `[self_update]` section, which CLT-self-update-one-lifecycle replaced with `[packages] self_update`. Read only
-    /// so that [`checked`](Self::checked) can refuse it, whatever it holds, naming the key that
-    /// replaces it.
-    #[serde(default, rename = "self_update")]
-    pub leftover_self_update: Option<serde::de::IgnoredAny>,
     /// Where this Client's own log goes when it runs as a service (CLT-installed-service-capped-log). Absent takes the
     /// defaults: a rotating file in the state directory, seven days kept.
     #[serde(default)]
@@ -736,10 +731,6 @@ fn default_probation_deadline_secs() -> u64 {
 fn default_rollback_retry_secs() -> u64 {
     21_600
 }
-
-/// The file name CLT-installed-service-capped-log §8 looks for beside a missing `supervisor.toml`, and the one reason
-/// a missing file is an error rather than the defaults.
-pub const LEGACY_CONFIG_FILE_NAME: &str = "client.toml";
 
 /// The `[logging]` section (CLT-installed-service-capped-log): this Client's own log, on disk, while it runs as a service.
 ///
@@ -1471,7 +1462,6 @@ impl Default for ClientConfig {
             enrolment: None,
             leftover_auth: None,
             packages: None,
-            leftover_self_update: None,
             package_key: None,
             package_key_ml_dsa: None,
             source: None,
@@ -1589,16 +1579,6 @@ impl ClientConfig {
             enrolment
                 .check(config.tls.as_ref())
                 .map_err(|e| format!("{}: {e}", path.display()))?;
-        }
-        // Ignoring the old section would turn a written `enabled = false` into consent the moment
-        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-one-lifecycle).
-        if config.leftover_self_update.is_some() {
-            return Err(format!(
-                "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
-                 (true by default, `self_update = false` withdraws it), and the package is always \
-                 this Client's own Agent type. Replace the section with that key.",
-                path.display()
-            ));
         }
         // A deadline of zero would roll every update back at its first start
         // (CLT-self-update-one-lifecycle §28).
@@ -2282,39 +2262,6 @@ mod tests {
         }
     }
 
-    /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing
-    /// configuration is ordinarily the defaults and a warning; a missing one with the *old* name
-    /// beside it is an upgraded host that would otherwise come up on the development endpoint and
-    /// manage nothing, which is the failure nobody sees.
-    /// Verifies: CLT-installed-service-capped-log
-    #[test]
-    fn the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let expected = dir.path().join(crate::config_init::FILE_NAME);
-
-        // Neither file: an ordinary fresh host, and the defaults are the answer (CLT-installed-service-capped-log).
-        assert!(ClientConfig::load(&expected).is_ok());
-
-        std::fs::write(
-            dir.path().join(LEGACY_CONFIG_FILE_NAME),
-            "endpoint = \"wss://h/v1/opamp\"\n",
-        )
-        .expect("write the file this host was configured with");
-        let error = ClientConfig::load(&expected).expect_err("an upgraded host must not go quiet");
-        assert!(
-            error.contains(LEGACY_CONFIG_FILE_NAME)
-                && error.contains(crate::config_init::FILE_NAME),
-            "the refusal names both files: {error}"
-        );
-
-        // And once renamed, it is an ordinary configuration again.
-        std::fs::rename(dir.path().join(LEGACY_CONFIG_FILE_NAME), &expected).expect("rename");
-        assert_eq!(
-            ClientConfig::load(&expected).expect("loads").endpoint,
-            "wss://h/v1/opamp"
-        );
-    }
-
     /// CLT-self-update-one-lifecycle: the consent stands unless `[packages] self_update = false` withdraws it, and it
     /// is narrowed to the Client's own Agent type, which no key can change.
     /// Verifies: CLT-self-update-one-lifecycle
@@ -2355,11 +2302,11 @@ mod tests {
         );
     }
 
-    /// A `[self_update]` section fails the load whatever it holds, naming the key that replaced
-    /// it: ignored, a written `enabled = false` would become consent once a key is set.
+    /// A `[self_update]` section fails the load whatever it holds, as every unknown section does:
+    /// ignored, a written `enabled = false` would become consent once a key is set.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
-    fn a_self_update_section_fails_the_load_naming_the_packages_key() {
+    fn a_self_update_section_fails_the_load_as_unknown() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         for section in [
@@ -2369,8 +2316,7 @@ mod tests {
         ] {
             std::fs::write(&path, section).expect("write");
             let err = ClientConfig::load(&path).expect_err(section);
-            assert!(err.contains("[self_update] is no longer read"), "{err}");
-            assert!(err.contains("`self_update` in [packages]"), "{err}");
+            assert!(err.contains("unknown field `self_update`"), "{err}");
         }
     }
 
@@ -2378,7 +2324,7 @@ mod tests {
     /// ignored, it would be a list an operator believes is in force and is not (PKG-signed-packages-and-delivery §51).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
-    fn allowed_sources_fails_the_load_naming_the_key_as_removed() {
+    fn allowed_sources_fails_the_load_naming_the_key_as_unknown() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         for packages in [
