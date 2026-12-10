@@ -19,10 +19,12 @@
 # contains 'test' or 'spec' ('test_support.rs'), and the '#[cfg(test)]' items of any other file
 # under 'crates/*/src/'. A line that carries its reason in a comment, '// timed: <why>', on it or
 # on a comment line right above it, is left out: the reason is read where the wait is, not in the
-# pull request. It is a heuristic: a sleep reached through a bare 'sleep(' after a 'use', a
-# Duration held in a constant, and a value that is no wait, such as a lease's term, are reported
-# or missed by their text alone; a wait within an assertion,
-# 'assert!(eventually(Duration::from_secs(5), ..))', is left out, and so is a literal of a later
+# pull request. A line that a rename or a move carries over, its text unchanged but for the spaces
+# around it, is not added: a test that a split carries into another file asks no reason again. It
+# is a heuristic: a sleep reached through a bare 'sleep(' after a 'use', a Duration held in a
+# constant, and a value that is no wait, such as a lease's term, are reported or missed by their
+# text alone; a wait within an assertion, 'assert!(eventually(Duration::from_secs(5), ..))', is
+# left out, and so is a literal of a later
 # field or argument of a statement whose earlier line, ending in ',' or '(', called 'timeout(': a
 # statement ends only at a line that ends in ';', '{' or '}', or at a blank line.
 #
@@ -152,35 +154,48 @@ done < <(git -c core.quotePath=false diff --name-only -M --diff-filter=AMR "$bas
            -- 'crates/*.rs')
 
 # The candidates on an added line, read from one diff that pairs a renamed file with its old
-# path, so that the lines a move carries over are not read as added. Each is printed as
-# 'kind<TAB>path:line: text'.
-# The list reaches awk through a file: an environment variable holds at most 128 KiB.
+# path, so that the lines a rename carries over are not read as added. A line that a move carries
+# into another file, where git sees no rename, is not added either: a candidate whose text, less
+# the spaces around it, the diff removes elsewhere is a moved line, one for each line removed. A
+# wait whose text changed stays added. Each is printed as 'kind<TAB>path:line: text'.
+# The list reaches awk through a file: an environment variable holds at most 128 KiB. The diff is
+# read twice, first for the lines it removes.
 timed=()
 if [[ -n "$candidates" ]]; then
   listed="$(mktemp)"
-  trap 'rm -f "$listed"' EXIT
+  diffs="$(mktemp)"
+  trap 'rm -f "$listed" "$diffs"' EXIT
   printf '%s' "$candidates" > "$listed"
+  git -c core.quotePath=false diff -M -U0 --no-color "$base" "$head" -- 'crates/*.rs' > "$diffs"
   while IFS= read -r hit; do
     timed+=("$hit")
-  done < <(git -c core.quotePath=false diff -M -U0 --no-color "$base" "$head" -- 'crates/*.rs' \
-           | awk '
-               FNR == NR {
+  done < <(awk '
+               function bare(t) { sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); return t }
+               FNR == 1 { input++ }
+               input == 1 {
                  split($0, cols, "\t")
                  key = cols[1] SUBSEP cols[2]
                  kind[key] = cols[3]
                  text[key] = substr($0, length(cols[1] cols[2] cols[3]) + 4)
                  next
                }
-               /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }
+               /^@@/      { hunk = 1 }
+               /^diff /   { hunk = 0 }
+               input == 2 { if (hunk && /^-/) removed[bare(substr($0, 2))]++; next }
+               !hunk && /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }
                /^@@/      {
                  match($0, /\+[0-9]+/); line = substr($0, RSTART + 1, RLENGTH - 1) + 0; next
                }
-               /^\+/      {
+               hunk && /^\+/ {
                  key = file SUBSEP line
-                 if (key in text) printf "%s\t%s:%d: %s\n", kind[key], file, line, text[key]
+                 if (key in text) {
+                   moved = bare(text[key])
+                   if (removed[moved] > 0) removed[moved]--
+                   else printf "%s\t%s:%d: %s\n", kind[key], file, line, text[key]
+                 }
                  line++
                }
-             ' "$listed" -)
+             ' "$listed" "$diffs" "$diffs")
 fi
 
 short_base="$(git rev-parse --short "$base")"

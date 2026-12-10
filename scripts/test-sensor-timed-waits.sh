@@ -11,7 +11,8 @@
 # time"): a sleep or a Duration literal added to a Rust test without a reason is listed; one with
 # its reason, a wait through the waiter or under a timeout, and the same lines outside the tests,
 # are not. The cases stood in scripts/test-sensor-tests-kept.sh while the section was part of
-# that sensor. Then the cases of '--require': a sleep without its reason fails and is named, a
+# that sensor. A move git sees as no rename carries its waits unread; a wait whose text changed is
+# read. Then the cases of '--require': a sleep without its reason fails and is named, a
 # Duration literal is listed and passes, and what no change adds passes. Last, base and head the
 # same commit, the two lines of scripts/check-all.sh that run the sensor, and the step of
 # .github/workflows/checks.yml that passes '--require'.
@@ -197,6 +198,68 @@ printf 'fn c() {\n    std::thread::sleep(Duration::from_millis(1));\n}\n' >> "$d
 commit "$d" "move it and add a sleep"
 expect 0 "a moved test file's sleeps are not listed again" "$d" "1 timed wait(s)" sleeping
 expect 0 "the sleep the move adds is" "$d" "crates/x/tests/b.rs:7:" sleeping
+
+# A split that git sees as no rename: the old file stays, and the new one is mostly new. The waits
+# it carries over, at another indent and into a #[cfg(test)] item too, are moved, not added; a
+# wait whose text changed is added, and so is a second copy of one wait the change removed once.
+d="$(repo timed-split)"
+mkdir -p "$d/crates/x/tests" "$d/crates/y/src"
+cat > "$d/crates/x/tests/a.rs" <<'RS'
+fn kept() {
+    let x = 1;
+}
+
+fn moved() {
+    std::thread::sleep(Duration::from_millis(500));
+    let deadline = Duration::from_secs(9);
+}
+
+fn changed() {
+    std::thread::sleep(Duration::from_millis(20));
+}
+RS
+commit "$d" "the tests before the split"
+git -C "${d:?}" tag split
+cat > "$d/crates/x/tests/a.rs" <<'RS'
+fn kept() {
+    let x = 1;
+}
+RS
+{
+  printf 'fn n%s() {\n    let v = %s;\n}\n' 1 1 2 2 3 3 4 4
+  cat <<'RS'
+fn moved() {
+    std::thread::sleep(Duration::from_millis(500));
+    let deadline = Duration::from_secs(9);
+}
+
+fn copied() {
+    std::thread::sleep(Duration::from_millis(500));
+}
+RS
+} > "$d/crates/x/tests/b.rs"
+cat > "$d/crates/y/src/lib.rs" <<'RS'
+pub fn run() {}
+
+#[cfg(test)]
+mod tests {
+    fn changed() {
+            std::thread::sleep(Duration::from_millis(25));
+    }
+}
+RS
+commit "$d" "split the tests over two files"
+expect 0 "a split carries waits into another file unread, at another indent too" "$d" \
+  "2 timed wait(s)" split
+expect 0 "a second copy of a wait the split removed once is added" "$d" \
+  "timed wait added: crates/x/tests/b.rs:19:     std::thread::sleep(" split
+expect 0 "a wait whose text the split changed is added" "$d" \
+  "timed wait added: crates/y/src/lib.rs:6:             std::thread::sleep(Duration::from_millis(25" \
+  split
+flag=(--require)
+expect 1 "--require: a moved sleep passes, a changed or a copied one fails" "$d" \
+  "2 sleep(s) added to the tests without a reason fail" split
+flag=()
 
 # The three ends of a #[cfg(test)] item: a ';' without braces, braces after a signature over lines
 # and a where clause, and the attribute's other forms such as all(test, unix).
