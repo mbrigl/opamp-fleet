@@ -5,8 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use fleet_agent::cli::{self, Command, ConfigArgs, InstallArgs, ServiceAction};
-use fleet_agent::config::ClientConfig;
-use fleet_agent::config_init;
+use fleet_agent::config::{self, ClientConfig};
 use fleet_agent::service::runtime::{self, RunSpec};
 use fleet_agent::service::{enrol, layout, manager, run_as, windows_rights, ServiceLevel};
 use fleet_agent::update;
@@ -533,7 +532,7 @@ fn install(
     let config_path = if config_named {
         absolute(config_path)?
     } else {
-        data_root.join(config_init::FILE_NAME)
+        data_root.join(config::init::FILE_NAME)
     };
 
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
@@ -541,8 +540,8 @@ fn install(
     // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
     // (CLT-msi-enrols-in-one-step §1).
     let beside = match &args.fleet_files {
-        Some(dir) => config_init::Beside::in_named_dir(&absolute(dir)?)?,
-        None => config_init::Beside::the_program(),
+        Some(dir) => config::init::Beside::in_named_dir(&absolute(dir)?)?,
+        None => config::init::Beside::the_program(),
     };
     let password = args
         .bootstrap_password_file
@@ -589,7 +588,7 @@ fn install(
     // (CLT-layout-root-held-on-windows).
     let mut held_root = hold_data_root(&data_root)?;
     let held_layout = hold_layout(&layout_root)?;
-    let mut written = config_init::Written::default();
+    let mut written = config::init::Written::default();
     if args.interactive {
         written = ask(
             &config_path,
@@ -610,7 +609,7 @@ fn install(
             .as_deref()
             .map(absolute)
             .transpose()?;
-        let proxy = args.proxy.as_ref().map(|url| config_init::ProxyAnswer {
+        let proxy = args.proxy.as_ref().map(|url| config::init::ProxyAnswer {
             url: url.clone(),
             no_proxy: args.no_proxy.iter().map(|e| e.trim().to_string()).collect(),
             basic: args.proxy_username.clone().zip(password_file),
@@ -623,12 +622,12 @@ fn install(
             .as_deref()
             .map(|enrolment_endpoint| {
                 let planned = ClientConfig::load_held(&config_path)?.service_state_dir(&roots)?;
-                config_init::EnrolmentAnswer::in_state_dir(enrolment_endpoint, &planned)
+                config::init::EnrolmentAnswer::in_state_dir(enrolment_endpoint, &planned)
                     .map_err(|e| format!("--enrolment-endpoint: {e}"))
             })
             .transpose()?;
         let token = match &args.enrolment_token_file {
-            Some(file) if !config_path.exists() => Some(config_init::read_enrolment_token(
+            Some(file) if !config_path.exists() => Some(config::init::read_enrolment_token(
                 &absolute(file)?,
                 "--enrolment-token-file",
                 (&[&data_root, &layout_root], None),
@@ -636,7 +635,7 @@ fn install(
             )?),
             _ => None,
         };
-        written = config_init::run_given(
+        written = config::init::run_given(
             &config_path,
             endpoint,
             self_update,
@@ -1078,7 +1077,7 @@ fn configure(
     let config_path = if config_named {
         absolute(config_path)?
     } else {
-        data_root.join(config_init::FILE_NAME)
+        data_root.join(config::init::FILE_NAME)
     };
     // Held while this privileged run writes into it, as `install` holds it
     // (CLT-accounts-network-and-sysusers), and the layout root with it, where a state directory
@@ -1086,7 +1085,7 @@ fn configure(
     let _held_root = hold_data_root(&data_root)?;
     let _held_layout = hold_layout(&roots.layout)?;
     // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-capped-log, out of scope).
-    let written = ask(&config_path, &roots, &config_init::Beside::default(), None)?;
+    let written = ask(&config_path, &roots, &config::init::Beside::default(), None)?;
 
     let mut config = ClientConfig::load_held(&config_path)?;
     let state_dir = config.service_state_dir(&roots)?;
@@ -1132,13 +1131,13 @@ fn configure(
 fn ask(
     config_path: &Path,
     roots: &layout::Roots,
-    beside: &config_init::Beside,
+    beside: &config::init::Beside,
     password: Option<&str>,
-) -> Result<config_init::Written, String> {
+) -> Result<config::init::Written, String> {
     let current = ClientConfig::load_held(config_path)?;
     let mut in_service = current.clone();
     in_service.state_dir = current.service_state_dir(roots)?;
-    config_init::run(
+    config::init::run(
         config_path,
         &current,
         in_service.is_enrolled(),

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-23
 - **Deciders:** Markus Brigl
-- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/main.rs`, every subcommand of the `server` binary that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
+- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/main.rs`, every subcommand of the `server` binary that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
 
 ## Context
 

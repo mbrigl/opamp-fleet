@@ -16,8 +16,8 @@ use opamp::proto::{AgentRemoteConfig, AgentToServer};
 use tracing::{info, instrument, warn, Instrument as _};
 use zeroize::Zeroizing;
 
+use crate::config::file::redact_secrets;
 use crate::config::{ClientConfig, SupervisorBlock};
-use crate::config_file::redact_secrets;
 use crate::engine::Engine;
 use crate::logging::RemoteLevel;
 use crate::shutdown::Shutdown;
@@ -907,11 +907,11 @@ fn reads_back_as(text: &str, blocks: &[SupervisorBlock]) -> Result<(), String> {
 /// Replaces `path` with `new_text` in one step, and hands the text back still in its wiped buffer
 /// (SEC-secrets-wiped-client-copies-locked).
 ///
-/// Through the one replacement of `supervisor.toml` ([`crate::config_file::replace`]), with the
+/// Through the one replacement of `supervisor.toml` ([`crate::config::file::replace`]), with the
 /// mode of the file it replaces, so the rename cannot loosen it: `supervisor.toml` may hold
 /// `[packages] archive_key` in cleartext and is created `0600`, and an operator's own mode, widened
 /// or narrowed deliberately, is kept (CLT-server-manages-set-and-logging §5). A file that does not exist yet takes
-/// `0600`, the floor `config_init::write_new` uses. The apply runs as the service's own account in
+/// `0600`, the floor `config::init::write_new` uses. The apply runs as the service's own account in
 /// a directory that account owns (CLT-accounts-network-and-sysusers §21), so the owner is left as the account makes
 /// it.
 fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<String>, String> {
@@ -924,7 +924,7 @@ fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<St
     };
     #[cfg(not(unix))]
     let mode = 0o600;
-    crate::config_file::replace(path, new_text.as_bytes(), mode, None)?;
+    crate::config::file::replace(path, new_text.as_bytes(), mode, None)?;
     Ok(new_text)
 }
 
@@ -1831,7 +1831,7 @@ mod tests {
              [[supervisor]]\ntype = \"command\"\nname = \"old\"\ncommand = \"old\"\n",
         )
         .expect("write");
-        // As the Client creates it (config_init::write_new): owner-only.
+        // As the Client creates it (config::init::write_new): owner-only.
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
 
         let offer = offer_of(&[(

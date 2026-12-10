@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
+- **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
 
 ## Context
 
@@ -1642,7 +1642,7 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_set_reaches_only_agents_of_its_type`.
 - [`crates/fleet-server/src/labels.rs`](../../crates/fleet-server/src/labels.rs):
   `a_label_never_overrides_what_the_agent_reports`.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_retired_package_keys_are_refused` (clause 16).
 - [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
   `a_package_for_another_type_or_an_older_version_is_refused` (clause 16).
@@ -1700,7 +1700,7 @@ Each test below carries a `Verifies:` marker citing this decision
   [`packages.rs`](../../crates/fleet-agent/src/packages.rs)). A `supervisor.toml` with
   `[packages] allowed_sources` fails startup naming the key
   (`allowed_sources_fails_the_load_naming_the_key_as_removed` in
-  [`config.rs`](../../crates/fleet-agent/src/config.rs)).
+  [`config.rs`](../../crates/fleet-agent/src/config/mod.rs)).
 - The Gateway caches an artifact offered as the Server's path
   (`the_servers_path_is_cached_and_an_absolute_url_is_neither_fetched_nor_served` in
   [`tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs)).
@@ -1864,7 +1864,7 @@ Each test below carries a `Verifies:` marker citing this decision
 - [`crates/fleet-agent/src/gateway/policy.rs`](../../crates/fleet-agent/src/gateway/policy.rs):
   `the_first_reporting_host_keeps_the_binding` (clause 44). A later report from another host
   leaves the binding of an `instance_uid` where it was.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_package_cache_defaults_to_ten_gib_and_rejects_zero` (clause 45).
 
 **Waiting on the Server origin** (clause 47):
@@ -1901,7 +1901,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `a_redirect_to_another_origin_is_refused_and_carries_no_header_there`,
     `an_absolute_url_on_another_origin_is_refused_without_a_request` and
     `the_client_certificate_goes_to_the_servers_origin_alone`.
-  - In [`config.rs`](../../crates/fleet-agent/src/config.rs):
+  - In [`config.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `the_artifact_size_limit_defaults_is_configurable_and_rejects_zero`.
   - End to end:
     `a_signed_package_is_downloaded_verified_swapped_and_reported_installed` in
@@ -1921,7 +1921,7 @@ Each test below carries a `Verifies:` marker citing this decision
   [`archive.rs`](../../crates/fleet-util/src/archive.rs).
   `redaction_masks_every_spelling_of_a_secret_value` and
   `redaction_replaces_text_that_does_not_parse_whole` in
-  [`config_file.rs`](../../crates/fleet-agent/src/config_file.rs) show the masking of a secret
+  [`config/file.rs`](../../crates/fleet-agent/src/config/file.rs) show the masking of a secret
   in the configuration the Client reports.
 - Containers, single file and tree (clauses 53 to 57, 62), in
   [`archive.rs`](../../crates/fleet-util/src/archive.rs) unless named otherwise:
@@ -1941,7 +1941,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `members_outside_the_programs_own_directory_are_left_out_and_counted`; with
     `a_program_path_must_stay_inside_the_package` and
     `a_tree_spawns_from_the_path_written_inside_the_package` in
-    [`config.rs`](../../crates/fleet-agent/src/config.rs);
+    [`config.rs`](../../crates/fleet-agent/src/config/mod.rs);
   - paths, links and bounds (clause 57):
     `a_member_that_climbs_out_refuses_the_archive_before_writing_anything`,
     `an_absolute_member_refuses_the_archive`, `a_link_member_refuses_the_archive`,
@@ -1981,7 +1981,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `a_predecessor_that_does_not_start_after_a_failed_package_is_not_started_again` (clause 60)
     and `a_start_retried_while_the_program_is_busy_reports_no_failure_in_between` (clause 58).
   - `retention_defaults_globally_and_is_overridable_per_supervisor` in
-    [`config.rs`](../../crates/fleet-agent/src/config.rs).
+    [`config.rs`](../../crates/fleet-agent/src/config/mod.rs).
 - Mandatory signature (clauses 48, 52):
   - `without_a_verification_key_no_agent_takes_packages` in
     [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs), covering the Client

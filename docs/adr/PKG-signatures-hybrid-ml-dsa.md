@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-04
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs` and the fleet files read in `crates/fleet-agent/src/config_init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
+- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
 
 ## Context
 
@@ -284,8 +284,8 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
   downloading;
 - in `crates/fleet-agent/src/floors.rs`, that such a Client keeps a floor only when both verify,
   and that the kept file keeps the format of today;
-- in `crates/fleet-agent/src/config.rs`, that an ML-DSA key without an Ed25519 key, or a malformed
-  one, fails the start;
+- in `crates/fleet-agent/src/config/mod.rs`, that an ML-DSA key without an Ed25519 key, or a
+  malformed one, fails the start;
 - in the Client's description, that the attribute is reported with both keys and absent without;
 - in `crates/fleet-server/src/packages.rs`, that an Agent with the attribute is offered both
   signatures, an entry without an ML-DSA signature is no candidate for it, and any other Agent is
@@ -296,8 +296,8 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
   the first;
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
   and a v1 file is read and written as today;
-- in `crates/fleet-agent/src/config.rs` and `crates/fleet-server/src/config.rs`, compiled without
-  the feature, that `verification_key_ml_dsa` fails the start naming it;
+- in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-server/src/config.rs`, compiled
+  without the feature, that `verification_key_ml_dsa` fails the start naming it;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the release builds the Client, the
   operator tool and the Server with `post-quantum`, and that both SBOM runs name the feature.
 

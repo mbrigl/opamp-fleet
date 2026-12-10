@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-27
 - **Deciders:** Markus Brigl
-- **Applies to:** the downstream reports, enrolment requests and package downloads a Gateway serves in `crates/fleet-agent/src/gateway/mod.rs`, the buckets that count them in `crates/fleet-agent/src/gateway/`, the `[gateway.rate_limit]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config.rs`, and every document that tells an operator how a Gateway bounds what a host behind it sends
+- **Applies to:** the downstream reports, enrolment requests and package downloads a Gateway serves in `crates/fleet-agent/src/gateway/mod.rs`, the buckets that count them in `crates/fleet-agent/src/gateway/`, the `[gateway.rate_limit]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, and every document that tells an operator how a Gateway bounds what a host behind it sends
 
 ## Context
 
@@ -181,7 +181,7 @@ These tests carry `Verifies: CLT-gateway-rate-limits-hosts`:
 - [`crates/fleet-server/src/agent_rate.rs`](../../crates/fleet-server/src/agent_rate.rs), the
   Server's table built on the same buckets: `a_full_table_evicts_the_bucket_used_least_recently`
   (clause 5). It also carries `Verifies: Q-2`.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_gateway_rate_limit_defaults_and_refuses_zero_and_unknown_keys` (clause 3).
   `[gateway.rate_limit]` with `0` for either key, or with another key, fails startup naming it.
   The defaults are `10` and `300`.

@@ -1119,7 +1119,7 @@ mod tests {
     }
 
     /// SEC-bootstrap-certificates-and-enrolment §17: a packaged install passes the answer it collected. The endpoint is not
-    /// validated here — the loader's own rule does that, once, in `config_init`.
+    /// validated here — the loader's own rule does that, once, in `config::init`.
     /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn install_takes_an_endpoint_without_a_terminal() {

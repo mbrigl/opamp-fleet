@@ -34,11 +34,11 @@ const PRIVILEGED: &[(&str, &str)] = &[
         "`service install`, `service config` and `service uninstall` themselves",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "writes `supervisor.toml` and the CA copy into the data root",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "reads and replaces `supervisor.toml`, for the privileged steps and the run-time Client",
     ),
     (
@@ -95,14 +95,14 @@ const BANNED: &[&str] = &[
 /// account placed can carry it.
 const ALLOWED: &[(&str, &str, &str, &str)] = &[
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "load",
         "fs::read_to_string(",
         "the run-time Client's read of its own file, in a directory its own account owns, which \
          CLT-accounts-network-and-sysusers §11 does not cover; every privileged step reads through `load_held`",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "in_dir",
         "fs::read_to_string(",
         "the verification key the operator put beside the program or in `--fleet-files`: a \
@@ -159,7 +159,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
          reparse point (CLT-accounts-network-and-sysusers §13, CLT-layout-root-held-on-windows)",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "held_dir",
         "fs::create_dir_all(",
         "the configuration's directory itself, the data root or one `--config` named, held right \
@@ -271,42 +271,42 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the layout root the administrator named or the default, which only root's directory holds",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "the_program",
         "in_dir",
         1,
         "the directory of the running program, which the administrator started",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "in_named_dir",
         "in_dir",
         1,
         "the directory `--fleet-files` names, the administrator's",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "copy_ca_beside",
         "held_dir",
         1,
         "the directory of the configuration this run writes, the data root or one `--config` named",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "copy_proxy_password",
         "held_dir",
         1,
         "the data root this run writes the copy of the proxy's password file into",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "forget_proxy_password",
         "held_dir",
         1,
         "a root of the install, the one whose copy of the proxy's password file the file names",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "held_file",
         "held_dir",
         1,
@@ -702,7 +702,7 @@ fn the_call_scanner_finds_calls_and_passes_over_declarations() {
     let src = r#"
         fn in_dir(p: &Path) {}
         fn a() { let _ = Self::in_dir(p); begin_dir(p); }
-        fn b() { crate::config_init::in_dir(p); }
+        fn b() { crate::config::init::in_dir(p); }
         #[cfg(test)]
         mod tests { fn c() { in_dir(p); } }
     "#;

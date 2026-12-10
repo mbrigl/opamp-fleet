@@ -469,7 +469,7 @@ None.
   - `crates/fleet-agent/src/supervisor/process.rs` (`is_semver`), the leading-zero rule of SemVer
     item 9 that `parse` does not hold.
   - `crates/fleet-core/src/package.rs`, the signed statement.
-  - `crates/fleet-agent/src/config.rs`, the Supervisor name grammar, which has no `.`.
+  - `crates/fleet-agent/src/config/mod.rs`, the Supervisor name grammar, which has no `.`.
 - Semantic Versioning 2.0.0: item 2, a normal version is `X.Y.Z` of non-negative integers without
   leading zeros; item 9, a numeric pre-release identifier has no leading zero; item 10, build
   metadata is ignored in precedence; item 11, precedence compares major, minor and patch, then

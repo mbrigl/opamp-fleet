@@ -739,7 +739,7 @@ The tests below carry `Verifies: DEV-six-crates-tokio-axum-socket2`.
     `fleet-server`.
   - `the_operator_tool_links_neither_end` fails when a normal dependency chain on the host's
     platform brings either end into the tool.
-- `crates/fleet-server/src/config.rs` `rejects_unknown_keys` and `crates/fleet-agent/src/config.rs`
+- `crates/fleet-server/src/config.rs` `rejects_unknown_keys` and `crates/fleet-agent/src/config/mod.rs`
   `rejects_an_unknown_scheme_and_unknown_keys` hold clause 23.
 
 **Not mechanically decidable:** review makes two judgements:

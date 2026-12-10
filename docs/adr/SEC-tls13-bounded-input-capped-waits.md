@@ -969,7 +969,7 @@ The transports and the message size limit (clauses 1 to 3):
 - [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_framed_report_is_answered`, `an_oversized_frame_closes_the_connection_with_1009`
   (clauses 1, 3).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `scheme_selects_the_transport`, `rejects_an_unknown_scheme_and_unknown_keys` (clause 2);
   [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs):
   `a_configuration_rollout_reaches_a_polling_client` (clause 2).
@@ -1036,7 +1036,7 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
 - [`crates/opamp/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
   `plaintext_is_refused_off_the_loopback_literals` and
   `plaintext_off_the_loopback_is_refused_before_connecting` (clauses 2, 6).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_default_endpoint_is_wss_on_the_loopback`,
   `a_plaintext_endpoint_off_the_loopback_is_refused_at_startup` (clause 2).
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):

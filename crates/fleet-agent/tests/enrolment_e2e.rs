@@ -250,7 +250,7 @@ async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_n
     let (_stop, shutdown) = fleet_agent::shutdown::shutdown_channel();
     let enrolling = tokio::spawn(fleet_agent::service::enrol::enrol(
         config,
-        fleet_agent::config_init::Bootstrap::Pair {
+        fleet_agent::config::init::Bootstrap::Pair {
             cert: pki.join("bootstrap.pem"),
             key: pki.join("bootstrap-key.pem"),
         },
@@ -306,29 +306,29 @@ async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
     std::fs::create_dir_all(&data).expect("data root");
     std::fs::copy(
         pki.join("client-ca.pem"),
-        fleet.join(fleet_agent::config_init::SERVER_CA_FILE),
+        fleet.join(fleet_agent::config::init::SERVER_CA_FILE),
     )
     .expect("the Server's CA");
     let password_file = pki.join("proxy.pass");
     std::fs::write(&password_file, "pr0xy-install\n").expect("password");
-    let config_path = data.join(fleet_agent::config_init::FILE_NAME);
+    let config_path = data.join(fleet_agent::config::init::FILE_NAME);
 
-    let mut written = fleet_agent::config_init::run_given(
+    let mut written = fleet_agent::config::init::run_given(
         &config_path,
         &format!("wss://localhost:{}/v1/opamp", served.port),
         true,
-        Some(&fleet_agent::config_init::ProxyAnswer {
+        Some(&fleet_agent::config::init::ProxyAnswer {
             url: proxy.url(),
             no_proxy: vec!["fleet.invalid".to_string()],
             basic: Some(("fleet".to_string(), password_file.clone())),
         }),
         None,
-        &fleet_agent::config_init::Beside::in_dir(&fleet),
+        &fleet_agent::config::init::Beside::in_dir(&fleet),
         &data,
         &[&data],
     )
     .expect("the install writes the file");
-    written.bootstrap = Some(fleet_agent::config_init::Bootstrap::Pair {
+    written.bootstrap = Some(fleet_agent::config::init::Bootstrap::Pair {
         cert: pki.join("bootstrap.pem"),
         key: pki.join("bootstrap-key.pem"),
     });
@@ -371,7 +371,7 @@ async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
     }
     let copy = pki
         .join("data")
-        .join(fleet_agent::config_init::PROXY_PASSWORD_FILE);
+        .join(fleet_agent::config::init::PROXY_PASSWORD_FILE);
     assert_eq!(
         std::fs::read_to_string(&copy).expect("the copy"),
         "pr0xy-install\n"
@@ -429,7 +429,7 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
     )
     .expect("write");
     let config = fleet_agent::config::ClientConfig::load(&config_path).expect("load");
-    let beside = fleet_agent::config_init::Beside::in_named_dir(&p12_dir).expect("dir");
+    let beside = fleet_agent::config::init::Beside::in_named_dir(&p12_dir).expect("dir");
     let bootstrap = beside
         .unasked_enrolment(&config, Some(PASSWORD), &[])
         .expect("opens")

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/opamp/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
+- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/opamp/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config/mod.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
 
 ## Context
 
@@ -205,5 +205,5 @@ These tests carry `Verifies: CLT-gateway-bounds-answered-downstreams`. Those mar
   `a_plain_listener_answers_past_its_cap_over_http1_within_its_budget` (clauses 5, 6; Q-2). The
   listener the Gateway is served with answers past its cap over HTTP/1.1 alone, and at most the
   budget at once.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_gateway_max_connections_of_zero_is_refused` (clause 1).

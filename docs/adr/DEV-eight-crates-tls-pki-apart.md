@@ -862,7 +862,7 @@ The tests below carry `Verifies: DEV-eight-crates-tls-pki-apart`.
     `fleet-server` or `opamp`.
   - `the_operator_tool_links_neither_end` fails when a normal dependency chain on the host's
     platform brings either end into the tool.
-- `crates/fleet-server/src/config.rs` `rejects_unknown_keys` and `crates/fleet-agent/src/config.rs`
+- `crates/fleet-server/src/config.rs` `rejects_unknown_keys` and `crates/fleet-agent/src/config/mod.rs`
   `rejects_an_unknown_scheme_and_unknown_keys` hold
   [DEV-eight-crates-tls-pki-apart §23](DEV-eight-crates-tls-pki-apart.md).
 

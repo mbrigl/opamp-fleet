@@ -588,7 +588,7 @@ pub fn run(
         // The file may hold `[packages] archive_key`: the text read and the text written are wiped
         // when they are dropped; what `toml_edit` keeps while it edits is its own
         // (SEC-secrets-wiped-client-copies-locked).
-        let bytes = crate::config_file::read_held(path)?;
+        let bytes = crate::config::file::read_held(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| format!("cannot read {}: not UTF-8 text", path.display()))?;
         let mut edited = zeroize::Zeroizing::new(edit(text, &answers)?);
@@ -673,7 +673,7 @@ pub fn copy_ca_beside(
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| format!("{} names no directory", config.display()))?;
-    let held = crate::config_file::held_dir(&dir)?;
+    let held = crate::config::file::held_dir(&dir)?;
     let to = dir.join(SERVER_CA_FILE);
     let bytes = read_certificates(ca, roots, state_dir, offered.naming(ca))?;
     held.write(SERVER_CA_FILE, &bytes, 0o600)
@@ -756,7 +756,7 @@ fn replace(path: &Path, contents: &str) -> Result<(), String> {
     };
     #[cfg(not(unix))]
     let owner = None;
-    crate::config_file::replace(path, contents.as_bytes(), 0o600, owner)
+    crate::config::file::replace(path, contents.as_bytes(), 0o600, owner)
 }
 
 /// Edit the answers into an existing configuration's text, changing only the keys the
@@ -1101,7 +1101,7 @@ fn copy_proxy_password(
     let dir = copy
         .parent()
         .ok_or_else(|| format!("{} names no directory", copy.display()))?;
-    let held = crate::config_file::held_dir(dir)?;
+    let held = crate::config::file::held_dir(dir)?;
     // Sized before it is filled, so no growth leaves an unwiped copy behind
     // (SEC-secrets-wiped-client-copies-locked §2).
     let mut contents = zeroize::Zeroizing::new(String::with_capacity(password.len() + 1));
@@ -1144,7 +1144,7 @@ fn forget_proxy_password(
     else {
         return Ok(None);
     };
-    let held = crate::config_file::held_dir(root)?;
+    let held = crate::config::file::held_dir(root)?;
     match held.remove(PROXY_PASSWORD_FILE) {
         Ok(()) => Ok(Some(named.clone())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -1196,7 +1196,7 @@ fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
         Ok(None) => {}
         Err(why) => println!("warning: {why}; the kept configuration is not changed"),
         Ok(Some(_)) => {
-            let names_it = crate::config_file::read_held(path)
+            let names_it = crate::config::file::read_held(path)
                 .ok()
                 .and_then(|bytes| {
                     std::str::from_utf8(&bytes)
@@ -1807,12 +1807,12 @@ fn commented_top_level_keys() -> &'static str {
 /// followed. The mode is set in the same call for the same reason: the file names where the
 /// private key lies and may hold `[packages] archive_key` (CLT-installed-service-capped-log §25), before any later
 /// mode change could narrow it. The directory is held as
-/// [`held_dir`](crate::config_file::held_dir) holds it.
+/// [`held_dir`](crate::config::file::held_dir) holds it.
 ///
 /// # Errors
 /// Returns an error if the directory cannot be created or the file already exists.
 pub fn write_new(path: &Path, contents: &str) -> Result<(), String> {
-    let (dir, name) = crate::config_file::held_file(path)?;
+    let (dir, name) = crate::config::file::held_file(path)?;
     dir.create_new(name, contents.as_bytes(), 0o600)
         .map_err(|e| format!("cannot create {}: {e}", path.display()))
 }

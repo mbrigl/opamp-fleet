@@ -1500,13 +1500,13 @@ pub fn guard_roots(layout_root: &Path, data_root: &Path, host: &Host) -> Result<
     }
     if !holds_one(
         &layout::resolved(data_root),
-        [crate::config_init::FILE_NAME, layout::STATE_DIR_NAME],
+        [crate::config::init::FILE_NAME, layout::STATE_DIR_NAME],
     ) {
         return refused(
             data_root,
             format!(
                 "the data root holds neither `{}` nor `{}/`",
-                crate::config_init::FILE_NAME,
+                crate::config::init::FILE_NAME,
                 layout::STATE_DIR_NAME
             ),
         );
@@ -1569,7 +1569,7 @@ fn installed(
     let config_path = match config {
         Some(config) => absolute(config)?,
         None => registered_config(level)?
-            .unwrap_or_else(|| data_root.join(crate::config_init::FILE_NAME)),
+            .unwrap_or_else(|| data_root.join(crate::config::init::FILE_NAME)),
     };
     let roots = layout::Roots {
         named: state_dir.map(absolute).transpose()?,

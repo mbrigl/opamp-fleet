@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config_file.rs, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
 
 ## Context
 
@@ -956,7 +956,7 @@ None.
 - Two-stage parse and retired keys: `supervisor_blocks_split_common_keys_from_plugin_settings`,
   `a_supervisor_block_needs_type_and_a_valid_name`, `duplicate_supervisor_names_are_rejected`,
   `attributes_describe_the_host_and_a_block_no_longer_tags_one_agent`
-  (`crates/fleet-agent/src/config.rs`); `settings_parse_strictly` and
+  (`crates/fleet-agent/src/config/mod.rs`); `settings_parse_strictly` and
   `the_retired_keys_are_refused_by_name` in `command.rs`, `settings_parse_strictly` in
   `collector.rs`; `an_unreadable_configuration_resolves_the_update_in_flight`
   (`crates/fleet-agent/src/service/runtime.rs`).
@@ -999,7 +999,7 @@ None.
   environment) and
   `the_preflight_runs_through_the_second_service` (the staged root resolved in the arguments, the
   environment and the working directory), in `crates/fleet-agent/src/supervisor/process.rs`.
-- Directory and program, in `crates/fleet-agent/src/config.rs`:
+- Directory and program, in `crates/fleet-agent/src/config/mod.rs`:
   `the_supervisor_root_defaults_under_the_state_dir_and_is_relocatable` and
   `a_relative_state_dir_yields_absolute_directories` (the root of
   [CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)),
@@ -1045,8 +1045,8 @@ None.
     `a_dropped_client_leaves_none_of_its_programs_running` in `crates/fleet-agent/tests/e2e.rs`
     (clause 18);
   - the block name: `a_tombstone_names_its_supervisor_and_no_supervisor_carries_one` in
-    `crates/fleet-agent/src/config.rs` (clauses 9 and 15);
-  - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config_file.rs`:
+    `crates/fleet-agent/src/config/mod.rs` (clauses 9 and 15);
+  - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config/file.rs`:
     `redaction_masks_credential_values_and_keeps_everything_else`,
     `redaction_masks_every_spelling_of_a_secret_value` and
     `redaction_replaces_text_that_does_not_parse_whole` (clause 35).

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config_init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
+- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
 
 ## Context
 
@@ -808,7 +808,7 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - `bootstrap.p12` is found beside the program; lying beside a file of the pair, neither is taken.
   With `--fleet-files <dir>` the files are found in `<dir>` and not beside the program, and
   `--endpoint` copies `server-ca.pem` from it. A `<dir>` that is no readable directory fails the
-  install before anything is written (clauses 14 and 17): `crates/fleet-agent/src/config_init.rs`
+  install before anything is written (clauses 14 and 17): `crates/fleet-agent/src/config/init.rs`
   `a_bootstrap_p12_is_found_alone_and_never_beside_the_pair`.
 - The Client refuses a file over 64 KiB before reading it, a wrong password, a PBES1 file, and a
   file with no key or a key without its certificate (clause 15):
@@ -818,7 +818,7 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused`.
 - A non-interactive install with `bootstrap.p12` and `--bootstrap-password-file` enrols. Without
   the flag, or with the flag and no file, it fails before writing anything (clause 18):
-  `crates/fleet-agent/src/config_init.rs`
+  `crates/fleet-agent/src/config/init.rs`
   `an_unasked_install_opens_a_bootstrap_p12_with_the_password_file_or_fails`.
 - The first step the post-install prints is the questionnaire, and its scripted form names
   `--fleet-files` (clause 19): `crates/fleet-agent/tests/linux_post_install.rs`
@@ -856,9 +856,9 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - [`crates/fleet-agent/src/cli.rs`](../../crates/fleet-agent/src/cli.rs):
   `an_endpoint_and_interactive_are_refused_together` and
   `install_takes_an_endpoint_without_a_terminal`.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_leftover_auth_section_is_ignored_with_a_notice`.
-- [`crates/fleet-agent/src/config_init.rs`](../../crates/fleet-agent/src/config_init.rs):
+- [`crates/fleet-agent/src/config/init.rs`](../../crates/fleet-agent/src/config/init.rs):
   `a_bad_endpoint_is_refused_before_anything_is_written`,
   `a_complete_answer_writes_a_file_the_client_starts_with`,
   `a_copy_onto_itself_keeps_the_file_and_an_old_copy_is_replaced`,

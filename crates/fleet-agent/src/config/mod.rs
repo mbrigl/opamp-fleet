@@ -1,5 +1,8 @@
 //! The Client's own configuration file — TOML (SRV-configuration-toml-and-environment).
 
+pub mod file;
+pub mod init;
+
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -96,7 +99,7 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub package_key_ml_dsa: Option<Vec<u8>>,
     /// The file's own text with secret values masked (see
-    /// [`redact_secrets`](crate::config_file::redact_secrets)), kept from load so the Client's own
+    /// [`redact_secrets`](crate::config::file::redact_secrets)), kept from load so the Client's own
     /// Agent can report it as its effective configuration — the file *is* what this Client runs (a
     /// file that fails to load fails startup, so a running Client and its file never disagree).
     /// `None` when no file exists and the defaults run.
@@ -3266,7 +3269,7 @@ mod tests {
     #[test]
     fn a_leftover_auth_section_is_ignored_with_a_notice() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         for section in [
             "[auth]\nbearer_token = \"s3cret\"\n",
             "[auth]\nusername = \"fleet\"\npassword = \"s3cret\"\n",
@@ -3418,7 +3421,7 @@ mod tests {
     #[test]
     fn load_stashes_the_source_already_redacted() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(
             &path,
             "endpoint = \"wss://fleet:4320/v1/opamp\"\n[auth]\nbearer_token = \"s3cret\"\n",

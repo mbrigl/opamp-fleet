@@ -2523,13 +2523,13 @@ fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     let cert = fleet_tls::certificates(&cert).expect("pem")[0].to_vec();
     std::fs::create_dir_all(dir).expect("fleet files dir");
     std::fs::write(
-        dir.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE),
+        dir.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE),
         fleet_core::pkcs12::file::seal(&cert, &key.serialize_der(), P12_PASSWORD).expect("seal"),
     )
     .expect("write bootstrap.p12");
     std::fs::copy(
         pki.join("client-ca.pem"),
-        dir.join(fleet_agent::config_init::SERVER_CA_FILE),
+        dir.join(fleet_agent::config::init::SERVER_CA_FILE),
     )
     .expect("write server-ca.pem");
     key
@@ -2677,10 +2677,10 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let password_file = dir.path().join("bootstrap.pass");
     std::fs::write(&password_file, format!("{P12_PASSWORD}\n")).expect("write the password");
     let read = |path: &Path| std::fs::read(path).expect("read a fleet file");
-    let p12 = fleet.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE);
+    let p12 = fleet.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE);
     let before = (read(&p12), read(&password_file));
     let root = dir.path().join("install");
-    let config = root.join(fleet_agent::config_init::FILE_NAME);
+    let config = root.join(fleet_agent::config::init::FILE_NAME);
     let state_dir = root.join(fleet_agent::service::layout::STATE_DIR_NAME);
 
     // Before the install, so that on a failure the install is killed before the uninstall runs.
@@ -2744,7 +2744,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let mut loaded =
         fleet_agent::config::ClientConfig::load(&config).expect("load the configuration");
     let tls = loaded.tls.clone().expect("a [tls] table");
-    let ca_copy = root.join(fleet_agent::config_init::SERVER_CA_FILE);
+    let ca_copy = root.join(fleet_agent::config::init::SERVER_CA_FILE);
     assert_eq!(
         tls.ca_file.as_deref(),
         Some(ca_copy.as_path()),
@@ -2881,7 +2881,7 @@ fn a_wrong_bootstrap_password_fails_the_install_before_anything_is_written() {
     let password_file = dir.path().join("bootstrap.pass");
     std::fs::write(&password_file, "not the password of the file\n").expect("write the password");
     let root = dir.path().join("install");
-    let config = root.join(fleet_agent::config_init::FILE_NAME);
+    let config = root.join(fleet_agent::config::init::FILE_NAME);
 
     let _registered = Registered;
     let args = install_args(&root, server.port, &fleet, &password_file);
@@ -2895,7 +2895,7 @@ fn a_wrong_bootstrap_password_fails_the_install_before_anything_is_written() {
     assert!(!output.status.success(), "the install succeeded: {stderr}");
     // The refusal of the file itself, not merely a failure: the other checks below hold for any
     // install that stops early.
-    let p12 = fleet.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE);
+    let p12 = fleet.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE);
     assert!(
         stderr.contains(&format!(
             "{}: the password does not open it (--bootstrap-password-file)",

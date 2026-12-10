@@ -646,7 +646,7 @@ nowhere and the test does not exempt it.
   message in `handle` and leaves three
   channels and its description each to a submodule: `packages`, `remote_config`,
   `connection_settings`, and `description`, what the Agent reports about itself.
-  `storage`, `csr`, `connection`, `tls`, `config_init`'s writers of `supervisor.toml` and its CA
+  `storage`, `csr`, `connection`, `tls`, `config::init`'s writers of `supervisor.toml` and its CA
   copy, the staging, the state directory's creation and the `current` switch in `service::layout`,
   and the re-owning in `service::run_as` reach the data root, the state directory and the layout
   root through the adapter `nofollow`: a directory held open without following a link at its name,
@@ -657,12 +657,12 @@ nowhere and the test does not exempt it.
   reads and wiped when dropped
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
   a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
-  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`,
+  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`, `config::file`,
   `service/`, `csr`, `connection` and `tls` to that, with the path-based calls that change or read a
   file left to them listed and justified, and each call of such a function listed by where it is
   made and why; a by-path `metadata` or `exists` check is not among them.
   `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and rewritten,
-  by an install and by a Server-driven apply alike, through `config_file::replace`, in the held
+  by an install and by a Server-driven apply alike, through `config::file::replace`, in the held
   directory, which on Windows refuses a configuration directory that is a reparse point for the
   apply too; the run-time Client reads it by path with `load`. The privileged enrolment
   (`service::enrol`) reads the CA file and the bootstrap pair once, before it connects, into
@@ -673,10 +673,10 @@ nowhere and the test does not exempt it.
   `--bootstrap-password-file` are read the same way. A path the questionnaire offers from
   `supervisor.toml` (`[tls] ca_file`, `cert_file`, `key_file`, which the service's account may
   write) and the answer keeps is refused where a link stands at its name, wherever it lies
-  (`config_init::Offered`); so is every such path of a file a run that answered nothing kept
+  (`config::init::Offered`); so is every such path of a file a run that answered nothing kept
   (`service::enrol::prepare`). A run that answered the questionnaire or
   `--endpoint` hands the enrolment the endpoint and the CA certificates it copied
-  (`config_init::Answered`), which stand in for what the file says by then; the answered CA file
+  (`config::init::Answered`), which stand in for what the file says by then; the answered CA file
   itself is read as the enrolment reads one, and only its certificates are kept. With `--proxy` and
   Basic, the install copies `--proxy-password-file` owner-only into the data root as
   `proxy-password`, the new file's `[proxy] password_file` names the copy, and the enrolment the
@@ -694,7 +694,7 @@ nowhere and the test does not exempt it.
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
   ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
-  `config_file` reads it from disk, makes
+  `config::file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
   `[proxy] password_file` names, reads and deletes the enrolment token file `[enrolment]

@@ -1882,7 +1882,7 @@ impl Runner {
         // Process under a default configuration hit it, and the failure arrives as a bare
         // `No such file or directory` naming a file that is plainly there.
         let program = match working_dir {
-            Some(_) => crate::config_file::absolute(&spec.program),
+            Some(_) => crate::config::file::absolute(&spec.program),
             None => spec.program.clone(),
         };
         // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a

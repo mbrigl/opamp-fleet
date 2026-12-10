@@ -1132,7 +1132,7 @@ These tests verify this record:
 - [`crates/fleet-agent/src/host.rs`](../../crates/fleet-agent/src/host.rs):
   `host_addresses_follow_the_conventions`, `an_interface_whose_name_is_not_utf8_is_skipped`,
   `os_release_parses_the_fields_the_description_reports` (clauses 6, 7).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted`,
   `an_empty_agent_type_is_refused_rather_than_treated_as_absent`,
   `attributes_describe_the_host_and_a_block_no_longer_tags_one_agent`,

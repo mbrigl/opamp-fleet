@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/win32.rs` and `crates/fleet-agent/src/win32/`, the no-follow adapter `crates/fleet-util/src/nofollow.rs` and the state the Client keeps through it in `crates/fleet-agent/src/storage.rs`, `crates/fleet-agent/src/csr.rs`, `crates/fleet-agent/src/connection.rs` and `crates/fleet-agent/src/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config_init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/logging.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
+- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/win32.rs` and `crates/fleet-agent/src/win32/`, the no-follow adapter `crates/fleet-util/src/nofollow.rs` and the state the Client keeps through it in `crates/fleet-agent/src/storage.rs`, `crates/fleet-agent/src/csr.rs`, `crates/fleet-agent/src/connection.rs` and `crates/fleet-agent/src/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config/init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/logging.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
 
 ## Context
 
@@ -1649,7 +1649,7 @@ None.
   service away. That is a denial of what the process account's own programs run, which the shared
   account already allows.
 - Negative / trade-offs (clause 28): the questionnaire and `--endpoint` hand the enrolment the
-  answered endpoint and certificates, which `config_init` returns. An unanswered run keeps the
+  answered endpoint and certificates, which `config::init` returns. An unanswered run keeps the
   residual, and so does the CA of a kept file under a matching `--endpoint`; `HARDENING.md` names
   both. An upgrade with `--endpoint` over a file that names another endpoint does not enrol, and
   the administrator corrects the file or the flag.
@@ -1954,7 +1954,7 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
   `crates/fleet-util/src/archive.rs` cover the modes of clause 23, among them
   `a_tree_keeps_the_modes_the_archive_carried` and
   `a_tree_member_never_lands_writable_by_group_or_others`.
-- `crates/fleet-agent/src/config_init.rs` and `crates/fleet-agent/src/service/enrol.rs`
+- `crates/fleet-agent/src/config/init.rs` and `crates/fleet-agent/src/service/enrol.rs`
   (clause 28):
   - `what_an_endpoint_install_answered_is_handed_on` and
     `answers_without_a_ca_hand_on_their_endpoint_and_no_ca`: an `--endpoint` install and the
@@ -1997,13 +1997,13 @@ These tests carry the marker too, by file:
   `the_agents_service_is_run_with_its_socket_and_the_clients_uid`,
   `the_agents_service_refuses_the_clients_flags_and_root`,
   `the_client_is_told_the_second_services_socket_and_uid`, `the_process_account_flags_are_shown`.
-- `crates/fleet-agent/src/config.rs` (clauses 24 and 25):
+- `crates/fleet-agent/src/config/mod.rs` (clauses 24 and 25):
   `a_directory_named_alike_is_no_tombstone`, `a_supervisor_never_takes_a_directory_of_the_clients`.
-- `crates/fleet-agent/src/config_file.rs` (clauses 11 and 12):
+- `crates/fleet-agent/src/config/file.rs` (clauses 11 and 12):
   `a_privileged_load_refuses_a_configuration_over_the_bound`,
   `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`,
   `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`.
-- `crates/fleet-agent/src/config_init.rs` (clauses 11 and 28):
+- `crates/fleet-agent/src/config/init.rs` (clauses 11 and 28):
   `a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused`,
   `a_link_at_the_ca_copy_is_not_followed_by_the_answer`,
   `a_link_at_the_offered_bootstrap_p12_is_refused_and_not_read`,

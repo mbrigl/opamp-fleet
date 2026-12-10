@@ -583,7 +583,7 @@ mod tests {
                 let _ = stream.read(&mut scratch).await;
             });
             let dir = tempfile::tempdir().expect("tempdir");
-            let path = dir.path().join(crate::config_init::FILE_NAME);
+            let path = dir.path().join(crate::config::init::FILE_NAME);
             std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n"))
                 .expect("write");
             let config = ClientConfig::load(&path).expect("config");
@@ -631,7 +631,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 
@@ -838,7 +838,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 
@@ -888,7 +888,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 

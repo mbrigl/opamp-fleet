@@ -3,7 +3,7 @@
 - **Status:** ⚪ superseded by CLT-proxy-tunnel-in-fleet-transport
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision, the `CONNECT` exchange and the HTTPS clients in `crates/opamp/src/client/connection.rs` and `crates/opamp/src/client/ws.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config_init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy
+- **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision, the `CONNECT` exchange and the HTTPS clients in `crates/opamp/src/client/connection.rs` and `crates/opamp/src/client/ws.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy
 
 ## Context
 
@@ -358,7 +358,7 @@ Tests that will cite this record with `Verifies: CLT-proxy-tunnels-by-connect`:
   - a loopback endpoint and a host the no-proxy list names never reach the proxy (clauses 3, 4);
 - in a test binary of its own, since the environment belongs to the process: no client contacts a
   recording listener that `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` name (clause 8);
-- in `crates/fleet-agent/src/config.rs`: each refusal of clauses 1, 4 and 7 fails the start,
+- in `crates/fleet-agent/src/config/mod.rs`: each refusal of clauses 1, 4 and 7 fails the start,
   naming its key or entry. Each form of clause 4 matches as written;
 - in the Client's end-to-end tests, each through the proxy (clause 2): enrolment, a package
   download, a floor fetch, own telemetry, and a Gateway's upstream connection and cache fetch;

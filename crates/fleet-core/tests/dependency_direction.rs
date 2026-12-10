@@ -338,8 +338,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // directory (SEC-client-audit-record-chained).
             ("audit", Adapter),
             ("cli", Adapter),
-            ("config_file", Adapter),
-            ("config_init", Adapter),
+            ("config::file", Adapter),
+            ("config::init", Adapter),
             ("connection", Adapter),
             ("csr", Adapter),
             ("floors", Adapter),

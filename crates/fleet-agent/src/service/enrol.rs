@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
 
+use crate::config::init::{Answered, Bootstrap, Offered, Written};
 use crate::config::{ClientConfig, HeldBootstrapIdentity};
-use crate::config_init::{Answered, Bootstrap, Offered, Written};
 use crate::engine::{Engine, EngineAgent};
 use crate::service::runtime;
 use crate::shutdown::{shutdown_channel, Shutdown};
@@ -713,7 +713,7 @@ mod tests {
         let (ca, _) = pair();
         let target = elsewhere.path().join("their-ca.pem");
         std::fs::write(&target, ca).expect("ca");
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::os::unix::fs::symlink(&target, &copy).expect("symlink");
 
         let refused = refusal(
@@ -822,7 +822,7 @@ mod tests {
         // Where the link leads, the rules of the account's directories hold.
         let theirs = admin.path().join("theirs.pem");
         std::fs::write(&theirs, &ca).expect("theirs");
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::os::unix::fs::symlink(&theirs, &copy).expect("link at the copy");
         let into = admin.path().join("into.pem");
         std::os::unix::fs::symlink(&copy, &into).expect("link to the copy");
@@ -1020,7 +1020,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let pair = bootstrap(admin.path());
         let mut config = config(account.path(), &copy);
@@ -1049,7 +1049,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (answered_ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         let answered = Answered {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
             ca: Some((copy.clone(), answered_ca.clone().into_bytes())),
@@ -1123,7 +1123,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let mut file = config(account.path(), &copy);
         file.endpoint = "wss://in-the-file.example.com/v1/opamp".to_string();
@@ -1146,7 +1146,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let mut kept = config(account.path(), &copy);
         kept.endpoint = "wss://theirs.example.net/v1/opamp".to_string();
@@ -1186,7 +1186,7 @@ mod tests {
             .expect("cert");
         let file = fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), PASSWORD)
             .expect("sealed");
-        std::fs::write(dir.join(crate::config_init::BOOTSTRAP_P12_FILE), file).expect("p12");
+        std::fs::write(dir.join(crate::config::init::BOOTSTRAP_P12_FILE), file).expect("p12");
         let password_file = dir.join("bootstrap.pass");
         std::fs::write(&password_file, format!("{PASSWORD}\r\n")).expect("password file");
         (cert.pem(), password_file)
@@ -1221,7 +1221,7 @@ mod tests {
         let fleet = tempfile::tempdir().expect("fleet files");
         let (cert_pem, password_file) = p12_with_password_file(fleet.path());
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
 
@@ -1231,7 +1231,7 @@ mod tests {
             &[],
         )
         .expect("password");
-        let bootstrap = crate::config_init::Beside::in_named_dir(fleet.path())
+        let bootstrap = crate::config::init::Beside::in_named_dir(fleet.path())
             .expect("fleet files")
             .unasked_enrolment(&config, Some(password.as_str()), &[account.path()])
             .expect("opened")
@@ -1275,7 +1275,7 @@ mod tests {
         }
         assert!(fleet
             .path()
-            .join(crate::config_init::BOOTSTRAP_P12_FILE)
+            .join(crate::config::init::BOOTSTRAP_P12_FILE)
             .exists());
         assert!(password_file.exists());
     }
@@ -1301,7 +1301,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
         let written = enrolling(bootstrap(admin.path()), Written::default());
@@ -1363,7 +1363,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
         let written = enrolling(bootstrap(admin.path()), Written::default());

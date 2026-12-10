@@ -259,7 +259,7 @@ mod tests {
 
     /// A `bootstrap.p12` opens to PEM in memory and stands in for the configured identity until
     /// the Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15). The bound its read is held to is
-    /// `config_init`'s, tested there.
+    /// `config::init`'s, tested there.
     /// Verifies: SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {

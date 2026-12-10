@@ -308,7 +308,7 @@ pub fn check_delivered_block(
     let root = running.supervisors_root();
     let roots = [
         root.to_string_lossy().into_owned(),
-        crate::config_file::absolute(&root)
+        crate::config::file::absolute(&root)
             .to_string_lossy()
             .into_owned(),
     ];
