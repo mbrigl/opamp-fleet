@@ -323,7 +323,7 @@ async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
             basic: Some(("fleet".to_string(), password_file.clone())),
         }),
         None,
-        &fleet_agent::config::init::Beside::in_dir(&fleet),
+        &fleet_agent::config::init::Beside::in_dir(&fleet, true),
         &data,
         &[&data],
     )

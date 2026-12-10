@@ -16,6 +16,10 @@ Without features it reads and verifies:
   fingerprint, and a signature with it. Every decoded copy is wiped on drop.
 - `fleet_pki::csr` — the strict decode of a PEM request, exactly one block and nothing around it,
   and the reading of a URI it asks for.
+- `fleet_pki::ml_dsa` — whether the build carries ML-DSA-65 (`available`), and an ML-DSA-65
+  public key read from its bytes or hex and the verification of a signature with it. Without
+  `post-quantum` the answer is "absent", reading a key fails saying the build carries no
+  ML-DSA-65, and nothing verifies.
 
 Two features add to it, and neither is on by default:
 
@@ -23,11 +27,11 @@ Two features add to it, and neither is on by default:
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
   certificate and key. A program that only reads certificates leaves it off and links no issuing
   code.
-- `post-quantum` — `fleet_pki::ml_dsa`: ML-DSA-65 of FIPS 204 with
+- `post-quantum` — the rest of `fleet_pki::ml_dsa`: ML-DSA-65 of FIPS 204 with
   [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
-  a key in the PKCS#8 `seed` form, hedged signatures, requests read and built, and with `issue`
-  as well a CA that issues ML-DSA-65 certificates. ML-DSA-44 and ML-DSA-87 are refused, naming
-  their set. A default build carries no ML-DSA code.
+  the public key verifies, a key in the PKCS#8 `seed` form, hedged signatures, requests read and
+  built, and with `issue` as well a CA that issues ML-DSA-65 certificates. ML-DSA-44 and
+  ML-DSA-87 are refused, naming their set. A default build carries no ML-DSA code.
 
 ## Versions
 

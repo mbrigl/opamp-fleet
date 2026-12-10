@@ -467,7 +467,6 @@ pub(crate) mod tests {
     /// raises the floor, is invalid. A floor without one is missing; without the key, one is
     /// unchecked (PKG-signatures-hybrid-ml-dsa §6).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_floor_ml_dsa_signature_is_checked_and_never_refused() {
         use ring::rand::SecureRandom as _;

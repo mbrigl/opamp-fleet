@@ -1555,9 +1555,12 @@ impl ClientConfig {
     /// anything starts, so a bad value fails startup rather than the first use of it. `path` only
     /// names the file in the error.
     ///
+    /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `fleet_pki::ml_dsa::available`
+    /// answers (DEV-post-quantum-in-tls-pki §5).
+    ///
     /// # Errors
     /// Returns the first rule the configuration breaks, naming the file.
-    pub fn checked(self, path: &Path) -> Result<Self, String> {
+    pub fn checked(self, path: &Path, ml_dsa_65: bool) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
         // A name no block can ever carry would switch nothing off, silently (CLT-server-manages-set-and-logging §21).
@@ -1633,7 +1636,7 @@ impl ClientConfig {
         {
             // A build without ML-DSA cannot check the second signature, and a host that names
             // the key must not take a package on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
-            if !cfg!(feature = "post-quantum") {
+            if !ml_dsa_65 {
                 return Err(format!(
                     "{}: [packages].verification_key_ml_dsa is set, and this Client is built \
                      without the post-quantum feature, so it cannot check an ML-DSA-65 \
@@ -3453,7 +3456,6 @@ mod tests {
     /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or
     /// malformed, it fails the start naming the key (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_key_loads_only_beside_the_ed25519_key_and_only_well_formed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3501,32 +3503,36 @@ mod tests {
             .is_none());
     }
 
-    /// Compiled without the `post-quantum` feature, `verification_key_ml_dsa` fails the start
-    /// naming the key and the feature, a well-formed key beside the Ed25519 one included; the
-    /// Ed25519 key alone loads as before (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the capability passed as absent, `verification_key_ml_dsa`
+    /// fails the start naming the key and the feature, a well-formed key beside the Ed25519 one
+    /// included; the Ed25519 key alone loads as before (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_an_ml_dsa_key_fails_the_start() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("supervisor.toml");
+    fn without_ml_dsa_65_an_ml_dsa_key_fails_the_start() {
+        let path = Path::new("supervisor.toml");
+        let load = |text: String| {
+            toml::from_str::<ClientConfig>(&text)
+                .expect("parses")
+                .checked(path, false)
+        };
         let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
         let ed25519 = "07".repeat(32);
         for body in [
             format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{ml_dsa}\""),
             format!("verification_key_ml_dsa = \"{ml_dsa}\""),
         ] {
-            std::fs::write(&path, format!("[packages]\n{body}\n")).expect("write");
-            let err = ClientConfig::load(&path).expect_err(&body);
-            assert!(err.contains("verification_key_ml_dsa"), "{body}: {err}");
-            assert!(err.contains("post-quantum"), "{body}: {err}");
+            let err = load(format!("[packages]\n{body}\n")).expect_err(&body);
+            assert_eq!(
+                err,
+                "supervisor.toml: [packages].verification_key_ml_dsa is set, and this Client is \
+                 built without the post-quantum feature, so it cannot check an ML-DSA-65 \
+                 signature — install a release build, build with --features post-quantum, or \
+                 remove the key",
+                "{body}"
+            );
         }
-        std::fs::write(
-            &path,
-            format!("[packages]\nverification_key = \"{ed25519}\"\n"),
-        )
-        .expect("write");
-        let loaded = ClientConfig::load(&path).expect("the Ed25519 key alone loads");
+        let loaded = load(format!("[packages]\nverification_key = \"{ed25519}\"\n"))
+            .expect("the Ed25519 key alone loads");
         assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
         assert!(loaded.package_key_ml_dsa().is_none());
     }

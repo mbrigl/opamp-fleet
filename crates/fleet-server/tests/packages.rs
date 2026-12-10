@@ -2043,7 +2043,6 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
 /// one over other bytes — stored all the same, because the Server only reports — and `missing`
 /// for an entry signed with Ed25519 alone (PKG-signatures-hybrid-ml-dsa §6 and §10).
 /// Verifies: PKG-signatures-hybrid-ml-dsa
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stores_it() {
     use ring::rand::SecureRandom as _;

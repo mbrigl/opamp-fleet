@@ -21,7 +21,7 @@ path = "src/main.rs"
 # (SEC-key-exchange-hybrid-ml-kem §7).
 # It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
 # certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum", "dep:x509-cert"]
+post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum", "dep:x509-cert"]
 
 [dependencies]
 # The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).
@@ -100,6 +100,9 @@ zeroize.workspace = true
 x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
+# The one test build carries ML-DSA-65; a test of a default build's refusal passes the capability
+# as absent (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["post-quantum"] }
 # The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
 # A Gateway in front of two instances in one test process

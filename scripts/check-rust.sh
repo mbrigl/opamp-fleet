@@ -43,7 +43,13 @@
 # SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
 # neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
 # the workspace is built, tested and linted both ways: once as it stands, and once with the feature
-# of each crate that has it.
+# of each crate that has it. fleet-core has none: it verifies through fleet-pki
+# (DEV-post-quantum-in-tls-pki §2).
+#
+# The products' development dependencies turn on `post-quantum` of fleet-pki, so the default pass
+# tests fleet-pki with the feature, as every test build of the workspace does. Where fleet-pki is in
+# scope, its tests and doctests run once more without the feature, with `issue`, so its default
+# code is tested too (DEV-post-quantum-in-tls-pki §6).
 #
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
@@ -64,8 +70,9 @@
 # its sources compiles in through include_str! or include_bytes!. The default pass builds, tests and
 # lints the affected crates, and the post-quantum pass those of them whose manifest declares the
 # feature. The lints of opamp-connect per feature, the lints of fleet-agent per kind with its test without
-# any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, and the token tests
-# of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
+# any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, the tests of fleet-pki
+# without `post-quantum`, and the token tests of fleet-server and of fleet-tools run where that
+# crate is affected. The fuzz targets are checked
 # where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
 # the other tests that read the tree where their crate is not affected (the default pass runs them
 # where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum
@@ -240,7 +247,7 @@ if ((scoped)); then
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
 # The crates with the feature, and the feature of each, as Cargo takes them at the workspace root.
-pq_crates=(fleet-pki fleet-tls fleet-transport opamp-connect fleet-core fleet-agent fleet-server fleet-tools)
+pq_crates=(fleet-pki fleet-tls fleet-transport opamp-connect fleet-agent fleet-server fleet-tools)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
@@ -402,6 +409,14 @@ with_library() {
 if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
+fi
+# fleet-pki without `post-quantum`, which the products' development dependencies turn on in every
+# test build of the workspace: its own package alone, so nothing unifies the feature on
+# (DEV-post-quantum-in-tls-pki §6).
+if in_scope fleet-pki; then
+  env "${unnamed[@]}" cargo nextest run -p fleet-pki --locked --no-default-features --features issue \
+    --retries 0
+  env "${unnamed[@]}" cargo test -p fleet-pki --locked --no-default-features --features issue --doc
 fi
 # With --changed, the post-quantum pass tests what the feature changes
 # (DEV-local-pq-tests-what-differs §11): every test and doctest of the crates whose cryptography and

@@ -234,9 +234,13 @@ Ten crates in one workspace
   fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
   skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
-  its certificate and key file. Behind the feature `post-quantum`, the adapter `ml_dsa` holds the
-  ML-DSA-65 keys and reads and builds an ML-DSA-65 request with `x509-cert`; with `issue` as well,
-  it builds ML-DSA-65 CA and leaf certificates. Through it, `read` checks that an ML-DSA CA issued
+  its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
+  carries ML-DSA-65 and reads an ML-DSA-65 public key and verifies with it; without the feature
+  `post-quantum` it answers "absent", a key read fails and nothing verifies
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
+  `ml_dsa::linked`, which `ml_dsa` re-exports, holds the ML-DSA-65 keys and reads and builds an
+  ML-DSA-65 request with `x509-cert`; with `issue` as well, it builds ML-DSA-65 CA and leaf
+  certificates. Through it, `read` checks that an ML-DSA CA issued
   a certificate and verifies a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
@@ -247,9 +251,10 @@ Ten crates in one workspace
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
-  `package::pair`, only with the feature `post-quantum`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
+  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `fleet-pki`'s `ml_dsa`, in
+  the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
+  [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` through `fleet-pki`'s — the URI that names a certificate's host and
   the host a certificate that names none is taken for (`host`), with the host a certificate names

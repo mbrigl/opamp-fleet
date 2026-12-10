@@ -87,9 +87,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("issue", Adapter),
             // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
             ("key", Adapter),
-            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
-            // (SEC-agent-plane-ml-dsa-chains).
+            // Whether the build carries ML-DSA-65, and its public key, in every build; with
+            // `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`,
+            // only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa::linked", Adapter),
             // A certificate read and verified, with `x509-parser` and `ring`.
             ("read", Adapter),
         ],
@@ -174,7 +177,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host::read", Adapter),
             ("naming", Core),
             ("package", Core),
-            // The check of a package signature pair, with `ring` and `ml-dsa`
+            // The check of a package signature pair, with `ring` and `fleet-pki`
             // (PKG-signatures-hybrid-ml-dsa).
             ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.

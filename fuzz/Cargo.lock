@@ -1090,7 +1090,6 @@ dependencies = [
  "fleet-pki",
  "git2",
  "hex",
- "ml-dsa",
  "p12-keystore",
  "pkcs12",
  "pkcs5",

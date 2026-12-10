@@ -26,7 +26,7 @@ default = []
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
 # It also turns on the hybrid TLS key exchange of `opamp-connect` and `fleet-tls`
 # (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum"]
+post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -185,8 +185,9 @@ post_trans_script = "../../packaging/linux/posttrans"
 
 [dev-dependencies]
 # The tests issue certificates of either kind; only they turn on `issue`
-# (DEV-ten-crates-drivers-apart §24).
-fleet-pki = { workspace = true, features = ["issue"] }
+# (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65; a test of a default
+# build's refusal passes the capability as absent (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"

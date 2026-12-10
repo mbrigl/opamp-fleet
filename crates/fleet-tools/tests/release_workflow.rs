@@ -1275,9 +1275,10 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
 }
 
 /// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
-/// the Server, and the SBOMs that describe them name the same features, those of the four crates
-/// that have it (PKG-signatures-hybrid-ml-dsa §14).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// the Server, and the SBOMs that describe them name the same features, those of the three
+/// programs and of no other crate (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki
+/// §3).
+/// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
     let workflow = workflow();
@@ -1308,7 +1309,6 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
         features,
         [
             "fleet-agent/post-quantum",
-            "fleet-core/post-quantum",
             "fleet-server/post-quantum",
             "fleet-tools/post-quantum"
         ]

@@ -1,6 +1,6 @@
 [package]
 name = "fleet-pki"
-description = "Keys, certificate signing requests and X.509 certificates: reading and verifying them, ML-DSA-65 behind a feature, and issuing behind another"
+description = "Keys, certificate signing requests and X.509 certificates: reading and verifying them, ML-DSA-65 behind a feature and asked for at run time, and issuing behind another"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
 # (DEV-ten-crates-drivers-apart §2).
 version = "0.1.0"

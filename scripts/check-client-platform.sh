@@ -82,7 +82,7 @@ for c in $crates; do packs+=(-p "$c"); done
 features=opamp-connect/client,opamp-connect/server
 for c in $crates; do
   case "$c" in
-    opamp-connect | fleet-pki | fleet-tls | fleet-transport | fleet-core | fleet-agent) features+=",$c/post-quantum" ;;
+    opamp-connect | fleet-pki | fleet-tls | fleet-transport | fleet-agent) features+=",$c/post-quantum" ;;
   esac
 done
 

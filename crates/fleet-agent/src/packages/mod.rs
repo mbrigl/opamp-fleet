@@ -1072,7 +1072,6 @@ fn pair_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<Option<&'a
 }
 
 /// Checks both halves of a pair over `statement`, and names each that fails.
-#[cfg(feature = "post-quantum")]
 fn check_pair(statement: &[u8], pair: &[u8], key: &[u8], ml_dsa_key: &[u8]) -> Result<(), String> {
     use fleet_core::package::pair::{verify_pair, MlDsa65Key, PairRefusal};
     let ml_dsa_key = MlDsa65Key::from_bytes(ml_dsa_key)
@@ -1099,17 +1098,6 @@ fn check_pair(statement: &[u8], pair: &[u8], key: &[u8], ml_dsa_key: &[u8]) -> R
             ))
         }
     }
-}
-
-/// A build without the `post-quantum` feature checks no pair, and so takes none: the load refuses
-/// the ML-DSA-65 key before a pair is ever asked for (PKG-signatures-hybrid-ml-dsa §14).
-#[cfg(not(feature = "post-quantum"))]
-fn check_pair(_: &[u8], _: &[u8], _: &[u8], _: &[u8]) -> Result<(), String> {
-    Err(
-        "this Client is built without the post-quantum feature and cannot check an ML-DSA-65 \
-         signature"
-            .to_string(),
-    )
 }
 
 fn check_signature(bytes: &[u8], signature: &[u8], key: &[u8]) -> Result<(), String> {
@@ -2039,7 +2027,6 @@ mod tests {
     }
 
     /// The pair over `statement` as the Server offers it: Ed25519 first, then ML-DSA-65.
-    #[cfg(feature = "post-quantum")]
     fn pair(
         ed25519: &ring::signature::Ed25519KeyPair,
         ml_dsa: &ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
@@ -2055,7 +2042,6 @@ mod tests {
     /// A Client with both keys takes an artifact whose two signatures verify over its statement,
     /// and refuses one where either fails, naming which; the refusal is on the audit record.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_client_with_both_keys_takes_a_pair_and_refuses_either_half() {
         let (ed25519, public) = keypair();
@@ -2136,7 +2122,6 @@ mod tests {
 
     /// The pair downloads and verifies on the staged bytes for a Client with both keys.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[tokio::test]
     async fn a_client_with_both_keys_downloads_and_verifies_a_pair() {
         fleet_tls::install_ring_provider();

@@ -16,7 +16,9 @@ git2.workspace = true
 [dependencies]
 # Keys, certificate requests and certificates, read and verified: the one workspace crate this one
 # names (DEV-ten-crates-drivers-apart §26). Without `issue`, so the Client links no issuing code
-# through this crate (DEV-ten-crates-drivers-apart §24).
+# through this crate (DEV-ten-crates-drivers-apart §24). The ML-DSA-65 half of a package or floor
+# pair is verified through its `ml_dsa`, which carries ML-DSA code only when a binary turns on its
+# `post-quantum` (DEV-post-quantum-in-tls-pki §1, §3).
 fleet-pki.workspace = true
 # The shape of the Gateways' revocation list, which the Server writes and a Gateway reads; already
 # linked by both ends.
@@ -40,10 +42,6 @@ hex.workspace = true
 # both ends.
 ring.workspace = true
 time.workspace = true
-# The ML-DSA-65 half of a package or floor signature pair, verified in one place for the Client,
-# the Server and the operator program (PKG-signatures-hybrid-ml-dsa §1, §3). Only the
-# `post-quantum` feature brings it into the build (PKG-signatures-hybrid-ml-dsa §14).
-ml-dsa = { workspace = true, optional = true }
 # The key a `bootstrap.p12` opens to is held in a buffer wiped on drop
 # (SEC-secrets-wiped-client-copies-locked). No TLS or crypto backend comes with zeroize itself
 # (SEC-tls13-bounded-input-capped-waits).
@@ -54,15 +52,12 @@ cryptoki = { workspace = true, optional = true }
 
 [features]
 pkcs11 = ["dep:cryptoki"]
-# The pair check `package::pair` and the `ml-dsa` it needs, and the ML-DSA-65 keys, requests and
-# certificates of `fleet-pki`'s `ml_dsa`, off by default: a default build is classical and carries
-# no ML-DSA code (PKG-signatures-hybrid-ml-dsa §14, SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["dep:ml-dsa", "fleet-pki/post-quantum"]
 
 [dev-dependencies]
 # The ML-DSA-65 tests that need both crates issue their certificates with `fleet-pki`, and name
-# them with `x509-cert` (DEV-ten-crates-drivers-apart §24).
-fleet-pki = { workspace = true, features = ["issue"] }
+# them with `x509-cert` (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65
+# (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["issue", "post-quantum"] }
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 # The tests sign what the pair check verifies; signing needs the system's randomness, which only
 # the tests and the operator program turn on (PKG-signatures-hybrid-ml-dsa §1).

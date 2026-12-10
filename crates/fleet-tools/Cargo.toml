@@ -20,7 +20,7 @@ path = "src/main.rs"
 # It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7).
 # It also brings the ML-DSA-65 CAs and server certificates of `pki`, built with `x509-cert`
 # (SEC-agent-plane-ml-dsa-chains §3, §16 to §18).
-post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum"]
+post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-pki/post-quantum", "fleet-tls/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -95,6 +95,9 @@ serde.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+# The one test build carries ML-DSA-65; a test of a default build's refusal passes the capability
+# as absent (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["post-quantum"] }
 tempfile = "3"
 # OPS-operator-program-fleetctl: the end-to-end test runs the real Server and the real Client in-process on what
 # `pki init` wrote, reading the fragments as their configuration files are read.
