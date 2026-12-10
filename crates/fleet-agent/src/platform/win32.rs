@@ -2294,7 +2294,7 @@ mod lock_tests {
     use std::time::{Duration, Instant};
 
     const SDDL: &str = "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)";
-    const HELPER: &str = "win32::lock_tests::hold_the_install_lock_as_asked";
+    const HELPER: &str = "platform::win32::lock_tests::hold_the_install_lock_as_asked";
     const ALIAS: &str = "FLEET_HOLD_LOCK_ALIAS";
     const SECONDS: &str = "FLEET_HOLD_LOCK_SECONDS";
     const MARKER: &str = "FLEET_HOLD_LOCK_MARKER";
