@@ -67,6 +67,26 @@ its evidence and the date of the revision that found it.
   `tokens - | checks - s | review rounds 0`, though ticket 02 had a review whose seven findings
   were folded in and its pre-push `check-all` took 1202 s. Step 6 of the revision had no
   measures to read for the second revision running.
+  2026-12-10: the `Measures:` lines of #274, #275, #289 and #290 read `tokens -`, and #283, which
+  landed five tickets, has none. Step 6 had no tokens to read for the third revision running.
+- 2026-12-10, check: `scripts/sensor-timed-waits.sh` reads a test that a split carries into a new
+  file as added, because git sees no rename where the old file stays or the move edits it much.
+  Evidence: in ticket 02 of `crate-split-transport`, three sleeps of the moved
+  `crates/fleet-transport/tests/server_listen.rs` needed a `// timed:` reason; in #291 the
+  pre-push hook refused the first push for the waits of `crates/opamp-connect/src/server.rs`,
+  fixed in c28797340. The same push failed the traceability check on a test renamed by the move
+  that an ADR's *Enforcement* names; the targeted checks before it had not run that check.
+- 2026-12-10, record: accepted ADRs link source files by path, so each move of a file breaks
+  their links and needs a human instruction to repoint the targets. Evidence: tickets 02 and 03 of
+  `crate-split-transport` repointed six links of two ADRs on the instruction of 2026-12-07, and
+  #291 repointed the links of six ADRs on the instruction of 2026-12-09 (290d2fc55). Their
+  *Applies to* stay stale until a normalization, so the binding sensor gives a session on a moved
+  file only the new crate's record (DEV-ten-crates-drivers-apart §28).
+- 2026-12-10, convention: reviews asked three times for comments wrapped at 100 columns: the
+  header of `scripts/check-rust.sh` in ticket 01 of `crate-split-transport`, a wide comment in
+  #290, and five Rust comment and doc lines in #291 (c28797340, 6e3a9a039). No convention or check
+  states the width of a comment in code or a script; `scripts/check-docs.sh` holds Markdown prose
+  alone at 100 columns.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
