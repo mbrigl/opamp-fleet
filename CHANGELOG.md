@@ -311,6 +311,19 @@ carries a date once its tag exists.
 
 ### Fixed
 
+- **On Windows, a process account the system writes by alias is granted and withdrawn once**
+  ([CLT-accounts-network-and-sysusers §1](docs/adr/CLT-accounts-network-and-sysusers.md)). The
+  system writes some accounts in a DACL by an alias, `LA` for the built-in Administrator, `LG` for
+  the Guest, and the domain aliases. The Client compared the account as written, so for such a
+  process account it added a new entry beside the old one on every start and never found the
+  grant in place, and a withdrawal left the account's entries behind. It now reads an alias as the
+  account it names. **What to do:** nothing.
+
+- **`server audit-verify` on the record of a running Server passes over a file its rotation
+  deleted** ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)). The files
+  are listed, then read, and a rotation between the two failed the run with `No such file or
+  directory`. The record is now read as it stands after the rotation. **What to do:** nothing.
+
 - **A backslash no longer hides a remote host behind the loopback rule**
   ([SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md),
   Q-1). `ws://` and `http://` are allowed to `127.0.0.1` and `::1` alone, but the check ended a
