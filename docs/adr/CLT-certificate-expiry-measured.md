@@ -3,13 +3,13 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the measured certificates in `crates/fleet-agent/src/telemetry.rs`, the reading of a certificate's end in `crates/fleet-agent/src/csr.rs` and `crates/fleet-agent/src/tls.rs`, the Gateway's downstream certificate in `crates/fleet-agent/src/gateway/mod.rs`, and every document that lists the metrics a Client reports or tells an operator how to watch a certificate
+- **Applies to:** the measured certificates in `crates/fleet-agent/src/observability/telemetry.rs`, the reading of a certificate's end in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/connection/tls.rs`, the Gateway's downstream certificate in `crates/fleet-agent/src/gateway/mod.rs`, and every document that lists the metrics a Client reports or tells an operator how to watch a certificate
 
 ## Context
 
 A Client presents a client certificate upstream. The Server issues it, and the Client renews it
 at two thirds of its validity
-([SEC-admission-by-client-certificate §10](SEC-admission-by-client-certificate.md)). An operator
+([SEC-admission-bootstrap-ca-optional §10](SEC-admission-bootstrap-ca-optional.md)). An operator
 may also provision one under `[tls]`, which the Client does not renew. A Gateway serves a
 certificate of its own to the hosts behind it (`[gateway.tls]`,
 [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
@@ -101,11 +101,12 @@ None.
 
 These tests carry `Verifies: CLT-certificate-expiry-measured`:
 
-- [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs), through the
-  in-process OTLP receiver of the tests of the Client's metrics:
+-
+  [`crates/fleet-agent/src/observability/telemetry.rs`](../../crates/fleet-agent/src/observability/telemetry.rs),
+  through the in-process OTLP receiver of the tests of the Client's metrics:
   - `the_client_certificates_remaining_seconds_are_exported` (clauses 1 and 2);
   - `an_ended_certificates_remaining_seconds_are_negative` (clause 2).
-- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   - `a_certificate_with_less_than_a_sixth_left_is_warned_about` (clause 4);
   - `an_accepted_certificate_replaces_the_kept_end` (clause 3).
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):

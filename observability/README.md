@@ -236,8 +236,8 @@ They describe the *host*, not one Agent: this Client samples its own process and
 Processes it holds the pids of, so everything in one export runs on the machine the Resource names.
 Nothing else from the `AgentDescription`'s non-identifying attributes is sent — not the host's
 addresses, not the operator's own `[attributes]` — see `DESCRIPTIVE_ATTRIBUTES` in
-[`telemetry.rs`](../crates/fleet-agent/src/telemetry.rs) for why that is a named list rather than a
-filter.
+[`telemetry.rs`](../crates/fleet-agent/src/observability/telemetry.rs) for why that is a named list
+rather than a filter.
 
 **`service.name` means two different things on the two levels.** On the Resource it is the
 *Client's* type (`supervisor`); on the data point it is the type of the Agent the sample is *about*

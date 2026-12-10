@@ -1,39 +1,19 @@
 # SEC-admission-bootstrap-ca-optional: Admission by a client certificate alone, a guarded Operator plane, and a revocation list that follows renewal, with the CA keys in a file or on a token, and a bootstrap CA only where hosts enrol by bootstrap certificate
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-09
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-server/src/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp-connect/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/tls.rs` and `crates/fleet-agent/src/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs` and the reading of the bootstrap CA's key in `crates/fleet-server/src/main.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live, or which settings `[enrolment]` needs
-- **Supersedes:** [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
+- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-server/src/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp-connect/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-agent/src/connection/tls.rs` and `crates/fleet-agent/src/connection/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages/mod.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs` and the reading of the bootstrap CA's key in `crates/fleet-server/src/main.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live, or which settings `[enrolment]` needs
 
 ## Context
 
-[SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) fixes admission to
-both planes, the revocation list and where the CA keys live. Its reasons still hold, and this
-record restates every clause of it that stays true, under the same number. It changes clauses 5
-and 17 and the Decision's sentence, and adds to the Alternatives, the Sources, the Consequences
-and the Enforcement. A citation of the old record therefore moves to this one by its identifier
-alone.
-
-**A fleet that enrols by token alone still needs a bootstrap CA.**
+**A fleet that enrols by token alone needs no bootstrap CA.**
 [SEC-enrolment-by-token §1](SEC-enrolment-by-token.md) puts `token_listen` into the `[enrolment]`
-section of `server.toml`, and the old clause 17 requires `bootstrap_ca_file` in that section. So
-an operator who enrols every host by token still has to make a bootstrap CA. The Agent plane then
-trusts that CA in every handshake, though no host ever presents a certificate from it. A root that
-nobody needs is still a root: whoever holds its key, or a certificate it issued, reaches the
-enrolment path of the Agent plane. On 2026-12-08 the human kept the key required and recorded
-this as a backlog entry. Q-1, *Secure by default*, asks for no more trust than a configuration
-uses.
-
-**What the code does**, read on 2026-12-09 at `c28797340`:
-
-- `EnrolmentConfig` in `crates/fleet-server/src/config.rs` requires `bootstrap_ca_file`. The two
-  key settings and `token_listen` are optional.
-- `server_tls` in `crates/fleet-server/src/tls.rs` adds the bootstrap CA to the Agent plane's
-  roots and to `Issuers` from `[enrolment]`. `Issuers::classify` already counts every certificate
-  that passed the handshake as a member's while it holds no bootstrap CA, one below an
-  intermediate of the client CA included. That breaks clause 6 already without `[enrolment]`.
-- `crates/fleet-server/src/main.rs` reads the bootstrap CA's key for issuing from `[enrolment]`.
+section of `server.toml`. Were `bootstrap_ca_file` required there, an operator who enrols every
+host by token would still have to make a bootstrap CA. The Agent plane would then trust that CA in
+every handshake, though no host ever presents a certificate from it. A root that nobody needs is
+still a root: whoever holds its key, or a certificate it issued, reaches the enrolment path of the
+Agent plane. Q-1, *Secure by default*, asks for no more trust than a configuration uses.
 
 **What the human decided on 2026-12-09.**
 
@@ -127,7 +107,7 @@ whatever it carries.
 records how it is met. This project's Client puts its `service.instance.name` in the common name
 and no `instance_uid` anywhere, so it never triggers that check. A peer implementation may, and
 interoperability with one is a stated target
-([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)). The difficulty is
+([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)). The difficulty is
 recognising a claim without reading an ordinary descriptive subject as one. The Baseline's
 `instance_uid` is 16 bytes and SHOULD be a UUID v7. Its textual form is the canonical
 8-4-4-4-12 hexadecimal form of RFC 9562, which a host name or a product name does not take by
@@ -226,7 +206,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      them ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - The Client logs a `401` as an admission failure and retries with the transport's backoff.
    - The communication layer refuses `ws://` and `http://` to a host that is not LOOPBACK
-     ([DEV-six-crates-tokio-axum-socket2 §8](DEV-six-crates-tokio-axum-socket2.md)).
+     ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)).
 4. **What the Server offers reaches only admitted members.** The Server sends a
    connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
    whose certificate the client CA issued. An enrolment connection
@@ -235,8 +215,11 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 5. **Client certificates on both transports, required in the TLS handshake.**
    - `[tls] client_ca_file` in `server.toml` is required. The Server refuses a configuration
      without it at startup, naming the key.
-   - The Agent plane's listener verifies with `ClientAuth::Required` in `opamp`. Its roots are the
-     client CA and, while `[enrolment]` names a `bootstrap_ca_file`, the bootstrap CA (clause 17).
+   - The Agent plane's listener verifies with `ClientAuth::Required` in `fleet-transport`. Its
+     roots are the client CA and, while `[enrolment]` names a `bootstrap_ca_file`, the bootstrap CA
+     (clause 17).
+   - The client CA file may hold a classical and an ML-DSA client CA
+     ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
    - A peer presenting no certificate, or one that chains to neither, fails the handshake and
      reaches no handler.
    - `PeerCertificate` carries the handshake's certificate into the request. `/v1/opamp` still
@@ -259,11 +242,17 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      directory's ACL ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
 8. **The Server signs CSRs as a local CA while `[client_ca]` is configured.**
    - `[client_ca]` names `cert_file`, `validity_days` and the CA's key.
-   - `validity_days` defaults to 30, and `0` is refused. A month bounds what a certificate stolen
-     unnoticed is good for, and a host offline for a fortnight still renews on its own.
-   - The key is exactly one of `key_file`, a PKCS#8 PEM file, or `key_label`, the label of a
-     private key object on the `[pkcs11]` token. Naming both or neither fails startup, naming the
-     two keys.
+   - `validity_days` defaults to 30. `0` is refused, and so is a value above 90
+     ([SEC-client-certificate-life-bounded §1](SEC-client-certificate-life-bounded.md)).
+   - A month bounds what a certificate stolen unnoticed is good for. Renewal starts at two thirds
+     of the life (clause 10), so a host has the last ten days of a 30-day certificate to renew on
+     its own.
+   - The classical key is exactly one of `key_file`, a PKCS#8 PEM file, or `key_label`, the label
+     of a private key object on the `[pkcs11]` token. Naming both or neither fails startup, naming
+     the two keys.
+   - `[client_ca]` may name an ML-DSA pair beside the classical key. The pair in its place waits
+     for the deferred move of the fleet to ML-DSA
+     ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
    - The key is its own, never the listener's, because the CA key is the fleet's trust anchor.
    - The Server declares `AcceptsConnectionSettingsRequest` only while the section is present.
    - A Client that holds no Server-issued certificate, or holds one in its renewal window,
@@ -274,6 +263,12 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - The Server signs a CSR at once on a connection whose certificate chains to the client CA. A
      CSR on an enrolment connection waits for an operator
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+   - A move to ML-DSA waits for an operator too, once the deferred move of the fleet is under way
+     ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)), in two cases:
+     - its chain is not rooted in an approved enrolment;
+     - it is not the Host's first move.
+   - The Server refuses a renewal of either kind when the register holds the renewed certificate
+     under another key. This holds in every build (the human, 2026-12-05).
    - The Server answers a CSR that does not parse, or that arrives while no `[client_ca]` is
      configured, with a `ServerErrorResponse` of type `BadRequest`.
    - The issued certificate travels back as an ordinary connection-settings offer with no private
@@ -523,7 +518,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - A PKCS#11 key implements `rcgen`'s `SigningKey`. The Server reads its public half from the
       token once.
     - Each signature is one `C_Sign` with `CKM_ECDSA` over the SHA-256 the Server computes. Its
-      `r || s` is encoded as the DER `ECDSA-Sig-Value` X.509 asks for.
+      `r || s` is encoded as the DER `ECDSA-Sig-Value` X.509 asks for. That holds for every token
+      key, because no ML-DSA key is on the token
+      ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md)).
     - The Server makes the certificate's contents, its serial and its validity as with a key file.
     - The adapter sits behind the `CertificateSigner` port, and behind a signer port of the same
       shape for bootstrap certificates and audit checkpoints. A separate signing service may later
@@ -601,6 +598,10 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       HSM, or no CA key on the Server at all, the certificates then being issued outside it. The
       Server cannot tell which host a token's files are on, so keeping a SoftHSM2 token's
       instances on its host is the operator's. The Server does not copy keys between tokens.
+    - A certificate issued outside the Server is not in the register. Its first renewal by the
+      Server lands under the Host derived from its issuer and serial. The Host its SAN names does
+      not count (the human, 2026-12-05;
+      [SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)).
     - [SEC-append-only-audit-record §16](SEC-append-only-audit-record.md) decides the audit key's
       label, which every instance on one database names alike.
 
@@ -617,7 +618,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - counting failed TLS handshakes, and the `Unavailable` answer of an overloaded Server, which
   belong to the connection caps;
 - Bearer tokens on the Operator plane (an additive key);
-- enrolment by a per-host token, which a fleet that outgrows approval one host at a time may need;
+- enrolment by a token, which [SEC-enrolment-by-token](SEC-enrolment-by-token.md) decides;
 - binding the issued certificate to the `instance_uid` (the certificate proves membership and its
   host, not an Agent's identity);
 - the Client putting its `instance_uid` into its own CSR;
@@ -668,7 +669,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   in HTTP, so the handshake would have to admit peers without a certificate. A listener has one
   client-certificate rule, so that means an optional certificate for the whole Agent plane or a
   third listener for enrolment. A token for the whole fleet has to be distributed exactly as the
-  bootstrap certificate is.
+  bootstrap certificate is. The human later chose the third listener, with a token per host
+  ([SEC-enrolment-by-token](SEC-enrolment-by-token.md)).
 - **A single-use token per host instead of the window and the approval.** Issuing the token would
   be the approval, and automation would fetch one per host. Not chosen: the handshake would again
   admit peers without a certificate, every host would need a secret of its own delivered to it, and
@@ -809,8 +811,12 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - **`cryptoki`'s alternatives** (`pkcs11`, `rust-pkcs11`). Older wrappers, unmaintained or with
   raw bindings only. Rejected for `cryptoki`.
 
-- **Keep `bootstrap_ca_file` required (the old clause 17).** Rejected: a fleet that enrols by
-  token trusts a root in every Agent-plane handshake that no host of it uses (Q-1).
+- **`bootstrap_ca_file` required in every `[enrolment]`.** The record this one replaced chose it
+  on 2026-11-08, when `[enrolment]` held the bootstrap CA alone. Its handshake trusted the
+  bootstrap CA while `[enrolment]` was set, and on 2026-12-08 the human kept the key required and
+  recorded the cost as a backlog entry. It did not stand once enrolment by token shared the
+  section: a fleet that enrols by token trusts a root in every Agent-plane handshake that no host
+  of it uses (Q-1). Rejected on 2026-12-09.
 - **A section of its own for enrolment by token,** beside `[enrolment]`. Rejected by the human on
   2026-12-09: it separates the two ways more plainly, but moves `token_listen` and
   `max_pending_per_bootstrap`, which both ways share, and changes the configuration of every
@@ -1077,9 +1083,9 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   `the_table_is_bounded_and_drops_the_oldest` (clause 19).
 - [`crates/fleet-server/src/main.rs`](../../crates/fleet-server/src/main.rs):
   `hash_credential_hashes_a_basic_password_alone` (clause 21).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_leftover_auth_section_is_ignored_with_a_notice` (clause 3);
-  [`crates/fleet-agent/src/config_file.rs`](../../crates/fleet-agent/src/config_file.rs):
+  [`crates/fleet-agent/src/config/file.rs`](../../crates/fleet-agent/src/config/file.rs):
   `admission_needs_a_client_identity_and_nothing_else` (clause 5).
 - [`crates/fleet-server/src/tls.rs`](../../crates/fleet-server/src/tls.rs):
   `a_certificate_not_issued_by_the_client_ca_only_enrols` (clauses 6, 17; the enrolment connection,
@@ -1107,7 +1113,7 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   [`crates/fleet-agent/tests/certificate_renewal_e2e.rs`](../../crates/fleet-agent/tests/certificate_renewal_e2e.rs):
   `a_client_renews_each_certificate_before_it_expires` (clauses 8, 10; the renewal proof,
   [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
-- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   `a_client_without_a_certificate_asks_and_keeps_its_key` (clause 8; the enrolment connection,
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
   `the_private_key_is_written_owner_only`, `an_issued_certificate_becomes_the_identity`,
@@ -1210,11 +1216,12 @@ Tests that carry `Verifies: SEC-admission-bootstrap-ca-optional` verify the CA k
 
 Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:
 
-- [`crates/fleet-agent/src/config_file.rs`](../../crates/fleet-agent/src/config_file.rs):
+- [`crates/fleet-agent/src/config/file.rs`](../../crates/fleet-agent/src/config/file.rs):
   `redaction_masks_credential_values_and_keeps_everything_else`.
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `verify_sends_no_authorization_even_when_one_is_offered`.
-- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   `a_stale_staged_certificate_is_never_paired_with_another_key`,
   `a_swap_cut_short_recovers_to_a_matching_pair`,
   `accept_cut_short_at_any_step_recovers_to_a_matching_pair` and
@@ -1241,14 +1248,14 @@ Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:
   `our_client_against_opamp_go_server_requiring_a_client_certificate`.
 - [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
   `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
-- [`crates/fleet-core/src/csr.rs`](../../crates/fleet-core/src/csr.rs):
-  `a_request_is_exactly_one_pem_block`.
 - [`crates/fleet-core/src/pkcs11.rs`](../../crates/fleet-core/src/pkcs11.rs):
   `a_raw_signature_becomes_der` and `the_point_is_read_wrapped_or_bare`.
 - [`crates/fleet-core/src/renewal.rs`](../../crates/fleet-core/src/renewal.rs):
   `a_length_past_the_content_does_not_parse` and
   `a_proof_round_trips_and_a_torn_one_does_not_parse`.
-- [`crates/fleet-core/src/x509.rs`](../../crates/fleet-pki/src/lib.rs):
+- [`crates/fleet-pki/src/csr.rs`](../../crates/fleet-pki/src/csr.rs):
+  `a_request_is_exactly_one_pem_block`.
+- [`crates/fleet-pki/src/lib.rs`](../../crates/fleet-pki/src/lib.rs):
   `a_serial_is_named_one_way`.
 - [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
   `the_gateways_list_body_keeps_its_bytes`.

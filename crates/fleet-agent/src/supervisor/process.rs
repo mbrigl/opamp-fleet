@@ -18,7 +18,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 use tracing::{info, instrument, warn, Instrument as _};
 
-use crate::install;
+use crate::packages::install;
 use crate::shutdown::Shutdown;
 use crate::supervisor::channel::{log_line, Lines, Stream};
 use crate::supervisor::ports::{
@@ -50,8 +50,8 @@ pub struct ProcessSpec {
     /// **Before every spawn, not once at install**, so a directory removed under a running fleet
     /// comes back on the next restart rather than taking the Supervisor down. Each lies beneath the
     /// Supervisor's `data` root and is made, with every directory on the way, by
-    /// [`crate::storage::create_data_dir`]: what an agent writes about a host is not for every
-    /// local user to read. One outside `data` fails the spawn.
+    /// [`crate::platform::storage::create_data_dir`]: what an agent writes about a host is not for
+    /// every local user to read. One outside `data` fails the spawn.
     ///
     /// The program's own directories are **not** listed here — the install creates those
     /// ([`InstallTarget::prepare`]). This is for what the agent writes at run time, which lives
@@ -256,7 +256,7 @@ fn local_command(launch: &Launch) -> Command {
         command.current_dir(dir);
     }
     #[cfg(unix)]
-    crate::process_marks::keep_their_core_limit(&mut command);
+    crate::platform::process_marks::keep_their_core_limit(&mut command);
     command
 }
 
@@ -525,9 +525,12 @@ impl InstallTarget {
         };
         let prepared = match group {
             // Its own root: the process account writes neither in it nor above it.
-            Some(_) => {
-                crate::storage::create_shared_dir(&dir, &dir, group, crate::storage::Shared::Read)
-            }
+            Some(_) => crate::platform::storage::create_shared_dir(
+                &dir,
+                &dir,
+                group,
+                crate::platform::storage::Shared::Read,
+            ),
             None => std::fs::create_dir_all(&dir),
         };
         prepared.map_err(|e| format!("cannot prepare {}: {e}", dir.display()))
@@ -656,7 +659,7 @@ impl InstallTarget {
     /// The marker is the Client's alone, `0600`, though it stands in `program/`, which the process
     /// account's group reads (CLT-accounts-network-and-sysusers §21).
     fn retain(&self, deadline_unix: u64) {
-        let _ = crate::storage::write_private(
+        let _ = crate::platform::storage::write_private(
             &self.backup_marker(),
             deadline_unix.to_string().as_bytes(),
         );
@@ -782,7 +785,7 @@ pub struct Runner {
     /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Empty
     /// where the kind declares that its program gets no token, because it never connects to the
     /// Supervisor Endpoint, and an empty one is not set (CLT-modes-and-gateway §28).
-    pub endpoint_token: crate::locked::Locked<String>,
+    pub endpoint_token: crate::platform::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
     /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
@@ -794,7 +797,7 @@ pub struct Runner {
     /// an operator has a fallback window. Zero deletes it on success.
     pub retain_previous: Duration,
     /// Opens an encrypted `.7z` artifact (PKG-signed-packages-and-delivery); `None` when no key is configured.
-    pub archive_key: Option<crate::locked::Locked<String>>,
+    pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// How to learn the Managed Process's own version, when the plugin knows how to ask.
     pub version_probe: Option<VersionProbe>,
     /// How to prove a staged package runs before it replaces what does (CLT-plugins-act-through-the-core §33). `None` proves
@@ -985,7 +988,7 @@ impl Runner {
                             .await
                         {
                             Reloaded::Applied => {
-                                crate::telemetry::succeeded(&span);
+                                crate::observability::telemetry::succeeded(&span);
                                 self
                                     .answer(ProcessEvent::ConfigApplied {
                                         hash: config.config_hash,
@@ -1036,7 +1039,7 @@ impl Runner {
                             Ok(prepared) => prepared,
                             Err(e) => {
                                 warn!(supervisor = %self.name, version = %version, error = %e, "refusing a package that will not run here");
-                                crate::telemetry::failed(&span, &e);
+                                crate::observability::telemetry::failed(&span, &e);
                                 self
                                     .answer(ProcessEvent::PackageApplied { hash, result: Err(e) })
                                     .await;
@@ -1269,7 +1272,7 @@ impl Runner {
                 // as installed while the Agent goes on describing the version it replaced, until
                 // the Client restarts.
                 self.probe_version();
-                crate::telemetry::succeeded(&span);
+                crate::observability::telemetry::succeeded(&span);
                 self.answer(ProcessEvent::PackageApplied {
                     hash,
                     result: Ok(version),
@@ -1282,7 +1285,7 @@ impl Runner {
                 false
             }
             GraceOutcome::Failed(error) => {
-                crate::telemetry::failed(&span, &error);
+                crate::observability::telemetry::failed(&span, &error);
                 self.answer(ProcessEvent::PackageApplied {
                     hash,
                     result: Err(error),
@@ -1353,7 +1356,7 @@ impl Runner {
             Preflighted::Refused(e) => {
                 warn!(supervisor = %self.name, version = %package.version, error = %e, "refusing a package that will not run here");
                 self.discard(&package);
-                crate::telemetry::failed(&package.span, &e);
+                crate::observability::telemetry::failed(&package.span, &e);
                 self.answer(ProcessEvent::PackageApplied {
                     hash: package.hash,
                     result: Err(e),
@@ -1512,8 +1515,8 @@ impl Runner {
     /// Reports the acknowledgement of a configuration: `APPLIED`, or `FAILED` with the reason.
     async fn settle(&self, config: OwedConfig, result: Result<(), String>) {
         match &result {
-            Ok(()) => crate::telemetry::succeeded(&config.span),
-            Err(e) => crate::telemetry::failed(&config.span, e),
+            Ok(()) => crate::observability::telemetry::succeeded(&config.span),
+            Err(e) => crate::observability::telemetry::failed(&config.span, e),
         }
         self.answer(ProcessEvent::ConfigApplied {
             hash: config.hash,
@@ -1854,7 +1857,7 @@ impl Runner {
         for dir in &spec.ensure_dirs {
             // Written by the Managed Process, so made as every directory in `data` is, whoever
             // asks for it (CLT-accounts-network-and-sysusers §21).
-            if let Err(e) = crate::storage::create_data_dir(
+            if let Err(e) = crate::platform::storage::create_data_dir(
                 &self.supervisor_dir,
                 &data,
                 dir,
@@ -1882,7 +1885,7 @@ impl Runner {
         // Process under a default configuration hit it, and the failure arrives as a bare
         // `No such file or directory` naming a file that is plainly there.
         let program = match working_dir {
-            Some(_) => crate::config_file::absolute(&spec.program),
+            Some(_) => crate::config::file::absolute(&spec.program),
             None => spec.program.clone(),
         };
         // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a
@@ -2298,9 +2301,12 @@ fn stage_tree(
     // A previous attempt that died between unpacking and the rename would leave this behind.
     let _ = std::fs::remove_dir_all(&staging);
     let created = match group {
-        Some(_) => {
-            crate::storage::create_shared_dir(root, &staging, group, crate::storage::Shared::Read)
-        }
+        Some(_) => crate::platform::storage::create_shared_dir(
+            root,
+            &staging,
+            group,
+            crate::platform::storage::Shared::Read,
+        ),
         None => std::fs::create_dir_all(&staging),
     };
     created.map_err(|e| format!("cannot create {}: {e}", staging.display()))?;
@@ -2360,7 +2366,7 @@ fn share_staged(
 ) -> Result<(), String> {
     #[cfg(unix)]
     if let Some(group) = group {
-        use crate::storage::handle;
+        use crate::platform::storage::handle;
         use std::os::fd::OwnedFd;
         use std::os::unix::fs::OpenOptionsExt as _;
         let shared = if std::fs::symlink_metadata(staging).is_ok_and(|meta| meta.is_dir()) {
@@ -2395,8 +2401,9 @@ fn share_staged(
     // made with, and inherits nothing from where it lands.
     #[cfg(windows)]
     if let Some(group) = group {
-        use crate::win32::files::{grant_tree, Access, Entry};
-        let shared = crate::storage::grant_aces(group.0, crate::storage::Shared::Read);
+        use crate::platform::win32::files::{grant_tree, Access, Entry};
+        let shared =
+            crate::platform::storage::grant_aces(group.0, crate::platform::storage::Shared::Read);
         let Some([_, on_dir, on_file]) = shared else {
             return Ok(());
         };
@@ -2461,11 +2468,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn on_windows_what_is_staged_is_granted_to_the_process_account_itself() {
-        use crate::win32::files::{Access, Entry};
+        use crate::platform::win32::files::{Access, Entry};
         let dir = tempfile::tempdir().expect("tempdir");
         let staged = dir.path().join("agent.exe.new");
         std::fs::write(&staged, b"MZ").expect("staged");
-        let group = crate::supervisor::ports::ProcessAccountGroup(crate::win32::LOCAL_SERVICE);
+        let group =
+            crate::supervisor::ports::ProcessAccountGroup(crate::platform::win32::LOCAL_SERVICE);
         share_staged(&staged, Some(group)).expect("shared");
         let program = dir.path().join("program");
         std::fs::create_dir(&program).expect("program/");
@@ -3399,8 +3407,8 @@ mod tests {
 
     // What remains here are the cases that reach *into* this module — a private helper and the
     // install function — and need no program to spawn. Everything that supervises a running process
-    // lives in `tests/supervisor_process.rs`, where a real stub is reachable (DEV-ten-crates-drivers-apart) and the
-    // cases run on all three platforms.
+    // lives in `tests/supervisor_process.rs`, where a real stub is reachable
+    // (DEV-ten-crates-drivers-apart) and the cases run on all three platforms.
 
     /// Verifies: CLT-plugins-act-through-the-core
     #[test]
@@ -3861,8 +3869,8 @@ mod tests {
             event_tx,
             command_rx,
         );
-        runner.endpoint_token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EndpointToken,
+        runner.endpoint_token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EndpointToken,
             "the token".to_string(),
         );
         runner.spawner = Spawner::Channel(peer.channel.clone());
@@ -3975,14 +3983,15 @@ mod tests {
         let supervisor = dir.path().join("agent");
         let data = supervisor.join("data");
         let nested = data.join("lib").join("state");
-        crate::storage::create_data_dir(&supervisor, &data, &nested, None).expect("made");
+        crate::platform::storage::create_data_dir(&supervisor, &data, &nested, None).expect("made");
         for made in [&data, &data.join("lib"), &nested] {
             let mode = std::fs::metadata(made).expect("meta").permissions().mode();
             assert_eq!(mode & 0o7777, 0o700, "{}", made.display());
         }
         // One left shared, while a process account was registered, is narrowed again.
         std::fs::set_permissions(&nested, std::fs::Permissions::from_mode(0o2770)).expect("chmod");
-        crate::storage::create_data_dir(&supervisor, &data, &nested, None).expect("again");
+        crate::platform::storage::create_data_dir(&supervisor, &data, &nested, None)
+            .expect("again");
         let mode = std::fs::metadata(&nested)
             .expect("meta")
             .permissions()
@@ -3991,7 +4000,7 @@ mod tests {
         let elsewhere = dir.path().join("elsewhere");
         std::fs::create_dir(&elsewhere).expect("mkdir");
         std::os::unix::fs::symlink(&elsewhere, data.join("away")).expect("a link");
-        assert!(crate::storage::create_data_dir(
+        assert!(crate::platform::storage::create_data_dir(
             &supervisor,
             &data,
             &data.join("away").join("x"),
@@ -4000,7 +4009,10 @@ mod tests {
         .is_err());
         assert!(!elsewhere.join("x").exists());
         for outside in [dir.path().join("other"), data.join("..").join("x")] {
-            assert!(crate::storage::create_data_dir(&supervisor, &data, &outside, None).is_err());
+            assert!(
+                crate::platform::storage::create_data_dir(&supervisor, &data, &outside, None)
+                    .is_err()
+            );
         }
     }
 
@@ -4180,8 +4192,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_managed_process_starts_with_the_soft_core_limit_the_client_found() {
-        let found = crate::process_marks::found_for_tests();
-        let expected = crate::process_marks::ulimit_c_for_tests(found);
+        let found = crate::platform::process_marks::found_for_tests();
+        let expected = crate::platform::process_marks::ulimit_c_for_tests(found);
 
         let probed = Spawner::Local
             .output("test", &shell("ulimit -c"))

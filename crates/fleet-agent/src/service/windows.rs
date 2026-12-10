@@ -40,7 +40,7 @@ static SPEC: OnceLock<RunSpec> = OnceLock::new();
 define_windows_service!(ffi_service_main, service_main);
 
 /// The pipe and the Client's account handed from [`run_agents_as_service`] to its `service_main`.
-static AGENTS: OnceLock<(PathBuf, crate::win32::Sid)> = OnceLock::new();
+static AGENTS: OnceLock<(PathBuf, crate::platform::win32::Sid)> = OnceLock::new();
 
 define_windows_service!(ffi_agents_main, agents_main);
 
@@ -49,7 +49,10 @@ define_windows_service!(ffi_agents_main, agents_main);
 ///
 /// # Errors
 /// Returns an error if the dispatcher cannot be started — the process was not started by the SCM.
-pub fn run_agents_as_service(pipe: &Path, client: crate::win32::Sid) -> Result<(), String> {
+pub fn run_agents_as_service(
+    pipe: &Path,
+    client: crate::platform::win32::Sid,
+) -> Result<(), String> {
     let _ = AGENTS.set((pipe.to_path_buf(), client));
     service_dispatcher::start(SERVICE_NAME, ffi_agents_main)
         .map_err(|e| format!("cannot start the Windows service control dispatcher: {e}"))
@@ -182,7 +185,7 @@ fn under_the_scm(
         Ok(runtime::Exit::RestartForUpdate) => {
             error!("exiting so the SCM starts the newly installed version");
             ServiceExitCode::ServiceSpecific(
-                crate::update::EXIT_RESTART_FOR_UPDATE
+                crate::packages::update::EXIT_RESTART_FOR_UPDATE
                     .try_into()
                     .unwrap_or(SERVICE_SPECIFIC_FAILURE),
             )

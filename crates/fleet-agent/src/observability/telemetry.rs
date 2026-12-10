@@ -165,7 +165,7 @@ fn set_spans(provider: Option<&SdkTracerProvider>) {
     }
 }
 
-pub use crate::span::{failed, succeeded, STATUS_CODE, STATUS_DESCRIPTION};
+pub use crate::observability::span::{failed, succeeded, STATUS_CODE, STATUS_DESCRIPTION};
 
 /// The trace the operation in force belongs to, as the two hex ids that identify it — or `None`
 /// when nothing is being traced, which is every run with no destination offered.
@@ -1440,8 +1440,8 @@ fn exporter_tls(
         .map(|certificate| certificate.cert.as_slice())
         .filter(|cert| !cert.is_empty());
     let tls = match offered {
-        Some(cert) => crate::tls::client_tls_for(config, Some(cert)),
-        None => crate::tls::exempt_trust(config),
+        Some(cert) => crate::connection::tls::client_tls_for(config, Some(cert)),
+        None => crate::connection::tls::exempt_trust(config),
     };
     tls.map(|tls| fleet_tls::client::ClientTls {
         exempt: true,
@@ -1821,7 +1821,7 @@ mod tests {
             rcgen::CertificateParams::new(vec!["agent.example".to_string()]).expect("params");
         let cert = params.self_signed(&key).expect("cert");
         std::fs::write(
-            dir.path().join(crate::tls::ISSUED_KEY_FILE),
+            dir.path().join(crate::connection::tls::ISSUED_KEY_FILE),
             key.serialize_pem(),
         )
         .expect("write key");
@@ -2882,9 +2882,9 @@ mod tests {
             exporter_tls(&TelemetryConnectionSettings::default(), &config).expect("telemetry");
         assert!(telemetry.exempt);
         assert!(accepts_classical(&telemetry, chain()), "telemetry");
-        let mirror = crate::tls::exempt_trust(&config).expect("mirror");
+        let mirror = crate::connection::tls::exempt_trust(&config).expect("mirror");
         assert!(accepts_classical(&mirror, chain()), "a mirror");
-        let server = crate::tls::client_tls(&config).expect("server");
+        let server = crate::connection::tls::client_tls(&config).expect("server");
         assert!(!server.exempt);
         assert!(!accepts_classical(&server, chain()), "the Server");
     }

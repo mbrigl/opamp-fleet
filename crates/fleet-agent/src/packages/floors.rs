@@ -304,7 +304,7 @@ impl FloorFile {
     fn write(&self, floors: &Floors) -> io::Result<()> {
         let mut json = serde_json::to_vec_pretty(floors).expect("floors serialize");
         json.push(b'\n');
-        crate::storage::write_private(&self.path, &json)
+        crate::platform::storage::write_private(&self.path, &json)
     }
 
     /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
@@ -391,7 +391,7 @@ pub async fn fetch(config: &ClientConfig) -> Result<Vec<u8>, String> {
 pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, String> {
     let url = crate::packages::resolve_url(path, &config.endpoint)?;
     let client = fleet_transport::client::https::client(
-        &crate::tls::client_tls(config)?,
+        &crate::connection::tls::client_tls(config)?,
         fleet_tls::client::Timeouts::Total(FETCH_TIMEOUT),
         config.http_proxy(),
     )?;
@@ -583,7 +583,7 @@ mod tests {
                 let _ = stream.read(&mut scratch).await;
             });
             let dir = tempfile::tempdir().expect("tempdir");
-            let path = dir.path().join(crate::config_init::FILE_NAME);
+            let path = dir.path().join(crate::config::init::FILE_NAME);
             std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n"))
                 .expect("write");
             let config = ClientConfig::load(&path).expect("config");
@@ -631,7 +631,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 
@@ -838,7 +838,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 
@@ -888,7 +888,7 @@ mod tests {
         let server = listener.local_addr().expect("addr");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 

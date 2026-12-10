@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the panic hook and the log's flush in `crates/fleet-agent/src/logging.rs`, the release profile's `panic` setting in `Cargo.toml`, and every document that tells an operator why a Client restarted
+- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the panic hook and the log's flush in `crates/fleet-agent/src/observability/logging.rs`, the release profile's `panic` setting in `Cargo.toml`, and every document that tells an operator why a Client restarted
 
 ## Context
 

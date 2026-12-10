@@ -1752,7 +1752,7 @@ fn on_windows_a_managed_process_runs_under_the_process_account_and_reaches_only_
     // names (`storage::create_shared_dir`); the command kind this test runs names none, so the
     // test grants it.
     let process_sid =
-        fleet_agent::win32::virtual_account_sid(&agents_service_name()).expect("ascii");
+        fleet_agent::platform::win32::virtual_account_sid(&agents_service_name()).expect("ascii");
     grant_modify(&data, &format!("*{process_sid}"));
     // The second service keeps SeChangeNotifyPrivilege and no other, as the SCM holds it.
     {
@@ -1765,7 +1765,7 @@ fn on_windows_a_managed_process_runs_under_the_process_account_and_reaches_only_
             .expect("the second service");
         // SAFETY: the handle of `registered`, alive across the call.
         let privileges =
-            unsafe { fleet_agent::win32::required_privileges(registered.raw_handle()) }
+            unsafe { fleet_agent::platform::win32::required_privileges(registered.raw_handle()) }
                 .expect("its required privileges");
         assert_eq!(privileges, ["SeChangeNotifyPrivilege"]);
     }
@@ -2523,13 +2523,13 @@ fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     let cert = fleet_tls::certificates(&cert).expect("pem")[0].to_vec();
     std::fs::create_dir_all(dir).expect("fleet files dir");
     std::fs::write(
-        dir.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE),
+        dir.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE),
         fleet_core::pkcs12::file::seal(&cert, &key.serialize_der(), P12_PASSWORD).expect("seal"),
     )
     .expect("write bootstrap.p12");
     std::fs::copy(
         pki.join("client-ca.pem"),
-        dir.join(fleet_agent::config_init::SERVER_CA_FILE),
+        dir.join(fleet_agent::config::init::SERVER_CA_FILE),
     )
     .expect("write server-ca.pem");
     key
@@ -2677,10 +2677,10 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let password_file = dir.path().join("bootstrap.pass");
     std::fs::write(&password_file, format!("{P12_PASSWORD}\n")).expect("write the password");
     let read = |path: &Path| std::fs::read(path).expect("read a fleet file");
-    let p12 = fleet.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE);
+    let p12 = fleet.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE);
     let before = (read(&p12), read(&password_file));
     let root = dir.path().join("install");
-    let config = root.join(fleet_agent::config_init::FILE_NAME);
+    let config = root.join(fleet_agent::config::init::FILE_NAME);
     let state_dir = root.join(fleet_agent::service::layout::STATE_DIR_NAME);
 
     // Before the install, so that on a failure the install is killed before the uninstall runs.
@@ -2744,7 +2744,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let mut loaded =
         fleet_agent::config::ClientConfig::load(&config).expect("load the configuration");
     let tls = loaded.tls.clone().expect("a [tls] table");
-    let ca_copy = root.join(fleet_agent::config_init::SERVER_CA_FILE);
+    let ca_copy = root.join(fleet_agent::config::init::SERVER_CA_FILE);
     assert_eq!(
         tls.ca_file.as_deref(),
         Some(ca_copy.as_path()),
@@ -2766,12 +2766,12 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     assert_eq!(
         loaded.client_identity(),
         Some((
-            state_dir.join(fleet_agent::tls::ISSUED_CERT_FILE),
-            state_dir.join(fleet_agent::tls::ISSUED_KEY_FILE),
+            state_dir.join(fleet_agent::connection::tls::ISSUED_CERT_FILE),
+            state_dir.join(fleet_agent::connection::tls::ISSUED_KEY_FILE),
         )),
         "the Client's identity is not the issued certificate"
     );
-    let held = read(&state_dir.join(fleet_agent::tls::ISSUED_CERT_FILE));
+    let held = read(&state_dir.join(fleet_agent::connection::tls::ISSUED_CERT_FILE));
     let (_, block) = x509_parser::pem::parse_x509_pem(&held).expect("PEM");
     let held = block.parse_x509().expect("a certificate");
     assert_eq!(
@@ -2881,7 +2881,7 @@ fn a_wrong_bootstrap_password_fails_the_install_before_anything_is_written() {
     let password_file = dir.path().join("bootstrap.pass");
     std::fs::write(&password_file, "not the password of the file\n").expect("write the password");
     let root = dir.path().join("install");
-    let config = root.join(fleet_agent::config_init::FILE_NAME);
+    let config = root.join(fleet_agent::config::init::FILE_NAME);
 
     let _registered = Registered;
     let args = install_args(&root, server.port, &fleet, &password_file);
@@ -2895,7 +2895,7 @@ fn a_wrong_bootstrap_password_fails_the_install_before_anything_is_written() {
     assert!(!output.status.success(), "the install succeeded: {stderr}");
     // The refusal of the file itself, not merely a failure: the other checks below hold for any
     // install that stops early.
-    let p12 = fleet.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE);
+    let p12 = fleet.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE);
     assert!(
         stderr.contains(&format!(
             "{}: the password does not open it (--bootstrap-password-file)",

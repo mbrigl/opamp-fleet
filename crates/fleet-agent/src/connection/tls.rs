@@ -106,9 +106,9 @@ pub fn client_tls_for(
     // The end of the certificate in force, kept as it is loaded; a candidate is not in force yet
     // (CLT-certificate-expiry-measured §3).
     if let (None, Some(identity)) = (candidate_cert, &identity) {
-        crate::csr::keep_end(
-            &crate::telemetry::CERTIFICATES,
-            crate::telemetry::CertificateRole::Client,
+        crate::connection::csr::keep_end(
+            &crate::observability::telemetry::CERTIFICATES,
+            crate::observability::telemetry::CertificateRole::Client,
             &identity.cert_pem,
         );
     }
@@ -259,7 +259,7 @@ mod tests {
 
     /// A `bootstrap.p12` opens to PEM in memory and stands in for the configured identity until
     /// the Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15). The bound its read is held to is
-    /// `config_init`'s, tested there.
+    /// `config::init`'s, tested there.
     /// Verifies: SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
         use crate::config::HeldBootstrapIdentity;
-        use crate::locked::Locked;
+        use crate::platform::locked::Locked;
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;
@@ -394,9 +394,10 @@ mod tests {
         let _: fn(
             std::path::PathBuf,
             Option<Locked<String>>,
-            Option<crate::update::installer::UpdateMarker>,
+            Option<crate::packages::update::installer::UpdateMarker>,
             std::time::Duration,
-        ) -> crate::update::installer::Installer = crate::update::installer::Installer::new;
+        ) -> crate::packages::update::installer::Installer =
+            crate::packages::update::installer::Installer::new;
         let _ = (
             handed_on,
             kept,

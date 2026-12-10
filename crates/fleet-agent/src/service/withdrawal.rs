@@ -417,7 +417,7 @@ impl Registry {
     /// # Errors
     /// Returns why either cannot be removed.
     pub fn remove(&self) -> Result<(), String> {
-        use crate::win32::{delete_key, Key, KEY_QUERY_VALUE};
+        use crate::platform::win32::{delete_key, Key, KEY_QUERY_VALUE};
         delete_key(&self.key()).map_err(|e| format!("cannot remove {}: {e}", self.describe()))?;
         let empty = Key::open(&self.parent, KEY_QUERY_VALUE)
             .and_then(|key| key.map(|key| key.is_empty()).transpose())
@@ -433,7 +433,7 @@ impl Registry {
 /// Whether `key` is owned by `LocalSystem` or the Administrators and carries the DACL of
 /// [`PRIVATE`].
 #[cfg(windows)]
-fn check_private(key: &crate::win32::Key) -> Result<(), String> {
+fn check_private(key: &crate::platform::win32::Key) -> Result<(), String> {
     const OWNER: u32 = 0x1;
     const DACL: u32 = 0x4;
     let owner = key.security_text(OWNER).map_err(|e| e.to_string())?;
@@ -444,7 +444,7 @@ fn check_private(key: &crate::win32::Key) -> Result<(), String> {
         return Err(format!("it is owned by {owner}"));
     }
     let dacl = key.security_text(DACL).map_err(|e| e.to_string())?;
-    if !crate::win32::same_dacl(&dacl, PRIVATE).map_err(|e| e.to_string())? {
+    if !crate::platform::win32::same_dacl(&dacl, PRIVATE).map_err(|e| e.to_string())? {
         return Err(format!("it carries {dacl}"));
     }
     Ok(())
@@ -453,7 +453,7 @@ fn check_private(key: &crate::win32::Key) -> Result<(), String> {
 #[cfg(windows)]
 impl Store for Registry {
     fn load(&self) -> Result<Option<String>, String> {
-        use crate::win32::{Key, KEY_QUERY_VALUE, KEY_READ_CONTROL};
+        use crate::platform::win32::{Key, KEY_QUERY_VALUE, KEY_READ_CONTROL};
         let Some(key) = Key::open(&self.key(), KEY_QUERY_VALUE | KEY_READ_CONTROL)
             .map_err(|e| e.to_string())?
         else {
@@ -464,7 +464,7 @@ impl Store for Registry {
     }
 
     fn save(&self, text: &str) -> Result<(), String> {
-        use crate::win32::{Key, KEY_QUERY_VALUE, KEY_READ_CONTROL, KEY_SET_VALUE};
+        use crate::platform::win32::{Key, KEY_QUERY_VALUE, KEY_READ_CONTROL, KEY_SET_VALUE};
         let key = Key::create(
             &self.parent,
             KEY,
@@ -478,7 +478,7 @@ impl Store for Registry {
     }
 
     fn clear(&self) -> Result<(), String> {
-        use crate::win32::{Key, KEY_SET_VALUE};
+        use crate::platform::win32::{Key, KEY_SET_VALUE};
         match Key::open(&self.key(), KEY_SET_VALUE).map_err(|e| e.to_string())? {
             None => Ok(()),
             Some(key) => key.delete_value(VALUE).map_err(|e| e.to_string()),
@@ -1035,7 +1035,7 @@ mod tests {
         let store = Registry::beneath(&parent);
         let gone = |what: &str| {
             assert!(
-                crate::win32::Key::open(what, crate::win32::KEY_QUERY_VALUE)
+                crate::platform::win32::Key::open(what, crate::platform::win32::KEY_QUERY_VALUE)
                     .expect("asked")
                     .is_none(),
                 "{what} is gone"
@@ -1050,13 +1050,17 @@ mod tests {
         record(&store, &pending).expect("recorded");
         assert_eq!(read(&store), Ok(pending.clone()), "read back");
 
-        let key = crate::win32::Key::open(&store.key(), crate::win32::KEY_READ_CONTROL)
-            .expect("opened")
-            .expect("there");
+        let key = crate::platform::win32::Key::open(
+            &store.key(),
+            crate::platform::win32::KEY_READ_CONTROL,
+        )
+        .expect("opened")
+        .expect("there");
         assert_eq!(key.security_text(0x1).expect("its owner"), "O:BA");
         let dacl = key.security_text(0x4).expect("its DACL");
         assert!(
-            crate::win32::same_dacl(&dacl, "D:P(A;;KA;;;SY)(A;;KA;;;BA)").expect("compared"),
+            crate::platform::win32::same_dacl(&dacl, "D:P(A;;KA;;;SY)(A;;KA;;;BA)")
+                .expect("compared"),
             "{dacl}"
         );
         drop(key);
@@ -1068,15 +1072,20 @@ mod tests {
 
         // A key someone else made in its place is refused, read or written: one whose DACL
         // grants more, and one another account owns.
-        let _privileges = crate::win32::BackupPrivileges::enable().expect("privileges");
+        let _privileges = crate::platform::win32::BackupPrivileges::enable().expect("privileges");
         let mut pending = Pending::default();
         pending.add([(Part::Client, "S-1-5-20".to_string())], &[]);
         for (planted, refusal) in [
             ("O:BAD:(A;;KA;;;SY)(A;;KA;;;BA)(A;;KA;;;BU)", "it carries"),
             ("O:LSD:P(A;;KA;;;SY)(A;;KA;;;BA)", "it is owned by"),
         ] {
-            let key = crate::win32::Key::create(&parent, KEY, planted, crate::win32::KEY_SET_VALUE)
-                .expect("planted");
+            let key = crate::platform::win32::Key::create(
+                &parent,
+                KEY,
+                planted,
+                crate::platform::win32::KEY_SET_VALUE,
+            )
+            .expect("planted");
             key.set_string(VALUE, &pending.text().expect("text"))
                 .expect("written");
             drop(key);

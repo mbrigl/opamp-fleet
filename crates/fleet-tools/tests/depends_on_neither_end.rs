@@ -145,7 +145,8 @@ fn linked(metadata: &serde_json::Value, root: &str) -> Vec<(String, Vec<String>)
 
 /// What the tool links, through any chain of normal dependencies on the host's platform, includes
 /// neither end: a workspace crate the tool depends on cannot bring one in either
-/// (DEV-ten-crates-drivers-apart §22). The manifest test above covers the tool's tables for every platform.
+/// (DEV-ten-crates-drivers-apart §22). The manifest test above covers the tool's tables for every
+/// platform.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_operator_tool_links_neither_end() {

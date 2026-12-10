@@ -5,23 +5,22 @@
 use std::path::{Path, PathBuf};
 
 use fleet_agent::cli::{self, Command, ConfigArgs, InstallArgs, ServiceAction};
-use fleet_agent::config::ClientConfig;
-use fleet_agent::config_init;
+use fleet_agent::config::{self, ClientConfig};
+use fleet_agent::packages::update;
 use fleet_agent::service::runtime::{self, RunSpec};
 use fleet_agent::service::{enrol, layout, manager, run_as, windows_rights, ServiceLevel};
-use fleet_agent::update;
 
 fn main() {
     // A panic on any thread is logged and ends the process with exit code 101, so the service
     // manager restarts the Client rather than leave it running without the task that panicked
     // (CLT-panic-ends-the-client). First, so that it covers everything below.
-    fleet_agent::logging::install_panic_hook();
+    fleet_agent::observability::logging::install_panic_hook();
     // Every process of the program keeps itself out of core dumps before it does anything else:
     // before its command line is parsed, before its log is set up, and before it reads a secret
     // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches
     // into it either; the second service does not listen where that mark is not set
     // (CLT-accounts-network-and-sysusers §19). What fails is logged once the log is up, below.
-    fleet_agent::process_marks::mark();
+    fleet_agent::platform::process_marks::mark();
     // On Windows the second service closes its process and its threads to the process account
     // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask about it and wait for it
     // (CLT-accounts-network-and-sysusers). `run` does not listen where one differs.
@@ -39,14 +38,14 @@ fn main() {
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
     let (spans, span_handle) = tracing_subscriber::reload::Layer::new(None);
-    fleet_agent::telemetry::hold_span_layer(span_handle);
+    fleet_agent::observability::telemetry::hold_span_layer(span_handle);
     let (bridge, bridge_handle) = tracing_subscriber::reload::Layer::new(None);
-    fleet_agent::telemetry::hold_log_bridge(bridge_handle);
+    fleet_agent::observability::telemetry::hold_log_bridge(bridge_handle);
     // The filter is a slot too: the Server raises the level for a bounded time, for every layer
     // below it alike (CLT-log-level-raised-remotely).
-    let (start, directives) = fleet_agent::logging::start_filter();
+    let (start, directives) = fleet_agent::observability::logging::start_filter();
     let (filter, filter_handle) = tracing_subscriber::reload::Layer::new(start);
-    fleet_agent::logging::hold_filter(filter_handle, directives);
+    fleet_agent::observability::logging::hold_filter(filter_handle, directives);
     // The slots go on first, spans before logs: a reloadable layer is typed for the subscriber it
     // attaches to, and the registry is the only one of these that stays the same shape when a slot
     // is filled — so the layer that carries that subscriber in its own type goes on the bare one.
@@ -66,10 +65,10 @@ fn main() {
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
-                .with_writer(fleet_agent::logging::LogFile),
+                .with_writer(fleet_agent::observability::logging::LogFile),
         )
         .init();
-    fleet_agent::process_marks::log_failures();
+    fleet_agent::platform::process_marks::log_failures();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
     fleet_tls::install_ring_provider();
@@ -130,8 +129,8 @@ fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), Stri
         // An administrator may run it as root: the file is read through its held directory.
         None => ClientConfig::load_held(config_path)?.state_dir,
     };
-    let record = state_dir.join(fleet_agent::audit::DIR);
-    let verified = fleet_agent::audit::verify(&state_dir)
+    let record = state_dir.join(fleet_agent::observability::audit::DIR);
+    let verified = fleet_agent::observability::audit::verify(&state_dir)
         .map_err(|e| format!("the audit record in {} breaks: {e}", record.display()))?;
     println!(
         "the audit record in {} holds: {} entries in {} files",
@@ -173,7 +172,7 @@ fn agents_service(socket: &Path, client_uid: u32) -> Result<(), String> {
 
 /// `run --agents` on Windows: the second service under the SCM, on a named pipe.
 #[cfg(windows)]
-fn agents_service(pipe: &Path, client: fleet_agent::win32::Sid) -> Result<(), String> {
+fn agents_service(pipe: &Path, client: fleet_agent::platform::win32::Sid) -> Result<(), String> {
     fleet_agent::service::windows::run_agents_as_service(pipe, client)
 }
 
@@ -301,7 +300,7 @@ fn complete_withdrawal(
         }
     }
     fleet_agent::service::withdrawal::complete(store, pending, kept, |sid, roots| {
-        let former = fleet_agent::win32::Sid::parse(sid)?;
+        let former = fleet_agent::platform::win32::Sid::parse(sid)?;
         for skipped in run_as::withdraw(&former, roots)? {
             println!("warning: {}", skipped.warning(sid));
         }
@@ -359,11 +358,11 @@ fn uninstall(level: ServiceLevel, locked: Result<(), String>) -> Result<(), Stri
 /// where an object of another kind or another owner holds the name inside the namespace, which only
 /// an Administrator can have made there.
 #[cfg(windows)]
-fn hold_install_lock() -> Result<fleet_agent::win32::Held, String> {
-    use fleet_agent::win32::Taken;
+fn hold_install_lock() -> Result<fleet_agent::platform::win32::Held, String> {
+    use fleet_agent::platform::win32::Taken;
     const WITHIN: std::time::Duration = std::time::Duration::from_secs(300);
     let alias = format!("{}-install", manager::service_name());
-    match fleet_agent::win32::hold_install_lock(
+    match fleet_agent::platform::win32::hold_install_lock(
         &alias,
         "lock",
         "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)",
@@ -533,7 +532,7 @@ fn install(
     let config_path = if config_named {
         absolute(config_path)?
     } else {
-        data_root.join(config_init::FILE_NAME)
+        data_root.join(config::init::FILE_NAME)
     };
 
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
@@ -541,8 +540,8 @@ fn install(
     // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
     // (CLT-msi-enrols-in-one-step §1).
     let beside = match &args.fleet_files {
-        Some(dir) => config_init::Beside::in_named_dir(&absolute(dir)?)?,
-        None => config_init::Beside::the_program(),
+        Some(dir) => config::init::Beside::in_named_dir(&absolute(dir)?)?,
+        None => config::init::Beside::the_program(),
     };
     let password = args
         .bootstrap_password_file
@@ -589,7 +588,7 @@ fn install(
     // (CLT-layout-root-held-on-windows).
     let mut held_root = hold_data_root(&data_root)?;
     let held_layout = hold_layout(&layout_root)?;
-    let mut written = config_init::Written::default();
+    let mut written = config::init::Written::default();
     if args.interactive {
         written = ask(
             &config_path,
@@ -610,7 +609,7 @@ fn install(
             .as_deref()
             .map(absolute)
             .transpose()?;
-        let proxy = args.proxy.as_ref().map(|url| config_init::ProxyAnswer {
+        let proxy = args.proxy.as_ref().map(|url| config::init::ProxyAnswer {
             url: url.clone(),
             no_proxy: args.no_proxy.iter().map(|e| e.trim().to_string()).collect(),
             basic: args.proxy_username.clone().zip(password_file),
@@ -623,12 +622,12 @@ fn install(
             .as_deref()
             .map(|enrolment_endpoint| {
                 let planned = ClientConfig::load_held(&config_path)?.service_state_dir(&roots)?;
-                config_init::EnrolmentAnswer::in_state_dir(enrolment_endpoint, &planned)
+                config::init::EnrolmentAnswer::in_state_dir(enrolment_endpoint, &planned)
                     .map_err(|e| format!("--enrolment-endpoint: {e}"))
             })
             .transpose()?;
         let token = match &args.enrolment_token_file {
-            Some(file) if !config_path.exists() => Some(config_init::read_enrolment_token(
+            Some(file) if !config_path.exists() => Some(config::init::read_enrolment_token(
                 &absolute(file)?,
                 "--enrolment-token-file",
                 (&[&data_root, &layout_root], None),
@@ -636,7 +635,7 @@ fn install(
             )?),
             _ => None,
         };
-        written = config_init::run_given(
+        written = config::init::run_given(
             &config_path,
             endpoint,
             self_update,
@@ -1078,7 +1077,7 @@ fn configure(
     let config_path = if config_named {
         absolute(config_path)?
     } else {
-        data_root.join(config_init::FILE_NAME)
+        data_root.join(config::init::FILE_NAME)
     };
     // Held while this privileged run writes into it, as `install` holds it
     // (CLT-accounts-network-and-sysusers), and the layout root with it, where a state directory
@@ -1086,7 +1085,7 @@ fn configure(
     let _held_root = hold_data_root(&data_root)?;
     let _held_layout = hold_layout(&roots.layout)?;
     // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-capped-log, out of scope).
-    let written = ask(&config_path, &roots, &config_init::Beside::default(), None)?;
+    let written = ask(&config_path, &roots, &config::init::Beside::default(), None)?;
 
     let mut config = ClientConfig::load_held(&config_path)?;
     let state_dir = config.service_state_dir(&roots)?;
@@ -1132,13 +1131,13 @@ fn configure(
 fn ask(
     config_path: &Path,
     roots: &layout::Roots,
-    beside: &config_init::Beside,
+    beside: &config::init::Beside,
     password: Option<&str>,
-) -> Result<config_init::Written, String> {
+) -> Result<config::init::Written, String> {
     let current = ClientConfig::load_held(config_path)?;
     let mut in_service = current.clone();
     in_service.state_dir = current.service_state_dir(roots)?;
-    config_init::run(
+    config::init::run(
         config_path,
         &current,
         in_service.is_enrolled(),

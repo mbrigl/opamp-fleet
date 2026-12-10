@@ -1,9 +1,9 @@
 # SEC-enrolment-by-token: Enrolment by a token on a listener of its own, still approved by an operator
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-07
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the enrolment listener and its admission in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, the enrolment tokens in a new `crates/fleet-server/src/enrolment_token.rs` with their filesystem and PostgreSQL adapters, the requester of a pending request in `crates/fleet-server/src/enrolment.rs`, the `/api/v1/enrolment-tokens` routes in `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, `service install` and its questionnaire in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config_init.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, and every document that tells an operator how to issue, hand out or delete an enrolment token or how a host enrols with one
+- **Applies to:** the enrolment listener and its admission in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, the enrolment tokens in a new `crates/fleet-server/src/enrolment_token.rs` with their filesystem and PostgreSQL adapters, the requester of a pending request in `crates/fleet-server/src/enrolment.rs`, the `/api/v1/enrolment-tokens` routes in `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, `service install` and its questionnaire in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, and every document that tells an operator how to issue, hand out or delete an enrolment token or how a host enrols with one
 
 ## Context
 
@@ -17,7 +17,7 @@ MDM or Ansible has to deliver a PKCS#12 file and its password to each host. A st
 is what such tools pass most easily. Other systems enrol by such a string: Kubernetes' kubelet TLS
 bootstrap, Elastic Fleet's enrolment tokens, SPIRE's join tokens.
 
-[SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) considered *a
+[SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) considered *a
 bootstrap token in a header instead of a bootstrap certificate* and rejected it. A listener has one
 client-certificate rule. A token in HTTP would make the Agent plane's certificate optional, or
 need a third listener. The human now chooses the third listener, so the Agent plane keeps
@@ -54,6 +54,8 @@ client certificate, and sign its CSR only on an operator's approval.
      opens no enrolment listener and accepts no token.
    - The key needs `[enrolment]` and `[client_ca]`. An address equal to the Agent plane's or the
      Operator plane's fails startup, naming the key.
+   - An `[enrolment]` with `token_listen` needs no `bootstrap_ca_file`
+     ([SEC-admission-bootstrap-ca-optional §17](SEC-admission-bootstrap-ca-optional.md)).
    - An instance opens the listener exactly when it opens the Agent plane
      ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). It opens no plane
      of its own.
@@ -79,7 +81,7 @@ client certificate, and sign its CSR only on an operator's approval.
      The Server refuses the request `400` as that clause does.
    - `validity_days` is 1 to 90 and defaults to 10. `max_hosts` is 1 to 1024 and defaults to 1. The
      Server answers any other value `400`, naming the field.
-   - The Server answers `201` with `id`, `token`, `subject`, `not_after` and `max_hosts`.
+   - The Server answers `201` with `id`, `token`, `subject`, `not_after_ms` and `max_hosts`.
    - `GET /api/v1/enrolment-tokens` lists every token with its id, subject, end, `max_hosts` and the
      number of keys it has filed. It never lists a secret.
    - `DELETE /api/v1/enrolment-tokens/{id}` deletes a token at once. Requests it has filed stay in
@@ -96,7 +98,7 @@ client certificate, and sign its CSR only on an operator's approval.
    - Outside a window the Server answers `503`, as on the Agent plane. Every other refusal is `401`
      and does not say which check failed.
    - Each refusal counts as a failure in the admission throttle of the peer's address
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - The Server reads the header before it reads a body. A header longer than 256 bytes is refused
      unread.
 5. **An admitted request is an enrolment request like any other.**
@@ -118,18 +120,23 @@ client certificate, and sign its CSR only on an operator's approval.
      certificate.
 6. **The Client enrols with a token from a file.**
    - `[enrolment] token_file` in `supervisor.toml` names the file. `[enrolment] endpoint` names the
-     enrolment listener's URL, `wss://` or `https://`.
+     enrolment listener's URL, `wss://` or `https://`. A `ws://` or `http://` URL is accepted on a
+     loopback IP literal alone, as for `endpoint`.
    - With `token_file` set, `[tls] cert_file` and `key_file` are not required. Naming both a token
      and a bootstrap pair fails startup, naming the keys.
-   - The Client reads at most 256 bytes from the file. It refuses a file that its own account does
-     not own or that others can read, naming the file.
+   - The Client reads at most 256 bytes from the file. It refuses the file, naming it:
+     - on Unix, when its own account does not own it or others can read or change it;
+     - on Windows, when its access list opens it to anyone beyond the Client's account, SYSTEM and
+       the Administrators. The Client does not check who owns the file there (the human,
+       2026-12-10).
    - The Client sends the token to `[enrolment] endpoint` alone, and only on an enrolment request.
    - Once it has connected to `endpoint` with its issued certificate, the Client deletes the token
      file. A file it cannot delete is logged as a warning, naming the file.
    - `service install --enrolment-token-file <path> --enrolment-endpoint <URL>` writes the keys and
-     copies the token into the state directory, readable by the Client's account alone. The
-     questionnaire offers the token as a
-     second way beside the bootstrap pair.
+     copies the token into the state directory as `enrolment-token`, readable by the Client's
+     account alone. The questionnaire offers the token as a second way beside the bootstrap pair.
+   - The install does not enrol. The service enrols once the operator starts it.
+   - `service uninstall` deletes the copy.
 7. **The token records live with the other enrolment records.**
    - With the filesystem store the Server keeps them in `data_dir/enrolment-tokens.json`, readable
      by the Server's account alone.
@@ -226,6 +233,10 @@ Tests that cite this ADR with a `Verifies:` marker:
 - a Client with `token_file` enrols and reconnects with its issued certificate (clause 6);
 - that Client then deletes the token file (clause 6);
 - a Client with both a token and a bootstrap pair fails startup (clause 6);
+- on Windows, a token file open to anyone beyond the Client's account, SYSTEM and the
+  Administrators is refused naming whom, and one granted to the Client's account by an alias is
+  kept (`a_token_file_open_beyond_the_clients_keepers_is_refused_naming_whom`,
+  `a_token_file_granted_to_the_clients_account_by_alias_is_kept`, clause 6);
 - two instances on PostgreSQL never file more keys for one token than `max_hosts` (clause 7);
 - a fuzz target reads the enrolment listener's request head (clause 4).
 

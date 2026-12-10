@@ -1,9 +1,9 @@
 # SEC-connection-settings-never-plaintext: Connection settings never lead to plaintext, and a Server's capabilities bind what the Client sends
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-10-19
+- **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** the `[connection_offer]` section of `server.toml` and its startup check in `crates/fleet-server/src/config.rs`, the offer composition in `crates/fleet-server/src/fleet.rs` (`compose_settings_offer`) and `crates/fleet-server/src/fleet/session.rs` (`settings_offer`), the capability declaration in `crates/fleet-server/src/fleet.rs`, the Client's offer handling and its verification of an offered endpoint in `crates/fleet-agent/src/connection.rs`, `crates/fleet-agent/src/transport/mod.rs` and `crates/fleet-agent/src/engine.rs`, its persisted `connection-settings.pb` and how it is loaded, every gate on a Server capability in `crates/fleet-agent/src/supervisor/agent.rs`, and every document that tells an operator where an offer may move a fleet
+- **Applies to:** the `[connection_offer]` section of `server.toml` and its startup check in `crates/fleet-server/src/config.rs`, the offer composition in `crates/fleet-server/src/fleet.rs` (`compose_settings_offer`) and `crates/fleet-server/src/fleet/session.rs` (`settings_offer`), the capability declaration in `crates/fleet-server/src/fleet.rs`, the Client's offer handling and its verification of an offered endpoint in `crates/fleet-agent/src/connection/settings.rs`, `crates/fleet-agent/src/connection/transport.rs` and `crates/fleet-agent/src/engine.rs`, its persisted `connection-settings.pb` and how it is loaded, every gate on a Server capability in `crates/fleet-agent/src/supervisor/agent.rs`, and every document that tells an operator where an offer may move a fleet
 
 ## Context
 
@@ -34,7 +34,7 @@ remove. The Baseline's answer is connection settings management:
   are of Development maturity, the same deliberate risk acceptance as `ReportsHeartbeat`.
 
 The Agent plane admits by client certificate alone
-([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). There is no fleet
+([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). There is no fleet
 credential for the Server to offer or for the Client to send. An offered credential, or an offered
 header on the OpAMP connection, has nothing on the Server that reads it.
 
@@ -64,7 +64,7 @@ into `supervisor.toml`, and the Client connects to a Server on the same host. Th
 Capability negotiation is symmetrical: *"after the Agent learns about the capabilities of the
 Server the Agent MUST stop using the capabilities that the Server does not support."* With
 `opamp-go` as the behavioural oracle
-([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)), a third-party
+([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), a third-party
 Server may implement only the required bits, and this Client has to notice. Applied literally,
 field by field, the rule deadlocks: a Server that sends an offer without declaring
 `OffersConnectionSettings` receives no acknowledgement and re-offers forever. One plausible gate,
@@ -93,7 +93,7 @@ state how Server capabilities bind the Client.
    - The Server refuses a credential key at startup with a message naming the key. The credential
      keys are `bearer_token_file`, `username`, `password_file`, and the inline `bearer_token` and
      `password`. The Agent plane admits by client certificate alone
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)), so nothing
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)), so nothing
      would read an offered credential.
    - The OpAMP settings the Server offers carry no `headers`.
 
@@ -106,7 +106,7 @@ state how Server capabilities bind the Client.
      ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
    - With only telemetry to offer, the telemetry is the whole offer, with no `opamp` block.
    - A certificate issued in answer to a CSR
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)) travels as the
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) travels as the
      standing OpAMP settings plus that certificate, under a hash of its own.
 
 3. **The Server declares `OffersConnectionSettings` whenever it can offer anything.** It can offer
@@ -158,7 +158,7 @@ state how Server capabilities bind the Client.
      already owed, and the transport loop carries on.
    - The headers of a telemetry destination belong to an OTLP receiver, not to admission. They stay
      as CLT-agent-and-gateway-measures has them, offered only on member connections
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). Clause 8 does
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). Clause 8 does
      not reach them.
 
 7. **One offer, one acknowledgement.**
@@ -177,11 +177,14 @@ state how Server capabilities bind the Client.
      `insecure_skip_verify` can switch off the check that proves it is the Server. Trust is an
      operator's file
      ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)).
-   - `ProxyConnectionSettings` has nothing on this Client to configure. Both fields are of
-     Development maturity upstream.
+   - The Client refuses `ProxyConnectionSettings` on merit as well. A Server that set the proxy
+     would route the fleet's connections through a host of its choosing. The proxy is the
+     operator's local decision
+     ([CLT-proxy-tunnel-in-fleet-transport §8](CLT-proxy-tunnel-in-fleet-transport.md)).
+   - Both fields are of Development maturity upstream.
    - The Client refuses offered `headers` on the OpAMP connection on merit too. The Agent plane
      reads no `Authorization` and admits by client certificate alone
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). An applied
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). An applied
      header would be a value the Server plants on every connection of the fleet, persisted and sent
      upstream with no reader on this Server. It would also follow the fleet to whatever endpoint a
      later offer moves it to.
@@ -261,7 +264,7 @@ state how Server capabilities bind the Client.
 
 - How the Agent plane admits, and how it treats a Client of an older version that still sends
   `Authorization`
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 - Plaintext that an operator writes into `supervisor.toml` themselves. It stays allowed on a
   loopback IP literal
   ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
@@ -275,7 +278,7 @@ state how Server capabilities bind the Client.
 ## Alternatives considered
 
 - **An optional offered credential.** The Agent plane reads none
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). An offered
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). An offered
   credential would be a secret the Server keeps and sends and the fleet persists, for no check
   anywhere.
 - **Honouring offered `headers` other than `Authorization`.** No header has a reader on this
@@ -356,10 +359,11 @@ state how Server capabilities bind the Client.
   declares a small subset of capabilities and none of the connection-settings ones. A peer's
   declaration therefore cannot be assumed generous, and this behaviour was read from the
   specification rather than checked against that peer.
-- The code: `verify` in `crates/fleet-agent/src/connection.rs` applies the `ca_file` condition to
-  a move over TLS, `check_url` in `crates/opamp/src/endpoint.rs` admits `ws://` and `http://` on a
-  loopback IP literal, and `apply` in `crates/fleet-agent/src/connection.rs` lets a persisted
-  endpoint outrank `supervisor.toml`.
+- The code: `verify` in `crates/fleet-agent/src/connection/settings.rs` applies the `ca_file`
+  condition to a move over TLS, `fleet_transport::loopback::check_url` in
+  `crates/fleet-transport/src/loopback.rs` admits `ws://` and `http://` on a loopback IP literal,
+  and `apply` in `crates/fleet-agent/src/connection/settings.rs` lets a persisted endpoint outrank
+  `supervisor.toml`.
 - [`HARDENING.md`](../HARDENING.md), *What already holds*: an offered move to another TLS endpoint
   needs the Client's own CA file.
 
@@ -409,7 +413,8 @@ state how Server capabilities bind the Client.
   `the_reported_hash_gates_reoffering` (clause 2).
 - [`crates/fleet-server/tests/own_telemetry.rs`](../../crates/fleet-server/tests/own_telemetry.rs):
   `a_telemetry_only_server_declares_that_it_offers_connection_settings` (clauses 2, 3).
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `verify_refuses_a_plaintext_endpoint_off_loopback_without_connecting`,
   `verify_refuses_a_plaintext_endpoint_on_a_host_name`,
   `verify_presents_the_client_certificate_in_force`, `an_offered_move_needs_the_clients_own_ca`
@@ -443,7 +448,7 @@ state how Server capabilities bind the Client.
 - [`crates/fleet-server/src/fleet.rs`](../../crates/fleet-server/src/fleet.rs):
   `an_offered_heartbeat_interval_sets_the_budget` (clause 10).
 - TLS 1.3 is the provider's: `the_provider_offers_tls_1_3_suites_alone` in
-  [`crates/opamp/src/tls.rs`](../../crates/fleet-tls/src/lib.rs) (clause 5).
+  [`crates/fleet-tls/src/lib.rs`](../../crates/fleet-tls/src/lib.rs) (clause 5).
 
 The refusals of a credential, of offered headers and of plaintext on the loopback:
 
@@ -456,7 +461,8 @@ The refusals of a credential, of offered headers and of plaintext on the loopbac
 - The offer's content:
   [`crates/fleet-server/tests/connection_settings.rs`](../../crates/fleet-server/tests/connection_settings.rs):
   `the_offer_reaches_a_capable_agent_and_carries_no_headers` (clauses 1, 2, 3).
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   - `offered_headers_are_neither_stored_nor_claimed`, which also checks that the `error_message`
     names the header keys and no value (clause 8);
   - `verify_sends_no_authorization_even_when_one_is_offered` (clauses 5, 8);
@@ -469,6 +475,6 @@ The refusals of a credential, of offered headers and of plaintext on the loopbac
     one the file names is, and a persisted `wss://` endpoint still is (clause 9).
 
 **Not mechanically decidable:** the `OfferOutcome::Applied` path in
-[`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs) and review hold clause 6's "no
-reconnect" for a telemetry-only offer. Clause 17 governs capabilities not yet added, which only the
-review of each new gate can hold.
+[`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs) and review hold
+clause 6's "no reconnect" for a telemetry-only offer. Clause 17 governs capabilities not yet added,
+which only the review of each new gate can hold.

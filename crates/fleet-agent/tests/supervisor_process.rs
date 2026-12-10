@@ -2,12 +2,12 @@
 //! the health-gated apply, the binary swap and its rollback (PKG-signed-packages-and-delivery), and the tree install
 //! (PKG-signed-packages-and-delivery).
 //!
-//! An integration test rather than a unit test, and that is the reason DEV-ten-crates-drivers-apart exists: these cases
-//! need the supervision core **and** a real program to spawn, and Cargo hands a test the path of a
-//! helper binary "only … when building an integration test or benchmark". As unit tests inside a
-//! binary crate they could reach no such program, so they ran `/bin/sh` scripts and were gated to
-//! Unix — leaving the swap, the gate and the rollback asserted by nothing on the two platforms
-//! where a failed install is hardest to inspect.
+//! An integration test rather than a unit test, and that is the reason DEV-ten-crates-drivers-apart
+//! exists: these cases need the supervision core **and** a real program to spawn, and Cargo hands a
+//! test the path of a helper binary "only … when building an integration test or benchmark". As
+//! unit tests inside a binary crate they could reach no such program, so they ran `/bin/sh` scripts
+//! and were gated to Unix — leaving the swap, the gate and the rollback asserted by nothing on the
+//! two platforms where a failed install is hardest to inspect.
 //!
 //! The two stubs are the vocabulary: [`stub_agent`] stays up until it is killed, [`stub_crasher`]
 //! exits at once. Which one's *bytes* an artifact carries is what decides whether an install
@@ -1017,8 +1017,8 @@ async fn the_managed_process_is_handed_the_endpoint_token(via: Via) {
     let (_commands, command_rx) = mpsc::channel(16);
     let (_shutdown_tx, shutdown) = shutdown_channel();
     let runner = Runner {
-        endpoint_token: fleet_agent::locked::Locked::new(
-            fleet_agent::locked::SecretKind::EndpointToken,
+        endpoint_token: fleet_agent::platform::locked::Locked::new(
+            fleet_agent::platform::locked::SecretKind::EndpointToken,
             "the-token".to_string(),
         ),
         name: "test".to_string(),

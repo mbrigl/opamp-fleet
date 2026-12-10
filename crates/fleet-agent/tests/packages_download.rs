@@ -697,7 +697,7 @@ async fn a_download_and_the_floors_go_through_the_proxy() {
         server_saw.load(std::sync::atomic::Ordering::SeqCst),
         "the certificate was presented inside the tunnel"
     );
-    let floors = fleet_agent::floors::fetch_from(&config, "/artifact")
+    let floors = fleet_agent::packages::floors::fetch_from(&config, "/artifact")
         .await
         .expect("the floors' route answered");
     assert_eq!(floors.len(), 64);

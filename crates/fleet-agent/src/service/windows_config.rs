@@ -187,8 +187,10 @@ pub fn configure_agents(
         .open_service(service_name, ServiceAccess::CHANGE_CONFIG)
         .map_err(|e| format!("cannot open the service {service_name}: {e}"))?;
     // SAFETY: the handle of `service`, which lives across the call.
-    unsafe { crate::win32::set_required_privileges(service.raw_handle(), AGENTS_PRIVILEGES) }
-        .map_err(|e| format!("cannot set the required privileges of {service_name}: {e}"))
+    unsafe {
+        crate::platform::win32::set_required_privileges(service.raw_handle(), AGENTS_PRIVILEGES)
+    }
+    .map_err(|e| format!("cannot set the required privileges of {service_name}: {e}"))
 }
 
 /// Rewrites the program, arguments and start type of the service `service_name`, which the SCM
@@ -398,7 +400,7 @@ pub fn stop_and_wait(service_name: &str, within: std::time::Duration) -> Result<
     let process = confirmed_process(
         look(&status),
         &mut |pid| {
-            crate::win32::process_to_wait_for(pid)
+            crate::platform::win32::process_to_wait_for(pid)
                 .map_err(|e| format!("cannot open the process of {service_name}: {e}"))
         },
         &mut || query().map(|status| look(&status)),
@@ -428,7 +430,7 @@ pub fn stop_and_wait(service_name: &str, within: std::time::Duration) -> Result<
     }
     if let Some(process) = process {
         let left = until.saturating_duration_since(std::time::Instant::now());
-        if !crate::win32::ended_within(&process, left)
+        if !crate::platform::win32::ended_within(&process, left)
             .map_err(|e| format!("cannot wait for the process of {service_name}: {e}"))?
         {
             return Err(late());
@@ -481,7 +483,7 @@ pub struct MachineEnvironment;
 impl super::manager::MachinePath for MachineEnvironment {
     /// The value as stored, its variables not expanded; empty where there is none.
     fn read(&self) -> Result<String, String> {
-        use crate::win32::{Key, KEY_QUERY_VALUE};
+        use crate::platform::win32::{Key, KEY_QUERY_VALUE};
         let cannot = |e: std::io::Error| format!(r"cannot read HKLM\{ENVIRONMENT}\Path: {e}");
         let Some(key) = Key::open(ENVIRONMENT, KEY_QUERY_VALUE).map_err(cannot)? else {
             return Ok(String::new());
@@ -495,7 +497,7 @@ impl super::manager::MachinePath for MachineEnvironment {
     /// Writes `value` as `REG_EXPAND_SZ`, then tells running programs that the environment
     /// changed.
     fn write(&self, value: &str) -> Result<(), String> {
-        use crate::win32::{broadcast_environment_change, Key, KEY_SET_VALUE};
+        use crate::platform::win32::{broadcast_environment_change, Key, KEY_SET_VALUE};
         let cannot = |e: std::io::Error| format!(r"cannot write HKLM\{ENVIRONMENT}\Path: {e}");
         let key = Key::open(ENVIRONMENT, KEY_SET_VALUE)
             .map_err(cannot)?

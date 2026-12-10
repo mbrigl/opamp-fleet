@@ -321,7 +321,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("engine", Core),
             ("product", Core),
             ("shutdown", Core),
-            ("span", Core),
+            ("observability::span", Core),
             ("supervisor::agent", Core),
             ("supervisor::agent::connection_settings", Core),
             ("supervisor::agent::description", Core),
@@ -333,16 +333,20 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::port", Core),
             ("supervisor::ports", Core),
             ("supervisor::restart", Core),
-            ("update", Core),
+            ("packages::update", Core),
             // The Client's hash-chained record of its security decisions, in files of the state
             // directory (SEC-client-audit-record-chained).
-            ("audit", Adapter),
+            ("observability", Adapter),
+            ("observability::audit", Adapter),
             ("cli", Adapter),
-            ("config_file", Adapter),
-            ("config_init", Adapter),
+            ("config::file", Adapter),
+            ("config::init", Adapter),
             ("connection", Adapter),
-            ("csr", Adapter),
-            ("floors", Adapter),
+            ("connection::csr", Adapter),
+            ("connection::settings", Adapter),
+            ("connection::tls", Adapter),
+            ("connection::transport", Adapter),
+            ("packages::floors", Adapter),
             ("gateway", Adapter),
             ("gateway::cache", Adapter),
             ("gateway::floors", Adapter),
@@ -353,25 +357,29 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::registry", Adapter),
             ("gateway::revocations", Adapter),
             ("gateway::store", Adapter),
-            ("host", Adapter),
-            ("install", Adapter),
+            ("platform", Adapter),
+            ("platform::host", Adapter),
+            ("packages::install", Adapter),
             // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
             // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
-            ("locked", Adapter),
-            ("logging", Adapter),
+            ("platform::locked", Adapter),
+            ("observability::logging", Adapter),
             ("packages", Adapter),
             // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
-            ("process_marks", Adapter),
+            ("platform::process_marks", Adapter),
             ("reconfigure", Adapter),
             ("service", Adapter),
             ("service::layout", Adapter),
             ("service::manager", Adapter),
+            ("service::manager::launchd", Adapter),
+            ("service::manager::scm", Adapter),
+            ("service::manager::systemd", Adapter),
             ("service::run_as", Adapter),
             ("service::windows", Adapter),
             ("service::windows_config", Adapter),
             ("service::windows_rights", Adapter),
             ("service::withdrawal", Adapter),
-            ("storage", Adapter),
+            ("platform::storage", Adapter),
             ("supervisor::channel", Adapter),
             ("supervisor::channel::windows", Adapter),
             ("supervisor::collector", Plugin),
@@ -384,15 +392,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The timers a Plugin sets.
             ("supervisor::host::timers", Adapter),
             ("supervisor::process", Adapter),
-            ("telemetry", Adapter),
+            ("observability::telemetry", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
-            ("tls", Adapter),
-            ("transport", Adapter),
-            ("update::installer", Adapter),
-            ("win32", Adapter),
-            ("win32::acl", Adapter),
-            ("win32::files", Adapter),
+            ("packages::update::installer", Adapter),
+            ("platform::win32", Adapter),
+            ("platform::win32::acl", Adapter),
+            ("platform::win32::files", Adapter),
         ],
     ),
     (
@@ -475,7 +481,7 @@ fn roles_of(krate: &str) -> &'static [(&'static str, Role)] {
 /// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-client-copies-locked):
 /// the lock reaches no file, socket, process or clock, but it calls `libc` and Windows, so its
 /// module is an adapter.
-const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
+const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "platform::locked")];
 
 /// Whether a path into `krate` leaves the core: the longest module prefix decides, and a module
 /// that is not core — an adapter, or a composition root — is outside it, unless
@@ -1063,7 +1069,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         use std::process::Command;
         use std::net::TcpStream;
         fn g() { tokio::spawn(async {}); libc::getpid(); nix::unistd::getpid(); }
-        use crate::storage::config_entries;
+        use crate::platform::storage::config_entries;
         use crate::supervisor::process::Runner;
         use crate::supervisor::ports::SupervisorContext;
         fn h() { std::time::Instant::now(); }

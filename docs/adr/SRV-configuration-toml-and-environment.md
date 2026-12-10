@@ -3,15 +3,14 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-23
 - **Deciders:** Markus Brigl
-- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/main.rs`, every subcommand of the `server` binary that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
+- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/main.rs`, every subcommand of the `server` binary that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
 
 ## Context
 
 Both binaries read a TOML file: the Server `server.toml`, the Client `supervisor.toml`. Each is
 parsed with the `toml` crate into `serde` structs that refuse unknown keys
-([DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md)). A file is what
-an installer lays down and an operator diffs. TOML carries comments and the Client's
-per-Supervisor structure.
+([DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md)). A file is what an installer
+lays down and an operator diffs. TOML carries comments and the Client's per-Supervisor structure.
 
 The Server runs in a container. An orchestrator configures a container through its environment: a
 variable per setting, changed per installation without rebuilding the image or mounting a file.
@@ -27,7 +26,7 @@ Server reads every secret it needs from a file named by a `*_file` key: the Post
 the S3 secret key, the CA keys. Two tables of `server.toml` may hold sensitive values inline:
 
 - `[rest.auth.basic_users]`, whose Argon2id hashes an attacker can attack offline
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md));
 - `[telemetry_offer.headers]`, which typically carries an access token for the receiving backend.
 
 The keys of those two tables are data, user names and header names, not schema. An environment
@@ -159,8 +158,8 @@ environment:
   `toml` already does.
 - **The `config` crate.** Layered sources and environment overrides, but a larger surface: several
   formats, its own value type, a builder. It loses `serde`'s field names in some error messages,
-  which the loud validation of
-  [DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md) relies on.
+  which the loud validation of [DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md)
+  relies on.
 - **A fixed list of documented variables.** Each needs code and documentation, and a key added
   later is out of reach of a container until someone adds its variable.
 - **Secrets as plain variables beside their `…_file` keys** (`…_PASSWORD` as well as
@@ -169,7 +168,7 @@ environment:
   reason.
 - **Ignore unknown `FLEET_SERVER__…` variables.** It tolerates a typo, which then leaves a setting
   silently at its default: the failure the strict parse of
-  [DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md) exists to prevent.
+  [DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md) exists to prevent.
 - **A single underscore as separator.** Keys like `data_dir` and `cert_file` contain underscores
   themselves, so `FLEET_SERVER_REST_TLS_CERT_FILE` has no unique reading.
 - **Generate the file from the environment in the image's entrypoint.** It needs a shell or a

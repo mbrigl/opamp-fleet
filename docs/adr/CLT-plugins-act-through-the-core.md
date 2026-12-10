@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config_file.rs, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
 
 ## Context
 
@@ -21,7 +21,7 @@ Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.m
 The specification asks for a hexagonal core. The supervision domain is written against two Ports:
 the Server-facing side speaking OpAMP, and the Managed-Process side (lifecycle, configuration,
 health). Plugins are the adapters, so a new process type is a new Plugin (G-8).
-[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) keeps such seams as
+[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) keeps such seams as
 modules until a need makes them crates, and requires a typo in the hand-edited TOML to fail loudly
 at startup. serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`
 (serde-rs/serde#1547), so a block whose kind-specific keys sit beside the common ones cannot be one
@@ -463,7 +463,7 @@ core grants.
     - An operator cannot state one: `[attributes]` refuses every `supervisor.*` key at startup
       ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
     - `AvailableComponents` is not used for this. The message is *Development* in the pinned
-      Baseline ([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)), and
+      Baseline ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), and
       Selectors do not match it.
 
 25. **A kind binds itself to one artifact's shape.** The derived paths are those of the artifact
@@ -901,11 +901,11 @@ None.
 - The boundary of the Plugin, in `crates/fleet-core/tests/dependency_direction.rs`:
   `a_plugin_names_only_the_port`. Each kind's module has the role `Plugin`. It may name the port
   module, `serde`, `toml` and the parts of `std` that do no I/O. It fails on `std::fs`,
-  `std::process`, `std::net`, `std::io`, a clock read, `tokio`, `libc`, `nix`, `crate::storage`
-  and every other module of the crate, `supervisor::ports` among them (clauses 1 and 4).
-  `a_module_that_implements_a_plugin_has_the_role_plugin` fails on a module that implements
-  `Plugin` without that role, and `the_plugin_implementation_is_found_by_any_path` shows it finds
-  the implementation however the trait is named.
+  `std::process`, `std::net`, `std::io`, a clock read, `tokio`, `libc`, `nix`,
+  `crate::platform::storage` and every other module of the crate, `supervisor::ports` among them
+  (clauses 1 and 4). `a_module_that_implements_a_plugin_has_the_role_plugin` fails on a module that
+  implements `Plugin` without that role, and `the_plugin_implementation_is_found_by_any_path` shows
+  it finds the implementation however the trait is named.
 - The port's data, in `crates/fleet-agent/tests/plugin_port.rs`:
   `the_port_carries_no_host_resource`. It reads the port's
   syntax, and the struct of another crate it embeds. It fails on a path, a handle, a channel, a
@@ -942,12 +942,15 @@ None.
   `the_fleets_timing_reaches_a_supervisor_that_says_nothing`,
   `a_build_carries_exactly_the_wrapped_kinds_its_features_name`,
   `a_kind_left_out_of_the_build_is_an_unknown_type`.
-- `scripts/check-rust.sh` lints `fleet-agent` on Linux without any wrapped kind, and with each
-  wrapped kind its `[features]` table names alone. It runs the tests without any wrapped kind. A
-  smaller build thus stays compiling, and
-  `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides something.
-- `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` alone, so the
-  script lints no wrapped kind alone.
+- `scripts/check-rust.sh` lints `fleet-agent` on Linux with each wrapped kind its `[features]`
+  table names alone. While that table names at least one wrapped kind, it also lints `fleet-agent`
+  without any wrapped kind and runs its tests so
+  ([DEV-local-pq-tests-what-differs §6](DEV-local-pq-tests-what-differs.md)). A smaller build thus
+  stays compiling, and `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides
+  something.
+- `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` and
+  `post-quantum` alone, so the script lints no wrapped kind alone. The default pass builds, lints
+  and tests the build without a kind.
 - Windows and macOS lint the default build only. Whoever builds a smaller build there checks it.
 - A wrapped kind's own ADR names the tests that show, with that kind:
   - that its block needs neither a program nor a type;
@@ -956,7 +959,7 @@ None.
 - Two-stage parse and retired keys: `supervisor_blocks_split_common_keys_from_plugin_settings`,
   `a_supervisor_block_needs_type_and_a_valid_name`, `duplicate_supervisor_names_are_rejected`,
   `attributes_describe_the_host_and_a_block_no_longer_tags_one_agent`
-  (`crates/fleet-agent/src/config.rs`); `settings_parse_strictly` and
+  (`crates/fleet-agent/src/config/mod.rs`); `settings_parse_strictly` and
   `the_retired_keys_are_refused_by_name` in `command.rs`, `settings_parse_strictly` in
   `collector.rs`; `an_unreadable_configuration_resolves_the_update_in_flight`
   (`crates/fleet-agent/src/service/runtime.rs`).
@@ -999,7 +1002,7 @@ None.
   environment) and
   `the_preflight_runs_through_the_second_service` (the staged root resolved in the arguments, the
   environment and the working directory), in `crates/fleet-agent/src/supervisor/process.rs`.
-- Directory and program, in `crates/fleet-agent/src/config.rs`:
+- Directory and program, in `crates/fleet-agent/src/config/mod.rs`:
   `the_supervisor_root_defaults_under_the_state_dir_and_is_relocatable` and
   `a_relative_state_dir_yields_absolute_directories` (the root of
   [CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)),
@@ -1030,7 +1033,7 @@ None.
   - the test harness of the wrapped kinds, in `crates/fleet-agent/tests/wrapped_supervisors.rs`:
     `the_harness_drives_a_kind_and_the_stub_reads_its_side_file` and
     `the_stub_records_each_sighup_and_survives_it` (clauses 6 and 7);
-  - the written configuration entries, in `crates/fleet-agent/src/storage.rs`:
+  - the written configuration entries, in `crates/fleet-agent/src/platform/storage.rs`:
     `no_entry_is_lost_to_another_entrys_temporary_name`,
     `entries_that_would_share_a_file_are_refused`,
     `an_entry_name_windows_cannot_hold_is_refused_on_every_host` and
@@ -1045,8 +1048,8 @@ None.
     `a_dropped_client_leaves_none_of_its_programs_running` in `crates/fleet-agent/tests/e2e.rs`
     (clause 18);
   - the block name: `a_tombstone_names_its_supervisor_and_no_supervisor_carries_one` in
-    `crates/fleet-agent/src/config.rs` (clauses 9 and 15);
-  - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config_file.rs`:
+    `crates/fleet-agent/src/config/mod.rs` (clauses 9 and 15);
+  - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config/file.rs`:
     `redaction_masks_credential_values_and_keeps_everything_else`,
     `redaction_masks_every_spelling_of_a_secret_value` and
     `redaction_replaces_text_that_does_not_parse_whole` (clause 35).

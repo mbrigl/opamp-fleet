@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 /// file in it.
 const PRIVILEGED: &[(&str, &str)] = &[
     (
-        "src/audit.rs",
+        "src/observability/audit.rs",
         "the audit record, which the enrolment of `service config` writes its entry into",
     ),
     (
@@ -34,11 +34,11 @@ const PRIVILEGED: &[(&str, &str)] = &[
         "`service install`, `service config` and `service uninstall` themselves",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "writes `supervisor.toml` and the CA copy into the data root",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "reads and replaces `supervisor.toml`, for the privileged steps and the run-time Client",
     ),
     (
@@ -46,15 +46,15 @@ const PRIVILEGED: &[(&str, &str)] = &[
         "the layout, the hand-over, the registration, the rights and the enrolment",
     ),
     (
-        "src/csr.rs",
+        "src/connection/csr.rs",
         "the enrolment's key, request and certificates in the state directory",
     ),
     (
-        "src/connection.rs",
+        "src/connection/settings.rs",
         "the connection settings an enrolment stores in the state directory",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "reads the state directory's key and certificates",
     ),
 ];
@@ -95,14 +95,14 @@ const BANNED: &[&str] = &[
 /// account placed can carry it.
 const ALLOWED: &[(&str, &str, &str, &str)] = &[
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "load",
         "fs::read_to_string(",
         "the run-time Client's read of its own file, in a directory its own account owns, which \
          CLT-accounts-network-and-sysusers §11 does not cover; every privileged step reads through `load_held`",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "in_dir",
         "fs::read_to_string(",
         "the verification key the operator put beside the program or in `--fleet-files`: a \
@@ -116,20 +116,20 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "the running executable itself, which the administrator started",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "read_registration",
         "fs::read_to_string(",
         "the service's registration, which only root writes (`/etc/systemd/system`, \
          `/Library/LaunchDaemons`)",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "read_arguments",
         "fs::read_to_string(",
         "the service's registration, which only root writes",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/launchd.rs",
         "load_removed_job",
         "fs::read_to_string(",
         "a launchd job in `/Library/LaunchDaemons`, which only root writes",
@@ -142,7 +142,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
          not cover",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "read_bounded",
         "OpenOptions::new(",
         "opens a file to read it, never to change it, and without blocking, used only when it is \
@@ -159,7 +159,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
          reparse point (CLT-accounts-network-and-sysusers §13, CLT-layout-root-held-on-windows)",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "held_dir",
         "fs::create_dir_all(",
         "the configuration's directory itself, the data root or one `--config` named, held right \
@@ -271,42 +271,42 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the layout root the administrator named or the default, which only root's directory holds",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "the_program",
         "in_dir",
         1,
         "the directory of the running program, which the administrator started",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "in_named_dir",
         "in_dir",
         1,
         "the directory `--fleet-files` names, the administrator's",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "copy_ca_beside",
         "held_dir",
         1,
         "the directory of the configuration this run writes, the data root or one `--config` named",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "copy_proxy_password",
         "held_dir",
         1,
         "the data root this run writes the copy of the proxy's password file into",
     ),
     (
-        "src/config_init.rs",
+        "src/config/init.rs",
         "forget_proxy_password",
         "held_dir",
         1,
         "a root of the install, the one whose copy of the proxy's password file the file names",
     ),
     (
-        "src/config_file.rs",
+        "src/config/file.rs",
         "held_file",
         "held_dir",
         1,
@@ -350,7 +350,7 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the version directory just staged, in the layout root `set_current` holds",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "register",
         "install",
         1,
@@ -358,43 +358,51 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
          where only root writes",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "registration",
         "read_registration",
         2,
         "the service's unit or plist, where only root writes",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "agents_registration",
         "read_registration",
         2,
         "the second service's unit or plist, where only root writes",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "registered_arguments",
         "read_arguments",
         2,
         "the service's unit or plist, where only root writes",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/launchd.rs",
         "user_registered_arguments",
         "read_arguments",
-        2,
+        1,
         "the user's own unit or plist, read by the user's own `service uninstall --user --purge`; \
          its program is only compared with the layout root, so a link can only refuse the purge",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/systemd.rs",
+        "user_registered_arguments",
+        "read_arguments",
+        1,
+        "the user's own unit or plist, read by the user's own `service uninstall --user --purge`; \
+         its program is only compared with the layout root, so a link can only refuse the purge",
+    ),
+    (
+        "src/service/manager/mod.rs",
         "start_for_change",
         "load_removed_job",
         1,
         "the service's own label, its plist in `/Library/LaunchDaemons`",
     ),
     (
-        "src/service/manager.rs",
+        "src/service/manager/mod.rs",
         "start",
         "load_removed_job",
         1,
@@ -416,7 +424,7 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the run-time Client's own configuration, which CLT-accounts-network-and-sysusers §11 does not cover",
     ),
     (
-        "src/tls.rs",
+        "src/connection/tls.rs",
         "read",
         "read_bounded",
         1,
@@ -702,7 +710,7 @@ fn the_call_scanner_finds_calls_and_passes_over_declarations() {
     let src = r#"
         fn in_dir(p: &Path) {}
         fn a() { let _ = Self::in_dir(p); begin_dir(p); }
-        fn b() { crate::config_init::in_dir(p); }
+        fn b() { crate::config::init::in_dir(p); }
         #[cfg(test)]
         mod tests { fn c() { in_dir(p); } }
     "#;

@@ -517,7 +517,7 @@ async fn the_client_binary_reports_its_gateway_cache() {
     std::fs::create_dir_all(&state_dir).expect("state");
     let (endpoint, exports) = spawn_metrics_receiver().await;
     std::fs::write(
-        state_dir.join(fleet_agent::connection::SETTINGS_FILE),
+        state_dir.join(fleet_agent::connection::settings::SETTINGS_FILE),
         opamp::proto::ConnectionSettingsOffers {
             hash: vec![1; 32],
             own_metrics: Some(opamp::proto::TelemetryConnectionSettings {

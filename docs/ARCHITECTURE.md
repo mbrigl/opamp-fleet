@@ -279,9 +279,9 @@ Ten crates in one workspace
   reader of a password file (`password`), and a bootstrap identity as PEM (`identity`), opened
   from a PKCS#12 file by the adapter `identity::pkcs12`. The Unix `*at` system calls of
   `nofollow` are wrapped once in `nofollow::at`, which the Client's work by directory handle
-  calls too. The calls only the Client makes stay in its `storage::handle`, and a test decides
-  that each of the Client's `*at` calls is in one of the two. A test decides from who names a
-  module whether it belongs here or in `fleet-core`.
+  calls too. The calls only the Client makes stay in its `platform::storage::handle`, and a test
+  decides that each of the Client's `*at` calls is in one of the two. A test decides from who names
+  a module whether it belongs here or in `fleet-core`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`.
@@ -618,7 +618,7 @@ nowhere and the test does not exempt it.
   service and the Client's end of its socket — on Windows of its named pipe, in
   `supervisor::channel::windows`, which runs each program in a job object. The Windows system
   calls neither the standard library nor a dependency offers — the SIDs, the pipe's security
-  descriptor and its two ends' identities, the job objects — are declared in `win32`. The
+  descriptor and its two ends' identities, the job objects — are declared in `platform::win32`. The
   registry starts every Supervisor's host on the one `Spawner`
   of the run, which `service::runtime` chooses once from the Client's command line — the unit
   or plist `service install --process-account` writes names the second service's socket there —
@@ -627,44 +627,45 @@ nowhere and the test does not exempt it.
   the same way, and a Supervisor it purges has the same `Spawner` remove first what its
   programs wrote under their own account, in the directory the purge first moved aside to a name
   no Supervisor carries. What the Client changes where the process account writes, it reaches
-  through `storage::handle`, on top of `fleet_util::nofollow::at`, one directory handle at a time
-  from a root of its own — the state directory, the Supervisors' root, a Supervisor's directory —
-  beneath which no link is followed. On Windows that is `win32::files`, which sets a DACL on one
-  handle at a time and walks a tree itself, never into a link, with the ACE inheritance rules in
-  `win32::acl`; the install's hand-over and its take-over of the data root walk the same way.
-  `supervisor::agent`, an Agent's decisions, names five more ports there: `AgentStorage`, which
-  `storage::Storage` implements on the state directory, `HighWaterMarks`, which
-  `storage::HighWaterFile` implements on `state_dir` and every Supervisor of the Client shares
+  through `platform::storage::handle`, on top of `fleet_util::nofollow::at`, one directory handle at
+  a time from a root of its own — the state directory, the Supervisors' root, a Supervisor's
+  directory — beneath which no link is followed. On Windows that is `platform::win32::files`, which
+  sets a DACL on one handle at a time and walks a tree itself, never into a link, with the ACE
+  inheritance rules in `platform::win32::acl`; the install's hand-over and its take-over of the data
+  root walk the same way. `supervisor::agent`, an Agent's decisions, names five more ports there:
+  `AgentStorage`, which `platform::storage::Storage` implements on the state directory,
+  `HighWaterMarks`, which `platform::storage::HighWaterFile` implements on `state_dir` and every
+  Supervisor of the Client shares
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
   `PackageFloors`, which `floors::FloorFile` implements on `<state_dir>/package-floors.json` and
   fetches from the endpoint, every Agent of the Client holding to it, the self-update included
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
-  `AuditRecord`, which `audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), `AuditRecord`,
+  which `observability::audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
   every Agent, for the refusals the Agent decides
-  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)),
-  and `HostFacts`, which `host::SystemHost` implements from the platform. It answers each Server
-  message in `handle` and leaves three
-  channels and its description each to a submodule: `packages`, `remote_config`,
-  `connection_settings`, and `description`, what the Agent reports about itself.
-  `storage`, `csr`, `connection`, `tls`, `config_init`'s writers of `supervisor.toml` and its CA
-  copy, the staging, the state directory's creation and the `current` switch in `service::layout`,
-  and the re-owning in `service::run_as` reach the data root, the state directory and the layout
-  root through the adapter `nofollow`: a directory held open without following a link at its name,
-  read from and written to by name, each file written whole and renamed into place, because a
-  privileged install works in directories the service's account owns
+  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)), and `HostFacts`,
+  which `platform::host::SystemHost` implements from the platform. It answers each Server message in
+  `handle` and leaves three channels and its description each to a submodule: `packages`,
+  `remote_config`, `connection_settings`, and `description`, what the Agent reports about itself.
+  `platform::storage`, `connection::csr`, `connection::settings`, `connection::tls`,
+  `config::init`'s writers of `supervisor.toml` and its CA copy, the staging, the state directory's
+  creation and the `current` switch in `service::layout`, and the re-owning in `service::run_as`
+  reach the data root, the state directory and the layout root through the adapter `nofollow`: a
+  directory held open without following a link at its name, read from and written to by name, each
+  file written whole and renamed into place, because a privileged install works in directories the
+  service's account owns
   ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
   a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
-  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`,
-  `service/`, `csr`, `connection` and `tls` to that, with the path-based calls that change or read a
-  file left to them listed and justified, and each call of such a function listed by where it is
-  made and why; a by-path `metadata` or `exists` check is not among them.
-  `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and rewritten,
-  by an install and by a Server-driven apply alike, through `config_file::replace`, in the held
-  directory, which on Windows refuses a configuration directory that is a reparse point for the
-  apply too; the run-time Client reads it by path with `load`. The privileged enrolment
+  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`, `config::file`,
+  `service/`, `connection::csr`, `connection::settings` and `connection::tls` to that, with the
+  path-based calls that change or read a file left to them listed and justified, and each call of
+  such a function listed by where it is made and why; a by-path `metadata` or `exists` check is not
+  among them. `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and
+  rewritten, by an install and by a Server-driven apply alike, through `config::file::replace`, in
+  the held directory, which on Windows refuses a configuration directory that is a reparse point for
+  the apply too; the run-time Client reads it by path with `load`. The privileged enrolment
   (`service::enrol`) reads the CA file and the bootstrap pair once, before it connects, into
   `ClientConfig::ca_pem` and `bootstrap_identity`: a regular file of at most 1 MiB, opened by its
   name in a held directory. `nofollow::read_privileged` resolves the path one component at a time,
@@ -673,38 +674,37 @@ nowhere and the test does not exempt it.
   `--bootstrap-password-file` are read the same way. A path the questionnaire offers from
   `supervisor.toml` (`[tls] ca_file`, `cert_file`, `key_file`, which the service's account may
   write) and the answer keeps is refused where a link stands at its name, wherever it lies
-  (`config_init::Offered`); so is every such path of a file a run that answered nothing kept
-  (`service::enrol::prepare`). A run that answered the questionnaire or
-  `--endpoint` hands the enrolment the endpoint and the CA certificates it copied
-  (`config_init::Answered`), which stand in for what the file says by then; the answered CA file
-  itself is read as the enrolment reads one, and only its certificates are kept. With `--proxy` and
-  Basic, the install copies `--proxy-password-file` owner-only into the data root as
-  `proxy-password`, the new file's `[proxy] password_file` names the copy, and the enrolment the
-  run answered goes through the answered proxy; a kept file takes none of the proxy options
-  ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
-  `--endpoint` over a kept file refuses the enrolment where the file names another endpoint. With
-  `--no-wait` the
+  (`config::init::Offered`); so is every such path of a file a run that answered nothing kept
+  (`service::enrol::prepare`). A run that answered the questionnaire or `--endpoint` hands the
+  enrolment the endpoint and the CA certificates it copied (`config::init::Answered`), which stand
+  in for what the file says by then; the answered CA file itself is read as the enrolment reads one,
+  and only its certificates are kept. With `--proxy` and Basic, the install copies
+  `--proxy-password-file` owner-only into the data root as `proxy-password`, the new file's
+  `[proxy] password_file` names the copy, and the enrolment the run answered goes through the
+  answered proxy; a kept file takes none of the proxy options
+  ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)). `--endpoint`
+  over a kept file refuses the enrolment where the file names another endpoint. With `--no-wait` the
   install connects to nothing: `service::enrol::leave` writes the identity it read into the state
   directory, owner-only, and starts the service. The service's start reads it back once, at most
   64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
   (`with_left`), and deletes it once the certificate is stored
   ([CLT-msi-enrols-in-one-step](adr/CLT-msi-enrols-in-one-step.md)). What else runs under the
   Client's or the process account — the self-update's and a Supervisor's program staging through
-  `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
-  by path — works by path in directories that account owns and no other account may write.
+  `packages::install`, the Gateway's package cache, and the second service's purge on Windows, which
+  goes by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
   ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
-  `config_file` reads it from disk, makes
+  `config::file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
   `[proxy] password_file` names, reads and deletes the enrolment token file `[enrolment]
   token_file` names, and redacts the text the Client reports as its effective configuration.
-- **Client connection** — `tls` decides which CA and which identity are in force, and `transport`
-  describes the upstream `Connection` from `supervisor.toml` and runs the Engine over it. The
-  settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
-  downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`,
-  `opamp-connect`, `fleet-transport` and `fleet-tls` building blocks
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
+- **Client connection** — `connection::tls` decides which CA and which identity are in force, and
+  `connection::transport` describes the upstream `Connection` from `supervisor.toml` and runs the
+  Engine over it. The settings verification in `connection::settings`, the Gateway's upstream pool
+  (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
+  (`supervisor::endpoint`) use the same `opamp`, `opamp-connect`, `fleet-transport` and `fleet-tls`
+  building blocks ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
@@ -736,18 +736,18 @@ nowhere and the test does not exempt it.
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
 - **Client engine** — `engine` routes the Server's replies to the Agents over one connection
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
-  (`telemetry`) and the service runtime are adapters around it. `telemetry` exports the
-  Client's own measures, among them the time left on each certificate and a Gateway's cache size
+  (`observability::telemetry`) and the service runtime are adapters around it. `telemetry` exports
+  the Client's own measures, among them the time left on each certificate and a Gateway's cache size
   and limit ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)). It counts
   a Gateway's open connections, its refusals by reason and each answer of its download route by
   its result
   ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)).
-  `span` records an operation's
+  `observability::span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
   ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
-  which `logging` writes while it runs as a service. `logging` writes `logs/` through
+  which `observability::logging` writes while it runs as a service. `logging` writes `logs/` through
   `CappedFile`, which keeps the parts within days, a size per part and a total size
   ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)). Its panic hook,
   installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
@@ -760,7 +760,9 @@ nowhere and the test does not exempt it.
   `service::manager` registers, starts, stops and deregisters the Client's
   service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
   it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). What it asks
+  of each manager stands in a module of that manager: `service::manager::systemd`,
+  `service::manager::launchd` and `service::manager::scm`.
   `service uninstall --purge` then stops both services, deregisters them and removes the layout
   and data roots. A guard refuses roots that do not look like the registered install
   ([CLT-uninstall-purges-guarded-roots](adr/CLT-uninstall-purges-guarded-roots.md)).
@@ -775,25 +777,25 @@ nowhere and the test does not exempt it.
   former account's grants, and `service::withdrawal` keeps the record
   of what an install left to finish — the former accounts to withdraw and the services to start
   again — under `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises
-  `service install`, `uninstall`, `start` and `stop` is in `win32`. `process_marks` keeps every
-  process of the program out of core dumps from its first line, and gives a Managed Process back
-  the soft core limit it found
-  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `locked` keeps the
-  Client's long-lived secrets in buffers locked against swap
+  `service install`, `uninstall`, `start` and `stop` is in `platform::win32`.
+  `platform::process_marks` keeps every process of the program out of core dumps from its first
+  line, and gives a Managed Process back the soft core limit it found
+  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `platform::locked` keeps
+  the Client's long-lived secrets in buffers locked against swap
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
-  it names `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions
-  under `<state dir>/audit/`, and `supervisor audit verify` walks it
+  it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
+  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
-- **Client self-update** — `update` is the Client updating itself
+- **Client self-update** — `packages::update` is the Client updating itself
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
-  due. `update::installer` implements the port on the version directories and holds the start-up
-  check of the process that follows an install. The run watches the probation deadline beside
-  the transport. A deadline that passes before the commit rolls the version back
+  due. `packages::update::installer` implements the port on the version directories and holds the
+  start-up check of the process that follows an install. The run watches the probation deadline
+  beside the transport. A deadline that passes before the commit rolls the version back
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)). The
   commit needs the Server's reply and the Supervisors the marker names healthy again; the Engine
   tells `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors
@@ -809,7 +811,7 @@ nowhere and the test does not exempt it.
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)), and the
   echo of a failed one
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
-  `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
+  `packages::update::installer` keeps the probation, the owed outcome, the retry and the echo in one
   record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
   write, and a start reads it once
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
@@ -884,7 +886,7 @@ due and keeps the highest that verifies
 ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); a Client
 holding both package keys fetches `/v1/package-floors/ml-dsa-65` instead and keeps a floor only
 when both signatures verify. The Client's own
-package goes through `update` instead: a version
+package goes through `packages::update` instead: a version
 directory beside the running one, a self-check, the `current` pointer moved, and a restart on
 probation that commits or rolls back.
 
@@ -914,9 +916,9 @@ outside the register renews under the Host derived from its issuer and serial, n
 ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 `service install` — asked through its questionnaire, or unasked with the bootstrap identity found
 beside the program or in `--fleet-files` — and `service config` do this before the service is
-registered: `service::enrol` runs the Client's own Agent over the ordinary `transport` with the
-bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate is in
-the state directory
+registered: `service::enrol` runs the Client's own Agent over the ordinary `connection::transport`
+with the bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate
+is in the state directory
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
 With `--enrolment-token-file`, the install copies the token into the state directory and starts
 the service, and the service's start enrols with it (`service::enrol::with_token`) against

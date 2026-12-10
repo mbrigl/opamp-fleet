@@ -41,7 +41,7 @@ use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
 use super::{RetryWatch, SelfInstall, SelfUpdater, SELF_CHECK_TOKEN};
-use crate::install;
+use crate::packages::install;
 use crate::service::layout::{self, HeldLayout, Layout, BINARY_FILENAME};
 use crate::supervisor::ports::PackageFloors;
 
@@ -49,16 +49,7 @@ use crate::supervisor::ports::PackageFloors;
 /// because it is outside `versions/` (CLT-self-update-one-lifecycle §17).
 const RECORD_FILE: &str = "self-update.json";
 
-/// The marker 0.8.8 leaves for the version it switched to. A start reads it once, as the
-/// probation of the record (CLT-self-update-one-lifecycle §25).
-const MARKER_OF_0_8_8: &str = "update-marker.json";
-
-/// The outcome 0.8.8 reads at its start. Only a rollback to 0.8.8 writes it
-/// (CLT-self-update-one-lifecycle §35).
-const OUTCOME_OF_0_8_8: &str = "update-outcome.json";
-
-/// The most a record or a marker of 0.8.8 is read up to: far above the few hundred bytes either
-/// holds.
+/// The most a record is read up to: far above the few hundred bytes it holds.
 const RECORD_LIMIT: u64 = 1024 * 1024;
 
 /// How many starts a new version gets to [`commit`] itself before it is rolled back.
@@ -121,10 +112,6 @@ pub struct UpdateMarker {
     /// (CLT-self-update-one-lifecycle §46).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
-    /// Whether this probation came from the marker of 0.8.8: its rollback leaves the outcome that
-    /// version reads (CLT-self-update-one-lifecycle §25, §35).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub from_0_8_8: bool,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-and-gateway-measures §27) — hex, as OpenTelemetry writes them.
     ///
@@ -167,8 +154,7 @@ impl UpdateMarker {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
-            from_0_8_8: false,
-            trace: crate::telemetry::current_trace()
+            trace: crate::observability::telemetry::current_trace()
                 .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
         }
     }
@@ -265,12 +251,12 @@ impl UpdateOutcome {
     /// How the update ended, as the process that reports it counts it. A commit is counted by the
     /// version that committed itself, so an `Installed` outcome counts nothing here.
     #[must_use]
-    pub fn failure(&self) -> Option<crate::telemetry::UpdateResult> {
+    pub fn failure(&self) -> Option<crate::observability::telemetry::UpdateResult> {
         self.error.as_ref().map(|_| {
             if self.rolled_back {
-                crate::telemetry::UpdateResult::RolledBack
+                crate::observability::telemetry::UpdateResult::RolledBack
             } else {
-                crate::telemetry::UpdateResult::Failed
+                crate::observability::telemetry::UpdateResult::Failed
             }
         })
     }
@@ -463,7 +449,7 @@ fn change_record(
 /// and an ordinary root span when it does not.
 fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
     if let Some(trace) = &marker.trace {
-        crate::telemetry::continue_trace(&span, &trace.trace_id, &trace.span_id);
+        crate::observability::telemetry::continue_trace(&span, &trace.trace_id, &trace.span_id);
     }
     span
 }
@@ -480,20 +466,21 @@ fn record_end(
     reason: Option<&str>,
 ) {
     if let Some(switched_at) = marker.switched_at {
-        let last = crate::audit::last_entry(state_dir, "self_update.");
+        let last = crate::observability::audit::last_entry(state_dir, "self_update.");
         if last.is_some_and(|last| last["event"] == event && last["switched_at"] == switched_at) {
             info!(event, "the audit record already ends this self-update");
             return;
         }
     }
-    let mut entry = crate::audit::Entry::new(event, outcome).text("version", &marker.version);
+    let mut entry =
+        crate::observability::audit::Entry::new(event, outcome).text("version", &marker.version);
     if let Some(reason) = reason {
         entry = entry.text("reason", reason);
     }
     if let Some(switched_at) = marker.switched_at {
         entry = entry.number("switched_at", switched_at);
     }
-    crate::audit::record(state_dir, entry);
+    crate::observability::audit::record(state_dir, entry);
 }
 
 /// The [`SelfUpdater`] on this host (CLT-self-update-one-lifecycle): the state directory the record lives in, the key
@@ -503,7 +490,7 @@ fn record_end(
 /// (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
-    archive_key: Option<crate::locked::Locked<String>>,
+    archive_key: Option<crate::platform::locked::Locked<String>>,
     probation: Option<UpdateMarker>,
     probation_deadline: Duration,
     floors: Option<(String, std::sync::Arc<dyn PackageFloors>)>,
@@ -517,7 +504,7 @@ impl Installer {
     #[must_use]
     pub fn new(
         state_dir: PathBuf,
-        archive_key: Option<crate::locked::Locked<String>>,
+        archive_key: Option<crate::platform::locked::Locked<String>>,
         probation: Option<UpdateMarker>,
         probation_deadline: Duration,
     ) -> Self {
@@ -767,9 +754,9 @@ pub fn install(
         archive_key,
     )
     .inspect_err(|e| {
-        crate::audit::record(
+        crate::observability::audit::record(
             state_dir,
-            crate::audit::Entry::new("self_update.failed", "failed")
+            crate::observability::audit::Entry::new("self_update.failed", "failed")
                 .text("version", version)
                 .text("reason", e),
         );
@@ -779,9 +766,9 @@ pub fn install(
 /// Records the refusal of the offered `version` by `check`, and hands `reason` back
 /// (SEC-client-audit-record-chained §1).
 fn refused(state_dir: &Path, version: &str, check: &str, reason: String) -> String {
-    crate::audit::record(
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("package.refused", "refused")
+        crate::observability::audit::Entry::new("package.refused", "refused")
             .text("check", check)
             .text("version", version)
             .text("reason", &reason),
@@ -863,9 +850,10 @@ fn stage_and_switch(
         healthy,
     );
     switch(state_dir, &held, marker)?;
-    crate::audit::record(
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("self_update.staged", "staged").text("version", version),
+        crate::observability::audit::Entry::new("self_update.staged", "staged")
+            .text("version", version),
     );
     info!(version = %version, dir = %new_dir.display(), "staged a new Client version; restarting into it");
     drop(update);
@@ -1025,29 +1013,6 @@ pub fn on_start(
     )
 }
 
-/// The marker 0.8.8 left in `state_dir`, if any. One that does not parse is warned about and
-/// removed, as 0.8.8 itself does.
-///
-/// # Errors
-/// Returns an error when the marker is there but cannot be read.
-fn marker_of_0_8_8(state_dir: &Path) -> Result<Option<UpdateMarker>, String> {
-    let Some((dir, bytes)) = read_in(state_dir, MARKER_OF_0_8_8)? else {
-        return Ok(None);
-    };
-    Ok(match serde_json::from_slice(&bytes) {
-        Ok(marker) => Some(marker),
-        Err(e) => {
-            warn!(
-                file = %state_dir.join(MARKER_OF_0_8_8).display(),
-                error = %e,
-                "the update marker of 0.8.8 is unreadable; removing it"
-            );
-            remove_in(&dir, MARKER_OF_0_8_8);
-            None
-        }
-    })
-}
-
 /// [`on_start`] for the process running `exe` at `running_version`, at `now` in Unix seconds.
 fn on_start_as(
     state_dir: &Path,
@@ -1059,29 +1024,6 @@ fn on_start_as(
     // A record that cannot be read may hold a probation: the start then decides and writes
     // nothing, and ends.
     let mut record = read_record(state_dir)?;
-    // The marker 0.8.8 left is the newer fact: it becomes the probation, whatever the record
-    // holds, and goes once the record holds it (CLT-self-update-one-lifecycle §25).
-    if let Some(mut marker) = marker_of_0_8_8(state_dir)? {
-        marker.from_0_8_8 = true;
-        // Read again after a crash before its removal, it is the same probation, switched when
-        // the first start read it.
-        let first_read = record
-            .probation
-            .as_ref()
-            .filter(|earlier| {
-                earlier.from_0_8_8
-                    && earlier.new_dir == marker.new_dir
-                    && earlier.version == marker.version
-            })
-            .and_then(|earlier| earlier.switched_at);
-        marker.switched_at = marker.switched_at.or(first_read).or(Some(now));
-        record.probation = Some(marker);
-        record.outcome = None;
-        store_record(state_dir, &record)?;
-        if let Ok(dir) = HeldDir::open(state_dir) {
-            remove_in(&dir, MARKER_OF_0_8_8);
-        }
-    }
     let Some(mut marker) = record.probation.clone() else {
         // Nothing in flight — but an outcome may still be owed from the run that finished one.
         let startup = record.outcome.clone().map_or(Startup::Ordinary, |outcome| {
@@ -1145,7 +1087,7 @@ fn on_start_as(
                 otel.status_description = tracing::field::Empty,
             ),
         );
-        crate::telemetry::failed(&span, &reason);
+        crate::observability::telemetry::failed(&span, &reason);
         drop(span);
         record_end(
             state_dir,
@@ -1205,8 +1147,6 @@ fn on_start_as(
 /// - The process that moves the pointer appends `self_update.rolled_back`
 ///   (CLT-self-update-one-lifecycle §37).
 /// - One write then ends the probation.
-/// - A probation that came from the marker of 0.8.8 leaves the outcome 0.8.8 reads before the
-///   pointer moves, and the record goes once it has moved (CLT-self-update-one-lifecycle §35).
 ///
 /// # Errors
 /// Returns an error when `exe` is not in an install layout or the pointer cannot be moved.
@@ -1238,13 +1178,8 @@ fn roll_back(
         // The rollback goes ahead: a version past its bar must not stay current for a record.
         warn!(error = %e, "cannot record the rollback in the self-update record");
     }
-    if marker.from_0_8_8 {
-        if let Err(e) = store_outcome_of_0_8_8(state_dir, &marker, &reason) {
-            warn!(error = %e, "cannot leave 0.8.8 the outcome of the rollback");
-        }
-    }
     layout.set_current(&marker.previous_dir)?;
-    crate::telemetry::failed(&span, &reason);
+    crate::observability::telemetry::failed(&span, &reason);
     record_end(
         state_dir,
         "self_update.rolled_back",
@@ -1252,42 +1187,8 @@ fn roll_back(
         &marker,
         Some(&reason),
     );
-    if marker.from_0_8_8 {
-        // 0.8.8 reads none of the record.
-        if let Err(e) = store_record(state_dir, &SelfUpdateRecord::default()) {
-            warn!(error = %e, "cannot remove the self-update record after a rollback to 0.8.8");
-        }
-    } else {
-        finish(state_dir, &mut record, &marker, Some(reason), true);
-    }
+    finish(state_dir, &mut record, &marker, Some(reason), true);
     Ok(())
-}
-
-/// Writes `update-outcome.json` as 0.8.8 reads it: the rollback of `marker` for `reason`
-/// (CLT-self-update-one-lifecycle §35). Without it, 0.8.8 starts as an ordinary run, echoes
-/// nothing, and is offered the version it rolled back from again.
-///
-/// # Errors
-/// Returns an error when the file cannot be written.
-fn store_outcome_of_0_8_8(
-    state_dir: &Path,
-    marker: &UpdateMarker,
-    reason: &str,
-) -> Result<(), String> {
-    let outcome = serde_json::json!({
-        "version": marker.version,
-        "package_hash_hex": marker.package_hash_hex,
-        "all_packages_hash_hex": marker.all_packages_hash_hex,
-        "error": reason,
-        "rolled_back": true,
-    });
-    let json = serde_json::to_vec_pretty(&outcome).expect("an outcome serializes");
-    HeldDir::open(state_dir)
-        .and_then(|dir| {
-            dir.write(OUTCOME_OF_0_8_8, &json, 0o600)?;
-            dir.sync()
-        })
-        .map_err(|e| format!("cannot write {OUTCOME_OF_0_8_8}: {e}"))
 }
 
 /// Waits out what is `left` of the deadline of this run on probation, and resolves when it passes
@@ -1377,7 +1278,7 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
         ),
     );
     let _committing = span.enter();
-    crate::telemetry::succeeded(&span);
+    crate::observability::telemetry::succeeded(&span);
     // On the audit record before the write that ends the probation: a crash in between commits
     // again at the next start, and the entry is not written twice
     // (CLT-self-update-one-lifecycle §37).
@@ -1389,7 +1290,9 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
         None,
     );
     let written = write_commit(state_dir, marker);
-    crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
+    crate::observability::telemetry::count_self_update(
+        crate::observability::telemetry::UpdateResult::Committed,
+    );
     info!(version = %marker.version, "the new Client version committed itself");
     if let Err(e) = &written {
         warn!(error = %e, "cannot record the commit yet; the run writes it again");
@@ -1578,9 +1481,9 @@ fn spend_retry(state_dir: &Path) -> bool {
     record.echo = None;
     match store_record(state_dir, &record) {
         Ok(()) => {
-            crate::audit::record(
+            crate::observability::audit::record(
                 state_dir,
-                crate::audit::Entry::new("self_update.retried", "retried")
+                crate::observability::audit::Entry::new("self_update.retried", "retried")
                     .text("all_packages_hash", &aggregate),
             );
             true
@@ -1611,7 +1514,6 @@ mod tests {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
-            from_0_8_8: false,
         }
     }
 
@@ -1663,22 +1565,8 @@ mod tests {
         state.join(RECORD_FILE)
     }
 
-    /// The marker 0.8.8 writes before its switch, for the update `marker` names.
-    fn marker_as_0_8_8_writes(marker: &UpdateMarker) -> serde_json::Value {
-        serde_json::json!({
-            "previous_dir": marker.previous_dir,
-            "new_dir": marker.new_dir,
-            "version": marker.version,
-            "package_hash_hex": marker.package_hash_hex,
-            "all_packages_hash_hex": marker.all_packages_hash_hex,
-            "attempts": marker.attempts,
-            "trace": null,
-        })
-    }
-
     /// The self-update record is the Client's alone, `0600`: the state directory it lies in is
-    /// passed through by the process account's group where one is registered. So is the outcome
-    /// a rollback leaves 0.8.8.
+    /// passed through by the process account's group where one is registered.
     /// Verifies: CLT-accounts-network-and-sysusers, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
@@ -1703,8 +1591,6 @@ mod tests {
             false,
         );
         assert_eq!(mode(&record_path(dir.path())), 0o600);
-        store_outcome_of_0_8_8(dir.path(), &written, "a reason").expect("the outcome of 0.8.8");
-        assert_eq!(mode(&dir.path().join(OUTCOME_OF_0_8_8)), 0o600);
     }
 
     /// A write the Client cannot finish leaves the record as it was: it never writes the record in
@@ -1833,10 +1719,8 @@ mod tests {
             "package_hash_hex": "abcd",
             "attempts": 1,
         });
-        std::fs::write(dir.path().join(MARKER_OF_0_8_8), older.to_string()).expect("write");
-        let loaded = marker_of_0_8_8(dir.path())
-            .expect("readable")
-            .expect("a marker without a trace still loads");
+        let loaded: UpdateMarker =
+            serde_json::from_value(older).expect("a marker without a trace still loads");
         assert_eq!(loaded.trace, None);
         assert_eq!(loaded.version, "9.9.9");
     }
@@ -2017,10 +1901,8 @@ mod tests {
             "package_hash_hex": "abcd",
             "attempts": 1,
         });
-        std::fs::write(state.join(MARKER_OF_0_8_8), older.to_string()).expect("write");
-        let loaded = marker_of_0_8_8(&state)
-            .expect("readable")
-            .expect("a marker without Supervisors still loads");
+        let loaded: UpdateMarker =
+            serde_json::from_value(older).expect("a marker without Supervisors still loads");
         assert!(loaded.supervisors.is_empty(), "the reply alone commits it");
     }
 
@@ -2267,13 +2149,13 @@ mod tests {
         let startup = start(&state, &exe, "2.0.0", past);
 
         assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
-        let entries = crate::audit::entries(&state);
+        let entries = crate::observability::audit::entries(&state);
         let rollback = entries
             .iter()
             .find(|entry| entry["event"] == "self_update.rolled_back")
             .unwrap_or_else(|| panic!("no rollback on the record: {entries:#?}"));
         assert_eq!(rollback["version"], "2.0.0");
-        assert_eq!(rollback["agent"], crate::audit::CLIENT);
+        assert_eq!(rollback["agent"], crate::observability::audit::CLIENT);
         assert_eq!(rollback["switched_at"], 1_000);
         assert!(
             rollback["reason"]
@@ -2383,7 +2265,7 @@ mod tests {
         );
         assert_eq!(
             outcome.failure(),
-            Some(crate::telemetry::UpdateResult::RolledBack)
+            Some(crate::observability::telemetry::UpdateResult::RolledBack)
         );
     }
 
@@ -2599,7 +2481,7 @@ mod tests {
             "{owed:?}"
         );
         assert!(owed.rolled_back, "{owed:?}");
-        let entries = crate::audit::entries(&state);
+        let entries = crate::observability::audit::entries(&state);
         assert!(
             entries
                 .iter()
@@ -3013,7 +2895,7 @@ mod tests {
             Some(&reason),
         );
         let rollbacks = |state: &Path| {
-            crate::audit::entries(state)
+            crate::observability::audit::entries(state)
                 .iter()
                 .filter(|entry| entry["event"] == "self_update.rolled_back")
                 .count()
@@ -3232,166 +3114,6 @@ mod tests {
         );
     }
 
-    /// A start that finds the marker 0.8.8 left reads it as the probation, with a switch time,
-    /// and removes it once the record holds it. The probation keeps that it came from 0.8.8. The
-    /// next start reads the record alone. The other files of 0.8.8 stay unread.
-    /// Verifies: CLT-self-update-one-lifecycle
-    #[test]
-    fn a_start_reads_the_marker_of_0_8_8_once() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let state = dir.path().join("state");
-        let (marker, _layout, exe) = laid_out(&dir.path().join("install"), &state);
-        std::fs::write(
-            state.join(MARKER_OF_0_8_8),
-            marker_as_0_8_8_writes(&marker).to_string(),
-        )
-        .expect("the marker of 0.8.8");
-        let unread = serde_json::json!({
-            "version": "1.0.0",
-            "package_hash_hex": "ffff",
-            "error": null,
-        });
-        std::fs::write(state.join(OUTCOME_OF_0_8_8), unread.to_string()).expect("an old outcome");
-
-        let startup = start(&state, &exe, "2.0.0", 7_000);
-        let Startup::OnProbation(probation) = startup else {
-            panic!("expected a probation, got {startup:?}");
-        };
-        assert!(probation.from_0_8_8);
-        assert_eq!(probation.switched_at, Some(7_000));
-        assert_eq!(probation.attempts, 1);
-        assert!(!state.join(MARKER_OF_0_8_8).exists(), "read once");
-        assert_eq!(load_record(&state).probation, Some(*probation));
-
-        let startup = start(&state, &exe, "2.0.0", 7_060);
-        assert!(
-            matches!(&startup, Startup::OnProbation(m)
-                if m.attempts == 2 && m.switched_at == Some(7_000) && m.from_0_8_8),
-            "{startup:?}"
-        );
-        assert!(
-            state.join(OUTCOME_OF_0_8_8).exists(),
-            "not read, and not removed"
-        );
-    }
-
-    /// A start that finds the marker of 0.8.8 beside a record reads the marker as the probation,
-    /// whatever the record holds: a crash between the write of the record and the removal of the
-    /// marker reads the same probation again.
-    /// Verifies: CLT-self-update-one-lifecycle
-    #[test]
-    fn a_marker_of_0_8_8_beside_a_record_is_read_again() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let state = dir.path().join("state");
-        let (marker, _layout, exe) = laid_out(&dir.path().join("install"), &state);
-        let mut migrated = marker.clone();
-        migrated.from_0_8_8 = true;
-        migrated.switched_at = Some(7_000);
-        store_record(
-            &state,
-            &SelfUpdateRecord {
-                probation: Some(migrated),
-                retry: Some(UpdateRetry {
-                    all_packages_hash_hex: "aaaa".to_string(),
-                    rolled_back_at: 1,
-                    spent: true,
-                }),
-                ..SelfUpdateRecord::default()
-            },
-        )
-        .expect("store");
-        std::fs::write(
-            state.join(MARKER_OF_0_8_8),
-            marker_as_0_8_8_writes(&marker).to_string(),
-        )
-        .expect("the marker of 0.8.8");
-
-        let startup = start(&state, &exe, "2.0.0", 7_005);
-        assert!(
-            matches!(&startup, Startup::OnProbation(m)
-                if m.attempts == 1 && m.from_0_8_8 && m.version == marker.version
-                    && m.switched_at == Some(7_000)),
-            "the same probation, switched when the first start read it: {startup:?}"
-        );
-        assert!(!state.join(MARKER_OF_0_8_8).exists());
-        assert!(
-            load_record(&state).retry.is_some(),
-            "the rest of the record stays"
-        );
-    }
-
-    /// A rollback of a probation that came from the marker of 0.8.8 leaves `update-outcome.json`
-    /// as 0.8.8 reads it before `current` moves back, and removes the record once it has moved.
-    /// 0.8.8 then reports the rollback and echoes the offer, and is not offered the version again.
-    /// Verifies: CLT-self-update-one-lifecycle
-    #[test]
-    fn a_rollback_of_a_probation_from_0_8_8_leaves_the_outcome_0_8_8_reads() {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        #[allow(dead_code)] // read for its shape alone
-        struct OutcomeOf088 {
-            version: String,
-            package_hash_hex: String,
-            #[serde(default)]
-            all_packages_hash_hex: String,
-            error: Option<String>,
-            #[serde(default)]
-            rolled_back: bool,
-        }
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let state = dir.path().join("state");
-        let (marker, layout, exe) = laid_out(&dir.path().join("install"), &state);
-        std::fs::write(
-            state.join(MARKER_OF_0_8_8),
-            marker_as_0_8_8_writes(&marker).to_string(),
-        )
-        .expect("the marker of 0.8.8");
-        start(&state, &exe, "2.0.0", 7_000);
-        let past = 7_000 + DEADLINE.as_secs();
-
-        // The outcome of 0.8.8 is written before `current` moves: a rollback whose pointer cannot
-        // move has written it already, with the cause in the record's probation.
-        #[cfg(unix)]
-        {
-            block_current(&layout);
-            assert!(on_start_as(&state, &exe, "2.0.0", DEADLINE, past).is_err());
-            assert!(
-                state.join(OUTCOME_OF_0_8_8).exists(),
-                "written before the pointer moves"
-            );
-            let probation = load_record(&state).probation.expect("the probation stays");
-            assert!(probation.rolling_back.is_some(), "{probation:?}");
-            unblock_current(&layout, &marker.new_dir);
-            std::fs::remove_file(state.join(OUTCOME_OF_0_8_8)).expect("the outcome of 0.8.8");
-        }
-
-        let startup = start(&state, &exe, "2.0.0", past);
-        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
-        assert_eq!(
-            std::fs::canonicalize(layout.current()).expect("current resolves"),
-            std::fs::canonicalize(&marker.previous_dir).expect("previous resolves"),
-        );
-        assert!(
-            !record_path(&state).exists(),
-            "0.8.8 reads none of the record"
-        );
-        let written = std::fs::read(state.join(OUTCOME_OF_0_8_8)).expect("the outcome of 0.8.8");
-        let outcome: OutcomeOf088 =
-            serde_json::from_slice(&written).expect("as 0.8.8 reads it, field for field");
-        assert_eq!(outcome.version, "2.0.0");
-        assert_eq!(outcome.package_hash_hex, "abcd");
-        assert_eq!(outcome.all_packages_hash_hex, "ef01");
-        assert!(outcome.rolled_back);
-        assert!(
-            outcome
-                .error
-                .as_deref()
-                .is_some_and(|e| e.contains("did not reach the Server within 1800 s")),
-            "the cause"
-        );
-    }
-
     /// A commit whose write fails keeps its effect: the run writes the end of the probation again
     /// at the next call of the port, here an install. That install then finds no probation, and a
     /// later start finds the outcome, not a probation it could roll back.
@@ -3436,7 +3158,7 @@ mod tests {
         record_end(&state, "self_update.committed", "committed", &marker, None);
 
         assert!(commit(&state, &marker));
-        let commits = crate::audit::entries(&state)
+        let commits = crate::observability::audit::entries(&state)
             .iter()
             .filter(|entry| entry["event"] == "self_update.committed")
             .count();

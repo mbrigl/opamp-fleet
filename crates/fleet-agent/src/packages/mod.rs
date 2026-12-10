@@ -4,6 +4,10 @@
 //! verification; what the origin rule protects is what a download exposes — the offered headers and
 //! this Client's certificate — and that a host never reaches past its Server for software.
 
+pub mod floors;
+pub mod install;
+pub mod update;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -129,7 +133,10 @@ pub async fn download_and_verify_patiently(
     let origin = ServerOrigin::new(config)?;
     // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
     // certificate belongs: the download route sits behind the Agent plane's handshake.
-    let identified = download_client(crate::tls::client_tls(config)?, config.http_proxy())?;
+    let identified = download_client(
+        crate::connection::tls::client_tls(config)?,
+        config.http_proxy(),
+    )?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
     // it. This line goes to the log file, and through the bridge to the destination the Server named
     // (CLT-agent-and-gateway-measures), which is the same reason the span below carries the redacted form: a pre-signed
@@ -1001,9 +1008,9 @@ impl<'a> Refusals<'a> {
 
     /// Records the refusal of `package` by `check`, and hands `reason` back.
     fn refuse(&self, package: &PackageDownload, check: &str, reason: String) -> String {
-        crate::audit::record(
+        crate::observability::audit::record(
             self.state_dir,
-            crate::audit::Entry::new("package.refused", "refused")
+            crate::observability::audit::Entry::new("package.refused", "refused")
                 .agent(&self.agent)
                 .text("check", check)
                 .text("package", &package.name)
@@ -1019,10 +1026,10 @@ impl<'a> Refusals<'a> {
 /// ([`ClientConfig::staging_dir_for`]).
 fn agent_of(config: &ClientConfig, staging_dir: &Path) -> String {
     if staging_dir == config.staging_dir_for(None) {
-        return crate::audit::CLIENT.to_string();
+        return crate::observability::audit::CLIENT.to_string();
     }
     staging_dir.parent().and_then(Path::file_name).map_or_else(
-        || crate::audit::CLIENT.to_string(),
+        || crate::observability::audit::CLIENT.to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
 }
@@ -1298,8 +1305,11 @@ mod tests {
         fleet_tls::install_ring_provider();
         let config: ClientConfig =
             toml::from_str(&format!("endpoint = \"{endpoint}\"\n")).expect("config");
-        let client =
-            download_client(crate::tls::client_tls(&config).expect("tls"), None).expect("client");
+        let client = download_client(
+            crate::connection::tls::client_tls(&config).expect("tls"),
+            None,
+        )
+        .expect("client");
         (ServerOrigin::new(&config).expect("origin"), client)
     }
 
@@ -1728,7 +1738,7 @@ mod tests {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"artifact");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let signature = keypair
             .sign(&fleet_core::package::statement(
                 "otelcol",
@@ -1755,7 +1765,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let bytes = b"the-binary";
         let (_, staged) = stage(&dir, bytes);
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1803,7 +1813,7 @@ mod tests {
         let refused = verify_staged(&record, &staged, &offer(hash, signature), &public);
 
         assert!(refused.is_err(), "{refused:?}");
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 1, "{entries:#?}");
         let entry = &entries[0];
         assert_eq!(entry["event"], "package.refused");
@@ -1821,7 +1831,7 @@ mod tests {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"the-binary");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -2052,7 +2062,7 @@ mod tests {
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"the-binary");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let statement = fleet_core::package::statement("otelcol", "1.0.0", &hash);
         let signed = pair(&ed25519, &ml_dsa, &statement);
@@ -2093,7 +2103,7 @@ mod tests {
         let refused = check(other).expect_err("both cover the version");
         assert!(refused.contains("Ed25519 and ML-DSA-65"), "{refused}");
 
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 3, "{entries:#?}");
         assert!(entries.iter().all(|entry| entry["check"] == "signature"));
     }

@@ -652,8 +652,8 @@ mod tests {
         );
     }
 
-    /// A file that does not parse fails startup loudly rather than being skipped (DEV-ten-crates-drivers-apart's
-    /// principle, as every store here applies it).
+    /// A file that does not parse fails startup loudly rather than being skipped
+    /// (DEV-ten-crates-drivers-apart's principle, as every store here applies it).
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_corrupt_record_fails_the_load_by_name() {

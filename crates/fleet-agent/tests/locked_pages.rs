@@ -5,7 +5,7 @@
 //! the page's lock is the buffer's alone. Linux only, where `/proc/self/smaps` tells it.
 #![cfg(target_os = "linux")]
 
-use fleet_agent::locked::{Locked, SecretKind};
+use fleet_agent::platform::locked::{Locked, SecretKind};
 
 /// Whether the kernel holds the page at `address` locked: the `lo` flag of the mapping that holds
 /// it in `/proc/self/smaps`. A lock splits a mapping, so the flag is the page's own.

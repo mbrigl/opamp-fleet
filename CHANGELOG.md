@@ -15,7 +15,37 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
-## [0.8.11]
+## [0.8.12]
+
+### Changed
+
+- **The Client's log targets name its modules by their new places.** The Client's modules are
+  grouped by concern, so a line logged under `fleet_agent::transport` is now logged under
+  `fleet_agent::connection::transport`. The others: `config_file` and `config_init` under
+  `config::`; `connection`, `csr` and `tls` under `connection::` (`connection` as
+  `connection::settings`); `floors`, `install` and `update` under `packages::`; `telemetry`,
+  `logging`, `audit` and `span` under `observability::`; `host`, `locked`, `process_marks`,
+  `storage` and `win32` under `platform::`. **What to do:** a `RUST_LOG` or a log level the Server
+  sends that names one of these modules by its path names the new path.
+
+### Removed
+
+- **A Client no longer takes over a self-update that 0.8.8 started**
+  ([CLT-self-update-one-lifecycle §25](docs/adr/CLT-self-update-one-lifecycle.md)). It reads no
+  `update-marker.json` and writes no `update-outcome.json` for a rollback to 0.8.8. **What to do:**
+  take a host still on 0.8.8 to a release from 0.8.9 to 0.8.11 first
+  ([Upgrading](docs/manual/upgrade.md#from-088-to-089)).
+- **A Client no longer refuses to start when it finds a `client.toml` beside a missing
+  `supervisor.toml`**
+  ([CLT-installed-service-capped-log §8](docs/adr/CLT-installed-service-capped-log.md)). It comes
+  up on defaults and manages nothing, as with any missing configuration. **What to do:** a host
+  that still has only a `client.toml` renames it to `supervisor.toml` before it takes this release.
+- **A `[self_update]` section fails the load with the message of any unknown section**
+  ([CLT-self-update-one-lifecycle §2](docs/adr/CLT-self-update-one-lifecycle.md)), rather than one
+  naming `[packages] self_update`. The section is refused as before. **What to do:** nothing; a
+  configuration that loads today loads on.
+
+## [0.8.11] - 2026-12-10
 
 ### Added
 
@@ -702,7 +732,7 @@ a test dependency updated. **What to do:** nothing.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). The key
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). The key
   the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
   Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed, as
   the other secrets already were. Nothing is configured.
@@ -1133,8 +1163,8 @@ a test dependency updated. **What to do:** nothing.
 
 - **The CA keys and the audit key may live on a PKCS#11 token, and instances that reach it serve
   side by side**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md),
-  [SEC-admission-by-client-certificate §8 and §17](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md),
+  [SEC-admission-bootstrap-ca-optional §8 and §17](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   `[pkcs11]` names the token by `module`, `token_label` and `pin_file`, and `[client_ca] key_label`,
   `[enrolment] bootstrap_ca_key_label` and `[audit] key_label` name its keys in place of the key
   files; a key is named by a file or a label, never both. The token signs and the Server builds
@@ -1240,7 +1270,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A renewal proof may come from any client CA in `[tls] client_ca_file`, and from a client leaf
   alone**
-  ([SEC-admission-by-client-certificate §40](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional §40](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   A renewal was accepted only from a certificate the client CA of `[client_ca]` signed.
   It is now accepted from a certificate any CA of `client_ca_file` issued directly, named as its
   issuer and signed with its key, so a host renews across a move to new CA keys; a certificate
@@ -2921,7 +2951,7 @@ a test dependency updated. **What to do:** nothing.
   certificate for its key. The revocation now takes it out of the queue, and an approval of a
   request whose bootstrap certificate is revoked is refused (`409`) with nothing signed. The
   revocation's audit entry counts the withdrawn requests as `withdrawn_requests`
-  ([SEC-admission-by-client-certificate §28](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional §28](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
 
 ## [0.5.4] - 2026-10-15
 
@@ -2983,7 +3013,7 @@ a test dependency updated. **What to do:** nothing.
 - **A client certificate past its end is refused on every request**, not only in the TLS
   handshake: a kept-alive HTTP or HTTP/2 connection gets `401` on `/v1/opamp` and on the download
   route once its certificate has expired
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   **What to do:** nothing; a Client that renews on time never meets it.
 - **A peer is a fleet member only when its certificate verifies against a client CA's key**, not
   when its issuer merely carries a client CA's name. **What to do:** nothing.
@@ -3013,7 +3043,7 @@ a test dependency updated. **What to do:** nothing.
   are counted per peer before they are queued and hold at most half of the queue, so admissions and
   operator acts are still recorded under a flood. **What to do:** nothing.
 - **A Gateway reads the revocation list within 128 MiB** (CLT-modes-and-gateway,
-  SEC-admission-by-client-certificate). A larger list is refused as unreadable, and a Gateway that
+  SEC-admission-bootstrap-ca-optional). A larger list is refused as unreadable, and a Gateway that
   holds no list younger than 300 s admits nobody. The bound holds every list the Server names with
   up to eight client CA subjects and serials of the length RFC 5280 allows. **What to do:** keep
   `client_ca_file` to eight certificates or fewer, and revoke only serials of real certificates.
@@ -3222,7 +3252,7 @@ a test dependency updated. **What to do:** nothing.
   `BadRequest`, which told the Agent to give up.
 - **A certificate names its host, and a host speaks only for its own Agents**
   ([SEC-bootstrap-certificates-and-enrolment §11](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
-  [SEC-admission-by-client-certificate §12](docs/adr/SEC-admission-by-client-certificate.md), and
+  [SEC-admission-bootstrap-ca-optional §12](docs/adr/SEC-admission-bootstrap-ca-optional.md), and
   [CLT-modes-and-gateway §18](docs/adr/CLT-modes-and-gateway.md)). Every certificate the Server
   signs carries `urn:opamp-fleet:host:<id>`; a connection
   reporting for an Agent another host reported first is re-keyed, and a host holds at most three
@@ -3251,7 +3281,7 @@ a test dependency updated. **What to do:** nothing.
   rewrite it unseen.
 
 - **`server.toml` holds no credential that authenticates on its own**
-  ([SEC-admission-by-client-certificate §21](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional §21](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   An
   operator's
   Basic password in `[rest.auth]` is listed as an Argon2id hash; `server hash-credential --basic`
@@ -3270,7 +3300,7 @@ a test dependency updated. **What to do:** nothing.
   is refused, naming the block and the key, and the running set stays as it is.
 
 - **Revocation that takes effect at once**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   `POST /api/v1/revocations` revokes a certificate, by issuing CA (`client` or `bootstrap`) and
   serial and with every renewal of it; the Server refuses it and closes every session it admitted.
   `GET /api/v1/certificates` lists what the client CA signed. Every certificate the client CA
@@ -3278,7 +3308,7 @@ a test dependency updated. **What to do:** nothing.
   list is kept in `config_dir/revocation/`. **What to do:** nothing; back that directory up with
   the rest of `config_dir`.
 - **A CSR naming another Agent's `instance_uid` is refused**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   The Client of
   this project names none and is not affected.
 - **`service config` asks the questionnaire of `install --interactive` again on an installed
@@ -3310,7 +3340,7 @@ a test dependency updated. **What to do:** nothing.
   artifacts are unaffected.
 - **Breaking: the Agent plane admits by a client certificate alone, and the fleet credential is
   gone**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md),
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md),
   [SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md),
   [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md),
   [SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md),
@@ -3334,7 +3364,7 @@ a test dependency updated. **What to do:** nothing.
   Client needs a client certificate.
 - **A Gateway refuses a certificate the Server revoked, and admits nobody until its host is
   marked** ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
-  [SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  [SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   A host
   marked as a Gateway fetches the revoked certificates of the client CA from
   `GET /v1/gateway/revocations` every 30 s and refuses them downstream with `401`, closing their
@@ -3352,7 +3382,7 @@ a test dependency updated. **What to do:** nothing.
   longer verify.
 
 - **Client certificates live 30 days by default, not 90**
-  ([SEC-admission-by-client-certificate §8](docs/adr/SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional §8](docs/adr/SEC-admission-bootstrap-ca-optional.md));
   a Client renews at two thirds of the life. **What to do:** nothing, unless a host is offline
   longer than about 20 days; then set `[client_ca] validity_days` higher.
 - **A Client moves to an offered endpoint only when its own `[tls] ca_file` vouches for it**
@@ -3389,7 +3419,7 @@ a test dependency updated. **What to do:** nothing.
   Client, sign every entry of every Deployment before rolling it out, and list any mirror in
   `allowed_sources`.
 - **Every Agent is admitted by a client certificate, and a new host is approved by an operator**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md),
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md),
   [CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
   [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   The Server requires `[tls] client_ca_file`, and asks for the client certificate in
@@ -3419,7 +3449,7 @@ a test dependency updated. **What to do:** nothing.
 - **The Gateway's downstream endpoint and the Supervisor Endpoint bound connection setup** as the
   Server's two planes do: a peer has 30 seconds to send its request headers, and on a TLS Gateway
   10 seconds to complete the handshake
-  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). A
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). A
   plaintext Gateway now drains for at most 35 seconds on shutdown, as a TLS one already did.
   **What to do:** nothing.
 
@@ -3518,7 +3548,7 @@ a test dependency updated. **What to do:** nothing.
   deadline, so a large upload over a slow link still completes, and an idle connection is left
   alone. **What to do:** nothing.
 - **An enrolment and a renewal each issue one certificate, not two**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   A
   Client that received its certificate sent the request it had just been answered for once more
   on its next connection, and the Server signed it again, so every host held a second valid
@@ -3719,7 +3749,7 @@ a test dependency updated. **What to do:** nothing.
   [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)) could not be
   attributed to the version that wrote it — and then the trust and the client certificate actually
   in force, which is a Server-issued one no `supervisor.toml` mentions when there is one
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   A
   configuration file that is not there is now said out loud as well, because a mistyped `--config`
   otherwise starts cleanly on defaults and supervises nothing. **What to do:** nothing; anything
@@ -4147,7 +4177,7 @@ a test dependency updated. **What to do:** nothing.
   is deliberately never gated; the reasons are recorded at the code and in the conformance matrix so
   the non-gate is not mistaken for an omission.
   **What to do:** nothing against this project's Server, which declares what it exercises. This
-  matters for third-party Servers (API-protocol-pinned-interop-checked): one implementing only the
+  matters for third-party Servers (API-protocol-checked-by-two-oracles): one implementing only the
   two mandatory bits now sees a Client that respects that.
 
 - **A refused own-telemetry destination was acknowledged as applied.** A destination the Client
@@ -4236,7 +4266,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **Basic authentication for the REST API and the UI**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   `[rest.auth.basic_users]`
   in `server.toml` — `user = "password"`, several allowed — guards the **whole** Operator plane:
   `/api/v1/…`, the OpenAPI document, `/api/v1/docs`, and the UI at `/`. A request without a matching
@@ -4256,7 +4286,7 @@ a test dependency updated. **What to do:** nothing.
 - **The REST API and the UI moved to their own port, on loopback**
   ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
   superseding the single-listener decision of
-  [DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). The Server
+  [DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). The Server
   now serves two planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the
   OpAMP endpoint
   and the package download an offer's `download_url` points at. The **Operator plane** is new —
@@ -4325,7 +4355,7 @@ a test dependency updated. **What to do:** nothing.
   place; such an artifact is now unpacked instead. Nothing else changes: `.tar.gz` stays the
   right container for a tree on Unix, being the one that carries file modes.
 - **The operator tools moved to their own crate**
-  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
   `opamp-package-sign` and the new `opamp-package-fetch` are `crates/package-tools`, not binaries
   of the Client: the crate that runs on every managed host no longer carries tooling that never
   runs there. The binaries keep their names and their behaviour.
@@ -4439,10 +4469,10 @@ a test dependency updated. **What to do:** nothing.
 - **The Server bounds how many Agent records it holds** — a new `max_agents` in `server.toml`
   (default 100 000). A report bearing a *new* `instance_uid` past the ceiling is answered
   `Unavailable` (retry later) instead of admitted, so a peer minting fresh self-asserted UIDs
-  (SEC-admission-by-client-certificate) cannot exhaust memory and disk; Agents already known keep
+  (SEC-admission-bootstrap-ca-optional) cannot exhaust memory and disk; Agents already known keep
   reporting. **What to do:** nothing for a normal fleet. A very large deployment can raise
   `max_agents`; the real defence against an anonymous flood is `[auth]`
-  (SEC-admission-by-client-certificate), and this is the backstop while it is off.
+  (SEC-admission-bootstrap-ca-optional), and this is the backstop while it is off.
 
 - **The Server warns at startup when a credential-bearing offer runs without `[auth]`.** A
   `[connection_offer]` credential (SEC-connection-settings-never-plaintext) or `[telemetry_offer]`
@@ -4646,7 +4676,7 @@ a test dependency updated. **What to do:** nothing.
   request same-origin — a browser stamps `Sec-Fetch-Site` and forbids page scripts from forging it,
   so a cross-site call is refused with `403`. Non-browser clients (`curl`, a portal) send no such
   header and are unaffected; no API client or token changes. This is not operator authentication,
-  which remains a separate decision (SEC-admission-by-client-certificate).
+  which remains a separate decision (SEC-admission-bootstrap-ca-optional).
 
 - **The package store has a whole-store size ceiling.** The upload route bounded a single artifact
   by `max_package_size_bytes` but nothing bounded the *store*, so a caller could fill the disk by
@@ -4658,7 +4688,7 @@ a test dependency updated. **What to do:** nothing.
 - **A Gateway now serves its downstream hop over TLS, and `[gateway.tls] client_ca_file` gates who
   may connect.** The `[gateway.tls]` section
   ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
-  [SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md))
+  [SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md))
   was read and
   then ignored: the endpoint stayed plaintext and the client CA verified nobody, so the downstream
   `Authorization` credential travelled in the clear and any peer could connect and report under any
@@ -4688,7 +4718,7 @@ a test dependency updated. **What to do:** nothing.
   action required.
 
 - **The enrolment private key is written owner-only from the start.** `client-key.pem`
-  (SEC-admission-by-client-certificate) was created at the umask default and narrowed to `0600` only
+  (SEC-admission-bootstrap-ca-optional) was created at the umask default and narrowed to `0600` only
   afterwards, leaving a brief window in which another local user could read it. The mode is now set
   in the open call, closing the window. No operator action required.
 
@@ -4832,7 +4862,7 @@ a test dependency updated. **What to do:** nothing.
   running to completion first.
 
   Both endpoints now read one implementation of the rule
-  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). Nothing to
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). Nothing to
   change on any host — an affected Agent works through a Gateway as soon as it runs this version.
 
 - **`server --version` now names the build it is, not the release it is heading for.** It printed
@@ -5176,7 +5206,7 @@ a test dependency updated. **What to do:** nothing.
   whatever the Client logs. The protocol explicitly permits this refusal.
 
 - **Mutual TLS, with client certificates this Server issues itself**
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   Goal 17 is
   complete: the connection is encrypted, and the peer at each end can now be proved.
 
@@ -5345,7 +5375,7 @@ a test dependency updated. **What to do:** nothing.
   so a Server offering either was told the settings were in force when they were not. It now applies
   everything it does honour — endpoint, credential, heartbeat, certificate — and reports `FAILED`
   with an `error_message` naming what it dropped
-  ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
 
   Nothing to do on any host. A Server whose `[connection_offer]` never carried those fields — this
   project's Server cannot — sees no change at all.

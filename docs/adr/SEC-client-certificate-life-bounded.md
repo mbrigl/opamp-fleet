@@ -11,10 +11,10 @@
 issues end at most 90 days after it is issued. **Q-1**'s refusals set the pattern: a setting
 that breaks a quality goal stops the start, naming the setting.
 
-[SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md) has the Server
+[SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md) has the Server
 sign CSRs as a local CA while `[client_ca]` is configured. It sets `validity_days` to 30 by
-default and refuses `0`. It bounds nothing above. A `server.toml` with `validity_days = 3650`
-starts today, and the Server issues host certificates that live ten years.
+default and refuses `0`. Before this record it bounded nothing above. A `server.toml` with
+`validity_days = 3650` started, and the Server issued host certificates that live ten years.
 [SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md) lets the ML-DSA client CA
 take the same `validity_days`, so the gap is the same for an ML-DSA-65 client certificate.
 
@@ -27,14 +27,12 @@ Four facts shape the decision:
   ([OPS-operator-program-fleetctl §14](OPS-operator-program-fleetctl.md)). That cap answers a
   request on the Operator plane with `400`. The bound here is on a file read at startup. The two
   numbers agree, but each follows its own reason.
-- **One sentence of the record is wrong.**
-  [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md)
-  says that with 30 days "a host offline for a fortnight still renews on its own". The Client
-  renews at two thirds of the life (`RENEW_AFTER` in `crates/fleet-agent/src/csr.rs`,
-  [SEC-admission-by-client-certificate §10](SEC-admission-by-client-certificate.md)). A host
+- **A host has ten days to renew.** The Client renews at two thirds of the life (`RENEW_AFTER`
+  in `crates/fleet-agent/src/connection/csr.rs`,
+  [SEC-admission-bootstrap-ca-optional §10](SEC-admission-bootstrap-ca-optional.md)). A host
   that leaves just before that point has a third of 30 days, ten days, before its certificate
-  ends.
-  The accepted record stays as it is. The correction goes to the next normalization.
+  ends, as [SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md)
+  states.
 - **The refusal breaks a configuration that starts today.** An operator who chose a longer life
   must lower it before the upgrade, or the Server does not start.
 
@@ -47,7 +45,7 @@ and the ML-DSA-65 client certificate alike.
    - The Server must refuse a value above 90 at startup.
    - The refusal must name `[client_ca] validity_days` and the bound of 90.
    - The default of 30 and the refusal of `0` stay as
-     [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md) decides
+     [SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md) decides
      them.
 2. **The bound holds for both client CAs.** The ML-DSA client CA takes the same `validity_days`
    ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)), so the one refusal
@@ -65,10 +63,7 @@ and the ML-DSA-65 client certificate alike.
   [OPS-operator-program-fleetctl §14](OPS-operator-program-fleetctl.md) bounds;
 - the default of 30 days and the point of renewal;
 - certificates an operator provisions by hand in `supervisor.toml`, which the Server does not
-  issue;
-- the correction of
-  [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md),
-  left to the next normalization.
+  issue.
 
 ## Latitude
 
@@ -82,11 +77,10 @@ None.
   would know.
 - **Warn only.** The Server would start and issue as configured. Q-7 says a certificate *shall*
   end within 90 days, and a warning lets one live longer.
-- **Supersede SEC-admission-by-client-certificate with a record that carries the bound.** That
+- **Supersede the admission record of the time with a record that carries the bound.** That
   record decides admission, the Operator plane's guard, the revocation list and where the CA keys
-  live. Nothing in it is wrong except one sentence of
-  [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md).
-  Restating all of it to add one bound is heavy, and a normalization restates the record anyway.
+  live. Restating all of it to add one bound is heavy, and a normalization restates the record
+  anyway.
 - **Share `MAX_VALIDITY_DAYS` of the bootstrap certificate.** One number would serve both. The
   bootstrap cap follows from a request on the Operator plane, this one from Q-7. A change of one
   would silently move the other.
@@ -95,7 +89,8 @@ None.
 
 None external. The number is Q-7's. The facts are read in the code: the check of `[client_ca]` in
 `crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/ca.rs`, the cap in
-`crates/fleet-server/src/bootstrap.rs`, and `RENEW_AFTER` in `crates/fleet-agent/src/csr.rs`.
+`crates/fleet-server/src/bootstrap.rs`, and `RENEW_AFTER` in
+`crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
 
@@ -109,9 +104,6 @@ None external. The number is Q-7's. The facts are read in the code: the check of
   before its certificate ends. A host away longer must enrol again.
 - Rollback: an older Server accepts any value, so a downgrade starts with the lowered
   configuration as well as with the old one.
-- Follow-ups: the next normalization corrects the sentence of
-  [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md) on
-  a host offline for a fortnight; with 30 days such a host has ten days.
 
 ## Enforcement
 

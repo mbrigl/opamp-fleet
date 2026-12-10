@@ -12,14 +12,14 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
 
+use crate::config::init::{Answered, Bootstrap, Offered, Written};
 use crate::config::{ClientConfig, HeldBootstrapIdentity};
-use crate::config_init::{Answered, Bootstrap, Offered, Written};
+use crate::connection::transport::{self, RunOutcome};
 use crate::engine::{Engine, EngineAgent};
+use crate::platform::storage::Storage;
 use crate::service::runtime;
 use crate::shutdown::{shutdown_channel, Shutdown};
-use crate::storage::Storage;
 use crate::supervisor::agent::AgentState;
-use crate::transport::{self, RunOutcome};
 use fleet_util::nofollow::HeldDir;
 
 /// The files an enrolment writes into `state_dir`, the directory included — what `service config`
@@ -30,20 +30,20 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
     let mut files = vec![state_dir.to_path_buf()];
     files.extend(
         [
-            crate::storage::UID_FILE,
-            crate::tls::ISSUED_CERT_FILE,
-            crate::tls::ISSUED_KEY_FILE,
-            crate::tls::PENDING_KEY_FILE,
-            crate::tls::PENDING_CSR_FILE,
-            crate::connection::SETTINGS_FILE,
+            crate::platform::storage::UID_FILE,
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+            crate::connection::tls::PENDING_KEY_FILE,
+            crate::connection::tls::PENDING_CSR_FILE,
+            crate::connection::settings::SETTINGS_FILE,
             crate::config::ENROLMENT_TOKEN_FILE,
         ]
         .map(|name| state_dir.join(name)),
     );
     // The enrolment's entry on the audit record: on a state directory this run made, the
     // directory and its first file (SEC-client-audit-record-chained §1).
-    let audit = state_dir.join(crate::audit::DIR);
-    files.push(audit.join(crate::audit::first_file()));
+    let audit = state_dir.join(crate::observability::audit::DIR);
+    files.push(audit.join(crate::observability::audit::first_file()));
     files.push(audit);
     files
 }
@@ -158,9 +158,9 @@ async fn until_issued(
     announce: impl FnOnce(Option<String>),
 ) -> Result<bool, String> {
     // A certificate swap a crash cut short is completed before anything reads the state.
-    crate::csr::recover(&config.state_dir)?;
+    crate::connection::csr::recover(&config.state_dir)?;
     // Read now, so a pair that is no certificate and key is named before anything connects.
-    crate::tls::client_tls(&config)?;
+    crate::connection::tls::client_tls(&config)?;
 
     let storage = Storage::enrolling(config.state_dir.clone())
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
@@ -169,7 +169,7 @@ async fn until_issued(
     let state = AgentState::new_without_remote_config(
         config.name.clone(),
         storage,
-        crate::host::SystemHost,
+        crate::platform::host::SystemHost,
     )
     .map_err(|e| format!("cannot restore the agent state: {e}"))?;
     let (event_tx, events) = mpsc::channel(1);
@@ -183,9 +183,11 @@ async fn until_issued(
         events,
         event_tx,
     );
-    let telemetry = crate::telemetry::Telemetry::new();
+    let telemetry = crate::observability::telemetry::Telemetry::new();
 
-    announce(crate::csr::pending_fingerprint(&config.state_dir));
+    announce(crate::connection::csr::pending_fingerprint(
+        &config.state_dir,
+    ));
     loop {
         let outcome =
             transport::run(&mut engine, &mut config, &mut shutdown, &telemetry, None).await;
@@ -230,13 +232,19 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
     // Prepared as the enrolment prepares it, so the service finds the directory it would have.
     Storage::enrolling(config.state_dir.clone())
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
-    let dir = crate::csr::held(&config.state_dir)?;
+    let dir = crate::connection::csr::held(&config.state_dir)?;
     // The key first: a cut-short leave leaves no certificate, and the service then finds nothing.
     // Owner-only, through a temporary name and a rename, never through a link at either name, as
     // the Client writes its own key (CLT-accounts-network-and-sysusers §15).
     for (name, contents) in [
-        (crate::tls::LEFT_KEY_FILE, identity.key_pem.as_slice()),
-        (crate::tls::LEFT_CERT_FILE, identity.cert_pem.as_slice()),
+        (
+            crate::connection::tls::LEFT_KEY_FILE,
+            identity.key_pem.as_slice(),
+        ),
+        (
+            crate::connection::tls::LEFT_CERT_FILE,
+            identity.cert_pem.as_slice(),
+        ),
     ] {
         dir.write(name, contents, 0o600).map_err(|e| {
             format!(
@@ -259,11 +267,11 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
 /// Returns an error when the state directory cannot be prepared or the copy written.
 pub fn leave_token(
     config: &ClientConfig,
-    token: &crate::locked::Locked<String>,
+    token: &crate::platform::locked::Locked<String>,
 ) -> Result<PathBuf, String> {
     Storage::enrolling(config.state_dir.clone())
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
-    let dir = crate::csr::held(&config.state_dir)?;
+    let dir = crate::connection::csr::held(&config.state_dir)?;
     let copy = config.state_dir.join(crate::config::ENROLMENT_TOKEN_FILE);
     // Sized before it is filled, so no growth leaves an unwiped copy behind
     // (SEC-secrets-wiped-client-copies-locked §2).
@@ -302,26 +310,28 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
         dir.read(name, fleet_core::pkcs12::MAX_FILE_BYTES)
             .map(|mut bytes| std::mem::take(&mut *bytes))
     };
-    let cert = match read(crate::tls::LEFT_CERT_FILE) {
+    let cert = match read(crate::connection::tls::LEFT_CERT_FILE) {
         Ok(cert) => cert,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
             return Err(format!(
                 "cannot read {}: {e}",
-                state_dir.join(crate::tls::LEFT_CERT_FILE).display()
+                state_dir
+                    .join(crate::connection::tls::LEFT_CERT_FILE)
+                    .display()
             ))
         }
     };
-    let key_path = state_dir.join(crate::tls::LEFT_KEY_FILE);
-    let key = read(crate::tls::LEFT_KEY_FILE)
+    let key_path = state_dir.join(crate::connection::tls::LEFT_KEY_FILE);
+    let key = read(crate::connection::tls::LEFT_KEY_FILE)
         .map_err(|e| format!("cannot read {}: {e}", key_path.display()))?;
     Ok(Some(
         fleet_util::identity::BootstrapIdentity {
-            cert_pem: crate::tls::certificates_in(
-                &state_dir.join(crate::tls::LEFT_CERT_FILE),
+            cert_pem: crate::connection::tls::certificates_in(
+                &state_dir.join(crate::connection::tls::LEFT_CERT_FILE),
                 cert,
             )?,
-            key_pem: crate::tls::key_in(&key_path, key)?,
+            key_pem: crate::connection::tls::key_in(&key_path, key)?,
         }
         .into(),
     ))
@@ -358,7 +368,7 @@ pub async fn with_left(
     .await?;
     if issued {
         tracing::info!(state_dir = %state_dir.display(), "enrolled: the issued certificate is stored");
-        forget_left(&crate::csr::held(&state_dir)?)?;
+        forget_left(&crate::connection::csr::held(&state_dir)?)?;
     }
     Ok(issued)
 }
@@ -420,7 +430,10 @@ pub fn forget_left_in(state_dir: &Path) -> Result<bool, String> {
 fn forget_left(dir: &HeldDir) -> Result<bool, String> {
     forget_in(
         dir,
-        &[crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE],
+        &[
+            crate::connection::tls::LEFT_CERT_FILE,
+            crate::connection::tls::LEFT_KEY_FILE,
+        ],
     )
 }
 
@@ -535,12 +548,15 @@ fn read_once(
             roots,
             Some(&state_dir),
             offered.naming(path),
-            crate::tls::MAX_PEM_BYTES,
+            crate::connection::tls::MAX_PEM_BYTES,
         )
         .map_err(|e| e.to_string())
     };
     if let (None, Some(ca)) = (&config.ca_pem, config.ca_file()) {
-        config.ca_pem = Some(crate::tls::certificates_in(ca, read(ca)?.to_vec())?);
+        config.ca_pem = Some(crate::connection::tls::certificates_in(
+            ca,
+            read(ca)?.to_vec(),
+        )?);
     }
     // The proxy's password, where the run holds none yet: `password_file` is the file's word,
     // which the service's account may have written, and a link at its name is refused wherever
@@ -558,8 +574,8 @@ fn read_once(
     }
     config.bootstrap_identity = Some(match bootstrap {
         Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
-            cert_pem: crate::tls::certificates_in(cert, read(cert)?.to_vec())?,
-            key_pem: crate::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
+            cert_pem: crate::connection::tls::certificates_in(cert, read(cert)?.to_vec())?,
+            key_pem: crate::connection::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
         }
         .into(),
         // The decrypted key is never written: the connection reads it from memory.
@@ -691,7 +707,8 @@ mod tests {
         let admin = tempfile::tempdir().expect("admin");
         let large = admin.path().join("large.pem");
         let file = std::fs::File::create(&large).expect("large");
-        file.set_len(crate::tls::MAX_PEM_BYTES + 1).expect("size");
+        file.set_len(crate::connection::tls::MAX_PEM_BYTES + 1)
+            .expect("size");
 
         let refused = refusal(
             config(account.path(), &large),
@@ -713,7 +730,7 @@ mod tests {
         let (ca, _) = pair();
         let target = elsewhere.path().join("their-ca.pem");
         std::fs::write(&target, ca).expect("ca");
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::os::unix::fs::symlink(&target, &copy).expect("symlink");
 
         let refused = refusal(
@@ -822,7 +839,7 @@ mod tests {
         // Where the link leads, the rules of the account's directories hold.
         let theirs = admin.path().join("theirs.pem");
         std::fs::write(&theirs, &ca).expect("theirs");
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::os::unix::fs::symlink(&theirs, &copy).expect("link at the copy");
         let into = admin.path().join("into.pem");
         std::os::unix::fs::symlink(&copy, &into).expect("link to the copy");
@@ -1020,7 +1037,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let pair = bootstrap(admin.path());
         let mut config = config(account.path(), &copy);
@@ -1035,7 +1052,7 @@ mod tests {
         };
         std::fs::remove_file(cert).expect("remove the cert");
         std::fs::remove_file(key).expect("remove the key");
-        let tls = crate::tls::client_tls(&config).expect("built from memory");
+        let tls = crate::connection::tls::client_tls(&config).expect("built from memory");
         assert_eq!(tls.ca_pem.as_deref(), Some(ca.as_bytes()));
         assert!(tls.identity.is_some());
     }
@@ -1049,7 +1066,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (answered_ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         let answered = Answered {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
             ca: Some((copy.clone(), answered_ca.clone().into_bytes())),
@@ -1072,7 +1089,7 @@ mod tests {
         .expect("prepared from the answers");
         assert_eq!(prepared.endpoint, answered.endpoint);
         assert_eq!(prepared.ca_file(), Some(copy.as_path()));
-        let tls = crate::tls::client_tls(&prepared).expect("built");
+        let tls = crate::connection::tls::client_tls(&prepared).expect("built");
         assert_eq!(tls.ca_pem.as_deref(), Some(answered_ca.as_bytes()));
 
         // An answer without a CA leaves the built-in roots, whatever the file names.
@@ -1094,7 +1111,9 @@ mod tests {
         .expect("prepared from the answers");
         assert_eq!(prepared.ca_file(), None);
         assert_eq!(
-            crate::tls::client_tls(&prepared).expect("built").ca_pem,
+            crate::connection::tls::client_tls(&prepared)
+                .expect("built")
+                .ca_pem,
             None
         );
     }
@@ -1123,7 +1142,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let mut file = config(account.path(), &copy);
         file.endpoint = "wss://in-the-file.example.com/v1/opamp".to_string();
@@ -1146,7 +1165,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let mut kept = config(account.path(), &copy);
         kept.endpoint = "wss://theirs.example.net/v1/opamp".to_string();
@@ -1186,7 +1205,7 @@ mod tests {
             .expect("cert");
         let file = fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), PASSWORD)
             .expect("sealed");
-        std::fs::write(dir.join(crate::config_init::BOOTSTRAP_P12_FILE), file).expect("p12");
+        std::fs::write(dir.join(crate::config::init::BOOTSTRAP_P12_FILE), file).expect("p12");
         let password_file = dir.join("bootstrap.pass");
         std::fs::write(&password_file, format!("{PASSWORD}\r\n")).expect("password file");
         (cert.pem(), password_file)
@@ -1221,7 +1240,7 @@ mod tests {
         let fleet = tempfile::tempdir().expect("fleet files");
         let (cert_pem, password_file) = p12_with_password_file(fleet.path());
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
 
@@ -1231,7 +1250,7 @@ mod tests {
             &[],
         )
         .expect("password");
-        let bootstrap = crate::config_init::Beside::in_named_dir(fleet.path())
+        let bootstrap = crate::config::init::Beside::in_named_dir(fleet.path())
             .expect("fleet files")
             .unasked_enrolment(&config, Some(password.as_str()), &[account.path()])
             .expect("opened")
@@ -1243,18 +1262,26 @@ mod tests {
         let state_dir = &config.state_dir;
         let left = files_in(state_dir);
         let names: Vec<&str> = left.iter().map(|(name, _)| name.as_str()).collect();
-        assert!(names.contains(&crate::tls::LEFT_CERT_FILE), "{names:?}");
-        assert!(names.contains(&crate::tls::LEFT_KEY_FILE), "{names:?}");
         assert!(
-            !names.contains(&crate::tls::PENDING_KEY_FILE),
+            names.contains(&crate::connection::tls::LEFT_CERT_FILE),
+            "{names:?}"
+        );
+        assert!(
+            names.contains(&crate::connection::tls::LEFT_KEY_FILE),
+            "{names:?}"
+        );
+        assert!(
+            !names.contains(&crate::connection::tls::PENDING_KEY_FILE),
             "nothing was requested: {names:?}"
         );
-        let cert = std::fs::read(state_dir.join(crate::tls::LEFT_CERT_FILE)).expect("cert");
+        let cert =
+            std::fs::read(state_dir.join(crate::connection::tls::LEFT_CERT_FILE)).expect("cert");
         assert_eq!(
             fleet_tls::certificates(&cert).expect("a certificate"),
             fleet_tls::certificates(cert_pem.as_bytes()).expect("the p12's")
         );
-        let key = std::fs::read(state_dir.join(crate::tls::LEFT_KEY_FILE)).expect("key");
+        let key =
+            std::fs::read(state_dir.join(crate::connection::tls::LEFT_KEY_FILE)).expect("key");
         fleet_tls::private_key(&key).expect("a key");
         for (name, contents) in &left {
             assert!(
@@ -1265,7 +1292,10 @@ mod tests {
             );
         }
         #[cfg(unix)]
-        for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
+        for name in [
+            crate::connection::tls::LEFT_CERT_FILE,
+            crate::connection::tls::LEFT_KEY_FILE,
+        ] {
             use std::os::unix::fs::PermissionsExt as _;
             let mode = std::fs::metadata(state_dir.join(name))
                 .expect("metadata")
@@ -1275,7 +1305,7 @@ mod tests {
         }
         assert!(fleet
             .path()
-            .join(crate::config_init::BOOTSTRAP_P12_FILE)
+            .join(crate::config::init::BOOTSTRAP_P12_FILE)
             .exists());
         assert!(password_file.exists());
     }
@@ -1301,7 +1331,7 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
         let written = enrolling(bootstrap(admin.path()), Written::default());
@@ -1317,21 +1347,35 @@ mod tests {
         );
         let mut presenting = config.clone();
         presenting.bootstrap_identity = Some(identity);
-        assert!(crate::tls::client_tls(&presenting)
+        assert!(crate::connection::tls::client_tls(&presenting)
             .expect("tls")
             .identity
             .is_some());
         assert!(
-            state_dir.join(crate::tls::LEFT_CERT_FILE).exists(),
+            state_dir
+                .join(crate::connection::tls::LEFT_CERT_FILE)
+                .exists(),
             "kept until enrolled"
         );
 
         let (issued, issued_key) = pair();
-        std::fs::write(state_dir.join(crate::tls::ISSUED_CERT_FILE), issued).expect("issued");
-        std::fs::write(state_dir.join(crate::tls::ISSUED_KEY_FILE), issued_key).expect("key");
+        std::fs::write(
+            state_dir.join(crate::connection::tls::ISSUED_CERT_FILE),
+            issued,
+        )
+        .expect("issued");
+        std::fs::write(
+            state_dir.join(crate::connection::tls::ISSUED_KEY_FILE),
+            issued_key,
+        )
+        .expect("key");
         assert!(take_left(&config).expect("deleted").is_none());
-        assert!(!state_dir.join(crate::tls::LEFT_CERT_FILE).exists());
-        assert!(!state_dir.join(crate::tls::LEFT_KEY_FILE).exists());
+        assert!(!state_dir
+            .join(crate::connection::tls::LEFT_CERT_FILE)
+            .exists());
+        assert!(!state_dir
+            .join(crate::connection::tls::LEFT_KEY_FILE)
+            .exists());
     }
 
     /// A left file over the bound of a `bootstrap.p12` is refused, naming it, and not taken up.
@@ -1347,11 +1391,24 @@ mod tests {
             usize::try_from(fleet_core::pkcs12::MAX_FILE_BYTES).expect("bound") + 1,
             b'\n',
         );
-        std::fs::write(config.state_dir.join(crate::tls::LEFT_CERT_FILE), padded).expect("cert");
-        std::fs::write(config.state_dir.join(crate::tls::LEFT_KEY_FILE), key).expect("key");
+        std::fs::write(
+            config
+                .state_dir
+                .join(crate::connection::tls::LEFT_CERT_FILE),
+            padded,
+        )
+        .expect("cert");
+        std::fs::write(
+            config.state_dir.join(crate::connection::tls::LEFT_KEY_FILE),
+            key,
+        )
+        .expect("key");
 
         let refused = take_left(&config).expect_err("over the bound");
-        assert!(refused.contains(crate::tls::LEFT_CERT_FILE), "{refused}");
+        assert!(
+            refused.contains(crate::connection::tls::LEFT_CERT_FILE),
+            "{refused}"
+        );
     }
 
     /// `service uninstall` deletes the identity an install left and keeps everything else in the
@@ -1363,28 +1420,38 @@ mod tests {
         let account = tempfile::tempdir().expect("account");
         let admin = tempfile::tempdir().expect("admin");
         let (ca, _) = pair();
-        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        let copy = account.path().join(crate::config::init::SERVER_CA_FILE);
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
         let written = enrolling(bootstrap(admin.path()), Written::default());
         assert!(leave(&config, &written, &[account.path()]).expect("left"));
         let state_dir = &config.state_dir;
-        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+        std::fs::write(state_dir.join(crate::platform::storage::UID_FILE), "kept").expect("uid");
 
         assert!(forget_left_in(state_dir).expect("deleted"));
-        assert!(!state_dir.join(crate::tls::LEFT_CERT_FILE).exists());
-        assert!(!state_dir.join(crate::tls::LEFT_KEY_FILE).exists());
-        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(!state_dir
+            .join(crate::connection::tls::LEFT_CERT_FILE)
+            .exists());
+        assert!(!state_dir
+            .join(crate::connection::tls::LEFT_KEY_FILE)
+            .exists());
+        assert!(state_dir.join(crate::platform::storage::UID_FILE).exists());
         assert!(!forget_left_in(state_dir).expect("nothing left"));
         assert!(!forget_left_in(&account.path().join("gone")).expect("no state directory"));
 
         #[cfg(unix)]
         {
             let target = admin.path().join("bootstrap-key.pem");
-            std::os::unix::fs::symlink(&target, state_dir.join(crate::tls::LEFT_KEY_FILE))
-                .expect("link");
+            std::os::unix::fs::symlink(
+                &target,
+                state_dir.join(crate::connection::tls::LEFT_KEY_FILE),
+            )
+            .expect("link");
             assert!(forget_left_in(state_dir).expect("the link deleted"));
-            assert!(std::fs::symlink_metadata(state_dir.join(crate::tls::LEFT_KEY_FILE)).is_err());
+            assert!(std::fs::symlink_metadata(
+                state_dir.join(crate::connection::tls::LEFT_KEY_FILE)
+            )
+            .is_err());
             assert!(target.exists(), "what the link led to stays");
         }
     }
@@ -1400,19 +1467,19 @@ mod tests {
             state_dir: state_dir.clone(),
             ..ClientConfig::default()
         };
-        let token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EnrolmentToken,
+        let token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EnrolmentToken,
             "ofe1.aWQ.c2VjcmV0".to_string(),
         );
         let copy = leave_token(&config, &token).expect("left");
-        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+        std::fs::write(state_dir.join(crate::platform::storage::UID_FILE), "kept").expect("uid");
 
         assert!(forget_left_in(&state_dir).expect("deleted"));
         assert!(
             std::fs::symlink_metadata(&copy).is_err(),
             "the copy is gone"
         );
-        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(state_dir.join(crate::platform::storage::UID_FILE).exists());
         assert!(!forget_left_in(&state_dir).expect("nothing left"));
 
         #[cfg(unix)]
@@ -1542,8 +1609,8 @@ mod tests {
             state_dir: state_dir.clone(),
             ..ClientConfig::default()
         };
-        let token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EnrolmentToken,
+        let token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EnrolmentToken,
             "ofe1.aWQ.c2VjcmV0".to_string(),
         );
         #[cfg(unix)]

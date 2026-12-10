@@ -1,9 +1,9 @@
 # SEC-secrets-wiped-client-copies-locked: The application crates wipe the secrets they hold when they drop them, and the Client keeps the long-lived secrets of its own code out of swap
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-30
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/tls.rs`, `crates/fleet-agent/src/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config_init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/ca.rs`, `Password` in `crates/fleet-server/src/bootstrap.rs`, the Basic password in `crates/fleet-server/src/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/config.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config.rs` and `crates/fleet-agent/src/config_file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config_init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-tls/`, `crates/fleet-pki/`, `crates/fleet-transport/`, `crates/opamp-connect/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them the key of `fleet_tls::Identity` in `crates/fleet-tls/src/lib.rs`, the key of `fleet_pki::ml_dsa::MlDsaKey` in `crates/fleet-pki/src/ml_dsa.rs`, `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/ca.rs`, `Password` in `crates/fleet-server/src/bootstrap.rs`, the Basic password in `crates/fleet-server/src/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/config.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/platform/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
 
 ## Context
 
@@ -51,8 +51,8 @@ What the crates around the secrets do, read in the locked sources:
   own. `object_store` 0.14.2 keeps the key `AmazonS3Builder::with_secret_access_key` is handed as
   a `String`. Neither names `zeroize`.
 
-`opamp::tls::Identity` carries the key as PEM into every connection
-([DEV-six-crates-tokio-axum-socket2 §4](DEV-six-crates-tokio-axum-socket2.md)). There the key is
+`fleet_tls::Identity` carries the key as PEM into every connection
+([DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md)). There the key is
 a `Zeroizing` buffer, wiped on drop but not locked.
 
 A wipe does not reach a page the kernel swapped out. That page lies on disk until the swap is
@@ -61,10 +61,10 @@ memory out of core dumps, not out of swap. The human chose to lock the buffers o
 long-lived secrets, and to warn when the lock fails. Two facts shape where the lock lives:
 
 - The Client's own code holds its private key for one call. It hands the key to
-  `opamp::tls::Identity`, which keeps the long-lived copy. `opamp` is out of scope, so no buffer of
-  the Client's own holds that key long enough to lock.
+  `fleet_tls::Identity`, which keeps the long-lived copy. `fleet-tls` is out of scope, so no
+  buffer of the Client's own holds that key long enough to lock.
 - The locked buffer cannot live in `fleet-util`.
-  [DEV-six-crates-tokio-axum-socket2 §16](DEV-six-crates-tokio-axum-socket2.md) puts there only
+  [DEV-ten-crates-drivers-apart §16](DEV-ten-crates-drivers-apart.md) puts there only
   what the Client and the operator tool share, and the tool locks nothing (clause 7).
 
 ## Decision
@@ -81,9 +81,11 @@ here is any of these:
 - the Supervisor Endpoint token.
 
 1. **One dependency, default features.** `[workspace.dependencies]` pins `zeroize` once
-   ([DEV-six-crates-tokio-axum-socket2 §11](DEV-six-crates-tokio-axum-socket2.md)), with its
+   ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)), with its
    default `alloc` feature and no derive. `fleet-core`, `fleet-util`, `fleet-agent`,
-   `fleet-server` and `fleet-tools` name it where they hold a secret. It pulls no TLS or crypto
+   `fleet-server` and `fleet-tools` name it where they hold a secret. The library crates
+   `fleet-tls`, `fleet-pki`, `fleet-transport` and `opamp-connect` name it too, for the keys,
+   tokens and proxy credentials they hold. It pulls no TLS or crypto
    backend, so the rule of
    [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md) on the TLS
    and crypto backend holds.
@@ -95,21 +97,30 @@ here is any of these:
 3. **A copy is made only where a library takes ownership.** Where a crate demands an owned
    `String` or `Vec<u8>` of a secret, the code makes the copy at that call and nowhere earlier.
    While this project's code holds a crate's own type that implements `Zeroize`, such as
-   `PrivateKeyDer`, it wraps that value in `Zeroizing`.
+   `PrivateKeyDer`, it wraps that value in `Zeroizing`. The credentials this project's transport
+   crates hold for a connection, `opamp_connect::client::Connection::authorization` and
+   `fleet_transport::proxy::Proxy`'s `Proxy-Authorization`, are such copies: wiped when dropped,
+   and not locked.
 4. **What a library keeps is not wiped.** The following lie outside the reach of this project's
    code, and this decision makes no claim about them:
    - the keys `ring` holds inside `rcgen::KeyPair` and inside a rustls configuration;
-   - the copies `reqwest` and `p12-keystore` make;
+   - the copies `reqwest`, `http`'s `HeaderValue` and `p12-keystore` make;
    - the PostgreSQL password `tokio_postgres::Config::password` copies;
    - the S3 secret access key `AmazonS3Builder::with_secret_access_key` keeps;
    - the token the Managed Process receives.
 5. **The Client locks the pages of the secrets it keeps.**
    - A secret the Client process keeps beyond one call is held in one locked buffer type. The type
      holds the `Zeroizing` buffer of clause 2.
-   - Such secrets are the key of the bootstrap identity, `[packages] archive_key` and the
-     Supervisor Endpoint token.
+   - Such secrets are:
+     - the key of the bootstrap identity;
+     - `[packages] archive_key`;
+     - the Supervisor Endpoint token;
+     - the proxy's Basic password of `[proxy] password_file`
+       ([CLT-proxy-tunnel-in-fleet-transport §7](CLT-proxy-tunnel-in-fleet-transport.md));
+     - the enrolment token of `[enrolment] token_file`
+       ([SEC-enrolment-by-token §6](SEC-enrolment-by-token.md)).
    - The Client's private key is not among them. Its code holds the key for one call and hands it
-     to `opamp::tls::Identity`, whose copy is out of scope.
+     to `fleet_tls::Identity`, whose copy is out of scope.
    - The type lives in `fleet-agent`. The Client's core modules name it as they name `zeroize`.
    - The type locks the buffer's pages when the secret moves in. At drop it wipes the bytes first
      and unlocks the pages after.
@@ -123,8 +134,8 @@ here is any of these:
 
 **Out of scope:**
 
-- `opamp`. [DEV-six-crates-tokio-axum-socket2 §4](DEV-six-crates-tokio-axum-socket2.md) wipes
-  the key `opamp::tls::Identity` carries. Locking it changes the publishable crate's interface
+- `fleet-tls`. [DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md) wipes
+  the key `fleet_tls::Identity` carries. Locking it changes the publishable crate's interface
   again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
 - Excluding memory from core dumps, which
@@ -149,10 +160,11 @@ here is any of these:
   and gate access behind `expose_secret`. It costs a second crate and a wrapper every call site
   unwraps, where `Zeroizing` dereferences to the buffer and the `Debug` redactions exist already
   (`Identity`, `BootstrapIdentity`, `Password`). Not chosen.
-- **Include `opamp`.** It covers the copy that lives longest, but changes a clause of an accepted
-  ADR in the publishable crate's interface, which supersedes that ADR. Left to its own decision.
-- **Locking the private key in a buffer of the Client's own beside the `opamp` copy.** A second
-  long-lived copy only to lock it. The unlocked `opamp` copy stays all the same.
+- **Include `fleet-tls`.** It covers the copy that lives longest, but changes a clause of an
+  accepted ADR in the publishable crate's interface, which supersedes that ADR. Left to its own
+  decision.
+- **Locking the private key in a buffer of the Client's own beside the `fleet-tls` copy.** A
+  second long-lived copy only to lock it. The unlocked `fleet-tls` copy stays all the same.
 - **The locked buffer in `fleet-util`.** The operator tool would build a type it must not use.
 - **Core types holding plain `Zeroizing` buffers, locked only at the edge.** The secret would lie
   unlocked for as long as it sits in a core type.
@@ -179,7 +191,7 @@ here is any of these:
 - Negative / trade-offs: the protection is partial.
   - `ring`, `reqwest` and `p12-keystore` keep copies that live as long as a connection or a parse.
   - `tokio-postgres` and `object_store` keep theirs as long as the Server's record and blob stores.
-  - `opamp`'s `Identity` keeps the Client's key wiped on drop but unlocked.
+  - `fleet-tls`'s `Identity` keeps the Client's key wiped on drop but unlocked.
   - A `Vec` that grows reallocates and leaves the old buffer behind, so a secret buffer is read at
     its final size.
 - Negative / trade-offs: the signatures that carry a secret inside the application crates take and
@@ -188,7 +200,7 @@ here is any of these:
   service account (V). The Client's locked secrets fit in a few pages. The key `ring` holds inside
   a rustls configuration stays unlocked (clause 4), so swap can still hold the Client's key.
 - Negative / trade-offs: the count of buffers per page takes a lock shared by the process.
-- Follow-ups: locking the key of `opamp::tls::Identity`.
+- Follow-ups: locking the key of `fleet_tls::Identity`.
 
 ## Enforcement
 
@@ -196,8 +208,9 @@ Tests carrying `Verifies: SEC-secrets-wiped-client-copies-locked` pin the types 
 the Applies-to line names at compile time. Each binds a secret to a `Zeroizing` type, so a change
 back to a plain buffer stops compiling (clauses 2 and 3):
 
-- `crates/fleet-agent/src/tls.rs` `the_clients_secrets_are_held_in_zeroizing_buffers`: the key of
-  `BootstrapIdentity`, the key `key_file` reads and the password `read_password_file` reads;
+- `crates/fleet-agent/src/connection/tls.rs` `the_clients_secrets_are_held_in_zeroizing_buffers`:
+  the key of `BootstrapIdentity`, the key `key_file` reads and the password `read_password_file`
+  reads;
 - `crates/fleet-core/src/pkcs12/file.rs` `the_key_a_file_opens_to_is_held_in_a_zeroizing_buffer`;
 - `crates/fleet-server/src/bootstrap.rs` `a_bootstrap_password_is_held_in_a_zeroizing_buffer`;
 - `crates/fleet-server/src/config.rs` `a_secret_file_is_read_into_a_zeroizing_buffer`;
@@ -208,17 +221,17 @@ outgrown copy is left unwiped:
 
 - `crates/fleet-agent/src/supervisor/channel.rs` `a_frame_never_outgrows_its_buffer`: a frame that
   carries a start's token is written into a buffer of its final size;
-- `crates/fleet-agent/src/config_init.rs`
+- `crates/fleet-agent/src/config/init.rs`
   `a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused`: a bootstrap PKCS#12 file or a
   password file over its bound is refused before it is read;
-- `crates/fleet-agent/src/config_file.rs`
+- `crates/fleet-agent/src/config/file.rs`
   `a_privileged_load_refuses_a_configuration_over_the_bound`: a `supervisor.toml` over its bound is
   refused before it is read into a buffer that would grow.
 
 A test with the same marker holds the `Debug` redaction this record relies on in place of a
 `Secret` type (see *Alternatives considered*):
 
-- `crates/fleet-agent/src/config.rs` `the_archive_key_is_redacted_in_debug`: the configuration's
+- `crates/fleet-agent/src/config/mod.rs` `the_archive_key_is_redacted_in_debug`: the configuration's
   `Debug` never shows `[packages] archive_key`, and still shows whether a key is set.
 
 That `zeroize` overwrites the bytes on drop is the crate's own tested behaviour. A test must not
@@ -226,14 +239,15 @@ read freed memory, since that is undefined behaviour.
 
 Tests with the same marker hold the lock (clauses 5, 6):
 
-- `crates/fleet-agent/src/locked.rs`:
+- `crates/fleet-agent/src/platform/locked.rs`:
   - `a_locked_buffer_is_locked_while_held_and_unlocked_after_the_wipe`;
   - `a_failed_lock_keeps_the_secret_and_reports_it`;
   - `a_shared_page_is_unlocked_with_its_last_buffer`;
 - `crates/fleet-agent/tests/locked_pages.rs` `a_dropped_buffer_leaves_its_page_unlocked`, in a test
   binary of its own, so no other test's buffer shares the page;
-- `crates/fleet-agent/src/tls.rs` `the_clients_long_lived_secrets_are_held_locked`, which pins the
-  types of the bootstrap identity's key, `[packages] archive_key` and the token at compile time.
+- `crates/fleet-agent/src/connection/tls.rs` `the_clients_long_lived_secrets_are_held_locked`, which
+  pins the types of the bootstrap identity's key, `[packages] archive_key` and the token at compile
+  time.
 
 **Not mechanically decidable:** whether a new secret is held in `Zeroizing` (clause 2), and whether
 a copy is made earlier than clause 3 allows. No check can tell a secret from other bytes; review

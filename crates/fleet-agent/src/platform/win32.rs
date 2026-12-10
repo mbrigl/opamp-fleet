@@ -4,8 +4,9 @@
 //!
 //! The SID text and the pipe's SDDL are plain string logic, compiled on every platform so that
 //! their tests run everywhere. The calls into the system are declared here by hand, each against
-//! its Microsoft Learn page: the `windows-sys` features they live in are not enabled anywhere in the
-//! build, and enabling them is a dependency decision (DEV-ten-crates-drivers-apart) this module does not take.
+//! its Microsoft Learn page: the `windows-sys` features they live in are not enabled anywhere in
+//! the build, and enabling them is a dependency decision (DEV-ten-crates-drivers-apart) this module
+//! does not take.
 
 /// The SID of `LocalSystem`, which never runs the second service and is never the Client's account
 /// where a process account is registered (CLT-accounts-network-and-sysusers §16).
@@ -2293,7 +2294,7 @@ mod lock_tests {
     use std::time::{Duration, Instant};
 
     const SDDL: &str = "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)";
-    const HELPER: &str = "win32::lock_tests::hold_the_install_lock_as_asked";
+    const HELPER: &str = "platform::win32::lock_tests::hold_the_install_lock_as_asked";
     const ALIAS: &str = "FLEET_HOLD_LOCK_ALIAS";
     const SECONDS: &str = "FLEET_HOLD_LOCK_SECONDS";
     const MARKER: &str = "FLEET_HOLD_LOCK_MARKER";

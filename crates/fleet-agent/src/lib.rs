@@ -13,41 +13,25 @@
 //! Client". The seam that *is* designed is CLT-plugins-act-through-the-core's: the Ports and the plugin registry in
 //! [`supervisor`].
 
-pub mod audit;
 pub mod cli;
 pub mod config;
-pub mod config_file;
-pub mod config_init;
 pub mod connection;
-pub mod csr;
 pub mod engine;
-pub mod floors;
 pub mod gateway;
-pub mod host;
-pub mod install;
-pub mod locked;
-pub mod logging;
+pub mod observability;
 pub mod packages;
-pub mod process_marks;
+pub mod platform;
 pub mod product;
 pub mod reconfigure;
 pub mod service;
 pub mod shutdown;
-pub mod span;
-pub mod storage;
 pub mod supervisor;
-pub mod telemetry;
 #[cfg(test)]
 mod test_support;
 // The recording proxy the tests of every crate share (CLT-proxy-tunnel-in-fleet-transport).
 #[cfg(test)]
 #[path = "../../fleet-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
-pub mod tls;
-pub mod transport;
-pub mod update;
-#[cfg(any(windows, test))]
-pub mod win32;
 
 /// Skips the test `test`, which needs what this host lacks — `needs` — and says so; on CI, whose
 /// runners have it, fails the test instead: a test that passes without running decides nothing.

@@ -277,8 +277,8 @@ fn a_listed_collector_runs_on_the_entries_the_operator_placed() {
     let marker = dir.path().join("marker");
 
     let supervisor_dir = dir.path().join("state/supervisors/otelcol");
-    let storage =
-        fleet_agent::storage::Storage::new(supervisor_dir.clone()).expect("the supervisor's dir");
+    let storage = fleet_agent::platform::storage::Storage::new(supervisor_dir.clone())
+        .expect("the supervisor's dir");
     storage
         .store_remote_config(&opamp::proto::AgentRemoteConfig {
             config: Some(opamp::proto::AgentConfigMap {

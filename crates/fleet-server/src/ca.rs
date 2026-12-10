@@ -113,9 +113,10 @@ pub const NO_ML_DSA_CA: &str = "the request is for an ML-DSA-65 key, and this Se
 
 impl ClientCa {
     /// Loads the CA from `[client_ca]`, its key from a file. Either file being unreadable, or a key
-    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-ten-crates-drivers-apart), and so does a
-    /// CA whose name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
-    /// Whether the key belongs to the certificate is not checked here.
+    /// that is not PKCS#8, fails startup rather than the first enrolment
+    /// (DEV-ten-crates-drivers-apart), and so does a CA whose name gives its certificates a common
+    /// name longer than 64 characters (OPS-operator-program-fleetctl §19). Whether the key belongs
+    /// to the certificate is not checked here.
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on).

@@ -1,5 +1,8 @@
 //! The Client's own configuration file — TOML (SRV-configuration-toml-and-environment).
 
+pub mod file;
+pub mod init;
+
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -74,11 +77,6 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// A `[self_update]` section, which CLT-self-update-one-lifecycle replaced with `[packages] self_update`. Read only
-    /// so that [`checked`](Self::checked) can refuse it, whatever it holds, naming the key that
-    /// replaces it.
-    #[serde(default, rename = "self_update")]
-    pub leftover_self_update: Option<serde::de::IgnoredAny>,
     /// Where this Client's own log goes when it runs as a service (CLT-installed-service-capped-log). Absent takes the
     /// defaults: a rotating file in the state directory, seven days kept.
     #[serde(default)]
@@ -101,7 +99,7 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub package_key_ml_dsa: Option<Vec<u8>>,
     /// The file's own text with secret values masked (see
-    /// [`redact_secrets`](crate::config_file::redact_secrets)), kept from load so the Client's own
+    /// [`redact_secrets`](crate::config::file::redact_secrets)), kept from load so the Client's own
     /// Agent can report it as its effective configuration — the file *is* what this Client runs (a
     /// file that fails to load fails startup, so a running Client and its file never disagree).
     /// `None` when no file exists and the defaults run.
@@ -583,7 +581,7 @@ pub struct PackagesConfig {
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
     /// wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     #[serde(default, deserialize_with = "secret")]
-    pub archive_key: Option<crate::locked::Locked<String>>,
+    pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
     /// before it rolls back (CLT-self-update-one-lifecycle). The new version reads it
     /// from its own file. Zero would roll every update back at once, so it fails startup.
@@ -601,7 +599,7 @@ pub struct PackagesConfig {
 #[derive(Clone, PartialEq, Eq)]
 pub struct HeldBootstrapIdentity {
     pub cert_pem: Vec<u8>,
-    pub key_pem: crate::locked::Locked<Vec<u8>>,
+    pub key_pem: crate::platform::locked::Locked<Vec<u8>>,
 }
 
 /// The key's buffer moves into the locked one; nothing is copied.
@@ -609,8 +607,8 @@ impl From<fleet_util::identity::BootstrapIdentity> for HeldBootstrapIdentity {
     fn from(identity: fleet_util::identity::BootstrapIdentity) -> Self {
         HeldBootstrapIdentity {
             cert_pem: identity.cert_pem,
-            key_pem: crate::locked::Locked::from_zeroizing(
-                crate::locked::SecretKind::BootstrapKey,
+            key_pem: crate::platform::locked::Locked::from_zeroizing(
+                crate::platform::locked::SecretKind::BootstrapKey,
                 identity.key_pem,
             ),
         }
@@ -646,9 +644,14 @@ impl std::fmt::Debug for PackagesConfig {
 /// (SEC-secrets-wiped-client-copies-locked); what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<crate::locked::Locked<String>>, D::Error> {
+) -> Result<Option<crate::platform::locked::Locked<String>>, D::Error> {
     Option::<String>::deserialize(deserializer).map(|value| {
-        value.map(|key| crate::locked::Locked::new(crate::locked::SecretKind::ArchiveKey, key))
+        value.map(|key| {
+            crate::platform::locked::Locked::new(
+                crate::platform::locked::SecretKind::ArchiveKey,
+                key,
+            )
+        })
     })
 }
 
@@ -736,10 +739,6 @@ fn default_probation_deadline_secs() -> u64 {
 fn default_rollback_retry_secs() -> u64 {
     21_600
 }
-
-/// The file name CLT-installed-service-capped-log §8 looks for beside a missing `supervisor.toml`, and the one reason
-/// a missing file is an error rather than the defaults.
-pub const LEGACY_CONFIG_FILE_NAME: &str = "client.toml";
 
 /// The `[logging]` section (CLT-installed-service-capped-log): this Client's own log, on disk, while it runs as a service.
 ///
@@ -1002,8 +1001,9 @@ pub struct GatewayTlsConfig {
 }
 
 impl GatewayConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): a pool of zero would carry nothing, and the pool is a WebSocket
-    /// pool — a polling upstream cannot carry the Server's pushes to the Agents behind it.
+    /// Loud validation (DEV-ten-crates-drivers-apart): a pool of zero would carry nothing, and the
+    /// pool is a WebSocket pool — a polling upstream cannot carry the Server's pushes to the Agents
+    /// behind it.
     fn check(&self, endpoint: &str) -> Result<(), String> {
         if self.upstream_connections == 0 {
             return Err("[gateway] upstream_connections must be at least 1".to_string());
@@ -1081,7 +1081,7 @@ pub struct ProxyConfig {
     /// ([`ClientConfig::read_proxy_password`]), locked against swap and wiped when it is dropped
     /// (SEC-secrets-wiped-client-copies-locked §5).
     #[serde(skip)]
-    pub password: Option<crate::locked::Locked<String>>,
+    pub password: Option<crate::platform::locked::Locked<String>>,
 }
 
 impl ProxyConfig {
@@ -1201,8 +1201,8 @@ impl ProxyConfig {
         let Some(proxy) = self.url.take() else {
             return Ok(());
         };
-        let password = crate::locked::Locked::from_zeroizing(
-            crate::locked::SecretKind::ProxyPassword,
+        let password = crate::platform::locked::Locked::from_zeroizing(
+            crate::platform::locked::SecretKind::ProxyPassword,
             password,
         );
         let proxy = proxy
@@ -1264,7 +1264,7 @@ pub struct EnrolmentConfig {
     /// ([`ClientConfig::read_enrolment_token`]), locked against swap and wiped when it is dropped
     /// (SEC-secrets-wiped-client-copies-locked §5).
     #[serde(skip)]
-    pub token: Option<crate::locked::Locked<String>>,
+    pub token: Option<crate::platform::locked::Locked<String>>,
 }
 
 /// The most an enrolment token file may hold (SEC-enrolment-by-token §6).
@@ -1361,8 +1361,9 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): half an identity is a configuration error, not a fallback to
-    /// none — a Server demanding mutual TLS would refuse the connection with no hint why.
+    /// Loud validation (DEV-ten-crates-drivers-apart): half an identity is a configuration error,
+    /// not a fallback to none — a Server demanding mutual TLS would refuse the connection with no
+    /// hint why.
     fn check(&self) -> Result<(), String> {
         match (&self.cert_file, &self.key_file) {
             (Some(_), None) => Err("[tls] cert_file needs key_file beside it".to_string()),
@@ -1471,7 +1472,6 @@ impl Default for ClientConfig {
             enrolment: None,
             leftover_auth: None,
             packages: None,
-            leftover_self_update: None,
             package_key: None,
             package_key_ml_dsa: None,
             source: None,
@@ -1543,7 +1543,7 @@ impl ClientConfig {
     /// The enrolment listener and the token this Client sends it, while it holds no certificate
     /// the Server issued and has read a token (SEC-enrolment-by-token §6); `None` else.
     #[must_use]
-    pub fn enrolling_by_token(&self) -> Option<(&str, &crate::locked::Locked<String>)> {
+    pub fn enrolling_by_token(&self) -> Option<(&str, &crate::platform::locked::Locked<String>)> {
         if self.is_enrolled() {
             return None;
         }
@@ -1589,16 +1589,6 @@ impl ClientConfig {
             enrolment
                 .check(config.tls.as_ref())
                 .map_err(|e| format!("{}: {e}", path.display()))?;
-        }
-        // Ignoring the old section would turn a written `enabled = false` into consent the moment
-        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-one-lifecycle).
-        if config.leftover_self_update.is_some() {
-            return Err(format!(
-                "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
-                 (true by default, `self_update = false` withdraws it), and the package is always \
-                 this Client's own Agent type. Replace the section with that key.",
-                path.display()
-            ));
         }
         // A deadline of zero would roll every update back at its first start
         // (CLT-self-update-one-lifecycle §28).
@@ -2282,39 +2272,6 @@ mod tests {
         }
     }
 
-    /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing
-    /// configuration is ordinarily the defaults and a warning; a missing one with the *old* name
-    /// beside it is an upgraded host that would otherwise come up on the development endpoint and
-    /// manage nothing, which is the failure nobody sees.
-    /// Verifies: CLT-installed-service-capped-log
-    #[test]
-    fn the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let expected = dir.path().join(crate::config_init::FILE_NAME);
-
-        // Neither file: an ordinary fresh host, and the defaults are the answer (CLT-installed-service-capped-log).
-        assert!(ClientConfig::load(&expected).is_ok());
-
-        std::fs::write(
-            dir.path().join(LEGACY_CONFIG_FILE_NAME),
-            "endpoint = \"wss://h/v1/opamp\"\n",
-        )
-        .expect("write the file this host was configured with");
-        let error = ClientConfig::load(&expected).expect_err("an upgraded host must not go quiet");
-        assert!(
-            error.contains(LEGACY_CONFIG_FILE_NAME)
-                && error.contains(crate::config_init::FILE_NAME),
-            "the refusal names both files: {error}"
-        );
-
-        // And once renamed, it is an ordinary configuration again.
-        std::fs::rename(dir.path().join(LEGACY_CONFIG_FILE_NAME), &expected).expect("rename");
-        assert_eq!(
-            ClientConfig::load(&expected).expect("loads").endpoint,
-            "wss://h/v1/opamp"
-        );
-    }
-
     /// CLT-self-update-one-lifecycle: the consent stands unless `[packages] self_update = false` withdraws it, and it
     /// is narrowed to the Client's own Agent type, which no key can change.
     /// Verifies: CLT-self-update-one-lifecycle
@@ -2355,11 +2312,11 @@ mod tests {
         );
     }
 
-    /// A `[self_update]` section fails the load whatever it holds, naming the key that replaced
-    /// it: ignored, a written `enabled = false` would become consent once a key is set.
+    /// A `[self_update]` section fails the load whatever it holds, as every unknown section does:
+    /// ignored, a written `enabled = false` would become consent once a key is set.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
-    fn a_self_update_section_fails_the_load_naming_the_packages_key() {
+    fn a_self_update_section_fails_the_load_as_unknown() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         for section in [
@@ -2369,8 +2326,7 @@ mod tests {
         ] {
             std::fs::write(&path, section).expect("write");
             let err = ClientConfig::load(&path).expect_err(section);
-            assert!(err.contains("[self_update] is no longer read"), "{err}");
-            assert!(err.contains("`self_update` in [packages]"), "{err}");
+            assert!(err.contains("unknown field `self_update`"), "{err}");
         }
     }
 
@@ -2378,7 +2334,7 @@ mod tests {
     /// ignored, it would be a list an operator believes is in force and is not (PKG-signed-packages-and-delivery §51).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
-    fn allowed_sources_fails_the_load_naming_the_key_as_removed() {
+    fn allowed_sources_fails_the_load_naming_the_key_as_unknown() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         for packages in [
@@ -2532,7 +2488,7 @@ mod tests {
         let path = dir.path().join("supervisor.toml");
         let state = dir.path().join("state");
         std::fs::create_dir_all(&state).expect("state");
-        let rollback = crate::update::installer::UpdateOutcome {
+        let rollback = crate::packages::update::installer::UpdateOutcome {
             version: "2.0.0".to_string(),
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: "ef01".to_string(),
@@ -2556,15 +2512,19 @@ mod tests {
         .expect("write");
         let config = ClientConfig::load(&path).expect("zero is not refused");
         assert_eq!(config.rollback_retry(), None, "zero turns the retry off");
-        let record = crate::update::installer::SelfUpdateRecord {
+        let record = crate::packages::update::installer::SelfUpdateRecord {
             outcome: Some(rollback),
             ..Default::default()
         };
-        let held =
-            crate::update::installer::hand_over(&state, record, config.rollback_retry(), 1_000);
+        let held = crate::packages::update::installer::hand_over(
+            &state,
+            record,
+            config.rollback_retry(),
+            1_000,
+        );
         assert_eq!(held.retry, None);
         assert!(
-            crate::update::installer::load_record(&state)
+            crate::packages::update::installer::load_record(&state)
                 .retry
                 .is_none(),
             "no retry is recorded"
@@ -3320,7 +3280,7 @@ mod tests {
     #[test]
     fn a_leftover_auth_section_is_ignored_with_a_notice() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         for section in [
             "[auth]\nbearer_token = \"s3cret\"\n",
             "[auth]\nusername = \"fleet\"\npassword = \"s3cret\"\n",
@@ -3337,7 +3297,7 @@ mod tests {
             let notice = config.leftover_auth_notice().expect("a notice");
             assert!(notice.contains("[auth]"), "{notice}");
 
-            let connection = crate::transport::connection(&config).expect("connection");
+            let connection = crate::connection::transport::connection(&config).expect("connection");
             assert_eq!(connection.authorization, None, "{section:?} was sent");
             let source = config.source.expect("source");
             assert!(!source.contains("s3cret"), "{source}");
@@ -3472,7 +3432,7 @@ mod tests {
     #[test]
     fn load_stashes_the_source_already_redacted() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(
             &path,
             "endpoint = \"wss://fleet:4320/v1/opamp\"\n[auth]\nbearer_token = \"s3cret\"\n",

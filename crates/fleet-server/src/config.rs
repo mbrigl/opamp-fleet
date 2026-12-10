@@ -1,5 +1,5 @@
-//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-ten-crates-drivers-apart,
-//! SRV-configuration-toml-and-environment).
+//! The Server's own configuration — TOML, from `server.toml` and its environment
+//! (DEV-ten-crates-drivers-apart, SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -1120,7 +1120,8 @@ impl RestAuthConfig {
     }
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
-    /// empty user or password is a half-written credential rather than an intent (DEV-ten-crates-drivers-apart).
+    /// empty user or password is a half-written credential rather than an intent
+    /// (DEV-ten-crates-drivers-apart).
     fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(
@@ -1161,8 +1162,8 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): no credential key, at least one offered field, and an endpoint
-    /// that keeps the fleet on TLS off the loopback.
+    /// Loud validation (DEV-ten-crates-drivers-apart): no credential key, at least one offered
+    /// field, and an endpoint that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
             ("bearer_token_file", &self.bearer_token_file),
@@ -1227,8 +1228,9 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): an empty section offers nothing and is never what an operator
-    /// meant, and an endpoint that is not an OTLP/HTTP URL would be refused by every Agent.
+    /// Loud validation (DEV-ten-crates-drivers-apart): an empty section offers nothing and is never
+    /// what an operator meant, and an endpoint that is not an OTLP/HTTP URL would be refused by
+    /// every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
     /// (CLT-agent-and-gateway-measures), which is a thing to be said rather than a URL to be
@@ -1369,8 +1371,9 @@ impl ClientCaConfig {
         )
     }
 
-    /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose certificates expire before
-    /// the Client would renew them, is a configuration error rather than a runtime surprise.
+    /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose
+    /// certificates expire before the Client would renew them, is a configuration error rather than
+    /// a runtime surprise.
     fn check(&self) -> Result<(), String> {
         if self.validity_days == 0 {
             return Err("[client_ca] validity_days must be greater than zero".to_string());
@@ -2902,7 +2905,8 @@ mod tests {
         let err = ServerConfig::load(&path).expect_err("an empty section must fail startup");
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
-        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-ten-crates-drivers-apart, SEC-admission-bootstrap-ca-optional).
+        // Bearer is not a scheme this plane has, and a typo fails loudly
+        // (DEV-ten-crates-drivers-apart, SEC-admission-bootstrap-ca-optional).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 

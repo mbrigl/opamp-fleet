@@ -6,9 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{
-    enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, LEGACY_CONFIG_FILE_NAME, SECRET_KEYS,
-};
+use crate::config::{enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, SECRET_KEYS};
 use fleet_util::nofollow::HeldDir;
 
 impl ClientConfig {
@@ -35,7 +33,6 @@ impl ClientConfig {
         read: impl Fn(&Path) -> std::io::Result<String>,
     ) -> Result<Self, String> {
         if !path.exists() {
-            legacy_name_beside(path)?;
             let default = ClientConfig::default();
             return Ok(ClientConfig {
                 path: Some(path.to_path_buf()),
@@ -163,8 +160,13 @@ impl ClientConfig {
     /// questionnaire asks for a bootstrap pair only while this is `false` (SEC-bootstrap-certificates-and-enrolment §16).
     #[must_use]
     pub fn is_enrolled(&self) -> bool {
-        self.state_dir.join(crate::tls::ISSUED_CERT_FILE).exists()
-            && self.state_dir.join(crate::tls::ISSUED_KEY_FILE).exists()
+        self.state_dir
+            .join(crate::connection::tls::ISSUED_CERT_FILE)
+            .exists()
+            && self
+                .state_dir
+                .join(crate::connection::tls::ISSUED_KEY_FILE)
+                .exists()
     }
 
     /// The client certificate and key this Client presents on both transports (SEC-admission-bootstrap-ca-optional), or
@@ -177,8 +179,9 @@ impl ClientConfig {
     pub fn client_identity(&self) -> Option<(PathBuf, PathBuf)> {
         if self.is_enrolled() {
             return Some((
-                self.state_dir.join(crate::tls::ISSUED_CERT_FILE),
-                self.state_dir.join(crate::tls::ISSUED_KEY_FILE),
+                self.state_dir
+                    .join(crate::connection::tls::ISSUED_CERT_FILE),
+                self.state_dir.join(crate::connection::tls::ISSUED_KEY_FILE),
             ));
         }
         let tls = self.tls.as_ref()?;
@@ -208,34 +211,6 @@ impl StateDirSource {
             Self::Default => "the default",
         }
     }
-}
-
-/// Refuses to carry on when the file this Client looks for is absent and a `client.toml` sits
-/// beside where it would be (CLT-installed-service-capped-log §8).
-///
-/// Everywhere else a missing configuration is not an error: a Client comes up on defaults, says so,
-/// and manages nothing until one exists (CLT-installed-service-capped-log). That is exactly the wrong answer here, and the
-/// dangerous one: an upgraded host would go on running, connect to the development endpoint, report
-/// none of its Agents, and nothing about it would look like a failure. So this one case fails
-/// closed, naming both paths and the single command that fixes it.
-fn legacy_name_beside(path: &Path) -> Result<(), String> {
-    let legacy = path.with_file_name(LEGACY_CONFIG_FILE_NAME);
-    if path
-        .file_name()
-        .is_some_and(|name| name == LEGACY_CONFIG_FILE_NAME)
-        || !legacy.exists()
-    {
-        return Ok(());
-    }
-    Err(format!(
-        "no configuration at {}, but {} is beside it: the file was renamed in this release. \
-         Rename it — `mv {} {}` — and start the service again. Nothing else about it \
-         changed.",
-        path.display(),
-        legacy.display(),
-        legacy.display(),
-        path.display()
-    ))
 }
 
 /// `path` against the current working directory when it is relative, unchanged when it is not.
@@ -420,8 +395,8 @@ impl ClientConfig {
             return Ok(());
         };
         let token = read_enrolment_token_file(path)?;
-        enrolment.token = Some(crate::locked::Locked::from_zeroizing(
-            crate::locked::SecretKind::EnrolmentToken,
+        enrolment.token = Some(crate::platform::locked::Locked::from_zeroizing(
+            crate::platform::locked::SecretKind::EnrolmentToken,
             token,
         ));
         Ok(())
@@ -489,13 +464,16 @@ fn check_token_dacl(
     path: &Path,
     dacl: &str,
     own: &str,
-    resolve: crate::win32::acl::Resolve,
+    resolve: crate::platform::win32::acl::Resolve,
 ) -> Result<(), String> {
-    use crate::win32::acl::Dacl;
+    use crate::platform::win32::acl::Dacl;
     let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
     let dacl = Dacl::parse(dacl)
         .map_err(|e| named(format!("its DACL is not one to hold a token to: {e}")))?;
-    let opened = dacl.opened_beyond(&[own, crate::win32::LOCAL_SYSTEM, ADMINISTRATORS], resolve);
+    let opened = dacl.opened_beyond(
+        &[own, crate::platform::win32::LOCAL_SYSTEM, ADMINISTRATORS],
+        resolve,
+    );
     if opened.is_empty() {
         return Ok(());
     }
@@ -518,13 +496,14 @@ fn check_token_file_dacl(path: &Path, file: &std::fs::File) -> Result<(), String
     /// `DACL_SECURITY_INFORMATION`.
     const DACL: u32 = 0x4;
     let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
-    let own = crate::win32::own_sid().map_err(|e| named(format!("this process's account: {e}")))?;
-    let dacl = crate::win32::security_text(file.as_raw_handle(), DACL)
+    let own = crate::platform::win32::own_sid()
+        .map_err(|e| named(format!("this process's account: {e}")))?;
+    let dacl = crate::platform::win32::security_text(file.as_raw_handle(), DACL)
         .map_err(|e| named(format!("cannot read its DACL: {e}")))?;
     // The keepers are SIDs, and the system writes some accounts by an alias only it reads, the
     // built-in Administrator's `LA` among them.
     check_token_dacl(path, &dacl, own.as_str(), &|alias| {
-        crate::win32::sid_named(alias).ok()
+        crate::platform::win32::sid_named(alias).ok()
     })
 }
 
@@ -558,8 +537,8 @@ fn read_enrolment_token_file(path: &Path) -> Result<zeroize::Zeroizing<String>, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::win32::acl::as_written;
-    use crate::win32::Sid;
+    use crate::platform::win32::acl::as_written;
+    use crate::platform::win32::Sid;
 
     /// The file's text is reported off the host as the effective configuration, and the Server
     /// persists what it receives — so a credential value must never survive the redaction, while

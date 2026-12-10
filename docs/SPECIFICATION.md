@@ -314,9 +314,10 @@ Only a normalization renumbers them
 ## Threats & Forbidden Actions
 
 - **Assets:** every host the fleet reaches, since the Server causes code to run on each; the
-  operator's signing key and the operator's credential on the Operator plane; the fleet's client CA
-  and bootstrap CA; the enrolment tokens; each host's private key; the host-side parameters and
-  secrets of a Configuration; the Server's records and its audit record.
+  operator's signing key and the operator's credential on the Operator plane; the fleet's client
+  CA, and its bootstrap CA where hosts enrol by bootstrap certificate; the enrolment tokens; each
+  host's private key; the host-side parameters and secrets of a Configuration; the Server's records
+  and its audit record.
 - **Actors and trust boundaries:**
   - *The network* between a Client and the Server or a Gateway: untrusted. TLS 1.3 and a client
     certificate cross it; plaintext stays on the loopback.

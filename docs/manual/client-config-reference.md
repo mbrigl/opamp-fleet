@@ -335,6 +335,7 @@ Where each is explained: [self-update](client-self-update.md),
 
 A version before 0.8.9 keeps `update-marker.json` and `update-outcome.json` instead
 ([Going back to a version before 0.8.9](client-self-update.md#going-back-to-a-version-before-089)).
+No release from 0.8.12 on reads or writes either.
 A build of 0.8.9 from before its release may have left `update-retry.json` or `update-echo.json`.
 No release reads either, and both may be removed.
 

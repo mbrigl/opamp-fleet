@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** `service uninstall` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/service/manager.rs`, the stop of the services before a purge, the guard of the roots in `plan_purge`, the removal beneath the roots in `crates/fleet-agent/src/service/layout.rs`, and every document that tells an operator how to remove a Client
+- **Applies to:** `service uninstall` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/service/manager/`, the stop of the services before a purge, the guard of the roots in `plan_purge`, the removal beneath the roots in `crates/fleet-agent/src/service/layout.rs`, and every document that tells an operator how to remove a Client
 
 ## Context
 
@@ -132,7 +132,8 @@ None.
 
 These tests carry `Verifies: CLT-uninstall-purges-guarded-roots`:
 
-- [`crates/fleet-agent/src/service/manager.rs`](../../crates/fleet-agent/src/service/manager.rs),
+-
+  [`crates/fleet-agent/src/service/manager/mod.rs`](../../crates/fleet-agent/src/service/manager/mod.rs),
   with a fake manager that records its calls where a test stops or deregisters:
   - `an_uninstall_without_purge_deletes_nothing` (clause 1);
   - `a_purge_removes_both_roots_after_deregistering` (clause 2);

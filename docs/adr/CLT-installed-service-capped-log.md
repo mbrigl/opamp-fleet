@@ -1,9 +1,9 @@
 # CLT-installed-service-capped-log: The installed service and its state
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-29
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config_init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config_file.rs`, `crates/fleet-agent/src/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
+- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager/`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
 
 ## Context
 
@@ -19,7 +19,7 @@ Q-1 *Secure by default*). The first configuration an installer writes must authe
 not send plaintext beyond the loopback. Plaintext is accepted on the loopback alone, a host name is
 never the loopback, and the Client refuses at startup to run without a client certificate. The
 Agent plane admits a peer by its client certificate alone
-([SEC-admission-by-client-certificate §1](SEC-admission-by-client-certificate.md)). There is
+([SEC-admission-bootstrap-ca-optional §1](SEC-admission-bootstrap-ca-optional.md)). There is
 therefore no fleet credential for an installer to ask for, write or name.
 
 Forces:
@@ -48,7 +48,7 @@ Forces:
   name and a directory name on every platform.
 - **Nothing ships the configuration.** A release artifact is the bare binary. The Client loads
   defaults when its file is absent
-  ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). A service
+  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). A service
   installed without a file therefore starts, dials the development default, and manages nothing,
   silently. `install` is also the command an Ansible play, an MDM profile or an MSI invokes: a
   prompt there does not fail, it hangs. A first configuration names a client identity: files
@@ -119,15 +119,15 @@ service and which native packages deliver. The program:
    - The global flags are `--config` (default `supervisor.toml`) and `--state-dir`. Every service
      verb takes `--user`.
    - There is no configuration by environment variable. The Client is file-configured
-     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). A registered
+     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). A registered
      service carries the configuration's *path*, never its content.
    - clap's `version` is wired to `fleet_core::version::current()`
      ([OPS-cargo-decides-product-version §5](OPS-cargo-decides-product-version.md)).
    - The daemon code lives in `crates/fleet-agent/src/service/`: `runtime`, `layout`, `manager`,
      `run_as`, `enrol`, and the Windows-only `windows`, `windows_config`, `windows_rights` and
      `withdrawal`.
-   - The code sits behind the narrow `ServiceControl` seam (`start`, `stop`, `state`) that the
-     self-update depends on.
+   - The self-update controls no service. It exits, and the service manager restarts it
+     ([CLT-self-update-one-lifecycle §23](CLT-self-update-one-lifecycle.md)).
    - Errors are `Result<_, String>`.
 
 2. **`PRODUCT_NAME` is a build-time constant.**
@@ -211,10 +211,8 @@ service and which native packages deliver. The program:
    - No artifact carries the program twice.
    - No version directory holds a compatibility link.
    - The loader reads no configuration file but the one it is given.
-   - **A Client that finds no `supervisor.toml` at its configured path, but a `client.toml` beside
-     it, refuses to start.** It names both paths and the `mv` that fixes it. Coming up on defaults
-     there, dialling the development endpoint and managing nothing, is the one outcome nobody would
-     see.
+   - A missing `supervisor.toml` is handled as every missing configuration is. The Client comes up
+     on defaults, says so, and manages nothing. A `client.toml` beside it changes nothing.
    - The self-update refuses an artifact whose member is not `supervisor`. The host stays on the
      version it runs.
 
@@ -559,7 +557,7 @@ service and which native packages deliver. The program:
 - `Type=notify` integration;
 - the startup rules themselves, and the Server's enrolment window and approval, which the installer
   only applies and names
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md));
 - hosting apt and yum repositories;
 - preseeding the endpoint on Linux;
 - a macOS `.pkg`, which needs a Developer ID and notarization;
@@ -672,6 +670,9 @@ service and which native packages deliver. The program:
 - **A transitional release carrying both program names.** It re-creates one file with two names in
   the packer, the layout, the loader and the documentation. It also needs a second decision about
   when to withdraw the old name.
+- **Refusing to start on a `client.toml` beside a missing `supervisor.toml`** (clause 8 until
+  2026-12-10). It named both paths and the `mv` that fixes it. The file was renamed in 0.4.2, and
+  the check kept code and a test alive for a release long gone.
 - **The package holds the whole install** (a shipped unit, configuration under `/etc`, an MSI
   `ServiceInstall`). It forks the install path per platform and sets the self-update against the
   package manager over the same files. A fleet update reverted by `apt upgrade` is worse than no
@@ -812,6 +813,8 @@ service and which native packages deliver. The program:
   build phase. Recalled, not re-verified.
 - `std::env::current_exe`: the path of the running executable as the operating system reports it;
   on Linux it resolves symbolic links. <https://doc.rust-lang.org/std/env/fn.current_exe.html>
+- The human's list for the next normalization, 2026-12-05, which dropped the check for
+  `client.toml`. Commit cd654386a dropped it from the code.
 
 ## Consequences
 
@@ -879,6 +882,8 @@ service and which native packages deliver. The program:
   click-through MSI install on a production host gets a loopback configuration rather than a
   warning. The prefill reaches a development Server only when that Server presents a certificate
   the Client trusts for `127.0.0.1`.
+- Negative: a host that still has only a `client.toml` comes up on defaults and manages nothing.
+  The notice of a missing configuration is the only sign.
 - Negative: three more build tools, one of them .NET, and no code signature on the installers.
   Windows shows an unknown publisher, and `rpm` reports no signature. The `UpgradeCode` cannot be
   revisited without stranding installed hosts.
@@ -899,7 +904,7 @@ service and which native packages deliver. The program:
   - `product.rs` reads `OPAMP_PRODUCT_NAME` and `OPAMP_PRODUCT_TITLE` through `env!`.
   - `crates/fleet-agent/src/product.rs`: `product_name_satisfies_the_grammar`,
     `display_name_is_prose`.
-- `crates/fleet-agent/src/service/manager.rs` (clauses 3, 11, 12, 17):
+- `crates/fleet-agent/src/service/manager/` (clauses 3, 11, 12, 17):
   `every_backend_renders_the_same_name`,
   `the_service_is_named_after_the_product_not_the_program`, `the_service_name_carries_no_suffix`,
   `the_names_a_human_reads`, `the_installed_command_line_is_the_marker_plus_absolute_paths`,
@@ -922,7 +927,7 @@ service and which native packages deliver. The program:
   [CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)):
   `windows_forms_are_the_passwordless_ones`, `a_missing_account_is_refused_with_the_way_out`,
   `the_handover_walks_the_tree_and_skips_what_is_missing`.
-- `crates/fleet-agent/src/config_init.rs`:
+- `crates/fleet-agent/src/config/init.rs`:
   - clauses 23 to 26: `an_existing_file_is_never_overwritten`,
     `an_endpoint_given_never_overwrites_an_existing_file`,
     `an_edit_changes_the_asked_keys_and_keeps_the_rest`, `the_defaults_are_what_the_file_holds`,
@@ -935,7 +940,7 @@ service and which native packages deliver. The program:
     `ClientConfig::check_admission` once the state directory holds an issued certificate.
   - clause 26: `installer_answers_alone_fail_validation_and_stay_on_disk`.
   - clause 24: `an_edit_adds_what_the_file_did_not_have_and_it_loads`.
-- `crates/fleet-agent/src/config_file.rs` (clauses 26, 27):
+- `crates/fleet-agent/src/config/file.rs` (clauses 26, 27):
   `admission_needs_a_client_identity_and_nothing_else`. It asserts that
   `ClientConfig::check_admission` passes a file with a client identity and no `[auth]`. It also
   asserts that the check refuses a file without an identity, naming `[tls] cert_file` and
@@ -945,7 +950,7 @@ service and which native packages deliver. The program:
   [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) carry: the first
   configuration's questions, `--endpoint`, the post-install's printed steps, and the MSI's dialogs
   and actions.
-  - [`config_init.rs`](../../crates/fleet-agent/src/config_init.rs):
+  - [`config/init.rs`](../../crates/fleet-agent/src/config/init.rs):
     `the_fleets_files_are_found_beside_the_program_by_their_names`,
     `a_default_is_what_the_file_holds_else_what_lies_beside_the_program`,
     `an_endpoint_install_takes_the_ca_and_the_key_beside_the_program`,
@@ -958,9 +963,9 @@ service and which native packages deliver. The program:
   - [`cli.rs`](../../crates/fleet-agent/src/cli.rs):
     `install_takes_an_endpoint_without_a_terminal`,
     `an_endpoint_and_interactive_are_refused_together`;
-  - [`config.rs`](../../crates/fleet-agent/src/config.rs):
+  - [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `a_leftover_auth_section_is_ignored_with_a_notice`, shared with
-    [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md);
+    [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md);
   - [`tests/enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs):
     `the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_nothing`;
   - [`tests/linux_post_install.rs`](../../crates/fleet-agent/tests/linux_post_install.rs):
@@ -974,19 +979,19 @@ service and which native packages deliver. The program:
 - Logging (clauses 19 to 21):
   - `crates/fleet-agent/tests/logging.rs`: `a_service_run_writes_a_log_file`,
     `a_foreground_run_writes_no_log_file`;
-  - `crates/fleet-agent/src/config.rs`:
+  - `crates/fleet-agent/src/config/mod.rs`:
     `the_log_file_is_on_by_default_and_its_retention_is_not_optional`;
-  - `crates/fleet-agent/src/logging.rs`: `the_writer_discards_until_a_file_is_opened`,
+  - `crates/fleet-agent/src/observability/logging.rs`: `the_writer_discards_until_a_file_is_opened`,
     `the_log_directory_hangs_off_the_state_directory`,
     `a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr`;
   - the size bounds of clause 20, in
-    [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+    [`crates/fleet-agent/src/observability/logging.rs`](../../crates/fleet-agent/src/observability/logging.rs):
     - `a_file_that_reaches_its_cap_goes_on_in_a_numbered_part`;
     - `the_oldest_files_are_deleted_beyond_the_total`;
     - `the_file_being_written_is_never_deleted`;
     - `the_days_kept_count_a_days_parts_as_one`. It holds the day count of the Client's own
       writer;
-  - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+  - [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `log_size_caps_of_zero_or_a_total_below_a_file_are_refused`.
 - The service (clauses 17, 18):
   - `crates/fleet-agent/tests/shutdown.rs`: `sigterm_shuts_the_client_down_cleanly`;
@@ -1013,10 +1018,8 @@ service and which native packages deliver. The program:
 - [`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs) (clauses 4, 6, 7):
   `the_clients_own_agent_type_is_the_one_name_this_program_has`,
   `the_clients_own_agent_reports_its_type_and_its_configured_name_separately`.
-- [`config.rs`](../../crates/fleet-agent/src/config.rs) (clause 8):
-  `the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted`.
 - The install's enrolment (clause 26):
-  - `config_init.rs`: `an_unasked_install_enrols_with_the_pair_beside_the_program_until_enrolled`.
+  - `config/init.rs`: `an_unasked_install_enrols_with_the_pair_beside_the_program_until_enrolled`.
     It asserts that a non-interactive install with a bootstrap pair beside the program enrols. It
     also asserts that an enrolled Client does not enrol again.
   - `tests/service_smoke.rs`:
@@ -1025,14 +1028,14 @@ service and which native packages deliver. The program:
   - `tests/service_smoke.rs`:
     `a_wrong_bootstrap_password_fails_the_install_before_anything_is_written`.
 - The state directory (clauses 13 to 16):
-  - `config_file.rs`:
+  - `config/file.rs`:
     `a_reregistration_keeps_the_registered_state_directory_whatever_the_file_says`;
-  - `config_file.rs`:
+  - `config/file.rs`:
     `an_installed_service_keeps_its_state_under_the_data_root_unless_named_absolutely`;
-  - `config_file.rs`: `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`. It
+  - `config/file.rs`: `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`. It
     also refuses one that leaves the roots by `..`, and takes `--state-dir` anywhere.
-  - `config_file.rs`: `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`;
-  - `manager.rs`: `a_units_state_directory_is_read_back_from_its_exec_start`,
+  - `config/file.rs`: `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`;
+  - `manager/`: `a_units_state_directory_is_read_back_from_its_exec_start`,
     `a_plists_state_directory_is_read_from_its_program_arguments`,
     `a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it`,
     `a_registration_on_disk_offers_the_state_directory_it_was_written_with`,
@@ -1056,7 +1059,7 @@ service and which native packages deliver. The program:
   service, so no test runs its warnings or its load of an existing file. The rules it applies are
   `ClientConfig::load` and `ClientConfig::check_admission`, exercised above.
 - The questionnaire's prompts. They read a terminal, which `cargo test` does not have. These are
-  review questions on `ask` in `config_init.rs`:
+  review questions on `ask` in `config/init.rs`:
   - that no answer skips the bootstrap identity on a Client not yet enrolled;
   - that no question asks for a credential;
   - that the questionnaire asks again for a CA, certificate or key path naming no readable file,

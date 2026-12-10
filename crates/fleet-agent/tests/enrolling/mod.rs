@@ -349,8 +349,14 @@ impl Served {
         .expect("write");
         std::fs::create_dir_all(&self.state_dir).expect("state dir");
         for (from, to) in [
-            ("bootstrap.pem", fleet_agent::tls::LEFT_CERT_FILE),
-            ("bootstrap-key.pem", fleet_agent::tls::LEFT_KEY_FILE),
+            (
+                "bootstrap.pem",
+                fleet_agent::connection::tls::LEFT_CERT_FILE,
+            ),
+            (
+                "bootstrap-key.pem",
+                fleet_agent::connection::tls::LEFT_KEY_FILE,
+            ),
         ] {
             std::fs::copy(pki.join(from), self.state_dir.join(to)).expect("leave");
         }

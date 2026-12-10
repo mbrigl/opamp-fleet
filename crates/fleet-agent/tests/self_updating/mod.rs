@@ -161,8 +161,8 @@ pub fn next_client() -> &'static (PathBuf, String) {
 
 /// The line of the Client's run that resolves the update in flight, which [`failing_client`] puts
 /// its exit behind.
-const ON_START: &str =
-    "let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;";
+const ON_START: &str = "let (startup, record) =\n        \
+                        crate::packages::update::installer::on_start(&config.state_dir, deadline)?;";
 
 /// A Client built as [`FAILING_VERSION`] that does not stay up: it answers the self-check as any
 /// Client does, so the running one installs it, and on every start on probation it exits with
@@ -190,7 +190,7 @@ pub fn failing_client() -> &'static (PathBuf, String) {
                 );
                 let fault = format!(
                     "{ON_START}\n    if matches!(startup, \
-                     crate::update::installer::Startup::OnProbation(_)) {{\n        \
+                     crate::packages::update::installer::Startup::OnProbation(_)) {{\n        \
                      std::process::exit(1);\n    }}"
                 );
                 std::fs::write(&runtime, text.replace(ON_START, &fault))

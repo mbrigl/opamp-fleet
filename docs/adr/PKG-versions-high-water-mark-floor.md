@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/api.rs`, the floors' store in `crates/fleet-server/src/fs/` and `crates/fleet-server/src/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/update/`, the installed-package record in `crates/fleet-agent/src/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
+- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/api.rs`, the floors' store in `crates/fleet-server/src/fs/` and `crates/fleet-server/src/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
 
 ## Context
 
@@ -438,9 +438,8 @@ None.
   reserved name. It needs no route, but it gives a protocol field a second meaning that another
   OpAMP implementation would read as a package. Rejected.
 - **A `CustomMessage`.** It is `[Development]` in the Baseline and not implemented here
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
-  rejects it for the revocation
-  list for the same reason). Rejected.
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) rejects it for the
+  revocation list for the same reason). Rejected.
 - **A floor file on the host alone.** It needs no Server, but every host would need configuration
   management the fleet does not have. Rejected.
 - **A floor the Server may lower by a later signed statement with a sequence number.** A floor that
@@ -457,19 +456,19 @@ None.
   - `crates/fleet-agent/src/supervisor/agent/packages.rs`, the Supervisor's version check of an
     offer, against `installed_package`.
   - The installed-package record in `installed-package.json` in the Supervisor's own directory
-    (`crates/fleet-agent/src/storage.rs`; `crates/fleet-agent/src/supervisor/mod.rs`).
+    (`crates/fleet-agent/src/platform/storage.rs`; `crates/fleet-agent/src/supervisor/mod.rs`).
   - `crates/fleet-core/src/version.rs` (`precedence`), which returns `None` when either side does
     not parse.
   - `crates/fleet-server/src/packages.rs` (`validate_identity_token`, `PackageId::new`), the one
     gate every write and every load goes through.
   - `crates/fleet-agent/src/reconfigure.rs` (`purge_removed`), which deletes the whole Supervisor
     directory.
-  - `crates/fleet-agent/src/update/installer.rs`, the self-update's refusal of a value that does
-    not parse and of a lower version.
+  - `crates/fleet-agent/src/packages/update/installer.rs`, the self-update's refusal of a value that
+    does not parse and of a lower version.
   - `crates/fleet-agent/src/supervisor/process.rs` (`is_semver`), the leading-zero rule of SemVer
     item 9 that `parse` does not hold.
   - `crates/fleet-core/src/package.rs`, the signed statement.
-  - `crates/fleet-agent/src/config.rs`, the Supervisor name grammar, which has no `.`.
+  - `crates/fleet-agent/src/config/mod.rs`, the Supervisor name grammar, which has no `.`.
 - Semantic Versioning 2.0.0: item 2, a normal version is `X.Y.Z` of non-negative integers without
   leading zeros; item 9, a numeric pre-release identifier has no leading zero; item 10, build
   metadata is ignored in precedence; item 11, precedence compares major, minor and patch, then
@@ -659,7 +658,7 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
     `a_failed_fetch_keeps_the_kept_floors`,
     `a_kept_floor_is_not_verified_again_when_the_file_is_read` and
     `an_unreadable_floors_file_answers_every_floor_with_its_name` in
-    [`floors.rs`](../../crates/fleet-agent/src/floors.rs);
+    [`floors.rs`](../../crates/fleet-agent/src/packages/floors.rs);
   - `unreadable_floors_refuse_every_supervisor_offer`,
     `a_supervisor_refuses_an_offer_below_its_floor_and_reports_install_failed`,
     `an_offer_of_what_runs_below_the_floor_is_answered_as_installed`,
@@ -669,7 +668,7 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
   - `a_queued_download_below_a_floor_raised_since_is_refused` in
     [`engine.rs`](../../crates/fleet-agent/src/engine.rs);
   - `the_self_update_refuses_a_version_below_its_types_floor` in
-    [`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs);
+    [`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs);
   - `a_signed_package_below_the_floor_the_server_serves_is_refused` in
     [`tests/packages_e2e.rs`](../../crates/fleet-agent/tests/packages_e2e.rs).
 - **Gateway floors** (clause 16): a host behind a Gateway receives the floors the Gateway last
@@ -681,4 +680,4 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
 - **Self-update** (clause 21): `install_refuses_a_downgrade`,
   `install_refuses_a_version_that_is_not_semver` and
   `the_probe_refuses_an_offer_that_is_not_a_version` in
-  [`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs).
+  [`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs).

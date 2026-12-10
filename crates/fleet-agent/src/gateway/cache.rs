@@ -40,9 +40,9 @@ use crate::config::ClientConfig;
 use crate::gateway::policy::{Bindings, Bound, Change, End, Limits};
 use crate::gateway::revocations::{RevocationList, Verdict};
 use crate::gateway::store::{self, Journal};
+use crate::observability::telemetry::{DownloadAnswer, Refusal};
 use crate::packages::{Patience, Receiver, Resuming};
 use crate::shutdown::Shutdown;
-use crate::telemetry::{DownloadAnswer, Refusal};
 use fleet_util::nofollow::HeldDir;
 
 /// The cache's directory under the Client's `state_dir`.
@@ -510,7 +510,7 @@ pub struct PackageCache {
 
 /// What a Gateway reports of its cache: the bytes held, summed as the bound sums them, and the
 /// bound (CLT-gateway-cache-size-measured).
-impl crate::telemetry::CacheFill for PackageCache {
+impl crate::observability::telemetry::CacheFill for PackageCache {
     fn held_bytes(&self) -> u64 {
         self.inner().held_bytes()
     }
@@ -1331,7 +1331,7 @@ impl PackageCache {
         let (url, origin, identified) = tokio::task::spawn_blocking(move || {
             let url = crate::packages::resolve_url(&path, &config.endpoint)?;
             let origin = crate::packages::ServerOrigin::new(&config)?;
-            let identified = crate::tls::client_tls(&config)
+            let identified = crate::connection::tls::client_tls(&config)
                 .and_then(|tls| crate::packages::download_client(tls, config.http_proxy()))?;
             Ok::<_, String>((url, origin, identified))
         })
@@ -1500,7 +1500,7 @@ pub struct Downloads {
     /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
     pub rate: Arc<crate::gateway::rate::HostRate>,
     /// Where the route counts its answers and refusals (CLT-agent-and-gateway-measures).
-    pub counts: &'static crate::telemetry::GatewayCounts,
+    pub counts: &'static crate::observability::telemetry::GatewayCounts,
 }
 
 /// The download route on the downstream listener (CLT-modes-and-gateway §15).
@@ -2049,7 +2049,9 @@ mod tests {
                         burst,
                     },
                 )),
-                counts: Box::leak(Box::new(crate::telemetry::GatewayCounts::new())),
+                counts: Box::leak(Box::new(
+                    crate::observability::telemetry::GatewayCounts::new(),
+                )),
             })
         };
         let h1 = certificate_naming("h1");
@@ -2088,7 +2090,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
-        use crate::telemetry::GatewayCounts;
+        use crate::observability::telemetry::GatewayCounts;
         let bytes = b"the-binary".to_vec();
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
         let (server, count) = upstream(vec![(path("1"), bytes.clone())], gate.clone()).await;
@@ -2221,7 +2223,7 @@ mod tests {
     }
 
     async fn range_past_the_end_and_unreadable_artifact() {
-        use crate::telemetry::GatewayCounts;
+        use crate::observability::telemetry::GatewayCounts;
         let bytes = b"the-binary".to_vec();
         let gate = Arc::new(tokio::sync::Semaphore::new(8));
         let (server, _count) = upstream(vec![(path("1"), bytes.clone())], gate).await;
@@ -2316,7 +2318,7 @@ mod tests {
     }
 
     async fn download_its_peer_does_not_read() {
-        use crate::telemetry::GatewayCounts;
+        use crate::observability::telemetry::GatewayCounts;
         use futures_util::StreamExt as _;
         // Many chunks, more than any read ahead of the response would hold.
         let bytes = vec![7u8; 4 << 20];
@@ -2418,7 +2420,7 @@ mod tests {
     /// Verifies: CLT-gateway-cache-size-measured
     #[tokio::test]
     async fn the_cache_size_follows_what_it_holds() {
-        use crate::telemetry::CacheFill;
+        use crate::observability::telemetry::CacheFill;
         let (a_bytes, b_bytes, c_bytes) = (vec![1u8; 10], vec![2u8; 4], vec![3u8; 12]);
         let (server, _count) = upstream(
             vec![
@@ -3465,7 +3467,9 @@ mod tests {
             revocations,
             members: crate::gateway::Members::default(),
             rate: Arc::new(crate::gateway::rate::HostRate::new(Default::default())),
-            counts: Box::leak(Box::new(crate::telemetry::GatewayCounts::new())),
+            counts: Box::leak(Box::new(
+                crate::observability::telemetry::GatewayCounts::new(),
+            )),
         });
         let mut request = Request::new(Body::empty());
         *request.uri_mut() = path("1").parse().expect("uri");

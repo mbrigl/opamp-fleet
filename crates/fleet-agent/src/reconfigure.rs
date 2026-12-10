@@ -16,10 +16,10 @@ use opamp::proto::{AgentRemoteConfig, AgentToServer};
 use tracing::{info, instrument, warn, Instrument as _};
 use zeroize::Zeroizing;
 
+use crate::config::file::redact_secrets;
 use crate::config::{ClientConfig, SupervisorBlock};
-use crate::config_file::redact_secrets;
 use crate::engine::Engine;
-use crate::logging::RemoteLevel;
+use crate::observability::logging::RemoteLevel;
 use crate::shutdown::Shutdown;
 
 /// Applies an offered Supervisor set end to end and closes the self-Agent's `APPLYING` →
@@ -52,25 +52,25 @@ pub async fn apply(
     match apply_inner(engine, config, &offer, shutdown, level).await {
         Ok(goodbyes) => {
             info!("supervisor set applied");
-            crate::telemetry::succeeded(&span);
+            crate::observability::telemetry::succeeded(&span);
             engine.self_config_applied(hash, Ok(()));
             goodbyes
         }
         Err(Refused(error)) => {
-            crate::audit::record(
+            crate::observability::audit::record(
                 &config.state_dir,
-                crate::audit::Entry::new("remote_config.refused", "refused")
+                crate::observability::audit::Entry::new("remote_config.refused", "refused")
                     .text("hash", &hex::encode(&hash))
                     .text("reason", &error),
             );
             warn!(error = %error, "refusing the offered supervisor set");
-            crate::telemetry::failed(&span, &error);
+            crate::observability::telemetry::failed(&span, &error);
             engine.self_config_applied(hash, Err(error));
             Vec::new()
         }
         Err(Failed(error, goodbyes)) => {
             warn!(error = %error, "the offered supervisor set failed to apply");
-            crate::telemetry::failed(&span, &error);
+            crate::observability::telemetry::failed(&span, &error);
             engine.self_config_applied(hash, Err(error));
             goodbyes
         }
@@ -286,14 +286,14 @@ pub(crate) fn stored_set_holds(
     stored: &AgentRemoteConfig,
 ) -> bool {
     let hash = hex::encode(&stored.config_hash);
-    let edited = |entry: crate::audit::Entry| {
-        crate::audit::record(state_dir, entry.text("hash", &hash));
+    let edited = |entry: crate::observability::audit::Entry| {
+        crate::observability::audit::record(state_dir, entry.text("hash", &hash));
     };
     let blocks = match offered_blocks(stored) {
         Ok((blocks, _)) => blocks,
         Err(error) => {
             edited(
-                crate::audit::Entry::new("supervisor_set.edited", "found")
+                crate::observability::audit::Entry::new("supervisor_set.edited", "found")
                     .text("reason", &format!("the stored set does not parse: {error}")),
             );
             warn!(
@@ -310,7 +310,7 @@ pub(crate) fn stored_set_holds(
         return true;
     }
     edited(
-        crate::audit::Entry::new("supervisor_set.edited", "found")
+        crate::observability::audit::Entry::new("supervisor_set.edited", "found")
             .text("changed", &edits.changed.join(","))
             .text("added", &edits.added.join(","))
             .text("gone", &edits.gone.join(",")),
@@ -438,7 +438,7 @@ pub(crate) fn reap_tombstones(
 /// removed (CLT-server-manages-set-and-logging §8): the entry is the root's own, and its tombstone stays beside it.
 #[cfg(unix)]
 fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::fd::AsRawFd as _;
     let at = match handle::open_beneath(
         root,
@@ -567,7 +567,7 @@ fn bury(tombs: &[Tomb]) {
 /// Supervisors' root — and never through a link.
 #[cfg(unix)]
 fn remove_tomb(path: &Path) -> std::io::Result<()> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::unix::ffi::OsStrExt as _;
     let (Some(root), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
@@ -631,7 +631,9 @@ fn start(
         Some(marks) => marks,
         None => {
             let marks: std::sync::Arc<dyn crate::supervisor::ports::HighWaterMarks> =
-                std::sync::Arc::new(crate::storage::HighWaterFile::open(&config.state_dir));
+                std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(
+                    &config.state_dir,
+                ));
             engine.set_high_water(marks.clone());
             marks
         }
@@ -669,7 +671,7 @@ pub fn offered_blocks(
         .ok_or_else(|| "the offer carries no configuration".to_string())?;
     // The set is stored as entry files once it applied; an entry no host can store is refused now,
     // before anything stops.
-    crate::storage::check_entry_names(offer)?;
+    crate::platform::storage::check_entry_names(offer)?;
     // Entries in name order: the composed map is unordered on the wire, and the written file
     // should not depend on iteration luck.
     let mut entries: Vec<(&String, &opamp::proto::AgentConfigObject)> = map.iter().collect();
@@ -733,7 +735,7 @@ pub fn offered_blocks(
 ///
 /// # Errors
 /// Returns an error for a `[logging]` that is not a table, a level that is not one of
-/// [`crate::logging::LEVELS`], or a level in more than one entry.
+/// [`crate::observability::logging::LEVELS`], or a level in more than one entry.
 fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, String> {
     let Some(map) = offer.config.as_ref().map(|c| &c.config_map) else {
         return Ok(None);
@@ -755,13 +757,13 @@ fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, Stri
         let Some(value) = logging.get("level") else {
             continue;
         };
-        let level = crate::logging::LEVELS
+        let level = crate::observability::logging::LEVELS
             .into_iter()
             .find(|known| value.as_str() == Some(known))
             .ok_or_else(|| {
                 format!(
                     "entry {entry:?}: [logging] level {value} is not one of {}",
-                    crate::logging::LEVELS.join(", ")
+                    crate::observability::logging::LEVELS.join(", ")
                 )
             })?;
         if let Some((first, _)) = found {
@@ -907,11 +909,11 @@ fn reads_back_as(text: &str, blocks: &[SupervisorBlock]) -> Result<(), String> {
 /// Replaces `path` with `new_text` in one step, and hands the text back still in its wiped buffer
 /// (SEC-secrets-wiped-client-copies-locked).
 ///
-/// Through the one replacement of `supervisor.toml` ([`crate::config_file::replace`]), with the
+/// Through the one replacement of `supervisor.toml` ([`crate::config::file::replace`]), with the
 /// mode of the file it replaces, so the rename cannot loosen it: `supervisor.toml` may hold
 /// `[packages] archive_key` in cleartext and is created `0600`, and an operator's own mode, widened
 /// or narrowed deliberately, is kept (CLT-server-manages-set-and-logging §5). A file that does not exist yet takes
-/// `0600`, the floor `config_init::write_new` uses. The apply runs as the service's own account in
+/// `0600`, the floor `config::init::write_new` uses. The apply runs as the service's own account in
 /// a directory that account owns (CLT-accounts-network-and-sysusers §21), so the owner is left as the account makes
 /// it.
 fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<String>, String> {
@@ -924,7 +926,7 @@ fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<St
     };
     #[cfg(not(unix))]
     let mode = 0o600;
-    crate::config_file::replace(path, new_text.as_bytes(), mode, None)?;
+    crate::config::file::replace(path, new_text.as_bytes(), mode, None)?;
     Ok(new_text)
 }
 
@@ -1831,7 +1833,7 @@ mod tests {
              [[supervisor]]\ntype = \"command\"\nname = \"old\"\ncommand = \"old\"\n",
         )
         .expect("write");
-        // As the Client creates it (config_init::write_new): owner-only.
+        // As the Client creates it (config::init::write_new): owner-only.
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
 
         let offer = offer_of(&[(
@@ -2307,7 +2309,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor, Q-6
     #[test]
     fn a_purged_and_re_added_supervisor_is_held_to_its_types_mark() {
-        use crate::storage::{HighWaterFile, Storage, HIGH_WATER_FILE};
+        use crate::platform::storage::{HighWaterFile, Storage, HIGH_WATER_FILE};
         use crate::supervisor::agent::AgentState;
         use crate::supervisor::ports::HighWaterMarks;
         use opamp::proto::ServerToAgent;
@@ -2326,7 +2328,7 @@ mod tests {
                 name.to_string(),
                 "otelcol".to_string(),
                 Storage::new(config.supervisor_dir(name)).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent")
             .with_high_water(marks.clone());
@@ -2455,7 +2457,7 @@ mod tests {
         )
         .expect("write");
         let config = ClientConfig::load(&path).expect("load");
-        crate::storage::Storage::new(config.state_dir.clone())
+        crate::platform::storage::Storage::new(config.state_dir.clone())
             .expect("storage")
             .store_remote_config(&offer_of(&[("fleet", stored)]))
             .expect("store");
@@ -2524,7 +2526,7 @@ mod tests {
         )
         .expect("build");
 
-        let entries = crate::audit::entries(&config.state_dir);
+        let entries = crate::observability::audit::entries(&config.state_dir);
         let edited = entries
             .iter()
             .find(|entry| entry["event"] == "supervisor_set.edited")
@@ -2551,7 +2553,7 @@ mod tests {
         let broken = offer_of(&[("fleet", "[[supervisor]\n")]);
         apply(&mut engine, &mut config, broken, &shutdown, &no_level()).await;
 
-        let entries = crate::audit::entries(&config.state_dir);
+        let entries = crate::observability::audit::entries(&config.state_dir);
         let refused = entries
             .iter()
             .find(|entry| entry["event"] == "remote_config.refused")

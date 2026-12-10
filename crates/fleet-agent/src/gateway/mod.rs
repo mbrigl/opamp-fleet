@@ -15,11 +15,12 @@
 //! picks its transport by URL scheme, so serving only one would silently exclude half of them),
 //! [`pool`] holds the upstream connections, [`registry`] routes replies back by `instance_uid`, and
 //! [`cache`] holds the uploaded artifacts the Gateway relays offers of and serves them on the
-//! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`] hands those hosts the
-//! floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`] counts what each downstream host sends against a
-//! bucket of its own (CLT-gateway-rate-limits-hosts).
-//! The endpoint's communication is `opamp_connect::server`'s, the one the Server sits on too (DEV-ten-crates-drivers-apart);
-//! what is the Gateway's is the [`Forwarding`] handler behind it.
+//! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`]
+//! hands those hosts the floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`]
+//! counts what each downstream host sends against a bucket of its own
+//! (CLT-gateway-rate-limits-hosts). The endpoint's communication is `opamp_connect::server`'s, the
+//! one the Server sits on too (DEV-ten-crates-drivers-apart); what is the Gateway's is the
+//! [`Forwarding`] handler behind it.
 
 pub mod cache;
 pub mod floors;
@@ -33,7 +34,9 @@ pub mod store;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
+use crate::observability::telemetry::{
+    CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal,
+};
 use axum::http::{header, StatusCode};
 use fleet_pki::read::Ca;
 use fleet_tls::Identity;
@@ -195,7 +198,7 @@ impl Default for Timings {
             header_read_timeout: HEADER_READ_TIMEOUT,
             revocation_refresh: REVOCATION_REFRESH,
             revocation_max_age: REVOCATION_MAX_AGE,
-            floors_refresh: crate::floors::REFRESH,
+            floors_refresh: crate::packages::floors::REFRESH,
         }
     }
 }
@@ -261,9 +264,12 @@ pub async fn run_on_timed(
         .tls
         .as_ref()
         .ok_or("[gateway.tls] is required — a Gateway admits Agents over mutual TLS only")?;
-    let (server_tls, members) = server_tls(tls, &crate::telemetry::CERTIFICATES)?;
+    let (server_tls, members) = server_tls(tls, &crate::observability::telemetry::CERTIFICATES)?;
     let cache = cache::PackageCache::open(config.clone(), shutdown.clone()).await?;
-    let registry = Arc::new(Registry::new(cache.clone(), &crate::telemetry::GATEWAY));
+    let registry = Arc::new(Registry::new(
+        cache.clone(),
+        &crate::observability::telemetry::GATEWAY,
+    ));
     let revocations = RevocationList::new(timings.revocation_max_age);
     // Its first peers are not refused for want of a list, nor kept waiting for a Server that does
     // not answer (CLT-modes-and-gateway §14).
@@ -300,7 +306,7 @@ pub async fn run_on_timed(
     // Its cache's size and bound are reported from now on (CLT-gateway-cache-size-measured), and
     // so are its totals (CLT-agent-and-gateway-measures). The cache first: an export that
     // carries the totals carries the cache too.
-    let counts = &crate::telemetry::GATEWAY;
+    let counts = &crate::observability::telemetry::GATEWAY;
     counts.watch_cache(&cache);
     counts.arm();
     let downloads = Arc::new(cache::Downloads {
@@ -432,10 +438,10 @@ fn server_tls(
         .client_ca_file
         .as_ref()
         .ok_or("[gateway.tls] client_ca_file is required")?;
-    let mut ca_pem = crate::tls::certificates_file(ca_file)?;
+    let mut ca_pem = crate::connection::tls::certificates_file(ca_file)?;
     let mut members = Members::default();
     if let Some(bootstrap_file) = &tls.bootstrap_ca_file {
-        let bootstrap_pem = crate::tls::certificates_file(bootstrap_file)?;
+        let bootstrap_pem = crate::connection::tls::certificates_file(bootstrap_file)?;
         let client_cas = cas_of(ca_file, &ca_pem)?;
         let bootstrap_cas = cas_of(bootstrap_file, &bootstrap_pem)?;
         if let Some(Ca { name, .. }) = bootstrap_cas
@@ -455,14 +461,14 @@ fn server_tls(
         ca_pem.extend_from_slice(&bootstrap_pem);
         members.client_cas = Some(Arc::new(client_cas));
     }
-    let cert_pem = crate::tls::certificates_file(&tls.cert_file)?;
-    crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
+    let cert_pem = crate::connection::tls::certificates_file(&tls.cert_file)?;
+    crate::connection::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
             ml_dsa_identity: None,
             identity: Identity {
                 cert_pem,
-                key_pem: crate::tls::key_file(&tls.key_file)?,
+                key_pem: crate::connection::tls::key_file(&tls.key_file)?,
             },
             client_auth: ClientAuth::Required { ca_pem },
         },

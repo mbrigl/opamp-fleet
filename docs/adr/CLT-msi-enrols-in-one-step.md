@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
-- **Applies to:** the properties and the `service install` command lines of `packaging/windows/supervisor.wxs`, the parameters of `packaging/install/install.ps1`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/storage.rs` and `crates/fleet-agent/src/tls.rs`, their tests in `crates/fleet-agent/tests/msi_exe_command.rs` and `crates/fleet-tools/tests/install_script_windows.rs`, the Windows job of `.github/workflows/checks.yml`, the `--custom` the winget manifest documents, and every document that tells an operator how to roll the Client out on Windows
+- **Applies to:** the properties and the `service install` command lines of `packaging/windows/supervisor.wxs`, the parameters of `packaging/install/install.ps1`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/platform/storage.rs` and `crates/fleet-agent/src/connection/tls.rs`, their tests in `crates/fleet-agent/tests/msi_exe_command.rs` and `crates/fleet-tools/tests/install_script_windows.rs`, the Windows job of `.github/workflows/checks.yml`, the `--custom` the winget manifest documents, and every document that tells an operator how to roll the Client out on Windows
 
 ## Context
 
@@ -77,7 +77,7 @@ bootstrap identity the install left it.
      puts on the host. `EndpointDlg` says that they are added to `supervisor.toml` afterwards, or
      through `service install --interactive` from an elevated prompt. It mentions no credential,
      because the Client reads none
-     ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
+     ([SEC-admission-bootstrap-ca-optional §3](SEC-admission-bootstrap-ca-optional.md)).
 2. **The bootstrap password stands on no command line and in no property.** It always comes as a
    file, and `BOOTSTRAPPASSWORDFILE` and `-BootstrapPasswordFile` name only that file. A bootstrap
    identity is never built into the binary; it lies in the directory `FLEETFILES` names.

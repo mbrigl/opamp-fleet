@@ -1,7 +1,7 @@
 # OPS-operator-program-fleetctl: One operator program, `opamp-fleetctl`, makes the fleet's certificates and keys and repacks upstream trees
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-15
+- **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/fleet-util/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
 
@@ -9,9 +9,9 @@
 
 An Agent proves fleet membership with a client certificate in the TLS handshake and nothing else.
 The Server presents a certificate of its own on both planes
-([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
-[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
-That takes three certificate authorities, each with one job:
+([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
+[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)). That takes three
+certificate authorities, each with one job:
 
 - the **server CA** signs the Server's certificate and a Gateway's downstream certificate;
 - the **client CA** signs every host's certificate, and only the Server signs with it;
@@ -56,7 +56,7 @@ The forces:
 - **A CA key the Server reads from a file can be copied.** Whoever reads the client CA's key once,
   from the host, a backup or a disk snapshot, can sign a member certificate for any host until the
   CA is replaced. So the Server may hold its CA keys on a PKCS#11 token
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). Clauses 5 to 8,
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). Clauses 5 to 8,
   12, 13 and 16 to 18 and the out-of-scope list carry the operator side of that: `pki token-init`,
   `pki bootstrap-ca --pkcs11-module`, `pki init --ca-keys-on-token`, the flags of `token-init` and
   `cryptoki`.
@@ -70,15 +70,15 @@ The forces:
   accepting certificates under an expired CA. A browser on the Operator plane, `curl`, or another
   OpAMP implementation may refuse what this project's own ends accept. Without a warning, the first
   sign of an expired CA or Server certificate is an outage somewhere else.
-- **An audit reads certificates, not configuration.** An auditor shown a certificate asks who
-  issued it and what it is for. Nothing reads a subject's common name to decide anything. A TLS
-  client checks a server certificate against its subject alternative names (RFC 9525 section 2).
-  The Server tells an enrolment connection from a member's by its issuer, names a host by the SAN
-  URI it puts in, and decides a renewal by its proof
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
+- **An audit reads certificates, not configuration.** An auditor shown a certificate asks who issued
+  it and what it is for. Nothing reads a subject's common name to decide anything. A TLS client
+  checks a server certificate against its subject alternative names (RFC 9525 section 2). The Server
+  tells an enrolment connection from a member's by its issuer, names a host by the SAN URI it puts
+  in, and decides a renewal by its proof
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
   [CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The subject is free to say what an auditor
-  needs. The name an operator wants there is that of their own installation, which no build
-  constant knows.
+  needs. The name an operator wants there is that of their own installation, which no build constant
+  knows.
 - **The operator's own machine comes first.** It is where an operator works before any Server
   exists. Whoever holds the package signing key and can make an offer runs code on every host it
   reaches. That is why the Client installs only what a key the operator holds has signed
@@ -128,11 +128,11 @@ The forces:
   or is packed by a changed rule. The Server cannot hold it under the version of the first.
 - **More than one kind's fetch verifies an upstream's OpenPGP signature.**
 - **The reading of a certificate's end has a natural home in `fleet-core`.** `fleet-core` carries
-  `x509-parser` and `time` for `x509` and `csr`. Each program still reads the file itself, through
-  `opamp::tls`, the one reader of a certificate's PEM
-  ([DEV-six-crates-tokio-axum-socket2 §17](DEV-six-crates-tokio-axum-socket2.md)). The core
-  `ending` stays plain date arithmetic without a dependency, as that clause describes it. The
-  reading is its adapter `ending::read`.
+  `x509-parser` and `time` through `fleet-pki`. Each program still reads the file itself, through
+  `fleet-tls`, the one reader of a certificate's PEM
+  ([DEV-ten-crates-drivers-apart §17](DEV-ten-crates-drivers-apart.md)). The core `ending` stays
+  plain date arithmetic without a dependency, as that clause describes it. The reading is its
+  adapter `ending::read`.
 
 This serves **G-17** (the connection is secured and the Agent is identified), **G-10**, and
 **Q-1** (secure by default).
@@ -156,7 +156,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 1. **The crate builds exactly this program.**
    - `crates/fleet-tools` has no library and one binary, `opamp-fleetctl`.
    - It keeps the dependency direction of
-     [DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md).
+     [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md).
    - It uses the items of the internal crates `fleet-core` and `fleet-util`. It depends on neither
      end. Nothing depends on it.
    - The program is `src/main.rs`, which parses the command line. Each command tree has one
@@ -204,14 +204,15 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
    - `pki token-init` and `pki bootstrap-ca --pkcs11-module` reach a PKCS#11 token through
      `cryptoki`. The Server uses the same wrapper for the same token
-     ([SEC-admission-by-client-certificate §35](SEC-admission-by-client-certificate.md)).
-   - Every key is ECDSA P-256.
+     ([SEC-admission-bootstrap-ca-optional §35](SEC-admission-bootstrap-ca-optional.md)).
+   - Every classical key is ECDSA P-256. Every ML-DSA key is ML-DSA-65
+     ([SEC-agent-plane-ml-dsa-chains §1](SEC-agent-plane-ml-dsa-chains.md)).
    - A key written to a file is PKCS#8 PEM, the form `[client_ca]` loads. A key made on a token
      stays on it.
    - Every certificate is PEM.
    - Every serial is 16 random bytes, as the client CA's serials are.
 
-6. **Four commands make, and a status command runs where the files are.**
+6. **Six commands make, and a status command runs where the files are.**
    - `opamp-fleetctl pki init` makes a fleet's certificates and its package signing key from
      nothing.
    - `opamp-fleetctl pki token-init` makes the client CA, the bootstrap CA and the audit key on a
@@ -219,20 +220,28 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - `opamp-fleetctl pki server-cert` makes a server certificate from the existing server CA, for
      the Server or for a Gateway.
    - `opamp-fleetctl pki bootstrap-ca` makes a new bootstrap CA to replace the Server's.
+   - `opamp-fleetctl pki add-ml-dsa` adds the ML-DSA CAs and server certificate to an existing fleet
+     ([SEC-agent-plane-ml-dsa-chains §18](SEC-agent-plane-ml-dsa-chains.md)).
+   - `opamp-fleetctl pki retire-classical-client-ca` writes a client CA file and a `[client_ca]`
+     fragment without the classical client CA
+     ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). It waits for the
+     deferred move of the fleet to ML-DSA and is not built yet.
    - `opamp-fleetctl pki status` says when the certificates in the offline directory end.
      `server pki status` says when those of the Server host end.
    - The Server's command runs and exits before the Server starts serving, like
      `hash-credential` and `audit-verify`.
    - The Server binary carries no code that makes a CA or a server certificate. It signs host
-     certificates ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md))
+     certificates ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md))
      and bootstrap certificates
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
    - One rule in `fleet-core`, plain date arithmetic, decides when a certificate counts as ending
      (clause 21).
    - One function in `fleet-core` reads a certificate's end, the days it has left, and the line
      `pki status` prints for it.
-   - That function reads the first certificate each program reads from the file through
-     `opamp::tls`. Both commands and the running Server so read and judge alike.
+   - Each program reads the file through `fleet-tls`: the first certificate of a certificate file
+     with `fleet_tls::first_certificate`, and every certificate of a CA file with
+     `fleet_tls::certificates`. So a bundle's second CA is watched too. Both commands and the
+     running Server so read and judge alike.
    - None of the commands makes a host certificate or a bootstrap certificate.
 
 7. **`init` writes two directories, and the split is the point.**
@@ -260,6 +269,14 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
        `--server-dir`.
      - For the host's fragment it is `--host-path`, by default the absolute path of
        `--offline-dir`.
+   - With `--ml-dsa`, `init` also makes the ML-DSA server CA, the ML-DSA client CA and the ML-DSA
+     server certificate ([SEC-agent-plane-ml-dsa-chains §16](SEC-agent-plane-ml-dsa-chains.md)):
+     - an ML-DSA file is named as its classical twin with `-ml-dsa` before the extension, such as
+       `client-ca-ml-dsa.pem` and `client-ca-ml-dsa-key.pem`;
+     - `server-ca.pem` holds both server CAs, the classical one first;
+     - `client-cas.pem` in `--server-dir` holds both client CAs and is the fragment's
+       `client_ca_file`;
+     - the fragments name the `_ml_dsa` keys.
    - The command prints which directory goes where.
 
 8. **`init` runs where the offline keys are to stay, and `token-init` where the token is.**
@@ -271,21 +288,29 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      command is `opamp-fleetctl pki token-init --pkcs11-module <path> --token-label <label>
      --pin-file <file> --out <dir>`, run on the Server host.
    - It generates the client CA's key, the bootstrap CA's key and the audit key on the token of
-     [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md). Each has
+     [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md). Each has
      `CKA_EXTRACTABLE` false and `CKA_SENSITIVE` true.
    - It signs each CA certificate through the token with that CA's own key.
    - It writes `client-ca.pem`, `bootstrap-ca.pem` and `token.toml.fragment` to `--out`. The
      fragment names `[pkcs11]`, `[client_ca]` with `key_label`, `[enrolment]` with
      `bootstrap_ca_key_label`, and `[audit] key_label`.
    - It takes the flags clauses 13, 17 and 18 name for it.
-   - It writes no key to a file, and it makes no server CA and no key that stays offline.
+   - Without `--ml-dsa`, it writes no key to a file.
+   - With `--ml-dsa`, it also writes the ML-DSA client CA and its key as files to `--out`, with
+     `client-cas.pem`. No ML-DSA key lives on the token
+     ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md),
+     [SEC-agent-plane-ml-dsa-chains §16](SEC-agent-plane-ml-dsa-chains.md)).
+   - It makes no server CA and no key that stays offline.
    - It refuses a label the token already holds, naming the label.
 
 9. **The CAs are told apart by role and sign no CA.**
    - The three CAs are `CN=<product> Server CA`, `CN=<product> Client CA` and
      `CN=<product> Bootstrap CA` (clause 17).
+   - The ML-DSA CAs are `CN=<product> ML-DSA Server CA` and `CN=<product> ML-DSA Client CA`
+     ([SEC-agent-plane-ml-dsa-chains §4](SEC-agent-plane-ml-dsa-chains.md)). The bootstrap CA stays
+     classical.
    - The bootstrap CA therefore never shares a subject with the client CA
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - Each CA certificate is `CA:TRUE` with a path length of 0, `keyCertSign` and `cRLSign`.
 
 10. **A server certificate names what is dialled in its SAN and its role in its subject.**
@@ -308,6 +333,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The Agents behind it verify them against
       the same `server-ca.pem`.
     - The fleet's trust does not change, so no host's configuration does.
+    - `pki server-cert --ml-dsa` signs an ML-DSA server certificate with the ML-DSA server CA in the
+      same way ([SEC-agent-plane-ml-dsa-chains §17](SEC-agent-plane-ml-dsa-chains.md)).
 
 12. **A new bootstrap CA replaces the Server's.**
     - `opamp-fleetctl pki bootstrap-ca --out <dir>` makes a new bootstrap CA, with the subject a
@@ -316,7 +343,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       `<dir>`. The operator copies both to the Server host in place of `[enrolment]`'s files.
     - With `--pkcs11-module`, `--token-label` and `--pin-file`, the command runs on the Server host.
       - It generates the key under a new label on the token of
-        [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md).
+        [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md).
       - It writes `bootstrap-ca.pem` to `<dir>` and prints the label.
       - The operator names that label in `bootstrap_ca_key_label`.
     - The command never overwrites a file or a token object.
@@ -335,7 +362,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       asked to outlive the CA to the CA's end, with a notice.
     - Bootstrap certificates live as clause 14 states.
     - Host certificates are the running Server's. It signs them for `[client_ca] validity_days`, as
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) states.
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) states.
+    - These lifetimes hold for the ML-DSA CAs and certificates as for their classical twins
+      ([SEC-agent-plane-ml-dsa-chains §4](SEC-agent-plane-ml-dsa-chains.md)).
 
 14. **A bootstrap certificate lives 10 days by default and at most 90, never past its CA.**
     - `validity_days` of the issuing request runs from 1 to 90. The Server answers anything else
@@ -355,9 +384,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - Where they are kept and their mode protect that file and the offline keys, as they protect
       every other key of the project.
     - A key on the token of
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) is created
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) is created
       non-extractable. The Server uses it only through `C_Sign` and never reads it.
     - The secrets left on the Server's host are the PIN file and the TLS listener's key.
+    - Where the fleet has them, the ML-DSA client CA's key file and the ML-DSA listener's key are
+      secrets left there too ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md)).
     - With SoftHSM2, its token directory is one too. With the PIN, it is a copy of every key on
       the token.
 
@@ -401,7 +432,10 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - At startup and once a day while it runs, the Server reads the end of these certificates:
       - its own certificate (`[tls] cert_file`);
       - the client CA (`[tls] client_ca_file` and `[client_ca] cert_file`);
-      - the bootstrap CA (`[enrolment] bootstrap_ca_file`).
+      - the bootstrap CA (`[enrolment] bootstrap_ca_file`);
+      - the ML-DSA files where they are set: `[tls] cert_file_ml_dsa` and
+        `[client_ca] cert_file_ml_dsa`.
+    - In a CA file it reads every CA, so a bundle's second CA is watched too.
     - A certificate is *ending* when it ends within 30 days. A certificate whose whole life is
       shorter than 90 days is *ending* within the last third of that life.
     - The Server logs an ending certificate as a warning naming the file, its subject and the
@@ -417,6 +451,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - Each prints every certificate with its subject, its serial, its end and the days left.
     - Each exits `0` when no certificate is ending in the sense of clause 21, `1` when one is, and
       `2` when one has ended. A monitoring job may so run it.
+    - Once the deferred move of the fleet to ML-DSA is under way, `server pki status` also prints
+      the register's summary of the move
+      ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). A Host still on a
+      classical certificate changes no exit code. A store it cannot read makes it exit `1` at least,
+      the code of an ending certificate.
 
 23. **The project uses its own commands.**
     - `scripts/dev-pki.sh` makes its development set with `cargo run -p fleet-tools -- pki init`.
@@ -590,9 +629,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - a token for the server CA's key or the package signing key, which stay offline with the
   operator;
 - replacing the server CA, which every host's configuration follows;
-- replacing the client CA, which every host's enrolment follows, except for the move of a fleet
-  onto a token. `pki token-init` makes its new client CA, and
-  [SEC-admission-by-client-certificate §40](SEC-admission-by-client-certificate.md) rolls it out;
+- replacing the client CA, which every host's enrolment follows, except for the move of a fleet onto
+  a token. `pki token-init` makes its new client CA, and
+  [SEC-admission-bootstrap-ca-optional §40](SEC-admission-bootstrap-ca-optional.md) rolls it out;
 - holding two bootstrap CAs at once while one replaces the other;
 - enforcing a CA's end in the handshake, or limiting the running Server's signatures to its CA's
   end;
@@ -711,17 +750,17 @@ None.
   nowhere.
 - **Limit every signature of the running Server to its CA's end, and refuse renewals under an ended
   CA.** It belongs with how the Server signs
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). This decision
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). This decision
   warns instead (clauses 21 and 22).
 - **`p12-extract` opens the file with the Client's own reader, depending on `fleet-agent`.** It
   links the whole Client into the operator program
-  ([DEV-six-crates-tokio-axum-socket2 §22](DEV-six-crates-tokio-axum-socket2.md)). The same
-  reader lives in `fleet-util`, which both use.
+  ([DEV-ten-crates-drivers-apart §22](DEV-ten-crates-drivers-apart.md)). The same reader lives in
+  `fleet-util`, which both use.
 - **`p12-extract` writes the key encrypted (PKCS#8 `ENCRYPTED PRIVATE KEY`).** The key stays
   protected at rest. But the Client's install reads the pair in the clear
   ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and neither `rustls`
-  nor `rcgen` reads an encrypted key. Permissions for the file's user alone are what every other
-  key is given ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+  nor `rcgen` reads an encrypted key. Permissions for the file's user alone are what every other key
+  is given ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 - **`p12-extract` writes the certificate only.** The key never leaves the file. But the operator
   asked for the key, and the PEM pair is a form the Client takes.
 - **Read any PKCS#12 file (other schemes, several certificates).** More general, but it needs a
@@ -839,19 +878,18 @@ None.
 - Reproducible Builds (reproducible-builds.org): an artifact's bytes must not depend on the build
   host's file system beyond its declared inputs. Recalled, not re-read.
 - This project's own requirements:
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) on admission, the
+  [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) on admission, the
   client CA and how the Server signs;
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md) on the
   bootstrap CA, the crates issuance adds, the `bootstrap.p12` file and its reader;
   [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) on the planes;
   [`docs/SPECIFICATION.md`](../SPECIFICATION.md) on how an Agent obtains its certificate and which
   private key the Server may make;
-  [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) on why a package is
-  signed by a key the operator holds and what a tree package may carry;
+  [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) on why a package is signed
+  by a key the operator holds and what a tree package may carry;
   [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) on the member a package
-  artifact carries;
-  [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) on the release,
-  its naming and its files.
+  artifact carries; [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) on
+  the release, its naming and its files.
 
 ## Consequences
 
@@ -948,7 +986,7 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - `--fleet` is an unknown option;
   - a product or an organization outside its grammar, a wildcard, and an empty `--name` are
     refused.
-- In `crates/fleet-core/src/x509/issue.rs` (clauses 5 and 10):
+- In `crates/fleet-pki/src/issue.rs` (clauses 5 and 10):
   - `a_leaf_is_its_role_alone`: a leaf is `CA:FALSE` with `digitalSignature` and the one extended
     key usage of its role, whatever its parameters asked for;
   - `a_serial_is_sixteen_random_positive_bytes`: a serial is 16 bytes, positive, and differs from
@@ -1074,10 +1112,9 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   of the repack (clause 27).
 - `the_same_tree_repacks_to_the_same_bytes`: packing the same tree twice yields byte-identical
   artifacts (clause 27).
-- The tests that
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
-  names verify clauses 5 to 8, 12, 13 and 16 to 18 as they stand here. They cover the keys
-  generated on a token. Among them are these:
+- The tests that [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) names
+  verify clauses 5 to 8, 12, 13 and 16 to 18 as they stand here. They cover the keys generated on a
+  token. Among them are these:
   - `init_with_the_ca_keys_on_the_token_leaves_both_cas_to_it`;
   - `token_init_makes_the_keys_on_the_token_and_writes_none`;
   - `a_new_bootstrap_ca_on_the_token_writes_its_certificate_alone`;

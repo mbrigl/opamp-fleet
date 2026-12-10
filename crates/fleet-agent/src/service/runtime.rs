@@ -16,8 +16,8 @@ use crate::shutdown::{shutdown_channel, Shutdown};
 
 use crate::config::{ClientConfig, HeldBootstrapIdentity};
 use crate::connection;
+use crate::connection::transport::{self, RunOutcome};
 use crate::supervisor;
-use crate::transport::{self, RunOutcome};
 
 /// What a daemon run needs to know: where the configuration file is, and an optional state-dir
 /// override (`--state-dir`, baked into installed units so they never depend on a relative path).
@@ -68,7 +68,8 @@ fn spawn_gateway(
 ) -> Option<tokio::task::JoinHandle<()>> {
     if config.gateway.is_none() {
         // No Gateway, no `gateway` point (CLT-certificate-expiry-measured §2).
-        crate::telemetry::CERTIFICATES.forget(crate::telemetry::CertificateRole::Gateway);
+        crate::observability::telemetry::CERTIFICATES
+            .forget(crate::observability::telemetry::CertificateRole::Gateway);
         return None;
     }
     let config = std::sync::Arc::new(config.clone());
@@ -164,7 +165,7 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
         // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-one-lifecycle).
         tracing::info!("exiting so the service manager starts the newly installed version");
-        std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
+        std::process::exit(crate::packages::update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
 }
@@ -184,13 +185,13 @@ fn start_log_file(config: &crate::config::ClientConfig) {
         .logging
         .dir
         .clone()
-        .unwrap_or_else(|| crate::logging::default_dir(&config.state_dir));
+        .unwrap_or_else(|| crate::observability::logging::default_dir(&config.state_dir));
     let supervisors: Vec<&str> = config
         .supervisors
         .iter()
         .map(|block| block.name.as_str())
         .collect();
-    let private = match crate::logging::is_private(
+    let private = match crate::observability::logging::is_private(
         &dir,
         &config.state_dir,
         &config.supervisors_root(),
@@ -203,12 +204,12 @@ fn start_log_file(config: &crate::config::ClientConfig) {
             return;
         }
     };
-    let bounds = crate::logging::Bounds {
+    let bounds = crate::observability::logging::Bounds {
         keep_days: config.logging.keep,
         max_file_bytes: config.logging.max_file_bytes,
         max_total_bytes: config.logging.max_total_bytes,
     };
-    match crate::logging::open(&dir, bounds, private) {
+    match crate::observability::logging::open(&dir, bounds, private) {
         Ok(dir) => tracing::info!(
             dir = %dir.display(),
             keep = bounds.keep_days,
@@ -306,8 +307,10 @@ fn ended_before_probation(
     deadline: std::time::Duration,
     error: String,
 ) -> Result<Exit, String> {
-    match crate::update::installer::on_start(state_dir, deadline) {
-        Ok((crate::update::installer::Startup::RolledBack(_), _)) => Ok(Exit::RestartForUpdate),
+    match crate::packages::update::installer::on_start(state_dir, deadline) {
+        Ok((crate::packages::update::installer::Startup::RolledBack(_), _)) => {
+            Ok(Exit::RestartForUpdate)
+        }
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
     }
@@ -330,7 +333,7 @@ fn before_probation(
         config.process_account_group = Some(process_account_group(&agents.process)?);
     }
     // A certificate swap a crash cut short is completed before the identity in force is read.
-    crate::csr::recover(&config.state_dir)?;
+    crate::connection::csr::recover(&config.state_dir)?;
     // An enrolled Client deletes what it was left, and one that is not enrols with it.
     if let Some(left) = super::enrol::take_left(config)? {
         return Ok(Some(Enrolling::Left(left)));
@@ -419,7 +422,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         Err(error) => return unreadable_config(&spec, error),
     };
     // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
-    crate::logging::record_panics_in(&config.state_dir);
+    crate::observability::logging::record_panics_in(&config.state_dir);
     let left = match before_probation(&spec, &mut config) {
         Ok(left) => left,
         Err(error) => {
@@ -479,21 +482,26 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The new version reads its deadline from its own file
     // (CLT-self-update-one-lifecycle §28).
     let deadline = config.probation_deadline();
-    let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;
+    let (startup, record) =
+        crate::packages::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
-        crate::update::installer::Startup::Ordinary => (None, None),
-        crate::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
-        crate::update::installer::Startup::Outcome(outcome) => (None, Some(*outcome)),
+        crate::packages::update::installer::Startup::Ordinary => (None, None),
+        crate::packages::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
+        crate::packages::update::installer::Startup::Outcome(outcome) => (None, Some(*outcome)),
         // `current` now names the previous version and this one is not it. Nothing is served
         // from here; the manager restarts and the version it starts reports the failure.
-        crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
+        crate::packages::update::installer::Startup::RolledBack(_) => {
+            return Ok(Exit::RestartForUpdate)
+        }
     };
     // A version on probation is watched against its deadline from the switch, only while
     // self-update is armed: nothing else commits it (CLT-self-update-one-lifecycle §30).
     let probation_left = probation
         .as_ref()
         .filter(|_| config.self_update_package().is_some())
-        .map(|marker| marker.deadline_left(deadline, crate::update::installer::unix_now()));
+        .map(|marker| {
+            marker.deadline_left(deadline, crate::packages::update::installer::unix_now())
+        });
     // The deadline ends the run as an ordinary stop does, so the Supervisors stop and say goodbye.
     // It is wired in before the Engine is built, so every part of the run sees the one shutdown.
     let past_deadline = Arc::new(AtomicBool::new(false));
@@ -524,30 +532,35 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut engine = supervisor::build_engine(&config, &shutdown, spawner)?;
     // The state directory stands now: a torn end of the audit record is repaired before the
     // run records anything (SEC-client-audit-record-chained §4).
-    crate::audit::open(&config.state_dir);
+    crate::observability::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
     // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
     // key, a floor is kept only when both its signatures verify (PKG-signatures-hybrid-ml-dsa §9).
     let floors = Arc::new(
-        crate::floors::FloorFile::open(&config.state_dir, config.package_key().map(<[u8]>::to_vec))
-            .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
+        crate::packages::floors::FloorFile::open(
+            &config.state_dir,
+            config.package_key().map(<[u8]>::to_vec),
+        )
+        .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
     );
     engine.set_floors(floors.clone());
     // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
-    engine.set_audit(Arc::new(crate::audit::AuditFile::new(&config.state_dir)));
+    engine.set_audit(Arc::new(crate::observability::audit::AuditFile::new(
+        &config.state_dir,
+    )));
     // A panic of an earlier run is counted once and shown until the version changes
     // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
     // ends before it reports anything.
     if let Some(note) = take_up_last_panic(
         &config.state_dir,
         fleet_core::version::current(),
-        crate::telemetry::count_panic,
+        crate::observability::telemetry::count_panic,
     ) {
         engine.report_last_panic(note);
     }
     if let Some(agent_type) = config.self_update_package() {
         engine.arm_self_update(
-            crate::update::installer::Installer::new(
+            crate::packages::update::installer::Installer::new(
                 config.state_dir.clone(),
                 config.packages.as_ref().and_then(|p| p.archive_key.clone()),
                 probation,
@@ -559,7 +572,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     if let Some(left) = probation_left {
         let watch = engine.watch_probation();
         tokio::spawn(async move {
-            crate::update::installer::watch_deadline(watch, left).await;
+            crate::packages::update::installer::watch_deadline(watch, left).await;
             let _ = deadline_passed.send(());
         });
     }
@@ -578,8 +591,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let retry_delay = config
         .self_update_package()
         .and_then(|_| config.rollback_retry());
-    let now = crate::update::installer::unix_now();
-    let held = crate::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
+    let now = crate::packages::update::installer::unix_now();
+    let held =
+        crate::packages::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
     // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
     // the first report (CLT-self-update-one-lifecycle §39). Held before an owed outcome
     // is reported, which records the same echo only when none stands.
@@ -591,7 +605,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // Counted here, once, where the outcome is handed on: the process that rolled back ended
         // before any destination was in force (CLT-agent-and-gateway-measures §15).
         if let Some(result) = outcome.failure() {
-            crate::telemetry::count_self_update(result);
+            crate::observability::telemetry::count_self_update(result);
         }
         engine.report_self_update_outcome(
             hex::decode(&outcome.package_hash_hex).unwrap_or_default(),
@@ -608,13 +622,13 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
         if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
             let left = retry.left(delay, now);
-            tokio::spawn(crate::update::installer::watch_retry(watch, left));
+            tokio::spawn(crate::packages::update::installer::watch_retry(watch, left));
         }
     }
     // Own telemetry (CLT-agent-and-gateway-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
-    let telemetry = crate::telemetry::Telemetry::new();
+    let telemetry = crate::observability::telemetry::Telemetry::new();
     // Without a `System` there is no pid to sample, so every tick records nothing: what `sample`
     // does for a pid the platform cannot find.
     let mut system = sysinfo::System::new().ok();
@@ -628,7 +642,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The ends kept as each certificate loads are checked once an hour; the first check of each
     // runs as it is kept (CLT-certificate-expiry-measured §4).
     tokio::spawn(check_certificate_ends(shutdown.clone()));
-    if let Some(stored) = connection::load(&config.state_dir) {
+    if let Some(stored) = connection::settings::load(&config.state_dir) {
         // A restarted Client reports the persisted settings APPLIED, so the Server does not
         // re-offer what it already runs (SEC-connection-settings-never-plaintext).
         engine.adopt_connection_settings(&stored.hash);
@@ -670,7 +684,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                     .map(|mut queue| queue.drain(..).collect())
                     .unwrap_or_default();
                 for measure in &drained {
-                    crate::telemetry::record(measure);
+                    crate::observability::telemetry::record(measure);
                 }
             },
             || {
@@ -740,7 +754,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 ///
 /// A record that cannot be marked or removed is left; the run goes on.
 fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> Option<String> {
-    use crate::logging::LastPanic;
+    use crate::observability::logging::LastPanic;
     let mut record = LastPanic::read(state_dir)?;
     let counted_now = !record.counted;
     if counted_now {
@@ -773,10 +787,10 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
 }
 
 /// Puts a panic an earlier run left on the audit record (SEC-client-audit-record-chained §1).
-fn panic_found(state_dir: &Path, record: &crate::logging::LastPanic) {
-    crate::audit::record(
+fn panic_found(state_dir: &Path, record: &crate::observability::logging::LastPanic) {
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("panic.found", "found")
+        crate::observability::audit::Entry::new("panic.found", "found")
             .text("version", &record.version)
             .text("panicked_at", &record.time)
             .text("place", &record.place)
@@ -799,9 +813,9 @@ async fn check_certificate_ends(mut shutdown: Shutdown) {
             _ = tick.tick() => {}
             () = shutdown.requested() => return,
         }
-        crate::csr::warn_near_end(
-            &crate::telemetry::CERTIFICATES,
-            crate::telemetry::unix_seconds(),
+        crate::connection::csr::warn_near_end(
+            &crate::observability::telemetry::CERTIFICATES,
+            crate::observability::telemetry::unix_seconds(),
         );
     }
 }
@@ -849,8 +863,8 @@ fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     if let Some(state_dir) = &spec.state_dir {
         config.state_dir = state_dir.clone();
     }
-    if let Some(stored) = connection::load(&config.state_dir) {
-        connection::apply(&mut config, &stored);
+    if let Some(stored) = connection::settings::load(&config.state_dir) {
+        connection::settings::apply(&mut config, &stored);
     }
     Ok(config)
 }
@@ -906,7 +920,7 @@ fn process_account_group(
 /// Never; the SID was read when the command line was.
 #[cfg(windows)]
 fn process_account_group(
-    sid: &crate::win32::Sid,
+    sid: &crate::platform::win32::Sid,
 ) -> Result<crate::supervisor::ports::ProcessAccountGroup, String> {
     // Once per run, for a value every Supervisor copies.
     let sid: &'static str = Box::leak(sid.as_str().to_string().into_boxed_str());
@@ -1291,8 +1305,8 @@ mod tests {
     }
 
     /// A record of a panic, as the hook writes it, of `version`.
-    fn recorded_panic(version: &str) -> crate::logging::LastPanic {
-        crate::logging::LastPanic {
+    fn recorded_panic(version: &str) -> crate::observability::logging::LastPanic {
+        crate::observability::logging::LastPanic {
             time: "2026-11-30T08:15:00Z".to_string(),
             version: version.to_string(),
             place: format!("src{}engine.rs:42:7", std::path::MAIN_SEPARATOR),
@@ -1313,7 +1327,7 @@ mod tests {
         take_up_last_panic(dir.path(), version, || {});
         take_up_last_panic(dir.path(), version, || {});
 
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 1, "{entries:#?}");
         assert_eq!(entries[0]["event"], "panic.found");
         assert_eq!(entries[0]["message"], "index out of bounds");
@@ -1332,7 +1346,8 @@ mod tests {
         let mut counted = 0;
         take_up_last_panic(dir.path(), version, || counted += 1);
         assert_eq!(counted, 1, "the first start counts the panic");
-        let record = crate::logging::LastPanic::read(dir.path()).expect("the record stays");
+        let record =
+            crate::observability::logging::LastPanic::read(dir.path()).expect("the record stays");
         assert!(record.counted, "marked counted: {record:?}");
         take_up_last_panic(dir.path(), version, || counted += 1);
         assert_eq!(counted, 1, "a later start counts none");
@@ -1359,8 +1374,8 @@ mod tests {
         let client_agent = || {
             supervisor::agent::AgentState::new(
                 "client".to_string(),
-                crate::storage::Storage::new(dir.path().join("agent")).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::storage::Storage::new(dir.path().join("agent")).expect("storage"),
+                crate::platform::host::SystemHost,
             )
             .expect("the Client Agent")
         };
@@ -1392,7 +1407,9 @@ mod tests {
 
         assert_eq!(take_up_last_panic(&state, "0.0.1", || {}), None);
         assert!(
-            !state.join(crate::logging::LAST_PANIC_FILE).exists(),
+            !state
+                .join(crate::observability::logging::LAST_PANIC_FILE)
+                .exists(),
             "another version removes the record"
         );
         assert_eq!(take_up_last_panic(&state, version, || {}), None);
@@ -1401,7 +1418,7 @@ mod tests {
     /// Writes a self-update record with a probation in flight into `state_dir`.
     fn marker_in_flight(root: &Path, state_dir: &Path) {
         std::fs::create_dir_all(state_dir).expect("state dir");
-        let marker = crate::update::installer::UpdateMarker {
+        let marker = crate::packages::update::installer::UpdateMarker {
             previous_dir: root.join("previous"),
             new_dir: root.join("new"),
             version: "9.9.9".to_string(),
@@ -1414,10 +1431,9 @@ mod tests {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
-            from_0_8_8: false,
             trace: None,
         };
-        let record = crate::update::installer::SelfUpdateRecord {
+        let record = crate::packages::update::installer::SelfUpdateRecord {
             probation: Some(marker),
             ..Default::default()
         };
@@ -1431,7 +1447,7 @@ mod tests {
 
     /// Whether the self-update record in `state_dir` still holds a probation.
     fn on_probation(state_dir: &Path) -> bool {
-        crate::update::installer::load_record(state_dir)
+        crate::packages::update::installer::load_record(state_dir)
             .probation
             .is_some()
     }
@@ -1474,9 +1490,13 @@ mod tests {
         assert_eq!(identity, configured.display().to_string());
 
         // Once the Server has issued one, that is the pair — and the line must follow.
-        let issued = dir.path().join(crate::tls::ISSUED_CERT_FILE);
+        let issued = dir.path().join(crate::connection::tls::ISSUED_CERT_FILE);
         std::fs::write(&issued, b"cert").expect("write");
-        std::fs::write(dir.path().join(crate::tls::ISSUED_KEY_FILE), b"key").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_KEY_FILE),
+            b"key",
+        )
+        .expect("write");
         let (_, identity) = tls_posture(&config);
         assert_eq!(identity, issued.display().to_string());
     }

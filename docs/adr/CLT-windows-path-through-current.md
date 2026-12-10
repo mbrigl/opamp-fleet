@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** `service install` and `service uninstall` on Windows in `crates/fleet-agent/src/service/manager.rs` and `crates/fleet-agent/src/service/windows_config.rs`, and every document that tells an operator how to run the Client's command line on Windows
+- **Applies to:** `service install` and `service uninstall` on Windows in `crates/fleet-agent/src/service/manager/` and `crates/fleet-agent/src/service/windows_config.rs`, and every document that tells an operator how to run the Client's command line on Windows
 
 ## Context
 
@@ -74,7 +74,8 @@ None.
 
 These tests carry `Verifies: CLT-windows-path-through-current`:
 
-- [`crates/fleet-agent/src/service/manager.rs`](../../crates/fleet-agent/src/service/manager.rs):
+-
+  [`crates/fleet-agent/src/service/manager/scm.rs`](../../crates/fleet-agent/src/service/manager/scm.rs):
   - `the_path_gains_current_once` (clause 1);
   - `the_uninstall_removes_only_its_own_path_entry` (clause 2);
   - `a_failed_path_change_is_a_warning` (clause 3).

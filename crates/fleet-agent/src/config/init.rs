@@ -350,7 +350,7 @@ pub fn read_enrolment_token(
     flag: &str,
     (roots, state_dir): (&[&Path], Option<&Path>),
     named_by: fleet_util::nofollow::Named,
-) -> Result<crate::locked::Locked<String>, String> {
+) -> Result<crate::platform::locked::Locked<String>, String> {
     let bytes = fleet_util::nofollow::read_privileged(
         path,
         roots,
@@ -361,8 +361,8 @@ pub fn read_enrolment_token(
     .map_err(|e| format!("{flag}: {e}"))?;
     let token =
         crate::config::enrolment_token_in(path, &bytes).map_err(|e| format!("{flag}: {e}"))?;
-    Ok(crate::locked::Locked::from_zeroizing(
-        crate::locked::SecretKind::EnrolmentToken,
+    Ok(crate::platform::locked::Locked::from_zeroizing(
+        crate::platform::locked::SecretKind::EnrolmentToken,
         token,
     ))
 }
@@ -458,7 +458,7 @@ pub struct Written {
     /// The enrolment token this run answered, read once and held locked: the install writes it
     /// into the state directory, which `[enrolment] token_file` names, once that directory is
     /// cut off from other users, and the service enrols with it (SEC-enrolment-by-token §6).
-    pub enrolment_token: Option<crate::locked::Locked<String>>,
+    pub enrolment_token: Option<crate::platform::locked::Locked<String>>,
 }
 
 impl Written {
@@ -588,7 +588,7 @@ pub fn run(
         // The file may hold `[packages] archive_key`: the text read and the text written are wiped
         // when they are dropped; what `toml_edit` keeps while it edits is its own
         // (SEC-secrets-wiped-client-copies-locked).
-        let bytes = crate::config_file::read_held(path)?;
+        let bytes = crate::config::file::read_held(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| format!("cannot read {}: not UTF-8 text", path.display()))?;
         let mut edited = zeroize::Zeroizing::new(edit(text, &answers)?);
@@ -673,7 +673,7 @@ pub fn copy_ca_beside(
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| format!("{} names no directory", config.display()))?;
-    let held = crate::config_file::held_dir(&dir)?;
+    let held = crate::config::file::held_dir(&dir)?;
     let to = dir.join(SERVER_CA_FILE);
     let bytes = read_certificates(ca, roots, state_dir, offered.naming(ca))?;
     held.write(SERVER_CA_FILE, &bytes, 0o600)
@@ -696,10 +696,10 @@ pub fn copy_ca_beside(
 /// refusal never repeats what the file holds.
 ///
 /// The file is read as a privileged enrolment reads one, with `roots` and `state_dir` as the
-/// account's: a regular file of at most [`crate::tls::MAX_PEM_BYTES`], so a FIFO or a device the
-/// service's account placed at the name never holds this step up, and through no link the account
-/// placed in its directories, such as one at the copy an earlier answer left in the data root
-/// (CLT-accounts-network-and-sysusers §11).
+/// account's: a regular file of at most [`crate::connection::tls::MAX_PEM_BYTES`], so a FIFO or a
+/// device the service's account placed at the name never holds this step up, and through no link
+/// the account placed in its directories, such as one at the copy an earlier answer left in the
+/// data root (CLT-accounts-network-and-sysusers §11).
 fn read_certificates(
     path: &Path,
     roots: &[&Path],
@@ -711,7 +711,7 @@ fn read_certificates(
         roots,
         state_dir,
         named_by,
-        crate::tls::MAX_PEM_BYTES,
+        crate::connection::tls::MAX_PEM_BYTES,
     )
     .map_err(|e| e.to_string())?;
     let certificates = fleet_tls::certificates(&bytes).map_err(|_| {
@@ -756,7 +756,7 @@ fn replace(path: &Path, contents: &str) -> Result<(), String> {
     };
     #[cfg(not(unix))]
     let owner = None;
-    crate::config_file::replace(path, contents.as_bytes(), 0o600, owner)
+    crate::config::file::replace(path, contents.as_bytes(), 0o600, owner)
 }
 
 /// Edit the answers into an existing configuration's text, changing only the keys the
@@ -1101,7 +1101,7 @@ fn copy_proxy_password(
     let dir = copy
         .parent()
         .ok_or_else(|| format!("{} names no directory", copy.display()))?;
-    let held = crate::config_file::held_dir(dir)?;
+    let held = crate::config::file::held_dir(dir)?;
     // Sized before it is filled, so no growth leaves an unwiped copy behind
     // (SEC-secrets-wiped-client-copies-locked §2).
     let mut contents = zeroize::Zeroizing::new(String::with_capacity(password.len() + 1));
@@ -1144,7 +1144,7 @@ fn forget_proxy_password(
     else {
         return Ok(None);
     };
-    let held = crate::config_file::held_dir(root)?;
+    let held = crate::config::file::held_dir(root)?;
     match held.remove(PROXY_PASSWORD_FILE) {
         Ok(()) => Ok(Some(named.clone())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -1196,7 +1196,7 @@ fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
         Ok(None) => {}
         Err(why) => println!("warning: {why}; the kept configuration is not changed"),
         Ok(Some(_)) => {
-            let names_it = crate::config_file::read_held(path)
+            let names_it = crate::config::file::read_held(path)
                 .ok()
                 .and_then(|bytes| {
                     std::str::from_utf8(&bytes)
@@ -1349,7 +1349,7 @@ pub fn ask(
 pub type Asked = (
     Answers,
     Option<Bootstrap>,
-    Option<crate::locked::Locked<String>>,
+    Option<crate::platform::locked::Locked<String>>,
 );
 
 /// The two ways in, as words the operator types: the bootstrap certificate, or an enrolment
@@ -1397,7 +1397,7 @@ fn ask_token(
     current: &ClientConfig,
     offered: &Offered,
     account: (&[&Path], &Path),
-) -> Result<(EnrolmentAnswer, crate::locked::Locked<String>), String> {
+) -> Result<(EnrolmentAnswer, crate::platform::locked::Locked<String>), String> {
     let held = current.enrolment.as_ref();
     let mut file_default = held
         .and_then(|enrolment| enrolment.token_file.as_ref())
@@ -1807,12 +1807,12 @@ fn commented_top_level_keys() -> &'static str {
 /// followed. The mode is set in the same call for the same reason: the file names where the
 /// private key lies and may hold `[packages] archive_key` (CLT-installed-service-capped-log §25), before any later
 /// mode change could narrow it. The directory is held as
-/// [`held_dir`](crate::config_file::held_dir) holds it.
+/// [`held_dir`](crate::config::file::held_dir) holds it.
 ///
 /// # Errors
 /// Returns an error if the directory cannot be created or the file already exists.
 pub fn write_new(path: &Path, contents: &str) -> Result<(), String> {
-    let (dir, name) = crate::config_file::held_file(path)?;
+    let (dir, name) = crate::config::file::held_file(path)?;
     dir.create_new(name, contents.as_bytes(), 0o600)
         .map_err(|e| format!("cannot create {}: {e}", path.display()))
 }
@@ -1901,7 +1901,10 @@ mod tests {
 
         loaded.state_dir = dir.path().join("state");
         std::fs::create_dir_all(&loaded.state_dir).expect("state dir");
-        for file in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for file in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(loaded.state_dir.join(file), "issued").expect("write");
         }
         loaded
@@ -2829,7 +2832,10 @@ mod tests {
         };
         assert_eq!(beside.unasked_enrolment(&loopback, None, &[]), Ok(None));
 
-        for name in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for name in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(state.path().join(name), "issued").expect("write");
         }
         assert_eq!(
@@ -3025,7 +3031,10 @@ mod tests {
             .expect_err("no file to open");
         assert!(refused.contains("--bootstrap-password-file"), "{refused}");
 
-        for name in [crate::tls::ISSUED_CERT_FILE, crate::tls::ISSUED_KEY_FILE] {
+        for name in [
+            crate::connection::tls::ISSUED_CERT_FILE,
+            crate::connection::tls::ISSUED_KEY_FILE,
+        ] {
             std::fs::write(state.path().join(name), "issued").expect("write");
         }
         assert_eq!(
@@ -3492,13 +3501,21 @@ mod tests {
         config.state_dir = dir.path().to_path_buf();
         assert!(!config.is_enrolled(), "a bootstrap pair is no membership");
 
-        std::fs::write(dir.path().join(crate::tls::ISSUED_CERT_FILE), "c").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_CERT_FILE),
+            "c",
+        )
+        .expect("write");
         assert!(
             !config.is_enrolled(),
             "a certificate without its key is not one"
         );
 
-        std::fs::write(dir.path().join(crate::tls::ISSUED_KEY_FILE), "k").expect("write");
+        std::fs::write(
+            dir.path().join(crate::connection::tls::ISSUED_KEY_FILE),
+            "k",
+        )
+        .expect("write");
         assert!(config.is_enrolled());
     }
 

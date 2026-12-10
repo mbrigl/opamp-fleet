@@ -39,7 +39,9 @@ pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
                     "persisted connection headers dropped; this Client sends none"
                 );
                 // The file was just read from the state directory, which is left as it is.
-                if let Err(e) = crate::storage::write_private(&path, &stored.encode_to_vec()) {
+                if let Err(e) =
+                    crate::platform::storage::write_private(&path, &stored.encode_to_vec())
+                {
                     warn!(
                         file = %path.display(),
                         error = %e,
@@ -72,11 +74,11 @@ pub fn store(
 ) -> std::io::Result<()> {
     // Never through a link at the directory's name or the file's: an install enrols as root in a
     // directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
-    crate::storage::create_shared_dir(
+    crate::platform::storage::create_shared_dir(
         state_dir,
         state_dir,
         group,
-        crate::storage::Shared::Traversed,
+        crate::platform::storage::Shared::Traversed,
     )?;
     fleet_util::nofollow::HeldDir::open(state_dir)?.write(
         SETTINGS_FILE,
@@ -266,8 +268,8 @@ pub async fn verify(
         .map(|certificate| certificate.cert.as_slice())
         .filter(|cert| !cert.is_empty());
 
-    let tls = crate::tls::client_tls_for(config, candidate_cert)?;
-    let mut candidate = crate::transport::connection_with(config, tls);
+    let tls = crate::connection::tls::client_tls_for(config, candidate_cert)?;
+    let mut candidate = crate::connection::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
     opamp_connect::client::connection::probe(&candidate, probe_report).await
 }
@@ -623,7 +625,7 @@ mod tests {
 
         let mut config = ClientConfig::default();
         apply(&mut config, &loaded);
-        let connection = crate::transport::connection(&config).expect("connection");
+        let connection = crate::connection::transport::connection(&config).expect("connection");
         assert_eq!(connection.authorization, None);
 
         // The planted credential has left the disk: the file was rewritten without the headers, so

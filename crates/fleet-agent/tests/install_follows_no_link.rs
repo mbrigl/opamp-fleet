@@ -6,12 +6,12 @@
 
 use std::path::Path;
 
-use fleet_agent::config::ClientConfig;
-use fleet_agent::config_init;
-use fleet_agent::connection::{self, SETTINGS_FILE};
-use fleet_agent::csr;
+use fleet_agent::config::{self, ClientConfig};
+use fleet_agent::connection;
+use fleet_agent::connection::csr;
+use fleet_agent::connection::settings::SETTINGS_FILE;
+use fleet_agent::platform::storage::Storage;
 use fleet_agent::service::layout::{self, Layout};
-use fleet_agent::storage::Storage;
 use opamp::proto::ConnectionSettingsOffers;
 
 const UNTOUCHED: &[u8] = b"what the link points at\n";
@@ -33,14 +33,14 @@ fn is_link(path: &Path) -> bool {
 }
 
 /// What lies beside the program for an install: a CA file of one certificate.
-fn fleet_files(dir: &Path) -> config_init::Beside {
+fn fleet_files(dir: &Path) -> config::init::Beside {
     let key = rcgen::KeyPair::generate().expect("key");
     let ca = rcgen::CertificateParams::new(vec!["fleet-ca".to_string()])
         .expect("params")
         .self_signed(&key)
         .expect("certificate");
-    std::fs::write(dir.join(config_init::SERVER_CA_FILE), ca.pem()).expect("write the CA");
-    config_init::Beside::in_dir(dir)
+    std::fs::write(dir.join(config::init::SERVER_CA_FILE), ca.pem()).expect("write the CA");
+    config::init::Beside::in_dir(dir)
 }
 
 const ENDPOINT: &str = "wss://fleet.example.com/v1/opamp";
@@ -50,12 +50,12 @@ mod unix {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
 
-    use fleet_agent::service::layout::BINARY_FILENAME;
-    use fleet_agent::storage::UID_FILE;
-    use fleet_agent::supervisor::ports::AgentStorage as _;
-    use fleet_agent::tls::{
+    use fleet_agent::connection::tls::{
         ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
     };
+    use fleet_agent::platform::storage::UID_FILE;
+    use fleet_agent::service::layout::BINARY_FILENAME;
+    use fleet_agent::supervisor::ports::AgentStorage as _;
 
     use super::*;
 
@@ -168,7 +168,7 @@ mod unix {
             .expect("storage")
             .load_or_create_uid()
             .expect("an identity");
-        connection::store(state.path(), None, &ConnectionSettingsOffers::default())
+        connection::settings::store(state.path(), None, &ConnectionSettingsOffers::default())
             .expect("settings stored");
 
         assert_untouched(&uid);
@@ -200,7 +200,8 @@ mod unix {
             "no request is made"
         );
         assert!(
-            connection::store(&state, None, &ConnectionSettingsOffers::default()).is_err(),
+            connection::settings::store(&state, None, &ConnectionSettingsOffers::default())
+                .is_err(),
             "no settings are stored"
         );
 
@@ -309,13 +310,13 @@ mod unix {
         let outside = tempfile::tempdir().expect("outside");
         let program = tempfile::tempdir().expect("program dir");
         let beside = fleet_files(program.path());
-        let ca = config_init::SERVER_CA_FILE;
+        let ca = config::init::SERVER_CA_FILE;
         let copy = plant(data.path(), outside.path(), ca);
         let temporary = format!("{ca}~");
         let partial = plant(data.path(), outside.path(), &temporary);
 
-        let path = data.path().join(config_init::FILE_NAME);
-        config_init::run_with_endpoint(&path, ENDPOINT, true, &beside).expect("written");
+        let path = data.path().join(config::init::FILE_NAME);
+        config::init::run_with_endpoint(&path, ENDPOINT, true, &beside).expect("written");
 
         assert_untouched(&copy);
         assert_untouched(&partial);
@@ -325,10 +326,10 @@ mod unix {
 
         let data = tempfile::tempdir().expect("data root");
         let target = outside.path().join("created-through-the-link");
-        let path = data.path().join(config_init::FILE_NAME);
+        let path = data.path().join(config::init::FILE_NAME);
         std::os::unix::fs::symlink(&target, &path).expect("plant a dangling link");
         assert!(
-            config_init::run_with_endpoint(&path, ENDPOINT, true, &beside).is_err(),
+            config::init::run_with_endpoint(&path, ENDPOINT, true, &beside).is_err(),
             "refused"
         );
         assert!(!target.exists(), "nothing is created where the link points");
@@ -349,12 +350,12 @@ mod unix {
         let victim = outside.path().join("elsewhere.toml");
         std::fs::write(&victim, UNTOUCHED_TOML).expect("write the victim");
         std::fs::set_permissions(&victim, std::fs::Permissions::from_mode(0o640)).expect("mode");
-        let path = data.path().join(config_init::FILE_NAME);
+        let path = data.path().join(config::init::FILE_NAME);
         std::os::unix::fs::symlink(&victim, &path).expect("plant the link");
 
         let err = ClientConfig::load_held(&path).expect_err("a privileged load refuses the link");
         assert!(err.contains("is a link"), "{err}");
-        config_init::run_with_endpoint(&path, ENDPOINT, true, &beside)
+        config::init::run_with_endpoint(&path, ENDPOINT, true, &beside)
             .expect("an existing file is kept");
         assert_eq!(
             std::fs::read(&victim).expect("read"),
@@ -442,7 +443,8 @@ mod windows {
             "no request is made"
         );
         assert!(
-            connection::store(&state, None, &ConnectionSettingsOffers::default()).is_err(),
+            connection::settings::store(&state, None, &ConnectionSettingsOffers::default())
+                .is_err(),
             "no settings are stored"
         );
         assert_empty(outside.path());
@@ -490,7 +492,7 @@ mod windows {
         std::fs::write(&victim, UNTOUCHED).expect("victim");
         std::os::windows::fs::symlink_file(&victim, state.path().join(SETTINGS_FILE))
             .expect("plant a file symbolic link — this needs an elevated run or Developer Mode");
-        connection::store(state.path(), None, &ConnectionSettingsOffers::default())
+        connection::settings::store(state.path(), None, &ConnectionSettingsOffers::default())
             .expect("stored");
         assert_eq!(std::fs::read(&victim).expect("read"), UNTOUCHED);
         assert!(!is_link(&state.path().join(SETTINGS_FILE)));
@@ -508,9 +510,9 @@ mod windows {
         let data = parent.path().join("data");
         junction(&data, outside.path());
 
-        let path = data.join(config_init::FILE_NAME);
+        let path = data.join(config::init::FILE_NAME);
         assert!(
-            config_init::run_with_endpoint(&path, ENDPOINT, true, &beside).is_err(),
+            config::init::run_with_endpoint(&path, ENDPOINT, true, &beside).is_err(),
             "refused"
         );
         assert_empty(outside.path());

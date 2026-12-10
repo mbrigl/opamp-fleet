@@ -151,7 +151,7 @@ impl Pool {
     async fn open(&self, uid: InstanceUid) -> Result<mpsc::Sender<Message>, String> {
         // This Gateway's own identity, and no `Authorization`: a downstream peer's is never
         // forwarded, and nothing is sent in its place (CLT-modes-and-gateway §11, SEC-admission-bootstrap-ca-optional).
-        let mut upstream = crate::transport::connection(&self.config)?;
+        let mut upstream = crate::connection::transport::connection(&self.config)?;
         upstream.max_message_size = self.limit;
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping
         // sent half-way, is taken for lost, by `fleet-transport`'s watch; opening is bounded by

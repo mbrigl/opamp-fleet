@@ -23,7 +23,7 @@ use tracing::{debug, warn};
 
 use crate::gateway::cache::{Begun, PackageCache};
 use crate::gateway::policy::End;
-use crate::telemetry::{GatewayCounts, Refusal};
+use crate::observability::telemetry::{GatewayCounts, Refusal};
 
 /// A WebSocket peer's way down: its queue, and the cut that ends its connection once the queue is
 /// full (CLT-gateway-bounds-answered-downstreams §3).

@@ -67,14 +67,14 @@ impl Entry {
     /// The entry about the Supervisor `name` rather than the Client.
     #[must_use]
     pub fn agent(mut self, name: &str) -> Self {
-        crate::logging::cut(name, TEXT_BYTES).clone_into(&mut self.agent);
+        crate::observability::logging::cut(name, TEXT_BYTES).clone_into(&mut self.agent);
         self
     }
 
     /// Adds the text field `key`, cut at [`TEXT_BYTES`] on a character's boundary.
     #[must_use]
     pub fn text(mut self, key: &'static str, value: &str) -> Self {
-        let value = crate::logging::cut(value, TEXT_BYTES);
+        let value = crate::observability::logging::cut(value, TEXT_BYTES);
         self.fields.push((key, Value::from(value)));
         self
     }
@@ -342,7 +342,10 @@ impl Chain {
         self.seq += 1;
         let mut line = Map::new();
         line.insert("seq".into(), self.seq.into());
-        line.insert("time".into(), crate::logging::now_utc().into());
+        line.insert(
+            "time".into(),
+            crate::observability::logging::now_utc().into(),
+        );
         line.insert("event".into(), entry.event.into());
         line.insert("outcome".into(), entry.outcome.into());
         line.insert("agent".into(), entry.agent.into());

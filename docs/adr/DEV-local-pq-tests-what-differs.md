@@ -4,63 +4,65 @@
 - **Date:** 2026-12-09
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/check-rust.sh` and its self-test, `scripts/check-release-build.sh` and its self-test, the libraries under `scripts/lib/` both source for the scope, the run lines of both in `scripts/check-all.sh`, the `rust` job of `.github/workflows/checks.yml`, the `release-build` job of `.github/workflows/ci.yml`, and every document that says what the local gate builds and tests
-- **Supersedes:** [DEV-local-checks-run-nothing-twice](DEV-local-checks-run-nothing-twice.md)
 - **Narrows:** NUC-checks-are-bash §6
 
 ## Context
 
-[DEV-local-checks-run-nothing-twice](DEV-local-checks-run-nothing-twice.md) took three repeats out
-of the local gate. It keeps a fourth: the `post-quantum` pass runs every test of the affected
-crates a second time. On 2026-12-09 the default build listed 3079 tests and the build with the
-feature 3106. Of these, 97 exist only with the feature, in all eight crates that have it, and 70
-only without it; the other 3009 run in both builds. In a full run of `scripts/check-rust.sh` the
-tests of the `post-quantum` pass took about 127 s.
+**How the local gate came to its scope.** On 2026-12-07 the human scoped the local run of
+`scripts/check-rust.sh` to the crates a branch affects. On 2026-12-09 the human took three runs that
+repeat work out of the local gate, and inserted the scope of the release builds as clause 8. The
+report and the gates of the first scoping therefore stand as clauses 9 and 10. The same day the
+human slimmed the `post-quantum` pass, as clause 11.
+
+**The `post-quantum` pass.** Once the three repeats were gone, a fourth remained: the `post-quantum`
+pass ran every test of the affected crates a second time. On 2026-12-09 the default build listed
+3079 tests and the build with the feature 3106. Of these, 97 exist only with the feature, in all
+eight crates that have it, and 70 only without it; the other 3009 run in both builds. In a full run
+of `scripts/check-rust.sh` the tests of the `post-quantum` pass took about 127 s.
 
 The feature changes the code of two kinds of place. In `fleet-pki`, `fleet-tls` and
 `fleet-transport` it changes the cryptography and the TLS handshake itself: the provider offers
 X25519MLKEM768 first, verifies ML-DSA-65 and picks an ML-DSA chain. Every test of those crates may
-see that. In `opamp`, `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` it adds code
-behind `cfg`, and the tests of that code exist only with the feature. Their other tests run the same
-code in both builds, apart from the group their TLS handshakes negotiate, which the tests of the
-three crates above hold.
+see that. In `opamp-connect`, `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` it adds
+code behind `cfg`, and the tests of that code exist only with the feature. Their other tests run the
+same code in both builds, apart from the group their TLS handshakes negotiate, which the tests of
+the three crates above hold.
 
 The human decided on 2026-12-09 to slim the local `post-quantum` pass to what the feature changes,
 and keep it local, rather than move the post-quantum code into one place first. The human keeps the
-local gate full: the build and the lint with the feature stay as they are. The text below restates
-[DEV-local-checks-run-nothing-twice](DEV-local-checks-run-nothing-twice.md) and changes its clause
-6 and its report, and adds clause 11. Its context follows.
+local gate full: the build and the lint with the feature stay as they are. Clause 6 points the tests
+of the pass to clause 11, and clause 11 holds the pass's report line.
 
-[DEV-local-checks-scope-affected-crates](DEV-local-checks-scope-affected-crates.md) scopes the
-local run of `scripts/check-rust.sh` to the affected crates. The local gate is still slow. On
-2026-12-09 the `pre-push` hook took 683 s and 692 s on a branch whose code change was two
-lockfiles, 1012 s from an empty target directory, and 816 s and 870 s on pushes that changed
-documents only. In the full run, `scripts/check-rust.sh` took 555 s: about 129 s for the tests of
-the default pass, about 127 s for those of the `post-quantum` pass, and the rest for builds and
-lints. The human keeps the local gate full: the `post-quantum` pass and the lints per feature set
-stay local. This decision removes runs that repeat work.
+**The runs that repeated work.** With the scope of 2026-12-07 the local gate was still slow. On
+2026-12-09 the `pre-push` hook took 683 s and 692 s on a branch whose code change was two lockfiles,
+1012 s from an empty target directory, and 816 s and 870 s on pushes that changed documents only. In
+the full run, `scripts/check-rust.sh` took 555 s: about 129 s for the tests of the default pass,
+about 127 s for those of the `post-quantum` pass, and the rest for builds and lints. The human keeps
+the local gate full: the `post-quantum` pass and the lints per feature set stay local. This decision
+removes runs that repeat work.
 
 Three runs repeat work.
 
-- **`fleet-agent` without a kind.** Clause 6 of the old ADR lints `fleet-agent` without any wrapped
-  kind and tests it without any kind, under `cargo test`. On `main`,
+- **`fleet-agent` without a kind.** Clause 6, as the scope of 2026-12-07 had it, lints `fleet-agent`
+  without any wrapped kind and tests it without any kind, under `cargo test`. On `main`,
   `crates/fleet-agent/Cargo.toml` declares `default = []` and no kind
   ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)). The lint and the test
   then build and run the code that the default pass already builds, lints and tests, with a feature
   unification of their own, so with a build of their own, and about 2000 tests a second time. The
   run means something only on a branch whose `fleet-agent` declares a kind, such as a `feat/`
   branch.
-- **The tests that read the tree.** Clause 7 of the old ADR runs each test file that reads the
-  tree through `CARGO_MANIFEST_DIR` in every scope, one `cargo test --workspace --test <name>` each.
-  On 2026-12-09 there were 17 such files: 11 structural, 4 non-structural ones of `fleet-agent` and
-  2 of `fleet-tools`. Where the crate of a non-structural one is affected, the test run of the
-  default pass runs it again. The structural ones run early on purpose, so a refusal comes before
-  the build.
+- **The tests that read the tree.** Clause 7, as the scope of 2026-12-07 had it, runs each test file
+  that reads the tree through `CARGO_MANIFEST_DIR` in every scope, one
+  `cargo test --workspace --test <name>` each. On 2026-12-09 there were 17 such files: 11
+  structural, 4 non-structural ones of `fleet-agent` and 2 of `fleet-tools`. Where the crate of a
+  non-structural one is affected, the test run of the default pass runs it again. The structural
+  ones run early on purpose, so a refusal comes before the build.
 - **The release builds.** `scripts/check-all.sh` builds the Client and the Server in their release
   profile on every run. From an empty target directory on 2026-12-09 they took 121 s and 80 s. They
   run beside `scripts/check-rust.sh`, so they lengthen the run less than their sum, but they take
-  its cores. The old ADR left them out of its scope. A release build links the normal and build
-  dependencies of its program only, so a change to a development dependency, to `fleet-tools`, or
-  to a document leaves it as it was.
+  its cores. The scope of 2026-12-07 left them out. A release build links the normal and build
+  dependencies of its program only, so a change to a development dependency, to `fleet-tools`, or to
+  a document leaves it as it was.
 
 The CI of every pull request keeps running the whole workspace, both passes, and both release
 builds on every platform a program ships on.
@@ -106,8 +108,8 @@ CI runs the whole workspace both ways, every test of both passes, and builds bot
    - The build, the tests and the lint of the default pass run on the affected crates.
    - The build and the lint of the `post-quantum` pass run on the affected crates that have the
      feature. Its tests run as clause 11 says.
-   - The lints per feature set of `opamp`, `fleet-pki`, `fleet-tls` and `fleet-transport` run for
-     each of them that is affected.
+   - The lints per feature set of `opamp-connect`, `fleet-pki`, `fleet-tls` and `fleet-transport`
+     run for each of them that is affected.
    - The lint of `fleet-agent` with each wrapped kind alone runs when `fleet-agent` is affected.
    - The lint of `fleet-agent` without any kind and its test without any kind run when
      `fleet-agent` is affected and declares at least one wrapped kind. Without a kind, the default
@@ -146,9 +148,11 @@ CI runs the whole workspace both ways, every test of both passes, and builds bot
 11. **The tests of the `post-quantum` pass.**
     - With `--changed`, whole or scoped, the tests of the `post-quantum` pass are these, of the
       affected crates that have the feature:
-      - every test, and every doctest, of `fleet-pki`, `fleet-tls` and `fleet-transport`;
+      - every test of `fleet-pki`, `fleet-tls` and `fleet-transport`;
       - in the other crates, each test that the build with the feature lists and the default build
-        does not.
+        does not;
+      - every doctest of the affected crates that have the feature, as
+        [DEV-tests-run-by-nextest §2](DEV-tests-run-by-nextest.md) asks of each pass.
     - The script must read both lists from `cargo nextest list` of the two builds of the pass, not
       from a list of its own.
     - The pass runs no test when neither kind names one.
@@ -181,13 +185,14 @@ None.
 - **The tests of the `post-quantum` pass chosen by name, or by a list in the script.** A name or a
   list drifts from the code. The difference of the two lists of `cargo nextest list` follows the
   `cfg` of the code itself.
-- **Every test of the affected crates in the `post-quantum` pass, as before.** About 3000 of the
-  3106 tests then run a second time with the same code.
+- **Every test of the affected crates in the `post-quantum` pass,** as the local gate ran it until
+  2026-12-09. About 3000 of the 3106 tests then run a second time with the same code.
 - **The `post-quantum` pass in CI only.** The human rejected it on 2026-12-09: the local gate keeps
   the build, the lint and the tests of the feature.
-- **The runs as they are.** Each repeats work that another run of the same gate does. On `main`
-  the test without a kind runs about 2000 tests a second time, and a push of documents builds both
-  programs in their release profile.
+- **The runs as the scope of 2026-12-07 had them,** with the release builds on every run, outside
+  the scope. Each repeats work that another run of the same gate does. On `main` the test without a
+  kind runs about 2000 tests a second time, and a push of documents builds both programs in their
+  release profile.
 - **The `post-quantum` pass and the lints per feature set in CI only.** It would halve the local
   test time of a changed crate. The human rejected it on 2026-12-09: the local gate stays full.
 - **The test without a kind on the `feat/` branches only, by hand.** It would leave the condition
@@ -206,6 +211,22 @@ None.
   one would build both programs. A development dependency never enters a release build.
 - **The release builds in CI only.** The human keeps the local gate full. A release build that
   fails only in CI, after a push, is what the local build is there to catch for a changed program.
+- **The local run of the whole workspace,** as the gate ran before 2026-12-07. It finds every
+  failure before a push. A branch that changed one crate, or none, waited up to half an hour, and
+  CI runs the same again on the pull request.
+- **Separate repositories per crate.** Each repository would build only its own crate. A change
+  across the crates, such as the ML-DSA work that touched every crate, would split into several
+  pull requests in a fixed order, and the one lockfile and the one toolchain of
+  [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) would come apart.
+- **Only the changed crates, without the crates that depend on them.** It runs least. A change to
+  `fleet-core` that breaks `fleet-server` would pass locally and fail only in CI.
+- **A compiler cache such as sccache.** It spares a compile that ran before with the same inputs.
+  The workspace's incremental target directory already spares most of those. It spares no test
+  run, and it adds a tool to the Dev Container. It stays open beside this decision.
+- **A tool that computes the affected projects, such as `nx affected`.** It does what clause 5
+  does, for many build systems. It adds a Node.js tool to a lean Dev Container
+  ([NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md)), where Cargo already
+  reports the graph.
 
 ## Sources / Prior art
 
@@ -230,8 +251,8 @@ None.
   and the tests that only the feature has, about a hundred to three hundred tests where it ran
   every one of the affected crates.
 - Negative: locally, a test of a product that runs the same code in both builds runs once, in the
-  default build. A failure that only the hybrid group of a product's TLS handshake causes shows
-  only in CI. The handshake tests of `fleet-tls`, `fleet-transport` and `opamp` hold the group.
+  default build. A failure that only the hybrid group of a product's TLS handshake causes shows only
+  in CI. The handshake tests of `fleet-tls`, `fleet-transport` and `opamp-connect` hold the group.
 - Negative: two lists of `cargo nextest list` cost a few seconds each; the test binaries they list
   are built for the passes anyway.
 - Positive: a push of documents, of scripts outside clause 3, or of `fleet-tools` alone builds

@@ -7,9 +7,9 @@
 //! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in flight
 //! is left alone.
 //!
-//! A message is judged by its data frames, read as they arrive (DEV-ten-crates-drivers-apart §5): a Ping between
-//! two fragments of a message is not progress on it, and a peer that only pings has no message in
-//! flight.
+//! A message is judged by its data frames, read as they arrive (DEV-ten-crates-drivers-apart §5): a
+//! Ping between two fragments of a message is not progress on it, and a peer that only pings has no
+//! message in flight.
 //!
 //! What a listener writes is held to the same floor (SEC-writes-held-to-pace-floor §1): while bytes
 //! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the

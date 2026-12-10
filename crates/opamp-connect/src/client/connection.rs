@@ -16,6 +16,9 @@ use fleet_transport::proxy::Proxy;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
+/// The wrapper of [`Connection::authorization`], re-exported so a caller fills it without naming
+/// `zeroize` itself.
+pub use zeroize::Zeroizing;
 
 use super::{http, ws};
 use opamp::client::{Ended, Session, StopSignal};
@@ -55,8 +58,10 @@ impl Scheme {
 pub struct Connection {
     /// `ws://`, `wss://`, `http://` or `https://`; the scheme picks the transport.
     pub endpoint: String,
-    /// The `Authorization` header value, sent with the upgrade request or with every exchange.
-    pub authorization: Option<String>,
+    /// The `Authorization` header value, sent with the upgrade request or with every exchange. It
+    /// is a secret, so its bytes are wiped when the connection is dropped
+    /// (SEC-secrets-wiped-client-copies-locked §2).
+    pub authorization: Option<Zeroizing<String>>,
     pub tls: ClientTls,
     /// The largest message received or sent.
     pub max_message_size: usize,
@@ -133,7 +138,7 @@ impl Connection {
     pub fn http_client(&self) -> Result<reqwest::Client, String> {
         let mut headers = reqwest::header::HeaderMap::new();
         if let Some(value) = &self.authorization {
-            let mut value = reqwest::header::HeaderValue::from_str(value)
+            let mut value = reqwest::header::HeaderValue::from_str(value.as_str())
                 .map_err(|e| format!("the credentials are not a valid header: {e}"))?;
             value.set_sensitive(true);
             headers.insert(reqwest::header::AUTHORIZATION, value);
@@ -267,7 +272,7 @@ mod tests {
     fn connection(endpoint: &str, authorization: Option<&str>) -> Connection {
         Connection {
             endpoint: endpoint.to_string(),
-            authorization: authorization.map(str::to_string),
+            authorization: authorization.map(|value| Zeroizing::new(value.to_string())),
             tls: ClientTls::default(),
             max_message_size: 1024,
             heartbeat: None,

@@ -298,7 +298,7 @@ pub struct PackageEcho {
 /// The highest package version this Client has installed for each Agent type — its **high-water
 /// mark** (PKG-versions-high-water-mark-floor §8). Shared by every Supervisor of the Client and kept where no purge of
 /// a Supervisor's directory reaches it. The filesystem adapter is
-/// [`HighWaterFile`](crate::storage::HighWaterFile).
+/// [`HighWaterFile`](crate::platform::storage::HighWaterFile).
 pub trait HighWaterMarks: Send + Sync {
     /// The mark of `agent_type`: `Ok(None)` when this Client has installed nothing of the type,
     /// and `Err` with a reason naming the file when the marks cannot be read — which refuses every
@@ -314,8 +314,9 @@ pub trait HighWaterMarks: Send + Sync {
 }
 
 /// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
-/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::audit::AuditFile).
-/// `agent` names a Supervisor; `None` is the Client's own Agent.
+/// Agent's decisions reach it. The filesystem adapter is
+/// [`AuditFile`](crate::observability::audit::AuditFile). `agent` names a Supervisor; `None` is the
+/// Client's own Agent.
 pub trait AuditRecord: Send + Sync {
     /// A package offer refused before anything is downloaded: `check` names the check that
     /// refused it, and `package` and `version` what was offered, empty where the offer named none.
@@ -335,7 +336,7 @@ pub trait AuditRecord: Send + Sync {
 /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the highest version below
 /// which the operator signed that nothing of the type is taken. Shared by every Agent of the
 /// Client and kept where no purge reaches it. The filesystem adapter, which also fetches them, is
-/// [`FloorFile`](crate::floors::FloorFile).
+/// [`FloorFile`](crate::packages::floors::FloorFile).
 pub trait PackageFloors: Send + Sync {
     /// The floor of `agent_type`: `Ok(None)` when none is kept, and `Err` with a reason naming the
     /// file when the floors cannot be read — which refuses every package offer, the Client's own
@@ -348,7 +349,7 @@ pub trait PackageFloors: Send + Sync {
 
 /// What an Agent persists across restarts (DEV-ports-and-adapters): its identity, the remote configuration it
 /// last applied, and the package its Managed Process runs (PKG-signed-packages-and-delivery). The filesystem adapter is
-/// [`Storage`](crate::storage::Storage).
+/// [`Storage`](crate::platform::storage::Storage).
 pub trait AgentStorage: Send + Sync {
     /// The persisted `instance_uid`, or a new one, persisted, when there is none.
     ///
@@ -423,9 +424,10 @@ pub struct OsInfo {
     pub build_id: Option<String>,
 }
 
-/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-agent-and-gateway-measures) — and the
-/// time by its clock. Each fact is best effort: what the platform cannot answer is `None` and is
-/// then not reported at all. The platform adapter is [`SystemHost`](crate::host::SystemHost).
+/// What the host says about itself — the Baseline's `os.*` and `host.*`
+/// (CLT-agent-and-gateway-measures) — and the time by its clock. Each fact is best effort: what the
+/// platform cannot answer is `None` and is then not reported at all. The platform adapter is
+/// [`SystemHost`](crate::platform::host::SystemHost).
 pub trait HostFacts: Send + Sync {
     /// The operating system's own description of itself.
     fn os(&self) -> &OsInfo;
@@ -452,7 +454,7 @@ pub struct SupervisorContext {
     /// What the Supervisor Endpoint asks the Managed Process to present (CLT-modes-and-gateway); handed to the
     /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked
     /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
-    pub endpoint_token: crate::locked::Locked<String>,
+    pub endpoint_token: crate::platform::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
     /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
     pub supervisor_dir: PathBuf,
@@ -478,7 +480,7 @@ pub struct SupervisorContext {
     pub retain_previous: Duration,
     /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery); `None` when none is
     /// configured. Client-wide, like the package verification key.
-    pub archive_key: Option<crate::locked::Locked<String>>,
+    pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// The process account's primary group, where a process account is registered: what the
     /// Supervisor shares with its Managed Process belongs to it (CLT-accounts-network-and-sysusers §21).
     pub process_account_group: Option<ProcessAccountGroup>,

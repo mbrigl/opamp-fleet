@@ -219,7 +219,7 @@ async fn fetch_within(
 ) -> Result<Option<usize>, String> {
     let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
     let client = fleet_transport::client::https::client(
-        &crate::tls::client_tls(config)?,
+        &crate::connection::tls::client_tls(config)?,
         fleet_tls::client::Timeouts::Total(Duration::from_secs(30)),
         config.http_proxy(),
     )?;
@@ -306,7 +306,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
 
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(crate::config_init::FILE_NAME);
+        let path = dir.path().join(crate::config::init::FILE_NAME);
         std::fs::write(
             &path,
             format!(
@@ -376,7 +376,7 @@ mod tests {
                 .expect("bind");
             let server = listener.local_addr().expect("addr");
             tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
-            let path = dir.path().join(crate::config_init::FILE_NAME);
+            let path = dir.path().join(crate::config::init::FILE_NAME);
             std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n"))
                 .expect("write");
             let config = ClientConfig::load(&path).expect("config");

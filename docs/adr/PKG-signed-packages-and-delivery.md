@@ -1,9 +1,9 @@
 # PKG-signed-packages-and-delivery: Packages, signatures, and delivery
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-03
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
+- **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/packages/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
 
 ## Context
 
@@ -342,18 +342,28 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 18. **The signature lives on the entry, and the wire carries no field of its own for it.**
     - `PUT|DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature` writes or
-      removes the hex Ed25519 signature, as `opamp-fleetctl package sign` prints it.
+      removes the entry's signatures, as `opamp-fleetctl package sign` prints them:
+      - `signature`, the hex Ed25519 signature, which a write must carry;
+      - `signature_ml_dsa`, the hex ML-DSA-65 signature, which a write may carry. The pair is
+        written as given, so a write without it removes a stored one
+        ([PKG-signatures-hybrid-ml-dsa §10](PKG-signatures-hybrid-ml-dsa.md)).
     - The Server answers `404` to a signature for an entry that does not exist. It answers `400`
       to an empty or malformed one.
-    - Writing new bytes to an entry removes its signature, because a signature covers the hash.
+    - Writing new bytes to an entry removes both signatures, because a signature covers the hash.
     - The Server refuses a signature write on a Package assigned to an Agent with `409`. It
       refuses any other write to its entries the same way
       ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md), writes to an
       assigned Package).
     - What an Agent receives in `DownloadableFile.signature` is the signature of the entry for its
-      Platform.
+      Platform:
+      - an Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` receives both, 3
+        373 bytes, the Ed25519 signature first
+        ([PKG-signatures-hybrid-ml-dsa §8](PKG-signatures-hybrid-ml-dsa.md),
+        [PKG-signatures-hybrid-ml-dsa §11](PKG-signatures-hybrid-ml-dsa.md));
+      - every other Agent receives the 64 bytes of the Ed25519 signature alone.
     - An entry without a signature is no candidate. The Agent is offered nothing for it, and the
-      fleet view says the signature is missing.
+      fleet view says the signature is missing. For an Agent that receives both, the same holds for
+      an entry without an ML-DSA signature.
     - One signature serves every Deployment that holds the Package.
 
 19. **The Server checks a signature when it holds the operator's public key, and only reports.**
@@ -510,7 +520,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The download is reached through the same TLS handshake as `/v1/opamp`. So the Client
       presents its client certificate to its own Server's origin and to no other host.
     - What the handshake requires of that certificate is the admission decision's
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - The Server serves the route on that one listener only. The Operator plane answers it `404`.
     - The OpenAPI document is generated from the Operator plane's routes and does not carry it.
       The manual documents it as the Agent plane's.
@@ -548,7 +558,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       - a malformed identity or Platform token is `400`, which concerns syntax and reveals nothing
         about the store;
       - admission refusals are `401`: no member certificate, a bootstrap certificate, a revoked
-        certificate ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+        certificate ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 
 38. **The handler decides, after it has parsed the request.**
     - `download_package` parses the identity (`PackageId::new`) and the Platform
@@ -561,7 +571,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       register (`Revocations::speaks_for`) and the Agent records under the fleet lock.
     - Only after that does it look for the file.
     - `admit_download` keeps only admission
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)) and records
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) and records
       `download.admitted`.
     - The Server records a request that fails the offered test as `download.refused`, outcome
       `refused`, with check `not offered`.
@@ -570,9 +580,9 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - It goes through the refusal aggregation of
       [SEC-append-only-audit-record](SEC-append-only-audit-record.md).
     - It does not count toward the admission throttle
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). The
-      handshake succeeded, so the refusal is not a guess at a credential. Counting it would
-      throttle every member behind the same address.
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). The handshake
+      succeeded, so the refusal is not a guess at a credential. Counting it would throttle every
+      member behind the same address.
 
 39. **Each download request is counted against the requesting host's rate.**
     - It costs one token from that host's bucket
@@ -696,7 +706,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The Server's rate limit answers `429` with `Retry-After: 30`
       ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
     - Its admission throttle answers `429` with the seconds of back-off left
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - The Client waits out a `429` or `503` from that origin with a `Retry-After` in seconds. It
       then sends the download again.
     - Each wait is the `Retry-After`, at least 1 second and at most 60 seconds.
@@ -795,7 +805,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       download route is reached through the Agent plane's TLS handshake. It stays outside the
       credential check
       ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - An identity belongs to the Server, not to whoever hosts an artifact.
 
 52. **Verification decides, and the signature is mandatory.**
@@ -1400,14 +1410,14 @@ None.
   `crates/fleet-server/src/revocation.rs`; `download_package` in
   `crates/fleet-server/src/transport.rs`; `admit_download`, `artifact` and `Proofs` in
   `crates/fleet-server/src/agent_cases.rs`; `resolve_url` and `send_download` in
-  `crates/fleet-agent/src/packages.rs`; the Gateway's router in
+  `crates/fleet-agent/src/packages/mod.rs`; the Gateway's router in
   `crates/fleet-agent/src/gateway/mod.rs`.
 - The code read for the Gateway clauses: `Forwarding`, `run_on_timed` and `server_tls` in
   `crates/fleet-agent/src/gateway/mod.rs`; `Registry::deliver` in
   `crates/fleet-agent/src/gateway/registry.rs`; the pool's reader in
   `crates/fleet-agent/src/gateway/pool.rs`; `RevocationList::verdict` in
   `crates/fleet-agent/src/gateway/revocations.rs`; `download_and_verify`, `write_stream` and
-  `download_client` in `crates/fleet-agent/src/packages.rs`; `HOST_URI_PREFIX` and `facts` in
+  `download_client` in `crates/fleet-agent/src/packages/mod.rs`; `HOST_URI_PREFIX` and `facts` in
   `crates/fleet-server/src/ca.rs`.
 - `crates/fleet-core/src/package.rs`, `statement`: the signed bytes name type, version and hash,
   not a Deployment. `crates/fleet-util/src/archive.rs`: the Client detects raw, `.tar.gz`, `.7z`
@@ -1642,7 +1652,7 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_set_reaches_only_agents_of_its_type`.
 - [`crates/fleet-server/src/labels.rs`](../../crates/fleet-server/src/labels.rs):
   `a_label_never_overrides_what_the_agent_reports`.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_retired_package_keys_are_refused` (clause 16).
 - [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
   `a_package_for_another_type_or_an_older_version_is_refused` (clause 16).
@@ -1697,10 +1707,10 @@ Each test below carries a `Verifies:` marker citing this decision
   [`config.rs`](../../crates/fleet-server/src/config.rs)).
 - The Client refuses an absolute `download_url` on another origin without fetching
   (`an_absolute_url_on_another_origin_is_refused_without_a_fetch` in
-  [`packages.rs`](../../crates/fleet-agent/src/packages.rs)). A `supervisor.toml` with
+  [`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs)). A `supervisor.toml` with
   `[packages] allowed_sources` fails startup naming the key
-  (`allowed_sources_fails_the_load_naming_the_key_as_removed` in
-  [`config.rs`](../../crates/fleet-agent/src/config.rs)).
+  (`allowed_sources_fails_the_load_naming_the_key_as_unknown` in
+  [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs)).
 - The Gateway caches an artifact offered as the Server's path
   (`the_servers_path_is_cached_and_an_absolute_url_is_neither_fetched_nor_served` in
   [`tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs)).
@@ -1864,17 +1874,18 @@ Each test below carries a `Verifies:` marker citing this decision
 - [`crates/fleet-agent/src/gateway/policy.rs`](../../crates/fleet-agent/src/gateway/policy.rs):
   `the_first_reporting_host_keeps_the_binding` (clause 44). A later report from another host
   leaves the binding of an `instance_uid` where it was.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_package_cache_defaults_to_ten_gib_and_rejects_zero` (clause 45).
 
 **Waiting on the Server origin** (clause 47):
 
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
+- [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
   `a_download_waits_out_retry_after_from_its_server_origin`,
   `a_download_gives_up_once_its_waits_reach_the_bound`,
   `a_retry_after_of_zero_does_not_loop_without_bound`, `request_time_counts_against_the_bound`
   and `an_unusable_retry_after_is_not_waited_out`.
-- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+-
+  [`crates/fleet-agent/src/connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs):
   `a_shutdown_stops_a_download_waiting_out_retry_after`.
 
 **Delivery on the Agent** (clauses 48 to 62):
@@ -1882,9 +1893,9 @@ Each test below carries a `Verifies:` marker citing this decision
 - The statement (clause 52): `the_statement_names_type_version_and_hash` in
   [`crates/fleet-core/src/package.rs`](../../crates/fleet-core/src/package.rs), and
   `a_signature_does_not_carry_over_to_another_type_or_version` in
-  [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs).
+  [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs).
 - Download and verification (clauses 51, 52):
-  - In [`packages.rs`](../../crates/fleet-agent/src/packages.rs):
+  - In [`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
     `content_hash_mismatch_is_refused`, `signature_policy_is_enforced`,
     `a_traversing_package_name_is_refused`, `download_refuses_to_stage_a_traversing_name`,
     `the_cap_triggers_only_past_the_limit`, `the_download_source_drops_whatever_authorises_it`,
@@ -1901,7 +1912,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `a_redirect_to_another_origin_is_refused_and_carries_no_header_there`,
     `an_absolute_url_on_another_origin_is_refused_without_a_request` and
     `the_client_certificate_goes_to_the_servers_origin_alone`.
-  - In [`config.rs`](../../crates/fleet-agent/src/config.rs):
+  - In [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `the_artifact_size_limit_defaults_is_configurable_and_rejects_zero`.
   - End to end:
     `a_signed_package_is_downloaded_verified_swapped_and_reported_installed` in
@@ -1916,12 +1927,12 @@ Each test below carries a `Verifies:` marker citing this decision
   - `every_supervisor_declares_package_acceptance` in
     [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs).
   - `a_slow_download_is_reported_as_downloading_with_progress` in
-    [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
+    [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
 - The archive key (clause 54): `an_encrypted_7z_opens_with_the_key_and_not_without_it` in
   [`archive.rs`](../../crates/fleet-util/src/archive.rs).
   `redaction_masks_every_spelling_of_a_secret_value` and
   `redaction_replaces_text_that_does_not_parse_whole` in
-  [`config_file.rs`](../../crates/fleet-agent/src/config_file.rs) show the masking of a secret
+  [`config/file.rs`](../../crates/fleet-agent/src/config/file.rs) show the masking of a secret
   in the configuration the Client reports.
 - Containers, single file and tree (clauses 53 to 57, 62), in
   [`archive.rs`](../../crates/fleet-util/src/archive.rs) unless named otherwise:
@@ -1941,7 +1952,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `members_outside_the_programs_own_directory_are_left_out_and_counted`; with
     `a_program_path_must_stay_inside_the_package` and
     `a_tree_spawns_from_the_path_written_inside_the_package` in
-    [`config.rs`](../../crates/fleet-agent/src/config.rs);
+    [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs);
   - paths, links and bounds (clause 57):
     `a_member_that_climbs_out_refuses_the_archive_before_writing_anything`,
     `an_absolute_member_refuses_the_archive`, `a_link_member_refuses_the_archive`,
@@ -1981,12 +1992,13 @@ Each test below carries a `Verifies:` marker citing this decision
     `a_predecessor_that_does_not_start_after_a_failed_package_is_not_started_again` (clause 60)
     and `a_start_retried_while_the_program_is_busy_reports_no_failure_in_between` (clause 58).
   - `retention_defaults_globally_and_is_overridable_per_supervisor` in
-    [`config.rs`](../../crates/fleet-agent/src/config.rs).
+    [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs).
 - Mandatory signature (clauses 48, 52):
   - `without_a_verification_key_no_agent_takes_packages` in
     [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs), covering the Client
     Agent too;
-  - `signature_policy_is_enforced` in [`packages.rs`](../../crates/fleet-agent/src/packages.rs);
+  - `signature_policy_is_enforced` in
+    [`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs);
   - `an_unsigned_offer_or_an_unkeyed_client_fetches_nothing` in
     [`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs).
 
@@ -2003,8 +2015,8 @@ which no test can observe.
   is refused before that host is reached. That no other path carries it off the origin is settled
   by construction. Two download clients are built on the Client's TLS settings, and the identified
   one serves only that origin.
-- Review of every change to [`packages.rs`](../../crates/fleet-agent/src/packages.rs) keeps the
-  TLS version and the construction of the two clients.
+- Review of every change to [`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs) keeps
+  the TLS version and the construction of the two clients.
 - That the Client names the missing key at startup is a log line in
   [`service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs) that no test reads.
 - That the operator compares the hashes before signing (clause 23): the manual states it, and the

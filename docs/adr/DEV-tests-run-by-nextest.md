@@ -8,11 +8,12 @@
 ## Context
 
 `scripts/check-rust.sh` runs the workspace's tests with `cargo test`, in two passes: once as the
-workspace stands, and once with the `post-quantum` feature of each crate that has it.
-[DEV-local-checks-scope-affected-crates](DEV-local-checks-scope-affected-crates.md) scoped the
-local run to the affected crates. It left the test runner out of scope, as a later decision after
-a measurement. Ticket 01 of the plan for fast local checks took that measurement on 2026-12-07,
-with cargo-nextest 0.9.152, `--retries 0` and `--no-fail-fast`, nothing in the repository changed:
+workspace stands, and once with the `post-quantum` feature of each crate that has it. The local run
+was scoped to the affected crates on 2026-12-07
+([DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md)). That scope left the test
+runner out, as a later decision after a measurement. Ticket 01 of the plan for fast local checks
+took that measurement on 2026-12-07, with cargo-nextest 0.9.152, `--retries 0` and `--no-fail-fast`,
+nothing in the repository changed:
 
 | scope | `cargo test` (s) | `cargo nextest run` (s) | nextest result |
 |---|---|---|---|
@@ -69,10 +70,13 @@ one pinned version, the doctests under `cargo test --doc`.
    - A test that fails once fails the run.
 4. **The serial group.**
    - `.config/nextest.toml` must declare one test group with `max-threads = 1`.
-   - The group must hold the tests that failed under cargo-nextest in the measurement, each named
-     by its binary and its name.
-   - These are the tests of `gateway_tls` and `packages` that install no rustls provider, the six
-     of `self_update_e2e`, and the one of `audit_export`.
+   - The group must hold the tests that fail under cargo-nextest when run beside the others, each
+     named by its binary and its name.
+   - The tests of `gateway_tls` and `packages` that installed no rustls provider install it
+     themselves since `cca3d8478`, and `audit_export` takes a port reserved across processes since
+     `7366316ab`. The group held the seven tests of `self_update_e2e` from the adoption of
+     cargo-nextest. They left it in `93296254b`, holding their order across processes by lock files.
+     The group holds no test since then.
    - `the_gateway_serves_no_artifact_it_relayed_no_offer_for` must not join the group. It must call
      `fleet_tls::install_ring_provider` itself.
    - A test must not join the group to hide a new failure. Only an ADR may widen the group.
@@ -140,28 +144,26 @@ None.
   CI's `rust` job and every local run of the whole workspace.
 - Positive: cargo-nextest runs each test in a process of its own. A new test that leans on another
   test's state fails at once instead of hiding.
-- Negative: the serial group is a known defect that the record carries. Its tests stay
-  order-dependent and run one at a time. The group is to be retired test by test, and the whole
-  group with the last fix.
+- Negative: the serial group is a known defect that the record carries. The group is to be retired
+  test by test, and the whole group with the last fix. The last test left it in `93296254b`; the
+  declaration of clause 4 still stands, and retiring it is open.
 - Negative: the toolchain gains a tool to keep current. Its version has to move in two places at
   once, and a container created before a bump keeps its old binary.
 - Negative: each pass runs the tests in two steps, cargo-nextest and `cargo test --doc`.
 - Relation to the record:
   - This ADR takes up the runner that
-    [DEV-local-checks-scope-affected-crates](DEV-local-checks-scope-affected-crates.md) left out of
-    scope. It keeps that ADR's scope, modes and gates as they stand.
-  - [DEV-nine-crates-transport-apart §15](DEV-nine-crates-transport-apart.md) names `cargo test` for
-    CI on Linux. This ADR changes the runner of the workspace's tests, not what they gate. The
-    doctests still run under `cargo test`. A normalization restates that clause as "runs the
-    tests" with this ADR as its runner.
+    [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md) leaves out of scope. It
+    keeps that ADR's scope, modes and gates as they stand.
+  - [DEV-ten-crates-drivers-apart §15](DEV-ten-crates-drivers-apart.md) names this ADR's runner for
+    CI's tests on Linux, and `cargo test --doc` for the doctests. This ADR changes the runner of the
+    workspace's tests, not what they gate.
   - The install in the `rust` job uses an action pinned by
     [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md), which the workflows already use for
     cargo-deny. It adds no new third-party action.
   - It extends or narrows no `NUC-` clause.
+- The fixes the measurement asked for have landed, so the follow-ups it named are done: the
+  providers, the lock files of `self_update_e2e` and the port of `audit_export` (clause 4).
 - Follow-ups:
-  - a provider that each test of `packages` and `gateway_tls` installs itself;
-  - a checkout of its own per test of `self_update_e2e`;
-  - the cause of "the server never came up" in `audit_export`;
   - whether `scripts/check-build-hardening.sh` compares the cargo-nextest version of the two
     installs, as its clause 8 does for cargo-deny;
   - whether the remaining `cargo test` runs of `scripts/check-rust.sh` move to cargo-nextest.
@@ -183,5 +185,5 @@ The self-test `scripts/test-check-rust.sh` cites this ADR with a `Verifies:` mar
 
 CI's `rust` job runs the whole workspace under cargo-nextest on every pull request.
 
-**Not mechanically decidable:** the review judges whether a test that joins the serial group is
-one the measurement named (clause 4). Any other test joins only with an ADR that widens the group.
+**Not mechanically decidable:** the review judges whether a test that joins the serial group comes
+with an ADR that widens the group (clause 4).

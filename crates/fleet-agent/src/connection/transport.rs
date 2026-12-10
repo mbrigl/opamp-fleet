@@ -1,7 +1,8 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart). The connection itself — the transport,
-//! its TLS, backoff, heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s.
-//! What is the Client's is which material it is built from, in [`connection`], and [`Upstream`]:
-//! the session over the [`Engine`], with the flows that follow a reply.
+//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits,
+//! DEV-ten-crates-drivers-apart). The connection itself — the transport, its TLS, backoff,
+//! heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s. What is the Client's
+//! is which material it is built from, in [`connection`], and [`Upstream`]: the session over the
+//! [`Engine`], with the flows that follow a reply.
 
 use std::time::Duration;
 
@@ -32,13 +33,13 @@ pub(crate) struct Upstream<'a> {
     pub engine: &'a mut Engine,
     pub config: &'a mut ClientConfig,
     pub shutdown: Shutdown,
-    pub telemetry: &'a crate::telemetry::Telemetry,
+    pub telemetry: &'a crate::observability::telemetry::Telemetry,
     /// An enrolment report was answered `BadRequest` on this run: the Client reports as a member
     /// until an exchange fails, since the certificate it presents may be one an operator
     /// provisioned rather than a bootstrap certificate.
     pub enrolment_refused: bool,
     /// The floors this Client keeps and fetches (PKG-versions-high-water-mark-floor §17); `None` while it enrols.
-    pub floors: Option<&'a crate::floors::FloorFile>,
+    pub floors: Option<&'a crate::packages::floors::FloorFile>,
 }
 
 /// Whether this Client enrols over plain HTTP (CLT-modes-and-gateway §24): it holds no certificate the
@@ -72,7 +73,7 @@ impl Upstream<'_> {
         if !self.enrolling() {
             return None;
         }
-        let csr = crate::csr::request(self.config)?;
+        let csr = crate::connection::csr::request(self.config)?;
         Some(self.engine.enrolment_report(csr).into_iter().collect())
     }
 }
@@ -102,7 +103,7 @@ impl Session for Upstream<'_> {
     }
 
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration> {
-        crate::telemetry::connection_up(true);
+        crate::observability::telemetry::connection_up(true);
         if self.enrolling()
             && reply.error_response.as_ref().is_some_and(|error| {
                 error.r#type == opamp::proto::ServerErrorResponseType::BadRequest as i32
@@ -136,18 +137,18 @@ impl Session for Upstream<'_> {
     }
 
     fn exchange_failed(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
         // A refusal is judged again: a Gateway marked since, or a window opened, may take it now.
         self.enrolment_refused = false;
         self.engine.force_full_all();
     }
 
     fn disconnected(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
     }
 
     async fn stop(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
         self.engine.shutdown_processes().await;
     }
 
@@ -165,8 +166,8 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
     }
 }
 
-/// The Client's own flows after a reply, the same for both transports (DEV-ten-crates-drivers-apart): what the reply
-/// left to do, in one order.
+/// The Client's own flows after a reply, the same for both transports
+/// (DEV-ten-crates-drivers-apart): what the reply left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
 ///    connection; an offer applied in place owes its acknowledgement now.
@@ -185,10 +186,10 @@ pub async fn after_reply<S: ReportSink>(
     engine: &mut Engine,
     config: &mut ClientConfig,
     shutdown: &Shutdown,
-    telemetry: &crate::telemetry::Telemetry,
+    telemetry: &crate::observability::telemetry::Telemetry,
     sink: &mut S,
     enrolling: bool,
-    floors: Option<&crate::floors::FloorFile>,
+    floors: Option<&crate::packages::floors::FloorFile>,
 ) -> AfterReply {
     match process_connection_offer(engine, config, telemetry).await {
         OfferOutcome::Reconnect => return AfterReply::Reconnect,
@@ -204,27 +205,27 @@ pub async fn after_reply<S: ReportSink>(
     // request queued after an earlier reply has left already: an offer always owes a report, which
     // goes out before this runs on WebSocket and is the report the offer answers on plain HTTP.
     if !enrolling {
-        engine.request_certificate(|| crate::csr::request(config));
+        engine.request_certificate(|| crate::connection::csr::request(config));
     }
     if flush_owed(engine, sink).await.is_err() {
         return AfterReply::ConnectionLost;
     }
     if let Some(floors) = floors {
         let due = if engine.has_package_downloads() {
-            crate::floors::FRESH
+            crate::packages::floors::FRESH
         } else {
-            crate::floors::REFRESH
+            crate::packages::floors::REFRESH
         };
         floors.update_older_than(config, due).await;
         for refused in engine.hold_downloads_to_floors() {
-            crate::audit::record(
+            crate::observability::audit::record(
                 &config.state_dir,
-                crate::audit::Entry::new("package.refused", "refused")
+                crate::observability::audit::Entry::new("package.refused", "refused")
                     .agent(
                         refused
                             .supervisor
                             .as_deref()
-                            .unwrap_or(crate::audit::CLIENT),
+                            .unwrap_or(crate::observability::audit::CLIENT),
                     )
                     .text("check", "floor")
                     .text("package", &refused.package)
@@ -339,7 +340,7 @@ pub async fn process_package_downloads<S: ReportSink>(
             }
             Err(e) => {
                 tracing::warn!(package = %name, error = %e, "package download or verification failed");
-                crate::telemetry::failed(&span, &e);
+                crate::observability::telemetry::failed(&span, &e);
                 engine.package_download_failed(index, hash, e);
             }
         }
@@ -369,7 +370,7 @@ pub async fn process_self_configuration<S: ReportSink>(
         );
         return false;
     }
-    let level = crate::logging::remote_level();
+    let level = crate::observability::logging::remote_level();
     let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown, &level).await;
     if !goodbyes.is_empty() {
         let _ = sink.send(goodbyes).await;
@@ -420,7 +421,7 @@ pub enum OfferOutcome {
 pub async fn process_connection_offer(
     engine: &mut Engine,
     config: &ClientConfig,
-    telemetry: &crate::telemetry::Telemetry,
+    telemetry: &crate::observability::telemetry::Telemetry,
 ) -> OfferOutcome {
     let Some(offer) = engine.take_connection_offer() else {
         return OfferOutcome::None;
@@ -443,19 +444,20 @@ pub async fn process_connection_offer(
 
     if let Some(settings) = &offer.opamp {
         let probe = || engine.probe_report();
-        if let Err(e) = crate::connection::verify(settings, config, probe)
+        if let Err(e) = crate::connection::settings::verify(settings, config, probe)
             .instrument(tracing::info_span!(parent: &span, "verify"))
             .await
         {
             if settings.certificate.is_some() {
                 // The issued certificate did not connect: it is not taken into force.
-                crate::audit::record(
+                crate::observability::audit::record(
                     &config.state_dir,
-                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                    crate::observability::audit::Entry::new("certificate.refused", "refused")
+                        .text("reason", &e),
                 );
             }
             tracing::warn!(error = %e, "offered connection settings failed verification");
-            crate::telemetry::failed(&span, &e);
+            crate::observability::telemetry::failed(&span, &e);
             engine.connection_settings_outcome(&offer.hash, Err(&e));
             return OfferOutcome::Applied;
         }
@@ -464,25 +466,26 @@ pub async fn process_connection_offer(
         if let Some(certificate) = &settings.certificate {
             // An enrolment where no issued pair was in force yet, a renewal where one was.
             let renewal = config.is_enrolled();
-            if let Err(e) = crate::csr::accept(&config.state_dir, &certificate.cert) {
-                crate::audit::record(
+            if let Err(e) = crate::connection::csr::accept(&config.state_dir, &certificate.cert) {
+                crate::observability::audit::record(
                     &config.state_dir,
-                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                    crate::observability::audit::Entry::new("certificate.refused", "refused")
+                        .text("reason", &e),
                 );
                 tracing::warn!(error = %e, "cannot store the issued certificate");
             } else {
-                crate::audit::record(
+                crate::observability::audit::record(
                     &config.state_dir,
                     if renewal {
-                        crate::audit::Entry::new("certificate.renewed", "renewed")
+                        crate::observability::audit::Entry::new("certificate.renewed", "renewed")
                     } else {
-                        crate::audit::Entry::new("enrolment.completed", "completed")
+                        crate::observability::audit::Entry::new("enrolment.completed", "completed")
                     },
                 );
                 tracing::info!("a client certificate was issued and is now in force");
             }
         }
-        if let Err(e) = crate::connection::unhonoured(settings) {
+        if let Err(e) = crate::connection::settings::unhonoured(settings) {
             tracing::warn!(error = %e, "connection settings partly applied");
             errors.push(e);
         }
@@ -490,10 +493,12 @@ pub async fn process_connection_offer(
     }
 
     let store = tracing::info_span!(parent: &span, "store").entered();
-    let merged =
-        crate::connection::merge(crate::connection::load(&config.state_dir).as_ref(), &offer);
+    let merged = crate::connection::settings::merge(
+        crate::connection::settings::load(&config.state_dir).as_ref(),
+        &offer,
+    );
     if let Err(e) =
-        crate::connection::store(&config.state_dir, config.process_account_group, &merged)
+        crate::connection::settings::store(&config.state_dir, config.process_account_group, &merged)
     {
         tracing::warn!(error = %e, "cannot persist the connection settings");
     }
@@ -502,12 +507,12 @@ pub async fn process_connection_offer(
 
     span.record("reconnect", reconnect);
     if errors.is_empty() {
-        crate::telemetry::succeeded(&span);
+        crate::observability::telemetry::succeeded(&span);
         engine.connection_settings_outcome(&offer.hash, Ok(()));
     } else {
         let error = errors.join("; ");
         tracing::warn!(error = %error, "connection settings partly applied");
-        crate::telemetry::failed(&span, &error);
+        crate::observability::telemetry::failed(&span, &error);
         engine.connection_settings_outcome(&offer.hash, Err(&error));
     }
 
@@ -526,7 +531,10 @@ pub async fn process_connection_offer(
 /// # Errors
 /// Returns an error when a TLS file cannot be read.
 pub fn connection(config: &ClientConfig) -> Result<Connection, String> {
-    Ok(connection_with(config, crate::tls::client_tls(config)?))
+    Ok(connection_with(
+        config,
+        crate::connection::tls::client_tls(config)?,
+    ))
 }
 
 /// The connection a run opens: [`connection`], or, while this Client enrols by a token, the same
@@ -540,14 +548,15 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
     let mut connection = connection(config)?;
     if let Some((endpoint, token)) = config.enrolling_by_token() {
         endpoint.clone_into(&mut connection.endpoint);
-        // `opamp` takes the value as its own `String`: the copy is made here, at the call, and
-        // is not locked (SEC-secrets-wiped-client-copies-locked §3 and §4). Sized before it is
-        // filled, so no growth leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
+        // `opamp-connect` takes the value as its own string, wiped when the connection is dropped:
+        // the copy is made here, at the call, and is not locked
+        // (SEC-secrets-wiped-client-copies-locked §3). Sized before it is filled, so no growth
+        // leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
         const SCHEME: &str = "Bearer ";
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);
         value.push_str(token.as_str());
-        connection.authorization = Some(value);
+        connection.authorization = Some(opamp_connect::client::connection::Zeroizing::new(value));
     }
     Ok(connection)
 }
@@ -582,8 +591,8 @@ pub async fn run(
     engine: &mut Engine,
     config: &mut ClientConfig,
     shutdown: &mut Shutdown,
-    telemetry: &crate::telemetry::Telemetry,
-    floors: Option<&crate::floors::FloorFile>,
+    telemetry: &crate::observability::telemetry::Telemetry,
+    floors: Option<&crate::packages::floors::FloorFile>,
 ) -> Result<RunOutcome, String> {
     let connection = upstream(config)?;
     let mut session = Upstream {
@@ -621,7 +630,7 @@ pub enum RunOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::Storage;
+    use crate::platform::storage::Storage;
     use crate::supervisor::agent::AgentState;
     use opamp::proto::{
         AgentToServer, DownloadableFile, PackageAvailable, PackageStatusEnum, PackagesAvailable,
@@ -633,8 +642,12 @@ mod tests {
     /// An Engine holding one self-Agent, and the config that goes with it.
     fn engine_with_state_dir(dir: &tempfile::TempDir) -> (Engine, ClientConfig, Vec<u8>) {
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let state =
-            AgentState::new("self".to_string(), storage, crate::host::SystemHost).expect("agent");
+        let state = AgentState::new(
+            "self".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
         let mut engine = Engine::new(vec![state]);
         let uid = engine.poll_reports()[0].instance_uid.clone();
         let config = ClientConfig {
@@ -674,7 +687,7 @@ mod tests {
             "http://127.0.0.1:4318/v1/metrics",
         ));
 
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let outcome = process_connection_offer(&mut engine, &config, &telemetry).await;
 
         assert_eq!(
@@ -686,7 +699,8 @@ mod tests {
         assert!(telemetry.reporting(), "the exporter is in force");
 
         // Persisted — and honestly: the Server offered no OpAMP settings, so none are claimed.
-        let stored = crate::connection::load(&config.state_dir).expect("settings persisted");
+        let stored =
+            crate::connection::settings::load(&config.state_dir).expect("settings persisted");
         assert!(stored.own_metrics.is_some());
         assert!(
             stored.opamp.is_none(),
@@ -722,7 +736,7 @@ mod tests {
             "http://collector.example:4318/v1/metrics",
         ));
 
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let outcome = process_connection_offer(&mut engine, &config, &telemetry).await;
 
         assert_eq!(outcome, OfferOutcome::Applied);
@@ -821,7 +835,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         state.accept_packages();
@@ -896,7 +910,7 @@ mod tests {
             state_dir: updating.dir.path().to_path_buf(),
             ..ClientConfig::default()
         };
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let (_tx, shutdown) = crate::shutdown::shutdown_channel();
         let mut sink = Recorder(Vec::new());
 
@@ -1008,7 +1022,7 @@ mod tests {
                 "otelcol".to_string(),
                 "otelcol".to_string(),
                 storage,
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent");
             state.accept_packages();
@@ -1122,7 +1136,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         state.accept_packages();

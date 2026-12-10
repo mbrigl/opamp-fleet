@@ -1,9 +1,9 @@
 # CLT-self-update-one-lifecycle: The Client updates itself from a signed package of its Agent type, commits once the Server replied and its Supervisors run again, else rolls back, its state in one record
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-01
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config_init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
+- **Applies to:** crates/fleet-agent/src/packages/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config/mod.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config/init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
 
 ## Context
 
@@ -112,10 +112,11 @@ Server is owed, a retry, and an echo. Kept in separate files, the order of their
 a crash leaves, and the reviews of the self-update path found several windows that order left open.
 The human chose one record, written atomically through a temporary file and a rename.
 
-A self-update from 0.8.8 can roll back to 0.8.8. Verified on the tag `version/0.8.8`: that version
-writes and reads `update-marker.json` and `update-outcome.json`, and reads no record. Without a
-file it reads, it starts as an ordinary run and echoes nothing, and the host loops. Clauses 25
-and 35 close that.
+**Hosts on old releases.** 0.8.8 writes and reads `update-marker.json` and `update-outcome.json`,
+and reads no record. The Client kept a path for it: a start read that marker, and a rollback to
+0.8.8 wrote the outcome it reads. No host runs 0.8.8 any more, and on 2026-12-05 the human dropped
+the path. A host still on 0.8.8 updates to a release from 0.8.9 to 0.8.11 first. The same day the
+human dropped the message of its own for a `[self_update]` section, which was replaced in 0.5.1.
 
 ## Decision
 
@@ -169,10 +170,10 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
      `[packages] verification_key`. The consent is kept and takes effect once the key is set.
    - The key alone thus decides whether a consenting Client updates itself.
 
-   **A `[self_update]` section fails the load**, whatever it holds. The message names
-   `[packages] self_update` as the key that replaces it. Ignoring the section would turn a written
-   `enabled = false` into consent the moment a key is set. Honouring it would keep two spellings of
-   one decision alive for good.
+   **A `[self_update]` section fails the load**, whatever it holds, as every unknown section of
+   `supervisor.toml` does. The parser's message names the unknown field. Ignoring the section would
+   turn a written `enabled = false` into consent the moment a key is set. Honouring it would keep
+   two spellings of one decision alive for good.
 
 3. **Every install path can withdraw the consent, none asks for a name, and the answer is written
    into the configuration.**
@@ -306,8 +307,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
       directory
       ([CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)).
     - No other file holds the self-update's state. The Client writes no `update-marker.json`,
-      `update-retry.json` or `update-echo.json`.
-    - The Client writes `update-outcome.json` only as clause 35 says.
+      `update-outcome.json`, `update-retry.json` or `update-echo.json`.
 
 18. **Every write replaces the record whole and atomically.**
     - The Client writes the whole record to a new temporary file beside it.
@@ -404,16 +404,8 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
     - A start that finds a probation with a rollback cause ends the rollback. It does not decide
       the rollback again.
 
-25. **A start reads the marker of 0.8.8 once.**
-    - A start that finds `update-marker.json` reads it as the probation, whatever the record
-      holds. The marker of 0.8.8 is the newer fact.
-    - The start writes the record with that probation and its switch time. It then removes
-      `update-marker.json`.
-    - A crash between the two leaves both. The next start reads the marker again, as the same
-      probation.
-    - The probation keeps that it came from the marker of 0.8.8.
-    - The Client reads no other file of an earlier version. `update-outcome.json`,
-      `update-retry.json` and `update-echo.json` stay unread.
+25. **A start reads no file of an earlier version.** The Client reads no `update-marker.json` of
+    0.8.8 and no other file that a version before the record wrote.
 
 26. **An unreadable record counts as none.**
     - When the record does not parse, the Client logs a warning that names the file and the error.
@@ -485,11 +477,8 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
 34. **A rollback reports the failure as before.** The previous version reports the package failed
     and echoes the aggregate, as clause 38 decides.
 
-35. **A rollback to 0.8.8 leaves the outcome 0.8.8 reads.**
-    - This holds for a probation that came from the marker of 0.8.8.
-    - Before `current` moves back, the Client writes `update-outcome.json` as 0.8.8 reads it. It
-      names the version, the package hash, the aggregate, the cause, and that it was a rollback.
-    - Once `current` has moved, the Client removes the record. 0.8.8 reads none of it.
+35. **A rollback writes no outcome for 0.8.8.** The Client writes no `update-outcome.json`, since
+    no probation comes from the marker of 0.8.8 (clause 25).
 
 36. **The outcome is reported after the restart, by whichever version runs.**
     - `Installing` is the last thing the installing process says.
@@ -642,6 +631,9 @@ None.
 - **Ignore a leftover `[self_update]` section with a notice, or honour its `enabled = false`.** The
   first updates a host that declined once a key is set. The second keeps a second spelling and its
   migration in the loader for good.
+- **Refuse a `[self_update]` section with a message of its own that names
+  `[packages] self_update`** (clause 2 until 2026-12-10). It kept a special case in the loader for
+  a section replaced in 0.5.1. The parser's refusal keeps the reason of clause 2.
 - **The questionnaire writes `self_update = false` when the key is left empty.** A key added later
   would then need a second edit, and the file would hold two answers that can disagree.
 - **The key alone, with no withdrawal.** A host whose Client is updated through another channel
@@ -704,8 +696,9 @@ None.
 - **Refusing to start on an unreadable record, or keeping it aside for the operator.** The first
   stops the Client until an operator on the host starts it. No program reads a kept file, and
   nobody removes it.
-- **Migrating `update-outcome.json` of 0.8.8 as well.** 0.8.8 removes it at the start that reports
-  it, so it outlives a start only after a crash. The human asked for the marker alone.
+- **A path for a self-update that 0.8.8 started** (clauses 25 and 35 until 2026-12-10). A start
+  read the marker of 0.8.8 as the probation, and a rollback to 0.8.8 wrote the outcome that version
+  reads. The path cost about 290 lines of code and its tests for a release no host runs any more.
 - **Appending the audit entry after the record's write, or flagging it in the record.** The first
   loses the entry on a crash in between. The second still doubles or loses it, since the two are
   separate files.
@@ -754,6 +747,9 @@ None.
   Windows.
 - The tag `version/0.8.8`, `crates/fleet-agent/src/update/installer.rs`: the marker and the
   outcome that version writes and reads.
+- The human's list for the next normalization, 2026-12-05, which dropped the path for 0.8.8 and the
+  message of its own for `[self_update]`.
+- Commits 7ccc33694 and cd654386a, which dropped both from the code.
 - POSIX `rename()`, which replaces the target in one step for a reader of the directory. Recalled,
   not read again for this record.
 - The review of the self-update path on the branch `feat/client-bounds` and the review of its
@@ -816,13 +812,13 @@ None.
   clock step on the host moves them.
 - Negative / trade-offs: every step rewrites the whole record, with two syncs. A record that does
   not parse ends a probation without a word to the Server; the warning in the log is the only sign.
-- Negative / trade-offs: clauses 25 and 35 keep a path for 0.8.8 in the code until no host updates
-  from it. A crash after a rollback to 0.8.8 and before the record's removal leaves a record 0.8.8
-  ignores, and a later version reports that rollback once more.
+- Negative / trade-offs: a host on 0.8.8 cannot update straight to 0.8.12 or later. It updates to a
+  release from 0.8.9 to 0.8.11 first, as the upgrade page of the manual says.
+- Negative / trade-offs: an operator with a leftover `[self_update]` section reads the parser's
+  message instead of the name of the key that replaces it.
 - Negative / trade-offs: a host that ran a build of 0.8.9 before its release keeps a stray
   `update-retry.json` or `update-echo.json`. Nothing reads or removes it.
-- Follow-ups: whether a Supervisor Agent's failed package has the same gap after a restart; removing
-  clauses 25 and 35 once 0.8.8 is no longer a source of a self-update.
+- Follow-ups: whether a Supervisor Agent's failed package has the same gap after a restart.
 
 ## Enforcement
 
@@ -830,8 +826,8 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
 
 - The Client Agent and the consent (clauses 1 to 3):
   - `self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type` and
-    `a_self_update_section_fails_the_load_naming_the_packages_key`
-    ([`config.rs`](../../crates/fleet-agent/src/config.rs));
+    `a_self_update_section_fails_the_load_as_unknown`
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `the_self_agent_refuses_a_package_not_named_after_its_agent_type`
     ([`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs));
   - `without_a_verification_key_no_agent_takes_packages`
@@ -840,15 +836,16 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     ([`cli.rs`](../../crates/fleet-agent/src/cli.rs));
   - `declined_sections_are_absent_rather_than_empty_and_the_consent_is_always_written` and
     `an_installer_can_withhold_the_self_update_consent`
-    ([`config_init.rs`](../../crates/fleet-agent/src/config_init.rs));
+    ([`config/init.rs`](../../crates/fleet-agent/src/config/init.rs));
   - `the_self_update_answer_rides_both_register_actions` and
     `the_withdrawal_condition_reads_both_spellings_of_off`
     ([`tests/msi_exe_command.rs`](../../crates/fleet-agent/tests/msi_exe_command.rs)).
 - The offer, the signature and the probe (clauses 4 to 6):
   - `install_refuses_a_downgrade`, `install_refuses_a_version_that_would_escape_the_layout`, the
     `the_probe_refuses_*` tests and `the_probe_ignores_the_commit_a_build_came_from`
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
-  - `signature_policy_is_enforced` ([`packages.rs`](../../crates/fleet-agent/src/packages.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
+  - `signature_policy_is_enforced`
+    ([`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs));
   - `an_unsigned_offer_or_an_unkeyed_client_fetches_nothing`
     ([`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs));
   - `a_set_at_the_running_version_reaches_nobody` and
@@ -873,10 +870,10 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `a_run_ending_with_a_held_self_update_installs_nothing` (clause 16).
 - The release after a reply (clause 11):
   `a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome` in
-  [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
-- The record (clauses 17 to 20, 24 to 26, 35, 37). Each test of a former crash window writes the
+  [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
+- The record (clauses 17 to 20, 24, 26, 37). Each test of a former crash window writes the
   record as one step leaves it and calls `on_start_as`, the start's seam. The tests live in
-  [`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
+  [`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
   - `the_self_update_record_is_owner_only` (clause 17);
   - `a_write_cut_short_before_the_rename_leaves_the_record_as_it_was` (clause 18);
   - `the_end_of_a_probation_leaves_its_outcome_and_no_probation` (clauses 19, 20): one write ends a
@@ -890,12 +887,9 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `spending_the_retry_drops_the_echo_in_the_same_write` (clauses 20, 44);
   - `a_commit_whose_write_fails_is_written_again_by_the_run` (clause 20);
   - `a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause` (clauses 24, 33, 41);
-  - `a_start_reads_the_marker_of_0_8_8_once` and
-    `a_marker_of_0_8_8_beside_a_record_is_read_again` (clause 25);
   - `an_unreadable_record_is_removed_and_the_start_is_ordinary` and
     `a_record_that_cannot_be_read_is_not_written_over` (clause 26);
   - `a_record_with_a_field_it_does_not_know_still_reads` (clauses 19, 26);
-  - `a_rollback_of_a_probation_from_0_8_8_leaves_the_outcome_0_8_8_reads` (clause 35);
   - `a_rollback_cut_short_after_its_audit_entry_writes_no_second_one` and
     `a_commit_cut_short_after_its_audit_entry_writes_no_second_one` (clause 37).
 - The switch, the restart and the commit (clauses 21 to 23, 27):
@@ -905,7 +899,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     `a_new_version_that_does_not_stay_up_is_rolled_back`,
     `committing_replaces_the_marker_with_an_installed_outcome` and
     `a_marker_without_a_switch_time_gets_one_on_start` (clause 22)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `a_reply_alone_does_not_commit_while_a_named_supervisor_is_down`,
     `the_commit_follows_once_every_named_supervisor_is_healthy` and
     `a_supervisor_not_named_in_the_marker_never_holds_the_commit`
@@ -918,7 +912,8 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `the_client_installs_a_version_of_itself_and_reports_it_installed`,
     `managed_processes_stop_cleanly_on_the_self_update_restart` and
     `a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed` (also clauses 17,
-    20) ([`tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs));
+    20, 25, 35: the rollback leaves no `update-marker.json`)
+    ([`tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs));
   - the real service manager's restart (clause 23):
     `the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop` and
     `the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_does_not_stay_up`
@@ -926,18 +921,18 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     on Windows via [`service-smoke.yml`](../../.github/workflows/service-smoke.yml).
 - The deadline and its cause (clauses 28 to 30, 33):
   - `a_probation_deadline_of_zero_is_refused` (clause 28)
-    ([`config.rs`](../../crates/fleet-agent/src/config.rs));
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `a_start_past_the_deadline_points_current_back` (clause 29),
     `the_watch_passes_when_the_deadline_runs_out` (clause 30) under a paused clock,
     `the_outcome_of_a_deadline_rollback_names_the_deadline`,
     `a_deadline_rollback_after_a_reply_names_the_supervisors`,
     `a_deadline_rollback_after_a_reply_with_no_supervisor_down_names_the_server` and
     `a_rollback_cut_short_before_the_pointer_moved_is_done_again` (clause 33)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `the_marker_records_the_reply_and_the_supervisors_down_until_the_deadline` (clause 33),
     `a_run_on_probation_without_a_reply_rolls_back_at_the_deadline` and
     `a_reply_before_the_deadline_commits_and_ends_the_watch` (clause 30)
-    ([`update/mod.rs`](../../crates/fleet-agent/src/update/mod.rs));
+    ([`update/mod.rs`](../../crates/fleet-agent/src/packages/update/mod.rs));
   - `the_marker_records_the_named_supervisors_still_down_after_a_reply` and
     `a_graceful_stop_on_probation_neither_commits_nor_records` (clause 33)
     ([`engine.rs`](../../crates/fleet-agent/src/engine.rs));
@@ -952,7 +947,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     ([`engine.rs`](../../crates/fleet-agent/src/engine.rs));
   - `the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc` (clause 31) and
     `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 34)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on` (clause 36)
     ([`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs));
   - `a_version_offered_on_probation_installs_after_the_commit` (clauses 10, 12) and
@@ -967,7 +962,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     `a_second_rollback_of_the_same_offer_writes_no_retry` (clauses 45, 46),
     `a_rollback_of_the_retry_is_final_though_its_retry_file_is_gone` (clauses 43, 45) and
     `a_marker_without_the_mark_reads_as_not_a_retry` (clause 46)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `a_start_with_a_recorded_echo_echoes_it_in_the_first_report` (clause 39),
     `a_start_with_an_unspent_retry_echoes_its_aggregate` (clause 42),
     `the_echo_is_withdrawn_once_after_the_delay` (clause 44) under a paused clock,
@@ -978,7 +973,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `the_client_echoes_the_recorded_failure_from_its_first_report` (clause 39)
     ([`tests/runtime_wiring.rs`](../../crates/fleet-agent/tests/runtime_wiring.rs));
   - `a_rollback_retry_of_zero_turns_the_retry_off` (clause 40)
-    ([`config.rs`](../../crates/fleet-agent/src/config.rs));
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `a_withdrawn_echo_is_offered_the_set_again` (clause 44),
     `the_same_version_assigned_again_is_not_offered_past_its_echo` and
     `a_new_version_is_offered_past_the_echo_of_a_rolled_back_one` (clause 48)
@@ -992,7 +987,7 @@ cut that no test reaches.
   line in [`service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs) that no test
   reads.
 - The questionnaire asks nothing about the consent (clause 3). That is a review question on `ask`
-  in [`config_init.rs`](../../crates/fleet-agent/src/config_init.rs). `ask` reads a terminal that
+  in [`config/init.rs`](../../crates/fleet-agent/src/config/init.rs). `ask` reads a terminal that
   `cargo test` does not have.
 - No test can cut power between the rename and the directory sync (clause 18). The review checks
   that every write of the record goes through `HeldDir::write` and `HeldDir::sync` of

@@ -18,10 +18,10 @@ use tracing::{info, warn};
 use zeroize::Zeroizing;
 
 use crate::config::ClientConfig;
-use crate::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
-use crate::tls::{
+use crate::connection::tls::{
     ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
 };
+use crate::observability::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
 use fleet_util::nofollow::HeldDir;
 
 /// A certificate is renewed once it is this far through its validity — early enough that a Server
@@ -91,7 +91,9 @@ fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Res
         .map_err(|e| format!("cannot store the issued certificate: {e}"))?;
     recover(state_dir)?;
     // What is in force now, read back: a staged certificate that certified no key was dropped.
-    if let Ok(in_force) = held(state_dir)?.read(ISSUED_CERT_FILE, crate::tls::MAX_PEM_BYTES) {
+    if let Ok(in_force) =
+        held(state_dir)?.read(ISSUED_CERT_FILE, crate::connection::tls::MAX_PEM_BYTES)
+    {
         keep_end(ends, CertificateRole::Client, &in_force);
     }
     Ok(())
@@ -119,7 +121,7 @@ pub fn recover(state_dir: &Path) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
     };
-    let cert_pem = match dir.read(PENDING_CERT_FILE, crate::tls::MAX_PEM_BYTES) {
+    let cert_pem = match dir.read(PENDING_CERT_FILE, crate::connection::tls::MAX_PEM_BYTES) {
         Ok(cert_pem) => cert_pem,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => {
@@ -151,7 +153,7 @@ pub fn recover(state_dir: &Path) -> Result<(), String> {
 /// Whether the PEM certificate `cert_pem` is issued for the private key in the file `key_name`.
 fn certifies(dir: &HeldDir, cert_pem: &[u8], key_name: &str) -> bool {
     use rcgen::PublicKeyData as _;
-    let Ok(key_bytes) = dir.read(key_name, crate::tls::MAX_PEM_BYTES) else {
+    let Ok(key_bytes) = dir.read(key_name, crate::connection::tls::MAX_PEM_BYTES) else {
         return false;
     };
     let Ok(key_pem) = std::str::from_utf8(&key_bytes) else {
@@ -174,9 +176,11 @@ fn certifies(dir: &HeldDir, cert_pem: &[u8], key_name: &str) -> bool {
 #[must_use]
 pub fn pending_fingerprint(state_dir: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
-    let pem =
-        fleet_util::nofollow::read(&state_dir.join(PENDING_KEY_FILE), crate::tls::MAX_PEM_BYTES)
-            .ok()?;
+    let pem = fleet_util::nofollow::read(
+        &state_dir.join(PENDING_KEY_FILE),
+        crate::connection::tls::MAX_PEM_BYTES,
+    )
+    .ok()?;
     let key = KeyPair::from_pem(std::str::from_utf8(&pem).ok()?).ok()?;
     Some(hex::encode(Sha256::digest(key.public_key_raw())))
 }
@@ -188,7 +192,7 @@ fn pending(config: &ClientConfig) -> Option<Vec<u8>> {
     }
     fleet_util::nofollow::read(
         &config.state_dir.join(PENDING_CSR_FILE),
-        crate::tls::MAX_PEM_BYTES,
+        crate::connection::tls::MAX_PEM_BYTES,
     )
     .ok()
     .map(|mut csr| std::mem::take(&mut *csr))
@@ -215,7 +219,7 @@ fn needs_certificate(config: &ClientConfig) -> bool {
 
 /// Whether the stored certificate is at least [`RENEW_AFTER`] through its validity.
 fn renewal_due(cert_file: &Path) -> Result<bool, String> {
-    let pem = fleet_util::nofollow::read(cert_file, crate::tls::MAX_PEM_BYTES)
+    let pem = fleet_util::nofollow::read(cert_file, crate::connection::tls::MAX_PEM_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let Validity {
         not_before,
@@ -225,7 +229,7 @@ fn renewal_due(cert_file: &Path) -> Result<bool, String> {
     if life <= 0 {
         return Ok(true);
     }
-    let elapsed = crate::telemetry::unix_seconds() - not_before;
+    let elapsed = crate::observability::telemetry::unix_seconds() - not_before;
     #[allow(clippy::cast_precision_loss)] // seconds of a certificate's life fit an f64 exactly
     Ok(elapsed as f64 >= life as f64 * RENEW_AFTER)
 }
@@ -253,7 +257,11 @@ pub fn keep_end(ends: &CertificateEnds, role: CertificateRole, cert_pem: &[u8]) 
     match validity(cert_pem) {
         Ok(validity) => {
             if ends.keep(role, validity).is_none() {
-                warn_if_ending(role, validity, crate::telemetry::unix_seconds());
+                warn_if_ending(
+                    role,
+                    validity,
+                    crate::observability::telemetry::unix_seconds(),
+                );
             }
         }
         Err(e) => {
@@ -348,11 +356,11 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // Held without following a link at its name, and each file written whole over a link at its
     // own: an install enrols as root in a directory that belongs to the service's account
     // (CLT-accounts-network-and-sysusers). Passed through by the process group where one is registered (CLT-accounts-network-and-sysusers §21).
-    crate::storage::create_shared_dir(
+    crate::platform::storage::create_shared_dir(
         &config.state_dir,
         &config.state_dir,
         config.process_account_group,
-        crate::storage::Shared::Traversed,
+        crate::platform::storage::Shared::Traversed,
     )
     .map_err(|e| format!("cannot create {}: {e}", config.state_dir.display()))?;
     let dir = HeldDir::open(&config.state_dir)
@@ -391,8 +399,12 @@ fn renewal_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     use rcgen::{PublicKeyData as _, SigningKey as _};
     use sha2::{Digest as _, Sha256};
     let dir = HeldDir::open(&config.state_dir).ok()?;
-    let cert_pem = dir.read(ISSUED_CERT_FILE, crate::tls::MAX_PEM_BYTES).ok()?;
-    let key_pem = dir.read(ISSUED_KEY_FILE, crate::tls::MAX_PEM_BYTES).ok()?;
+    let cert_pem = dir
+        .read(ISSUED_CERT_FILE, crate::connection::tls::MAX_PEM_BYTES)
+        .ok()?;
+    let key_pem = dir
+        .read(ISSUED_KEY_FILE, crate::connection::tls::MAX_PEM_BYTES)
+        .ok()?;
     let (_, block) = x509_parser::pem::parse_x509_pem(&cert_pem).ok()?;
     let old_key = KeyPair::from_pem(std::str::from_utf8(&key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
@@ -420,7 +432,7 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     if config.is_enrolled() {
         return None;
     }
-    let identity = crate::tls::client_tls(config).ok()?.identity?;
+    let identity = crate::connection::tls::client_tls(config).ok()?.identity?;
     // Read here only to sign, from a buffer wiped on drop (DEV-ten-crates-drivers-apart §4).
     let certificate = fleet_tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;

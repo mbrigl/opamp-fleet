@@ -1,9 +1,9 @@
 # PKG-signatures-hybrid-ml-dsa: Packages and floors are signed with ML-DSA-65 beside Ed25519, and a Client holding both keys requires both
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-04
+- **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs` and the fleet files read in `crates/fleet-agent/src/config_init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
+- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages/mod.rs`, the floors' fetch and check in `crates/fleet-agent/src/packages/floors.rs`, the self-update's check in `crates/fleet-agent/src/packages/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
 
 ## Context
 
@@ -37,11 +37,10 @@ Five facts shape the decision:
 - **The code is young.** `ml-dsa` stands at 0.1.1 and has never been independently audited. In
   January 2026 its verification accepted signatures it should have refused (CVE-2026-24850, fixed
   in 0.1.0-rc.4). A check that rests on ML-DSA alone would rest on that code.
-- **An installed Client checks exactly 64 bytes.** `ring` verifies Ed25519 over a 64-byte
-  signature, and the Server refuses any other length
-  ([PKG-signed-packages-and-delivery §18](PKG-signed-packages-and-delivery.md)). A Client already
-  in the field refuses a longer signature, the self-update that would bring it the new check
-  included.
+- **An installed Client checks exactly 64 bytes.** `ring` verifies Ed25519 over a 64-byte signature,
+  and the Server refused any other length before this record
+  ([PKG-signed-packages-and-delivery §18](PKG-signed-packages-and-delivery.md)). A Client already in
+  the field refuses a longer signature, the self-update that would bring it the new check included.
 - **An installed Client refuses an unknown floor field.** `Floor` is read with
   `deny_unknown_fields`, and a body that does not parse refuses every package offer
   ([PKG-versions-high-water-mark-floor §17](PKG-versions-high-water-mark-floor.md)). One more field
@@ -87,16 +86,20 @@ only when both signatures verify.
    - It takes effect only together with `verification_key`. Set alone, it fails the start.
    - The fleet files carry it as `package-signing-key-ml-dsa.pub`. The installers write it into
      `supervisor.toml` as they write `package-signing-key.pub`.
-   - `opamp-fleetctl pki init --ml-dsa` makes the ML-DSA-65 key pair as it makes the Ed25519 one.
-     It writes the seed and `package-signing-key-ml-dsa.pub` into the offline directory, and the
-     public key into `supervisor.toml.fragment`.
+   - `opamp-fleetctl pki init --ml-dsa` makes the ML-DSA-65 key pair as it makes the Ed25519 one. It
+     writes the seed and `package-signing-key-ml-dsa.pub` into the offline directory, and the public
+     key into `supervisor.toml.fragment`. The same flag makes the ML-DSA CAs and server certificate
+     too ([SEC-agent-plane-ml-dsa-chains §16](SEC-agent-plane-ml-dsa-chains.md)).
    - The Server never sets, offers or changes it. A host gets it by an install or by an edit of
      its own file. Removing it is the host operator's decision and returns that host to Ed25519
      alone.
 6. **The Server may hold it too, and only reports.**
    - `server.toml` may name `[packages] verification_key_ml_dsa`. With it, the Server checks each
-     ML-DSA signature when it is written and when the store is loaded, as
-     [PKG-signed-packages-and-delivery §19](PKG-signed-packages-and-delivery.md) does for Ed25519.
+     ML-DSA signature:
+     - an entry's when it is written and when the store is loaded, as
+       [PKG-signed-packages-and-delivery §19](PKG-signed-packages-and-delivery.md) does for
+       Ed25519;
+     - a floor's when it is written and when the floors are listed.
    - It stores an invalid one and warns. The Client decides.
 
 ### What the Client does with both keys
@@ -107,7 +110,8 @@ only when both signatures verify.
    which signature to send; it grants nothing.
 8. **An offer carries both signatures, Ed25519 first.**
    - `DownloadableFile.signature` is exactly 3 373 bytes: the 64 of Ed25519, then the 3 309 of
-     ML-DSA-65. The sizes are fixed, so the split needs no length field.
+     ML-DSA-65, as [PKG-signed-packages-and-delivery §18](PKG-signed-packages-and-delivery.md) lays
+     it out. The sizes are fixed, so the split needs no length field.
    - Any other length, an Ed25519 signature alone included, is refused before a byte is
      downloaded, with a status that names the ML-DSA key as the reason.
    - Both signatures verify on the staged bytes before the artifact is opened, as
@@ -125,8 +129,9 @@ only when both signatures verify.
 ### What the Server does
 
 10. **An entry holds both signatures.**
-    - `PUT …/entries/{os}/{arch}/signature` takes `{signature, signature_ml_dsa}`. `signature` stays
-      required; `signature_ml_dsa` is optional and is the hex ML-DSA-65 signature. The pair is
+    - `PUT …/entries/{os}/{arch}/signature` takes `{signature, signature_ml_dsa}`
+      ([PKG-signed-packages-and-delivery §18](PKG-signed-packages-and-delivery.md)). `signature`
+      stays required; `signature_ml_dsa` is optional and is the hex ML-DSA-65 signature. The pair is
       written as given, so a write without `signature_ml_dsa` removes a stored one.
     - Writing new bytes to an entry removes both.
     - Each entry reports `signature_state` for Ed25519, as today, and `signature_ml_dsa_state`
@@ -162,10 +167,14 @@ only when both signatures verify.
       the dependency graph; a default build is classical and carries no ML-DSA code.
     - A Client built without it refuses `verification_key_ml_dsa` at the start, naming the
       feature. It never reports the attribute and fetches `GET /v1/package-floors` alone.
-    - A Server built without it refuses `verification_key_ml_dsa` at the start, naming the
-      feature. It still stores, offers and serves ML-DSA-65 signatures as bytes, since that takes
-      no ML-DSA code, so a host with both keys keeps working behind it; each such signature reports
-      `unchecked`. A Gateway relays bytes and needs no feature.
+    - A Server built without it refuses `verification_key_ml_dsa` at the start, naming the feature.
+      It still stores, offers and serves ML-DSA-65 signatures as bytes, since that takes no ML-DSA
+      code, so a host with both keys keeps working behind it; each such signature reports
+      `unchecked`.
+    - The feature also brings the ML-DSA certificates of
+      [SEC-agent-plane-ml-dsa-chains](SEC-agent-plane-ml-dsa-chains.md). A Gateway that relays bytes
+      needs no feature. A Gateway with an ML-DSA pair needs it
+      ([SEC-agent-plane-ml-dsa-chains §7](SEC-agent-plane-ml-dsa-chains.md)).
     - `opamp-fleetctl` built without it refuses every ML-DSA option, naming the feature.
     - With the feature, clauses 1 to 13 hold as written: the build makes ML-DSA possible, and the
       host's key decides whether it is required.
@@ -266,6 +275,9 @@ None.
   versions.
 - Negative: the check depends on an unaudited crate, which this project can only mitigate by
   requiring Ed25519 beside it.
+- Negative: a Server rolled back to 0.8.10 on the filesystem store fails to open a store or a floors
+  file that holds an ML-DSA-65 signature. The operator removes those signatures first. On
+  PostgreSQL, such a Server ignores the new columns.
 - Positive: a default build carries no ML-DSA code; whoever builds it themselves decides.
 - Negative: two builds to check, with and without the feature, and the release workflows must
   pass the feature.
@@ -277,15 +289,15 @@ None.
 
 ## Enforcement
 
-Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
+Tests that cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
 
-- in `crates/fleet-agent/src/packages.rs`, that a Client with both keys takes an offer whose two
+- in `crates/fleet-agent/src/packages/mod.rs`, that a Client with both keys takes an offer whose two
   signatures verify, refuses one where either fails, and refuses an Ed25519 signature alone before
   downloading;
-- in `crates/fleet-agent/src/floors.rs`, that such a Client keeps a floor only when both verify,
-  and that the kept file keeps the format of today;
-- in `crates/fleet-agent/src/config.rs`, that an ML-DSA key without an Ed25519 key, or a malformed
-  one, fails the start;
+- in `crates/fleet-agent/src/packages/floors.rs`, that such a Client keeps a floor only when both
+  verify, and that the kept file keeps the format of today;
+- in `crates/fleet-agent/src/config/mod.rs`, that an ML-DSA key without an Ed25519 key, or a
+  malformed one, fails the start;
 - in the Client's description, that the attribute is reported with both keys and absent without;
 - in `crates/fleet-server/src/packages.rs`, that an Agent with the attribute is offered both
   signatures, an entry without an ML-DSA signature is no candidate for it, and any other Agent is
@@ -296,8 +308,8 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
   the first;
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
   and a v1 file is read and written as today;
-- in `crates/fleet-agent/src/config.rs` and `crates/fleet-server/src/config.rs`, compiled without
-  the feature, that `verification_key_ml_dsa` fails the start naming it;
+- in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-server/src/config.rs`, compiled
+  without the feature, that `verification_key_ml_dsa` fails the start naming it;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the release builds the Client, the
   operator tool and the Server with `post-quantum`, and that both SBOM runs name the feature.
 

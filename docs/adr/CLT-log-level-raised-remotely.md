@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the log filter in `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/logging.rs`, the remote configuration of the Client Agent in `crates/fleet-agent/src/reconfigure.rs`, the `[logging] remote_level_secs` key and its check in `crates/fleet-agent/src/config.rs`, and every document that tells an operator how to raise a Client's log level
+- **Applies to:** the log filter in `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/observability/logging.rs`, the remote configuration of the Client Agent in `crates/fleet-agent/src/reconfigure.rs`, the `[logging] remote_level_secs` key and its check in `crates/fleet-agent/src/config/mod.rs`, and every document that tells an operator how to raise a Client's log level
 
 ## Context
 
@@ -100,5 +100,5 @@ These tests carry `Verifies: CLT-log-level-raised-remotely`:
   - `an_unknown_level_fails_the_offer_before_anything_stops` (clause 1);
   - `a_stored_offer_raises_no_level_at_start` (clause 4);
   - `an_applied_level_leaves_the_file_unchanged` (clause 5).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_remote_level_time_of_zero_is_refused` (clause 2).

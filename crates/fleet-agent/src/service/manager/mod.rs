@@ -19,6 +19,44 @@ use service_manager::{
 use super::{layout, ServiceLevel, ServiceState};
 use crate::product::{PRODUCT_NAME, PRODUCT_TITLE};
 
+#[cfg(any(target_os = "macos", test))]
+mod launchd;
+#[cfg(any(windows, test))]
+mod scm;
+mod systemd;
+
+#[cfg(target_os = "macos")]
+pub use self::launchd::agents_process;
+#[cfg(target_os = "macos")]
+use self::launchd::{
+    activity, agents_file, agents_socket_dir, default_base, held, launchd_loaded, load_removed_job,
+    plist_account, plist_arguments, remove_launchd_job, remove_socket_dir, socket_dir,
+    user_registered_arguments, LAUNCHD_EXIT_TIMEOUT,
+};
+#[cfg(any(windows, test))]
+pub use self::scm::{add_path_entry, remove_path_entry, MachinePath};
+#[cfg(windows)]
+pub use self::scm::{
+    agents_process, agents_socket, describe_activity, halt_for_change, halt_for_removal, resume,
+    running, running_on,
+};
+#[cfg(windows)]
+use self::scm::{
+    command_line_arguments, default_base, registered_path_entry, scm_command_line,
+    user_registered_arguments,
+};
+#[cfg(target_os = "linux")]
+pub use self::systemd::agents_process;
+#[cfg(all(unix, not(target_os = "macos")))]
+use self::systemd::agents_socket_dir;
+use self::systemd::unit_contents;
+#[cfg(target_os = "linux")]
+use self::systemd::{
+    activity, agents_file, default_base, held, unit_account, unit_arguments,
+    user_registered_arguments,
+};
+pub use self::systemd::{agents_unit, systemd_unit, AGENTS_STOP_TIMEOUT_SECS};
+
 /// Restart after a failure, never after a clean stop (CLT-installed-service-capped-log) — with a delay so a Client that
 /// fails at startup does not spin, and no retry limit so a host recovers however long it takes.
 const RESTART_POLICY: RestartPolicy = RestartPolicy::OnFailure {
@@ -69,12 +107,6 @@ pub fn agents_socket() -> PathBuf {
     agents_socket_dir().join("agents.sock")
 }
 
-#[cfg(windows)]
-#[must_use]
-pub fn agents_socket() -> PathBuf {
-    PathBuf::from(format!(r"\\.\pipe\{}", agents_service_name()))
-}
-
 /// Refuses a root that is the directory of the second service's socket, or lies in it: that
 /// directory is the process account's (CLT-accounts-network-and-sysusers §7), and a root there would be handed to
 /// it, or to the Client beneath what the process account may replace. Named the same, by
@@ -121,32 +153,6 @@ pub fn check_roots_apart(roots: &[&Path], socket: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-
-#[cfg(target_os = "macos")]
-fn agents_socket_dir() -> PathBuf {
-    PathBuf::from("/Library/Application Support").join(agents_service_name())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn agents_socket_dir() -> PathBuf {
-    PathBuf::from("/run").join(agents_service_name())
-}
-
-/// How long systemd waits for the second service to stop before it kills it (`TimeoutStopSec=`):
-/// longer than the service's own grace for its programs and the drain of their output after it,
-/// so a stop ends them through the service rather than through the manager.
-pub const AGENTS_STOP_TIMEOUT_SECS: u32 = 30;
-
-/// How long launchd waits for a job to exit after `SIGTERM` before it kills it, where its plist
-/// names no `ExitTimeOut` — as the second service's, which `service-manager` renders, does not:
-/// launchd's default, which exceeds the time the second service takes to stop what it started
-/// (CLT-accounts-network-and-sysusers §7).
-#[cfg(any(target_os = "macos", all(test, unix)))]
-const LAUNCHD_EXIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
-
-/// How often the removal of the second service asks launchd whether it still holds the job.
-#[cfg(any(target_os = "macos", test))]
-const LAUNCHD_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// The name a human reads where the platform has somewhere to put one (CLT-installed-service-capped-log): the Windows
 /// services list. systemd shows the unit name as its `Description`, and a launchd job *is* its
@@ -253,10 +259,10 @@ pub struct Agents {
     pub client_uid: u32,
     /// That account's SID, which the Client accepts as the owner of the pipe.
     #[cfg(windows)]
-    pub sid: crate::win32::Sid,
+    pub sid: crate::platform::win32::Sid,
     /// The SID of the Client's account, the one client the second service serves.
     #[cfg(windows)]
-    pub client_sid: crate::win32::Sid,
+    pub client_sid: crate::platform::win32::Sid,
     /// Where it listens: [`agents_socket`].
     pub socket: PathBuf,
 }
@@ -504,186 +510,8 @@ pub fn agents_supported(level: ServiceLevel) -> bool {
             || (cfg!(windows) && matches!(native, Ok(ServiceManagerKind::Sc))))
 }
 
-/// Creates the directory of the second service's socket, or takes the one there, and gives it to
-/// the process account and its group, `0750`: only the process account writes it, and the
-/// Client's account, a member of that group (CLT-accounts-network-and-sysusers §21), reaches the socket. On macOS
-/// `service install` does this, as root, for what systemd's `RuntimeDirectory=` does for the unit.
-///
-/// The directory is made and opened through its held parent, without following a link, and changed
-/// through its own handle, so nothing placed at its name is followed. Its mode is set after its
-/// owner, whose change may clear it.
-///
-/// # Errors
-/// Returns an error naming the directory when its parent is not held as [`socket_parent`] holds
-/// it, or when the directory cannot be created, opened as a directory, or given to the process
-/// account.
-#[cfg(all(unix, any(target_os = "macos", test)))]
-fn socket_dir(dir: &Path, uid: u32, gid: u32) -> Result<(), String> {
-    use std::os::fd::AsRawFd as _;
-    let failed = |e: std::io::Error| format!("cannot prepare {}: {e}", dir.display());
-    let (parent, name) = socket_parent(dir).map_err(failed)?;
-    match fleet_util::nofollow::at::mkdir(parent.as_raw_fd(), &name, 0o700) {
-        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(failed(e)),
-        _ => {}
-    }
-    let handle = fleet_util::nofollow::at::open(
-        parent.as_raw_fd(),
-        &name,
-        fleet_util::nofollow::at::DIRECTORY,
-    )
-    .map_err(failed)?;
-    std::os::unix::fs::fchown(&handle, Some(uid), Some(gid)).map_err(failed)?;
-    fleet_util::nofollow::at::fchmod(&handle, 0o750).map_err(failed)
-}
-
-/// The parent of the socket's directory, held, and the directory's name in it. The parent must be
-/// root's or the running account's and writable by neither its group nor others: the rule a link
-/// on the way to a root is trusted by (`trusted_link`), so the process account, which owns the
-/// directory, can neither move it nor put anything else at its name. The parent alone is held to
-/// it: the path to it is the platform's, `/Library/Application Support`, and root's.
-#[cfg(all(unix, any(target_os = "macos", test)))]
-fn socket_parent(dir: &Path) -> std::io::Result<(std::os::fd::OwnedFd, std::ffi::CString)> {
-    use crate::storage::handle;
-    use std::os::unix::ffi::OsStrExt as _;
-    let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "names no directory in a parent",
-        ));
-    };
-    let c = |bytes: &[u8]| std::ffi::CString::new(bytes).map_err(std::io::Error::other);
-    let held = fleet_util::nofollow::at::open(
-        libc::AT_FDCWD,
-        &c(parent.as_os_str().as_bytes())?,
-        fleet_util::nofollow::at::DIRECTORY,
-    )?;
-    let st = handle::fstat(&held)?;
-    let own = handle::own();
-    if !(st.st_uid == 0 || st.st_uid == own) || handle::mode(&st) & 0o022 != 0 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            format!(
-                "{} is writable by another account than root and this one, which could \
-                 replace what is in it",
-                parent.display()
-            ),
-        ));
-    }
-    Ok((held, c(name.as_bytes())?))
-}
-
-/// What `service-manager` is handed as the unit's text: the Client's own systemd **system** unit
-/// (CLT-accounts-network-and-sysusers §7) where systemd is the native manager, and nothing — the crate's own
-/// rendering — for the user scope and every other manager.
-fn unit_contents(spec: &InstallSpec, systemd: bool) -> Result<Option<String>, String> {
-    if !systemd || spec.level != ServiceLevel::System {
-        return Ok(None);
-    }
-    systemd_unit(spec, spec.run_as.as_deref().unwrap_or(ROOT)).map(Some)
-}
-
 /// The account that is root, and that decides the unit's directive tier (CLT-accounts-network-and-sysusers §8).
 const ROOT: &str = "root";
-
-/// What every system unit carries (CLT-accounts-network-and-sysusers §8): `/sys/fs/cgroup` becomes read-only. It does
-/// not imply `NoNewPrivileges=`, and no supported agent writes the cgroup tree itself.
-const EVERY_SYSTEM_UNIT: &[&str] = &["ProtectControlGroups=yes"];
-
-/// What a unit that runs as root carries on top (CLT-accounts-network-and-sysusers §8). Root holds `CAP_SYS_ADMIN`,
-/// so none of these implies `no_new_privs` there; under any other account each one would, and
-/// `sudo` and every setuid helper a Managed Process uses would stop working.
-const ROOT_UNIT: &[&str] = &[
-    "ProtectKernelTunables=yes",
-    "LockPersonality=yes",
-    "RestrictRealtime=yes",
-];
-
-/// The systemd system unit the Client registers for `account` (CLT-accounts-network-and-sysusers §7 and §8).
-///
-/// `ExecStart=` quotes the program and every argument, so any absolute path reaches the program as
-/// it was given. `Restart=` and `RestartSec=` say what [`RESTART_POLICY`] says. `User=` always
-/// names the account, `root` included, so the unit records what was chosen and a re-registration
-/// keeps it. What an operator adds or removes goes into a drop-in under
-/// `/etc/systemd/system/<PRODUCT_NAME>.service.d/`, which nothing here touches.
-///
-/// # Errors
-/// Returns an error if a path is not UTF-8 (a unit file is text), or if the account name holds a
-/// character that would change what the unit says.
-pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String> {
-    use std::fmt::Write as _;
-    check_unit_account(account)?;
-    let exec = exec_line(&spec.program, service_args(spec))?;
-    let mut unit = String::new();
-    let _ = writeln!(unit, "[Unit]");
-    let _ = writeln!(unit, "Description={}", service_name());
-    // A boot starts the Client once the network is up (CLT-accounts-network-and-sysusers §7): its
-    // first connections would otherwise fail into a growing backoff. The second service opens no
-    // connection, so its unit waits for nothing.
-    let _ = writeln!(unit, "Wants=network-online.target");
-    let _ = writeln!(unit, "After=network-online.target");
-    // The second service is started first (CLT-accounts-network-and-sysusers §17): `After=` orders both, and `Wants=`
-    // pulls it in at boot and on every start of the Client. Not `Requires=`: a second service that
-    // fails, or is stopped on its own, leaves the Client running — it still reports to the Server,
-    // its Supervisors report that their programs do not start, and it reaches the service again
-    // once the manager has restarted it.
-    if spec.agents.is_some() {
-        let agents = agents_service_name();
-        let _ = writeln!(unit, "Wants={agents}.service");
-        let _ = writeln!(unit, "After={agents}.service");
-    }
-    let _ = writeln!(unit);
-    let _ = writeln!(unit, "[Service]");
-    let _ = writeln!(unit, "ExecStart={exec}");
-    let _ = writeln!(unit, "Restart=on-failure");
-    let _ = writeln!(unit, "RestartSec={RESTART_DELAY_SECS}");
-    let _ = writeln!(unit, "User={account}");
-    let tier: &[&str] = if account == ROOT { ROOT_UNIT } else { &[] };
-    for directive in EVERY_SYSTEM_UNIT.iter().chain(tier) {
-        let _ = writeln!(unit, "{directive}");
-    }
-    let _ = writeln!(unit);
-    let _ = writeln!(unit, "[Install]");
-    let _ = writeln!(unit, "WantedBy=multi-user.target");
-    Ok(unit)
-}
-
-/// The second service's systemd system unit (CLT-accounts-network-and-sysusers §17): the same program as the Client's,
-/// under the process account, with the directives CLT-accounts-network-and-sysusers §8 sets for that account.
-///
-/// `RuntimeDirectory=` is where its socket lives: systemd creates it for the process account at
-/// every start, `0750`, so only that account and its group — the Client's account is in it
-/// (CLT-accounts-network-and-sysusers §21) — reach the socket, and removes it at the stop. `TimeoutStopSec=` outlasts
-/// the service's own stop of its programs.
-///
-/// # Errors
-/// Returns an error if a path is not UTF-8, or if the account name holds a character that would
-/// change what the unit says.
-pub fn agents_unit(spec: &InstallSpec, agents: &Agents) -> Result<String, String> {
-    use std::fmt::Write as _;
-    check_unit_account(&agents.account)?;
-    let exec = exec_line(&spec.program, agents_args(agents))?;
-    let name = agents_service_name();
-    let mut unit = String::new();
-    let _ = writeln!(unit, "[Unit]");
-    let _ = writeln!(unit, "Description={name}");
-    let _ = writeln!(unit);
-    let _ = writeln!(unit, "[Service]");
-    let _ = writeln!(unit, "ExecStart={exec}");
-    let _ = writeln!(unit, "Restart=on-failure");
-    let _ = writeln!(unit, "RestartSec={RESTART_DELAY_SECS}");
-    let _ = writeln!(unit, "User={}", agents.account);
-    let _ = writeln!(unit, "RuntimeDirectory={name}");
-    let _ = writeln!(unit, "RuntimeDirectoryMode=0750");
-    let _ = writeln!(unit, "TimeoutStopSec={AGENTS_STOP_TIMEOUT_SECS}");
-    // Never root (CLT-accounts-network-and-sysusers §16), so never the root tier.
-    for directive in EVERY_SYSTEM_UNIT {
-        let _ = writeln!(unit, "{directive}");
-    }
-    let _ = writeln!(unit);
-    let _ = writeln!(unit, "[Install]");
-    let _ = writeln!(unit, "WantedBy=multi-user.target");
-    Ok(unit)
-}
 
 /// Refuses an account name that would change what a unit says.
 ///
@@ -700,45 +528,6 @@ pub fn check_unit_account(account: &str) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// `ExecStart=`'s value: the program and every argument, each quoted by [`exec_word`].
-fn exec_line(program: &std::path::Path, args: Vec<OsString>) -> Result<String, String> {
-    let mut exec = vec![exec_word(program.as_os_str())?];
-    for arg in args {
-        exec.push(exec_word(&arg)?);
-    }
-    Ok(exec.join(" "))
-}
-
-/// One word of `ExecStart=`, in double quotes: `\` and `"` are escaped, a control character is
-/// written as a C escape, `%` as `%%` (no specifier) and `$` as `$$` (no variable).
-fn exec_word(word: &std::ffi::OsStr) -> Result<String, String> {
-    use std::fmt::Write as _;
-    let text = word
-        .to_str()
-        .ok_or_else(|| format!("{} is not UTF-8, which a unit file must be", word.display()))?;
-    let mut quoted = String::with_capacity(text.len() + 2);
-    quoted.push('"');
-    for c in text.chars() {
-        match c {
-            '\\' => quoted.push_str("\\\\"),
-            '"' => quoted.push_str("\\\""),
-            '%' => quoted.push_str("%%"),
-            '$' => quoted.push_str("$$"),
-            '\n' => quoted.push_str("\\n"),
-            '\t' => quoted.push_str("\\t"),
-            c if c.is_control() => {
-                let mut bytes = [0; 4];
-                for byte in c.encode_utf8(&mut bytes).bytes() {
-                    let _ = write!(quoted, "\\x{byte:02x}");
-                }
-            }
-            c => quoted.push(c),
-        }
-    }
-    quoted.push('"');
-    Ok(quoted)
 }
 
 /// A system registration of this service as the Client wrote it: the file, and the account it
@@ -813,17 +602,6 @@ pub fn agents_registration(level: ServiceLevel) -> Result<Option<Registration>, 
     super::windows_config::logon_account(&agents_service_name())
 }
 
-/// The file the second service's registration is: its unit, or its plist.
-#[cfg(target_os = "linux")]
-fn agents_file() -> PathBuf {
-    service_manager::systemd_global_dir_path().join(format!("{}.service", agents_service_name()))
-}
-
-#[cfg(target_os = "macos")]
-fn agents_file() -> PathBuf {
-    Path::new("/Library/LaunchDaemons").join(format!("{}.plist", agents_service_name()))
-}
-
 /// Whether a second service is registered at `level`.
 fn agents_registered(level: ServiceLevel) -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -839,36 +617,6 @@ fn agents_registered(level: ServiceLevel) -> bool {
                     .map_err(|e| e.to_string())
             })
             .is_ok_and(|status| status != ServiceStatus::NotInstalled);
-}
-
-/// The last `User=` of a unit's `[Service]` section; an empty one resets it, as systemd reads it.
-#[cfg(any(target_os = "linux", test))]
-fn unit_account(unit: &str) -> Option<String> {
-    let mut section = "";
-    let mut account = None;
-    for line in unit.lines().map(str::trim) {
-        if line.starts_with('[') {
-            section = line;
-        } else if section == "[Service]" {
-            if let Some(value) = line.strip_prefix("User=") {
-                let value = value.trim();
-                account = (!value.is_empty()).then(|| value.to_string());
-            }
-        }
-    }
-    account
-}
-
-/// The `UserName` of a plist as `service-manager` writes it: XML, the key followed by its string.
-/// No plist parser is linked for this. The job's dictionary holds no other `UserName` key, because
-/// the Client sets no environment.
-#[cfg(any(target_os = "macos", test))]
-fn plist_account(plist: &str) -> Option<String> {
-    let (_, after) = plist.split_once("<key>UserName</key>")?;
-    let value = after.trim_start().strip_prefix("<string>")?;
-    let (value, _) = value.split_once("</string>")?;
-    let value = xml_text(value);
-    (!value.is_empty()).then_some(value)
 }
 
 /// The state directory the system registration of this service carries (CLT-installed-service-capped-log §14): the
@@ -927,29 +675,6 @@ fn read_arguments(
     }
 }
 
-/// The binary path name — the whole command line — the SCM holds for this service, or `None`
-/// where no such service is registered.
-#[cfg(windows)]
-fn scm_command_line() -> Result<Option<String>, String> {
-    use windows_service::service::ServiceAccess;
-    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
-    /// `ERROR_SERVICE_DOES_NOT_EXIST`.
-    const NO_SUCH_SERVICE: i32 = 1060;
-    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
-        .map_err(|e| format!("cannot reach the service control manager: {e}"))?;
-    let service = match manager.open_service(service_name(), ServiceAccess::QUERY_CONFIG) {
-        Ok(service) => service,
-        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(NO_SUCH_SERVICE) => {
-            return Ok(None)
-        }
-        Err(e) => return Err(format!("cannot open the service {}: {e}", service_name())),
-    };
-    let config = service
-        .query_config()
-        .map_err(|e| format!("cannot read the registration of {}: {e}", service_name()))?;
-    Ok(Some(config.executable_path.to_string_lossy().into_owned()))
-}
-
 /// The absolute path after the first `--state-dir` among `arguments`.
 fn state_dir_of(arguments: Vec<String>) -> Option<PathBuf> {
     absolute_after(arguments, "--state-dir")
@@ -961,151 +686,6 @@ fn absolute_after(arguments: Vec<String>, flag: &str) -> Option<PathBuf> {
     arguments.find(|argument| argument == flag)?;
     let dir = PathBuf::from(arguments.next()?);
     dir.is_absolute().then_some(dir)
-}
-
-/// The words of the last `ExecStart=` of a unit's `[Service]` section, as [`systemd_unit`] writes
-/// them: each in double quotes with [`exec_word`]'s escapes. An unquoted word ends at whitespace,
-/// as `service-manager`'s own rendering writes it.
-#[cfg(any(target_os = "linux", test))]
-fn unit_arguments(unit: &str) -> Vec<String> {
-    let mut section = "";
-    let mut line = None;
-    for text in unit.lines().map(str::trim) {
-        if text.starts_with('[') {
-            section = text;
-        } else if section == "[Service]" {
-            if let Some(value) = text.strip_prefix("ExecStart=") {
-                line = Some(value);
-            }
-        }
-    }
-    let Some(line) = line else {
-        return Vec::new();
-    };
-    let mut words = Vec::new();
-    let mut chars = line.chars().peekable();
-    loop {
-        while chars.next_if(|c| c.is_whitespace()).is_some() {}
-        let Some(first) = chars.next() else {
-            return words;
-        };
-        // Bytes, because a `\x` escape writes one byte of a character's UTF-8 encoding.
-        let mut word = Vec::new();
-        let push = |word: &mut Vec<u8>, c: char| {
-            word.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
-        };
-        let quoted = first == '"';
-        if !quoted {
-            push(&mut word, first);
-        }
-        while let Some(c) = chars.next() {
-            match c {
-                '"' if quoted => break,
-                c if !quoted && c.is_whitespace() => break,
-                '\\' => match chars.next() {
-                    Some('n') => word.push(b'\n'),
-                    Some('t') => word.push(b'\t'),
-                    Some('x') => {
-                        let hex: String = chars.by_ref().take(2).collect();
-                        if let Ok(byte) = u8::from_str_radix(&hex, 16) {
-                            word.push(byte);
-                        }
-                    }
-                    Some(other) => push(&mut word, other),
-                    None => {}
-                },
-                '%' | '$' if chars.peek() == Some(&c) => {
-                    chars.next();
-                    push(&mut word, c);
-                }
-                c => push(&mut word, c),
-            }
-        }
-        words.push(String::from_utf8_lossy(&word).into_owned());
-    }
-}
-
-/// The strings of the `ProgramArguments` array of a plist as `service-manager` writes it: XML,
-/// the key followed by its array. No plist parser is linked for this.
-#[cfg(any(target_os = "macos", test))]
-fn plist_arguments(plist: &str) -> Vec<String> {
-    let Some((_, after)) = plist.split_once("<key>ProgramArguments</key>") else {
-        return Vec::new();
-    };
-    let Some(array) = after.trim_start().strip_prefix("<array>") else {
-        return Vec::new();
-    };
-    let array = array
-        .split_once("</array>")
-        .map_or(array, |(inside, _)| inside);
-    array
-        .split("<string>")
-        .skip(1)
-        .filter_map(|item| item.split_once("</string>"))
-        .map(|(value, _)| xml_text(value))
-        .collect()
-}
-
-/// The text of an XML string element, its five predefined entities resolved.
-#[cfg(any(target_os = "macos", test))]
-fn xml_text(value: &str) -> String {
-    value
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
-/// The arguments of a Windows command line as the C runtime splits it (`CommandLineToArgvW`):
-/// whitespace separates outside double quotes, `2n` backslashes before a quote are `n` and the
-/// quote toggles quoting, `2n+1` are `n` and a literal quote, and backslashes before anything else
-/// stand as they are. `service-manager` quotes the binary path name by exactly these rules.
-#[cfg(any(windows, test))]
-fn command_line_arguments(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut in_word = false;
-    let mut quoted = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                let mut slashes = 1;
-                while chars.next_if_eq(&'\\').is_some() {
-                    slashes += 1;
-                }
-                in_word = true;
-                if chars.peek() == Some(&'"') {
-                    word.extend(std::iter::repeat_n('\\', slashes / 2));
-                    if slashes % 2 == 1 {
-                        chars.next();
-                        word.push('"');
-                    }
-                } else {
-                    word.extend(std::iter::repeat_n('\\', slashes));
-                }
-            }
-            '"' => {
-                in_word = true;
-                quoted = !quoted;
-            }
-            c if c.is_whitespace() && !quoted => {
-                if in_word {
-                    words.push(std::mem::take(&mut word));
-                    in_word = false;
-                }
-            }
-            c => {
-                in_word = true;
-                word.push(c);
-            }
-        }
-    }
-    if in_word {
-        words.push(word);
-    }
-    words
 }
 
 /// Deregister the service. The install layout and state are never deleted.
@@ -1147,155 +727,6 @@ pub fn uninstall(level: ServiceLevel) -> Result<(), String> {
         }
     }
     result
-}
-
-/// The `Path` entry a system registration put in place: the directory of the registered program,
-/// where that is the layout's `current` (CLT-windows-path-through-current). `None` where no
-/// registration exists, and where it names another program.
-///
-/// # Errors
-/// Returns why the registration cannot be read.
-#[cfg(windows)]
-fn registered_path_entry(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
-    let Some(arguments) = registered_arguments(level)? else {
-        return Ok(None);
-    };
-    let Some(program) = arguments.into_iter().next().map(PathBuf::from) else {
-        return Ok(None);
-    };
-    Ok(program
-        .parent()
-        .filter(|dir| dir.is_absolute() && dir.file_name() == Some(std::ffi::OsStr::new("current")))
-        .map(Path::to_path_buf))
-}
-
-/// The machine `Path`, read and written as one value (CLT-windows-path-through-current).
-#[cfg(any(windows, test))]
-pub trait MachinePath {
-    /// The value as stored.
-    ///
-    /// # Errors
-    /// Returns why it cannot be read.
-    fn read(&self) -> Result<String, String>;
-    /// Replaces the value with `value`.
-    ///
-    /// # Errors
-    /// Returns why it cannot be written.
-    fn write(&self, value: &str) -> Result<(), String>;
-}
-
-/// Adds `entry` to the machine `Path` where no entry equals it
-/// (CLT-windows-path-through-current §1).
-/// Returns a warning that names the entry where the change failed, and never fails itself: the
-/// service is registered all the same.
-#[cfg(any(windows, test))]
-#[must_use]
-pub fn add_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
-    change_path(path, entry, path_with_entry).err().map(|e| {
-        format!(
-            "{} was not added to the machine Path: {e}. The service is registered; add the entry \
-             by hand to run supervisor by name",
-            entry.display()
-        )
-    })
-}
-
-/// Removes every entry of the machine `Path` that equals `entry`, and nothing else
-/// (CLT-windows-path-through-current §2).
-/// Returns a warning that names the entry where the change failed, and never fails itself.
-#[cfg(any(windows, test))]
-#[must_use]
-pub fn remove_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
-    change_path(path, entry, path_without_entry).err().map(|e| {
-        format!(
-            "{} was not removed from the machine Path: {e}. Remove the entry by hand",
-            entry.display()
-        )
-    })
-}
-
-/// Reads the machine `Path`, and writes what `change` makes of it, where that differs.
-#[cfg(any(windows, test))]
-fn change_path(
-    path: &dyn MachinePath,
-    entry: &Path,
-    change: fn(&str, &str) -> Option<String>,
-) -> Result<(), String> {
-    let entry = entry
-        .to_str()
-        .ok_or_else(|| "the entry is no Unicode text".to_string())?;
-    match change(&path.read()?, entry) {
-        Some(value) => path.write(&value),
-        None => Ok(()),
-    }
-}
-
-/// `path` with `entry` appended; `None` where an entry equals it already. An entry that holds a
-/// `;` is written in double quotes.
-#[cfg(any(windows, test))]
-fn path_with_entry(path: &str, entry: &str) -> Option<String> {
-    if path_segments(path)
-        .iter()
-        .any(|segment| same_path_entry(segment, entry))
-    {
-        return None;
-    }
-    let entry = if entry.contains(';') {
-        format!("\"{entry}\"")
-    } else {
-        entry.to_string()
-    };
-    Some(if path.is_empty() || path.ends_with(';') {
-        format!("{path}{entry}")
-    } else {
-        format!("{path};{entry}")
-    })
-}
-
-/// `path` without each entry that equals `entry`, every other entry as it stood, empty ones
-/// among them; `None` where no entry equals it.
-#[cfg(any(windows, test))]
-fn path_without_entry(path: &str, entry: &str) -> Option<String> {
-    let segments = path_segments(path);
-    let kept: Vec<&str> = segments
-        .iter()
-        .copied()
-        .filter(|segment| !same_path_entry(segment, entry))
-        .collect();
-    (kept.len() != segments.len()).then(|| kept.join(";"))
-}
-
-/// The entries of a `Path` value, each as written: split at each `;` outside double quotes.
-#[cfg(any(windows, test))]
-fn path_segments(path: &str) -> Vec<&str> {
-    let mut segments = Vec::new();
-    let mut start = 0;
-    let mut quoted = false;
-    for (at, c) in path.char_indices() {
-        match c {
-            '"' => quoted = !quoted,
-            ';' if !quoted => {
-                segments.push(&path[start..at]);
-                start = at + 1;
-            }
-            _ => {}
-        }
-    }
-    segments.push(&path[start..]);
-    segments
-}
-
-/// Whether the `Path` entry `segment` names the directory `entry`: compared without regard to
-/// case, without its double quotes, and without trailing backslashes. An empty entry names none.
-#[cfg(any(windows, test))]
-fn same_path_entry(segment: &str, entry: &str) -> bool {
-    let key = |text: &str| {
-        text.replace('"', "")
-            .trim_end_matches(['\\', '/'])
-            .to_uppercase()
-    };
-    let entry = key(entry);
-    !entry.is_empty() && key(segment) == entry
 }
 
 /// Deregisters the Client through `manager`, then the second service through `remove_agents`,
@@ -1417,36 +848,6 @@ fn registered_program(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
         .map(PathBuf::from))
 }
 
-#[cfg(target_os = "linux")]
-fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
-    let dir = service_manager::systemd_user_dir_path()
-        .map_err(|e| format!("cannot find the user's systemd directory: {e}"))?;
-    read_arguments(
-        &dir.join(format!("{}.service", service_name())),
-        unit_arguments,
-    )
-}
-
-#[cfg(target_os = "macos")]
-fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
-    let Some(home) = std::env::home_dir() else {
-        return Ok(None);
-    };
-    read_arguments(
-        &home
-            .join("Library/LaunchAgents")
-            .join(format!("{}.plist", service_name())),
-        plist_arguments,
-    )
-}
-
-/// The SCM keeps no service of a user.
-#[cfg(windows)]
-#[allow(clippy::unnecessary_wraps)]
-fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
-    Ok(None)
-}
-
 /// Refuses a purge of `layout_root` and `data_root` that would remove what is no install
 /// (CLT-uninstall-purges-guarded-roots §6): a filesystem, drive or share root, the home directory
 /// of `host`, a layout root without `current` and `versions/`, a data root without
@@ -1500,13 +901,13 @@ pub fn guard_roots(layout_root: &Path, data_root: &Path, host: &Host) -> Result<
     }
     if !holds_one(
         &layout::resolved(data_root),
-        [crate::config_init::FILE_NAME, layout::STATE_DIR_NAME],
+        [crate::config::init::FILE_NAME, layout::STATE_DIR_NAME],
     ) {
         return refused(
             data_root,
             format!(
                 "the data root holds neither `{}` nor `{}/`",
-                crate::config_init::FILE_NAME,
+                crate::config::init::FILE_NAME,
                 layout::STATE_DIR_NAME
             ),
         );
@@ -1569,7 +970,7 @@ fn installed(
     let config_path = match config {
         Some(config) => absolute(config)?,
         None => registered_config(level)?
-            .unwrap_or_else(|| data_root.join(crate::config_init::FILE_NAME)),
+            .unwrap_or_else(|| data_root.join(crate::config::init::FILE_NAME)),
     };
     let roots = layout::Roots {
         named: state_dir.map(absolute).transpose()?,
@@ -1922,28 +1323,6 @@ fn halt_with(
 }
 
 /// Stops the Client, then the second service, and waits until each has stopped and its process
-/// has ended — the second service's programs with it (CLT-accounts-network-and-sysusers §19) — so that nothing runs
-/// under an account whose rights an install is about to change or take away, or a registration it
-/// is about to rewrite. Returns which ran.
-///
-/// # Errors
-/// Returns why one could not be stopped, or that one had not ended within the bound of a stop,
-/// with what this stopped; that is started again, and nothing is changed.
-#[cfg(windows)]
-pub fn halt_for_change(level: ServiceLevel) -> Result<Halted, HaltError> {
-    halt_with(
-        &mut |label| super::windows_config::stop_and_wait(&label.to_qualified_name(), STOPPING),
-        &mut |label| {
-            manager(level)?
-                .start(ServiceStartCtx {
-                    label: label.clone(),
-                })
-                .map_err(|e| format!("cannot start {label}: {e}"))
-        },
-    )
-}
-
-/// Stops the Client, then the second service, and waits until each has stopped and its process
 /// has ended, up to [`STOPPING`] each, so that nothing runs under an account whose files an
 /// install is about to re-own (CLT-accounts-network-and-sysusers §26). Returns which ran: what systemd reports
 /// active or activating, what launchd holds with a process. A job launchd holds without one —
@@ -1974,19 +1353,6 @@ pub fn halt_for_change(level: ServiceLevel) -> Result<Halted, HaltError> {
         },
         &mut |label| start_for_change(level, label),
     )
-}
-
-/// Whether the manager holds `label` though it runs no process for it: a launchd job loaded and
-/// waiting. systemd's stop of a stopped unit has nothing to end.
-#[cfg(target_os = "linux")]
-#[allow(clippy::unnecessary_wraps)]
-fn held(_: &ServiceLabel) -> Result<bool, String> {
-    Ok(false)
-}
-
-#[cfg(target_os = "macos")]
-fn held(label: &ServiceLabel) -> Result<bool, String> {
-    launchd_loaded(&label.to_qualified_name())
 }
 
 /// Starts again what [`halt_for_change`] stopped, once the change has succeeded ([`resumed`]): the
@@ -2034,152 +1400,6 @@ pub fn account_changes(
     let client_changes = client
         .is_some_and(|client| client.account.as_deref().unwrap_or(ROOT) != run_as.unwrap_or(ROOT));
     process_changes || client_changes
-}
-
-/// What a service is doing, as systemd reports it: `active` and `reloading` run, `activating`
-/// starts, `deactivating` stops, and anything else — `inactive`, `failed`, a unit it does not
-/// know — is stopped.
-#[cfg(any(target_os = "linux", test))]
-fn systemd_activity(state: &str) -> Activity {
-    match state {
-        "active" | "reloading" | "refreshing" => Activity::Running,
-        "activating" => Activity::Starting,
-        "deactivating" => Activity::Stopping,
-        _ => Activity::Stopped,
-    }
-}
-
-/// The process `launchctl print` shows the job with: its own `pid = ` line, one tab deep.
-#[cfg(any(target_os = "macos", test))]
-fn launchd_pid(print: &str) -> Option<u32> {
-    print.lines().find_map(|line| {
-        line.strip_prefix("\tpid = ")
-            .and_then(|pid| pid.trim().parse::<u32>().ok())
-    })
-}
-
-/// The process `systemctl show --property=MainPID --value` names: none where it says `0`.
-#[cfg(any(target_os = "linux", test))]
-fn systemd_main_pid(show: &str) -> Option<u32> {
-    show.trim().parse::<u32>().ok().filter(|pid| *pid != 0)
-}
-
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): systemd the
-/// unit's `MainPID`, through its system bus. `None` where it runs none.
-///
-/// # Errors
-/// Returns why systemd could not be asked.
-#[cfg(target_os = "linux")]
-pub fn agents_process() -> Result<Option<u32>, String> {
-    use std::process::Stdio;
-    let unit = format!("{}.service", agents_label().to_qualified_name());
-    let output = std::process::Command::new("systemctl")
-        .args(["show", "--property=MainPID", "--value"])
-        .arg(&unit)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run systemctl: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "systemctl show {unit} failed ({}): systemd was not asked",
-            output.status
-        ));
-    }
-    Ok(systemd_main_pid(&String::from_utf8_lossy(&output.stdout)))
-}
-
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): launchd the
-/// job's `pid`, read from `launchctl print`, whose output launchd does not promise as an interface.
-/// `None` where launchd holds no such job (`launchctl` exits 113, "Could not find service"), or
-/// holds it without a process.
-///
-/// # Errors
-/// Returns an error if `launchctl` cannot be run, or fails otherwise.
-#[cfg(target_os = "macos")]
-pub fn agents_process() -> Result<Option<u32>, String> {
-    use std::process::Stdio;
-    let output = std::process::Command::new("launchctl")
-        .arg("print")
-        .arg(format!("system/{}", agents_label().to_qualified_name()))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run launchctl: {e}"))?;
-    /// What `launchctl` exits with for a service it does not know.
-    const NOT_FOUND: i32 = 113;
-    match output.status.code() {
-        Some(0) => Ok(launchd_pid(&String::from_utf8_lossy(&output.stdout))),
-        Some(NOT_FOUND) => Ok(None),
-        _ => Err(format!(
-            "launchctl print system/{} failed ({}): launchd was not asked",
-            agents_label().to_qualified_name(),
-            output.status
-        )),
-    }
-}
-
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): the SCM the
-/// service's process id (`QueryServiceStatusEx`). `None` where it runs none.
-///
-/// # Errors
-/// Returns why the SCM could not be asked.
-#[cfg(windows)]
-pub fn agents_process() -> Result<Option<u32>, String> {
-    super::windows_config::service_process(&agents_service_name())
-}
-
-/// Whether a plist is registered `Disabled`.
-#[cfg(any(target_os = "macos", test))]
-fn plist_disabled(plist: &str) -> bool {
-    plist
-        .split_once("<key>Disabled</key>")
-        .is_some_and(|(_, after)| after.trim_start().starts_with("<true/>"))
-}
-
-/// What `label` is doing, as systemd reports it.
-///
-/// # Errors
-/// Returns an error if `systemctl` cannot be run.
-#[cfg(target_os = "linux")]
-fn activity(label: &ServiceLabel) -> Result<Activity, String> {
-    use std::process::Stdio;
-    let output = std::process::Command::new("systemctl")
-        .arg("is-active")
-        .arg(format!("{}.service", label.to_qualified_name()))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run systemctl: {e}"))?;
-    Ok(systemd_activity(
-        String::from_utf8_lossy(&output.stdout).trim(),
-    ))
-}
-
-/// What `label` is doing, as launchd reports it: running where it holds the job with a process,
-/// stopped where it holds it without one or not at all.
-///
-/// # Errors
-/// Returns an error if `launchctl` cannot be run.
-#[cfg(target_os = "macos")]
-fn activity(label: &ServiceLabel) -> Result<Activity, String> {
-    use std::process::Stdio;
-    let output = std::process::Command::new("launchctl")
-        .arg("print")
-        .arg(format!("system/{}", label.to_qualified_name()))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run launchctl: {e}"))?;
-    Ok(
-        if output.status.success()
-            && launchd_pid(&String::from_utf8_lossy(&output.stdout)).is_some()
-        {
-            Activity::Running
-        } else {
-            Activity::Stopped
-        },
-    )
 }
 
 /// Stops `label` for a change and waits until it has stopped, up to [`STOPPING`]. systemd's stop
@@ -2253,92 +1473,6 @@ fn start_for_change(level: ServiceLevel, label: &ServiceLabel) -> Result<(), Str
         .map_err(|e| format!("cannot start {label}: {e}"))
 }
 
-/// Loads a job launchd holds no more from its plist, where that plist is not registered
-/// `Disabled`: `RunAtLoad` starts it, and `launchctl start` knows only a job launchd holds. Returns
-/// whether it did; a plist registered `Disabled` is left to `service-manager`'s start, which
-/// clears the key and loads it.
-///
-/// # Errors
-/// Returns why launchd could not be asked, the plist read, or the job loaded.
-#[cfg(target_os = "macos")]
-fn load_removed_job(level: ServiceLevel, label: &ServiceLabel) -> Result<bool, String> {
-    use std::process::Stdio;
-    let name = label.to_qualified_name();
-    if level != ServiceLevel::System || launchd_loaded(&name)? {
-        return Ok(false);
-    }
-    let plist = Path::new("/Library/LaunchDaemons").join(format!("{name}.plist"));
-    let text = match std::fs::read_to_string(&plist) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(format!("cannot read {}: {e}", plist.display())),
-    };
-    if plist_disabled(&text) {
-        return Ok(false);
-    }
-    let status = std::process::Command::new("launchctl")
-        .arg("load")
-        .arg(&plist)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| format!("cannot run launchctl: {e}"))?;
-    if status.success() {
-        Ok(true)
-    } else {
-        Err(format!(
-            "cannot load {}: `launchctl load` failed",
-            plist.display()
-        ))
-    }
-}
-
-/// Which of the two services run now — running, starting, or stopping, which a stop already under
-/// way found running — as the SCM reports it, before anything stops them: what a stop for a change
-/// will have to start again.
-///
-/// # Errors
-/// Returns why the SCM cannot be asked.
-#[cfg(windows)]
-pub fn running() -> Result<Halted, String> {
-    runs_as(|activity| activity != Activity::Stopped)
-}
-
-/// Which of the two services run on, settled — running or paused, not starting or stopping — as
-/// the SCM reports it after a stop for a change failed: one still stopping counts as stopped, and
-/// one still starting as not yet run again, both to be started again by a resume that waits them
-/// out.
-///
-/// # Errors
-/// Returns why the SCM cannot be asked.
-#[cfg(windows)]
-pub fn running_on() -> Result<Halted, String> {
-    runs_as(|activity| activity == Activity::Running)
-}
-
-#[cfg(windows)]
-fn runs_as(runs: fn(Activity) -> bool) -> Result<Halted, String> {
-    let asked =
-        |label: ServiceLabel| super::windows_config::activity(&label.to_qualified_name()).map(runs);
-    Ok(Halted {
-        client: asked(label())?,
-        agents: asked(agents_label())?,
-    })
-}
-
-/// Stops the Client and the second service for their deregistration, and waits for each as
-/// [`halt_for_change`] does — but starts nothing again where one cannot be stopped: they are going.
-///
-/// # Errors
-/// Returns why each that could not be stopped was not, after trying both.
-#[cfg(windows)]
-pub fn halt_for_removal() -> Result<(), String> {
-    halt_for_removal_with(&mut |label| {
-        super::windows_config::stop_and_wait(&label.to_qualified_name(), STOPPING)
-    })
-}
-
 /// Stops the Client, then the second service, through `stop`: each tried whatever became of the
 /// other, and nothing started again.
 ///
@@ -2358,26 +1492,6 @@ fn halt_for_removal_with(
     }
 }
 
-/// How the two services stand now, for a message: each running or stopped, as far as the SCM can
-/// say.
-#[cfg(windows)]
-#[must_use]
-pub fn describe_activity() -> String {
-    let say = |label: ServiceLabel, which: &str| match super::windows_config::activity(
-        &label.to_qualified_name(),
-    ) {
-        Ok(Activity::Stopped) => format!("{which} is stopped"),
-        Ok(Activity::Stopping) => format!("{which} is stopping"),
-        Ok(Activity::Starting | Activity::Running) => format!("{which} runs"),
-        Err(e) => format!("what {which} does is not known ({e})"),
-    };
-    format!(
-        "{}, and {}",
-        say(label(), "the Client"),
-        say(agents_label(), "the second service")
-    )
-}
-
 /// What [`resume`] starts, in order: where the Client ran, what `start` starts — the second
 /// service first where one is registered now and nothing pulls it in — and where the second
 /// service alone ran and is registered still, that one. What did not run stays stopped.
@@ -2389,27 +1503,6 @@ fn resumed(halted: Halted, agents_registered: bool, pulled_in: bool) -> Vec<Serv
         return vec![agents_label()];
     }
     Vec::new()
-}
-
-/// Starts again what a stop for a change stopped, once the change has succeeded ([`resumed`]).
-///
-/// # Errors
-/// Returns why a service could not be started, or that one still starting or stopping did not
-/// settle in time.
-#[cfg(windows)]
-pub fn resume(level: ServiceLevel, halted: Halted) -> Result<(), String> {
-    resume_with(
-        &resumed(halted, agents_registered(level), PULLED_IN),
-        &mut |label| super::windows_config::activity(&label.to_qualified_name()),
-        &mut |label| {
-            manager(level)?
-                .start(ServiceStartCtx {
-                    label: label.clone(),
-                })
-                .map_err(|e| e.to_string())
-        },
-        STOPPING,
-    )
 }
 
 /// Starts each of `labels` through `start`, asking `activity` first: one that runs — started by
@@ -2455,109 +1548,6 @@ fn resume_with(
         }
     }
     Ok(())
-}
-
-/// Stops and deregisters a launchd job, and waits until launchd holds it no more (CLT-accounts-network-and-sysusers §16).
-///
-/// A failed stop is passed over only where launchd holds no such job — one registered `Disabled`
-/// and never started is not loaded, and `launchctl stop` does not know it; a loaded job that
-/// could not be stopped is reported. `service-manager` passes over what `launchctl remove`
-/// answers, and the job ends asynchronously, so its absence afterwards is what says it was
-/// removed: it is waited for `within`, and a job launchd still holds then is reported.
-///
-/// # Errors
-/// Returns an error if a loaded job cannot be stopped, the manager cannot uninstall it, launchd
-/// cannot be asked, or launchd still holds it after `within`.
-#[cfg(any(target_os = "macos", test))]
-fn remove_launchd_job(
-    manager: &dyn ServiceManager,
-    label: ServiceLabel,
-    loaded: &mut dyn FnMut() -> Result<bool, String>,
-    within: std::time::Duration,
-) -> Result<(), String> {
-    if let Err(e) = manager.stop(service_manager::ServiceStopCtx {
-        label: label.clone(),
-    }) {
-        if loaded()? {
-            return Err(format!("cannot stop the second service: {e}"));
-        }
-    }
-    let name = label.to_qualified_name();
-    manager
-        .uninstall(ServiceUninstallCtx { label })
-        .map_err(|e| format!("cannot uninstall the second service: {e}"))?;
-    let until = std::time::Instant::now() + within;
-    while loaded()? {
-        if std::time::Instant::now() >= until {
-            return Err(format!(
-                "launchd still holds {name} {}s after its removal (`launchctl print \
-                 system/{name}`)",
-                within.as_secs()
-            ));
-        }
-        std::thread::sleep(LAUNCHD_POLL);
-    }
-    Ok(())
-}
-
-/// Whether launchd holds the job `label` in the system domain: `launchctl print system/<label>`
-/// succeeds for a loaded job, running or not, and fails for one it does not know.
-///
-/// # Errors
-/// Returns an error if `launchctl` cannot be run.
-#[cfg(target_os = "macos")]
-fn launchd_loaded(label: &str) -> Result<bool, String> {
-    use std::process::Stdio;
-    std::process::Command::new("launchctl")
-        .arg("print")
-        .arg(format!("system/{label}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .map_err(|e| format!("cannot run launchctl: {e}"))
-}
-
-/// Removes the second service's socket — a link at its name as a link — and then its directory,
-/// which `service install` made for it on macOS. Both go by their names in held directories, the
-/// directory's parent held as [`socket_parent`] holds it, so no link is followed to them. A
-/// directory the process account left anything else in stays, and is named.
-///
-/// # Errors
-/// Returns what was left in place, and why.
-#[cfg(all(unix, any(target_os = "macos", test)))]
-fn remove_socket_dir(socket: &Path) -> Result<(), String> {
-    use std::os::fd::AsRawFd as _;
-    use std::os::unix::ffi::OsStrExt as _;
-    let Some(dir) = socket.parent() else {
-        return Ok(());
-    };
-    let left =
-        |path: &Path, e: std::io::Error| format!("{} was left in place: {e}", path.display());
-    let gone = |result: std::io::Result<()>| match result {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    };
-    let (parent, name) = socket_parent(dir).map_err(|e| left(socket, e))?;
-    let held = match fleet_util::nofollow::at::open(
-        parent.as_raw_fd(),
-        &name,
-        fleet_util::nofollow::at::DIRECTORY,
-    ) {
-        Ok(held) => held,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(left(socket, e)),
-    };
-    let file = socket
-        .file_name()
-        .map(|file| std::ffi::CString::new(file.as_bytes()))
-        .transpose()
-        .map_err(|e| left(socket, std::io::Error::other(e)))?
-        .ok_or_else(|| left(socket, std::io::Error::other("names no file")))?;
-    // unlinkat(2) follows no link at the name; only an empty directory is removed.
-    gone(fleet_util::nofollow::at::unlink(held.as_raw_fd(), &file)).map_err(|e| left(socket, e))?;
-    gone(fleet_util::nofollow::at::rmdir(parent.as_raw_fd(), &name)).map_err(|e| left(dir, e))
 }
 
 /// The installed service: what `service start`, `stop` and `status` act on.
@@ -2787,40 +1777,10 @@ fn per_product(base: PathBuf) -> PathBuf {
     base.join(PRODUCT_NAME)
 }
 
-#[cfg(target_os = "linux")]
-fn default_base(level: ServiceLevel) -> Result<PathBuf, String> {
-    match level {
-        ServiceLevel::System => Ok(PathBuf::from("/var/lib")),
-        ServiceLevel::User => std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/share")))
-            .ok_or_else(|| "neither XDG_DATA_HOME nor HOME is set".to_string()),
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn default_base(level: ServiceLevel) -> Result<PathBuf, String> {
-    match level {
-        ServiceLevel::System => Ok(PathBuf::from("/Library/Application Support")),
-        ServiceLevel::User => std::env::var_os("HOME")
-            .map(|home| Path::new(&home).join("Library/Application Support"))
-            .ok_or_else(|| "HOME is not set".to_string()),
-    }
-}
-
-#[cfg(windows)]
-fn default_base(level: ServiceLevel) -> Result<PathBuf, String> {
-    let var = match level {
-        ServiceLevel::System => "ProgramData",
-        ServiceLevel::User => "LOCALAPPDATA",
-    };
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .ok_or_else(|| format!("{var} is not set"))
-}
-
 #[cfg(test)]
 mod tests {
+    use super::launchd::{launchd_pid, plist_disabled};
+    use super::systemd::{systemd_activity, systemd_main_pid};
     use super::*;
     use crate::service::layout;
 
@@ -2953,7 +1913,7 @@ mod tests {
         );
     }
 
-    fn system_spec(layout: &str) -> InstallSpec {
+    pub(super) fn system_spec(layout: &str) -> InstallSpec {
         InstallSpec {
             level: ServiceLevel::System,
             program: PathBuf::from(format!("{layout}/current/supervisor")),
@@ -2964,176 +1924,8 @@ mod tests {
         }
     }
 
-    /// The directive name of each line of `unit` that sets one.
-    fn directives(unit: &str) -> Vec<&str> {
-        unit.lines()
-            .filter_map(|line| line.split_once('=').map(|(key, _)| key.trim()))
-            .collect()
-    }
-
-    /// The unit the Client writes holds what `service-manager` rendered before, in the Client's own
-    /// text: the product's name as `Description`, a quoted `ExecStart` with the marker and absolute
-    /// paths, the restart policy, the account, and the target.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn the_system_unit_is_the_clients_own_text() {
-        let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "opamp-fleet").expect("unit");
-        let lines: Vec<&str> = unit.lines().collect();
-        assert_eq!(lines[0], "[Unit]");
-        assert!(lines.contains(&"Description=opamp-fleet"), "{unit}");
-        assert!(lines.contains(&"[Service]"), "{unit}");
-        assert!(
-            lines.contains(
-                &"ExecStart=\"/opt/opamp-fleet/current/supervisor\" \"run\" \"--service\" \
-                  \"--config\" \"/var/lib/opamp-fleet/supervisor.toml\" \"--state-dir\" \
-                  \"/var/lib/opamp-fleet/state\""
-            ),
-            "{unit}"
-        );
-        assert!(lines.contains(&"Restart=on-failure"), "{unit}");
-        assert!(lines.contains(&"RestartSec=5"), "{unit}");
-        assert!(lines.contains(&"User=opamp-fleet"), "{unit}");
-        assert!(lines.contains(&"[Install]"), "{unit}");
-        assert!(lines.contains(&"WantedBy=multi-user.target"), "{unit}");
-        let service = unit.find("[Service]").expect("service section");
-        let install = unit.find("[Install]").expect("install section");
-        assert!(service < unit.find("ExecStart=").expect("exec") && install > service);
-    }
-
-    /// systemd splits `ExecStart=` at spaces and expands `%` and `$`, so a root holding any of them
-    /// named the wrong program or the wrong file. Quoted and escaped, it reaches the program as it
-    /// was given.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn exec_start_survives_spaces_percent_and_dollar() {
-        let unit =
-            systemd_unit(&system_spec("/srv/my fleet/100%/$HOME"), "opamp-fleet").expect("unit");
-        let exec = unit
-            .lines()
-            .find(|l| l.starts_with("ExecStart="))
-            .expect("ExecStart");
-        assert!(
-            exec.starts_with("ExecStart=\"/srv/my fleet/100%%/$$HOME/current/supervisor\" \"run\""),
-            "{exec}"
-        );
-        assert_eq!(
-            exec_word(std::ffi::OsStr::new(r#"a\b"c"#)).expect("utf-8"),
-            r#""a\\b\"c""#
-        );
-        assert_eq!(
-            exec_word(std::ffi::OsStr::new("a\nb")).expect("utf-8"),
-            "\"a\\nb\"",
-            "a newline must not end the directive"
-        );
-    }
-
-    /// Under an account, the unit sets nothing that implies `no_new_privs`, because that would
-    /// break `sudo` and every setuid helper the agents use; it carries `ProtectControlGroups=`.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn an_account_unit_sets_nothing_that_implies_no_new_privs() {
-        let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "opamp-fleet").expect("unit");
-        let set = directives(&unit);
-        assert!(
-            unit.lines().any(|l| l == "ProtectControlGroups=yes"),
-            "{unit}"
-        );
-        for implies in [
-            "NoNewPrivileges",
-            "ProtectKernelTunables",
-            "ProtectKernelModules",
-            "ProtectKernelLogs",
-            "ProtectClock",
-            "ProtectHostname",
-            "PrivateDevices",
-            "RestrictAddressFamilies",
-            "LockPersonality",
-            "RestrictRealtime",
-            "RestrictSUIDSGID",
-            "RestrictNamespaces",
-            "MemoryDenyWriteExecute",
-            "SystemCallFilter",
-            "SystemCallArchitectures",
-            "DynamicUser",
-        ] {
-            assert!(!set.contains(&implies), "{implies} in {unit}");
-        }
-    }
-
-    /// Under root the three directives that would imply `no_new_privs` for an account imply
-    /// nothing, and the unit carries them.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn a_root_unit_carries_the_root_tier() {
-        let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "root").expect("unit");
-        for directive in [
-            "User=root",
-            "ProtectControlGroups=yes",
-            "ProtectKernelTunables=yes",
-            "LockPersonality=yes",
-            "RestrictRealtime=yes",
-        ] {
-            assert!(
-                unit.lines().any(|l| l == directive),
-                "{directive} in {unit}"
-            );
-        }
-    }
-
-    /// No unit, under any account, carries a directive that takes from a supported agent what it
-    /// needs: writing the system for a package install, `/home` for a log receiver, a socket under
-    /// `/tmp`, or root's capabilities.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn no_unit_carries_what_breaks_a_supported_agent() {
-        for account in ["root", "opamp-fleet"] {
-            let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), account).expect("unit");
-            let set = directives(&unit);
-            for breaks in [
-                "ProtectSystem",
-                "ProtectHome",
-                "PrivateTmp",
-                "CapabilityBoundingSet",
-                "NoNewPrivileges",
-                "RestrictSUIDSGID",
-                "ProtectProc",
-            ] {
-                assert!(!set.contains(&breaks), "{breaks} under {account}: {unit}");
-            }
-        }
-        assert!(
-            systemd_unit(
-                &system_spec("/opt/opamp-fleet"),
-                "evil\nExecStartPre=/bin/sh"
-            )
-            .is_err(),
-            "an account name cannot add a directive"
-        );
-    }
-
-    /// The Client writes the systemd **system** unit only; the user scope and every other manager
-    /// keep `service-manager`'s rendering.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn a_user_unit_is_left_to_service_manager() {
-        let mut spec = system_spec("/opt/opamp-fleet");
-        assert!(unit_contents(&spec, true).expect("system").is_some());
-        assert_eq!(unit_contents(&spec, false).expect("not systemd"), None);
-        spec.level = ServiceLevel::User;
-        spec.run_as = None;
-        assert_eq!(unit_contents(&spec, true).expect("user"), None);
-        spec.level = ServiceLevel::System;
-        let unit = unit_contents(&spec, true)
-            .expect("no account")
-            .expect("unit");
-        assert!(
-            unit.lines().any(|l| l == "User=root"),
-            "a system unit always names its account: {unit}"
-        );
-    }
-
     #[cfg(unix)]
-    fn agents() -> Agents {
+    pub(super) fn agents() -> Agents {
         Agents {
             account: "opamp-fleet-agents".to_string(),
             uid: 997,
@@ -3144,17 +1936,17 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn agents() -> Agents {
+    pub(super) fn agents() -> Agents {
         Agents {
             account: r"NT SERVICE\opamp-fleet-agents".to_string(),
-            sid: crate::win32::Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid"),
-            client_sid: crate::win32::Sid::parse("S-1-5-80-6-7-8-9-10").expect("sid"),
+            sid: crate::platform::win32::Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid"),
+            client_sid: crate::platform::win32::Sid::parse("S-1-5-80-6-7-8-9-10").expect("sid"),
             socket: agents_socket(),
         }
     }
 
     #[cfg(unix)]
-    fn with_agents() -> InstallSpec {
+    pub(super) fn with_agents() -> InstallSpec {
         InstallSpec {
             agents: Some(agents()),
             ..system_spec("/opt/opamp-fleet")
@@ -3227,97 +2019,6 @@ mod tests {
         );
     }
 
-    /// launchd's default exit timeout, which the second service's plist keeps, outlasts the time
-    /// the service takes to stop what it started: the grace its programs have to end, and the
-    /// drain of their output after it. A stop ends them through the service, not through launchd.
-    /// Not on Windows, which has no second service's channel to read the grace from.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn launchds_default_exit_timeout_outlasts_the_second_services_stop() {
-        use crate::supervisor::channel::{CLOSE_GRACE, OUTPUT_DRAIN};
-        assert_eq!(LAUNCHD_EXIT_TIMEOUT, std::time::Duration::from_secs(20));
-        assert!(CLOSE_GRACE + OUTPUT_DRAIN < LAUNCHD_EXIT_TIMEOUT);
-    }
-
-    /// A re-registration reads the process account back from the plist as `service-manager`
-    /// writes it — through the `plist` crate, which escapes what XML must — and as its `start`
-    /// rewrites it without `Disabled`: a name with markup in it comes back as it was given.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn the_process_account_is_read_back_from_the_plist_service_manager_writes() {
-        use plist::{Dictionary, Value};
-        for account in ["_opamp-fleet-agents", "_a&b<c>'d"] {
-            let mut keep_alive = Dictionary::new();
-            keep_alive.insert("SuccessfulExit".to_string(), Value::Boolean(false));
-            let mut dict = Dictionary::new();
-            dict.insert("Label".to_string(), Value::String(agents_service_name()));
-            dict.insert(
-                "ProgramArguments".to_string(),
-                Value::Array(vec![Value::String("/opt/a&b/supervisor".to_string())]),
-            );
-            dict.insert("KeepAlive".to_string(), Value::Dictionary(keep_alive));
-            dict.insert("UserName".to_string(), Value::String(account.to_string()));
-            dict.insert("RunAtLoad".to_string(), Value::Boolean(true));
-            dict.insert("Disabled".to_string(), Value::Boolean(true));
-            let mut plist = Value::Dictionary(dict);
-            for _ in ["installed", "started"] {
-                let mut xml = Vec::new();
-                plist.to_writer_xml(&mut xml).expect("xml");
-                let xml = String::from_utf8(xml).expect("utf-8");
-                assert_eq!(plist_account(&xml).as_deref(), Some(account), "{xml}");
-                if let Value::Dictionary(dict) = &mut plist {
-                    dict.remove("Disabled");
-                }
-            }
-        }
-    }
-
-    /// On Windows the second service is the SCM's `<PRODUCT_NAME>-agents` on the pipe
-    /// `\\.\pipe\<PRODUCT_NAME>-agents`: its command line names the pipe and the SID of the
-    /// Client's account it serves, the Client's names the pipe and the process account's SID, and
-    /// both are registered through the same `service-manager` call as on the other platforms,
-    /// the logon account set afterwards (CLT-accounts-network-and-sysusers §6 and §17).
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(windows)]
-    #[test]
-    fn on_windows_both_command_lines_name_the_pipe_and_a_sid() {
-        assert_eq!(
-            agents_socket(),
-            PathBuf::from(format!(r"\\.\pipe\{PRODUCT_NAME}-agents"))
-        );
-        let spec = InstallSpec {
-            agents: Some(agents()),
-            ..system_spec(r"C:\ProgramData\opamp-fleet")
-        };
-        let pipe = agents_socket().into_os_string();
-        let client = service_args(&spec);
-        assert_eq!(
-            client[client.len() - 4..],
-            [
-                OsString::from("--agents-socket"),
-                pipe.clone(),
-                OsString::from("--process-sid"),
-                OsString::from("S-1-5-80-1-2-3-4-5"),
-            ]
-        );
-        assert_eq!(
-            agents_args(&agents()),
-            [
-                OsString::from("run"),
-                OsString::from("--agents"),
-                pipe,
-                OsString::from("--client-sid"),
-                OsString::from("S-1-5-80-6-7-8-9-10"),
-            ]
-        );
-        let ctx = agents_install_ctx(&spec, &agents(), false).expect("ctx");
-        assert_eq!((ctx.label, ctx.contents), (agents_label(), None));
-        assert_eq!(ctx.restart_policy, RESTART_POLICY);
-        assert!(agents_display_name().starts_with(PRODUCT_TITLE));
-        assert_ne!(AGENTS_WINDOWS_DESCRIPTION, WINDOWS_DESCRIPTION);
-    }
-
     /// The Client's plist, which `service-manager` renders from the command line, names the
     /// socket and the process account's uid where a process account is registered, as its unit
     /// does under systemd (CLT-accounts-network-and-sysusers §6).
@@ -3349,128 +2050,6 @@ mod tests {
             .any(|a| a.to_string_lossy().contains("agents")));
     }
 
-    /// The directory of the socket is the process account's, `0750`: it alone writes there, and
-    /// the Client's account reaches the socket through its group. One already there is taken and
-    /// given the same; a link at its name is not followed. Run unprivileged, the test's own
-    /// account and group stand in for the process account's.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_sockets_directory_is_the_process_accounts() {
-        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-        let dir = tempfile::tempdir().expect("tempdir");
-        let socket_dir_path = dir.path().join("opamp-fleet-agents");
-        // SAFETY: geteuid(2) and getegid(2) cannot fail and touch no memory.
-        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
-        socket_dir(&socket_dir_path, uid, gid).expect("created");
-        let meta = std::fs::metadata(&socket_dir_path).expect("metadata");
-        assert_eq!(
-            (meta.mode() & 0o7777, meta.uid(), meta.gid()),
-            (0o750, uid, gid)
-        );
-        std::fs::set_permissions(&socket_dir_path, std::fs::Permissions::from_mode(0o777))
-            .expect("chmod");
-        socket_dir(&socket_dir_path, uid, gid).expect("taken");
-        assert_eq!(
-            std::fs::metadata(&socket_dir_path)
-                .expect("metadata")
-                .mode()
-                & 0o7777,
-            0o750
-        );
-        let elsewhere = dir.path().join("elsewhere");
-        std::fs::create_dir(&elsewhere).expect("mkdir");
-        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod");
-        let linked = dir.path().join("linked");
-        std::os::unix::fs::symlink(&elsewhere, &linked).expect("a link");
-        assert!(socket_dir(&linked, uid, gid).is_err());
-        assert_eq!(
-            std::fs::metadata(&elsewhere).expect("metadata").mode() & 0o7777,
-            0o755,
-            "the link's target is left as it was"
-        );
-    }
-
-    /// The second service runs the same program under the process account, as `run --agents`
-    /// serving the Client's uid, with its socket in a runtime directory only the account and its
-    /// group reach, and the directives CLT-accounts-network-and-sysusers §8 gives a unit that is not root.
-    /// Not on Windows, which registers no second service: the socket is a Unix path, and a Windows
-    /// build joins it with its own separator.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_second_services_unit_runs_the_program_under_the_process_account() {
-        let unit = agents_unit(&with_agents(), &agents()).expect("unit");
-        let lines: Vec<&str> = unit.lines().collect();
-        for line in [
-            "[Unit]",
-            "Description=opamp-fleet-agents",
-            "[Service]",
-            "ExecStart=\"/opt/opamp-fleet/current/supervisor\" \"run\" \"--agents\" \
-             \"/run/opamp-fleet-agents/agents.sock\" \"--client-uid\" \"998\"",
-            "Restart=on-failure",
-            "RestartSec=5",
-            "User=opamp-fleet-agents",
-            "RuntimeDirectory=opamp-fleet-agents",
-            "RuntimeDirectoryMode=0750",
-            "ProtectControlGroups=yes",
-            "[Install]",
-            "WantedBy=multi-user.target",
-        ] {
-            assert!(lines.contains(&line), "{line} in {unit}");
-        }
-        let set = directives(&unit);
-        for absent in [
-            "NoNewPrivileges",
-            "ProtectKernelTunables",
-            "LockPersonality",
-            "RestrictRealtime",
-            "ProtectSystem",
-            "ProtectHome",
-            "PrivateTmp",
-            "Wants",
-            "After",
-        ] {
-            assert!(!set.contains(&absent), "{absent} in {unit}");
-        }
-        let mut evil = agents();
-        evil.account = "evil\nExecStartPre=/bin/sh".to_string();
-        assert!(
-            agents_unit(&with_agents(), &evil).is_err(),
-            "an account name cannot add a directive"
-        );
-    }
-
-    /// A re-registration keeps the process account the second service's unit names: what the
-    /// Client writes there, it reads back.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_second_services_account_is_read_back_from_its_unit() {
-        let unit = agents_unit(&with_agents(), &agents()).expect("unit");
-        assert_eq!(unit_account(&unit).as_deref(), Some("opamp-fleet-agents"));
-    }
-
-    /// systemd waits longer for the second service to stop than the service gives its programs,
-    /// so a stop ends them through the service.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_second_service_stops_before_systemd_kills_it() {
-        use crate::supervisor::channel::{CLOSE_GRACE, OUTPUT_DRAIN};
-        let unit = agents_unit(&with_agents(), &agents()).expect("unit");
-        assert!(
-            unit.lines()
-                .any(|l| l == format!("TimeoutStopSec={AGENTS_STOP_TIMEOUT_SECS}")),
-            "{unit}"
-        );
-        assert!(
-            std::time::Duration::from_secs(u64::from(AGENTS_STOP_TIMEOUT_SECS))
-                > CLOSE_GRACE + OUTPUT_DRAIN
-        );
-    }
-
     std::thread_local! {
         /// What the [`Recording`] service manager was asked, in order, on this test's thread.
         static ASKED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -3478,14 +2057,14 @@ mod tests {
 
     /// A service manager that does nothing but note what it is asked, and fails to stop the
     /// Client's service.
-    struct Recording;
+    pub(super) struct Recording;
 
     impl Recording {
         fn note(what: &str, label: &ServiceLabel) {
             ASKED.with(|asked| asked.borrow_mut().push(format!("{what} {label}")));
         }
 
-        fn asked() -> Vec<String> {
+        pub(super) fn asked() -> Vec<String> {
             ASKED.with(|asked| std::mem::take(&mut *asked.borrow_mut()))
         }
     }
@@ -3956,77 +2535,6 @@ mod tests {
         );
     }
 
-    /// The removal of a launchd job passes over a failed stop only where launchd holds no such
-    /// job, and holds the removal done only once launchd holds it no more, waiting for that a
-    /// while. `Recording` refuses to stop the Client's label, which stands for a job that cannot
-    /// be stopped; the second service's it stops.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn a_launchd_job_is_removed_only_once_launchd_holds_it_no_more() {
-        let within = std::time::Duration::from_secs(5);
-        let answers = |answers: Vec<bool>| {
-            let mut answers = answers.into_iter();
-            move || Ok(answers.next().expect("asked once more than expected"))
-        };
-        let client = label().to_string();
-        let agents = agents_label().to_string();
-
-        remove_launchd_job(
-            &Recording,
-            label(),
-            &mut answers(vec![false, false]),
-            within,
-        )
-        .expect("never loaded: nothing to stop");
-        assert_eq!(
-            Recording::asked(),
-            vec![format!("stop {client}"), format!("uninstall {client}")]
-        );
-
-        let refused = remove_launchd_job(&Recording, label(), &mut answers(vec![true]), within)
-            .expect_err("loaded, and not stopped");
-        assert!(
-            refused.contains("cannot stop the second service"),
-            "{refused}"
-        );
-        assert_eq!(Recording::asked(), vec![format!("stop {client}")]);
-
-        remove_launchd_job(
-            &Recording,
-            agents_label(),
-            &mut answers(vec![true, false]),
-            within,
-        )
-        .expect("gone after a while");
-        assert_eq!(
-            Recording::asked(),
-            vec![format!("stop {agents}"), format!("uninstall {agents}")]
-        );
-
-        let held = remove_launchd_job(
-            &Recording,
-            agents_label(),
-            &mut || Ok(true),
-            std::time::Duration::ZERO,
-        )
-        .expect_err("launchd holds it still");
-        assert!(
-            held.contains("launchd still holds opamp-fleet-agents"),
-            "{held}"
-        );
-        let _ = Recording::asked();
-
-        let unasked = remove_launchd_job(
-            &Recording,
-            label(),
-            &mut || Err("cannot run launchctl".to_string()),
-            within,
-        )
-        .expect_err("launchd cannot be asked");
-        assert_eq!(unasked, "cannot run launchctl");
-        let _ = Recording::asked();
-    }
-
     /// No root is the socket's directory or lies in it: named as it is, by a path through a link,
     /// or beneath it. A root beside it, or one it lies in, is the operator's choice.
     /// Verifies: CLT-accounts-network-and-sysusers
@@ -4060,200 +2568,6 @@ mod tests {
             .expect_err("another case of its letters");
     }
 
-    /// The socket's directory goes with the second service: the socket first — a link at its
-    /// name as a link — then the directory; one the process account left anything else in stays,
-    /// and is named.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_sockets_directory_goes_with_the_second_service() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let socket_dir = dir.path().join("opamp-fleet-agents");
-        let socket = socket_dir.join("agents.sock");
-        std::fs::create_dir(&socket_dir).expect("mkdir");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind");
-        remove_socket_dir(&socket).expect("removed");
-        assert!(!socket_dir.exists());
-        drop(listener);
-        remove_socket_dir(&socket).expect("nothing left to remove");
-
-        std::fs::create_dir(&socket_dir).expect("mkdir");
-        let elsewhere = dir.path().join("elsewhere");
-        std::fs::write(&elsewhere, b"x").expect("write");
-        std::os::unix::fs::symlink(&elsewhere, &socket).expect("a link");
-        std::fs::write(socket_dir.join("left"), b"x").expect("write");
-        let left = remove_socket_dir(&socket).expect_err("something else is there");
-        assert!(left.contains(&socket_dir.display().to_string()), "{left}");
-        assert!(
-            !socket.exists() && elsewhere.exists(),
-            "the link alone is gone"
-        );
-    }
-
-    /// The socket's directory is made and removed only in a parent no other account can write: in
-    /// one writable by others, where another account could swap the directory or put a link at
-    /// its name, neither is done.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_sockets_directory_is_touched_only_in_a_parent_no_other_account_writes() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("tempdir");
-        let open = dir.path().join("open");
-        std::fs::create_dir(&open).expect("mkdir");
-        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).expect("chmod");
-        let socket_dir_path = open.join("opamp-fleet-agents");
-        // SAFETY: geteuid(2) and getegid(2) cannot fail and touch no memory.
-        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
-        assert!(socket_dir(&socket_dir_path, uid, gid).is_err());
-        assert!(!socket_dir_path.exists(), "nothing made");
-
-        std::fs::create_dir(&socket_dir_path).expect("mkdir");
-        let left = remove_socket_dir(&socket_dir_path.join("agents.sock")).expect_err("refused");
-        assert!(left.contains("agents.sock"), "{left}");
-        assert!(socket_dir_path.exists(), "nothing removed");
-    }
-
-    /// The Client's unit waits for the network at boot, with or without a process account, and the
-    /// second service's unit waits for nothing.
-    /// Not on Windows, for the reason the second service's own unit is not.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_clients_unit_waits_for_the_network_and_the_second_does_not() {
-        for spec in [system_spec("/opt/opamp-fleet"), with_agents()] {
-            let unit = systemd_unit(&spec, "opamp-fleet").expect("unit");
-            let header = &unit[..unit.find("[Service]").expect("service section")];
-            for line in ["Wants=network-online.target", "After=network-online.target"] {
-                assert!(header.lines().any(|l| l == line), "{line} in {unit}");
-            }
-        }
-        let second = agents_unit(&with_agents(), &agents()).expect("unit");
-        assert!(!second.contains("network-online"), "{second}");
-    }
-
-    /// Where a process account is registered, the Client's unit wants the second service and starts
-    /// after it, and its command line names the socket and the process account's uid; the CLI
-    /// takes both lines as written.
-    /// Not on Windows, for the reason the second service's own unit is not.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[cfg(unix)]
-    #[test]
-    fn the_clients_unit_names_the_second_service() {
-        let unit = systemd_unit(&with_agents(), "opamp-fleet").expect("unit");
-        let header = &unit[..unit.find("[Service]").expect("service section")];
-        assert!(
-            header
-                .lines()
-                .any(|l| l == "Wants=opamp-fleet-agents.service"),
-            "{unit}"
-        );
-        assert!(
-            header
-                .lines()
-                .any(|l| l == "After=opamp-fleet-agents.service"),
-            "{unit}"
-        );
-        assert!(
-            unit.contains(
-                "\"--agents-socket\" \"/run/opamp-fleet-agents/agents.sock\" \"--process-uid\" \
-                 \"997\""
-            ),
-            "{unit}"
-        );
-        let plain = systemd_unit(&system_spec("/opt/opamp-fleet"), "opamp-fleet").expect("unit");
-        assert!(!plain.contains("agents"), "{plain}");
-
-        let words = |args: Vec<OsString>| {
-            std::iter::once(OsString::from("supervisor"))
-                .chain(args)
-                .collect::<Vec<_>>()
-        };
-        let client = crate::cli::parse_from(words(service_args(&with_agents())))
-            .expect("the Client's line parses");
-        let Some(crate::cli::Command::Run(run)) = client.cli.command else {
-            panic!("run");
-        };
-        assert_eq!(run.agents_socket, Some(agents().socket));
-        assert_eq!(run.process_uid, Some(997));
-        let second = crate::cli::parse_from(words(agents_args(&agents())))
-            .expect("the second service's line parses");
-        let Some(crate::cli::Command::Run(run)) = second.cli.command else {
-            panic!("run");
-        };
-        assert_eq!(run.agents, Some(agents().socket));
-        assert_eq!(run.client_uid, Some(998));
-    }
-
-    /// A re-registration reads the account from the unit the Client wrote: the last `User=` in
-    /// `[Service]`, as systemd reads it.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn the_units_account_is_its_last_service_user() {
-        let unit = "[Unit]\nDescription=opamp-fleet\n\n[Service]\nExecStart=/x\n\
-                    User=otelcol-contrib\n\n[Install]\nWantedBy=multi-user.target\n";
-        assert_eq!(unit_account(unit).as_deref(), Some("otelcol-contrib"));
-        assert_eq!(
-            unit_account("[Service]\nUser=a\nUser=b\n").as_deref(),
-            Some("b")
-        );
-        assert_eq!(unit_account("[Service]\nUser=a\nUser=\n"), None);
-        assert_eq!(
-            unit_account("[Unit]\nUser=a\n[Service]\nExecStart=/x\n"),
-            None
-        );
-        assert_eq!(
-            unit_account(&systemd_unit(&system_spec("/opt/opamp-fleet"), "root").expect("unit"))
-                .as_deref(),
-            Some("root"),
-            "what the Client writes, it reads back"
-        );
-    }
-
-    /// The plist's `UserName`, in the XML `service-manager` writes.
-    /// Verifies: CLT-accounts-network-and-sysusers
-    #[test]
-    fn a_plists_user_name_is_kept() {
-        let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \
-                     \"-//Apple//DTD PLIST 1.0//EN\" \
-                     \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist \
-                     version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>opamp-fleet</string>\
-                     \n\t<key>UserName</key>\n\t<string>_opamp&amp;fleet</string>\n</dict>\n\
-                     </plist>";
-        assert_eq!(plist_account(plist).as_deref(), Some("_opamp&fleet"));
-        assert_eq!(
-            plist_account("<dict><key>Label</key><string>x</string></dict>"),
-            None
-        );
-    }
-
-    /// The state directory a systemd unit carries is read back from `ExecStart=` exactly as
-    /// [`systemd_unit`] wrote it, whatever characters its path holds — and from an unquoted line as
-    /// `service-manager`'s own rendering writes one.
-    /// Verifies: CLT-installed-service-capped-log
-    #[test]
-    fn a_units_state_directory_is_read_back_from_its_exec_start() {
-        let mut spec = system_spec("/opt/opamp-fleet");
-        spec.state_dir = PathBuf::from("/srv/fleet state/100%\"$HOME\"\\\u{7}é");
-        let unit = systemd_unit(&spec, "opamp-fleet").expect("unit");
-        let words: Vec<PathBuf> = unit_arguments(&unit).iter().map(PathBuf::from).collect();
-        assert_eq!(words.last(), Some(&spec.state_dir));
-        assert_eq!(words[words.len() - 2], PathBuf::from("--state-dir"));
-
-        let rendered = "[Unit]\nDescription=x\n\n[Service]\nExecStart=/opt/x/current/supervisor \
-                        run --service --config /var/lib/x/supervisor.toml --state-dir \
-                        /var/lib/x/state\nRestart=on-failure\n";
-        assert_eq!(
-            unit_arguments(rendered)[3..],
-            [
-                "--config",
-                "/var/lib/x/supervisor.toml",
-                "--state-dir",
-                "/var/lib/x/state"
-            ]
-        );
-    }
-
     /// The registered state directory is the absolute path after `--state-dir`; a registration
     /// naming none, or a relative one, offers none.
     /// Verifies: CLT-installed-service-capped-log
@@ -4274,125 +2588,6 @@ mod tests {
         assert_eq!(state_dir_of(words(&["--service"])), None);
         assert_eq!(state_dir_of(words(&["--state-dir"])), None);
         assert_eq!(state_dir_of(words(&["--state-dir", "state"])), None);
-    }
-
-    /// The state directory a launchd plist carries is read from its `ProgramArguments`, in the
-    /// XML `service-manager` writes.
-    /// Verifies: CLT-installed-service-capped-log
-    #[test]
-    fn a_plists_state_directory_is_read_from_its_program_arguments() {
-        let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\
-                     \n\t<key>Label</key>\n\t<string>opamp-fleet</string>\n\t\
-                     <key>ProgramArguments</key>\n\t<array>\n\t\t<string>/Library/Application \
-                     Support/opamp-fleet/current/supervisor</string>\n\t\t<string>run</string>\
-                     \n\t\t<string>--service</string>\n\t\t<string>--config</string>\n\t\t\
-                     <string>/x/supervisor.toml</string>\n\t\t<string>--state-dir</string>\n\t\t\
-                     <string>/Volumes/Fleet &amp; Co/state</string>\n\t</array>\n\t\
-                     <key>UserName</key>\n\t<string>--state-dir</string>\n</dict>\n</plist>";
-        assert_eq!(
-            plist_arguments(plist)[3..],
-            [
-                "--config",
-                "/x/supervisor.toml",
-                "--state-dir",
-                "/Volumes/Fleet & Co/state"
-            ]
-        );
-        assert!(plist_arguments("<dict></dict>").is_empty());
-    }
-
-    /// A registration on disk is read back to the state directory and the configuration the Client
-    /// wrote into it, and a host with no registration offers none.
-    /// Verifies: CLT-installed-service-capped-log
-    #[cfg(unix)]
-    #[test]
-    fn a_registration_on_disk_offers_the_state_directory_it_was_written_with() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let file = dir.path().join("opamp-fleet.service");
-        let mut spec = system_spec("/opt/opamp-fleet");
-        spec.state_dir = PathBuf::from("/srv/fleet/state");
-        std::fs::write(&file, systemd_unit(&spec, "opamp-fleet").expect("unit")).expect("write");
-        let arguments = read_arguments(&file, unit_arguments).expect("read");
-        assert_eq!(
-            arguments.clone().and_then(state_dir_of),
-            Some(spec.state_dir)
-        );
-        assert_eq!(
-            arguments.and_then(|arguments| absolute_after(arguments, "--config")),
-            Some(spec.config_path)
-        );
-        assert_eq!(
-            read_arguments(&dir.path().join("absent.service"), unit_arguments).expect("read"),
-            None
-        );
-    }
-
-    /// The state directory the SCM's binary path name carries is read with the C runtime's
-    /// splitting rules, by which `service-manager` quotes it: a path with spaces, a trailing
-    /// backslash and an embedded quote come back as written.
-    /// Verifies: CLT-installed-service-capped-log
-    #[test]
-    fn a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it() {
-        let line = r#"C:\ProgramData\opamp-fleet\current\supervisor.exe run --service --config "C:\Program Files\x\supervisor.toml" --state-dir "D:\fleet state\\""#;
-        assert_eq!(
-            command_line_arguments(line),
-            [
-                r"C:\ProgramData\opamp-fleet\current\supervisor.exe",
-                "run",
-                "--service",
-                "--config",
-                r"C:\Program Files\x\supervisor.toml",
-                "--state-dir",
-                r"D:\fleet state\",
-            ]
-        );
-        assert_eq!(
-            command_line_arguments(r#"a "b\"c" d\\e"#),
-            ["a", "b\"c", r"d\\e"]
-        );
-    }
-
-    /// One level under the platform's base, named after the product — no `client` level asserting
-    /// a name the file contradicts, and no level holding the constant `default` (CLT-installed-service-capped-log).
-    /// Verifies: CLT-installed-service-capped-log
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_default_root_is_one_level_named_after_the_product() {
-        let root = default_root(ServiceLevel::System).expect("system root");
-        assert_eq!(root, PathBuf::from("/var/lib/opamp-fleet"));
-        let user = default_root(ServiceLevel::User).expect("user root");
-        assert!(user.ends_with("opamp-fleet"));
-        assert!(
-            !root.to_string_lossy().contains("/client/"),
-            "the component level is gone"
-        );
-        assert!(
-            !root.to_string_lossy().contains("default"),
-            "the instance level is gone"
-        );
-    }
-
-    /// CLT-installed-service-capped-log §12: a system service's binary must not live under
-    /// `/var/lib` — SELinux's `var_lib_t` is no entrypoint type, and the service would fail its
-    /// first start with `status=203/EXEC` on every enforcing host. The executable layout defaults
-    /// to `/opt`; the data root stays under `/var/lib`, so an upgrade re-registers and moves no
-    /// state. User scope has no such constraint and keeps one root for both.
-    /// Verifies: CLT-installed-service-capped-log
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_linux_system_layout_executes_from_opt() {
-        let layout = default_layout_root(ServiceLevel::System).expect("layout root");
-        assert_eq!(layout, PathBuf::from("/opt/opamp-fleet"));
-        assert_ne!(
-            layout,
-            default_root(ServiceLevel::System).expect("data root"),
-            "the split is the fix: data stays in /var/lib, the binary executes from /opt"
-        );
-        assert_eq!(
-            default_layout_root(ServiceLevel::User).expect("user layout"),
-            default_root(ServiceLevel::User).expect("user data"),
-            "a user service runs in the user's own domain — one root for both"
-        );
     }
 
     /// Linux at system scope is the *only* split (CLT-installed-service-capped-log §12). Windows keeps one root
@@ -5115,142 +3310,5 @@ mod tests {
         );
         assert!(output.contains("the link was removed"), "{output}");
         assert!(!output.contains("outside the layout root"), "{output}");
-    }
-
-    /// The machine `Path` as a string the tests read and write, and refuse to write when asked.
-    struct FakePath {
-        value: std::cell::RefCell<String>,
-        writes: std::cell::Cell<usize>,
-        refuse: bool,
-    }
-
-    impl FakePath {
-        fn holding(value: &str) -> FakePath {
-            FakePath {
-                value: std::cell::RefCell::new(value.to_string()),
-                writes: std::cell::Cell::new(0),
-                refuse: false,
-            }
-        }
-    }
-
-    impl MachinePath for FakePath {
-        fn read(&self) -> Result<String, String> {
-            Ok(self.value.borrow().clone())
-        }
-
-        fn write(&self, value: &str) -> Result<(), String> {
-            if self.refuse {
-                return Err("access is denied".to_string());
-            }
-            self.writes.set(self.writes.get() + 1);
-            *self.value.borrow_mut() = value.to_string();
-            Ok(())
-        }
-    }
-
-    const CURRENT: &str = r"C:\ProgramData\opamp-fleet\current";
-
-    /// Verifies: CLT-windows-path-through-current
-    #[test]
-    fn the_path_gains_current_once() {
-        let entry = Path::new(CURRENT);
-        let path = FakePath::holding(r"%SystemRoot%\system32;C:\Tools\");
-        assert_eq!(add_path_entry(&path, entry), None);
-        assert_eq!(
-            *path.value.borrow(),
-            format!(r"%SystemRoot%\system32;C:\Tools\;{CURRENT}")
-        );
-        assert_eq!(add_path_entry(&path, entry), None);
-        assert_eq!(path.writes.get(), 1, "a second install adds nothing");
-
-        // An entry already there, in another case, quoted or with a trailing backslash.
-        for present in [
-            r"C:\PROGRAMDATA\OPAMP-FLEET\CURRENT",
-            r"C:\ProgramData\opamp-fleet\current\",
-            r#""C:\ProgramData\opamp-fleet\current""#,
-        ] {
-            assert_eq!(
-                path_with_entry(&format!(r"C:\a;{present};C:\b"), CURRENT),
-                None
-            );
-        }
-        // A trailing or a lone separator gains no empty entry.
-        assert_eq!(path_with_entry("", CURRENT), Some(CURRENT.to_string()));
-        assert_eq!(
-            path_with_entry(r"C:\a;", CURRENT),
-            Some(format!(r"C:\a;{CURRENT}"))
-        );
-        // A quoted `;` stays inside its entry, and an entry with one is quoted.
-        assert_eq!(
-            path_with_entry(r#""C:\x;y";C:\a"#, r"C:\x;y"),
-            None,
-            "the quoted entry is the same directory"
-        );
-        assert_eq!(
-            path_with_entry(r"C:\a", r"C:\x;y\current"),
-            Some(r#"C:\a;"C:\x;y\current""#.to_string())
-        );
-    }
-
-    /// Verifies: CLT-windows-path-through-current
-    #[test]
-    fn the_uninstall_removes_only_its_own_path_entry() {
-        let entry = Path::new(CURRENT);
-        let path = FakePath::holding(
-            &[
-                r"C:\a",
-                CURRENT,
-                "",
-                r#""C:\x;y""#,
-                r"c:\programdata\opamp-fleet\CURRENT\",
-                r"C:\ProgramData\opamp-fleet\current2",
-                r"C:\b",
-            ]
-            .join(";"),
-        );
-        assert_eq!(remove_path_entry(&path, entry), None);
-        assert_eq!(
-            *path.value.borrow(),
-            r#"C:\a;;"C:\x;y";C:\ProgramData\opamp-fleet\current2;C:\b"#,
-            "every equal entry goes, every other one stays as it was"
-        );
-        assert_eq!(remove_path_entry(&path, entry), None);
-        assert_eq!(path.writes.get(), 1, "nothing to remove writes nothing");
-
-        assert_eq!(
-            path_without_entry(&format!("{CURRENT};C:\\a"), CURRENT),
-            Some(r"C:\a".to_string())
-        );
-        assert_eq!(
-            path_without_entry(&format!("C:\\a;{CURRENT};"), CURRENT),
-            Some(r"C:\a;".to_string())
-        );
-        assert_eq!(
-            path_without_entry(&format!(r#""{CURRENT}""#), CURRENT),
-            Some(String::new())
-        );
-    }
-
-    /// Verifies: CLT-windows-path-through-current
-    #[test]
-    fn a_failed_path_change_is_a_warning() {
-        let entry = Path::new(CURRENT);
-        let path = FakePath {
-            refuse: true,
-            ..FakePath::holding(r"C:\a")
-        };
-        let warning = add_path_entry(&path, entry).expect("a warning");
-        assert!(warning.contains(CURRENT), "{warning}");
-        assert!(warning.contains("access is denied"), "{warning}");
-        assert!(warning.contains("registered"), "{warning}");
-
-        let path = FakePath {
-            refuse: true,
-            ..FakePath::holding(&format!(r"C:\a;{CURRENT}"))
-        };
-        let warning = remove_path_entry(&path, entry).expect("a warning");
-        assert!(warning.contains(CURRENT), "{warning}");
-        assert_eq!(*path.value.borrow(), format!(r"C:\a;{CURRENT}"));
     }
 }

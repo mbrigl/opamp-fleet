@@ -20,7 +20,7 @@
 # means a replacement is installed. Cleaning up there would undo the successor's work.
 #
 # The paths name the default system roots (`default_layout_root` and `default_root` in
-# crates/fleet-agent/src/service/manager.rs) — the only roots a packaged install ever uses. An install
+# crates/fleet-agent/src/service/manager/mod.rs) — the only roots a packaged install ever uses. An install
 # rooted elsewhere with `--root` is a manual one and is deliberately not touched.
 #
 # No hook removes the account `opamp-fleet` or its group, on removal or on purge (CLT-accounts-network-and-sysusers §5): files it owns outside the two roots, such as a Managed Process's output, would pass to
