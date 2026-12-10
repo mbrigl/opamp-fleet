@@ -1032,3 +1032,80 @@ fn our_client_against_opamp_go_server_requiring_a_client_certificate() {
     our_client_against_go_tls_server("wss");
     our_client_against_go_tls_server("https");
 }
+
+/// `opamp-go`'s Client offering the classical key exchange groups alone, X25519 and P-256, against
+/// our Server's TLS and admission: it is admitted and reports. The test build carries the
+/// post-quantum feature, and Go offers X25519MLKEM768 first, so only this run meets our Server with
+/// the key exchange a build without the feature makes (DEV-post-quantum-in-tls-pki §6).
+async fn go_client_over_classical_groups(scheme: &str) {
+    let pki = TestPki::new("interop-fleet-ca");
+    let (addr, state, _dir) = our_tls_server(&pki).await;
+    let url = format!("{scheme}://{addr}/v1/opamp");
+    let member = pki.issue("go-agent");
+    let go = Harness::spawn(&["client", "--tls", &member.as_client(), "--classical", &url]);
+    let uid = go.wait_for("the Go Client to start", "started", |_| true)["instance_uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    go.wait_for(
+        "the Go Client to connect over a classical key exchange",
+        "connected",
+        |_| true,
+    );
+    common::wait_until("the admitted Go Client to report its description", || {
+        state
+            .snapshot()
+            .into_iter()
+            .find(|a| uid_hex(&a.instance_uid) == uid_hex(&uid))
+            .filter(|a| a.service_name == GO_AGENT_TYPE)
+    })
+    .await;
+}
+
+// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+async fn opamp_go_client_over_classical_groups_against_our_tls_server() {
+    go_client_over_classical_groups("wss").await;
+    go_client_over_classical_groups("https").await;
+}
+
+/// Our Client against an `opamp-go` Server that accepts the classical key exchange groups alone:
+/// it reports over TLS, as a Client built without the post-quantum feature does, though the test
+/// build offers X25519MLKEM768 first (DEV-post-quantum-in-tls-pki §6).
+fn our_client_over_classical_groups(scheme: &str) {
+    let pki = TestPki::new("interop-go-ca");
+    let go = Harness::spawn(&[
+        "server",
+        "--tls",
+        &pki.issue(LOOPBACK).as_server(),
+        "--classical",
+    ]);
+    let port = go.wait_for("the Go Server to listen", "listening", |_| true)["port"]
+        .as_u64()
+        .unwrap();
+    let endpoint = format!("{scheme}://{LOOPBACK}:{port}/v1/opamp");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let member = pki.issue("our-agent");
+    let (client, _) = our_client_with(
+        dir.path(),
+        &endpoint,
+        &member.tls_table(),
+        (&member.cert, &member.key),
+    );
+    let first = go.wait_for(
+        "our Client's first report over a classical key exchange",
+        "agent_message",
+        |e| e["has_description"] == true,
+    );
+    assert_eq!(first["service_name"], "supervisor");
+    drop(client);
+}
+
+// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+#[test]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+fn our_client_against_opamp_go_server_over_classical_groups() {
+    our_client_over_classical_groups("wss");
+    our_client_over_classical_groups("https");
+}

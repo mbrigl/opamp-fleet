@@ -253,7 +253,11 @@ Ten crates in one workspace
   a certificate and verifies a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
-  that turns `issue` on.
+  that turns `issue` on. `fleet-pki` and `fleet-tls` are the only crates whose code changes with
+  `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
+  tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
+  and checks that the three programs compile without it
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the

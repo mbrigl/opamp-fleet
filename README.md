@@ -88,20 +88,18 @@ and the lints. A structural test is a file of `crates/*/tests/` whose first line
 
 Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `--changed` on to
 `check-rust.sh`. It then checks only the affected crates: the crates the branch changed and every
-crate that depends on them. Their build, tests and lints run, and so do the `post-quantum` pass of
-those among `fleet-pki`, `fleet-tls`, `fleet-server` and `fleet-tools`, the per-feature lints of
-`opamp-connect`, `fleet-pki`, `fleet-tls` and `fleet-transport` and the per-kind lints of
+crate that depends on them. Their build, tests and lints run, and so do the per-feature lints of
+`opamp-connect`, `fleet-pki`, `fleet-tls` and `fleet-transport`, the runs of `fleet-pki` and
+`fleet-tls` without `post-quantum`, the check of the programs without it and the per-kind lints of
 `fleet-agent` when those are affected, their token tests, and the fuzz check when `fuzz/` or a crate
 it depends on is affected. `fleet-agent` is linted and tested without a kind only when it declares a
-kind. The `post-quantum` pass builds and lints every affected crate with the feature, and tests only
-what the feature changes: every test of `fleet-pki` and `fleet-tls`, and in the other crates the
-tests that exist only with the feature. The structural tests, the dependency-graph checks and the
-format check run in every scope, and the other tests that read the tree run on their own where their
-crate is not affected. The release builds of the Client and the Server run only when the program or
-a crate it links changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`,
-`.cargo/`, the check itself or a library it sources checks the whole workspace, and so does a run on
-`main` or without a merge base. The first line of the run names the affected crates. CI checks the
-whole workspace and builds both programs on every pull request
+kind. The structural tests, the dependency-graph checks and the format check run in every scope, and
+the other tests that read the tree run on their own where their crate is not affected. The release
+builds of the Client and the Server run only when the program or a crate it links changed. A change
+to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the check itself or a
+library it sources checks the whole workspace, and so does a run on `main` or without a merge base.
+The first line of the run names the affected crates. CI checks the whole workspace and builds both
+programs on every pull request
 ([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 
 - **Build:** `cargo build --workspace`
@@ -136,7 +134,7 @@ The checks beyond these, each for what the plain build cannot show:
 | `fleet-transport` per feature | `for f in "" response client server; do cargo clippy -p fleet-transport --all-targets --no-default-features --features "$f" -- -D warnings; done` | each feature stands alone (DEV-ten-crates-drivers-apart §3); run by `check-rust.sh` |
 | `fleet-transport` without a feature has no dependency | `cargo tree -p fleet-transport -e normal,build --target all --format '{p}'` names `fleet-transport` alone | a build without a feature is the loopback rule, and the graph of `fleet-transport` alone is read (DEV-ten-crates-drivers-apart §29); run by `check-rust.sh` |
 | fewer Supervisor kinds | `cargo clippy -p fleet-agent --all-targets --no-default-features -- -D warnings`, the same with `--features <kind>` for each feature of its `[features]` table but `default`, and `cargo test -p fleet-agent --no-default-features` | each wrapped kind is a feature, all on by default, so only these show that a build leaving one out compiles and refuses its `type` (CLT-plugins-act-through-the-core); run by `check-rust.sh` |
-| `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names neither `ml-dsa` nor `libcrux-ml-kem`; `cargo build --workspace`, `cargo nextest run -p fleet-pki -p fleet-tls --retries 0`, `cargo test` with the same packages and `--doc`, and `cargo clippy --workspace --all-targets` once more, each with `--features fleet-pki/post-quantum,fleet-tls/post-quantum` | ML-DSA-65 and the hybrid TLS key exchange X25519MLKEM768 are only in a build with the feature, off by default and on in every release artifact (PKG-signatures-hybrid-ml-dsa, SEC-key-exchange-hybrid-ml-kem), so both builds are tested; run by `check-rust.sh` |
+| `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names neither `ml-dsa` nor `libcrux-ml-kem`, and with `--features fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum` names both; for each `x509-cert` the first graph names, `cargo tree --workspace -e normal,build --target all -i x509-cert@<version> --depth 1` names no `fleet-pki`; `cargo check -p fleet-agent -p fleet-server -p fleet-tools --lib --bins` | ML-DSA-65 and the hybrid TLS key exchange X25519MLKEM768 are only in a build with the feature, off by default and on in every release artifact (PKG-signatures-hybrid-ml-dsa, SEC-key-exchange-hybrid-ml-kem). Only `fleet-pki` and `fleet-tls` carry it, and the products' development dependencies turn it on there, so the workspace is built, tested and linted once, with it; the two rows on `fleet-pki` and `fleet-tls` without `post-quantum` test their default code, and the check compiles each program without it (DEV-post-quantum-in-tls-pki §6); run by `check-rust.sh`, the check where a program is affected |
 | Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `scripts/check-all.sh`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
 | supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it, on the targets the release builds (SEC-key-exchange-hybrid-ml-kem); needs `cargo install cargo-deny`, which the Dev Container installs at the version CI installs; `scripts/check-deny.sh`, and so `scripts/check-all.sh`, checks `Cargo.lock` and `fuzz/Cargo.lock`; the `Security audit` workflow runs it weekly and on lockfile changes |
 | fuzz targets build | `cargo check --manifest-path fuzz/Cargo.toml` | `fuzz/` is a workspace of its own, which `--workspace` never compiles; stable suffices; run by `check-rust.sh` |

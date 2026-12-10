@@ -47,6 +47,11 @@ admission, except the runs on the endpoint as it ships:
   required client certificate from a PKI the test generates, carrying connect and report and a
   configuration round trip; a certificate another CA issued is refused by both ends, and our
   Server refuses a peer that offers none;
+- a classical key exchange: `opamp-go`'s Client offering X25519 and P-256 alone against our
+  Server, and our Client against an `opamp-go` Server accepting only those. The test build carries
+  the `post-quantum` feature and Go offers X25519MLKEM768 first, so only these meet our ends with
+  the key exchange of a build without the feature
+  ([DEV-post-quantum-in-tls-pki](../docs/adr/DEV-post-quantum-in-tls-pki.md));
 - `agent_disconnect` on a graceful stop of our Client. The other direction is not decided:
   `opamp-go`'s plain-HTTP Client sends no `agent_disconnect` (an oracle gap), and over WebSocket
   the goodbye and the closing socket mark the Agent disconnected alike.

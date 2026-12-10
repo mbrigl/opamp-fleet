@@ -17,15 +17,6 @@ its evidence and the date of the revision that found it.
   released programs' reqwest features speak. Evidence: in ticket 02 of `certificates-ml-dsa`,
   `tls_backend_preconfigured` offered `h2` to a reqwest built without `http2`. The result was a
   panic in `opamp-fleetctl --cacert`, found by review and fixed in 3e490ed10.
-- 2026-12-06, check: the SoftHSM skip check of `scripts/check-rust.sh` runs the default build
-  alone. The ML-DSA token test `a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token`
-  is compiled out there, so a skip of it in the `post-quantum` pass goes unnoticed. Evidence: the
-  doubts of ticket 08 of `certificates-ml-dsa`.
-- 2026-12-06, check: `scripts/check-rust.sh` checks by name that the default build links neither
-  `ml-dsa` nor `libcrux-ml-kem`, and nothing checks `x509-cert` 0.3, which only `post-quantum`
-  needs. Version 0.2.5 is in the default graph through another crate, so a check by name cannot
-  tell them apart; `cargo tree -i x509-cert@0.3` can. Evidence: the doubts of ticket 03 of
-  `certificates-ml-dsa`.
 - 2026-12-06, tooling: a `scripts/check-all.sh` run in a worktree that shares its target
   directory built another worktree's `ClientTls` and failed a Supervisor test. A `touch` of the
   sources made it green. Evidence: the first run of ticket 03 of `certificates-ml-dsa`.
@@ -40,14 +31,11 @@ its evidence and the date of the revision that found it.
 - 2026-12-06, convention: the `oldest_server` of an additive migration was misjudged twice
   (042439abe, d73265512). A nullable column names the release before, and the reader tolerates
   what that release leaves.
-- 2026-12-06, check cost: `scripts/check-rust.sh` builds, tests and lints four crates twice, by
-  default and with `post-quantum`; `check-all` went from about 630 s to 1140 s (314da0db8) and the
-  disk filled once. The feature build could run its gated crates' tests only, or in CI only.
-  2026-12-07: the disk filled again at a link step in ticket 01 of `crate-split-tls-pki`, and the
-  pre-push `check-all` of its ticket 02 took 1202 s.
-- 2026-12-06, check: the release artifacts are built with `post-quantum`, but the store checks,
-  G-20, the service smoke and the interop run the default build, and no CI job lints the default
-  build on Windows or macOS. Evidence: the doubts of #266.
+- 2026-12-06, check: no CI job lints or tests the default build of `fleet-pki` and `fleet-tls` on
+  Windows or macOS. The products' development dependencies turn `post-quantum` on in both, so
+  `scripts/check-client-platform.sh` builds them with it, as the store checks, G-20, the service
+  smoke and the interop run do; only `scripts/check-rust.sh` tests their default code, on Linux.
+  Evidence: the doubts of #266; cut to what stays open by ticket 05 of `pq-one-place`.
 - 2026-12-06, check: the Packages tab's JavaScript is read by needle tests only and was never
   executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`.
 - 2026-12-06, check: an ADR's Enforcement named a test file that holds no such test (fixed in
@@ -89,11 +77,6 @@ its evidence and the date of the revision that found it.
   #290, and five Rust comment and doc lines in #291 (c28797340, 6e3a9a039). No convention or check
   states the width of a comment in code or a script; `scripts/check-docs.sh` holds Markdown prose
   alone at 100 columns.
-- 2026-12-10, check: the whole run of `scripts/check-rust.sh` names the crates with the
-  `post-quantum` feature in a list of its own (`pq_crates`), while a scoped run reads them from
-  the manifests, and the README's table repeats the list. Evidence: the list was edited by hand in
-  six commits as crates gained the feature or split (d7f81281a, f75ed7394, 92c396cd4, 184dc9a03,
-  91a75c790, 290d2fc55). One read from the manifests could serve both runs.
 - 2026-12-10, check: the stub `cargo` of `scripts/test-check-rust.sh` cannot show how Cargo takes
   `--features`, so the scoped `post-quantum` pass passed its self-test twice and still failed on
   the real workspace. Evidence: a development dependency left without the feature failed

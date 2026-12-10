@@ -1355,23 +1355,25 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
     assert_eq!(gated, built);
 }
 
-/// The post-quantum feature the release builds each shipped program with turns on the hybrid TLS
-/// key exchange of `fleet-tls` too, so every release artifact offers X25519MLKEM768
-/// (SEC-key-exchange-hybrid-ml-kem §7).
-/// Verifies: SEC-key-exchange-hybrid-ml-kem
+/// The post-quantum feature the release builds each shipped program with forwards to `fleet-pki`
+/// and `fleet-tls` alone, the two crates whose code changes with it
+/// (DEV-post-quantum-in-tls-pki §3). Through `fleet-tls` it turns on the hybrid TLS key exchange,
+/// so every release artifact offers X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §7).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
 #[test]
-fn the_post_quantum_feature_of_each_shipped_program_turns_on_the_hybrid_key_exchange() {
+fn the_post_quantum_feature_of_each_shipped_program_forwards_to_fleet_pki_and_fleet_tls_alone() {
     for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/Cargo.toml"));
         let manifest =
             std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let feature = manifest
+        let features: Vec<&str> = manifest
             .lines()
-            .find(|line| line.starts_with("post-quantum = ["))
-            .unwrap_or_else(|| panic!("{krate} has the post-quantum feature"));
-        assert!(
-            feature.contains("\"fleet-tls/post-quantum\""),
-            "{krate}: {feature}"
+            .filter(|line| line.starts_with("post-quantum ="))
+            .collect();
+        assert_eq!(
+            features,
+            [r#"post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]"#],
+            "{krate}"
         );
     }
 }

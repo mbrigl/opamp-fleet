@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of the crates scripts/check-client-platform.sh tests on macOS and Windows.
+# Verifies: DEV-post-quantum-in-tls-pki
 #
 # Each case writes a Cargo workspace of empty library crates under a temporary directory and runs
 # the check with --list against it, which prints the crates it would test and runs nothing. The
@@ -131,5 +132,11 @@ outside=""
 while IFS= read -r c; do [[ -d "$ROOT/crates/$c" ]] || outside+=" $c"; done <<< "$out"
 check "this workspace's list holds only crates under crates/" test -z "$outside"
 [[ -z "$outside" ]] || echo "    outside crates/:$outside" >&2
+
+# The check names the post-quantum feature of no crate: the products' development dependencies
+# turn it on in fleet-pki and fleet-tls in every build of all targets (DEV-post-quantum-in-tls-pki
+# §6).
+check "the check names no crate's post-quantum feature" \
+  test "$(grep -c '/post-quantum' "$CHECK")" -eq 0
 
 summary "Client platform check self-test"

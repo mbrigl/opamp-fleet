@@ -35,23 +35,25 @@
 # fleet-agent is linted without any wrapped Supervisor kind and with each one alone, and tested
 # without any: the default build carries every kind, so only these show that a build leaving one
 # out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14). Where
-# fleet-agent declares no kind, the build without any is the default pass's, so neither runs
+# fleet-agent declares no kind, the build without any is the workspace pass's, so neither runs
 # (DEV-local-pq-tests-what-differs §6).
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
-# SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
-# neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
-# the workspace is built, tested and linted both ways: once as it stands, and once with the feature
-# of fleet-pki and fleet-tls. fleet-core, fleet-transport and opamp-connect have none, and
-# fleet-agent, fleet-server and fleet-tools name their own in no code: they decide by the run-time
-# answers of fleet-pki and fleet-tls (DEV-post-quantum-in-tls-pki §2, §5).
+# SEC-key-exchange-hybrid-ml-kem §7). Only fleet-pki and fleet-tls carry that code, and the
+# programs fleet-agent, fleet-server and fleet-tools have a feature that only forwards to theirs
+# (DEV-post-quantum-in-tls-pki §1 to §3). So the dependency graph of the default build is held to
+# name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the three programs'
+# feature to name both. In the default graph fleet-pki has no edge to `x509-cert`
+# (DEV-post-quantum-in-tls-pki §1): fleet-core's `p12-keystore` brings the same version, so the
+# check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #
 # The products' development dependencies turn on `post-quantum` of fleet-pki and of fleet-tls, so
-# the default pass tests both with the feature, as every test build of the workspace does. Where
-# fleet-pki is in scope, its tests and doctests run once more without the feature, with `issue`,
-# and where fleet-tls is, its own with `client`, so their default code is tested too
-# (DEV-post-quantum-in-tls-pki §6).
+# every test build of the workspace carries the feature, and the workspace is built, tested and
+# linted once (DEV-post-quantum-in-tls-pki §6). Where fleet-pki is in scope, its tests and
+# doctests run once more without the feature, with `issue`, and where fleet-tls is, its own with
+# `client`, so their default code is tested too. Where a program is in scope, a `cargo check` of
+# its library and binaries without the feature shows that a default build of it compiles.
 #
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
@@ -69,14 +71,14 @@
 # the merge base with origin/main, else main, untracked files included, and every workspace crate
 # that depends on one of them by a normal, build or development dependency, transitively, read from
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
-# its sources compiles in through include_str! or include_bytes!. The default pass builds, tests and
-# lints the affected crates, and the post-quantum pass those of them it names. The lints of
+# its sources compiles in through include_str! or include_bytes!. The pass builds, tests and lints
+# the affected crates. The lints of
 # opamp-connect per feature, the lints of fleet-agent per kind with its test without
 # any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, the tests of fleet-pki
-# and of fleet-tls without `post-quantum`, and the token tests of fleet-server and of fleet-tools run
-# where that crate is affected. The fuzz targets are checked
+# and of fleet-tls without `post-quantum`, the check of each program without it, and the token tests
+# of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
 # where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
-# the other tests that read the tree where their crate is not affected (the default pass runs them
+# the other tests that read the tree where their crate is not affected (the workspace pass runs them
 # where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum
 # feature, the checks of the Client's link to issuing code, of opamp-connect's link to fleet-pki and of
 # fleet-transport's dependencies, and the format check run in every scope. A change to the root
@@ -86,13 +88,7 @@
 # whole workspace, on every pull request. scripts/lib/scope.sh reads the changed paths, the graph
 # and the changed crates, as scripts/check-release-build.sh reads them.
 #
-# With --changed, the post-quantum pass tests what the feature changes
-# (DEV-local-pq-tests-what-differs §11): every test of fleet-pki and fleet-tls,
-# and in the other crates the tests that 'cargo nextest list' of the build with the feature names
-# and that of the default build does not. It runs the doctests of its whole selection, as
-# DEV-tests-run-by-nextest §2 asks of each pass. It prints how many. Without --changed it runs every test, as CI does.
-#
-# The tests of both passes run under cargo-nextest, without a retry, and their doctests under
+# The tests run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
 # names, empty while no test needs it. The other runs of 'cargo test' stay as they are.
 #
@@ -233,7 +229,7 @@ unnamed=(-u FLEET_G20_STACK)
 for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "$name"); done
 # In a scope, the other tests that read the tree run too, one run each with the workspace's
 # features as the structural ones: a change outside every crate may break them. One whose crate is
-# affected runs in the test run of the default pass below, so not here as well
+# affected runs in the test run of the workspace pass below, so not here as well
 # (DEV-local-pq-tests-what-differs §7).
 if ((scoped)); then
   for file in ${readers[@]+"${readers[@]}"}; do
@@ -241,72 +237,69 @@ if ((scoped)); then
     env "${unnamed[@]}" cargo test --workspace --locked --test "$(basename "$file" .rs)"
   done
 fi
-# The crates of the default pass: the workspace, or in a scope the affected crates, which may be
+# The crates of the workspace pass: the workspace, or in a scope the affected crates, which may be
 # none.
 sel=(--workspace)
 if ((scoped)); then
   sel=()
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
-# The crates of the post-quantum pass, and the feature of each, as Cargo takes them at the
-# workspace root. fleet-agent, fleet-server and fleet-tools keep a feature that only forwards to
-# fleet-pki and fleet-tls, and name it in no code, so their tests are those of the default pass
-# (DEV-post-quantum-in-tls-pki §2, §3).
-pq_crates=(fleet-pki fleet-tls)
-pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
-pq_features="${pq_features%,}"
-pq_packs=()
-for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
-graph_features="$pq_features"
-# In a scope, the post-quantum pass covers the affected crates of that list, in the order of the
-# members; a crate outside it, such as fleet-util, has no such pass.
-# It turns the feature on in each crate of the list that those crates depend on directly as well,
-# development dependencies included, as the whole run does. Cargo takes a feature of no crate
-# further away, and a dependency of a dependency takes it through its parent's feature.
-pq_sel=(--workspace)
-if ((scoped)); then
-  declare -A declares=() built=()
-  pq_sel=() pq_packs=()
-  for member in "${members[@]}"; do
-    c="${NAME_OF[$member]}"
-    [[ " ${pq_crates[*]} " == *" $c "* ]] || continue
-    declares[$c]=1
-    if in_scope "$c"; then pq_packs+=(-p "$c") built[$c]=1; fi
-  done
-  for c in "${!built[@]}"; do
-    for dep in ${DEPS_OF[$c]-}; do built[$dep]=1; done
-  done
-  pq_features=""
-  for member in "${members[@]}"; do
-    c="${NAME_OF[$member]}"
-    if [[ -v "declares[$c]" && -v "built[$c]" ]]; then pq_features+="$c/post-quantum,"; fi
-  done
-  pq_features="${pq_features%,}"
-  pq_sel=(${pq_packs[@]+"${pq_packs[@]}"})
-fi
+# The programs, whose `post-quantum` feature forwards to fleet-pki and fleet-tls alone
+# (DEV-post-quantum-in-tls-pki §3): the graph with their feature is the release's.
+programs=(fleet-agent fleet-server fleet-tools)
+graph_features="$(printf '%s/post-quantum,' "${programs[@]}")"
+graph_features="${graph_features%,}"
 if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi
-# What every target of the workspace links, build scripts included, development dependencies not.
-# Read whole, not piped into 'grep -q': under pipefail a match that ends grep early can fail the
-# pipe and read as no match.
+# What every target of the workspace links, build scripts included, development dependencies not,
+# each line a package's name and version. Read whole, not piped into 'grep -q': under pipefail a
+# match that ends grep early can fail the pipe and read as no match.
 linked() {
-  cargo tree --workspace --locked -e normal,build --target all --prefix none "$@" | awk '{ print $1 }'
+  cargo tree --workspace --locked -e normal,build --target all --prefix none "$@" \
+    | awk '{ print $1, $2 }'
 }
 default_graph="$(linked)"
 pq_graph="$(linked --features "$graph_features")"
 for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
   "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
   read -r crate clause <<< "$pq"
-  if grep -qx "$crate" <<< "$default_graph"; then
+  if grep -q "^$crate " <<< "$default_graph"; then
     echo "the default build links $crate: it is only for the post-quantum feature" \
       "($clause); 'cargo tree -e normal -i $crate' shows the path" >&2
     exit 1
   fi
   # A graph that names no crate at all is no resolve, as a stub cargo gives in the self-test.
-  if [[ -n "$pq_graph" ]] && ! grep -qx "$crate" <<< "$pq_graph"; then
+  if [[ -n "$pq_graph" ]] && ! grep -q "^$crate " <<< "$pq_graph"; then
     echo "the build with the post-quantum feature does not link $crate ($clause)" >&2
     exit 1
   fi
 done
+# fleet-pki brings x509-cert only with `post-quantum` (DEV-post-quantum-in-tls-pki §1). The same
+# version reaches the default graph through fleet-core's p12-keystore, so for each x509-cert that
+# graph names, the crates that depend on it directly are read, and fleet-pki must not be one. Each
+# is read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
+while read -r version; do
+  [[ -n "$version" ]] || continue
+  spec="x509-cert@${version#v}"
+  if ! dependents="$(cargo tree --workspace --locked -e normal,build --target all -i "$spec" \
+    --depth 1 --prefix none --format '{p}')"; then
+    echo "'cargo tree -i $spec' failed, so the check that fleet-pki links x509-cert only with" \
+      "post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
+    exit 1
+  fi
+  # A tree that does not name its root is no inverted tree of x509-cert, and proves nothing.
+  if ! awk -v v="$version" '$1 == "x509-cert" && $2 == v { found = 1 } END { exit !found }' \
+    <<< "$dependents"; then
+    echo "'cargo tree -i $spec' printed no tree of x509-cert, so the check that fleet-pki links" \
+      "x509-cert only with post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
+    exit 1
+  fi
+  if grep -qE '^fleet-pki ' <<< "$dependents"; then
+    echo "the default build links x509-cert through fleet-pki, which takes it only with" \
+      "post-quantum (DEV-post-quantum-in-tls-pki §1); 'cargo tree -e normal,features -i $spec'" \
+      "shows the path" >&2
+    exit 1
+  fi
+done < <(awk '$1 == "x509-cert" { print $2 }' <<< "$default_graph" | sort -u)
 # The Client's normal graph, each line a package and the features Cargo resolved for it there.
 # Read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
 if ! client_graph="$(cargo tree -p fleet-agent --locked -e normal --target all --all-features \
@@ -389,8 +382,7 @@ if [[ -n "$transport_deps" ]]; then
     "'cargo tree -p fleet-transport -e normal,build,features' shows why" >&2
   exit 1
 fi
-if ((${#pq_sel[@]})); then cargo build "${pq_sel[@]}" --locked --features "$pq_features"; fi
-# The tests of each pass run under cargo-nextest, a process per test, without a retry, and the
+# The tests run under cargo-nextest, a process per test, without a retry, and the
 # doctests, which it does not run, under 'cargo test --doc' on the same selection
 # (DEV-tests-run-by-nextest §1 to §3). .config/nextest.toml declares the serial group of §4,
 # empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such as fleet-tools
@@ -427,67 +419,13 @@ if in_scope fleet-tls; then
     --retries 0
   env "${unnamed[@]}" cargo test -p fleet-tls --locked --no-default-features --features client --doc
 fi
-# With --changed, the post-quantum pass tests what the feature changes
-# (DEV-local-pq-tests-what-differs §11): every test and doctest of the crates whose cryptography and
-# handshake it changes, and in the other crates the tests the build with the feature lists alone;
-# while the pass holds fleet-pki and fleet-tls alone, there is no other crate, and the list of the
-# default build is not read. Each list is read with the selection of its own pass, so it shares that pass's build. Without
-# --changed, as CI runs it, the pass runs every test.
-pq_crypto=(fleet-pki fleet-tls)
-if ((${#pq_packs[@]})) && ((changed_mode)); then
-  crypto_packs=() others=()
-  for arg in "${pq_packs[@]}"; do
-    [[ "$arg" == -p ]] && continue
-    if [[ " ${pq_crypto[*]} " == *" $arg "* ]]; then
-      crypto_packs+=(-p "$arg")
-    else
-      others+=("$arg")
-    fi
-  done
-  pq_list="$(cargo nextest list "${pq_packs[@]}" --locked --features "$pq_features" -T oneline)"
-  default_list=""
-  if ((${#others[@]})); then
-    default_list="$(cargo nextest list "${sel[@]}" --locked -T oneline)"
-  fi
-  # An empty list, read where the pass holds crates of the cryptography alone, is no line: an
-  # empty key is no subscript of an associative array.
-  declare -A in_default=()
-  while IFS= read -r line; do
-    if [[ -n "$line" ]]; then in_default[$line]=1; fi
-  done <<< "$default_list"
-  # A test is a line '<binary id> <test name>'; the binary id begins with its package's name.
-  filter="" count=0
-  while read -r binary name; do
-    [[ -n "$name" ]] || continue
-    package="${binary%%::*}"
-    if [[ " ${crypto_packs[*]-} " == *" $package "* ]]; then
-      count=$((count + 1))
-    elif [[ " ${others[*]-} " == *" $package "* && ! -v "in_default[$binary $name]" ]]; then
-      filter+="(binary_id(=$binary) & test(=$name)) | "
-      count=$((count + 1))
-    fi
-  done <<< "$pq_list"
-  for arg in ${crypto_packs[@]+"${crypto_packs[@]}"}; do
-    [[ "$arg" == -p ]] || filter+="package(=$arg) | "
-  done
-  filter="${filter% | }"
-  echo "check-rust: the post-quantum pass runs $count tests, those the feature changes;" \
-    "CI runs every test of both passes."
-  if [[ -n "$filter" ]]; then
-    env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" \
-      --retries 0 -E "$filter"
-  fi
-  # The doctests of the whole selection, as each pass runs them (DEV-tests-run-by-nextest §2), on
-  # the build the pass made.
-  if with_library "${pq_packs[@]}"; then
-    env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
-  fi
-elif ((${#pq_packs[@]})); then
-  env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" --retries 0
-  if with_library "${pq_packs[@]}"; then
-    env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
-  fi
-fi
+# Each program in scope without `post-quantum`, as a default build compiles it: its library and
+# binaries, which no development dependency reaches (DEV-post-quantum-in-tls-pki §6).
+program_packs=()
+for c in "${programs[@]}"; do
+  if in_scope "$c"; then program_packs+=(-p "$c"); fi
+done
+if ((${#program_packs[@]})); then cargo check "${program_packs[@]}" --lib --bins --locked; fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
@@ -503,9 +441,6 @@ if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
 fi
 cargo fmt --all --check
 if ((${#sel[@]})); then cargo clippy "${sel[@]}" --all-targets --locked -- -D warnings; fi
-if ((${#pq_sel[@]})); then
-  cargo clippy "${pq_sel[@]}" --all-targets --locked --features "$pq_features" -- -D warnings
-fi
 if in_scope opamp-connect; then
   for feature in "" client server; do
     cargo clippy -p opamp-connect --all-targets --locked --no-default-features --features "$feature" -- -D warnings
@@ -530,7 +465,7 @@ fi
 # `post-quantum`, read from there so that a kind adds its feature and nothing here.
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
-# Without a kind, the build without any is the default pass's, which lints and tests it already
+# Without a kind, the build without any is the workspace pass's, which lints and tests it already
 # (DEV-local-pq-tests-what-differs §6).
 if in_scope fleet-agent && ((${#kinds[@]})); then
   for feature in "" "${kinds[@]}"; do

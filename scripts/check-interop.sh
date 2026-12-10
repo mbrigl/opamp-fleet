@@ -7,6 +7,12 @@
 # runs it. The 'interop' job of .github/workflows/interop.yml runs it on a schedule;
 # interop/README.md says what the opamp-go part covers and how a red run is triaged.
 #
+# The opamp-go part runs once, in one build: fleet-agent's development dependencies turn on the
+# post-quantum feature of fleet-pki and fleet-tls, so that build is the release's, and its run holds
+# the Server serving both chains. Go offers X25519MLKEM768 first, so one scenario restricts the Go
+# side to classical groups, and the key exchange of a default build stays covered
+# (DEV-post-quantum-in-tls-pki §6).
+#
 # The opamp-go part formats and vets the Go harness under interop/ first. Without a Go toolchain,
 # which nothing else here needs, it says so and skips, except in a CI run (CI=true), where it
 # fails. The Collector part runs the otelcol-contrib that OTELCOL_CONTRIB names, or the first on
@@ -61,16 +67,6 @@ opamp_go() {
   cargo test -p fleet-agent --test interop_opamp_go --locked --no-run
   echo "Running both ends against opamp-go"
   cargo test -p fleet-agent --test interop_opamp_go --locked -- --ignored --nocapture --test-threads=1
-  # Once more with the release artifacts' feature: the Server serves its ML-DSA chain beside the
-  # classical one, and opamp-go still connects over the classical chain
-  # (SEC-agent-plane-ml-dsa-chains §9).
-  pq_features="fleet-agent/post-quantum,fleet-server/post-quantum"
-  echo "Building the interop test with post-quantum"
-  cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked --no-run
-  echo "Running both ends against opamp-go with post-quantum"
-  # The run names its one test, so it must run exactly that one.
-  cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --exact opamp_go_client_against_our_server_serving_both_chains --nocapture --test-threads=1 2>&1 | tee "$log"
-  expect_one opamp_go_client_against_our_server_serving_both_chains
 }
 
 collector() {
