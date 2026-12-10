@@ -8,9 +8,12 @@ alone:
 - The cases of `scripts/test-check-all.sh` that run `scripts/check-rust.sh` under a stub `cargo`
   move into `scripts/test-check-rust.sh`, so one stub serves them. `test-check-all.sh` keeps only
   what it decides itself, `check-rust.sh` stubbed as a whole.
-- A case runs the scoped `post-quantum` pass on a small fixture workspace under the real `cargo`
-  and holds the `--features` arguments it passes: a development dependency that needs the feature
-  gets it, and no feature of a crate that is no direct dependency is named.
+- A case runs `scripts/check-rust.sh` on a small fixture workspace of path crates under the real
+  `cargo`, and holds the `--features` arguments it passes. Ticket 05 of `pq-one-place` removed the
+  scoped `post-quantum` pass: the products' development dependencies now carry the feature, and
+  what remains are the graph with the programs' feature, the runs of `fleet-pki` and `fleet-tls`
+  without it, and the lints per feature. Each of these must be accepted by Cargo, and the graph
+  with the programs' feature must have it on in `fleet-pki` and `fleet-tls`.
 - The platform-proxy check of `check-rust.sh` gets a self-test case of its failing branch.
 - `scripts/check-all.sh` run in a worktree that shares its target directory touches the
   worktree's sources first, so no build of another worktree is reused.
@@ -20,9 +23,10 @@ alone:
 - [ ] Given a new `cargo tree` query added to `check-rust.sh` without a stub answer, when
   `scripts/test-check-rust.sh` runs, then it fails naming the query; and `test-check-all.sh` passes
   unchanged.
-- [ ] Given the fixture workspace with a crate whose development dependency needs
-  `post-quantum`, when the scoped pass's arguments are built, then the real `cargo` accepts them
-  and the dependency's feature is on.
+- [ ] Given the fixture workspace, when `check-rust.sh` runs on it whole and scoped under the real
+  `cargo`, then Cargo accepts every feature argument it passes, and the graph with the programs'
+  feature names the crates `fleet-pki` and `fleet-tls` bring with it; and given a fixture crate
+  without a feature the script names, the run fails with Cargo's refusal.
 - [ ] Given the platform-proxy check's failing input, when its case runs, then the check fails
   naming what it found.
 - [ ] Given `check-all.sh` started in a worktree whose `CARGO_TARGET_DIR` is the main checkout's
@@ -37,8 +41,8 @@ alone:
   platform-proxy check …" and "check-all in a worktree …" in
   `docs/backlog/process-candidates-of-light-revisions.md`.
 - `docs/CONVENTIONS.md`: "A self-test asserts what it builds".
-- Blocked work of `pq-one-place` changes the `post-quantum` pass; if it has landed, the fixture
-  case holds what remains of the pass.
+- Ticket 05 of `pq-one-place` (d295eb816, 8541ae4cb) removed the `post-quantum` pass; the fixture
+  case holds what remains of the feature arguments.
 
 ## Blocked by
 
