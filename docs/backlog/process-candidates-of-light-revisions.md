@@ -69,6 +69,7 @@ its evidence and the date of the revision that found it.
   measures to read for the second revision running.
   2026-12-10: the `Measures:` lines of #274, #275, #289 and #290 read `tokens -`, and #283, which
   landed five tickets, has none. Step 6 had no tokens to read for the third revision running.
+  Drafted: 2026-12-10
 - 2026-12-10, check: `scripts/sensor-timed-waits.sh` reads a test that a split carries into a new
   file as added, because git sees no rename where the old file stays or the move edits it much.
   Evidence: in ticket 02 of `crate-split-transport`, three sleeps of the moved
@@ -82,6 +83,7 @@ its evidence and the date of the revision that found it.
   #291 repointed the links of six ADRs on the instruction of 2026-12-09 (290d2fc55). Their
   *Applies to* stay stale until a normalization, so the binding sensor gives a session on a moved
   file only the new crate's record (DEV-ten-crates-drivers-apart §28).
+  Drafted: 2026-12-10
 - 2026-12-10, convention: reviews asked three times for comments wrapped at 100 columns: the
   header of `scripts/check-rust.sh` in ticket 01 of `crate-split-transport`, a wide comment in
   #290, and five Rust comment and doc lines in #291 (c28797340, 6e3a9a039). No convention or check
