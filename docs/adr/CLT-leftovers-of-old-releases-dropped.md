@@ -1,6 +1,6 @@
 # CLT-leftovers-of-old-releases-dropped: The Client drops the paths it keeps for 0.8.8, for `client.toml` and for `[self_update]`
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
 - **Applies to:** the clauses this decision hands to CLT-self-update-one-lifecycle and CLT-installed-service-capped-log: the 0.8.8 marker and outcome in crates/fleet-agent/src/update/installer.rs, the `client.toml` check in crates/fleet-agent/src/config_file.rs, the `[self_update]` refusal in crates/fleet-agent/src/config.rs, and the `service` module's description

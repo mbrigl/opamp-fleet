@@ -1,7 +1,7 @@
 # CLT-installed-service-capped-log: The installed service and its state
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-11-29
+- **Status:** ⚪ superseded by CLT-leftovers-of-old-releases-dropped
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config_init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config_file.rs`, `crates/fleet-agent/src/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
 

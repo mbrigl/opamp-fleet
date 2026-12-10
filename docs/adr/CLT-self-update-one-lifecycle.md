@@ -1,7 +1,7 @@
 # CLT-self-update-one-lifecycle: The Client updates itself from a signed package of its Agent type, commits once the Server replied and its Supervisors run again, else rolls back, its state in one record
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-12-01
+- **Status:** ⚪ superseded by CLT-leftovers-of-old-releases-dropped
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
 - **Applies to:** crates/fleet-agent/src/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config_init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
 
