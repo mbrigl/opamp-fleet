@@ -275,7 +275,7 @@ pub(super) fn build_request(
 ///
 /// # Errors
 /// Returns an error when an identifier is no object identifier, or the subject cannot be encoded.
-pub(super) fn name(subject: &Subject) -> Result<Name, String> {
+fn name(subject: &Subject) -> Result<Name, String> {
     use x509_cert::attr::AttributeTypeAndValue;
     use x509_cert::der::asn1::{Any, ObjectIdentifier};
     use x509_cert::der::Tag;
