@@ -1235,7 +1235,7 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   spawns `stub_agent` through `CARGO_BIN_EXE_stub_agent`
   ([DEV-ten-crates-drivers-apart §21](DEV-ten-crates-drivers-apart.md)). The test
   [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
-  imports `fleet_agent::update::EXIT_RESTART_FOR_UPDATE`
+  imports `fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE`
   ([DEV-ten-crates-drivers-apart §19](DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §21](DEV-ten-crates-drivers-apart.md)).
 - `crates/fleet-tools/tests/depends_on_neither_end.rs` holds

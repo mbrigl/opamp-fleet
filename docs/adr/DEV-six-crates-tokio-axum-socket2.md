@@ -732,7 +732,7 @@ The tests below carry `Verifies: DEV-six-crates-tokio-axum-socket2`.
   [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs)
   spawns `stub_agent` through `CARGO_BIN_EXE_stub_agent` (clause 21). The test
   [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
-  imports `fleet_agent::update::EXIT_RESTART_FOR_UPDATE` (clauses 19, 21).
+  imports `fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE` (clauses 19, 21).
 - `crates/fleet-tools/tests/depends_on_neither_end.rs` holds clause 22:
   - `the_operator_tool_depends_on_neither_end` reads `crates/fleet-tools/Cargo.toml`. It fails
     when `[dependencies]` or a target-specific dependency table names `fleet-agent` or

@@ -1069,7 +1069,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         use std::process::Command;
         use std::net::TcpStream;
         fn g() { tokio::spawn(async {}); libc::getpid(); nix::unistd::getpid(); }
-        use crate::storage::config_entries;
+        use crate::platform::storage::config_entries;
         use crate::supervisor::process::Runner;
         use crate::supervisor::ports::SupervisorContext;
         fn h() { std::time::Instant::now(); }

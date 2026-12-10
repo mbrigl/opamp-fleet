@@ -901,11 +901,11 @@ None.
 - The boundary of the Plugin, in `crates/fleet-core/tests/dependency_direction.rs`:
   `a_plugin_names_only_the_port`. Each kind's module has the role `Plugin`. It may name the port
   module, `serde`, `toml` and the parts of `std` that do no I/O. It fails on `std::fs`,
-  `std::process`, `std::net`, `std::io`, a clock read, `tokio`, `libc`, `nix`, `crate::storage`
-  and every other module of the crate, `supervisor::ports` among them (clauses 1 and 4).
-  `a_module_that_implements_a_plugin_has_the_role_plugin` fails on a module that implements
-  `Plugin` without that role, and `the_plugin_implementation_is_found_by_any_path` shows it finds
-  the implementation however the trait is named.
+  `std::process`, `std::net`, `std::io`, a clock read, `tokio`, `libc`, `nix`,
+  `crate::platform::storage` and every other module of the crate, `supervisor::ports` among them
+  (clauses 1 and 4). `a_module_that_implements_a_plugin_has_the_role_plugin` fails on a module that
+  implements `Plugin` without that role, and `the_plugin_implementation_is_found_by_any_path` shows
+  it finds the implementation however the trait is named.
 - The port's data, in `crates/fleet-agent/tests/plugin_port.rs`:
   `the_port_carries_no_host_resource`. It reads the port's
   syntax, and the struct of another crate it embeds. It fails on a path, a handle, a channel, a

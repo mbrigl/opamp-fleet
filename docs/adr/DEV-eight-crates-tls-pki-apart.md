@@ -852,7 +852,7 @@ The tests below carry `Verifies: DEV-eight-crates-tls-pki-apart`.
   spawns `stub_agent` through `CARGO_BIN_EXE_stub_agent`
   ([DEV-eight-crates-tls-pki-apart §21](DEV-eight-crates-tls-pki-apart.md)). The test
   [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
-  imports `fleet_agent::update::EXIT_RESTART_FOR_UPDATE`
+  imports `fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE`
   ([DEV-eight-crates-tls-pki-apart §19](DEV-eight-crates-tls-pki-apart.md),
   [DEV-eight-crates-tls-pki-apart §21](DEV-eight-crates-tls-pki-apart.md)).
 - `crates/fleet-tools/tests/depends_on_neither_end.rs` holds
