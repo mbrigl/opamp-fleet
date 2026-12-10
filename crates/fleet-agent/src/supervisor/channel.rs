@@ -1052,9 +1052,9 @@ impl Tree {
 ///   again under the same name gets afresh — and the Client's account owns it and the directory
 ///   it is in, the Supervisors' root;
 /// - `dir` itself is no link, and a link on the way to the Supervisors' root is followed only
-/// where root or the Client's account owns it, as the Client follows it
-/// ([`crate::platform::storage::handle::open_beneath`]) — never one of the process account's, this
-/// service's own;
+///   where root or the Client's account owns it, as the Client follows it
+///   ([`crate::platform::storage::handle::open_beneath`]) — never one of the process account's,
+///   this service's own;
 /// - each of `shared` is a path beneath it, of plain names alone;
 /// - no link is followed beneath `dir`, and an entry, a link included, is removed as what it is;
 /// - only what this service's account owns is removed.

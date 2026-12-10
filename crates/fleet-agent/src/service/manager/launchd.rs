@@ -311,6 +311,7 @@ pub(super) fn remove_launchd_job(
                 within.as_secs()
             ));
         }
+        // timed: launchd tells no one when it drops a job, so its state is polled until the bound.
         std::thread::sleep(LAUNCHD_POLL);
     }
     Ok(())
