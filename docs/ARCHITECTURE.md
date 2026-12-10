@@ -189,7 +189,8 @@ Ten crates in one workspace
   proxy; `fleet-tls`'s builder itself reads no proxy from the environment.
   `open_through` takes a `Proxy` besides: where the
   proxy's decision sends the endpoint through it, each address of the proxy gets the TCP
-  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB, the TLS handshake
+  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB (crate-private, so the
+  fuzz target `connect_answer` compiles that file by its path, Q-2), the TLS handshake
   and the upgrade within one bound,
   on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
   `200` ends the attempt with `Connect::Tunnel`. `opamp-connect`'s connection description carries

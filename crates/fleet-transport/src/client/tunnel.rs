@@ -3,6 +3,10 @@
 //!
 //! The exchange is small enough to write here: one request, one answer head read within 8 KiB,
 //! and nothing past it. It adds no dependency (§9).
+//!
+//! The fuzz target `fuzz/fuzz_targets/connect_answer.rs` compiles this file by its path, with a
+//! `ws` module of its own that names [`Connect`] (specification Q-2). So the file names nothing
+//! of the crate but `super::ws::Connect`.
 
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::tungstenite::Error as WsError;

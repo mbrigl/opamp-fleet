@@ -29,6 +29,13 @@ fleet-core = { path = "../crates/fleet-core" }
 # (DEV-post-quantum-in-tls-pki §2).
 fleet-pki = { path = "../crates/fleet-pki", features = ["issue", "post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
+# With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source
+# `connect_answer` includes by `#[path]`; that source names `tokio`, `tokio-tungstenite` and
+# `zeroize` itself (CLT-proxy-tunnel-in-fleet-transport §6).
+fleet-transport = { path = "../crates/fleet-transport", features = ["client"] }
+tokio = { version = "1", default-features = false, features = ["io-util"] }
+tokio-tungstenite = { version = "0.30", default-features = false }
+zeroize = "1"
 prost = "0.14"
 # The GitHub answers `opamp-fleetctl package fetch` reads, parsed as the tool parses them.
 serde_json = "1"
@@ -167,6 +174,13 @@ bench = false
 [[bin]]
 name = "ml_dsa_renewal_proof"
 path = "fuzz_targets/ml_dsa_renewal_proof.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "connect_answer"
+path = "fuzz_targets/connect_answer.rs"
 test = false
 doc = false
 bench = false

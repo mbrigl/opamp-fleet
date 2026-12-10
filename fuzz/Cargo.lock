@@ -1111,6 +1111,7 @@ dependencies = [
  "fleet-pki",
  "fleet-server",
  "fleet-tls",
+ "fleet-transport",
  "fleet-util",
  "libfuzzer-sys",
  "opamp",
@@ -1118,8 +1119,11 @@ dependencies = [
  "rcgen",
  "serde_json",
  "tempfile",
+ "tokio",
+ "tokio-tungstenite",
  "toml",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]

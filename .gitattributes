@@ -28,3 +28,7 @@
 # as text. Nothing relies on a merge on GitHub reading this line: a branch takes up main locally
 # before its pull request merges.
 docs/adr/README.md merge=adr-index
+
+# A fuzz seed is the exact bytes a parser reads, and an answer of HTTP is text with CRLF, which
+# 'text=auto' would turn into LF on the way in.
+fuzz/seeds/** binary
