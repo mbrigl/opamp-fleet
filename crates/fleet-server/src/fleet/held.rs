@@ -2794,17 +2794,7 @@ mod tests {
     #[test]
     fn an_agent_whose_certificate_names_no_host_keeps_its_identity_on_an_early_reconnect() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let revocations = Arc::new(
-            Revocations::open(
-                Box::new(crate::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
-                Arc::new(crate::clock::SystemClock),
-                Vec::new(),
-            )
-            .expect("revocations"),
-        );
-        let state = AppState::new(dir.path().join("configs"))
-            .expect("state")
-            .with_revocations(Some(revocations));
+        let state = hosted_fleet(dir.path());
         let uid = InstanceUid::default();
         let (old, new, other) = (
             state.connection_id(),

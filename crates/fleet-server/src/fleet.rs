@@ -197,7 +197,7 @@ pub struct AgentRecord {
     /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16): its own on a direct connection,
     /// the Gateway's behind one. For the fleet view and label inheritance; it grants nothing.
     pub host: Option<String>,
-    /// The certificate that names no host the connection carrying it presented — runtime-only.
+    /// The certificate, naming no host, that the connection carrying it presented — runtime-only.
     /// It is that connection's peer where `host` is none
     /// (SRV-peer-is-host-or-certificate §8).
     pub certificate: Option<CertId>,

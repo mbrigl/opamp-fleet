@@ -5084,8 +5084,8 @@ async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
 
 /// An Agent whose certificate names no host comes back on a new connection of that certificate
 /// while the Server still holds its old connection open. The new connection carries it, and it
-/// keeps its identity and its labels, one record. The older connection's close leaves it
-/// connected.
+/// keeps its identity and its labels, one record. The older connection's close, seen by the
+/// Agent it alone carries, leaves it connected.
 /// Verifies: SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_on_a_new_connection_of_its_certificate_without_a_host_is_carried_by_it() {
@@ -5096,10 +5096,11 @@ async fn an_agent_on_a_new_connection_of_its_certificate_without_a_host_is_carri
     let pki = Pki::new();
     let a = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
     let (cert, key) = pki.issue("provisioned");
-    let uid = InstanceUid([0x37; 16]);
+    let (uid, alone) = (InstanceUid([0x37; 16]), InstanceUid([0x38; 16]));
     let mut old = websocket(&a, &pki, &cert, &key).await;
     old.send(first_report(uid, 1)).await.expect("send");
-    assert_eq!(assigned(&mut old, 1).await, vec![None]);
+    old.send(first_report(alone, 1)).await.expect("send");
+    assert_eq!(assigned(&mut old, 2).await, vec![None, None]);
     let labels = std::collections::BTreeMap::from([("site".to_string(), "berlin".to_string())]);
     let state = a.state.clone();
     let set = labels.clone();
@@ -5119,13 +5120,19 @@ async fn an_agent_on_a_new_connection_of_its_certificate_without_a_host_is_carri
     );
     old.close(None).await.expect("close");
     while let Ok(Some(Ok(_))) = tokio::time::timeout(Duration::from_secs(5), old.next()).await {}
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        eventually(Duration::from_secs(10), || {
+            view_of(&a, alone).is_some_and(|view| !view.connected)
+        })
+        .await,
+        "the Server saw the older connection end"
+    );
 
     let view = view_of(&a, uid).expect("held");
     assert!(view.connected, "carried by the new connection");
     assert_eq!(view.labels, labels, "it keeps its labels");
-    assert_eq!(a.state.snapshot().len(), 1, "one record");
-    assert_eq!(schema.query("SELECT count(*) FROM agents"), ["1"]);
+    assert_eq!(a.state.snapshot().len(), 2, "one record each");
+    assert_eq!(schema.query("SELECT count(*) FROM agents"), ["2"]);
 }
 
 /// A log line sink for a test's own subscriber.
