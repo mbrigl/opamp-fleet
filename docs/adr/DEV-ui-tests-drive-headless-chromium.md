@@ -30,18 +30,20 @@ or node); it was reviewed by reading."
   pill once some entry carries one.
 
 The needle test `the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_states` in
-`crates/fleet-server/tests/rest_api.rs` holds eight strings of that code. It passes when the code
-around them throws, is never reached, or is refused by the page's policy.
+`crates/fleet-server/tests/rest_api.rs` holds eight strings of that code and one attribute check
+built from `fleet_core::package`. It passes when the code around them throws, is never reached, or
+is refused by the page's policy.
 
-**The goals it serves.** No criterion names the bundled UI. It still carries three of them:
+**The goals it serves.** No criterion names the bundled UI. It serves one directly and touches
+two:
 
-- G-10: the Packages tab is the operator's bundled path to upload a Package and put its
-  signatures on it;
-- Q-1: a broken import can write an Entry with its Ed25519 signature alone, and a host holding
-  both keys then refuses it (PKG-signatures-hybrid-ml-dsa);
-- G-5: the REST API is the contract and the UI one client of it
-  ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)). A browser test exercises
-  that client against the real routes.
+- G-10, served: the Packages tab is the operator's bundled path to upload a Package and put its
+  signatures on it. A broken import can write an Entry with its Ed25519 signature alone, and a
+  host holding both keys then refuses the Package (PKG-signatures-hybrid-ml-dsa). Nothing unsigned
+  reaches a host, so Q-1 holds either way; the update fails instead.
+- Q-3, touched: the CDP crate enters the dependency graph that `deny.toml` checks.
+- G-5, touched: the REST API is the contract for an external UI. The bundled UI is one more
+  client of it ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)).
 
 The specification's non-goal "Shipping a production UI" keeps the UI rudimentary. It does not
 release the UI from working.
@@ -76,7 +78,8 @@ release the UI from working.
 - The tests' support module serves the Operator plane on `127.0.0.1` in plain HTTP. A browser
   needs no certificate for it.
 - The Dev Container is Debian 12 (`mcr.microsoft.com/devcontainers/base:debian12`), running as
-  uid 1000. Its `/dev/shm` holds 64 MiB.
+  uid 1000. Its `/dev/shm` holds 64 MiB. chromiumoxide passes `--disable-dev-shm-usage` among its
+  default arguments, unless a test turns them off.
 
 **The crates measured, 2026-12-11.** Versions and dates are from crates.io and GitHub. "New" counts
 the crates of the normal graph that `Cargo.lock` does not hold yet, for `x86_64-unknown-linux-gnu`.
@@ -87,10 +90,11 @@ the crates of the normal graph that `Cargo.lock` does not hold yet, for `x86_64-
 | headless_chrome | 1.0.22, 2026-06-11 | MIT | blocking, its own threads | 9 | 35 s |
 | fantoccini, no default features | 0.22.2, 2026-11-15 | MIT OR Apache-2.0 | async, tokio | 11, `webdriver` under MPL-2.0 | not measured |
 
-- chromiumoxide's new crates are `async-tungstenite`, `chromiumoxide_cdp`, `chromiumoxide_pdl`,
-  `chromiumoxide_types`, `dunce`, `futures`, `futures-timer`, `utf-8` and `utf_types`. Each is
-  under MIT, Apache-2.0, CC0-1.0 or MIT-0. It takes `reqwest` 0.13 without default features, the
-  version the workspace has. Its `fetcher` feature downloads a browser and stays off.
+- chromiumoxide's new crates are `chromiumoxide` itself, `async-tungstenite`, `chromiumoxide_cdp`,
+  `chromiumoxide_pdl`, `chromiumoxide_types`, `dunce`, `futures`, `futures-timer`, `utf-8` and
+  `utf_types`. Each is under MIT, Apache-2.0, CC0-1.0 or MIT-0. It takes `reqwest` 0.13 without
+  default features, the version the workspace has. Its `fetcher` feature downloads a browser and
+  stays off.
 - headless_chrome adds `derive_builder` and `darling`. It drives the browser from threads of its
   own, so a tokio test calls it through `spawn_blocking`.
 - fantoccini speaks WebDriver and needs `chromedriver` beside the browser. Its default feature
@@ -123,17 +127,18 @@ the crates of the normal graph that `Cargo.lock` does not hold yet, for `x86_64-
 ## Decision
 
 We will test the bundled UI's JavaScript in headless Chromium, driven from Rust over CDP with
-chromiumoxide, against the real Operator plane, locally and in CI.
+chromiumoxide, against the real Operator plane. The tests run locally and in CI.
 
 1. **The driver.**
    - The tests must drive the browser with `chromiumoxide`, pinned once in
      `[workspace.dependencies]`.
    - `chromiumoxide` must be a dev-dependency of `fleet-server` alone, without default features.
-   - No test may turn on its `fetcher` feature or download a browser.
+   - No manifest may turn on its `fetcher` feature.
+   - No test may download a browser.
 2. **The place.**
    - The browser tests must live under `crates/fleet-server/tests/`, as test binaries of
      `fleet-server`.
-   - The browser tests add no crate to the workspace.
+   - The browser tests must not add a crate to the workspace.
 3. **The Server.**
    - Each test must serve the real Operator plane through the tests' support module.
    - The browser must load the UI from that listener, on `127.0.0.1`.
@@ -145,8 +150,8 @@ chromiumoxide, against the real Operator plane, locally and in CI.
    - A test must name the executable to chromiumoxide itself: the path in `CHROME` when set, else
      `chromium` found on `PATH`.
    - A test must not rely on chromiumoxide's detection, which takes Google Chrome before Chromium.
-   - Each test must start Chromium with `--no-sandbox`. The browser loads only the Server's own page
-     from the loopback.
+   - Each test must start Chromium with `--no-sandbox`.
+   - A test must keep chromiumoxide's default arguments, `--disable-dev-shm-usage` among them.
 5. **The install.**
    - `.devcontainer/devcontainer.json` must install Debian's `chromium` with the other system
      packages of `postCreateCommand`.
@@ -158,13 +163,15 @@ chromiumoxide, against the real Operator plane, locally and in CI.
 7. **Errors in the page.**
    - Each test must record every `Runtime.exceptionThrown` event.
    - Each test must record every `Runtime.consoleAPICalled` event of type `error`.
-   - Each test must record every `Log.entryAdded` event of level `error`. This covers a script the
-     page's policy refuses.
-   - A test with a recorded error must fail and name each message, after its own assertions.
-8. **Waits.**
-   - A test must wait for a state of the page, never for a time.
-   - It must wait through a promise evaluated in the page, or through a CDP event, under one bound
-     on the whole wait.
+   - Each test must record every `Log.entryAdded` event of level `error` whose source is not
+     `network`.
+   - A test may expect a network error it names, such as the refusal of a write it provokes.
+   - A test with a recorded error must fail and name each message.
+   - A test that fails for another reason must name the recorded errors too.
+8. **Waits.** A browser test follows the convention "A test waits for its event, never for a
+   time" of `docs/CONVENTIONS.md`.
+   - It must wait through a promise evaluated in the page, or through a CDP event.
+   - One bound must cover the whole wait.
 9. **The first scope.** The first browser tests must cover the Packages tab:
    - creating a Package and uploading an Entry from the file input;
    - importing an `opamp-fleet-signing-v1` file and an `opamp-fleet-signing-v2` file;
@@ -249,8 +256,8 @@ None.
 
 - Positive: the Packages tab's import, upload and display run in a real browser against the real
   routes. A thrown error, a refused script or a renamed field fails a test (G-10, Q-1).
-- Positive: a test also proves that the policy's script hashes match the page. Today a mismatch
-  shows only in a browser.
+- Positive: a browser test also proves that the browser runs the page's scripts under its policy.
+  Today `rest_api.rs` checks the script hashes with a parser of its own, not a browser.
 - Positive: the tests stay in Rust under cargo-nextest, in the crate whose file they test. No Node
   toolchain and no second runner enter.
 - Negative: the Dev Container grows by about 621 MiB and 150 Debian packages. A container created
@@ -261,8 +268,10 @@ None.
 - Negative: chromiumoxide releases slowly; its last commit is of 2026-04-03. A CDP change in a newer
   Chromium can break it until a release follows.
 - Negative: each browser test starts a browser. The time per test is not measured yet.
-- Negative: `--no-sandbox` turns off Chromium's sandbox for the tests. The page is the Server's
-  own, on the loopback.
+- Negative: `--no-sandbox` turns off Chromium's sandbox for the tests. The browser loads only the
+  Server's own page from the loopback (clause 3), so no untrusted content reaches it.
+- Negative: Chromium logs an error for a refused request. A test that provokes a refusal names the
+  error it expects (clause 7).
 - Relation to the record:
   - It adds a kind of test to what the toolchain ADR,
     [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md), decides, as
@@ -281,18 +290,30 @@ None.
 ## Enforcement
 
 The browser tests of the Packages tab cite this ADR with a `Verifies:` marker. They live in a new
-test binary under `crates/fleet-server/tests/`. They assert clauses 3, 7 and 9. They fail where
-Chromium is missing (clause 6).
+test binary under `crates/fleet-server/tests/`. They assert:
 
-A test that reads the repository cites this ADR too. It asserts:
+- the behaviour of clause 9;
+- that no page error of clause 7 was recorded;
+- with `CHROME` set to a missing path, that the start fails and names the install command
+  (clause 6).
 
-- that `chromiumoxide` is a dev-dependency of `fleet-server` alone, without default features and
-  without `fetcher` (clause 1);
+`crates/fleet-core/tests/dependency_direction.rs` reads every crate's `[dev-dependencies]`. A test
+there cites this ADR. It asserts that `chromiumoxide` is a dev-dependency of `fleet-server` alone,
+without default features and without `fetcher` (clause 1).
+
+A test under `crates/fleet-server/tests/` reads the repository and cites this ADR. It asserts:
+
 - that `.devcontainer/devcontainer.json` installs `chromium` (clause 5);
-- that the browser tests pass `--no-sandbox` and name the executable themselves (clause 4).
+- that the browser tests' helper passes `--no-sandbox`, keeps the default arguments, and names the
+  executable itself (clause 4). This reads source text, as a needle test does.
 
 CI's `rust` job runs the browser tests on every pull request.
 
-**Not mechanically decidable:** the review judges whether a test waits for a state of the page
-(clause 8). [DEV-timed-waits-need-reasons](DEV-timed-waits-need-reasons.md) catches only a sleep
-without its reason.
+**Not mechanically decidable:** the review judges these clauses:
+
+- that a test stubs nothing of clause 3;
+- that the tests stay in `fleet-server` (clause 2);
+- that the `rust` job adds no install step for Chromium (clause 5);
+- that a test waits for a state of the page (clause 8).
+  [DEV-timed-waits-need-reasons](DEV-timed-waits-need-reasons.md) catches only a sleep without its
+  reason.
