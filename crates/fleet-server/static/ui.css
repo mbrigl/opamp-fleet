@@ -1,8 +1,8 @@
 /* The quiet look: a fleet console is watched for hours and read for exceptions, so the page
-   stays still and only state is loud. Surfaces are warm, near-neutral paper; the action you
+   stays still and only state is loud. Surfaces are warm ivory with white panels; the action you
    press is ink, not a brand colour, so no hue on the page competes with what a badge says.
-   Colour means exactly two things: the state of an Agent or an act (green, amber, red, gray,
-   each a tint with its own dot) and what is selected (indigo). Hierarchy is carried by type —
+   Colour means three things: the state of an Agent or an act (green, amber, red, gray, each a
+   tint with its own dot), what is selected (clay), and a link (blue). Hierarchy is carried by type —
    weight, size, tracking and a monospace face with tabular figures for every identifier and
    number — rather than by boxes and lines; the lines that remain are hairlines.
 
@@ -11,29 +11,29 @@
    nothing from another origin. */
 :root {
   color-scheme: light;
-  --bg: #f7f6f3;
+  --bg: #faf9f5;
   --panel: #ffffff;
   /* The track a segmented control or a field sits in — a step below the page. */
-  --sunken: #efeee9;
-  --border: #e7e5e0;
-  --border-strong: #d6d3cc;
-  --text: #1c1b19;
-  --muted: #6b6862;
-  --faint: #8f8b84;
-  --link: #1c1b19;
+  --sunken: #f0eee6;
+  --border: #e8e6dc;
+  --border-strong: #d1cfc5;
+  --text: #141413;
+  --muted: #6b6a65;
+  --faint: #8a8880;
+  --link: #2b5fc7;
   /* The action is ink: the darkest thing on the page, so it is found without a colour. */
-  --primary: #1c1b19;
+  --primary: #141413;
   --primary-fg: #ffffff;
-  --primary-hover: #3a3833;
+  --primary-hover: #3d3d3a;
   /* What is picked, expanded, or being edited — and the focus ring, which points the same way. */
-  --accent: #4f46e5;
+  --accent: #b5522f;
   --accent-fg: #ffffff;
-  --accent-text: #4338ca;
-  --accent-tint: #eef0ff;
-  --row-current: #f8f8fd;
-  --row-hover: #faf9f6;
-  --chip-bg: #f1f0ec;
-  --chip-fg: #3d3b36;
+  --accent-text: #a3482a;
+  --accent-tint: #f9ece6;
+  --row-current: #f4f3ee;
+  --row-hover: #f8f7f3;
+  --chip-bg: #f0eee6;
+  --chip-fg: #3d3d3a;
   /* Attribute namespaces: hues no state uses, tinted, their text at 7:1. */
   --hue-blue-bg: #c4d9f7;  --hue-blue-fg: #123a6e;
   --hue-teal-bg: #b9e6de;  --hue-teal-fg: #0a4f46;
@@ -43,7 +43,7 @@
   --ok-fg: #ffffff;
   --soft-green-bg: #e7f4ec;
   --soft-green-fg: #1e7a3f;
-  --soft-gray-bg: #efeee9;
+  --soft-gray-bg: #f0eee6;
   --soft-gray-fg: #57544e;
   --soft-amber-bg: #fcf2df;
   --soft-amber-fg: #965a06;
@@ -56,44 +56,44 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* An effective configuration's colours (SRV-ui-colours-with-shiki): keys in ink, values in the namespace hues
-     no state uses, comments muted, so neither a state nor the selection's indigo appears. */
-  --shiki-foreground: #1c1b19;
-  --shiki-background: #f7f6f3;
-  --shiki-token-keyword: #1c1b19;
+     no state uses, comments muted, so neither a state nor the selection's clay appears. */
+  --shiki-foreground: #141413;
+  --shiki-background: #faf9f5;
+  --shiki-token-keyword: #141413;
   --shiki-token-string: #0a4f46;
   --shiki-token-string-expression: #0a4f46;
   --shiki-token-constant: #123a6e;
-  --shiki-token-comment: #6b6862;
+  --shiki-token-comment: #6b6a65;
   --shiki-token-parameter: #7c1449;
   --shiki-token-function: #273449;
-  --shiki-token-punctuation: #6b6862;
-  --shiki-token-link: #1c1b19;
+  --shiki-token-punctuation: #6b6a65;
+  --shiki-token-link: #141413;
 }
 /* The only other state. Light needs no rule of its own — :root above *is* light, so the
-   page's `data-theme="light"` matches nothing here. The same roles on warm graphite: panels
+   page's `data-theme="light"` matches nothing here. The same roles on warm charcoal: panels
    lift by lightness rather than by shadow, which dark surfaces swallow. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #121211;
-  --panel: #1b1b19;
-  --sunken: #0d0d0c;
-  --border: #2a2926;
-  --border-strong: #3a3935;
-  --text: #ecebe7;
-  --muted: #9c9890;
-  --faint: #75726b;
-  --link: #ecebe7;
-  --primary: #ecebe7;
-  --primary-fg: #121211;
+  --bg: #262624;
+  --panel: #30302e;
+  --sunken: #1f1e1d;
+  --border: #3d3d3a;
+  --border-strong: #4f4e4a;
+  --text: #faf9f5;
+  --muted: #a6a39b;
+  --faint: #8f8c84;
+  --link: #7aa7f5;
+  --primary: #faf9f5;
+  --primary-fg: #1f1e1d;
   --primary-hover: #ffffff;
-  --accent: #5b52e6;
-  --accent-fg: #ffffff;
-  --accent-text: #a5a0ff;
-  --accent-tint: #1f1d3a;
-  --row-current: #1e1e22;
-  --row-hover: #201f1d;
-  --chip-bg: #262523;
-  --chip-fg: #d4d1ca;
+  --accent: #d97757;
+  --accent-fg: #1a1915;
+  --accent-text: #e8a184;
+  --accent-tint: #3a2a22;
+  --row-current: #353432;
+  --row-hover: #343331;
+  --chip-bg: #3a3a37;
+  --chip-fg: #e5e3dc;
   /* Attribute namespaces: hues no state uses, tinted, their text at 7:1. */
   --hue-blue-bg: #24456f;  --hue-blue-fg: #c3dcfb;
   --hue-teal-bg: #1b4d47;  --hue-teal-fg: #a5ebe0;
@@ -101,29 +101,29 @@
   --hue-slate-bg: #3b465b; --hue-slate-fg: #d3dbe9;
   --ok-bg: #4cc77a;
   --ok-fg: #073318;
-  --soft-green-bg: #15281c;
+  --soft-green-bg: #2a3a2e;
   --soft-green-fg: #5fd38a;
-  --soft-gray-bg: #262523;
+  --soft-gray-bg: #3a3a37;
   --soft-gray-fg: #b3afa6;
-  --soft-amber-bg: #2b2212;
+  --soft-amber-bg: #3d3424;
   --soft-amber-fg: #f0b54a;
-  --soft-red-bg: #2e1718;
+  --soft-red-bg: #43292a;
   --soft-red-fg: #f58a8a;
   --shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.2);
-  --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px #2a2926;
+  --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px #3d3d3a;
   --overlay: rgba(0, 0, 0, 0.6);
-  /* An effective configuration's colours (SRV-ui-colours-with-shiki), the same roles on graphite. */
-  --shiki-foreground: #ecebe7;
-  --shiki-background: #121211;
-  --shiki-token-keyword: #ecebe7;
+  /* An effective configuration's colours (SRV-ui-colours-with-shiki), the same roles on charcoal. */
+  --shiki-foreground: #faf9f5;
+  --shiki-background: #262624;
+  --shiki-token-keyword: #faf9f5;
   --shiki-token-string: #a5ebe0;
   --shiki-token-string-expression: #a5ebe0;
   --shiki-token-constant: #c3dcfb;
-  --shiki-token-comment: #9c9890;
+  --shiki-token-comment: #a6a39b;
   --shiki-token-parameter: #f9c8e1;
   --shiki-token-function: #d3dbe9;
-  --shiki-token-punctuation: #9c9890;
-  --shiki-token-link: #ecebe7;
+  --shiki-token-punctuation: #a6a39b;
+  --shiki-token-link: #faf9f5;
 }
 
 * { box-sizing: border-box; }
@@ -179,7 +179,7 @@ body {
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
 
 /* Tabs: a segmented control. The managements are places, not actions, so the active one is
-   lifted out of its track rather than coloured; indigo stays reserved for what is selected
+   lifted out of its track rather than coloured; clay stays reserved for what is selected
    *within* a section. */
 .tabs {
   display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 24px; max-width: 100%; overflow-x: auto;
@@ -282,7 +282,7 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr.agent { cursor: pointer; }
 tbody tr.agent.current td, tbody tr.detail td { border-bottom: 0; }
 tbody tr.detail.last td { border-bottom: 1px solid var(--border); }
-/* The current Agent: indigo, because it is what is being looked at — the accent, not the
+/* The current Agent: clay, because it is what is being looked at — the accent, not the
    primary — as a bar on the row's edge and a wash barely off the panel, so no cell content has
    to change colour and the chips on it keep their own. Its detail rows share the wash, so the
    group reads as one. */
@@ -323,7 +323,7 @@ td .sub, .uid { font-family: var(--mono); }
 th.status, td.status { width: 180px; min-width: 180px; }
 .pill.solid-green { background: var(--ok-bg); color: var(--ok-fg); box-shadow: none; }
 /* The badge that heads a detail row. The accent, because these rows exist only under the
-   current Agent — the same indigo that marks its row as the one being looked at. */
+   current Agent — the same clay that marks its row as the one being looked at. */
 .pill.violet { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
 .pill.green { background: var(--soft-green-bg); color: var(--soft-green-fg); }
 .pill.gray { background: var(--soft-gray-bg); color: var(--soft-gray-fg); }
