@@ -148,9 +148,9 @@ const PIN_SOURCE: &str = "trusted-parent.source";
 const MARKER: &str = "icinga2-enrolment.toml";
 const REFUSED: &str = "icinga2-refused.toml";
 
-/// The role a delivered Configuration carries to say it is Icinga's root (CLT-icinga2-repacked-kind),
-/// and the name that stands in where the fleet marked nothing — the one `opamp-fleetctl package
-/// fetch` uploads.
+/// The role a delivered Configuration carries to say it is Icinga's root
+/// (CLT-icinga2-repacked-kind), and the name that stands in where the fleet marked nothing — the
+/// one `opamp-fleetctl package fetch` uploads.
 const ROOT_ROLE: &str = "main";
 const CONVENTIONAL_ROOT: &str = "icinga2-conf";
 
@@ -214,7 +214,8 @@ fn tree_environment() -> Vec<(String, Value)> {
 
 /// Icinga's own version banner is `icinga2 … (version: r2.14.6-1)`: an `r`, and a packaging
 /// revision the strict SemVer read rejects outright. Reported as `2.14.6`, which is the version an
-/// operator compares and the one a package Set is named after (PKG-versions-high-water-mark-floor §6).
+/// operator compares and the one a package Set is named after
+/// (PKG-versions-high-water-mark-floor §6).
 fn parse_version(text: &str) -> Option<String> {
     fn numeric(part: Option<&str>) -> bool {
         part.is_some_and(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
@@ -275,7 +276,8 @@ fn valid_until(text: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + h * 3600 + m * 60 + sec).ok()
 }
 
-/// Splits a parent into host and port, the port defaulting to Icinga's 5665 (CLT-icinga2-repacked-kind).
+/// Splits a parent into host and port, the port defaulting to Icinga's 5665
+/// (CLT-icinga2-repacked-kind).
 ///
 /// One address is one value. A bare IPv6 address has colons of its own, so the split is taken from
 /// the **last** one and only when what follows is a port — `::1` stays a host, `[::1]:5665` and

@@ -1307,7 +1307,8 @@ mod tests {
     /// names another parent or node, or points the pin at a file in `${config_dir}` — which, with
     /// remote configuration off, nothing writes, so enrolment would fall back to trust on first
     /// use — is refused naming the key, since a delivered block for a listed Supervisor repeats the
-    /// running block whole (CLT-server-manages-set-and-logging §26). Unlisted, the same block passes.
+    /// running block whole (CLT-server-manages-set-and-logging §26). Unlisted, the same block
+    /// passes.
     /// Verifies: CLT-server-manages-set-and-logging, CLT-icinga2-repacked-kind
     #[cfg(feature = "icinga2")]
     #[test]

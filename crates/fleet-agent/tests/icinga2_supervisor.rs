@@ -2,10 +2,10 @@
 //! port, its enrolment, and its validation gate, carried out by the core's host.
 //!
 //! The unit tests in the module check the pieces against a host in memory; this drives the
-//! assembled thing through the core's host, which is what the Client does — so what is asserted here is behaviour an
-//! operator would see in the fleet view: a daemon that does not start while a certificate is
-//! missing, an unreachable parent that waits instead of crash-looping, and a configuration Icinga
-//! refuses that never reaches the running process.
+//! assembled thing through the core's host, which is what the Client does — so what is asserted
+//! here is behaviour an operator would see in the fleet view: a daemon that does not start while a
+//! certificate is missing, an unreachable parent that waits instead of crash-looping, and a
+//! configuration Icinga refuses that never reaches the running process.
 //!
 //! Not on Windows: the kind refuses to start there until a repacked tree has run on it
 //! (CLT-icinga2-repacked-kind §23), which
@@ -156,8 +156,9 @@ async fn wait_for_file(path: &Path) {
     }
 }
 
-/// Delivers Icinga's root configuration the way the fleet does (CLT-icinga2-repacked-kind): the entry, and
-/// the role that says it is the root. The block does not name it — the marking is the fleet's.
+/// Delivers Icinga's root configuration the way the fleet does (CLT-icinga2-repacked-kind): the
+/// entry, and the role that says it is the root. The block does not name it — the marking is the
+/// fleet's.
 fn write_config(harness: &Harness, body: &str) {
     std::fs::write(harness.config_dir().join("icinga2-conf"), body).expect("configuration");
     std::fs::write(
@@ -183,9 +184,9 @@ async fn apply_config(harness: &Harness) {
         .expect("send");
 }
 
-/// The Agent role's gate (CLT-icinga2-repacked-kind): a parent that cannot be reached is a *wait* with a
-/// reason, and the daemon stays unstarted. Before this, a Supervisor would have spawned a process
-/// that could not do its job and hidden the cause in a restart loop.
+/// The Agent role's gate (CLT-icinga2-repacked-kind): a parent that cannot be reached is a *wait*
+/// with a reason, and the daemon stays unstarted. Before this, a Supervisor would have spawned a
+/// process that could not do its job and hidden the cause in a restart loop.
 /// Verifies: CLT-icinga2-repacked-kind
 #[tokio::test]
 async fn an_unreachable_parent_waits_with_a_reason_and_starts_nothing() {
@@ -210,8 +211,8 @@ async fn an_unreachable_parent_waits_with_a_reason_and_starts_nothing() {
 }
 
 /// The whole path in one go: enrolment succeeds, the gate opens, and the daemon runs — with the
-/// state where CLT-icinga2-repacked-kind puts it, in the Supervisor's `data` root rather than in the
-/// tree.
+/// state where CLT-icinga2-repacked-kind puts it, in the Supervisor's `data` root rather than in
+/// the tree.
 /// Verifies: CLT-icinga2-repacked-kind
 #[tokio::test]
 async fn enrolment_opens_the_gate_and_the_daemon_starts() {
@@ -223,8 +224,9 @@ async fn enrolment_opens_the_gate_and_the_daemon_starts() {
     );
     write_config(&harness, "include <itl>\n");
 
-    // No ticket: the parent queues the request, and the Agent waits saying so (CLT-icinga2-repacked-kind §12).
-    // The stub's `<cert>.approved` stands in for `icinga2 ca sign` on the parent.
+    // No ticket: the parent queues the request, and the Agent waits saying so
+    // (CLT-icinga2-repacked-kind §12). The stub's `<cert>.approved` stands in for `icinga2 ca sign`
+    // on the parent.
     let certs = harness.data_dir().join("certs");
     let reason = wait_for_health(&mut harness, "awaiting the certificate").await;
     assert!(reason.contains("icinga2 ca sign"), "{reason}");
@@ -255,9 +257,9 @@ async fn enrolment_opens_the_gate_and_the_daemon_starts() {
     harness.shutdown_tx.send(true).expect("shutdown");
 }
 
-/// CLT-icinga2-repacked-kind's validation gate, through the assembled adapter: a configuration Icinga
-/// refuses is answered `FAILED` and never reaches the running daemon — which is the only way the
-/// fleet can be told the truth about an apply Icinga aborts silently.
+/// CLT-icinga2-repacked-kind's validation gate, through the assembled adapter: a configuration
+/// Icinga refuses is answered `FAILED` and never reaches the running daemon — which is the only way
+/// the fleet can be told the truth about an apply Icinga aborts silently.
 /// Verifies: G-4, G-7, CLT-icinga2-repacked-kind
 #[tokio::test]
 async fn a_configuration_icinga_refuses_is_reported_failed() {
@@ -285,7 +287,8 @@ async fn a_configuration_icinga_refuses_is_reported_failed() {
 }
 
 /// The refused configuration stays on disk where the fleet wrote it; a restart does not start it,
-/// and the health says what the daemon waits for rather than only that it waits (CLT-icinga2-repacked-kind §8 and §9).
+/// and the health says what the daemon waits for rather than only that it waits
+/// (CLT-icinga2-repacked-kind §8 and §9).
 /// Verifies: CLT-icinga2-repacked-kind
 #[tokio::test]
 async fn a_refused_configuration_is_not_started_again_and_the_health_says_why() {

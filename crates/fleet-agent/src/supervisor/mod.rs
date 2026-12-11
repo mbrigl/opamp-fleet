@@ -661,9 +661,9 @@ mod tests {
         .expect("parse")
     }
 
-    /// The point of CLT-plugins-act-through-the-core §20, at the seam: a wrapped block names its agent and nothing
-    /// about how that agent is built. What the kind supplies has to reach the program path and the
-    /// Agent type without the block saying either.
+    /// The point of CLT-plugins-act-through-the-core §20, at the seam: a wrapped block names its
+    /// agent and nothing about how that agent is built. What the kind supplies has to reach the
+    /// program path and the Agent type without the block saying either.
     /// Verifies: CLT-plugins-act-through-the-core, CLT-icinga2-repacked-kind
     #[cfg(feature = "icinga2")]
     #[test]
@@ -696,8 +696,9 @@ mod tests {
     }
 
     /// And a block that states one anyway is refused, naming what supplies it now — the pattern
-    /// `package` and `accepts_packages` already run (CLT-plugins-act-through-the-core §20). Silently preferring one
-    /// of the two is how a host quietly differs from what the fleet believes.
+    /// `package` and `accepts_packages` already run (CLT-plugins-act-through-the-core §20).
+    /// Silently preferring one of the two is how a host quietly differs from what the fleet
+    /// believes.
     /// Verifies: CLT-plugins-act-through-the-core, CLT-icinga2-repacked-kind
     #[cfg(feature = "icinga2")]
     #[test]
@@ -829,9 +830,10 @@ mod tests {
     }
 
     /// Timing is the fleet's, then the kind's correction of it, and nothing below that
-    /// (CLT-plugins-act-through-the-core §23). Icinga is the correction that exists: its shutdown drains checks and
-    /// closes cluster connections, so the fleet's ten seconds would kill it mid-drain — a property
-    /// of Icinga, which is why the kind holds it rather than every host repeating it.
+    /// (CLT-plugins-act-through-the-core §23). Icinga is the correction that exists: its shutdown
+    /// drains checks and closes cluster connections, so the fleet's ten seconds would kill it
+    /// mid-drain — a property of Icinga, which is why the kind holds it rather than every host
+    /// repeating it.
     /// Verifies: CLT-plugins-act-through-the-core, CLT-icinga2-repacked-kind
     #[cfg(feature = "icinga2")]
     #[test]

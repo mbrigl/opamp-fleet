@@ -1,5 +1,5 @@
-//! A stub `icinga2` for the tests of CLT-icinga2-repacked-kind: pure Rust, so it behaves the same on
-//! Linux, macOS, and Windows CI — the discipline `stub_agent` set.
+//! A stub `icinga2` for the tests of CLT-icinga2-repacked-kind: pure Rust, so it behaves the same
+//! on Linux, macOS, and Windows CI — the discipline `stub_agent` set.
 //!
 //! It answers the subcommands the Supervisor drives, and nothing else:
 //!

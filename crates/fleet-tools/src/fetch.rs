@@ -235,7 +235,8 @@ impl AgentKind {
             }
             // This column answers one question for every agent alike — does it run on the hosts I
             // have — so Icinga 2 states its *reach*: that of the Debian suite this run repacks
-            // unless `--distro` names another, which is this host's own (CLT-icinga2-repacked-kind).
+            // unless `--distro` names another, which is this host's own
+            // (CLT-icinga2-repacked-kind).
             AgentKind::Icinga2 => icinga2_reach(host),
             // Named rather than left to the release, unlike the Collectors': this is *this*
             // project's own build matrix (`.github/workflows/release.yml`), so it moves only when
@@ -274,8 +275,9 @@ impl AgentKind {
     /// they agree with the `[[supervisor]]` blocks in `config/supervisor.toml` down to the file names.
     ///
     /// Icinga 2 gets two, because it reads one root file and includes the rest by name
-    /// (CLT-icinga2-repacked-kind). Its ticket and its parent's certificate are *not* here: both are per
-    /// host, one is a secret, and neither has a sensible default — see `docs/manual/icinga2.md`.
+    /// (CLT-icinga2-repacked-kind). Its ticket and its parent's certificate are *not* here: both
+    /// are per host, one is a secret, and neither has a sensible default — see
+    /// `docs/manual/icinga2.md`.
     fn default_configurations(self) -> &'static [DefaultConfiguration] {
         // Each is stated for the `service.name` its agent reports, so a Deployment holding it
         // fits it to that Agent type alone (SRV-deployments-and-pinned-rollouts); the Deployment's Selector does the aiming.
@@ -405,8 +407,8 @@ struct Plan {
     os: String,
     arch: String,
     /// What has to be fetched. Usually one file; a repacked Icinga 2 tree needs the vendor's binary
-    /// package *and* the one holding the ITL, so this is a list (CLT-icinga2-repacked-kind). Every one of
-    /// them is verified before any of them is used.
+    /// package *and* the one holding the ITL, so this is a list (CLT-icinga2-repacked-kind). Every
+    /// one of them is verified before any of them is used.
     sources: Vec<Download>,
     /// What has to happen to the downloaded bytes before they are a package artifact.
     action: Action,
@@ -450,8 +452,8 @@ enum Action {
     /// verifies is the hash on the release page (PKG-signed-packages-and-delivery).
     AsPublished,
     /// Unpack the vendor's Debian packages into one normalised, link-free tree and pack that
-    /// (CLT-icinga2-repacked-kind): Icinga 2 publishes distribution packages and an MSI, and no portable
-    /// tree.
+    /// (CLT-icinga2-repacked-kind): Icinga 2 publishes distribution packages and an MSI, and no
+    /// portable tree.
     ///
     /// The first `tree_packages` sources make the tree; the rest are the library packages of
     /// Debian's archive the tree's shared libraries are taken from (CLT-icinga2-repacked-kind §18).
@@ -622,8 +624,8 @@ pub async fn run(args: Args) -> Result<(), String> {
 /// Each row is the highest `libc6 (>= …)` floor the packages of that build state — the vendor's
 /// and every library's the tree carries — read back as the systems it covers: glibc is backward
 /// compatible, so a floor is the whole of it and the distribution family is none of it
-/// (CLT-icinga2-repacked-kind). The floors are what this tool prints for real once the repository indexes
-/// have been read (`icinga2_plans`); the ones below were read for Icinga 2 2.16.5.
+/// (CLT-icinga2-repacked-kind). The floors are what this tool prints for real once the repository
+/// indexes have been read (`icinga2_plans`); the ones below were read for Icinga 2 2.16.5.
 ///
 /// The table is small because the source of truth is not it: it translates a floor into the names
 /// an operator recognises, one row per distribution Icinga publishes for. `--distro` accepts the
@@ -957,8 +959,8 @@ fn host_codename() -> Result<String, String> {
 /// Where Icinga publishes what this tool repacks.
 const ICINGA_REPO: &str = "https://packages.icinga.com/debian";
 
-/// The key Icinga signs its Debian repositories with, carried in the tool (CLT-icinga2-repacked-kind §18):
-/// `Icinga GmbH (Build server) <info@icinga.com>`, fingerprint
+/// The key Icinga signs its Debian repositories with, carried in the tool
+/// (CLT-icinga2-repacked-kind §18): `Icinga GmbH (Build server) <info@icinga.com>`, fingerprint
 /// `DD3A F619 8ED0 00B4 C0B7 3956 CC11 6F55 AA7F 2382`. A binary keyring, because that is what
 /// `gpgv` reads. A repository index signed by any other key is refused.
 const ICINGA_ARCHIVE_KEY: &[u8] = include_bytes!("../trust/icinga-archive.gpg");
@@ -966,11 +968,11 @@ const ICINGA_ARCHIVE_KEY: &[u8] = include_bytes!("../trust/icinga-archive.gpg");
 /// The primary key a signature over Icinga's index must be made by, or by a subkey of.
 const ICINGA_PRIMARY_KEYS: &[&str] = &["DD3AF6198ED000B4C0B73956CC116F55AA7F2382"];
 
-/// The keys Debian signs its archives with, carried in the tool like Icinga's (CLT-icinga2-repacked-kind §18)
-/// rather than read from the host, so what the tree carries depends on no file of the
-/// host that repacks it. A binary keyring of the six automatic signing keys of Debian 11, 12 and
-/// 13, as `ftp-master.debian.org/keys.html` lists them and the `debian-archive-keyring` package
-/// carries them:
+/// The keys Debian signs its archives with, carried in the tool like Icinga's
+/// (CLT-icinga2-repacked-kind §18) rather than read from the host, so what the tree carries depends
+/// on no file of the host that repacks it. A binary keyring of the six automatic signing keys of
+/// Debian 11, 12 and 13, as `ftp-master.debian.org/keys.html` lists them and the
+/// `debian-archive-keyring` package carries them:
 ///
 /// - `1F89 983E 0081 FDE0 18F3  CC96 73A4 F27B 8DD4 7936` archive, 11/bullseye
 /// - `AC53 0D52 0F2F 3269 F5E9  8313 A484 4904 4AAD 5C5D` security archive, 11/bullseye
@@ -1026,11 +1028,12 @@ const DEBIAN_SECURITY_REPO: &str = "https://deb.debian.org/debian-security";
 ///
 /// Only `linux/amd64` for now, and deliberately: an artifact's reach is decided by the suite it
 /// was built from, so each build is its own act rather than a loop over architectures. No Windows
-/// artifact is offered until a repacked tree has run on a Windows host (CLT-icinga2-repacked-kind §22).
+/// artifact is offered until a repacked tree has run on a Windows host
+/// (CLT-icinga2-repacked-kind §22).
 ///
 /// The artifact is named by `package_version`, the Package version it is uploaded as, so a later
-/// repack of the same `version` does not overwrite the first one's file (CLT-icinga2-repacked-kind
-/// §17 and §27).
+/// repack of the same `version` does not overwrite the first one's file
+/// (CLT-icinga2-repacked-kind §17 and §27).
 async fn icinga2_plans(
     version: &str,
     package_version: &str,
@@ -1067,9 +1070,9 @@ async fn icinga2_plans(
         tree.push(entry);
     }
     // The shared libraries, as Debian's packages of the same suite: what the four packages declare
-    // they need, followed through the library packages, glibc left out (CLT-icinga2-repacked-kind §18).
-    // Which of their files the tree carries is decided after unpacking, by what the
-    // programs link against.
+    // they need, followed through the library packages, glibc left out
+    // (CLT-icinga2-repacked-kind §18). Which of their files the tree carries is decided after
+    // unpacking, by what the programs link against.
     let libraries = library_packages(&tree, &debian);
     eprintln!(
         "  {} library packages from Debian {distro}: {}",
@@ -1574,7 +1577,8 @@ async fn produce(plan: &Plan, out_dir: &Path) -> Result<PathBuf, String> {
 /// The SHA-256 upstream published for this artifact, from whichever form the source uses.
 async fn published_sha256(source: &ChecksumSource, artifact: &Path) -> Result<String, String> {
     let urls = match source {
-        // Already read out of a repository index (CLT-icinga2-repacked-kind) — there is nothing to fetch.
+        // Already read out of a repository index (CLT-icinga2-repacked-kind) — there is nothing to
+        // fetch.
         ChecksumSource::Known { sha256 } => return Ok(sha256.clone()),
         ChecksumSource::BareDigest { url } => {
             let text = String::from_utf8(get_bytes_within(url, MAX_CHECKSUM_FILE).await?)
@@ -1624,7 +1628,8 @@ fn files_below(root: &Path, name: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Turns the vendor's Debian packages into one normalised, link-free tree (CLT-icinga2-repacked-kind).
+/// Turns the vendor's Debian packages into one normalised, link-free tree
+/// (CLT-icinga2-repacked-kind).
 ///
 /// The layout is normalised rather than kept, so that **one** `program_path` serves every
 /// distribution: Debian puts the binary under `/usr/lib/<triplet>/icinga2/sbin` and RHEL under
@@ -1635,7 +1640,8 @@ fn files_below(root: &Path, name: &str) -> Vec<PathBuf> {
 ///
 /// Left out on purpose: `/etc/icinga2` (the fleet delivers configuration), the systemd unit and
 /// init script, and the `prepare-dirs`/`safe-reload` helpers, which need a `nagios` account that a
-/// fleet-managed host does not have — the Supervisor does that work instead (CLT-icinga2-repacked-kind).
+/// fleet-managed host does not have — the Supervisor does that work instead
+/// (CLT-icinga2-repacked-kind).
 fn repack_debs(
     debs: &[PathBuf],
     tree_packages: usize,
@@ -1926,8 +1932,8 @@ const LIBRARY_DIRS: [&str; 4] = [
 /// Those two cannot travel: a libc without its matching loader does not work, and with it the
 /// program would have to *be* the loader, which a Supervisor's program path cannot express. What
 /// follows is the artifact's reach — it runs where the glibc is at least the floor its suite
-/// states (CLT-icinga2-repacked-kind) — and the Supervisor points `LD_LIBRARY_PATH` at what lands here,
-/// which wins over the binary's own RUNPATH.
+/// states (CLT-icinga2-repacked-kind) — and the Supervisor points `LD_LIBRARY_PATH` at what lands
+/// here, which wins over the binary's own RUNPATH.
 ///
 /// What a program needs is read out of its `DT_NEEDED` entries ([`elf_needed`]), then out of each
 /// library gathered for it, until nothing new is needed. Nothing is executed: `ldd` would run the
@@ -2046,10 +2052,10 @@ fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Copies `from`, a file or directory of the tree `root` was unpacked into, to `to`, resolving
-/// every link inside that tree alone (OPS-operator-program-fleetctl §27): a link that leads out of it fails the
-/// repack naming it, one that names nothing inside it is left out, and the copy carries no link
-/// (PKG-signed-packages-and-delivery §57). A link to a directory the copy is already inside is
-/// copied as that name and not descended into, as a pack treats it
+/// every link inside that tree alone (OPS-operator-program-fleetctl §27): a link that leads out of
+/// it fails the repack naming it, one that names nothing inside it is left out, and the copy
+/// carries no link (PKG-signed-packages-and-delivery §57). A link to a directory the copy is
+/// already inside is copied as that name and not descended into, as a pack treats it
 /// (OPS-operator-program-fleetctl §27). The copy holds no more than [`MAX_TREE_MEMBERS`] files and
 /// directories, so links to directories cannot multiply it past what a pack would carry.
 fn copy_from_tree(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
@@ -2867,9 +2873,9 @@ mod tests {
     /// Icinga 2's line is the reach of the artifact this host builds by default, its own suite's,
     /// so it is asserted per host rather than once. Three properties hold for every row: the
     /// systems are named with versions — "Debian" alone still leaves a RHEL 8 or Ubuntu 18.04
-    /// operator guessing — Linux is the one platform offered (CLT-icinga2-repacked-kind §22), and no
-    /// build-host codename appears. That last one is the defect this test exists for: a line that
-    /// named the container was read as the reach, and left every Red Hat host looking unserved
+    /// operator guessing — Linux is the one platform offered (CLT-icinga2-repacked-kind §22), and
+    /// no build-host codename appears. That last one is the defect this test exists for: a line
+    /// that named the container was read as the reach, and left every Red Hat host looking unserved
     /// (CLT-icinga2-repacked-kind §19).
     /// Verifies: CLT-icinga2-repacked-kind
     #[test]
@@ -2910,8 +2916,9 @@ mod tests {
 
     /// The suite repacked is the one `--distro` names, any of the three on any host; omitted, the
     /// host's own when it is one of them. A host that is none of them, and a codename Icinga
-    /// publishes no build for, are refused naming the three (CLT-icinga2-repacked-kind §19 and §23):
-    /// with no Windows artifact, there is nothing else to build.
+    /// publishes no build for, are refused naming the three
+    /// (CLT-icinga2-repacked-kind §19 and §23): with no Windows artifact, there is nothing else to
+    /// build.
     /// Verifies: CLT-icinga2-repacked-kind
     #[test]
     fn any_host_repacks_any_suite_and_defaults_to_its_own() {
@@ -3028,7 +3035,8 @@ echo done
     }
 
     /// What a maintainer script names is a path of the installed system, and inside the payload it
-    /// stays: a `..` or a relative path is refused rather than joined (OPS-operator-program-fleetctl §27).
+    /// stays: a `..` or a relative path is refused rather than joined
+    /// (OPS-operator-program-fleetctl §27).
     /// Verifies: CLT-icinga2-repacked-kind
     #[test]
     fn an_alternative_names_only_a_place_inside_the_payload() {
@@ -3092,9 +3100,9 @@ echo done
         );
     }
 
-    /// CLT-icinga2-repacked-kind: the digests come out of the repository's own index, because Icinga signs
-    /// repositories with GPG instead of publishing per-file checksums. The parse has to find both
-    /// packages of one version among the many versions a pool index carries.
+    /// CLT-icinga2-repacked-kind: the digests come out of the repository's own index, because
+    /// Icinga signs repositories with GPG instead of publishing per-file checksums. The parse has
+    /// to find both packages of one version among the many versions a pool index carries.
     /// Verifies: CLT-icinga2-repacked-kind, Q-2
     #[test]
     fn the_repository_index_yields_a_packages_filename_digest_and_libc_floor() {
@@ -3974,8 +3982,9 @@ Section: libs
     use super::*;
 
     /// What the Icinga 2 repack copies out of an unpacked vendor package is resolved inside that
-    /// tree alone (OPS-operator-program-fleetctl §27): a link to a file of the tree is copied as that file, a link
-    /// into the host's file system fails the repack naming it, and a link to nothing is left out.
+    /// tree alone (OPS-operator-program-fleetctl §27): a link to a file of the tree is copied as
+    /// that file, a link into the host's file system fails the repack naming it, and a link to
+    /// nothing is left out.
     /// Verifies: CLT-icinga2-repacked-kind, OPS-operator-program-fleetctl
     #[cfg(unix)]
     #[test]
@@ -5482,8 +5491,8 @@ Section: libs
     }
 
     /// A compressed index is read within the size its verified `InRelease` states for it: Icinga's
-    /// own `InRelease` is served, and a `Packages.gz` stated a byte longer than the size it signs is
-    /// refused before its body is read, so before any digest is checked
+    /// own `InRelease` is served, and a `Packages.gz` stated a byte longer than the size it signs
+    /// is refused before its body is read, so before any digest is checked
     /// (CLT-icinga2-repacked-kind §20).
     /// Verifies: CLT-icinga2-repacked-kind, Q-2
     #[cfg(target_os = "linux")]

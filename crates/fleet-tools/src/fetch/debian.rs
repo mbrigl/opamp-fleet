@@ -32,10 +32,10 @@ pub struct DebEntry {
     pub section: String,
 }
 
-/// The parse of a `Packages` index the signed `Release` text vouched for, separated from the fetch so it can be
-/// tested against a stanza rather than against the network. RFC 822-ish stanzas separated by
-/// blank lines; only the single-line fields matter here, so continuation lines are simply not
-/// fields.
+/// The parse of a `Packages` index the signed `Release` text vouched for, separated from the fetch
+/// so it can be tested against a stanza rather than against the network. RFC 822-ish stanzas
+/// separated by blank lines; only the single-line fields matter here, so continuation lines are
+/// simply not fields.
 pub fn parse_deb_index(text: &str) -> Vec<DebEntry> {
     let mut entries = Vec::new();
     for stanza in text.split("\n\n") {

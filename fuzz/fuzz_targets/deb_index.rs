@@ -9,8 +9,8 @@ use std::cmp::Ordering;
 
 use libfuzzer_sys::fuzz_target;
 
-// `fleet-tools` has no library (DEV-ten-crates-drivers-apart §22), so the parsers are compiled in by
-// their path. This target calls four of them.
+// `fleet-tools` has no library (DEV-ten-crates-drivers-apart §22), so the parsers are compiled in
+// by their path. This target calls four of them.
 #[allow(
     dead_code,
     reason = "the release text, the maintainer script and the ELF parsers are fuzzed by targets of their own"
