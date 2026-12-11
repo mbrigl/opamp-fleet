@@ -316,7 +316,7 @@ async fn ui_css() -> Response {
 }
 
 /// The vendored Shiki bundle the UI colours an Agent's effective configuration with (SRV-ui-colours-with-shiki),
-/// served from this origin like the stylesheets, so `script-src 'self'` admits it.
+/// served from this origin like the stylesheet, so `script-src 'self'` admits it.
 async fn shiki_js() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],

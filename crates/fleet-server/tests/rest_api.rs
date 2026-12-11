@@ -1225,8 +1225,16 @@ async fn the_ui_takes_its_look_from_its_own_stylesheet() {
 
     // One look, the quiet one: no style to choose, and the stylesheets of the looks that went are
     // no longer served.
-    for gone in ["style-select", "ui_style_key", "/ui-carbon.css", "/ui-quiet.css"] {
-        assert!(!html.contains(gone), "the page offers a choice of look again: {gone}");
+    for gone in [
+        "style-select",
+        "ui_style_key",
+        "/ui-carbon.css",
+        "/ui-quiet.css",
+    ] {
+        assert!(
+            !html.contains(gone),
+            "the page offers a choice of look again: {gone}"
+        );
     }
     for gone in ["/ui-carbon.css", "/ui-quiet.css"] {
         let status = client
@@ -1263,40 +1271,40 @@ async fn the_ui_takes_its_look_from_its_own_stylesheet() {
     );
 
     // The look opens in light and defines dark, since the page always sets the theme outright.
-    for (path, other_theme) in [("/ui.css", r#":root[data-theme="dark"]"#)] {
-        let css = client
-            .get(url(server.rest_addr, path))
-            .send()
-            .await
-            .expect("get the stylesheet");
-        assert_eq!(css.status(), 200, "{path}");
-        assert_eq!(
-            css.headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok()),
-            Some("text/css; charset=utf-8"),
-            "{path}"
-        );
-        let css = css.text().await.expect("css");
-        assert!(css.contains(":root"), "{path}");
-        assert!(css.contains(other_theme), "{path} lacks {other_theme}");
-        // Every hue the page gives an attribute namespace is one the look defines, and a list
-        // value's count of further entries has its rule.
-        for hue in ["blue", "teal", "pink", "slate"] {
-            assert!(
-                html.contains(&format!(r#": "{hue}""#)),
-                "the page gives no namespace {hue}"
-            );
-            assert!(
-                css.contains(&format!(".chip.hue-{hue} ")),
-                "{path} lacks {hue}"
-            );
-        }
+    let path = "/ui.css";
+    let other_theme = r#":root[data-theme="dark"]"#;
+    let css = client
+        .get(url(server.rest_addr, path))
+        .send()
+        .await
+        .expect("get the stylesheet");
+    assert_eq!(css.status(), 200, "{path}");
+    assert_eq!(
+        css.headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok()),
+        Some("text/css; charset=utf-8"),
+        "{path}"
+    );
+    let css = css.text().await.expect("css");
+    assert!(css.contains(":root"), "{path}");
+    assert!(css.contains(other_theme), "{path} lacks {other_theme}");
+    // Every hue the page gives an attribute namespace is one the look defines, and a list
+    // value's count of further entries has its rule.
+    for hue in ["blue", "teal", "pink", "slate"] {
         assert!(
-            css.contains(".chip-count "),
-            "{path} lacks the list value's count"
+            html.contains(&format!(r#": "{hue}""#)),
+            "the page gives no namespace {hue}"
+        );
+        assert!(
+            css.contains(&format!(".chip.hue-{hue} ")),
+            "{path} lacks {hue}"
         );
     }
+    assert!(
+        css.contains(".chip-count "),
+        "{path} lacks the list value's count"
+    );
 }
 
 /// The vendored Shiki bundle is served from the plane's own origin as JavaScript, under the same
@@ -1435,23 +1443,22 @@ async fn the_ui_colours_an_effective_configuration_by_the_agents_type() {
         "the bundle carries no token rules of the project's"
     );
 
-    for path in ["/ui.css"] {
-        let css = client
-            .get(url(server.rest_addr, path))
-            .send()
-            .await
-            .expect("get the stylesheet")
-            .text()
-            .await
-            .expect("css");
-        for name in NAMES {
-            // Once in the theme the look opens in, once in the other.
-            assert_eq!(
-                css.matches(&format!("--shiki-{name}:")).count(),
-                2,
-                "{path} does not define --shiki-{name} for light and dark"
-            );
-        }
+    let path = "/ui.css";
+    let css = client
+        .get(url(server.rest_addr, path))
+        .send()
+        .await
+        .expect("get the stylesheet")
+        .text()
+        .await
+        .expect("css");
+    for name in NAMES {
+        // Once in the theme the look opens in, once in the other.
+        assert_eq!(
+            css.matches(&format!("--shiki-{name}:")).count(),
+            2,
+            "{path} does not define --shiki-{name} for light and dark"
+        );
     }
 }
 

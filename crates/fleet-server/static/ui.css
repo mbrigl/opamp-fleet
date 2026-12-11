@@ -19,7 +19,7 @@
   --border-strong: #d1cfc5;
   --text: #141413;
   --muted: #6b6a65;
-  --faint: #8a8880;
+  --faint: #6f6e68;
   --link: #2b5fc7;
   /* The action is ink: the darkest thing on the page, so it is found without a colour. */
   --primary: #141413;
@@ -81,7 +81,7 @@
   --border-strong: #4f4e4a;
   --text: #faf9f5;
   --muted: #a6a39b;
-  --faint: #8f8c84;
+  --faint: #a39f96;
   --link: #7aa7f5;
   --primary: #faf9f5;
   --primary-fg: #1f1e1d;
