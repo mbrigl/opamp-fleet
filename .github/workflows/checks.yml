@@ -298,6 +298,9 @@ jobs:
       # It runs the check under the real cargo on a fixture workspace too, so it runs here.
       - name: Self-test the Rust check and its changed mode
         run: bash scripts/test-check-rust.sh
+      # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
+      # found as `chromium` on PATH, so no step installs it (DEV-ui-tests-drive-headless-chromium
+      # §5).
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 

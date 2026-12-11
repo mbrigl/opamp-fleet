@@ -2109,7 +2109,7 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
 /// Agents tab shows which Agents require both signatures and why a package is no candidate for one
 /// (PKG-signatures-hybrid-ml-dsa §10, §11 and §13). The page uses the names the API serves; a rename on
 /// either side breaks here rather than in a pill that never shows. What the page does with them
-/// is not run here: it is one embedded page with no frontend toolchain to run it in.
+/// is not run here: `ui_packages.rs` runs the Packages tab in a browser.
 /// Verifies: PKG-signatures-hybrid-ml-dsa
 #[tokio::test]
 async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_states() {
