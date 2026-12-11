@@ -8,8 +8,9 @@
 # supervisor.toml, every path in them under the absolute place the set was made in. No case runs
 # cargo: a stand-in on PATH records a call, and every case asserts there was none. The cases: a
 # set that moved is repointed in all four files and keeps its keys; a set whose two configurations
-# were repointed by hand but whose fragments were not; a set that names its own place; no set; an
-# argument the script does not read.
+# were repointed by hand but whose fragments were not; half a set; a place with an '&'; the
+# refusal of the create path; a set that names its own place; no set; an argument the script does
+# not read.
 #
 # Inputs: scripts/dev-pki.sh scripts/lib/
 #
@@ -135,6 +136,40 @@ check "a mixed set: the fragments are named" \
   output_holds "$out" "server/server.toml.fragment"
 check "a mixed set: the configurations are not named" \
   names_no_configuration "$out"
+
+# --- cases: half a set ---------------------------------------------------------------------
+
+# Only offline/ is left, with its fragment and supervisor.toml: what exists is repointed.
+d="$work/half/.dev-pki"
+mkdir -p "$d/offline"
+cat > "$d/offline/supervisor.toml.fragment" <<EOF
+[tls]
+ca_file = "/workspace/.dev-pki/offline/server-ca.pem"
+EOF
+cp "$d/offline/supervisor.toml.fragment" "$d/supervisor.toml"
+out="$(bash "$SCRIPT" --repoint "$d" 2>&1)"; rc=$?
+check "half a set: the script succeeds" test "$rc" -eq 0
+check "half a set: the files it has name its place" \
+  grep -qxF "ca_file = \"$d/offline/server-ca.pem\"" "$d/supervisor.toml" "$d/offline/supervisor.toml.fragment"
+check "half a set: no file is made" test ! -e "$d/server.toml" -a ! -e "$d/server"
+
+# A place with an '&': bash 5.2 reads an unquoted '&' in a replacement as the text replaced.
+d="$work/a&b/.dev-pki"
+set_at "$d" /workspace/.dev-pki
+bash "$SCRIPT" --repoint "$d" > /dev/null 2>&1; rc=$?
+check "a place with an '&': the script succeeds" test "$rc" -eq 0
+check "a place with an '&': all four files name it" names_only "$d" "$d"
+
+# --- cases: the create path ----------------------------------------------------------------
+
+# Without --repoint, a directory that holds a set is refused, moved or not, before cargo.
+d="$work/create/.dev-pki"
+set_at "$d" /workspace/.dev-pki
+out="$(bash "$SCRIPT" "$d" 2>&1)"; rc=$?
+check "an existing set without --repoint: the script fails" test "$rc" -eq 1
+check "an existing set without --repoint: it says so" output_holds "$out" "already holds a set"
+check "an existing set without --repoint: no file changes" \
+  grep -qF '"/workspace/.dev-pki/server/' "$d/server.toml"
 
 # --- cases: nothing to repoint -------------------------------------------------------------
 

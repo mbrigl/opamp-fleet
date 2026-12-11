@@ -69,9 +69,8 @@ known() {
 # repoint_set — rewrite, in the four files of the set in $OUT, each place other than the set's own
 # that a quoted path ending in /server/<file> or /offline/<file> names. Only the place before
 # /server/ or /offline/ inside the quotes is replaced, so a place that is the start of another is
-# left whole. A '&' in the new place stays a '&', not the text it replaces.
+# left whole.
 repoint_set() {
-  shopt -u patsub_replacement 2>/dev/null || true
   local here file text line old dir from to changed=() olds=() re='"([^"]*)/(server|offline)/[^"/]+"'
   local files=(server.toml supervisor.toml server/server.toml.fragment offline/supervisor.toml.fragment)
   if [[ ! -d "$OUT/server" && ! -d "$OUT/offline" ]]; then
@@ -100,7 +99,7 @@ repoint_set() {
     for old in "${olds[@]}"; do
       for dir in server offline; do
         from="\"$old/$dir/" to="\"$here/$dir/"
-        text=${text//"$from"/$to}
+        text=${text//"$from"/"$to"}
       done
     done
     [[ "$text" == "$line" ]] && continue
