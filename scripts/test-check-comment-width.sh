@@ -160,8 +160,9 @@ mkdir -p "$d/crates/x/src"
 } > "$d/crates/x/src/lib.rs"
 commit "$d" "comments that cite an identifier"
 git -C "${d:?}" tag cited
-sed -i 's/OLD-name/NEW-and-longer-name/' "$d/crates/x/src/lib.rs"
-sed -i '$a // and a second line' "$d/crates/x/src/lib.rs"
+f="$d/crates/x/src/lib.rs"
+sed 's/OLD-name/NEW-and-longer-name/' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm "$f.tmp"
+echo "// and a second line" >> "$f"
 commit "$d" "the identifier renamed in place"
 expect 1 "a line widened past 100 by an edit in place fails" "$d" \
   "crates/x/src/lib.rs:3: 109 columns" cited

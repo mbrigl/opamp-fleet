@@ -128,7 +128,7 @@ impl ClientTls {
 
     /// The rustls configuration of `wss://` as an HTTP client takes it, presenting `identity`:
     /// offering HTTP/1.1 alone, as reqwest does in a build without its `http2` feature, the build
-    /// of the Client and of `opamp-fleetctl`. reqwest takes a configuration it is handed as it is,
+    /// the programs that use this crate take. reqwest takes a configuration it is handed as it is,
     /// and a server that chose a protocol reqwest's build does not speak made it panic (3e490ed10).
     fn https_config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, String> {
         let mut config = self.config(identity)?;
