@@ -1,6 +1,6 @@
 # DEV-ui-tests-drive-headless-chromium: Rust tests drive the bundled UI in headless Chromium over the DevTools Protocol, against the real Operator plane, locally and in CI
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
 - **Applies to:** every test that runs the JavaScript of the bundled UI `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `Cargo.toml` `[workspace.dependencies]` and the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, the Chromium install of `.devcontainer/devcontainer.json`, the `rust` job of `.github/workflows/checks.yml`, and every document that says what the local gate needs installed
