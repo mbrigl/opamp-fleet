@@ -113,7 +113,7 @@ programs on every pull request
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
 - **Make development certificates:** `scripts/dev-pki.sh` writes them, a `server.toml` and a
   `supervisor.toml` to `.dev-pki/`; `scripts/seed_test_configs.sh --enrol` approves the development
-  Client's enrolment
+  Client's enrolment; `scripts/dev-pki.sh --repoint` repoints a set that moved with the checkout
 - **Run the Server:** `cargo run -p fleet-server -- --config .dev-pki/server.toml`
 - **Run the Client:** `cargo run -p fleet-agent -- --config .dev-pki/supervisor.toml`
 - **Run the operator tool:** `cargo run --bin opamp-fleetctl -- package fetch` (a known agent's
