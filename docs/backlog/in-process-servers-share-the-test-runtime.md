@@ -13,11 +13,19 @@ wait drawn from 0 to 30 s, which passes the 30 s deadline of a test's next wait.
 `tests/e2e.rs` runs its Server on a runtime of its own.
 
 The other integration tests of `fleet-agent` that start a Client with a heartbeat of one second
-against an in-process Server still share the test's runtime. Ten files hold such a Client:
-`certificate_renewal_e2e.rs`, `collector_extension_e2e.rs`, `enrolment_e2e.rs`,
-`gateway_and_supervisor_e2e.rs`, `http_transport_e2e.rs`, `interop_collector.rs`,
-`interop_opamp_go.rs`, `packages_e2e.rs`, `self_update_e2e.rs` and `service_smoke.rs`. Which of
-them start the Server on the test's runtime and call a store that syncs to disk was not checked.
+against an in-process Server have not moved. Ten files hold such a Client. On 2026-12-11 their
+runtimes were these:
+
+- `certificate_renewal_e2e.rs`, `packages_e2e.rs` and `self_update_e2e.rs` run only on the
+  current-thread runtime.
+- `enrolment_e2e.rs` and `gateway_and_supervisor_e2e.rs` mix both kinds of runtime.
+- `collector_extension_e2e.rs`, `http_transport_e2e.rs`, `interop_collector.rs` and
+  `interop_opamp_go.rs` run on a multi-thread runtime.
+- `service_smoke.rs` has no `#[tokio::test]`.
+
+A multi-thread runtime alone does not cure it. A rollout wakes the Server's session tasks from the
+test's thread, and tokio puts a task woken there into that worker's LIFO slot, which no other worker
+steals. Which tests call a store that syncs to disk was not checked.
 
 **Where.** `crates/fleet-agent/tests/`; the pattern that holds is `spawn_server` and `ServerRuntime`
 in `crates/fleet-agent/tests/e2e.rs`.
