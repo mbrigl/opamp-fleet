@@ -1092,8 +1092,6 @@ async fn every_operator_response_carries_the_security_headers() {
     for path in [
         "/",
         "/ui.css",
-        "/ui-carbon.css",
-        "/ui-quiet.css",
         "/shiki.js",
         "/api/v1/agents",
         "/api/v1/docs",
@@ -1193,10 +1191,9 @@ async fn the_policy_names_every_inline_script_of_the_ui() {
     assert!(inline > 0, "the page has inline scripts to name");
 }
 
-/// The bundled UI's look lives in its own stylesheets: the page links the default, carries no
-/// `<style>` of its own, names every look its style combo offers, and each is served as CSS from
-/// the plane's origin, which the policy admits. Light, dark or the system's is a choice of its
-/// own, the same for every look.
+/// The bundled UI's look lives in its own stylesheet: the page links it, carries no `<style>` of
+/// its own and offers no other look, and it is served as CSS from the plane's origin, which the
+/// policy admits. Light, dark or the system's is the operator's one choice.
 #[tokio::test]
 async fn the_ui_takes_its_look_from_its_own_stylesheet() {
     let server = spawn().await;
@@ -1226,8 +1223,30 @@ async fn the_ui_takes_its_look_from_its_own_stylesheet() {
     );
     assert!(!html.contains("<style"), "the page carries a <style> again");
 
-    // The theme is one choice for every look — light, dark, or the system's — remembered under
-    // one key, not one per look.
+    // One look, the quiet one: no style to choose, and the stylesheets of the looks that went are
+    // no longer served.
+    for gone in [
+        "style-select",
+        "ui_style_key",
+        "/ui-carbon.css",
+        "/ui-quiet.css",
+    ] {
+        assert!(
+            !html.contains(gone),
+            "the page offers a choice of look again: {gone}"
+        );
+    }
+    for gone in ["/ui-carbon.css", "/ui-quiet.css"] {
+        let status = client
+            .get(url(server.rest_addr, gone))
+            .send()
+            .await
+            .expect("get a stylesheet that went")
+            .status();
+        assert_eq!(status, 404, "{gone} is served again");
+    }
+
+    // The theme is the one choice — light, dark, or the system's — remembered under one key.
     assert!(
         html.contains(r#"const ui_themes = ["system", "light", "dark"];"#),
         "the theme's buttons do not offer system, light and dark"
@@ -1251,49 +1270,41 @@ async fn the_ui_takes_its_look_from_its_own_stylesheet() {
         "the attribute namespaces lost their hues"
     );
 
-    // Each look defines the theme it does not open in, since the page always sets one outright.
-    for (path, other_theme) in [
-        ("/ui.css", r#":root[data-theme="light"]"#),
-        ("/ui-carbon.css", r#":root[data-theme="light"]"#),
-        ("/ui-quiet.css", r#":root[data-theme="dark"]"#),
-    ] {
+    // The look opens in light and defines dark, since the page always sets the theme outright.
+    let path = "/ui.css";
+    let other_theme = r#":root[data-theme="dark"]"#;
+    let css = client
+        .get(url(server.rest_addr, path))
+        .send()
+        .await
+        .expect("get the stylesheet");
+    assert_eq!(css.status(), 200, "{path}");
+    assert_eq!(
+        css.headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok()),
+        Some("text/css; charset=utf-8"),
+        "{path}"
+    );
+    let css = css.text().await.expect("css");
+    assert!(css.contains(":root"), "{path}");
+    assert!(css.contains(other_theme), "{path} lacks {other_theme}");
+    // Every hue the page gives an attribute namespace is one the look defines, and a list
+    // value's count of further entries has its rule.
+    for hue in ["blue", "teal", "pink", "slate"] {
         assert!(
-            html.contains(&format!(r#"href: "{path}""#)),
-            "the style combo does not offer {path}"
+            html.contains(&format!(r#": "{hue}""#)),
+            "the page gives no namespace {hue}"
         );
-        let css = client
-            .get(url(server.rest_addr, path))
-            .send()
-            .await
-            .expect("get the stylesheet");
-        assert_eq!(css.status(), 200, "{path}");
-        assert_eq!(
-            css.headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok()),
-            Some("text/css; charset=utf-8"),
-            "{path}"
-        );
-        let css = css.text().await.expect("css");
-        assert!(css.contains(":root"), "{path}");
-        assert!(css.contains(other_theme), "{path} lacks {other_theme}");
-        // Every hue the page gives an attribute namespace is one the look defines, and a list
-        // value's count of further entries has its rule.
-        for hue in ["blue", "teal", "pink", "slate"] {
-            assert!(
-                html.contains(&format!(r#": "{hue}""#)),
-                "the page gives no namespace {hue}"
-            );
-            assert!(
-                css.contains(&format!(".chip.hue-{hue} ")),
-                "{path} lacks {hue}"
-            );
-        }
         assert!(
-            css.contains(".chip-count "),
-            "{path} lacks the list value's count"
+            css.contains(&format!(".chip.hue-{hue} ")),
+            "{path} lacks {hue}"
         );
     }
+    assert!(
+        css.contains(".chip-count "),
+        "{path} lacks the list value's count"
+    );
 }
 
 /// The vendored Shiki bundle is served from the plane's own origin as JavaScript, under the same
@@ -1361,9 +1372,9 @@ async fn the_ui_serves_the_pinned_shiki_bundle() {
 
 /// The UI loads the vendored Shiki bundle without waiting for it, chooses the grammar of an
 /// Agent's effective configuration by the type the Agent reports — `otelcol*` YAML, the fleet's
-/// own Client TOML, Fluent Bit INI, anything else none — and each look defines the
+/// own Client TOML, Fluent Bit INI, anything else none — and the look defines the
 /// CSS-variables theme's colours in its light and its dark theme. The project's TOML and INI token
-/// rules in the bundle name only those colours, so no look needs a variable of its own for them.
+/// rules in the bundle name only those colours, so the look needs no variable of its own for them.
 /// Verifies: SRV-ui-colours-with-shiki
 #[tokio::test]
 async fn the_ui_colours_an_effective_configuration_by_the_agents_type() {
@@ -1423,7 +1434,7 @@ async fn the_ui_colours_an_effective_configuration_by_the_agents_type() {
         let name = &rest[..rest.find(')').expect("the var() closes")];
         assert!(
             NAMES.contains(&name),
-            "the bundle's token rules name --shiki-{name}, which no look defines"
+            "the bundle's token rules name --shiki-{name}, which the look does not define"
         );
         named += 1;
     }
@@ -1432,23 +1443,22 @@ async fn the_ui_colours_an_effective_configuration_by_the_agents_type() {
         "the bundle carries no token rules of the project's"
     );
 
-    for path in ["/ui.css", "/ui-carbon.css", "/ui-quiet.css"] {
-        let css = client
-            .get(url(server.rest_addr, path))
-            .send()
-            .await
-            .expect("get the stylesheet")
-            .text()
-            .await
-            .expect("css");
-        for name in NAMES {
-            // Once in the theme the look opens in, once in the other.
-            assert_eq!(
-                css.matches(&format!("--shiki-{name}:")).count(),
-                2,
-                "{path} does not define --shiki-{name} for light and dark"
-            );
-        }
+    let path = "/ui.css";
+    let css = client
+        .get(url(server.rest_addr, path))
+        .send()
+        .await
+        .expect("get the stylesheet")
+        .text()
+        .await
+        .expect("css");
+    for name in NAMES {
+        // Once in the theme the look opens in, once in the other.
+        assert_eq!(
+            css.matches(&format!("--shiki-{name}:")).count(),
+            2,
+            "{path} does not define --shiki-{name} for light and dark"
+        );
     }
 }
 
@@ -2378,7 +2388,7 @@ async fn the_ui_issues_lists_and_deletes_tokens_by_the_api_s_names() {
     // The page keeps its look and nothing else.
     for kept in html.split("localStorage.setItem(").skip(1) {
         assert!(
-            kept.starts_with("UI_STYLE_KEY") || kept.starts_with("UI_THEME_KEY"),
+            kept.starts_with("UI_THEME_KEY"),
             "the page keeps more than its look: {}",
             kept.lines().next().unwrap_or_default()
         );

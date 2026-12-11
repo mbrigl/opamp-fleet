@@ -213,8 +213,6 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         .route("/api/v1/docs/redoc.js", get(redoc_js))
         .route("/", get(index))
         .route("/ui.css", get(ui_css))
-        .route("/ui-carbon.css", get(ui_carbon_css))
-        .route("/ui-quiet.css", get(ui_quiet_css))
         .route("/shiki.js", get(shiki_js))
         .with_state(state.clone());
     // Inside the guard, so an act is recorded only once it is authenticated, and named by the
@@ -311,24 +309,14 @@ async fn index() -> Html<&'static str> {
     Html(include_str!("../static/index.html"))
 }
 
-/// The bundled UI's default stylesheet, kept apart from the page so its look can be replaced
-/// without touching the markup or the scripts.
+/// The bundled UI's stylesheet, the quiet look where colour says only state and selection, kept
+/// apart from the page so its look can be replaced without touching the markup or the scripts.
 async fn ui_css() -> Response {
     stylesheet(include_str!("../static/ui.css"))
 }
 
-/// The bundled UI's second look, after IBM's Carbon Design System as Würth Phoenix's NetEye wears it.
-async fn ui_carbon_css() -> Response {
-    stylesheet(include_str!("../static/ui-carbon.css"))
-}
-
-/// The bundled UI's third look, the quiet one, where colour says only state and selection.
-async fn ui_quiet_css() -> Response {
-    stylesheet(include_str!("../static/ui-quiet.css"))
-}
-
 /// The vendored Shiki bundle the UI colours an Agent's effective configuration with (SRV-ui-colours-with-shiki),
-/// served from this origin like the stylesheets, so `script-src 'self'` admits it.
+/// served from this origin like the stylesheet, so `script-src 'self'` admits it.
 async fn shiki_js() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
