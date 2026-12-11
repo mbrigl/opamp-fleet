@@ -1275,9 +1275,10 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
 }
 
 /// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
-/// the Server, and the SBOMs that describe them name the same features, those of the four crates
-/// that have it (PKG-signatures-hybrid-ml-dsa §14).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// the Server, and the SBOMs that describe them name the same features, those of the three
+/// programs and of no other crate (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki
+/// §3).
+/// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
     let workflow = workflow();
@@ -1308,7 +1309,6 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
         features,
         [
             "fleet-agent/post-quantum",
-            "fleet-core/post-quantum",
             "fleet-server/post-quantum",
             "fleet-tools/post-quantum"
         ]
@@ -1355,23 +1355,25 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
     assert_eq!(gated, built);
 }
 
-/// The post-quantum feature the release builds each shipped program with turns on the hybrid TLS
-/// key exchange of `fleet-tls` too, so every release artifact offers X25519MLKEM768
-/// (SEC-key-exchange-hybrid-ml-kem §7).
-/// Verifies: SEC-key-exchange-hybrid-ml-kem
+/// The post-quantum feature the release builds each shipped program with forwards to `fleet-pki`
+/// and `fleet-tls` alone, the two crates whose code changes with it
+/// (DEV-post-quantum-in-tls-pki §3). Through `fleet-tls` it turns on the hybrid TLS key exchange,
+/// so every release artifact offers X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §7).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
 #[test]
-fn the_post_quantum_feature_of_each_shipped_program_turns_on_the_hybrid_key_exchange() {
+fn the_post_quantum_feature_of_each_shipped_program_forwards_to_fleet_pki_and_fleet_tls_alone() {
     for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/Cargo.toml"));
         let manifest =
             std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let feature = manifest
+        let features: Vec<&str> = manifest
             .lines()
-            .find(|line| line.starts_with("post-quantum = ["))
-            .unwrap_or_else(|| panic!("{krate} has the post-quantum feature"));
-        assert!(
-            feature.contains("\"fleet-tls/post-quantum\""),
-            "{krate}: {feature}"
+            .filter(|line| line.starts_with("post-quantum ="))
+            .collect();
+        assert_eq!(
+            features,
+            [r#"post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]"#],
+            "{krate}"
         );
     }
 }

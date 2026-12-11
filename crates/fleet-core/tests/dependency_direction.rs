@@ -15,6 +15,11 @@
 //! its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports an item of a
 //! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
 //! crate of this project.
+//!
+//! The `post-quantum` feature of DEV-post-quantum-in-tls-pki: no product names it in code, only
+//! the programs declare it, as a forwarding to `fleet-pki` and `fleet-tls`, no product takes the
+//! crates behind it as a normal or build dependency or requires it of a test target, and production
+//! code passes each capability check the run-time answer of `fleet-pki` or `fleet-tls`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -87,9 +92,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("issue", Adapter),
             // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
             ("key", Adapter),
-            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
-            // (SEC-agent-plane-ml-dsa-chains).
+            // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
+            // build; with `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // The subject and the subject alternative names an ML-DSA-65 request and CA take, in
+            // every build and with no dependency (DEV-post-quantum-in-tls-pki §4).
+            ("ml_dsa::names", Adapter),
+            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`,
+            // only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa::linked", Adapter),
             // A certificate read and verified, with `x509-parser` and `ring`.
             ("read", Adapter),
         ],
@@ -102,9 +113,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // `ClientTls` and every HTTPS client, with `rustls`, `reqwest` and `webpki-roots`,
             // behind `client`.
             ("client", Adapter),
-            // ML-DSA-65 in the TLS provider, with `ml-dsa`, rustls' traits and `fleet-pki`'s key
-            // (SEC-agent-plane-ml-dsa-chains).
+            // Whether the provider verifies and loads ML-DSA-65, and the issuer of a certificate
+            // read from DER, in every build (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // ML-DSA-65 in the TLS provider, with rustls' traits and `fleet-pki`'s key, only with
+            // `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa::linked", Adapter),
             // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
             // (SEC-key-exchange-hybrid-ml-kem).
             ("x25519_mlkem768", Adapter),
@@ -174,7 +188,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host::read", Adapter),
             ("naming", Core),
             ("package", Core),
-            // The check of a package signature pair, with `ring` and `ml-dsa`
+            // The check of a package signature pair, with `ring` and `fleet-pki`
             // (PKG-signatures-hybrid-ml-dsa).
             ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.
@@ -1540,15 +1554,7 @@ fn edges_breaking(
                 continue;
             };
             for (key, value) in deps {
-                let package = value.get("package").and_then(toml::Value::as_str);
-                let inherits = value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
-                let package = package
-                    .or_else(|| {
-                        inherits
-                            .then(|| inherited.get(key)?.get("package")?.as_str())
-                            .flatten()
-                    })
-                    .unwrap_or(key);
+                let package = package_named(key, value, inherited);
                 if package != krate && workspace.contains(package) && !allowed.contains(&package) {
                     found.push(format!(
                         "crates/{krate}/Cargo.toml: [{prefix}{kind}] names {package}"
@@ -2603,4 +2609,811 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
     assert!(found[0].contains("calls place_all of fleet::placement"));
     assert!(found[1].contains("names placement::Groups of fleet::placement"));
     assert!(found[2].contains("names Placement of fleet::placement, through the root"));
+}
+
+// --- The post-quantum feature in fleet-pki and fleet-tls alone ----------------------------------
+
+/// The products: every workspace crate but `fleet-pki` and `fleet-tls`, the two whose code changes
+/// with `post-quantum` (DEV-post-quantum-in-tls-pki §1, §2).
+const PRODUCTS: &[&str] = &[
+    "opamp",
+    "opamp-connect",
+    "fleet-transport",
+    "fleet-core",
+    "fleet-util",
+    "fleet-server",
+    "fleet-agent",
+    "fleet-tools",
+];
+
+/// The programs, each with a `post-quantum` feature that forwards to [`FORWARDING`] and gates no
+/// code of its own (DEV-post-quantum-in-tls-pki §3).
+const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
+
+/// What a program's `post-quantum` feature names, and nothing else
+/// (DEV-post-quantum-in-tls-pki §3).
+const FORWARDING: &[&str] = &["fleet-pki/post-quantum", "fleet-tls/post-quantum"];
+
+/// The crates only `fleet-pki` and `fleet-tls` take, behind the feature: no product names one as a
+/// normal or build dependency (DEV-post-quantum-in-tls-pki §2).
+const POST_QUANTUM_CRATES: &[&str] = &["ml-dsa", "x509-cert", "libcrux-ml-kem"];
+
+/// The line of each `feature = "post-quantum"` the Rust source `src` names, in a `cfg`, a `cfg!`, a
+/// `cfg_attr` or anywhere else as tokens; a literal or a comment that quotes it is none.
+fn names_the_feature(src: &str) -> Vec<usize> {
+    fn walk(stream: TokenStream, out: &mut Vec<usize>) {
+        let trees: Vec<TokenTree> = stream.into_iter().collect();
+        for (i, tree) in trees.iter().enumerate() {
+            if let TokenTree::Group(group) = tree {
+                walk(group.stream(), out);
+            }
+            let named = matches!(tree, TokenTree::Ident(ident) if ident == "feature")
+                && matches!(trees.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=')
+                && matches!(trees.get(i + 2), Some(TokenTree::Literal(l))
+                    if l.to_string() == "\"post-quantum\"");
+            if named {
+                out.push(tree.span().start().line);
+            }
+        }
+    }
+    let stream: TokenStream = src.parse().expect("the source lexes");
+    let mut out = Vec::new();
+    walk(stream, &mut out);
+    out
+}
+
+/// The package a dependency table's entry `key = value` names: its `package`, or that of the
+/// workspace's entry it inherits from `inherited`, else its key.
+fn package_named<'a>(key: &'a str, value: &'a toml::Value, inherited: &'a toml::Table) -> &'a str {
+    let inherits = value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+    value
+        .get("package")
+        .and_then(toml::Value::as_str)
+        .or_else(|| {
+            inherits
+                .then(|| inherited.get(key)?.get("package")?.as_str())
+                .flatten()
+        })
+        .unwrap_or(key)
+}
+
+/// What the manifest `manifest` of the product `krate` breaks of DEV-post-quantum-in-tls-pki: a
+/// `post-quantum` feature on a crate that is no program, a program's feature that is not
+/// [`FORWARDING`], a crate of [`POST_QUANTUM_CRATES`] as a normal or build dependency, at the top
+/// or for a target, and a test, example or bench target that requires the feature.
+fn manifest_breaks(krate: &str, manifest: &str, inherited: &toml::Table) -> Vec<String> {
+    let manifest: toml::Table = manifest.parse().expect("the manifest parses");
+    let mut found = Vec::new();
+    let feature = manifest
+        .get("features")
+        .and_then(|f| f.get("post-quantum"))
+        .and_then(toml::Value::as_array);
+    match (PROGRAMS.contains(&krate), feature) {
+        (false, Some(_)) => found.push(format!(
+            "crates/{krate}/Cargo.toml: declares a post-quantum feature, which only a program may"
+        )),
+        (true, None) => found.push(format!(
+            "crates/{krate}/Cargo.toml: declares no post-quantum feature, which a program must"
+        )),
+        (true, Some(names)) => {
+            let mut names: Vec<&str> = names.iter().filter_map(toml::Value::as_str).collect();
+            names.sort_unstable();
+            if names != FORWARDING {
+                found.push(format!(
+                    "crates/{krate}/Cargo.toml: its post-quantum feature names {names:?}, \
+                     not {FORWARDING:?} alone"
+                ));
+            }
+        }
+        (false, None) => {}
+    }
+    let mut tables = vec![(String::new(), &manifest)];
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    for (prefix, table) in tables {
+        for kind in ["dependencies", "build-dependencies"] {
+            let Some(deps) = table.get(kind).and_then(toml::Value::as_table) else {
+                continue;
+            };
+            for (key, value) in deps {
+                let package = package_named(key, value, inherited);
+                if POST_QUANTUM_CRATES.contains(&package) {
+                    found.push(format!(
+                        "crates/{krate}/Cargo.toml: [{prefix}{kind}] names {package}"
+                    ));
+                }
+            }
+        }
+    }
+    for kind in ["test", "example", "bench"] {
+        let targets = manifest.get(kind).and_then(toml::Value::as_array);
+        for target in targets.into_iter().flatten() {
+            let requires = target
+                .get("required-features")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_str)
+                .any(|f| f == "post-quantum" || f.ends_with("/post-quantum"));
+            if requires {
+                let name = target.get("name").and_then(toml::Value::as_str);
+                found.push(format!(
+                    "crates/{krate}/Cargo.toml: [[{kind}]] {} requires post-quantum",
+                    name.unwrap_or("?")
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// No source, test, example or build script of a product names `feature = "post-quantum"`
+/// (DEV-post-quantum-in-tls-pki §2).
+/// Verifies: DEV-post-quantum-in-tls-pki
+#[test]
+fn no_product_names_the_post_quantum_feature_in_code() {
+    let mut found = Vec::new();
+    for krate in PRODUCTS {
+        let mut files = Vec::new();
+        rust_files(&crates_dir().join(krate), &mut files);
+        files.sort();
+        for file in files {
+            let src = fs::read_to_string(&file).unwrap();
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                names_the_feature(&src)
+                    .into_iter()
+                    .map(|line| format!("crates/{shown}:{line}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a product names the post-quantum feature, which only fleet-pki and fleet-tls may \
+         (DEV-post-quantum-in-tls-pki §2): {found:#?}"
+    );
+}
+
+/// The feature lives in `fleet-pki` and `fleet-tls`: every other workspace crate is a product; only
+/// the programs declare the feature, as the forwarding alone; no product takes `ml-dsa`,
+/// `x509-cert` or `libcrux-ml-kem` as a normal or build dependency; and no test target of one
+/// requires the feature (DEV-post-quantum-in-tls-pki §2, §3).
+/// Verifies: DEV-post-quantum-in-tls-pki
+#[test]
+fn the_products_declare_no_post_quantum_code_and_the_programs_only_forward() {
+    let mut classified: BTreeSet<String> = PRODUCTS.iter().map(|p| p.to_string()).collect();
+    classified.extend(["fleet-pki".to_string(), "fleet-tls".to_string()]);
+    assert_eq!(
+        workspace_packages(),
+        classified,
+        "each workspace crate is a product or one of fleet-pki and fleet-tls"
+    );
+    let inherited = workspace_dependencies();
+    let mut found = Vec::new();
+    for krate in PRODUCTS {
+        let path = crates_dir().join(krate).join("Cargo.toml");
+        let manifest =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        found.extend(manifest_breaks(krate, &manifest, &inherited));
+    }
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+/// Whose run-time answer a capability check is given: `fleet-pki`'s, whether the build carries
+/// ML-DSA-65, or `fleet-tls`'s, whether it verifies and loads ML-DSA-65 in TLS.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Answer {
+    Pki,
+    Tls,
+}
+
+impl Answer {
+    fn call(self) -> &'static str {
+        match self {
+            Answer::Pki => "fleet_pki::ml_dsa::available()",
+            Answer::Tls => "fleet_tls::ml_dsa::available()",
+        }
+    }
+}
+
+/// The parameter a capability check takes the answer by.
+const CAPABILITY: &str = "ml_dsa_65";
+
+/// Every capability check of the products, by crate and function name, and the answer production
+/// code must pass it (DEV-post-quantum-in-tls-pki §5). A check is a function of shipped code with
+/// the parameter `ml_dsa_65: bool`; a new one fails until it is given its answer here, and an entry
+/// whose function is gone fails until it is removed. The checks of a package or floor signature
+/// and of `opamp-fleetctl`'s options take `fleet-pki`'s answer; those of the TLS material, the
+/// client CA and the requests it signs take `fleet-tls`'s, which the Server's start passes them.
+const CAPABILITY_CHECKS: &[(&str, &str, Answer)] = &[
+    ("fleet-transport", "rustls_config", Answer::Tls),
+    ("fleet-server", "check_ml_dsa_key", Answer::Pki),
+    ("fleet-server", "check", Answer::Tls),
+    ("fleet-server", "check_secure", Answer::Tls),
+    ("fleet-server", "server_tls", Answer::Tls),
+    ("fleet-server", "is_ml_dsa", Answer::Tls),
+    ("fleet-server", "kind_of_ca", Answer::Tls),
+    ("fleet-server", "from_config", Answer::Tls),
+    ("fleet-server", "from_config_on", Answer::Tls),
+    ("fleet-server", "for_server", Answer::Tls),
+    ("fleet-server", "check_claims", Answer::Tls),
+    ("fleet-server", "enrolment_request", Answer::Tls),
+    ("fleet-server", "read_request", Answer::Tls),
+    ("fleet-agent", "checked", Answer::Pki),
+    ("fleet-agent", "in_dir", Answer::Pki),
+    ("fleet-agent", "with_ml_dsa_key", Answer::Pki),
+    ("fleet-tools", "run", Answer::Pki),
+    ("fleet-tools", "refuse_ml_dsa", Answer::Pki),
+];
+
+/// A function as its definition shows it: the crate, the name, whether it takes `self`, how many
+/// other parameters it takes, and, for a capability check, where among them the answer is.
+#[derive(Clone, Debug, PartialEq)]
+struct Check {
+    krate: String,
+    name: String,
+    receiver: bool,
+    params: usize,
+    at: Option<usize>,
+}
+
+/// The functions the shipped code `file` of `krate` defines, each a capability check where its
+/// signature takes the parameter [`CAPABILITY`].
+fn signatures(krate: &str, file: &syn::File) -> Vec<Check> {
+    struct Signatures<'a>(&'a str, Vec<Check>);
+    impl<'ast> syn::visit::Visit<'ast> for Signatures<'_> {
+        fn visit_signature(&mut self, sig: &'ast syn::Signature) {
+            let receiver = sig
+                .inputs
+                .iter()
+                .any(|arg| matches!(arg, syn::FnArg::Receiver(_)));
+            let typed: Vec<&syn::PatType> = sig
+                .inputs
+                .iter()
+                .filter_map(|arg| match arg {
+                    syn::FnArg::Typed(typed) => Some(typed),
+                    syn::FnArg::Receiver(_) => None,
+                })
+                .collect();
+            self.1.push(Check {
+                krate: self.0.to_string(),
+                name: sig.ident.to_string(),
+                receiver,
+                params: typed.len(),
+                at: typed.iter().position(|t| binds(&t.pat, CAPABILITY)),
+            });
+            syn::visit::visit_signature(self, sig);
+        }
+    }
+    let mut found = Signatures(krate, Vec::new());
+    syn::visit::Visit::visit_file(&mut found, file);
+    found.1
+}
+
+/// Whether the pattern `pat` binds `name` alone.
+fn binds(pat: &syn::Pat, name: &str) -> bool {
+    match pat {
+        syn::Pat::Ident(ident) => ident.ident == name,
+        syn::Pat::Type(typed) => binds(&typed.pat, name),
+        _ => false,
+    }
+}
+
+/// The answer `expr` is, if it is the call of one: `fleet_pki::ml_dsa::available()` or
+/// `fleet_tls::ml_dsa::available()`, by its whole path.
+fn answer_called(expr: &syn::Expr) -> Option<Answer> {
+    let syn::Expr::Call(call) = unparen(expr) else {
+        return None;
+    };
+    let syn::Expr::Path(path) = unparen(&call.func) else {
+        return None;
+    };
+    let segments: Vec<String> = path
+        .path
+        .segments
+        .iter()
+        .map(|s| s.ident.to_string())
+        .collect();
+    if !call.args.is_empty() || path.qself.is_some() {
+        return None;
+    }
+    match segments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["fleet_pki", "ml_dsa", "available"] => Some(Answer::Pki),
+        ["fleet_tls", "ml_dsa", "available"] => Some(Answer::Tls),
+        _ => None,
+    }
+}
+
+/// `expr` without the parentheses and invisible groups around it.
+fn unparen(expr: &syn::Expr) -> &syn::Expr {
+    match expr {
+        syn::Expr::Paren(inner) => unparen(&inner.expr),
+        syn::Expr::Group(inner) => unparen(&inner.expr),
+        other => other,
+    }
+}
+
+/// What the innermost function around a call knows of [`CAPABILITY`]: the answer it takes as a
+/// check of its own, which it may pass on, and what a `let` of that name in its body binds.
+#[derive(Clone, Default)]
+struct Scope {
+    forwards: Option<Answer>,
+    bound: Vec<Option<Answer>>,
+}
+
+/// Each call in the shipped code `file` of `krate` of a capability check of `checks` whose
+/// capability argument is not the answer the check is due, by its line in `shown`. An argument
+/// passes when it is that answer's call; the parameter [`CAPABILITY`] of the function around it,
+/// itself a check due the same answer; a `let` of that name bound to the call; or a value the type
+/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true`. A call
+/// matches a function of `checks` by its name and its count of arguments, in `krate` or a crate of
+/// `visible`. The reader knows no types: where a function that is no check matches the call too,
+/// as `check` does, the call is judged only when its argument is a capability's, a `bool` literal,
+/// an answer or that name.
+fn capability_breaks(
+    krate: &str,
+    shown: &str,
+    file: &syn::File,
+    checks: &[Check],
+    due: &dyn Fn(&str, &str) -> Option<Answer>,
+    visible: &[String],
+) -> Vec<String> {
+    struct Calls<'a> {
+        krate: &'a str,
+        shown: &'a str,
+        checks: &'a [Check],
+        due: &'a dyn Fn(&str, &str) -> Option<Answer>,
+        visible: &'a [String],
+        scopes: Vec<Scope>,
+        found: Vec<String>,
+    }
+    impl Calls<'_> {
+        fn enter(&mut self, sig: &syn::Signature, block: &syn::Block) {
+            struct Lets(Vec<Option<Answer>>);
+            impl<'ast> syn::visit::Visit<'ast> for Lets {
+                fn visit_local(&mut self, local: &'ast syn::Local) {
+                    if binds(&local.pat, CAPABILITY) {
+                        self.0
+                            .push(local.init.as_ref().and_then(|i| answer_called(&i.expr)));
+                    }
+                    syn::visit::visit_local(self, local);
+                }
+            }
+            let takes = sig.inputs.iter().any(
+                |arg| matches!(arg, syn::FnArg::Typed(typed) if binds(&typed.pat, CAPABILITY)),
+            );
+            let mut lets = Lets(Vec::new());
+            syn::visit::Visit::visit_block(&mut lets, block);
+            self.scopes.push(Scope {
+                forwards: takes
+                    .then(|| (self.due)(self.krate, &sig.ident.to_string()))
+                    .flatten(),
+                bound: lets.0,
+            });
+        }
+
+        fn judge(&mut self, name: &str, args: Vec<&syn::Expr>, method: bool, line: usize) {
+            let mut matched: Vec<(usize, Answer)> = Vec::new();
+            let mut other = false;
+            for check in self.checks {
+                let reachable = check.krate == self.krate || self.visible.contains(&check.krate);
+                let shift = if method == check.receiver && check.params == args.len() {
+                    Some(0)
+                } else if !method && check.receiver && check.params + 1 == args.len() {
+                    Some(1)
+                } else {
+                    None
+                };
+                if check.name != name || !reachable || shift.is_none() {
+                    continue;
+                }
+                match (check.at, (self.due)(&check.krate, &check.name)) {
+                    (Some(at), Some(answer)) => {
+                        let at = at + shift.unwrap_or(0);
+                        if !matched.contains(&(at, answer)) {
+                            matched.push((at, answer));
+                        }
+                    }
+                    _ => other = true,
+                }
+            }
+            let (at, answer) = match matched[..] {
+                [] => return,
+                [one] => one,
+                _ => {
+                    self.found.push(format!(
+                        "{}:{line}: `{name}` matches checks that differ in their answer or \
+                         its place: {matched:?}",
+                        self.shown
+                    ));
+                    return;
+                }
+            };
+            let arg = unparen(args[at]);
+            let scope = self.scopes.last().cloned().unwrap_or_default();
+            let given = answer_called(arg).or_else(|| match arg {
+                syn::Expr::Path(path) if path.path.is_ident(CAPABILITY) => {
+                    scope.forwards.or_else(|| match scope.bound[..] {
+                        [Some(bound)] => Some(bound),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            });
+            let on_self = |base: &syn::Expr| match unparen(base) {
+                syn::Expr::Path(path) => path.path.is_ident("self"),
+                _ => false,
+            };
+            let held = matches!(arg, syn::Expr::Field(field)
+                if on_self(&field.base)
+                    && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY));
+            let capability = matches!(
+                arg,
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Bool(_),
+                    ..
+                })
+            ) || answer_called(arg).is_some()
+                || matches!(arg, syn::Expr::Path(path) if path.path.is_ident(CAPABILITY));
+            if held || given == Some(answer) || (other && !capability) {
+                return;
+            }
+            self.found.push(format!(
+                "{}:{line}: `{name}` is passed `{}`, not {}",
+                self.shown,
+                arg.to_token_stream(),
+                answer.call()
+            ));
+        }
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
+        fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+            self.enter(&item.sig, &item.block);
+            syn::visit::visit_item_fn(self, item);
+            self.scopes.pop();
+        }
+        fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+            self.enter(&item.sig, &item.block);
+            syn::visit::visit_impl_item_fn(self, item);
+            self.scopes.pop();
+        }
+        fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
+            if let Some(block) = &item.default {
+                self.enter(&item.sig, block);
+                syn::visit::visit_trait_item_fn(self, item);
+                self.scopes.pop();
+            } else {
+                syn::visit::visit_trait_item_fn(self, item);
+            }
+        }
+        fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+            if let syn::Expr::Path(path) = unparen(&call.func) {
+                if let Some(last) = path.path.segments.last() {
+                    let line = last.ident.span().start().line;
+                    self.judge(
+                        &last.ident.to_string(),
+                        call.args.iter().collect(),
+                        false,
+                        line,
+                    );
+                }
+            }
+            syn::visit::visit_expr_call(self, call);
+        }
+        fn visit_expr_struct(&mut self, literal: &'ast syn::ExprStruct) {
+            for field in &literal.fields {
+                let syn::Member::Named(member) = &field.member else {
+                    continue;
+                };
+                if member != CAPABILITY {
+                    continue;
+                }
+                let value = unparen(&field.expr);
+                let present = matches!(value,
+                    syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(b), .. }) if b.value);
+                if present {
+                    let line = member.span().start().line;
+                    self.found.push(format!(
+                        "{}:{line}: the field `{CAPABILITY}` is set to `true`, not a run-time \
+                         answer",
+                        self.shown
+                    ));
+                }
+            }
+            syn::visit::visit_expr_struct(self, literal);
+        }
+        fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+            let line = call.method.span().start().line;
+            self.judge(
+                &call.method.to_string(),
+                call.args.iter().collect(),
+                true,
+                line,
+            );
+            syn::visit::visit_expr_method_call(self, call);
+        }
+    }
+    let mut calls = Calls {
+        krate,
+        shown,
+        checks,
+        due,
+        visible,
+        scopes: Vec::new(),
+        found: Vec::new(),
+    };
+    syn::visit::Visit::visit_file(&mut calls, file);
+    calls.found
+}
+
+/// The answer [`CAPABILITY_CHECKS`] gives the check `name` of `krate`.
+fn due_answer(krate: &str, name: &str) -> Option<Answer> {
+    CAPABILITY_CHECKS
+        .iter()
+        .find(|(k, n, _)| *k == krate && *n == name)
+        .map(|(_, _, answer)| *answer)
+}
+
+/// The workspace crates the manifest of `krate` names as normal dependencies, at the top or for a
+/// target, by package name.
+fn workspace_dependencies_of(krate: &str, inherited: &toml::Table) -> Vec<String> {
+    let manifest = read_manifest(crates_dir().join(krate).join("Cargo.toml"));
+    let workspace = workspace_packages();
+    let mut tables = vec![&manifest];
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        tables.extend(targets.values().filter_map(toml::Value::as_table));
+    }
+    let mut found = Vec::new();
+    for table in tables {
+        if let Some(deps) = table.get("dependencies").and_then(toml::Value::as_table) {
+            for (key, value) in deps {
+                let package = package_named(key, value, inherited);
+                if workspace.contains(package) {
+                    found.push(package.to_string());
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Production code passes each capability check the run-time answer of `fleet-pki` or `fleet-tls`
+/// the check is due, never a literal, so a build without the feature refuses as today and one
+/// with it does not (DEV-post-quantum-in-tls-pki §5). Every check the products' shipped code
+/// defines has its answer in [`CAPABILITY_CHECKS`], and every entry there names a check.
+/// Verifies: DEV-post-quantum-in-tls-pki
+#[test]
+fn production_passes_each_capability_check_its_run_time_answer() {
+    let inherited = workspace_dependencies();
+    let mut files = Vec::new();
+    let mut checks = Vec::new();
+    for krate in PRODUCTS {
+        for (path, file) in source::production_files(&crates_dir().join(krate).join("src")) {
+            checks.extend(signatures(krate, &file));
+            files.push((*krate, path, file));
+        }
+    }
+    let defined: BTreeSet<(String, String)> = checks
+        .iter()
+        .filter(|c| c.at.is_some())
+        .map(|c| (c.krate.clone(), c.name.clone()))
+        .collect();
+    let listed: BTreeSet<(String, String)> = CAPABILITY_CHECKS
+        .iter()
+        .map(|(k, n, _)| (k.to_string(), n.to_string()))
+        .collect();
+    assert_eq!(
+        defined, listed,
+        "each check that takes `ml_dsa_65: bool` has its answer in CAPABILITY_CHECKS, and each \
+         entry there names one"
+    );
+    let mut found = Vec::new();
+    for (krate, path, file) in &files {
+        let shown = path
+            .strip_prefix(crates_dir())
+            .unwrap()
+            .display()
+            .to_string();
+        let visible = workspace_dependencies_of(krate, &inherited);
+        found.extend(capability_breaks(
+            krate,
+            &format!("crates/{shown}"),
+            file,
+            &checks,
+            &due_answer,
+            &visible,
+        ));
+    }
+    assert!(
+        found.is_empty(),
+        "production code passes a capability check something other than its run-time answer \
+         (DEV-post-quantum-in-tls-pki §5): {found:#?}"
+    );
+}
+
+/// The feature reader finds `feature = "post-quantum"` in a `cfg`, a `cfg!` and a `cfg_attr`, by
+/// line, and not in a literal, a comment or another feature.
+#[test]
+fn the_feature_reader_finds_a_cfg_a_cfg_macro_and_a_cfg_attr() {
+    let src = r##"
+#[cfg(feature = "post-quantum")]
+fn a() {}
+fn b() -> bool { cfg!(all(unix, feature = "post-quantum")) }
+#[cfg_attr(feature = "post-quantum", allow(dead_code))]
+fn c() {}
+// #[cfg(feature = "post-quantum")]
+/// feature = "post-quantum"
+fn d() -> &'static str { "feature = \"post-quantum\"" }
+#[cfg(feature = "issue")]
+fn e() {}
+"##;
+    assert_eq!(names_the_feature(src), [2, 4, 5]);
+}
+
+/// The manifest reader finds a feature on a crate that is no program, a program's feature naming a
+/// third crate, a program without the feature, each crate of the feature as a normal or build
+/// dependency, under a rename and for a target too, and a test target that requires the feature;
+/// it lets a development dependency name them.
+#[test]
+fn the_manifest_reader_finds_a_feature_a_dependency_and_a_test_target() {
+    let inherited: toml::Table = "pq = { package = \"libcrux-ml-kem\", version = \"0.0.4\" }"
+        .parse()
+        .unwrap();
+    let product = r#"
+[features]
+post-quantum = ["fleet-pki/post-quantum"]
+
+[dependencies]
+ml-dsa = "0.1"
+cert = { package = "x509-cert", version = "0.3" }
+
+[target.'cfg(unix)'.build-dependencies]
+pq = { workspace = true }
+
+[dev-dependencies]
+ml-dsa = "0.1"
+x509-cert = "0.3"
+
+[[test]]
+name = "pq_e2e"
+required-features = ["fleet-tls/post-quantum"]
+
+[[test]]
+name = "plain"
+required-features = ["server"]
+"#;
+    let found = manifest_breaks("fleet-core", product, &inherited);
+    assert_eq!(found.len(), 5, "{found:#?}");
+    assert!(found[0].contains("declares a post-quantum feature, which only a program may"));
+    assert!(found[1].contains("[dependencies] names x509-cert"));
+    assert!(found[2].contains("[dependencies] names ml-dsa"));
+    assert!(found[3].contains("[target.cfg(unix).build-dependencies] names libcrux-ml-kem"));
+    assert!(found[4].contains("[[test]] pq_e2e requires post-quantum"));
+    let third = "[features]\npost-quantum = [\"fleet-pki/post-quantum\", \
+                 \"fleet-tls/post-quantum\", \"fleet-core/post-quantum\"]\n";
+    let found = manifest_breaks("fleet-server", third, &inherited);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].contains("its post-quantum feature names"),
+        "{found:#?}"
+    );
+    let found = manifest_breaks("fleet-agent", "[features]\ndefault = []\n", &inherited);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].contains("declares no post-quantum feature, which a program must"));
+    let forwarding = "[features]\npost-quantum = [\"fleet-tls/post-quantum\", \
+                      \"fleet-pki/post-quantum\"]\n";
+    assert!(manifest_breaks("fleet-tools", forwarding, &inherited).is_empty());
+}
+
+/// The capability reader finds a literal `true` passed to each of the Client's and the Server's
+/// signature checks, a literal passed to a TLS check, and `fleet-tls`'s answer where `fleet-pki`'s
+/// is due; it lets pass the answer due, a check forwarding its own parameter, a `let` bound to the
+/// answer, a value the type holds, a call with another count of arguments, and test code. It finds
+/// a struct literal that sets the field `ml_dsa_65` to `true`, not to `false` or the parameter.
+/// Where a function that is no check shares a check's name and count, it still finds a literal.
+#[test]
+fn the_capability_reader_finds_a_literal_and_the_wrong_answer() {
+    let src = r##"
+fn main() {
+    let config = config.checked(path, true);
+    let packages = PackagesConfig::check_ml_dsa_key(&packages, true);
+    let beside = Beside::in_dir(dir, true);
+    let floors = floors.with_ml_dsa_key(key, fleet_tls::ml_dsa::available());
+    let tls = planes.agent.rustls_config(false);
+    let fine = config.checked(path, fleet_pki::ml_dsa::available());
+    let ml_dsa_65 = fleet_tls::ml_dsa::available();
+    let tls = planes.agent.rustls_config(ml_dsa_65);
+    let other = client.rustls_config();
+    let named = attribute.check(value);
+    let start = config.check(true);
+}
+impl Beside {
+    fn in_dir(dir: &Path, ml_dsa_65: bool) -> Self { Self::in_dir(dir, ml_dsa_65) }
+    fn held(&self) { let _ = self.rustls_config(self.ml_dsa_65); }
+}
+impl Attribute {
+    fn check(&self, value: &str) -> Result<(), String> { Ok(()) }
+}
+fn held(ml_dsa_65: bool) {
+    let _ = Floors { ml_dsa_65: false };
+    let _ = Floors { ml_dsa_65 };
+    let _ = Ca { ml_dsa_65: true };
+}
+#[cfg(test)]
+mod tests {
+    fn t() { config.checked(path, true); }
+}
+"##;
+    let file = source::shipped(src).expect("parses");
+    let checks: Vec<Check> = [
+        ("checked", true, 2, Some(1)),
+        ("check_ml_dsa_key", true, 1, Some(0)),
+        ("in_dir", false, 2, Some(1)),
+        ("with_ml_dsa_key", true, 2, Some(1)),
+        ("rustls_config", true, 1, Some(0)),
+        ("check", true, 1, Some(0)),
+        ("check", true, 1, None),
+    ]
+    .into_iter()
+    .map(|(name, receiver, params, at)| Check {
+        krate: "fleet-agent".into(),
+        name: name.into(),
+        receiver,
+        params,
+        at,
+    })
+    .collect();
+    let due = |_: &str, name: &str| {
+        Some(if name == "rustls_config" {
+            Answer::Tls
+        } else {
+            Answer::Pki
+        })
+    };
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[]);
+    assert_eq!(found.len(), 7, "{found:#?}");
+    assert!(found[0].starts_with("f.rs:3: `checked` is passed `true`"));
+    assert!(found[1].starts_with("f.rs:4: `check_ml_dsa_key` is passed `true`"));
+    assert!(found[2].starts_with("f.rs:5: `in_dir` is passed `true`"));
+    assert!(found[3].contains("`with_ml_dsa_key` is passed `fleet_tls :: ml_dsa :: available ()`"));
+    assert!(found[3].ends_with("not fleet_pki::ml_dsa::available()"));
+    assert!(found[4].starts_with("f.rs:7: `rustls_config` is passed `false`"));
+    assert!(found[5].starts_with("f.rs:13: `check` is passed `true`"));
+    assert!(found[6].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    // A check of a crate the caller does not depend on is not the function it calls.
+    let elsewhere: Vec<Check> = checks
+        .iter()
+        .map(|c| Check {
+            krate: "fleet-server".into(),
+            ..c.clone()
+        })
+        .collect();
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[]);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    // The functions the reader finds, and among them the checks by their parameter.
+    let defined = signatures("fleet-agent", &file);
+    let found: Vec<(&str, bool, usize, Option<usize>)> = defined
+        .iter()
+        .map(|c| (c.name.as_str(), c.receiver, c.params, c.at))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("main", false, 0, None),
+            ("in_dir", false, 2, Some(1)),
+            ("held", true, 0, None),
+            ("check", true, 1, None),
+            ("held", false, 1, Some(0))
+        ]
+    );
 }

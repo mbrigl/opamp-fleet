@@ -228,7 +228,6 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 /// Server builds from the entry's two signatures, verifies both on the staged bytes and installs
 /// the package (PKG-signatures-hybrid-ml-dsa §7, §8 and §11).
 /// Verifies: PKG-signatures-hybrid-ml-dsa
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both() {
     let artifact = std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("read stub");

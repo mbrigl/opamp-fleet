@@ -142,6 +142,7 @@ impl Fleet {
                 pki.join("client-ca-key.pem").display().to_string(),
             ))
             .expect("client_ca config"),
+            true,
         )
         .expect("client ca");
 
@@ -195,6 +196,7 @@ impl Fleet {
                     fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
                 token_listen: None,
             }),
+            true,
         )
         .expect("server material");
         let admission = fleet_server::agent_cases::Admission::new(true)
@@ -207,7 +209,7 @@ impl Fleet {
                 listener,
                 fleet_transport::server::listen::Handle::new(),
             )
-            .with_tls(planes.agent.rustls_config().expect("agent plane"))
+            .with_tls(planes.agent.rustls_config(true).expect("agent plane"))
             .serve(fleet_server::agent_app(state.clone(), admission)),
         );
         enrolment.open(600).expect("open the window");

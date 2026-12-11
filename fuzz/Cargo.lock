@@ -1090,7 +1090,6 @@ dependencies = [
  "fleet-pki",
  "git2",
  "hex",
- "ml-dsa",
  "p12-keystore",
  "pkcs12",
  "pkcs5",
@@ -1112,6 +1111,7 @@ dependencies = [
  "fleet-pki",
  "fleet-server",
  "fleet-tls",
+ "fleet-transport",
  "fleet-util",
  "libfuzzer-sys",
  "opamp",
@@ -1119,9 +1119,11 @@ dependencies = [
  "rcgen",
  "serde_json",
  "tempfile",
+ "tokio",
+ "tokio-tungstenite",
  "toml",
- "x509-cert 0.3.1",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]

@@ -414,16 +414,20 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             key_file,
         }
     });
-    let planes = fleet_server::tls::server_tls(&tls, rest_tls.as_ref(), enrolment_config.as_ref())
-        .expect("server material");
-    let agent_tls = planes.agent.rustls_config().expect("agent plane config");
+    let planes =
+        fleet_server::tls::server_tls(&tls, rest_tls.as_ref(), enrolment_config.as_ref(), true)
+            .expect("server material");
+    let agent_tls = planes
+        .agent
+        .rustls_config(true)
+        .expect("agent plane config");
     let operator_tls = planes
         .operator
-        .rustls_config()
+        .rustls_config(true)
         .expect("operator plane config");
     let enrolment_tls = planes
         .enrolment
-        .rustls_config()
+        .rustls_config(true)
         .expect("enrolment listener config");
 
     let mut admission = Admission::new(true)
@@ -823,6 +827,7 @@ async fn a_csr_is_answered_with_an_issued_certificate() {
             dir.path().join("ca-key.pem").display().to_string(),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
 
@@ -922,6 +927,7 @@ fn client_ca_of(pki: &Pki) -> ClientCa {
             dir.path().join("ca-key.pem").display().to_string(),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
     std::mem::forget(dir);
@@ -1202,7 +1208,7 @@ fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
         max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
         token_listen: None,
     };
-    let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment)) else {
+    let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment), true) else {
         panic!("a bootstrap CA indistinguishable from the client CA was accepted");
     };
     assert!(
@@ -6425,7 +6431,7 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
         );
     }
     let proven_id =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[])
+        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
             .expect("request")
             .key_fingerprint;
     assert!(pending.iter().any(|request| request.id == proven_id));
@@ -7785,7 +7791,7 @@ async fn a_token_files_its_request_and_the_approval_is_offered_on_that_connectio
         .expect("csr pem")
         .into_bytes();
     let fingerprint =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[])
+        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
             .expect("request")
             .key_fingerprint;
     send(&mut socket, &csr_report(csr)).await;
@@ -8208,7 +8214,7 @@ async fn issue_token_for(
 
 /// The key fingerprint of a CSR, as the queue names its request.
 fn fingerprint_of(csr: &[u8]) -> String {
-    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[])
+    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[], true)
         .expect("request")
         .key_fingerprint
 }

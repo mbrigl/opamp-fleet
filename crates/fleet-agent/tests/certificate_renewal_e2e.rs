@@ -37,7 +37,7 @@ fn client_ca(dir: &Path) -> fleet_server::ca::ClientCa {
         dir.join("ca-key.pem").display().to_string(),
     ))
     .expect("client_ca config");
-    fleet_server::ca::ClientCa::from_config(&config).expect("client ca")
+    fleet_server::ca::ClientCa::from_config(&config, true).expect("client ca")
 }
 
 /// The Client as a command whose main thread has no more stack than Windows gives one (1 MiB, of

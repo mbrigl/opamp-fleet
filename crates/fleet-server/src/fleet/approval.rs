@@ -687,14 +687,17 @@ mod tests {
             std::fs::write(&cert_file, cert.pem()).expect("ca file");
             std::fs::write(&key_file, key.serialize_pem()).expect("ca key file");
         }
-        let ca = crate::ca::ClientCa::from_config(&crate::config::ClientCaConfig {
-            cert_file_ml_dsa: None,
-            key_file_ml_dsa: None,
-            cert_file,
-            key_file: Some(key_file),
-            key_label: None,
-            validity_days: 30,
-        })
+        let ca = crate::ca::ClientCa::from_config(
+            &crate::config::ClientCaConfig {
+                cert_file_ml_dsa: None,
+                key_file_ml_dsa: None,
+                cert_file,
+                key_file: Some(key_file),
+                key_label: None,
+                validity_days: 30,
+            },
+            true,
+        )
         .expect("client CA");
         let clock: Arc<dyn Clock> = Arc::new(crate::clock::SystemClock);
         let enrolment = Arc::new(
@@ -1291,33 +1294,33 @@ mod tests {
     // ---- A Host moves to ML-DSA at once only once, from an approved enrolment (SEC-agent-plane-ml-dsa-chains §14) ----
 
     /// The fleet of `enrolling_fleet` whose client CA also holds an ML-DSA CA, kept in `dir`.
-    #[cfg(feature = "post-quantum")]
     fn moving_fleet(dir: &std::path::Path) -> AppState {
         moving_fleet_enrolling(dir).0
     }
 
     /// The fleet of [`moving_fleet`], with its enrolment window and queue.
-    #[cfg(feature = "post-quantum")]
     fn moving_fleet_enrolling(dir: &std::path::Path) -> (AppState, Arc<Enrolment>) {
         let (state, enrolment, _) = enrolling_fleet(dir);
         let ml_dsa = crate::test_support::ml_dsa_pki::MlDsaCa::new("Test Fleet ML-DSA Client CA");
         std::fs::write(dir.join("client-ca-ml-dsa.pem"), &ml_dsa.cert_pem).expect("write");
         std::fs::write(dir.join("client-ca-ml-dsa-key.pem"), &ml_dsa.key_pem).expect("write");
-        let ca = crate::ca::ClientCa::from_config(&crate::config::ClientCaConfig {
-            cert_file: dir.join("client-ca.pem"),
-            key_file: Some(dir.join("client-ca-key.pem")),
-            key_label: None,
-            validity_days: 30,
-            cert_file_ml_dsa: Some(dir.join("client-ca-ml-dsa.pem")),
-            key_file_ml_dsa: Some(dir.join("client-ca-ml-dsa-key.pem")),
-        })
+        let ca = crate::ca::ClientCa::from_config(
+            &crate::config::ClientCaConfig {
+                cert_file: dir.join("client-ca.pem"),
+                key_file: Some(dir.join("client-ca-key.pem")),
+                key_label: None,
+                validity_days: 30,
+                cert_file_ml_dsa: Some(dir.join("client-ca-ml-dsa.pem")),
+                key_file_ml_dsa: Some(dir.join("client-ca-ml-dsa-key.pem")),
+            },
+            true,
+        )
         .expect("client CA");
         (state.with_client_ca(Some(ca)), enrolment)
     }
 
     /// A request for an ML-DSA-65 key that proves, with the classical `key`, the certificate
     /// `pem`, and the new key.
-    #[cfg(feature = "post-quantum")]
     fn moving_from(pem: &str, key: &rcgen::KeyPair) -> (String, String) {
         use rcgen::SigningKey as _;
         let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
@@ -1328,7 +1331,6 @@ mod tests {
 
     /// A request for an ML-DSA-65 key that proves, with the ML-DSA-65 key `key_pem`, the
     /// certificate `pem`, and the new key.
-    #[cfg(feature = "post-quantum")]
     fn renewing_ml_dsa(pem: &str, key_pem: &str) -> (String, String) {
         use crate::test_support::ml_dsa_pki;
         let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
@@ -1338,7 +1340,6 @@ mod tests {
     }
 
     /// What signing `csr` from `uid` answers, as a member's report asks for it.
-    #[cfg(feature = "post-quantum")]
     fn ask(
         state: &AppState,
         csr: &str,
@@ -1349,13 +1350,11 @@ mod tests {
     }
 
     /// Whether `signed` was signed by the ML-DSA client CA.
-    #[cfg(feature = "post-quantum")]
     fn is_ml_dsa(state: &AppState, signed: &Signed) -> bool {
         ca_of(state).issuer_kind(&signed.facts.id.issuer) == Some(KeyKind::MlDsa65)
     }
 
     /// A `BadRequest` that begins with `start`.
-    #[cfg(feature = "post-quantum")]
     fn refused_with(answer: Result<Signed, Refusal>, start: &str) {
         match answer {
             Err(Refusal::BadRequest(why)) => assert!(why.starts_with(start), "{why}"),
@@ -1367,7 +1366,6 @@ mod tests {
     /// by its proof and presented: the ML-DSA client CA signs for its Host, and the register
     /// holds the new certificate with that predecessor and that Host.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_hosts_first_move_from_an_approved_enrolment_is_signed_at_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1401,7 +1399,6 @@ mod tests {
     /// and one from a twin, sign nothing; an ML-DSA request to a Server without an ML-DSA client
     /// CA neither.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_move_from_outside_the_register_or_from_a_twin_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1434,7 +1431,6 @@ mod tests {
     /// A certificate minted outside the register, renewed once at once, roots a chain of its own:
     /// its move signs nothing, and leaves the move of the Host its SAN names signed at once.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_move_from_a_minted_certificate_renewed_once_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1462,7 +1458,6 @@ mod tests {
     /// moves from A': that move is signed. The real host's move from A afterwards signs nothing,
     /// as the Host has moved.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn after_a_move_with_a_recovered_key_the_real_hosts_move_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1488,7 +1483,6 @@ mod tests {
     /// with ML-DSA-65 and the chain following it; one of a certificate the register does not hold
     /// signs nothing.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_renewal_is_signed_only_for_a_registered_certificate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1523,14 +1517,13 @@ mod tests {
     /// An enrolment request for an ML-DSA-65 key, once approved, is signed with the ML-DSA client
     /// CA, for the key the queue listed.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_approved_ml_dsa_enrolment_is_signed_by_the_ml_dsa_client_ca() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (state, enrolment) = moving_fleet_enrolling(dir.path());
         enrolment.open(600).expect("window");
         let (csr, _) = crate::test_support::ml_dsa_pki::request("edge");
-        let request = crate::ca::enrolment_request(&csr, &[9; 16]).expect("request");
+        let request = crate::ca::enrolment_request(&csr, &[9; 16], true).expect("request");
         let id = request.key_fingerprint.clone();
         assert_eq!(
             enrolment.submit(request, crate::enrolment::tests::requester()),
@@ -1549,13 +1542,11 @@ mod tests {
     /// A register on files that other instances share, as far as whether a Host holds a
     /// certificate of the issuers asked for: `elsewhere` is what the store answers, which another
     /// instance may have written, or a store that cannot be read.
-    #[cfg(feature = "post-quantum")]
     struct SharedHosts {
         files: crate::fs::FsLedgerStore,
         elsewhere: std::sync::Mutex<Result<bool, String>>,
     }
 
-    #[cfg(feature = "post-quantum")]
     impl crate::revocation::LedgerStore for SharedHosts {
         fn read_issued(
             &self,
@@ -1599,7 +1590,6 @@ mod tests {
     /// store holds an ML-DSA certificate of signs nothing, and a store that cannot be read is
     /// answered `Unavailable`, which the Agent retries, and signs nothing either.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_move_asks_a_shared_register_whether_its_host_has_moved() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1663,7 +1653,6 @@ mod tests {
     /// then answers that no other instance holds one: so every move passes the check before any
     /// is written, the window two moves of one Host at once could each pass. A move that never
     /// asks fails the test rather than hanging it.
-    #[cfg(feature = "post-quantum")]
     struct Racing {
         files: crate::fs::FsLedgerStore,
         /// How many moves have asked.
@@ -1671,7 +1660,6 @@ mod tests {
         racers: std::sync::Condvar,
     }
 
-    #[cfg(feature = "post-quantum")]
     impl crate::revocation::LedgerStore for Racing {
         fn read_issued(
             &self,
@@ -1724,7 +1712,6 @@ mod tests {
     /// certificate the register holds: the register asks again in its write, and the other move
     /// is refused as one whose Host has moved already.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn two_moves_of_one_host_at_once_register_one() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1778,7 +1765,6 @@ mod tests {
     }
 
     /// A request for `new_key` that proves, with `old_key`, the certificate `old_pem`.
-    #[cfg(feature = "post-quantum")]
     fn renewing_with(old_pem: &str, old_key: &rcgen::KeyPair, new_key: &rcgen::KeyPair) -> String {
         use base64::Engine as _;
         use rcgen::{PublicKeyData as _, SigningKey as _};

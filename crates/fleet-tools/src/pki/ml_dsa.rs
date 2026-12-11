@@ -1,8 +1,9 @@
 //! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-agent-plane-ml-dsa-chains §4, §16 to §18): the
 //! ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate, built with
-//! `fleet_pki::ml_dsa` and `x509-cert` in the shapes the classical ones have
-//! (OPS-operator-program-fleetctl §9, §10, §13 and §18). Only a build with `post-quantum`
-//! carries this module.
+//! `fleet_pki::ml_dsa` on its subject and name types and written as its PEM, in the shapes the
+//! classical ones have (OPS-operator-program-fleetctl §9, §10, §13 and §18). The module stands in
+//! every build; in a build without ML-DSA-65, `fleet-pki` makes no key, and `run` refuses every
+//! ML-DSA option before it reaches here (DEV-post-quantum-in-tls-pki §4, §5).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -10,14 +11,9 @@ use std::time::SystemTime;
 use fleet_core::naming;
 use fleet_pki::issue::{Role, CLOCK_SKEW};
 use fleet_pki::key::Key;
-use fleet_pki::ml_dsa::{Authority, Leaf, MlDsaKey};
+use fleet_pki::ml_dsa::{certificate_pem, AltName, Authority, Leaf, MlDsaKey, Subject};
 use rcgen::SanType;
 use time::OffsetDateTime;
-use x509_cert::attr::AttributeTypeAndValue;
-use x509_cert::der::asn1::{Any, Ia5String, ObjectIdentifier, OctetString};
-use x509_cert::der::{Decode as _, Encode as _, Tag};
-use x509_cert::ext::pkix::name::GeneralName;
-use x509_cert::name::{Name, RdnSequence, RelativeDistinguishedName};
 use zeroize::Zeroizing;
 
 use super::{life, Made, Organization};
@@ -42,11 +38,11 @@ pub(super) fn authority(
     let (_, not_after, _) = life(days, None)?;
     let authority = Authority::self_signed(
         key,
-        name(organization, common_name)?,
+        &name(organization, common_name),
         SystemTime::from(not_after),
     )
     .map_err(|e| format!("cannot make the {common_name}: {e}"))?;
-    let cert_pem = pem(authority.certificate())?;
+    let cert_pem = certificate_pem(authority.certificate())?;
     // The end as the certificate carries it, to the second.
     let end =
         fleet_core::ending::read::Ending::read(Path::new(common_name), authority.certificate())?
@@ -116,7 +112,7 @@ pub(super) fn server_certificate(
             subject: name(
                 &organization.or(&ca.organization),
                 &naming::leaf_common_name(&ca.common_name),
-            )?,
+            ),
             names,
             key: key.spki()?,
             skew: std::time::Duration::from_secs(CLOCK_SKEW.whole_seconds().unsigned_abs()),
@@ -125,55 +121,38 @@ pub(super) fn server_certificate(
         .map_err(|e| format!("cannot sign with the {}: {e}", ca.common_name))?;
     let serial = fleet_core::ending::read::Ending::read(Path::new(&ca.common_name), &der)?.serial;
     Ok(Made {
-        cert_pem: pem(&der)?,
+        cert_pem: certificate_pem(&der)?,
         key_pem: key.to_pkcs8_pem()?,
         serial,
         cut,
     })
 }
 
-/// A subject alternative name as `x509-cert` writes it.
-fn general_name(san: &SanType) -> Result<GeneralName, String> {
+/// A subject alternative name as `fleet-pki` takes it.
+fn general_name(san: &SanType) -> Result<AltName, String> {
     match san {
-        SanType::DnsName(dns) => Ia5String::new(dns.as_str())
-            .map(GeneralName::DnsName)
-            .map_err(|e| format!("--name {:?}: {e}", dns.as_str())),
-        SanType::IpAddress(ip) => {
-            let octets = match ip {
-                std::net::IpAddr::V4(v4) => v4.octets().to_vec(),
-                std::net::IpAddr::V6(v6) => v6.octets().to_vec(),
-            };
-            OctetString::new(octets)
-                .map(GeneralName::IpAddress)
-                .map_err(|e| format!("--name {ip}: {e}"))
+        SanType::DnsName(dns) => {
+            let name = AltName::Dns(dns.as_str().to_string());
+            name.encodable()
+                .map_err(|e| format!("--name {:?}: {e}", dns.as_str()))?;
+            Ok(name)
         }
+        SanType::IpAddress(ip) => Ok(AltName::Ip(*ip)),
         other => Err(format!("no server certificate names {other:?}")),
     }
 }
 
 /// A subject of O, OU and CN in that order, as `UTF8String`s (OPS-operator-program-fleetctl §18).
-fn name(organization: &Organization, common_name: &str) -> Result<Name, String> {
-    let unencodable = |e: x509_cert::der::Error| format!("cannot encode the subject: {e}");
-    let mut sequence = RdnSequence::default();
+fn name(organization: &Organization, common_name: &str) -> Subject {
+    let mut subject = Subject::new();
     for (oid, value) in [
         ("2.5.4.10", organization.organization.as_deref()),
         ("2.5.4.11", organization.organizational_unit.as_deref()),
         ("2.5.4.3", Some(common_name)),
     ] {
-        let Some(value) = value else { continue };
-        let mut rdn = RelativeDistinguishedName::default();
-        rdn.insert(AttributeTypeAndValue {
-            oid: ObjectIdentifier::new(oid).map_err(|e| e.to_string())?,
-            value: Any::new(Tag::Utf8String, value.as_bytes()).map_err(unencodable)?,
-        })
-        .map_err(unencodable)?;
-        sequence.push(rdn);
+        if let Some(value) = value {
+            subject.push_utf8(oid, value);
+        }
     }
-    Name::from_der(&sequence.to_der().map_err(unencodable)?).map_err(unencodable)
-}
-
-/// A certificate (DER) as PEM.
-fn pem(der: &[u8]) -> Result<String, String> {
-    x509_cert::der::pem::encode_string("CERTIFICATE", x509_cert::der::pem::LineEnding::LF, der)
-        .map_err(|e| format!("cannot encode the certificate: {e}"))
+    subject
 }

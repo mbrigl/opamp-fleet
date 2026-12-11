@@ -5,13 +5,15 @@
 // The harness reports what opamp-go sees as one JSON object per line on stdout, and takes
 // commands as one JSON object per line on stdin.
 //
-//	opamp-go-harness client [--request-uid] [--tls ca,cert,key [--force-cert]] <url>
+//	opamp-go-harness client [--request-uid] [--tls ca,cert,key [--force-cert] [--classical]] <url>
 //	    opamp-go's Client, connected to <url>; with --tls it trusts the CA file and offers the
 //	    certificate (none when cert and key are empty), over TLS 1.3 alone. Go offers a certificate
-//	    only when the Server names its CA as acceptable; --force-cert offers it regardless
-//	opamp-go-harness server [--tls cert,key,client-ca]
+//	    only when the Server names its CA as acceptable; --force-cert offers it regardless.
+//	    --classical offers the classical key exchange groups alone
+//	opamp-go-harness server [--tls cert,key,client-ca [--classical]]
 //	    opamp-go's Server, on 127.0.0.1, any port; with --tls it serves TLS 1.3 alone and requires
-//	    a client certificate the client CA issued
+//	    a client certificate the client CA issued. --classical accepts the classical key exchange
+//	    groups alone
 package main
 
 import (
@@ -93,20 +95,22 @@ func main() {
 		requestUid := flags.Bool("request-uid", false, "ask the Server for an instance_uid")
 		files := flags.String("tls", "", "ca,cert,key")
 		force := flags.Bool("force-cert", false, "offer the certificate whatever the Server accepts")
+		classical := flags.Bool("classical", false, "offer the classical key exchange groups alone")
 		_ = flags.Parse(os.Args[2:])
 		if flags.NArg() != 1 {
 			usage()
 		}
 		var config *tls.Config
-		if config, err = clientTLS(*files, *force); err == nil {
+		if config, err = clientTLS(*files, *force, *classical); err == nil {
 			err = runClient(flags.Arg(0), *requestUid, config)
 		}
 	case "server":
 		flags := flag.NewFlagSet("server", flag.ExitOnError)
 		files := flags.String("tls", "", "cert,key,client-ca")
+		classical := flags.Bool("classical", false, "accept the classical key exchange groups alone")
 		_ = flags.Parse(os.Args[2:])
 		var config *tls.Config
-		if config, err = serverTLS(*files); err == nil {
+		if config, err = serverTLS(*files, *classical); err == nil {
 			err = runServer(config)
 		}
 	default:
@@ -119,8 +123,8 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: opamp-go-harness client [--request-uid] [--tls ca,cert,key [--force-cert]] <url>")
-	fmt.Fprintln(os.Stderr, "       opamp-go-harness server [--tls cert,key,client-ca]")
+	fmt.Fprintln(os.Stderr, "usage: opamp-go-harness client [--request-uid] [--tls ca,cert,key [--force-cert] [--classical]] <url>")
+	fmt.Fprintln(os.Stderr, "       opamp-go-harness server [--tls cert,key,client-ca [--classical]]")
 	os.Exit(2)
 }
 
@@ -149,9 +153,15 @@ func pool(file string) (*x509.CertPool, error) {
 	return certs, nil
 }
 
+// classicalCurves are the key exchange groups of a peer without ML-KEM. Go offers X25519MLKEM768
+// first unless CurvePreferences names the groups, so with these alone the key exchange is the one
+// a build of this project without the post-quantum feature makes.
+var classicalCurves = []tls.CurveID{tls.X25519, tls.CurveP256}
+
 // clientTLS trusts the CA and offers the certificate, on TLS 1.3 alone, as this project's own
-// endpoint requires of every peer. Without a certificate it offers none.
-func clientTLS(list string, force bool) (*tls.Config, error) {
+// endpoint requires of every peer. Without a certificate it offers none. With classical it offers
+// the classical key exchange groups alone.
+func clientTLS(list string, force, classical bool) (*tls.Config, error) {
 	files, err := tlsFiles(list)
 	if files == nil {
 		return nil, err
@@ -161,6 +171,9 @@ func clientTLS(list string, force bool) (*tls.Config, error) {
 		return nil, err
 	}
 	config := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
+	if classical {
+		config.CurvePreferences = classicalCurves
+	}
 	if files[1] == "" && files[2] == "" {
 		return config, nil
 	}
@@ -181,8 +194,9 @@ func clientTLS(list string, force bool) (*tls.Config, error) {
 	return config, nil
 }
 
-// serverTLS serves the certificate and requires one the client CA issued, on TLS 1.3 alone.
-func serverTLS(list string) (*tls.Config, error) {
+// serverTLS serves the certificate and requires one the client CA issued, on TLS 1.3 alone. With
+// classical it accepts the classical key exchange groups alone.
+func serverTLS(list string, classical bool) (*tls.Config, error) {
 	files, err := tlsFiles(list)
 	if files == nil {
 		return nil, err
@@ -195,7 +209,7 @@ func serverTLS(list string) (*tls.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{
+	config := &tls.Config{
 		Certificates: []tls.Certificate{identity},
 		ClientCAs:    clients,
 		ClientAuth:   tls.RequireAndVerifyClientCert,
@@ -206,7 +220,11 @@ func serverTLS(list string) (*tls.Config, error) {
 			emit("client_hello", nil)
 			return nil, nil
 		},
-	}, nil
+	}
+	if classical {
+		config.CurvePreferences = classicalCurves
+	}
+	return config, nil
 }
 
 // constantBackoff reconnects quickly, so a test that restarts the far end waits seconds, not

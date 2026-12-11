@@ -836,10 +836,29 @@ mod tests {
         .expect("a persisted request")
     }
 
+    /// One request as it persists, of the enrolment token `token`, waiting.
+    fn by_token(id: &str, token: &str) -> PersistedRequest {
+        let requester = crate::enrolment::Requester::Token(crate::enrolment::TokenRequester {
+            token: token.to_string(),
+            carried: Ok(crate::revocation::SubjectValues::default()),
+            peer: None,
+        });
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "arrived_ms": 5,
+            "key_fingerprint": id,
+            "requester": serde_json::to_value(requester).expect("requester"),
+            "csr_pem": "-----BEGIN CERTIFICATE REQUEST-----",
+            "instance_uid": "00",
+        }))
+        .expect("a persisted request")
+    }
+
     /// The acts' contract on either store: a request is taken in only while a window is open and
     /// within both bounds, a request held is answered as it stands, a decision is made once and
     /// only on a request that waits, a withdrawal keeps a decided request, and a window ends only
-    /// at the end it was given.
+    /// at the end it was given. A token holds its share of the queue as a bootstrap certificate
+    /// does (SEC-enrolment-by-token §5).
     fn acts(open: &dyn Fn() -> Box<dyn EnrolmentStore>) {
         let store = open();
         let now = 1_000;
@@ -918,16 +937,36 @@ mod tests {
         store.take(&request("e", "1"), now, 3, 2).expect("take");
         store.close_window().expect("close");
         assert_eq!(open().load().expect("load"), Some(Persisted::default()));
+
+        store.open_window(now + 100).expect("open");
+        assert_eq!(store.take(&by_token("t1", "k"), now, 5, 2), Ok(Took::Added));
+        assert_eq!(store.take(&by_token("t2", "k"), now, 5, 2), Ok(Took::Added));
+        assert_eq!(
+            store.take(&by_token("t3", "k"), now, 5, 2),
+            Ok(Took::OverShare),
+            "the token holds its share"
+        );
+        assert_eq!(
+            store.take(&by_token("u1", "m"), now, 5, 2),
+            Ok(Took::Added),
+            "another token has a share of its own"
+        );
+        assert_eq!(
+            store.take(&request("f", "1"), now, 5, 2),
+            Ok(Took::Added),
+            "a bootstrap certificate counts no request by token"
+        );
+        store.close_window().expect("close");
     }
 
-    /// Verifies: SRV-state-stores-contract-pair
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
     #[test]
     fn the_enrolment_acts_hold_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         acts(&|| Box::new(FsEnrolmentStore::open(dir.path())));
     }
 
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SEC-enrolment-by-token
     #[test]
     fn the_enrolment_acts_hold_on_postgres() {
         let Some(test) = TestDatabase::named() else {

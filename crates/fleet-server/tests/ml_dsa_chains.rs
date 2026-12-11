@@ -1,9 +1,8 @@
 //! The Agent plane's ML-DSA chains end to end over the real listener
 //! (SEC-agent-plane-ml-dsa-chains): a Server with both pairs and both client CAs admits a classical
 //! member as before and an ML-DSA member over ML-DSA chains on both sides, refuses a revoked
-//! ML-DSA certificate and closes its session, and signs a member's move over the connection. Only
-//! a build with `post-quantum` has these.
-#![cfg(feature = "post-quantum")]
+//! ML-DSA certificate and closes its session, and signs a member's move over the connection. The
+//! one test build carries ML-DSA-65 (DEV-post-quantum-in-tls-pki §6).
 
 #[path = "support/ml_dsa.rs"]
 mod ml_dsa;
@@ -114,9 +113,10 @@ async fn serve() -> Served {
     ))
     .expect("[client_ca]");
     let client_ca = || {
-        fleet_server::ca::ClientCa::for_server(&client_ca_config, &tls, None).expect("client CA")
+        fleet_server::ca::ClientCa::for_server(&client_ca_config, &tls, None, true)
+            .expect("client CA")
     };
-    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
+    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
     let data_dir = dir.path().join("fleet-configs");
     let revocations = Arc::new(
         Revocations::open(
@@ -142,7 +142,10 @@ async fn serve() -> Served {
             agent: Some(fleet_server::instance::Plane {
                 router: fleet_server::agent_app(state.clone(), admission),
                 listener,
-                tls: planes.agent.rustls_config().expect("the Agent plane's TLS"),
+                tls: planes
+                    .agent
+                    .rustls_config(true)
+                    .expect("the Agent plane's TLS"),
                 max_connections: 64,
                 max_new_connections_per_sec: None,
             }),

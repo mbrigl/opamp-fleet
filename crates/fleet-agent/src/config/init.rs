@@ -78,7 +78,7 @@ impl Beside {
         std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
-            .map(|dir| Self::in_dir(&dir))
+            .map(|dir| Self::in_dir(&dir, fleet_pki::ml_dsa::available()))
             .unwrap_or_default()
     }
 
@@ -94,12 +94,13 @@ impl Beside {
                 dir.display()
             )
         })?;
-        Ok(Self::in_dir(dir))
+        Ok(Self::in_dir(dir, fleet_pki::ml_dsa::available()))
     }
 
-    /// What lies in `dir` under the fleet's file names.
+    /// What lies in `dir` under the fleet's file names. `ml_dsa_65` is whether the build carries
+    /// ML-DSA-65, as `fleet_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki §5).
     #[must_use]
-    pub fn in_dir(dir: &Path) -> Self {
+    pub fn in_dir(dir: &Path, ml_dsa_65: bool) -> Self {
         let file = |name: &str| Some(dir.join(name)).filter(|path| path.is_file());
         let mut warnings = Vec::new();
         let pair = match (file(BOOTSTRAP_CERT_FILE), file(BOOTSTRAP_KEY_FILE)) {
@@ -166,7 +167,7 @@ impl Beside {
         let verification_key_ml_dsa = file(VERIFICATION_KEY_ML_DSA_FILE).map(|path| {
             // Nor taken by a build that cannot check the second signature: the host would be
             // installed on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
-            if !cfg!(feature = "post-quantum") {
+            if !ml_dsa_65 {
                 return Err(format!(
                     "{} lies there, and this Client is built without the post-quantum feature, \
                      so it cannot require both signatures — install a release build, build with \
@@ -2310,9 +2311,9 @@ mod tests {
     #[test]
     fn the_fleets_files_are_found_beside_the_program_by_their_names() {
         let dir = tempfile::tempdir().expect("tempdir");
-        assert_eq!(Beside::in_dir(dir.path()), Beside::default());
+        assert_eq!(Beside::in_dir(dir.path(), true), Beside::default());
         fleet_files(dir.path());
-        let beside = Beside::in_dir(dir.path());
+        let beside = Beside::in_dir(dir.path(), true);
         assert_eq!(beside.ca_file, Some(dir.path().join(SERVER_CA_FILE)));
         assert_eq!(
             beside.bootstrap,
@@ -2326,7 +2327,7 @@ mod tests {
 
         std::fs::remove_file(dir.path().join(BOOTSTRAP_KEY_FILE)).expect("remove");
         std::fs::write(dir.path().join(VERIFICATION_KEY_FILE), "not a key").expect("write");
-        let beside = Beside::in_dir(dir.path());
+        let beside = Beside::in_dir(dir.path(), true);
         assert_eq!(beside.bootstrap, None, "half a pair is no pair");
         assert_eq!(beside.verification_key, None);
         assert_eq!(beside.warnings.len(), 2, "{:?}", beside.warnings);
@@ -2338,7 +2339,7 @@ mod tests {
     fn a_default_is_what_the_file_holds_else_what_lies_beside_the_program() {
         let dir = tempfile::tempdir().expect("tempdir");
         fleet_files(dir.path());
-        let beside = Beside::in_dir(dir.path());
+        let beside = Beside::in_dir(dir.path(), true);
         let text = |name: &str| Some(dir.path().join(name).to_string_lossy().into_owned());
 
         let fresh = Defaults::of(&ClientConfig::default(), &beside);
@@ -2372,7 +2373,7 @@ mod tests {
     fn what_an_endpoint_install_answered_is_handed_on() {
         let program = tempfile::tempdir().expect("tempdir");
         fleet_files(program.path());
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         let data = tempfile::tempdir().expect("tempdir");
         let path = data.path().join(FILE_NAME);
         let endpoint = "wss://fleet.example.com/v1/opamp";
@@ -2439,7 +2440,7 @@ mod tests {
     fn an_endpoint_install_takes_the_ca_and_the_key_beside_the_program() {
         let program = tempfile::tempdir().expect("tempdir");
         fleet_files(program.path());
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         let data = tempfile::tempdir().expect("tempdir");
         let path = data.path().join(FILE_NAME);
 
@@ -2490,7 +2491,6 @@ mod tests {
     /// report the hybrid attribute; a loopback `ws://` takes neither, and without the new file
     /// nothing names it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_endpoint_install_writes_both_package_keys_from_the_fleet_files() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2500,7 +2500,7 @@ mod tests {
             format!("{}\n", ml_dsa_hex()),
         )
         .expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         assert!(beside.warnings.is_empty(), "{:?}", beside.warnings);
 
         let data = tempfile::tempdir().expect("tempdir");
@@ -2530,7 +2530,7 @@ mod tests {
             &path,
             "wss://fleet.example.com/v1/opamp",
             true,
-            &Beside::in_dir(program.path()),
+            &Beside::in_dir(program.path(), true),
         )
         .expect("write");
         let text = std::fs::read_to_string(&path).expect("read");
@@ -2541,7 +2541,6 @@ mod tests {
     /// ML-DSA-65 key, fails an install that writes a new file before anything is written, naming
     /// what is wrong (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_key_without_the_ed25519_key_or_malformed_fails_the_install() {
         let endpoint = "wss://fleet.example.com/v1/opamp";
@@ -2561,7 +2560,7 @@ mod tests {
             }
             std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), &ml_dsa)
                 .expect("write");
-            let beside = Beside::in_dir(program.path());
+            let beside = Beside::in_dir(program.path(), true);
 
             let data = tempfile::tempdir().expect("tempdir");
             let path = data.path().join(FILE_NAME);
@@ -2580,14 +2579,13 @@ mod tests {
         }
     }
 
-    /// Built without the `post-quantum` feature, `package-signing-key-ml-dsa.pub` among the fleet
-    /// files fails an install that writes a new file, naming the feature, before anything is
-    /// written; a kept file stays as it is, the install only warning (PKG-signatures-hybrid-ml-dsa
-    /// §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the capability passed as absent,
+    /// `package-signing-key-ml-dsa.pub` among the fleet files fails an install that writes a new
+    /// file, naming the feature, before anything is written; a kept file stays as it is, the
+    /// install only warning (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_the_ml_dsa_file_fails_a_new_install() {
+    fn without_ml_dsa_65_the_ml_dsa_file_fails_a_new_install() {
         let program = tempfile::tempdir().expect("tempdir");
         fleet_files(program.path());
         std::fs::write(
@@ -2595,13 +2593,20 @@ mod tests {
             ml_dsa_hex(),
         )
         .expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), false);
         let data = tempfile::tempdir().expect("tempdir");
         let path = data.path().join(FILE_NAME);
         let err = run_with_endpoint(&path, "wss://fleet.example.com/v1/opamp", true, &beside)
             .expect_err("no host on Ed25519 alone");
         assert!(err.contains(VERIFICATION_KEY_ML_DSA_FILE), "{err}");
-        assert!(err.contains("post-quantum"), "{err}");
+        assert!(
+            err.contains(
+                "lies there, and this Client is built without the post-quantum feature, so it \
+                 cannot require both signatures — install a release build, build with --features \
+                 post-quantum, or remove package-signing-key-ml-dsa.pub"
+            ),
+            "{err}"
+        );
         assert!(!path.exists(), "nothing is written");
 
         let kept = "endpoint = \"wss://kept.example/v1/opamp\"\n";
@@ -2611,14 +2616,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("read"), kept);
     }
 
-    /// Built without the `post-quantum` feature, the questionnaire's pure step refuses
-    /// `package-signing-key-ml-dsa.pub` naming the feature, even beside the Ed25519 key it was
-    /// answered from; the questionnaire itself needs a terminal, and checks the same before it
-    /// asks (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the capability passed as absent, the questionnaire's pure
+    /// step refuses `package-signing-key-ml-dsa.pub` naming the feature, even beside the Ed25519
+    /// key it was answered from; the questionnaire itself needs a terminal, and checks the same
+    /// before it asks (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_the_questionnaire_refuses_the_ml_dsa_file() {
+    fn without_ml_dsa_65_the_questionnaire_refuses_the_ml_dsa_file() {
         let program = tempfile::tempdir().expect("tempdir");
         fleet_files(program.path());
         std::fs::write(
@@ -2626,7 +2630,7 @@ mod tests {
             ml_dsa_hex(),
         )
         .expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), false);
         let offered = Answers {
             verification_key: Some(KEY_HEX.to_string()),
             ..answers()
@@ -2634,7 +2638,14 @@ mod tests {
         let err = ml_dsa_taken(&offered, &ClientConfig::default(), &beside)
             .expect_err("never taken without the feature");
         assert!(err.contains(VERIFICATION_KEY_ML_DSA_FILE), "{err}");
-        assert!(err.contains("post-quantum"), "{err}");
+        assert!(
+            err.contains(
+                "lies there, and this Client is built without the post-quantum feature, so it \
+                 cannot require both signatures — install a release build, build with --features \
+                 post-quantum, or remove package-signing-key-ml-dsa.pub"
+            ),
+            "{err}"
+        );
     }
 
     /// The Ed25519 key file is read without a leading UTF-8 byte order mark and a trailing CRLF;
@@ -2645,7 +2656,7 @@ mod tests {
         let program = tempfile::tempdir().expect("tempdir");
         let key = program.path().join(VERIFICATION_KEY_FILE);
         std::fs::write(&key, format!("\u{feff}{KEY_HEX}\r\n")).expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         assert_eq!(beside.verification_key.as_deref(), Some(KEY_HEX));
         assert!(beside.warnings.is_empty(), "{:?}", beside.warnings);
 
@@ -2654,7 +2665,7 @@ mod tests {
             .chain(KEY_HEX.encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         std::fs::write(&key, utf16).expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         assert_eq!(beside.verification_key, None);
         assert!(
             beside
@@ -2684,7 +2695,7 @@ mod tests {
             }
             std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), &ml_dsa)
                 .expect("write");
-            let beside = Beside::in_dir(program.path());
+            let beside = Beside::in_dir(program.path(), true);
             let data = tempfile::tempdir().expect("tempdir");
             let path = data.path().join(FILE_NAME);
             std::fs::write(&path, kept).expect("write");
@@ -2699,7 +2710,6 @@ mod tests {
     /// A key file with a UTF-8 byte order mark is read without it; UTF-16 text is named as such
     /// and fails a new file (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_key_file_with_a_byte_order_mark_is_read_and_utf16_is_named() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2713,7 +2723,7 @@ mod tests {
             format!("\u{feff}{}\r\n", ml_dsa_hex()),
         )
         .expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         assert_eq!(beside.verification_key.as_deref(), Some(KEY_HEX));
         assert_eq!(
             beside.verification_key_ml_dsa().expect("a key"),
@@ -2725,7 +2735,7 @@ mod tests {
             .chain(ml_dsa_hex().encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), utf16).expect("write");
-        let err = Beside::in_dir(program.path())
+        let err = Beside::in_dir(program.path(), true)
             .verification_key_ml_dsa()
             .expect_err("UTF-16");
         assert!(err.contains("UTF-16") && err.contains("ASCII"), "{err}");
@@ -2736,7 +2746,7 @@ mod tests {
             ml_dsa_hex(),
         )
         .expect("write");
-        let err = Beside::in_dir(program.path())
+        let err = Beside::in_dir(program.path(), true)
             .verification_key_ml_dsa()
             .expect_err("unusable Ed25519 key");
         assert!(err.contains("no usable Ed25519"), "{err}");
@@ -2746,7 +2756,6 @@ mod tests {
     /// it was answered from there, and only into a file that names none; an edit that removes the
     /// Ed25519 key removes the ML-DSA-65 key with it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_questionnaire_takes_the_ml_dsa_key_only_beside_the_ed25519_key_it_offered() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2756,7 +2765,7 @@ mod tests {
             ml_dsa_hex(),
         )
         .expect("write");
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         let fresh = ClientConfig::default();
         let offered = Answers {
             verification_key: Some(KEY_HEX.to_string()),
@@ -2811,7 +2820,7 @@ mod tests {
     fn an_unasked_install_enrols_with_the_pair_beside_the_program_until_enrolled() {
         let program = tempfile::tempdir().expect("tempdir");
         fleet_files(program.path());
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         let state = tempfile::tempdir().expect("tempdir");
         let config = ClientConfig {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
@@ -2955,7 +2964,7 @@ mod tests {
         assert_eq!(defaults.key_file, None);
 
         std::fs::write(dir.path().join(BOOTSTRAP_KEY_FILE), "key").expect("write");
-        let both = Beside::in_dir(dir.path());
+        let both = Beside::in_dir(dir.path(), true);
         assert_eq!(both.bootstrap, None, "the install never guesses");
         assert!(
             both.warnings.iter().any(|w| w.contains(BOOTSTRAP_P12_FILE)),
@@ -2997,7 +3006,7 @@ mod tests {
     fn an_unasked_install_opens_a_bootstrap_p12_with_the_password_file_or_fails() {
         let program = tempfile::tempdir().expect("tempdir");
         let cert_pem = p12_in(program.path());
-        let beside = Beside::in_dir(program.path());
+        let beside = Beside::in_dir(program.path(), true);
         let state = tempfile::tempdir().expect("tempdir");
         let config = ClientConfig {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
@@ -3026,7 +3035,7 @@ mod tests {
 
         let pair_only = tempfile::tempdir().expect("tempdir");
         fleet_files(pair_only.path());
-        let refused = Beside::in_dir(pair_only.path())
+        let refused = Beside::in_dir(pair_only.path(), true)
             .unasked_enrolment(&config, Some(P12_PASSWORD), &[])
             .expect_err("no file to open");
         assert!(refused.contains("--bootstrap-password-file"), "{refused}");
@@ -3757,7 +3766,7 @@ mod tests {
             ..answers()
         });
         let loaded: ClientConfig = toml::from_str(&rendered).expect("parses");
-        let loaded = loaded.checked(Path::new("rendered")).expect("checks");
+        let loaded = loaded.checked(Path::new("rendered"), true).expect("checks");
         assert_eq!(
             loaded.http_proxy().map(ToString::to_string).as_deref(),
             Some("http://[::1]:3128")
@@ -3818,7 +3827,7 @@ mod tests {
         );
         assert_eq!(
             edited
-                .checked(Path::new("edited"))
+                .checked(Path::new("edited"), true)
                 .expect("checks")
                 .http_proxy()
                 .map(ToString::to_string)
@@ -3861,7 +3870,7 @@ mod tests {
         .expect("edit");
         let added: ClientConfig = toml::from_str(&added).expect("parses");
         assert!(added
-            .checked(Path::new("added"))
+            .checked(Path::new("added"), true)
             .expect("checks")
             .http_proxy()
             .is_some());

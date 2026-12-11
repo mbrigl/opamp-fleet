@@ -17,11 +17,11 @@ path = "src/main.rs"
 # verification_key_ml_dsa` only in a build with this feature, off by default and on in the release
 # artifacts. Without it the key fails the start, and the signatures are still stored, offered and
 # served as bytes.
-# It also turns on the hybrid TLS key exchange of `opamp-connect` and `fleet-tls`
-# (SEC-key-exchange-hybrid-ml-kem §7).
-# It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
-# certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum", "dep:x509-cert"]
+# It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7),
+# and its ML-DSA-65, so the Agent plane serves its ML-DSA-65 chain, and the ML-DSA-65 of
+# `fleet-pki`, which signs that plane's ML-DSA-65 certificates (SEC-agent-plane-ml-dsa-chains §3).
+# It forwards and gates no code of this crate (DEV-post-quantum-in-tls-pki §3).
+post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]
 
 [dependencies]
 # The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).
@@ -95,13 +95,13 @@ tokio-postgres-rustls.workspace = true
 # bootstrap password and a Basic password before it is verified are held in buffers wiped on drop.
 # No TLS or crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
-# The names, and the PEM, of the ML-DSA host certificates the client CA signs, only in a build with
-# `post-quantum` (SEC-agent-plane-ml-dsa-chains §3).
-x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
+# The one test build carries ML-DSA-65 and the hybrid key exchange; a test of a default build's
+# refusal passes the capability as absent (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["post-quantum"] }
 # The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
-fleet-tls = { workspace = true, features = ["client"] }
+fleet-tls = { workspace = true, features = ["client", "post-quantum"] }
 # A Gateway in front of two instances in one test process
 # (SRV-instance-opens-chosen-planes §21).
 # The Client depends on the Server only for its own tests, so this is no cycle.
@@ -118,6 +118,3 @@ proc-macro2.workspace = true
 # The tests sign the ML-DSA-65 signatures the Server checks with `[packages]
 # verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6).
 ml-dsa = { workspace = true, features = ["getrandom"] }
-# The tests build the ML-DSA-65 certificates of the Agent plane's ML-DSA chains
-# (SEC-agent-plane-ml-dsa-chains §3).
-x509-cert = { workspace = true, features = ["builder", "pem"] }

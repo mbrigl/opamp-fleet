@@ -641,17 +641,23 @@ async fn serve() {
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
     // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional).
+    let ml_dsa_65 = fleet_tls::ml_dsa::available();
     let planes = match config
         .tls
         .as_ref()
         .ok_or_else(|| "[tls] is required".to_string())
         .and_then(|tls| {
-            fleet_server::tls::server_tls(tls, config.rest.tls.as_ref(), config.enrolment.as_ref())
+            fleet_server::tls::server_tls(
+                tls,
+                config.rest.tls.as_ref(),
+                config.enrolment.as_ref(),
+                ml_dsa_65,
+            )
         })
         .and_then(|planes| {
-            let agent = planes.agent.rustls_config()?;
-            let operator = planes.operator.rustls_config()?;
-            let enrolment = planes.enrolment.rustls_config()?;
+            let agent = planes.agent.rustls_config(ml_dsa_65)?;
+            let operator = planes.operator.rustls_config(ml_dsa_65)?;
+            let enrolment = planes.enrolment.rustls_config(ml_dsa_65)?;
             Ok((
                 agent,
                 operator,
@@ -768,7 +774,9 @@ async fn serve() {
         .client_ca
         .as_ref()
         .zip(config.tls.as_ref())
-        .map(|(section, tls)| fleet_server::ca::ClientCa::for_server(section, tls, token.as_ref()))
+        .map(|(section, tls)| {
+            fleet_server::ca::ClientCa::for_server(section, tls, token.as_ref(), ml_dsa_65)
+        })
         .transpose()
     {
         Ok(ca) => {
@@ -850,9 +858,9 @@ async fn serve() {
     // The floor of each Agent type (PKG-versions-high-water-mark-floor), checked against the same key as the package
     // signatures, and served to every member.
     // Beside it, the ML-DSA-65 key the second signature of each is checked against
-    // (PKG-signatures-hybrid-ml-dsa §6). A build without the `post-quantum` feature has none, and
-    // reports each ML-DSA-65 signature unchecked (PKG-signatures-hybrid-ml-dsa §14).
-    #[cfg(feature = "post-quantum")]
+    // (PKG-signatures-hybrid-ml-dsa §6). A build without the `post-quantum` feature has none, its
+    // start refused a key, and it reports each ML-DSA-65 signature unchecked
+    // (PKG-signatures-hybrid-ml-dsa §14).
     let ml_dsa_key = match config.packages.verification_key_ml_dsa() {
         Ok(key) => key,
         Err(e) => {
@@ -860,18 +868,14 @@ async fn serve() {
             std::process::exit(1);
         }
     };
-    #[cfg(feature = "post-quantum")]
     if ml_dsa_key.is_some() {
         info!("checking ML-DSA-65 package signatures against [packages] verification_key_ml_dsa");
     }
     let ml_dsa_verifier = || -> Option<Box<dyn fleet_server::packages::SignatureVerifier>> {
-        #[cfg(feature = "post-quantum")]
-        return ml_dsa_key.clone().map(|key| {
+        ml_dsa_key.clone().map(|key| {
             Box::new(fleet_server::config::MlDsa65Verifier::new(key))
                 as Box<dyn fleet_server::packages::SignatureVerifier>
-        });
-        #[cfg(not(feature = "post-quantum"))]
-        None
+        })
     };
     let floors = match config.packages.verification_key().and_then(|key| {
         fleet_server::floors::PackageFloors::open(records.floors()).map(|floors| {

@@ -120,8 +120,9 @@ Ten crates in one workspace
   and takes over, with its one WebSocket configuration.
   The client side builds its TLS with `fleet-tls`, and refuses plaintext off the loopback literals
   through `fleet-transport`'s `loopback` before it connects. `opamp`, `fleet-tls` and
-  `fleet-transport` are the workspace crates `opamp-connect` names. Its `post-quantum` feature
-  turns on that of the two neutral ones.
+  `fleet-transport` are the workspace crates `opamp-connect` names. It has no `post-quantum`
+  feature, and its normal graph never names `fleet-pki`
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
 - **`fleet-transport`** — the connections every end shares, below any protocol, publishable on
   its own and named by nothing of this project: no URI, no product name, no workspace crate but
   `fleet-tls`
@@ -159,10 +160,12 @@ Ten crates in one workspace
   reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer sees the
   close rather than a reset.
   Every listener chooses the suite by its own order
-  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). With the
-  `post-quantum` feature, which turns on `fleet-tls`'s, a listener holds a second, ML-DSA identity
-  and presents it to a peer that names its CA
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). A listener holds a
+  second, ML-DSA identity and presents it to a peer that names its CA
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)) where
+  `ServerTls::rustls_config` is passed `fleet-tls`'s answer that it loads ML-DSA-65; without it the
+  identity is refused, naming the feature. The crate has no `post-quantum` feature
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
   Behind `client` or `server`, `websocket` is the one configuration of every WebSocket either
   side opens: the receive limit and a read buffer of 4 KiB, sized to an Agent's messages. It is
   private to the crate: the opening and the upgrade apply it.
@@ -186,7 +189,8 @@ Ten crates in one workspace
   proxy; `fleet-tls`'s builder itself reads no proxy from the environment.
   `open_through` takes a `Proxy` besides: where the
   proxy's decision sends the endpoint through it, each address of the proxy gets the TCP
-  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB, the TLS handshake
+  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB (crate-private, so the
+  fuzz target `connect_answer` compiles that file by its path, Q-2), the TLS handshake
   and the upgrade within one bound,
   on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
   `200` ends the attempt with `Connect::Tunnel`. `opamp-connect`'s connection description carries
@@ -215,8 +219,12 @@ Ten crates in one workspace
   the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by
   its `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
   X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
-  With the same feature, `fleet_tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
-  algorithms with `ml-dsa`, and loads an ML-DSA-65 key and signs with it through `fleet-pki`'s
+  In every build, `fleet_tls::offers_x25519mlkem768` and `fleet_tls::ml_dsa::available` answer
+  whether the provider offers the hybrid and verifies and loads ML-DSA-65, and
+  `fleet_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
+  answers ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). With the
+  `post-quantum` feature, `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's
+  algorithms through `fleet-pki`, and loads an ML-DSA-65 key and signs with it through `fleet-pki`'s
   `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers `0x0905` alone
   and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its HTTPS clients
   take the rustls configuration it builds; its exempt form (`ClientTls::exempt`) offers and
@@ -234,22 +242,35 @@ Ten crates in one workspace
   fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
   skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
-  its certificate and key file. Behind the feature `post-quantum`, the adapter `ml_dsa` holds the
-  ML-DSA-65 keys and reads and builds an ML-DSA-65 request with `x509-cert`; with `issue` as well,
-  it builds ML-DSA-65 CA and leaf certificates. Through it, `read` checks that an ML-DSA CA issued
+  its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
+  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, makes a signing key fresh
+  or from its 32-byte seed, reads and builds an ML-DSA-65 request, and with `issue` as well makes
+  an ML-DSA-65 CA that issues leaves; `ml_dsa::names` owns the `Subject` and `AltName` they take,
+  and `ml_dsa` gives the PEM of what they build. Without the feature `post-quantum` it answers
+  "absent", and every operation that needs ML-DSA-65 fails saying so
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
+  `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.
+  Through it, `read` checks that an ML-DSA CA issued
   a certificate and verifies a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
-  that turns `issue` on.
+  that turns `issue` on. `fleet-pki` and `fleet-tls` are the only crates whose code changes with
+  `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
+  tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
+  and checks that the three programs compile without it. `dependency_direction.rs` holds the
+  products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
+  a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
-  `package::pair`, only with the feature `post-quantum`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
+  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `fleet-pki`'s `ml_dsa`, in
+  the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
+  [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` through `fleet-pki`'s — the URI that names a certificate's host and
   the host a certificate that names none is taken for (`host`), with the host a certificate names
@@ -293,13 +314,18 @@ Ten crates in one workspace
   PKG-signed-packages-and-delivery)
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
-  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa`, only with `post-quantum`, makes
-  the ML-DSA-65 CAs and server certificates through `fleet_pki::ml_dsa`
-  (SEC-agent-plane-ml-dsa-chains). `gpgv` verifies an upstream's OpenPGP signature
-  (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
-  within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
-  library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
-  (Q-2). What it holds in memory it reads with `fleet_transport::response::read_within`, and it
+  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa` makes the ML-DSA-65 CAs and
+  server certificates through `fleet_pki::ml_dsa`, on its `Subject` and `AltName` and as its PEM
+  (SEC-agent-plane-ml-dsa-chains), and `package` makes the ML-DSA-65 package key from its seed and
+  signs with it there too. The crate names neither `ml-dsa` nor `x509-cert`, and no code of it
+  changes with `post-quantum`: `main` passes `fleet_pki::ml_dsa::available` to `package` and
+  `pki`, which refuse every ML-DSA option where it answers "absent"
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `gpgv` verifies an
+  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
+  `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
+  upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
+  `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
+  `fleet_transport::response::read_within`, and it
   names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `fleet-tls` and names neither `opamp` nor
   `opamp-connect`. The crate
@@ -486,10 +512,13 @@ nowhere and the test does not exempt it.
   one; without `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails
   admission ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   The enrolment listener is a third listener of an instance that opens the Agent plane, at
-  `[enrolment] token_listen`, and opens no plane of its own. Behind the feature `post-quantum`,
-  the Agent plane also serves the ML-DSA chain of
-  `[tls] cert_file_ml_dsa` beside the classical one, and `client_ca_file` may hold the ML-DSA
-  client CA ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  `[enrolment] token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it
+  loads ML-DSA-65, the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside
+  the classical one, and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start
+  take that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no
+  CA apart; so does `ca`, which then reads no request as ML-DSA by its OID
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
   `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
@@ -570,8 +599,8 @@ nowhere and the test does not exempt it.
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
-  key, which `ca` signs with the ML-DSA client CA behind the feature `post-quantum`, is a renewal
-  or a move a Host makes at once
+  key, which `ca` signs with the ML-DSA client CA where `fleet-tls` answers that the build carries
+  ML-DSA-65, is a renewal or a move a Host makes at once
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the

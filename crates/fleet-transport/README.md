@@ -11,8 +11,8 @@ Without features it holds:
   `localhost`, because a name can be made to resolve anywhere. `is_plaintext`, `host_of` and
   `is_loopback_literal` are the parts it is built from.
 
-A build without a feature has no dependency. The features `response`, `client`, `server` and
-`post-quantum` exist, and none is on by default.
+A build without a feature has no dependency. The features `response`, `client` and `server`
+exist, and none is on by default.
 
 Behind `server` it holds the listener a server serves an axum router on:
 
@@ -40,8 +40,9 @@ Behind `server` it holds the listener a server serves an axum router on:
   what the peer still sends after the close frame, for up to a second and 4 MiB. A session on a
   listener is one of its sessions, which a drain closes and a shutdown waits for.
 
-With `post-quantum`, which turns on that of `fleet-tls`, a listener serves a second, ML-DSA
-identity to a peer that names its CA.
+A listener serves a second, ML-DSA identity to a peer that names its CA where the application
+passes `fleet_tls::ml_dsa::available()` and it answers yes: a build in which `fleet-tls` has its
+feature `post-quantum`. Otherwise it refuses that identity, naming the feature.
 
 Behind `client` it holds what a client shares with every other:
 

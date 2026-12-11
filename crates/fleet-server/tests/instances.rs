@@ -714,6 +714,7 @@ impl Instance {
                 },
                 &tls,
                 Some(&token),
+                true,
             )
             .expect("the client CA on the token")
         });
@@ -765,7 +766,7 @@ impl Instance {
             dir.path().join("ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let material = fleet_server::tls::server_tls(&tls, None, enrolment_config.as_ref())
+        let material = fleet_server::tls::server_tls(&tls, None, enrolment_config.as_ref(), true)
             .expect("server material");
         let throttle = throttle
             .map(|limits| Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone())));
@@ -857,7 +858,7 @@ impl Instance {
                         fleet_server::instance::Plane {
                             router,
                             listener,
-                            tls: material.agent.rustls_config().expect("agent plane"),
+                            tls: material.agent.rustls_config(true).expect("agent plane"),
                             max_connections: 64,
                             max_new_connections_per_sec: Some(200),
                         }
@@ -866,7 +867,10 @@ impl Instance {
                         fleet_server::instance::Plane {
                             router,
                             listener,
-                            tls: material.operator.rustls_config().expect("operator plane"),
+                            tls: material
+                                .operator
+                                .rustls_config(true)
+                                .expect("operator plane"),
                             max_connections: 64,
                             max_new_connections_per_sec: None,
                         }
@@ -878,7 +882,7 @@ impl Instance {
                             listener,
                             tls: material
                                 .enrolment
-                                .rustls_config()
+                                .rustls_config(true)
                                 .expect("enrolment listener"),
                             max_connections: 64,
                             max_new_connections_per_sec: Some(200),
@@ -5144,6 +5148,7 @@ fn mark_gateway(instance: &Instance, pki: &Pki, dir: &std::path::Path) {
             path("ca-key.pem"),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
     let key = KeyPair::generate().expect("key");

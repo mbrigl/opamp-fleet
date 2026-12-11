@@ -8,11 +8,11 @@
 # file, a directory, a path that does not exist, or no line at all — and the cases change one
 # path on a branch and assert which self-tests ran. The checks themselves run in every case.
 #
-# Cases run scripts/check-rust.sh with a stub cargo, for the variables its workspace test run
-# keeps away from the tests: check-all.sh runs the tests those variables name in other steps. They
-# also hold the structural tests before the workspace's build, and a failing one ending the run.
+# What scripts/check-rust.sh does is held by its own self-test, scripts/test-check-rust.sh; here
+# it is a stub like every other script. Cases hold that a checkout built into a target directory
+# outside it has its tracked files touched before any check starts.
 #
-# Inputs: scripts/check-all.sh scripts/check-rust.sh scripts/lib/
+# Inputs: scripts/check-all.sh scripts/lib/
 #
 # Usage:
 #     scripts/test-check-all.sh
@@ -24,8 +24,10 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 RUNNER="$ROOT/scripts/check-all.sh"
 
-# The cases read no real disk: the guard on free space has cases of its own below.
+# The cases read no real disk: the guard on free space has cases of its own below. Nor do they
+# build into a target directory outside their checkout, which has cases of its own too.
 export FLEET_MIN_FREE_GB=0
+unset CARGO_TARGET_DIR
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
 g() {
@@ -220,6 +222,47 @@ else
   failed=$((failed + 1)); echo "FAIL: a threshold that is no number is refused (exit $rc)" >&2
 fi
 
+# A checkout built into a target directory outside it, as a linked worktree into the main
+# checkout's, has its tracked files touched before any check starts; one built into its own target
+# directory, given or by default, is left as it is. Every stub says whether a tracked file is newer
+# than a stamp older than the run, and the files are set to before the stamp first.
+d="$(repo touched)"
+for s in "${scripts[@]}"; do
+  printf 'if [ "%s/src/by-file.sh" -nt "%s/stamp" ]; then echo "SAW NEW"; else echo "SAW OLD"; fi\n' \
+    "$d" "$work" >> "$d/$s"
+done
+g "$d" commit -q -am "stubs that read a file's time"
+g "$d" rm -q --cached lib/x.sh
+g "$d" commit -q -m "lib/x.sh untracked"
+rm "$d/src/$(basename "${tests[0]}")"
+# touched <name> <expect NEW or OLD> [env...] — set the tracked files before the stamp, run the
+# runner in the checkout with the variables, and hold what every check saw.
+touched() {
+  local name="$1" want="$2" out rc saw
+  shift 2
+  (cd "$d" && git ls-files -z | xargs -0 touch -c -t 200001010000 --)
+  touch -t 200001010000 "$d/lib/x.sh"
+  touch -t 200101010000 "$work/stamp"
+  out="$(cd "$d" && env -u CARGO_TARGET_DIR "$@" bash scripts/check-all.sh --verbose 2>&1)"; rc=$?
+  saw="$(grep -c "^SAW $want$" <<< "$out")"
+  check "$name: the runner passes" test "$rc" -eq 0
+  check "$name: every check saw the tracked files $([[ "$want" == NEW ]] && echo touched || echo as they were)" \
+    test "$saw" -gt 0 -a "$saw" -eq "$(grep -c '^SAW ' <<< "$out")"
+  if [[ "$want" == NEW ]]; then
+    check "$name: the runner says why it touched them" grep -qF "lies outside the checkout" <<< "$out"
+    check "$name: an untracked file is left as it is" test ! "$d/lib/x.sh" -nt "$work/stamp"
+    check "$name: a tracked file deleted from the working tree is not made again" \
+      test ! -e "$d/src/$(basename "${tests[0]}")"
+  else
+    check "$name: the runner says nothing of it" test "$(grep -c "lies outside the checkout" <<< "$out")" -eq 0
+  fi
+}
+# Three runs of the runner, as each costs seconds: the relative path holds that it is read
+# against the working directory and that its '..' steps are resolved before the comparison.
+touched "a target directory outside the checkout" NEW CARGO_TARGET_DIR="$work/shared/target"
+touched "the checkout's own target directory, given" OLD CARGO_TARGET_DIR=../touched/./target
+touched "no target directory given" OLD
+
 d="$(repo untouched)"
 expect "--changed on an unchanged branch runs the checks and the self-tests without a line or with a missing input" \
   "$d" "${checks[*]} $no_line $missing" "$by_file $by_dir $others" --changed
@@ -392,122 +435,6 @@ for mode in "" --changed; do
     check "with --changed a self-test was skipped there" grep -qF "skipped — neither it" "$work/out"
   fi
 done
-
-# The workspace's test run in check-rust.sh sees no variable that names a store or the G-20 stack:
-# the store steps and check-g20.sh run the tests those name. A store's variables are kept away by
-# their prefix, so one added later is kept away too; any other variable passes.
-rust="$work/rust"
-mkdir -p "$rust/scripts/lib" "$rust/bin"
-cp "$ROOT/scripts/check-rust.sh" "$rust/scripts/check-rust.sh"
-cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" \
-  "$ROOT/scripts/lib/scope.sh" "$rust/scripts/lib/"
-# A workspace whose members are listed out of the alphabet's order, each with a structural test, and
-# beside them a test that names the mark below its first line and one that names none.
-mkdir -p "$rust/crates/a/tests" "$rust/crates/b/tests"
-printf '[workspace]\nmembers = ["crates/b", "crates/a"]\n' > "$rust/Cargo.toml"
-printf '//! Structural: reads a source.\n' > "$rust/crates/a/tests/marked_a.rs"
-printf '//! Structural: reads a source.\n' > "$rust/crates/b/tests/marked_b.rs"
-printf '//! A test.\n//! Structural: no.\n' > "$rust/crates/a/tests/later.rs"
-printf '//! A test.\n' > "$rust/crates/b/tests/plain.rs"
-cat > "$rust/bin/cargo" <<'STUB'
-#!/bin/sh
-# The graphs of the three link checks name their roots, as a real 'cargo tree' does, and the
-# Client's names reqwest, as the check that it reads no platform proxy needs.
-case "$*" in
-  "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
-  "tree -p opamp-connect "*) printf 'opamp-connect v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
-  "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
-esac
-[ "$*" = "nextest run --workspace --locked --retries 0" ] || exit 0
-env | grep -E '^FLEET_(TEST_POSTGRES_|TEST_S3_|G20_STACK=)' | sed 's/^/LEAKED /'
-[ -n "${FLEET_TEST_OTHER+set}" ] && echo "OTHER KEPT"
-exit 0
-STUB
-chmod +x "$rust/bin/cargo"
-out="$(env -i PATH="$rust/bin:$PATH" HOME="$work" FLEET_TEST_PKCS11_MODULE=stub \
-  FLEET_TEST_POSTGRES_HOST=db FLEET_TEST_POSTGRES_ADDED_LATER=x \
-  FLEET_TEST_S3_ENDPOINT=http://s3:9000 FLEET_TEST_S3_ADDED_LATER=x \
-  FLEET_G20_STACK=1 FLEET_TEST_OTHER=1 bash "$rust/scripts/check-rust.sh" 2>&1)"; rc=$?
-check "check-rust.sh passes with a stub cargo" test "$rc" -eq 0
-check "the workspace's test run sees no store's variable and not FLEET_G20_STACK" \
-  test "${out/LEAKED/}" = "$out"
-check "the workspace's test run keeps every other variable" grep -qxF "OTHER KEPT" <<< "$out"
-[[ "$out" == *LEAKED* ]] && grep -F LEAKED <<< "$out" | sed 's/^/    /' >&2
-
-# The tests marked structural run before the workspace's build, in the order of the members and
-# with the workspace's features, and the first that fails ends the run: a change they refuse fails
-# without the workspace's build. A test not marked on its first line does not run there.
-cat > "$rust/bin/cargo" <<'STUB'
-#!/bin/sh
-# The query whether cargo-nextest is there is no run: it answers that it is, unrecorded.
-[ "$*" = "nextest --version" ] && exit 0
-echo "$*" >> "$CARGO_CALLS"
-[ "$*" = "$CARGO_FAILS" ] && exit 101
-case "$*" in
-  "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
-  "tree -p opamp-connect "*) printf 'opamp-connect v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
-  "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
-esac
-exit 0
-STUB
-calls="$work/cargo-calls"
-: > "$calls"
-env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
-  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
-check "check-rust.sh passes with the structural tests and a stub cargo" test "$rc" -eq 0
-first="$(head -3 "$calls" | tr '\n' ';')"
-want="test --workspace --locked --test marked_b;"
-want+="test --workspace --locked --test marked_a;build --workspace --locked;"
-check "check-rust.sh runs the marked tests first, by member, then the workspace's build" \
-  test "$first" = "$want"
-[[ "$first" == "$want" ]] || sed 's/^/    ran: /' "$calls" | head -5 >&2
-: > "$calls"
-env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
-  CARGO_FAILS="test --workspace --locked --test marked_b" \
-  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
-check "a structural test that fails ends check-rust.sh" test "$rc" -ne 0
-check "a structural test that fails ends the run before the workspace's build" \
-  test "$(tail -1 "$calls")" = "test --workspace --locked --test marked_b"
-
-# A test that reads the tree through "CARGO_MANIFEST_DIR" carries the mark or a line saying why
-# not, or check-rust.sh names it and fails before any cargo run. A test that reads only a fixture
-# it wrote needs neither, and neither does one whose comment names the variable.
-cat > "$rust/crates/a/tests/fixture.rs" <<'RS'
-//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.
-#[test]
-fn reads_its_fixture() {
-    let path = std::env::temp_dir().join("fixture");
-    std::fs::write(&path, "x").unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x");
-}
-RS
-cat > "$rust/crates/b/tests/left_out.rs" <<'RS'
-//! Runs a script of the tree.
-//!
-//! Not structural: it runs the script and decides what it does.
-fn script() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("run.sh")
-}
-RS
-: > "$calls"
-env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
-  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
-check "a test of its own fixture and one left out with a reason pass check-rust.sh" test "$rc" -eq 0
-reads='fn source() -> String {\n    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));\n'
-reads+='    std::fs::read_to_string(p.join("src/lib.rs")).unwrap()\n}\n'
-for header in '//! Reads the source.\n' '//! Reads the source.\n//!\n//! Not structural:\n'; do
-  # shellcheck disable=SC2059 # the header and the body are formats of their own
-  printf "$header$reads" > "$rust/crates/a/tests/reads_source.rs"
-  : > "$calls"
-  out="$(env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
-    bash "$rust/scripts/check-rust.sh" 2>&1)"; rc=$?
-  case="a test that reads the tree without the mark"
-  [[ "$header" == *Not* ]] && case="a test that reads the tree, left out without a reason,"
-  check "$case fails check-rust.sh" test "$rc" -ne 0
-  check "$case is named" grep -qF "crates/a/tests/reads_source.rs" <<< "$out"
-  check "$case ends the run before any cargo run" test ! -s "$calls"
-done
-rm "$rust/crates/a/tests/reads_source.rs"
 
 d="$(repo jobs-zero)"
 CHECK_ALL_JOBS=0 expect_exit "CHECK_ALL_JOBS=0 exits 2" 2 "$d"

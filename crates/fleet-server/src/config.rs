@@ -370,8 +370,7 @@ impl PackagesConfig {
     ///
     /// # Errors
     /// Returns an error naming the key when it is not hex or not the 1 952 bytes of an ML-DSA-65
-    /// public key.
-    #[cfg(feature = "post-quantum")]
+    /// public key, or when the build carries no ML-DSA-65.
     pub fn verification_key_ml_dsa(
         &self,
     ) -> Result<Option<fleet_core::package::pair::MlDsa65Key>, String> {
@@ -384,17 +383,18 @@ impl PackagesConfig {
             .transpose()
     }
 
-    /// Whether the ML-DSA-65 key may stand in this build: a build without the `post-quantum`
-    /// feature has no check to hold it to, so a key named there fails the start
-    /// (PKG-signatures-hybrid-ml-dsa §14). With the feature, whether it decodes.
+    /// Whether the ML-DSA-65 key may stand in this build: `ml_dsa_65` is whether the build
+    /// carries ML-DSA-65, as `fleet_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki
+    /// §5). A build without the `post-quantum` feature has no check to hold the key to, so a key
+    /// named there fails the start (PKG-signatures-hybrid-ml-dsa §14). With the feature, whether
+    /// it decodes.
     ///
     /// # Errors
     /// Returns an error naming the key and the feature, or what is wrong with the key.
-    pub fn check_ml_dsa_key(&self) -> Result<(), String> {
-        #[cfg(feature = "post-quantum")]
-        self.verification_key_ml_dsa()?;
-        #[cfg(not(feature = "post-quantum"))]
-        if self.verification_key_ml_dsa.is_some() {
+    pub fn check_ml_dsa_key(&self, ml_dsa_65: bool) -> Result<(), String> {
+        if ml_dsa_65 {
+            self.verification_key_ml_dsa()?;
+        } else if self.verification_key_ml_dsa.is_some() {
             return Err(
                 "[packages] verification_key_ml_dsa is set, and this Server is built without the \
                  post-quantum feature, so it cannot check an ML-DSA-65 signature — run a release \
@@ -950,12 +950,11 @@ impl crate::packages::SignatureVerifier for Ed25519Verifier {
 
 /// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::packages::SignatureVerifier): the
 /// operator's second public key from `[packages] verification_key_ml_dsa`, checked with the core's
-/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). Only in
-/// a build with the `post-quantum` feature (PKG-signatures-hybrid-ml-dsa §14).
-#[cfg(feature = "post-quantum")]
+/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). A build
+/// without the `post-quantum` feature reads no key, so it makes none
+/// (PKG-signatures-hybrid-ml-dsa §14).
 pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
 
-#[cfg(feature = "post-quantum")]
 impl MlDsa65Verifier {
     /// `key` is the decoded public key, as [`PackagesConfig::verification_key_ml_dsa`] gives it.
     #[must_use]
@@ -964,7 +963,6 @@ impl MlDsa65Verifier {
     }
 }
 
-#[cfg(feature = "post-quantum")]
 impl crate::packages::SignatureVerifier for MlDsa65Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         self.0.verifies(statement, signature)
@@ -1315,7 +1313,7 @@ fn pair<'a>(
     }
 }
 
-/// What an `_ml_dsa` key is refused with in a build without the `post-quantum` feature
+/// What an `_ml_dsa` key is refused with in a build without ML-DSA-65, the `post-quantum` feature
 /// (SEC-agent-plane-ml-dsa-chains §6).
 #[must_use]
 pub fn ml_dsa_needs_the_feature(key: &str) -> String {
@@ -1373,8 +1371,9 @@ impl ClientCaConfig {
 
     /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose
     /// certificates expire before the Client would renew them, is a configuration error rather than
-    /// a runtime surprise.
-    fn check(&self) -> Result<(), String> {
+    /// a runtime surprise. `ml_dsa_65` is whether the build serves and signs ML-DSA-65, as the
+    /// start passes it (DEV-post-quantum-in-tls-pki §5).
+    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         if self.validity_days == 0 {
             return Err("[client_ca] validity_days must be greater than zero".to_string());
         }
@@ -1392,7 +1391,6 @@ impl ClientCaConfig {
             );
         }
         // Any `_ml_dsa` key, alone or in its pair, names the feature first.
-        #[cfg(not(feature = "post-quantum"))]
         for (key, named) in [
             (
                 "[client_ca] cert_file_ml_dsa",
@@ -1403,7 +1401,7 @@ impl ClientCaConfig {
                 self.key_file_ml_dsa.is_some(),
             ),
         ] {
-            if named {
+            if named && !ml_dsa_65 {
                 return Err(ml_dsa_needs_the_feature(key));
             }
         }
@@ -1777,7 +1775,7 @@ impl ServerConfig {
                 })?;
         config
             .read_table_files()
-            .and_then(|()| config.check())
+            .and_then(|()| config.check(fleet_tls::ml_dsa::available()))
             .map_err(|e| format!("{origin}: {e}"))?;
         config.database.carry_pool_size();
         Ok(Layered {
@@ -1805,8 +1803,11 @@ impl ServerConfig {
         Ok(())
     }
 
-    /// The startup checks every layered document passes, its source aside.
-    fn check(&self) -> Result<(), String> {
+    /// The startup checks every layered document passes, its source aside. `ml_dsa_65` is
+    /// whether the build serves and signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers;
+    /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
+    /// (DEV-post-quantum-in-tls-pki §5).
+    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
         // that silently did nothing would tell them the fleet still needs it.
@@ -1845,7 +1846,7 @@ impl ServerConfig {
             offer.check()?;
         }
         if let Some(client_ca) = &self.client_ca {
-            client_ca.check()?;
+            client_ca.check(ml_dsa_65)?;
         }
         if let Some(telemetry) = &self.telemetry_offer {
             telemetry.check()?;
@@ -1855,7 +1856,8 @@ impl ServerConfig {
         }
         // A malformed key fails startup, not the first signature it would have checked (PKG-signed-packages-and-delivery).
         self.packages.verification_key()?;
-        self.packages.check_ml_dsa_key()?;
+        self.packages
+            .check_ml_dsa_key(fleet_pki::ml_dsa::available())?;
         self.blobs.check()?;
         self.database.check()?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
@@ -1948,7 +1950,7 @@ impl ServerConfig {
                 self.drain_secs
             ));
         }
-        self.check_secure()?;
+        self.check_secure(ml_dsa_65)?;
         self.check_planes()
     }
 
@@ -2038,7 +2040,7 @@ impl ServerConfig {
 
     /// The transport rules of the specification's Q-1 (SEC-tls13-bounded-input-capped-waits): the Agent plane always serves
     /// TLS, and the Operator plane off the loopback requires authentication.
-    fn check_secure(&self) -> Result<(), String> {
+    fn check_secure(&self, ml_dsa_65: bool) -> Result<(), String> {
         let Some(tls) = &self.tls else {
             return Err(
                 "[tls] is required — the Agent plane always serves TLS 1.3; set cert_file and \
@@ -2056,29 +2058,26 @@ impl ServerConfig {
         }
         // A Server that serves the ML-DSA chain also signs ML-DSA requests
         // (SEC-agent-plane-ml-dsa-chains §6).
-        #[cfg(not(feature = "post-quantum"))]
         for (key, named) in [
             ("[tls] cert_file_ml_dsa", tls.cert_file_ml_dsa.is_some()),
             ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
         ] {
-            if named {
+            if named && !ml_dsa_65 {
                 return Err(ml_dsa_needs_the_feature(key));
             }
         }
-        if tls.ml_dsa_pair()?.is_some() {
-            #[cfg(feature = "post-quantum")]
-            if self
+        if tls.ml_dsa_pair()?.is_some()
+            && self
                 .client_ca
                 .as_ref()
                 .is_some_and(|ca| ca.cert_file_ml_dsa.is_none())
-            {
-                return Err(
-                    "[tls] cert_file_ml_dsa is set while [client_ca] names no cert_file_ml_dsa \
-                     and key_file_ml_dsa — a Server that serves the ML-DSA chain also signs \
-                     ML-DSA requests"
-                        .to_string(),
-                );
-            }
+        {
+            return Err(
+                "[tls] cert_file_ml_dsa is set while [client_ca] names no cert_file_ml_dsa and \
+                 key_file_ml_dsa — a Server that serves the ML-DSA chain also signs ML-DSA \
+                 requests"
+                    .to_string(),
+            );
         }
         // The enrolment listener is a listener of its own beside both planes, and a token's request
         // is signed by the client CA (SEC-enrolment-by-token §1).
@@ -2645,7 +2644,6 @@ mod tests {
     /// Client's key of the same name: absent by default, decoded when given, and a malformed one
     /// fails startup naming it (PKG-signatures-hybrid-ml-dsa §6).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_malformed_ml_dsa_verification_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2681,26 +2679,30 @@ mod tests {
         }
     }
 
-    /// Compiled without the `post-quantum` feature, `[packages] verification_key_ml_dsa` fails
-    /// startup naming the key and the feature, a well-formed key included; unset, the Server
-    /// starts (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the capability passed as absent, `[packages]
+    /// verification_key_ml_dsa` fails startup naming the key and the feature, a well-formed key
+    /// included; unset, the Server starts (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_an_ml_dsa_key_fails_startup() {
+    fn without_ml_dsa_65_an_ml_dsa_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
-        assert_eq!(cfg.packages.check_ml_dsa_key(), Ok(()));
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("server.toml");
+        assert_eq!(cfg.packages.check_ml_dsa_key(false), Ok(()));
         let key = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
-        std::fs::write(
-            &path,
-            format!("[packages]\nverification_key_ml_dsa = \"{key}\"\n"),
-        )
-        .expect("write");
-        let err = ServerConfig::load(&path).expect_err("the key fails startup");
-        assert!(err.contains("[packages] verification_key_ml_dsa"), "{err}");
-        assert!(err.contains("post-quantum"), "{err}");
+        let cfg: ServerConfig = toml::from_str(&format!(
+            "[packages]\nverification_key_ml_dsa = \"{key}\"\n"
+        ))
+        .expect("parse");
+        assert_eq!(
+            cfg.packages.check_ml_dsa_key(false),
+            Err(
+                "[packages] verification_key_ml_dsa is set, and this Server is built without the \
+                 post-quantum feature, so it cannot check an ML-DSA-65 signature — run a release \
+                 build, build with --features post-quantum, or remove the key; without it the \
+                 signatures are still stored and offered, each reported unchecked"
+                    .to_string()
+            )
+        );
+        assert_eq!(cfg.packages.check_ml_dsa_key(true), Ok(()));
     }
 
     /// Every package is offered as a path, so a leftover `advertised_url` is named and refused
@@ -4276,6 +4278,7 @@ mod tests {
                 config.tls.as_ref().ok_or("[tls] is required")?,
                 config.rest.tls.as_ref(),
                 config.enrolment.as_ref(),
+                fleet_tls::ml_dsa::available(),
             )
             .map(|_| config)
         };
@@ -4753,10 +4756,31 @@ mod tests {
     /// present.
     fn load_ml_dsa(tls_extra: &str, client_ca_extra: &str) -> Result<ServerConfig, String> {
         let dir = tempfile::tempdir().expect("tempdir");
+        let path = write_ml_dsa(dir.path(), tls_extra, client_ca_extra);
+        ServerConfig::load(&path)
+    }
+
+    /// The configuration `load_ml_dsa` loads, held to the start's checks with `ml_dsa_65` as the
+    /// capability, as a build without ML-DSA-65 passes it (DEV-post-quantum-in-tls-pki §5).
+    fn check_ml_dsa(tls_extra: &str, client_ca_extra: &str, ml_dsa_65: bool) -> Result<(), String> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = write_ml_dsa(dir.path(), tls_extra, client_ca_extra);
+        let text = std::fs::read_to_string(&path).expect("read");
+        toml::from_str::<ServerConfig>(&text)
+            .expect("parse")
+            .check(ml_dsa_65)
+    }
+
+    /// The file `load_ml_dsa` loads, written to `dir` with the files it names.
+    fn write_ml_dsa(
+        dir: &std::path::Path,
+        tls_extra: &str,
+        client_ca_extra: &str,
+    ) -> std::path::PathBuf {
         for file in ["ca.pem", "ca-key.pem", "ml.pem", "ml-key.pem"] {
-            std::fs::write(dir.path().join(file), "x").expect("write");
+            std::fs::write(dir.join(file), "x").expect("write");
         }
-        let at = |file: &str| dir.path().join(file).display().to_string();
+        let at = |file: &str| dir.join(file).display().to_string();
         let fill = |text: &str| {
             text.replace("ML", &at("ml.pem"))
                 .replace("MK", &at("ml-key.pem"))
@@ -4769,9 +4793,9 @@ mod tests {
             at("ca-key.pem"),
             fill(client_ca_extra),
         );
-        let path = dir.path().join("server.toml");
+        let path = dir.join("server.toml");
         std::fs::write(&path, toml).expect("write");
-        ServerConfig::load(&path)
+        path
     }
 
     /// A client certificate lives at most 90 days: `[client_ca] validity_days = 91` fails the
@@ -4791,7 +4815,6 @@ mod tests {
     /// The ML-DSA client CA takes the same `validity_days`, so a `[client_ca]` that names its
     /// ML-DSA pair holds the same bound.
     /// Verifies: SEC-client-certificate-life-bounded, Q-7
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_ml_dsa_client_ca_holds_the_same_bound() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
@@ -4806,7 +4829,6 @@ mod tests {
 
     /// Each ML-DSA pair is named both or neither, naming the keys.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_pair_is_named_both_or_neither() {
         for (tls, client_ca, section) in [
@@ -4827,12 +4849,12 @@ mod tests {
         );
     }
 
-    /// A build without the `post-quantum` feature fails the start on any `_ml_dsa` key, naming
-    /// the feature.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65, as a build without the `post-quantum` feature answers, any `[tls]` or
+    /// `[client_ca]` `_ml_dsa` key fails the start with today's text naming the key and the
+    /// feature, `[client_ca]` first; without a key it starts as before.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_feature_an_ml_dsa_key_fails_the_start() {
+    fn without_ml_dsa_65_an_ml_dsa_key_fails_the_start() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
         let key_alone = "key_file_ml_dsa = \"MK\"\n";
         for (tls, client_ca, key) in [
@@ -4841,22 +4863,27 @@ mod tests {
             ("", key_alone, "[client_ca] key_file_ml_dsa"),
             (key_alone, "", "[tls] key_file_ml_dsa"),
         ] {
-            let refused = load_ml_dsa(tls, client_ca).expect_err("refused");
-            assert!(
-                refused.contains(key) && refused.contains("post-quantum"),
-                "{refused}"
+            let refused = check_ml_dsa(tls, client_ca, false).expect_err("refused");
+            assert_eq!(
+                refused,
+                format!(
+                    "{key} is set, and this Server is built without the post-quantum feature, so \
+                     it can neither serve nor sign ML-DSA-65 — run a release build, build with \
+                     --features post-quantum, or remove the key"
+                )
             );
         }
-        assert!(
-            load_ml_dsa("", "").is_ok(),
+        assert_eq!(
+            check_ml_dsa("", "", false),
+            Ok(()),
             "without a key it starts as before"
         );
+        assert_eq!(check_ml_dsa(pair, pair, true), Ok(()));
     }
 
     /// A Server that serves the ML-DSA chain signs ML-DSA requests too: `[tls] cert_file_ml_dsa`
     /// with a `[client_ca]` without its ML-DSA pair fails the start, naming the keys.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn serving_the_ml_dsa_chain_needs_the_ml_dsa_client_ca() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";

@@ -9,9 +9,11 @@
 //!   [`Identity`].
 //! - `client`, only in a build with the feature `client`, holds `ClientTls`, `Timeouts` and the
 //!   HTTPS client builder.
-//! - `ml_dsa`, only in a build with `post-quantum`, holds ML-DSA-65 in the provider, on the key of
-//!   `fleet-pki` (SEC-agent-plane-ml-dsa-chains); `x25519_mlkem768` holds the hybrid key exchange
-//!   (SEC-key-exchange-hybrid-ml-kem).
+//! - `ml_dsa` answers in every build whether the provider verifies and loads ML-DSA-65, and reads
+//!   the issuer of a certificate; only a build with `post-quantum` holds ML-DSA-65 in the
+//!   provider, on the key of `fleet-pki` (SEC-agent-plane-ml-dsa-chains), and `x25519_mlkem768`
+//!   the hybrid key exchange (SEC-key-exchange-hybrid-ml-kem). [`offers_x25519mlkem768`] answers
+//!   whether the provider offers it (DEV-post-quantum-in-tls-pki §4).
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -27,14 +29,20 @@ use zeroize::Zeroizing;
 #[cfg(feature = "client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "client")))]
 pub mod client;
-#[cfg(feature = "post-quantum")]
-#[cfg_attr(docsrs, doc(cfg(feature = "post-quantum")))]
 pub mod ml_dsa;
 #[cfg(feature = "post-quantum")]
 mod x25519_mlkem768;
 
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
+
+/// Whether [`provider`] offers the hybrid key exchange X25519MLKEM768: `true` only with
+/// `post-quantum` (DEV-post-quantum-in-tls-pki §4). Whether it verifies and loads ML-DSA-65 is
+/// [`ml_dsa::available`].
+#[must_use]
+pub const fn offers_x25519mlkem768() -> bool {
+    cfg!(feature = "post-quantum")
+}
 
 /// The ring provider with the three TLS 1.3 suites and nothing else
 /// (DEV-ten-crates-drivers-apart). A provider without a TLS 1.2 suite cannot negotiate TLS 1.2,
@@ -324,12 +332,41 @@ mod tests {
         );
     }
 
-    /// A default build offers ring's groups alone, and no hybrid.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// The answers are what the provider does: it offers the hybrid group exactly when
+    /// `offers_x25519mlkem768` says so, and maps `0x0905` to an algorithm of ML-DSA-65 exactly
+    /// when `ml_dsa::available` says so; both are the feature.
+    /// Verifies: DEV-post-quantum-in-tls-pki
+    #[test]
+    fn the_answers_are_what_the_provider_does() {
+        use rustls::pki_types::alg_id;
+        let provider = provider();
+        let hybrid = provider
+            .kx_groups
+            .iter()
+            .any(|group| group.name() == rustls::NamedGroup::X25519MLKEM768);
+        assert_eq!(offers_x25519mlkem768(), hybrid);
+        let algorithms = provider.signature_verification_algorithms;
+        let ml_dsa = algorithms
+            .mapping
+            .iter()
+            .any(|(scheme, _)| *scheme == rustls::SignatureScheme::ML_DSA_65)
+            && algorithms
+                .all
+                .iter()
+                .any(|algorithm| algorithm.public_key_alg_id() == alg_id::ML_DSA_65);
+        assert_eq!(ml_dsa::available(), ml_dsa);
+        assert_eq!(offers_x25519mlkem768(), cfg!(feature = "post-quantum"));
+        assert_eq!(ml_dsa::available(), cfg!(feature = "post-quantum"));
+    }
+
+    /// A default build offers ring's groups alone, X25519, P-256 and P-384, and no hybrid, and
+    /// answers so.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_offers_no_hybrid_group() {
         use rustls::NamedGroup;
+        assert!(!offers_x25519mlkem768());
         let groups: Vec<NamedGroup> = provider().kx_groups.iter().map(|g| g.name()).collect();
         assert_eq!(
             groups,
@@ -341,13 +378,15 @@ mod tests {
         );
     }
 
-    /// A default build verifies no ML-DSA signature and loads no ML-DSA key: its provider maps no
-    /// `0x0905` and holds no algorithm of ML-DSA-65, and a seed-form ML-DSA-65 key is refused.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// A default build verifies no ML-DSA signature and loads no ML-DSA key, and answers so: its
+    /// provider maps no `0x0905` and holds no algorithm of ML-DSA-65, and a seed-form ML-DSA-65
+    /// key is refused, so no listener can present an ML-DSA identity on it.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_verifies_and_loads_no_ml_dsa() {
         use rustls::pki_types::{alg_id, PrivatePkcs8KeyDer};
+        assert!(!ml_dsa::available());
         let provider = provider();
         let algorithms = provider.signature_verification_algorithms;
         assert!(algorithms

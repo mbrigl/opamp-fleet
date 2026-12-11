@@ -2,9 +2,8 @@
 //! (SEC-agent-plane-ml-dsa-chains §16 and §18): a Server configured from the fragments, read as
 //! `server.toml` is read, starts and presents the ML-DSA chain to a client that trusts the new
 //! bundle, and the classical chain to one that trusts the classical server CA alone. The program
-//! is run as an operator runs it; the Server runs in this process. Only a build with
-//! `post-quantum` has these.
-#![cfg(feature = "post-quantum")]
+//! is run as an operator runs it; the Server runs in this process. The one test build carries
+//! ML-DSA-65 (DEV-post-quantum-in-tls-pki §6).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -66,8 +65,9 @@ fn load(dir: &Path, fragments: &[PathBuf]) -> ServerConfig {
 fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
     let tls = config.tls.as_ref().expect("[tls]");
     let client_ca = config.client_ca.as_ref().expect("[client_ca]");
-    let ca = || fleet_server::ca::ClientCa::for_server(client_ca, tls, None).expect("client CA");
-    let planes = fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref())
+    let ca =
+        || fleet_server::ca::ClientCa::for_server(client_ca, tls, None, true).expect("client CA");
+    let planes = fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
         .expect("the Server accepts the material");
     let data_dir = config.data_dir.clone().expect("data_dir");
     let revocations = Arc::new(
@@ -92,7 +92,12 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
     tokio::spawn(
         fleet_server::listen::plane(
             listener,
-            Some(planes.agent.rustls_config().expect("agent plane config")),
+            Some(
+                planes
+                    .agent
+                    .rustls_config(true)
+                    .expect("agent plane config"),
+            ),
             64,
             fleet_transport::server::listen::Handle::new(),
         )

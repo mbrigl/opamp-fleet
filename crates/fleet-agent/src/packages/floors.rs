@@ -82,7 +82,6 @@ pub fn parse_pairs(body: &[u8]) -> Result<FloorPairs, String> {
 /// Whether `floor` is the operator's for `agent_type` by both keys: its version SemVer, its
 /// Ed25519 signature one `key` verifies and its ML-DSA-65 signature one `ml_dsa_key` verifies,
 /// both over the floor statement (PKG-signatures-hybrid-ml-dsa §3 and §9).
-#[cfg(feature = "post-quantum")]
 #[must_use]
 pub fn verifies_pair(
     key: &[u8],
@@ -153,6 +152,9 @@ pub struct FloorFile {
     /// `[packages] verification_key_ml_dsa`: with it, a floor is fetched from [`PATH_ML_DSA`] and
     /// kept only when both signatures verify (PKG-signatures-hybrid-ml-dsa §9).
     ml_dsa_key: Option<Vec<u8>>,
+    /// Whether the build carries ML-DSA-65: without it, the floors with both signatures are never
+    /// fetched (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5).
+    ml_dsa_65: bool,
     kept: Mutex<Result<Floors, String>>,
     /// When a fetch was last tried, whatever came of it.
     fetched: Mutex<Option<Instant>>,
@@ -182,16 +184,20 @@ impl FloorFile {
             path,
             key,
             ml_dsa_key: None,
+            ml_dsa_65: false,
             kept: Mutex::new(kept),
             fetched: Mutex::new(None),
         }
     }
 
     /// Requires both signatures of every floor kept from now on: `key` is the raw ML-DSA-65
-    /// public key of `[packages] verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §9).
+    /// public key of `[packages] verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §9), and
+    /// `ml_dsa_65` whether the build carries ML-DSA-65, as `fleet_pki::ml_dsa::available` answers
+    /// (DEV-post-quantum-in-tls-pki §5).
     #[must_use]
-    pub fn with_ml_dsa_key(mut self, key: Option<Vec<u8>>) -> Self {
+    pub fn with_ml_dsa_key(mut self, key: Option<Vec<u8>>, ml_dsa_65: bool) -> Self {
         self.ml_dsa_key = key;
+        self.ml_dsa_65 = ml_dsa_65;
         self
     }
 
@@ -227,7 +233,6 @@ impl FloorFile {
     /// above the one kept, as [`take`](Self::take) does for one signature. The file keeps its
     /// format: the version and the Ed25519 signature, so a Client of the release before reads it
     /// (PKG-signatures-hybrid-ml-dsa §9). Nothing is kept without both keys.
-    #[cfg(feature = "post-quantum")]
     pub fn take_pairs(&self, served: FloorPairs) {
         let (Some(key), Some(ml_dsa_key)) = (&self.key, &self.ml_dsa_key) else {
             return;
@@ -310,16 +315,15 @@ impl FloorFile {
     /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
     /// failed fetch keeps the floors held, and is logged. Nothing is fetched without a key. With
     /// the ML-DSA-65 key too, the floors with both signatures are fetched from [`PATH_ML_DSA`]
-    /// (PKG-signatures-hybrid-ml-dsa §9). A build without the `post-quantum` feature fetches the
-    /// floors with one signature alone (PKG-signatures-hybrid-ml-dsa §14).
+    /// (PKG-signatures-hybrid-ml-dsa §9). A build without ML-DSA-65, the `post-quantum` feature,
+    /// fetches the floors with one signature alone (PKG-signatures-hybrid-ml-dsa §14).
     pub async fn update(&self, config: &ClientConfig) {
         if self.key.is_none() {
             return;
         }
         *self.fetched.lock().expect("fetched lock") = Some(Instant::now());
         let fetched = match self.ml_dsa_key {
-            #[cfg(feature = "post-quantum")]
-            Some(_) => fetch_from(config, PATH_ML_DSA)
+            Some(_) if self.ml_dsa_65 => fetch_from(config, PATH_ML_DSA)
                 .await
                 .and_then(|body| parse_pairs(&body))
                 .map(|served| self.take_pairs(served)),
@@ -662,7 +666,6 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key pair: the expanded signing key and the raw public key.
-    #[cfg(feature = "post-quantum")]
     fn ml_dsa_keypair() -> (ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>, Vec<u8>) {
         use ring::rand::SecureRandom as _;
         let mut seed = [0u8; 32];
@@ -675,7 +678,6 @@ mod tests {
     }
 
     /// The floor of `agent_type` at `version` with both signatures, as [`PATH_ML_DSA`] serves it.
-    #[cfg(feature = "post-quantum")]
     fn signed_pair(
         keypair: &Ed25519KeyPair,
         ml_dsa: &ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
@@ -694,16 +696,14 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "post-quantum")]
     fn hybrid_file(dir: &Path, keypair: &Ed25519KeyPair, ml_dsa_public: &[u8]) -> FloorFile {
-        file(dir, keypair).with_ml_dsa_key(Some(ml_dsa_public.to_vec()))
+        file(dir, keypair).with_ml_dsa_key(Some(ml_dsa_public.to_vec()), true)
     }
 
     /// A Client with both keys keeps a floor whose two signatures verify, and not one where either
     /// fails, nor one with an Ed25519 signature alone. The kept file holds the version and the
     /// Ed25519 signature, as the release before writes it, so that release reads it.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_client_with_both_keys_keeps_a_floor_only_when_both_signatures_verify() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -772,7 +772,6 @@ mod tests {
     /// Each half is held to its own length: a valid pair split at another byte, which adds up to
     /// the same bytes, does not verify.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_floor_pair_split_at_another_byte_does_not_verify() {
         let operator = keypair();
@@ -806,7 +805,6 @@ mod tests {
     /// A Client with both keys fetches [`PATH_ML_DSA`], not [`PATH`], and keeps what verifies
     /// there; a Client with the Ed25519 key alone fetches [`PATH`] as before.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[tokio::test]
     async fn a_client_with_both_keys_fetches_the_floors_with_both_signatures() {
         fleet_tls::install_ring_provider();
@@ -853,13 +851,12 @@ mod tests {
         assert_eq!(floors.floor("otelcol"), Ok(Some("3.0.0".to_string())));
     }
 
-    /// Built without the `post-quantum` feature, a floor file handed an ML-DSA-65 key all the same
-    /// never fetches [`PATH_ML_DSA`]: it fetches [`PATH`], and keeps nothing from it with that key
-    /// (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the capability passed as absent, a floor file handed an
+    /// ML-DSA-65 key all the same never fetches [`PATH_ML_DSA`]: it fetches [`PATH`], and keeps
+    /// nothing from it with that key (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[tokio::test]
-    async fn without_the_post_quantum_feature_the_floors_with_both_signatures_are_never_fetched() {
+    async fn without_ml_dsa_65_the_floors_with_both_signatures_are_never_fetched() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         fleet_tls::install_ring_provider();
         let operator = keypair();
@@ -892,10 +889,10 @@ mod tests {
         std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
         let config = ClientConfig::load(&path).expect("config");
 
-        let floors = file(dir.path(), &operator).with_ml_dsa_key(Some(vec![
-            0xab;
-            fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN
-        ]));
+        let floors = file(dir.path(), &operator).with_ml_dsa_key(
+            Some(vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]),
+            false,
+        );
         floors.update(&config).await;
         assert_eq!(
             hits[0].load(Ordering::SeqCst),

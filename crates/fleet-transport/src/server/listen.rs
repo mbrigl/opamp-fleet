@@ -205,17 +205,22 @@ pub struct ServerTls {
     pub client_auth: ClientAuth,
     /// A second, ML-DSA-65 chain and key, presented instead of `identity` to a peer whose
     /// ClientHello names the CA that issued it in `certificate_authorities` and offers `0x0905`
-    /// (SEC-agent-plane-ml-dsa-chains §9). Only a build with `post-quantum` serves it; without
-    /// the feature, setting it fails [`rustls_config`](Self::rustls_config), naming the feature.
+    /// (SEC-agent-plane-ml-dsa-chains §9). Only a build whose `fleet-tls` verifies and loads
+    /// ML-DSA-65 serves it; in any other, setting it fails
+    /// [`rustls_config`](Self::rustls_config), naming the feature.
     pub ml_dsa_identity: Option<Identity>,
 }
 
 impl ServerTls {
     /// The rustls configuration for this material, with HTTP/2 and HTTP/1.1 offered by ALPN.
+    /// `ml_dsa_65` is whether the build serves an ML-DSA-65 identity, as
+    /// [`fleet_tls::ml_dsa::available`] answers; a caller passes that answer
+    /// (DEV-post-quantum-in-tls-pki §5).
     ///
     /// # Errors
-    /// Returns an error naming the part — certificate, key, or client CA — that cannot be used.
-    pub fn rustls_config(&self) -> Result<Arc<ServerConfig>, String> {
+    /// Returns an error naming the part — certificate, key, or client CA — that cannot be used,
+    /// and one naming the feature when `ml_dsa_identity` is set and `ml_dsa_65` is not.
+    pub fn rustls_config(&self, ml_dsa_65: bool) -> Result<Arc<ServerConfig>, String> {
         let certs = certificates(&self.identity.cert_pem)
             .map_err(|e| format!("the TLS certificate: {e}"))?;
         let key = private_key(&self.identity.key_pem).map_err(|e| format!("the TLS key: {e}"))?;
@@ -242,15 +247,13 @@ impl ServerTls {
             None => builder
                 .with_single_cert(certs, key)
                 .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?,
-            #[cfg(feature = "post-quantum")]
-            Some(ml_dsa) => {
+            Some(ml_dsa) if ml_dsa_65 => {
                 let provider = provider();
                 let classical = rustls::sign::CertifiedKey::from_der(certs, key, &provider)
                     .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?;
                 let chooser = ChooseChain::new(classical, ml_dsa, &provider)?;
                 builder.with_cert_resolver(Arc::new(chooser))
             }
-            #[cfg(not(feature = "post-quantum"))]
             Some(_) => {
                 return Err("the ML-DSA TLS certificate needs a build with the feature \
                             `post-quantum`"
@@ -273,7 +276,6 @@ impl ServerTls {
 /// `certificate_authorities` and offers `0x0905`, the classical one to every other peer. The
 /// offered schemes alone never choose the ML-DSA chain, so a stack that offers ML-DSA without
 /// holding this fleet's anchor still gets a chain it can verify.
-#[cfg(feature = "post-quantum")]
 #[derive(Debug)]
 struct ChooseChain {
     classical: Arc<rustls::sign::CertifiedKey>,
@@ -282,7 +284,6 @@ struct ChooseChain {
     ml_dsa_issuer: Vec<u8>,
 }
 
-#[cfg(feature = "post-quantum")]
 impl ChooseChain {
     /// Both chains, the ML-DSA one read from `ml_dsa` with the key `provider` loads.
     fn new(
@@ -305,7 +306,6 @@ impl ChooseChain {
     }
 }
 
-#[cfg(feature = "post-quantum")]
 impl rustls::server::ResolvesServerCert for ChooseChain {
     fn resolve(
         &self,
@@ -1210,7 +1210,7 @@ mod tests {
             },
             client_auth: ClientAuth::None,
         }
-        .rustls_config()
+        .rustls_config(true)
         .expect("server config");
         let acceptor = RustlsAcceptor::new(RustlsConfig::from_config(config));
         let tls = Tls {
@@ -1759,7 +1759,7 @@ mod tests {
             },
             client_auth: ClientAuth::None,
         }
-        .rustls_config()
+        .rustls_config(true)
         .expect("server config");
         (config, cert.pem())
     }

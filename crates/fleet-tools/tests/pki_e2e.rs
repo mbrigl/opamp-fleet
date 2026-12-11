@@ -90,7 +90,7 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
         )
         .expect("revocations"),
     );
-    let signer = fleet_server::ca::ClientCa::from_config(&fragment.client_ca)
+    let signer = fleet_server::ca::ClientCa::from_config(&fragment.client_ca, true)
         .expect("the client CA pki init made loads");
     // The Server issues the host's bootstrap certificate from the bootstrap CA key pki init gave
     // it, as a PKCS#12 file only (SEC-bootstrap-certificates-and-enrolment §3), and the operator extracts its pair where
@@ -137,8 +137,9 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
             .with_enrolment(Some(enrolment.clone()))
             .with_revocations(Some(revocations.clone())),
     );
-    let planes = fleet_server::tls::server_tls(&fragment.tls, None, Some(&fragment.enrolment))
-        .expect("the Server accepts the material pki init made");
+    let planes =
+        fleet_server::tls::server_tls(&fragment.tls, None, Some(&fragment.enrolment), true)
+            .expect("the Server accepts the material pki init made");
     let admission = fleet_server::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, Some(enrolment.clone()))
         .with_revocations(Some(revocations.clone()));
@@ -147,7 +148,12 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
     tokio::spawn(
         fleet_server::listen::plane(
             listener,
-            Some(planes.agent.rustls_config().expect("agent plane config")),
+            Some(
+                planes
+                    .agent
+                    .rustls_config(true)
+                    .expect("agent plane config"),
+            ),
             64,
             fleet_transport::server::listen::Handle::new(),
         )

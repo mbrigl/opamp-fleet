@@ -779,8 +779,11 @@ async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::
         server.ca.display().to_string(),
     ))
     .expect("the [tls] table");
-    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
-    let agent_tls = planes.agent.rustls_config().expect("the Agent plane's TLS");
+    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let agent_tls = planes
+        .agent
+        .rustls_config(true)
+        .expect("the Agent plane's TLS");
     let admission =
         fleet_server::agent_cases::Admission::new(true).with_enrolment(planes.issuers, None);
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
@@ -938,13 +941,11 @@ async fn opamp_go_client_against_our_tls_and_admission() {
 }
 
 /// ML-DSA-65 CAs and certificates, as the Server's tests build them.
-#[cfg(feature = "post-quantum")]
 #[path = "../../fleet-server/tests/support/ml_dsa.rs"]
 mod ml_dsa_pki;
 
 /// Our Server as [`our_tls_server`] sets it up, with an ML-DSA pair beside the classical one and
 /// the ML-DSA CA in `client_ca_file` beside `pki`'s (SEC-agent-plane-ml-dsa-chains §6, §9).
-#[cfg(feature = "post-quantum")]
 async fn our_server_with_both_chains(
     pki: &TestPki,
 ) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
@@ -972,9 +973,12 @@ async fn our_server_with_both_chains(
         at("server-ml-dsa-key.pem", &ml_dsa_server.key_pem),
     ))
     .expect("the [tls] table");
-    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
+    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
     assert!(planes.agent.ml_dsa_identity.is_some(), "both chains served");
-    let agent_tls = planes.agent.rustls_config().expect("the Agent plane's TLS");
+    let agent_tls = planes
+        .agent
+        .rustls_config(true)
+        .expect("the Agent plane's TLS");
     let admission =
         fleet_server::agent_cases::Admission::new(true).with_enrolment(planes.issuers, None);
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
@@ -988,7 +992,6 @@ async fn our_server_with_both_chains(
 /// `opamp-go`'s Client with a classical member certificate against our Server serving both
 /// chains: it names no ML-DSA CA, so it is shown the classical chain, and is admitted and
 /// reports as before (SEC-agent-plane-ml-dsa-chains §9).
-#[cfg(feature = "post-quantum")]
 async fn go_client_against_both_chains(scheme: &str) {
     let pki = TestPki::new("interop-fleet-ca");
     let (addr, state, _dir) = our_server_with_both_chains(&pki).await;
@@ -1015,7 +1018,6 @@ async fn go_client_against_both_chains(scheme: &str) {
 }
 
 // Verifies: SEC-agent-plane-ml-dsa-chains, API-protocol-checked-by-two-oracles
-#[cfg(feature = "post-quantum")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_server_serving_both_chains() {
@@ -1029,4 +1031,81 @@ async fn opamp_go_client_against_our_server_serving_both_chains() {
 fn our_client_against_opamp_go_server_requiring_a_client_certificate() {
     our_client_against_go_tls_server("wss");
     our_client_against_go_tls_server("https");
+}
+
+/// `opamp-go`'s Client offering the classical key exchange groups alone, X25519 and P-256, against
+/// our Server's TLS and admission: it is admitted and reports. The test build carries the
+/// post-quantum feature, and Go offers X25519MLKEM768 first, so only this run meets our Server with
+/// the key exchange a build without the feature makes (DEV-post-quantum-in-tls-pki §6).
+async fn go_client_over_classical_groups(scheme: &str) {
+    let pki = TestPki::new("interop-fleet-ca");
+    let (addr, state, _dir) = our_tls_server(&pki).await;
+    let url = format!("{scheme}://{addr}/v1/opamp");
+    let member = pki.issue("go-agent");
+    let go = Harness::spawn(&["client", "--tls", &member.as_client(), "--classical", &url]);
+    let uid = go.wait_for("the Go Client to start", "started", |_| true)["instance_uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    go.wait_for(
+        "the Go Client to connect over a classical key exchange",
+        "connected",
+        |_| true,
+    );
+    common::wait_until("the admitted Go Client to report its description", || {
+        state
+            .snapshot()
+            .into_iter()
+            .find(|a| uid_hex(&a.instance_uid) == uid_hex(&uid))
+            .filter(|a| a.service_name == GO_AGENT_TYPE)
+    })
+    .await;
+}
+
+// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+async fn opamp_go_client_over_classical_groups_against_our_tls_server() {
+    go_client_over_classical_groups("wss").await;
+    go_client_over_classical_groups("https").await;
+}
+
+/// Our Client against an `opamp-go` Server that accepts the classical key exchange groups alone:
+/// it reports over TLS, as a Client built without the post-quantum feature does, though the test
+/// build offers X25519MLKEM768 first (DEV-post-quantum-in-tls-pki §6).
+fn our_client_over_classical_groups(scheme: &str) {
+    let pki = TestPki::new("interop-go-ca");
+    let go = Harness::spawn(&[
+        "server",
+        "--tls",
+        &pki.issue(LOOPBACK).as_server(),
+        "--classical",
+    ]);
+    let port = go.wait_for("the Go Server to listen", "listening", |_| true)["port"]
+        .as_u64()
+        .unwrap();
+    let endpoint = format!("{scheme}://{LOOPBACK}:{port}/v1/opamp");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let member = pki.issue("our-agent");
+    let (client, _) = our_client_with(
+        dir.path(),
+        &endpoint,
+        &member.tls_table(),
+        (&member.cert, &member.key),
+    );
+    let first = go.wait_for(
+        "our Client's first report over a classical key exchange",
+        "agent_message",
+        |e| e["has_description"] == true,
+    );
+    assert_eq!(first["service_name"], "supervisor");
+    drop(client);
+}
+
+// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+#[test]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+fn our_client_against_opamp_go_server_over_classical_groups() {
+    our_client_over_classical_groups("wss");
+    our_client_over_classical_groups("https");
 }

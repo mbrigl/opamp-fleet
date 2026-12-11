@@ -531,7 +531,7 @@ impl UseCase {
 pub enum KeyKind {
     /// ECDSA, Ed25519 or RSA.
     Classical,
-    /// ML-DSA-65, only in a build with `post-quantum`.
+    /// ML-DSA-65, only where the build carries it, as `fleet_tls::ml_dsa::available` answers.
     MlDsa65,
 }
 

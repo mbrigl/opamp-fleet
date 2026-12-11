@@ -541,7 +541,10 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             &config.state_dir,
             config.package_key().map(<[u8]>::to_vec),
         )
-        .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
+        .with_ml_dsa_key(
+            config.package_key_ml_dsa().map(<[u8]>::to_vec),
+            fleet_pki::ml_dsa::available(),
+        ),
     );
     engine.set_floors(floors.clone());
     // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).

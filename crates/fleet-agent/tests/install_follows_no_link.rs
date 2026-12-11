@@ -40,7 +40,7 @@ fn fleet_files(dir: &Path) -> config::init::Beside {
         .self_signed(&key)
         .expect("certificate");
     std::fs::write(dir.join(config::init::SERVER_CA_FILE), ca.pem()).expect("write the CA");
-    config::init::Beside::in_dir(dir)
+    config::init::Beside::in_dir(dir, true)
 }
 
 const ENDPOINT: &str = "wss://fleet.example.com/v1/opamp";

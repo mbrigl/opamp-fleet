@@ -15,6 +15,10 @@ skimmed. The design revision drops what prevented nothing
 - **A rule changes everywhere it is stated** — a change to a rule, a step, or a name searches
   the tree for its old wording and for every citation of its anchor, and corrects them in the
   same change. A link check sees the anchor, never a sentence that restates it.
+- **A comment wraps at 100 columns** — as Markdown prose does, so a diff shows the sentence that
+  changed; a link or a path that does not fit stands on a line of its own.
+  `scripts/check-comment-width.sh` holds the comment lines a change adds; review holds a comment
+  after code.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.
@@ -90,6 +94,31 @@ skimmed. The design revision drops what prevented nothing
   A review fix that the clause does not allow proposes the successor in the same branch. In
   `client-bounds`, `/norestart` and the uncounted `416` were left as notes for a normalization
   and broke two binding records.
+- **A check that differs with ML-DSA-65 takes the answer as `ml_dsa_65: bool`** — under that
+  name and no other, and the name means the capability alone. `dependency_direction.rs` finds a
+  capability check by that parameter, so one named otherwise escapes it and production may pass
+  it a literal unseen
+  (DEV-post-quantum-in-tls-pki §5; the hand-off of ticket 05 of `pq-one-place`). A test where the
+  capability is not under test passes `true`, the one test build's answer.
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.
+- **A port method that a security decision reads has no default answer** — a trait method whose
+  answer admits, refuses, or revokes is required, so every implementation answers it, a wrapper
+  included. A default answers for an implementation that never asked: `LedgerStore::host_holds`
+  and `read_issued` answered "no" by default, and a wrapper that did not forward them failed open
+  (e9f66e2c0). `CertificateSigner::requested_kind` and `issuer_kind` became required for the same
+  reason (12ffd1ebe).
+- **A migration is judged against the release that runs beside it** — an additive migration
+  names the release before its own as the oldest Server
+  ([SRV-instance-opens-chosen-planes §16](adr/SRV-instance-opens-chosen-planes.md)), and the code
+  that reads its column lives with what that release leaves. Migration 22 named the release that
+  adds the column, then the one before (042439abe, d73265512). A migration whose column a store
+  reads at open extends the "older release" schemas of `crates/fleet-server/tests/instances.rs`,
+  such as `as_0_8_1` and `as_0_8_10`, with that column. Their instances run this build, which
+  reads the column at open: CI's PostgreSQL job was red at 85a9e86f1, fixed only in ebc7877c4.
+- **A test that asserts a secret is absent searches for the whole secret** — it searches for a
+  value that nothing else in the file carries by chance, never for a prefix. The Basic test of
+  `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
+  certificate's PEM carried now and then. It was filed as a possible leak (64bd85c46) and was a
+  defect of the test (c19900e50).

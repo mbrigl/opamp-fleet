@@ -16,11 +16,12 @@ path = "src/main.rs"
 [features]
 # PKG-signatures-hybrid-ml-dsa §14: the ML-DSA-65 key and signature only in a build with this
 # feature, off by default and on in the release artifacts. Without it every ML-DSA option is
-# refused, naming the feature.
-# It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7).
-# It also brings the ML-DSA-65 CAs and server certificates of `pki`, built with `x509-cert`
-# (SEC-agent-plane-ml-dsa-chains §3, §16 to §18).
-post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum"]
+# refused, naming the feature. It forwards to `fleet-pki` and `fleet-tls` alone and gates no code
+# of this crate: the program asks `fleet-pki` at run time (DEV-post-quantum-in-tls-pki §3, §5).
+# It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7)
+# and the ML-DSA-65 CAs and server certificates of `pki` (SEC-agent-plane-ml-dsa-chains §3, §16 to
+# §18).
+post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -38,7 +39,10 @@ fleet-util.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The `pki` commands make the fleet's CAs and certificates through `fleet-pki`'s `issue`
-# (DEV-ten-crates-drivers-apart §24).
+# (DEV-ten-crates-drivers-apart §24). `keygen --ml-dsa`, `sign` and `floor` with `--ml-dsa-key`
+# make the ML-DSA-65 package key from its seed and sign with it, hedged, through `fleet_pki::ml_dsa`
+# (PKG-signatures-hybrid-ml-dsa §4), and the ML-DSA-65 CAs and certificates of `pki` are built on
+# its subject and name types and written as its PEM (SEC-agent-plane-ml-dsa-chains §3).
 fleet-pki = { workspace = true, features = ["issue"] }
 # PKG-signed-packages-and-delivery: `pack` writes the containers a Client can open, so it needs the *writers* — `compress`
 # for 7z, and the gzip/tar pair for `.tar.gz` and for the tree `opamp-fleetctl package fetch`
@@ -49,14 +53,6 @@ tar.workspace = true
 # PKG-signed-packages-and-delivery: package signatures are raw Ed25519 over the artifact bytes; `keygen`/`sign` produce
 # exactly what the Client verifies.
 ring.workspace = true
-# PKG-signatures-hybrid-ml-dsa: `keygen --ml-dsa` and `sign --ml-dsa-key` make the second key and
-# signature, hedged with the system's randomness; the key wipes itself when it is dropped
-# (SEC-secrets-wiped-client-copies-locked). Only the operator program signs, so only it turns these on,
-# and only in a build with the `post-quantum` feature (PKG-signatures-hybrid-ml-dsa §14).
-ml-dsa = { workspace = true, features = ["getrandom", "zeroize"], optional = true }
-# SEC-agent-plane-ml-dsa-chains §3: the names and the PEM of the ML-DSA-65 CAs and server
-# certificates `pki` makes through `fleet_pki::ml_dsa`, only with `post-quantum`.
-x509-cert = { workspace = true, optional = true, features = ["pem"] }
 sha2.workspace = true
 # Every hash, key, and signature these tools print is hex — the form the REST API and
 # `supervisor.toml` take them in.
@@ -95,6 +91,12 @@ serde.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+# The one test build carries ML-DSA-65; a test of a default build's refusal passes the capability
+# as absent (DEV-post-quantum-in-tls-pki §6).
+fleet-pki = { workspace = true, features = ["post-quantum"] }
+# The one test build's TLS carries the hybrid key exchange and ML-DSA-65
+# (DEV-post-quantum-in-tls-pki §6).
+fleet-tls = { workspace = true, features = ["post-quantum"] }
 tempfile = "3"
 # OPS-operator-program-fleetctl: the end-to-end test runs the real Server and the real Client in-process on what
 # `pki init` wrote, reading the fragments as their configuration files are read.

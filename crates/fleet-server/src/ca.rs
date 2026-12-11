@@ -40,21 +40,22 @@ pub struct ClientCa {
     validity: Option<time::Duration>,
     /// The ML-DSA client CA, which signs a request for an ML-DSA-65 key
     /// (SEC-agent-plane-ml-dsa-chains §4, §14).
-    #[cfg(feature = "post-quantum")]
     ml_dsa: Option<MlDsaCa>,
+    /// Whether the build signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers: without
+    /// it no request and no CA is told apart as ML-DSA by its algorithm
+    /// (DEV-post-quantum-in-tls-pki §5).
+    ml_dsa_65: bool,
     /// The kind of every CA it knows — its own and those of `client_ca_file` — by the hash of
     /// its subject.
     kinds: Vec<(String, KeyKind)>,
 }
 
 /// The ML-DSA client CA and the common name its certificates carry.
-#[cfg(feature = "post-quantum")]
 struct MlDsaCa {
     authority: fleet_pki::ml_dsa::Authority,
     leaf_name: String,
 }
 
-#[cfg(feature = "post-quantum")]
 impl MlDsaCa {
     /// The pair `[client_ca] cert_file_ml_dsa` and `key_file_ml_dsa` names
     /// (SEC-agent-plane-ml-dsa-chains §5, §6): refused, naming the keys, unless the key is
@@ -93,14 +94,16 @@ impl MlDsaCa {
 }
 
 /// The kind of the CA certificate `der` and the hash of its subject, as a [`CertId`] names its
-/// issuer; `None` when it does not parse.
-fn kind_of_ca(der: &[u8]) -> Option<(String, KeyKind)> {
+/// issuer; `None` when it does not parse. Without ML-DSA-65 (`ml_dsa_65`) every CA is classical,
+/// whatever its algorithm (DEV-post-quantum-in-tls-pki §5).
+fn kind_of_ca(der: &[u8], ml_dsa_65: bool) -> Option<(String, KeyKind)> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
     let issuer = fleet_pki::name_hash(certificate.subject().as_raw());
-    #[cfg(feature = "post-quantum")]
-    if fleet_pki::ml_dsa::names_ml_dsa_65(
-        &certificate.public_key().algorithm.algorithm.to_id_string(),
-    ) {
+    if ml_dsa_65
+        && fleet_pki::ml_dsa::names_ml_dsa_65(
+            &certificate.public_key().algorithm.algorithm.to_id_string(),
+        )
+    {
         return Some((issuer, KeyKind::MlDsa65));
     }
     Some((issuer, KeyKind::Classical))
@@ -120,14 +123,15 @@ impl ClientCa {
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on).
-    pub fn from_config(config: &ClientCaConfig) -> Result<Self, String> {
-        Self::from_config_on(config, None)
+    pub fn from_config(config: &ClientCaConfig, ml_dsa_65: bool) -> Result<Self, String> {
+        Self::from_config_on(config, None, ml_dsa_65)
     }
 
     /// The client CA as the Server signs with it: loaded from `[client_ca]`, its key from a file
     /// or from `token`, and accepting a renewal proof from any CA of `tls`'s `client_ca_file`, so
     /// a host renews across a move to new CA keys
-    /// (SEC-admission-bootstrap-ca-optional §40).
+    /// (SEC-admission-bootstrap-ca-optional §40). `ml_dsa_65` is whether the build signs
+    /// ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers.
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on), and naming the file when `client_ca_file`
@@ -136,6 +140,7 @@ impl ClientCa {
         config: &ClientCaConfig,
         tls: &crate::config::TlsConfig,
         token: Option<&std::sync::Arc<crate::pkcs11::Token>>,
+        ml_dsa_65: bool,
     ) -> Result<Self, String> {
         let members = match &tls.client_ca_file {
             Some(file) => {
@@ -153,10 +158,9 @@ impl ClientCa {
             }
             None => Vec::new(),
         };
-        let ca = Self::from_config_on(config, token)?;
+        let ca = Self::from_config_on(config, token, ml_dsa_65)?;
         // While [client_ca] names its ML-DSA pair, client_ca_file holds every CA it signs with; a
         // configuration without the pair starts as before (SEC-agent-plane-ml-dsa-chains §6).
-        #[cfg(feature = "post-quantum")]
         if let (Some(ml_dsa), Some(file)) = (&ca.ml_dsa, &tls.client_ca_file) {
             for (key, path, der) in [
                 (
@@ -190,6 +194,8 @@ impl ClientCa {
     }
 
     /// Loads the CA from `[client_ca]`, its key from `key_file` or, by `key_label`, from `token`.
+    /// Its ML-DSA pair loads only where `ml_dsa_65` says the build signs ML-DSA-65; without it
+    /// either key of the pair is refused, naming the feature (DEV-post-quantum-in-tls-pki §5).
     ///
     /// # Errors
     /// As [`from_config`](Self::from_config), and naming the key when the token holds no such key
@@ -197,6 +203,7 @@ impl ClientCa {
     pub fn from_config_on(
         config: &ClientCaConfig,
         token: Option<&std::sync::Arc<crate::pkcs11::Token>>,
+        ml_dsa_65: bool,
     ) -> Result<Self, String> {
         let ca_der = first_certificate(&config.cert_file)?;
         let key = CaKey::load(
@@ -208,7 +215,6 @@ impl ClientCa {
         let leaf_name = leaf_name(&config.cert_file, &ca_der)?;
         // The configuration's check refuses these first; a caller that skips it is refused
         // here, naming the key that is set.
-        #[cfg(not(feature = "post-quantum"))]
         for (key, named) in [
             (
                 "[client_ca] cert_file_ml_dsa",
@@ -219,11 +225,10 @@ impl ClientCa {
                 config.key_file_ml_dsa.is_some(),
             ),
         ] {
-            if named {
+            if named && !ml_dsa_65 {
                 return Err(crate::config::ml_dsa_needs_the_feature(key));
             }
         }
-        #[cfg(feature = "post-quantum")]
         let ml_dsa = config
             .ml_dsa_pair()?
             .map(|(cert, key)| MlDsaCa::load(cert, key))
@@ -235,8 +240,8 @@ impl ClientCa {
             leaf_name,
             validity_days: config.validity_days,
             validity: None,
-            #[cfg(feature = "post-quantum")]
             ml_dsa,
+            ml_dsa_65,
             kinds: Vec::new(),
         };
         ca.kinds = ca.known_kinds();
@@ -245,9 +250,7 @@ impl ClientCa {
 
     /// The certificates of the CAs it signs with, DER.
     fn own_cas(&self) -> Vec<&[u8]> {
-        #[cfg_attr(not(feature = "post-quantum"), allow(unused_mut))]
         let mut own = vec![self.ca_der.as_slice()];
-        #[cfg(feature = "post-quantum")]
         own.extend(
             self.ml_dsa
                 .as_ref()
@@ -261,7 +264,7 @@ impl ClientCa {
         self.own_cas()
             .into_iter()
             .chain(self.trusted.iter().map(Vec::as_slice))
-            .filter_map(kind_of_ca)
+            .filter_map(|der| kind_of_ca(der, self.ml_dsa_65))
             .collect()
     }
 
@@ -272,11 +275,9 @@ impl ClientCa {
     /// Returns the `BadRequest` text for a request that does not parse, one for an ML-DSA-44 or
     /// ML-DSA-87 key, and one for an ML-DSA-65 key without an ML-DSA client CA.
     pub fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String> {
-        match read_request(csr_pem)?.1 {
+        match read_request(csr_pem, self.ml_dsa_65)?.1 {
             Request::Classical(_) => Ok(KeyKind::Classical),
-            #[cfg(feature = "post-quantum")]
             Request::MlDsa(_) if self.ml_dsa.is_some() => Ok(KeyKind::MlDsa65),
-            #[cfg(feature = "post-quantum")]
             Request::MlDsa(_) => Err(NO_ML_DSA_CA.to_string()),
         }
     }
@@ -319,9 +320,8 @@ impl ClientCa {
         subject: &SubjectValues,
         use_case: UseCase,
     ) -> Result<Signed, String> {
-        match read_request(csr_pem)?.1 {
+        match read_request(csr_pem, self.ml_dsa_65)?.1 {
             Request::Classical(request) => self.sign_classical(*request, host, subject, use_case),
-            #[cfg(feature = "post-quantum")]
             Request::MlDsa(request) => self.sign_ml_dsa(request, host, subject),
         }
     }
@@ -351,26 +351,25 @@ impl ClientCa {
     /// one gets: the carried values and the CA's common name, a client-authentication leaf with a
     /// serial of its own, and the host as its one name (SEC-agent-plane-ml-dsa-chains §14). An
     /// ML-DSA key is a file, so no token entry is written.
-    #[cfg(feature = "post-quantum")]
     fn sign_ml_dsa(
         &self,
         request: fleet_pki::ml_dsa::Request,
         host: &str,
         subject: &SubjectValues,
     ) -> Result<Signed, String> {
-        use x509_cert::der::asn1::Ia5String;
-        use x509_cert::ext::pkix::name::GeneralName;
+        use fleet_pki::ml_dsa::AltName;
         let ca = self.ml_dsa.as_ref().ok_or(NO_ML_DSA_CA)?;
         let (skew, not_after) = self.life()?;
-        let uri = Ia5String::new(&format!("{HOST_URI_PREFIX}{host}"))
+        let uri = AltName::Uri(format!("{HOST_URI_PREFIX}{host}"));
+        uri.encodable()
             .map_err(|e| format!("cannot name the host {host:?}: {e}"))?;
         let der = ca.authority.issue(fleet_pki::ml_dsa::Leaf {
             role: Role::Client,
-            subject: x509_name(&crate::bootstrap::carried_attributes(
+            subject: ml_dsa_subject(&crate::bootstrap::carried_attributes(
                 subject,
                 &ca.leaf_name,
             ))?,
-            names: vec![GeneralName::UniformResourceIdentifier(uri)],
+            names: vec![uri],
             key: request.key,
             skew: std::time::Duration::try_from(skew).unwrap_or_default(),
             not_after: not_after.into(),
@@ -383,12 +382,7 @@ impl ClientCa {
                     .to_string(),
             );
         }
-        let pem = x509_cert::der::pem::encode_string(
-            "CERTIFICATE",
-            x509_cert::der::pem::LineEnding::LF,
-            &der,
-        )
-        .map_err(|e| format!("cannot encode the certificate: {e}"))?;
+        let pem = fleet_pki::ml_dsa::certificate_pem(&der)?;
         Ok(Signed { facts, pem })
     }
 
@@ -483,7 +477,7 @@ impl ClientCa {
         use sha2::{Digest, Sha256};
         // The proof and the key it covers come from the one request this CSR is (CLT-modes-and-gateway §18),
         // and so does the key `sign` certifies.
-        let (csr_der, _) = read_request(csr_pem)?;
+        let (csr_der, _) = read_request(csr_pem, self.ml_dsa_65)?;
         // Neither proof stands beside the other (CLT-modes-and-gateway §21).
         let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Renewal)? else {
             return Ok(None);
@@ -743,19 +737,17 @@ fn distinguished_name(
 }
 
 /// Checks a CSR's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional): every canonical
-/// UUID in the subject or in a requested SAN that carries text must be `sender`.
+/// UUID in the subject or in a requested SAN that carries text must be `sender`. `ml_dsa_65` is
+/// whether the build reads ML-DSA-65 requests, as [`fleet_tls::ml_dsa::available`] answers.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a request that does not parse or claims another identity.
-pub fn check_claims(csr_pem: &str, sender: &[u8]) -> Result<(), String> {
-    let (der, request) = read_request(csr_pem)?;
+pub fn check_claims(csr_pem: &str, sender: &[u8], ml_dsa_65: bool) -> Result<(), String> {
+    let (der, request) = read_request(csr_pem, ml_dsa_65)?;
     let values = match request {
         Request::Classical(request) => claimed_values(&request),
-        #[cfg(feature = "post-quantum")]
         Request::MlDsa(_) => ml_dsa_claimed_values(&der)?,
     };
-    #[cfg(not(feature = "post-quantum"))]
-    let _ = der;
     for value in &values {
         for claim in uuid_claims(value) {
             if claim.as_slice() != sender {
@@ -800,7 +792,6 @@ fn claimed_values(request: &CertificateSigningRequestParams) -> Vec<String> {
 
 /// The values of an ML-DSA request a claim is searched in, as [`claimed_values`] reads a
 /// classical one: read with `x509-parser` once `read_request` has checked its signature.
-#[cfg(feature = "post-quantum")]
 fn ml_dsa_claimed_values(der: &[u8]) -> Result<Vec<String>, String> {
     use x509_parser::extensions::{GeneralName, ParsedExtension};
     let (_, request) = x509_parser::certification_request::X509CertificationRequest::from_der(der)
@@ -828,7 +819,6 @@ fn ml_dsa_claimed_values(der: &[u8]) -> Result<Vec<String>, String> {
 
 /// A subject attribute's value as text, whatever string type it is in, as [`dn_text`] reads a
 /// classical request's (SEC-admission-bootstrap-ca-optional §23).
-#[cfg(feature = "post-quantum")]
 fn attribute_text(attribute: &x509_parser::x509::AttributeTypeAndValue<'_>) -> String {
     use x509_parser::der_parser::asn1_rs::Tag;
     let value = attribute.attr_value();
@@ -898,25 +888,30 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 /// DER, and what rcgen reads from those bytes — the request's self-signature verified. Every proof,
 /// claim, and signed key is read from one request this way, never through a second PEM reader.
 ///
+/// An ML-DSA key is told by its algorithm only where `ml_dsa_65` says the build reads ML-DSA-65;
+/// without it every request is rcgen's, and one for an ML-DSA key does not parse, as in a build
+/// without the feature (DEV-post-quantum-in-tls-pki §5).
+///
 /// # Errors
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
 /// or whose signature does not verify.
-fn read_request(csr_pem: &str) -> Result<(Vec<u8>, Request), String> {
+fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), String> {
     let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
-    // An ML-DSA key is told by its algorithm and read with `x509-cert`; every other request is
+    // An ML-DSA key is told by its algorithm and read by `fleet-pki`; every other request is
     // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
-    #[cfg(feature = "post-quantum")]
-    if let Ok((_, request)) =
-        x509_parser::certification_request::X509CertificationRequest::from_der(&der)
-    {
-        let algorithm = &request.certification_request_info.subject_pki.algorithm;
-        if fleet_pki::ml_dsa::is_ml_dsa_65(
-            &algorithm.algorithm.to_id_string(),
-            "the request's key",
-        )? {
-            let request = fleet_pki::ml_dsa::request(&der)?
-                .ok_or("the certificate signing request does not parse")?;
-            return Ok((der, Request::MlDsa(request)));
+    if ml_dsa_65 {
+        if let Ok((_, request)) =
+            x509_parser::certification_request::X509CertificationRequest::from_der(&der)
+        {
+            let algorithm = &request.certification_request_info.subject_pki.algorithm;
+            if fleet_pki::ml_dsa::is_ml_dsa_65(
+                &algorithm.algorithm.to_id_string(),
+                "the request's key",
+            )? {
+                let request = fleet_pki::ml_dsa::request(&der)?
+                    .ok_or("the certificate signing request does not parse")?;
+                return Ok((der, Request::MlDsa(request)));
+            }
         }
     }
     let request = CertificateSigningRequestParams::from_der(&der.as_slice().into())
@@ -927,42 +922,28 @@ fn read_request(csr_pem: &str) -> Result<(Vec<u8>, Request), String> {
 /// What a request asks for, as the reader of its kind read it, its self-signature verified.
 enum Request {
     Classical(Box<CertificateSigningRequestParams>),
-    #[cfg(feature = "post-quantum")]
     MlDsa(fleet_pki::ml_dsa::Request),
 }
 
 /// A subject of `attributes` in their order, in the encodings [`distinguished_name`] gives a
-/// classical one, for a certificate `x509-cert` builds.
+/// classical one, for a certificate `fleet-pki`'s ML-DSA client CA issues.
 ///
 /// # Errors
 /// Returns an error for a country that a `PrintableString` cannot hold.
-#[cfg(feature = "post-quantum")]
-fn x509_name(
+fn ml_dsa_subject(
     attributes: &[(crate::bootstrap::Attribute, String)],
-) -> Result<x509_cert::name::Name, String> {
-    use x509_cert::attr::AttributeTypeAndValue;
-    use x509_cert::der::asn1::{Any, ObjectIdentifier, PrintableStringRef};
-    use x509_cert::der::{Decode as _, Encode as _, Tag};
-    use x509_cert::name::{Name, RdnSequence, RelativeDistinguishedName};
-    let unencodable = |e: x509_cert::der::Error| format!("cannot encode the subject: {e}");
-    let mut sequence = RdnSequence::default();
+) -> Result<fleet_pki::ml_dsa::Subject, String> {
+    let mut subject = fleet_pki::ml_dsa::Subject::new();
     for (attribute, value) in attributes {
-        let tag = if attribute.printable() {
-            PrintableStringRef::new(value)
+        if attribute.printable() {
+            subject
+                .push_printable(attribute.oid(), value)
                 .map_err(|_| format!("{} {value:?} is no PrintableString", attribute.key()))?;
-            Tag::PrintableString
         } else {
-            Tag::Utf8String
-        };
-        let mut rdn = RelativeDistinguishedName::default();
-        rdn.insert(AttributeTypeAndValue {
-            oid: ObjectIdentifier::new(attribute.oid()).map_err(|e| e.to_string())?,
-            value: Any::new(tag, value.as_bytes()).map_err(unencodable)?,
-        })
-        .map_err(unencodable)?;
-        sequence.push(rdn);
+            subject.push_utf8(attribute.oid(), value);
+        }
     }
-    Name::from_der(&sequence.to_der().map_err(unencodable)?).map_err(unencodable)
+    Ok(subject)
 }
 
 /// The SubjectPublicKeyInfo (DER) a certificate signing request (DER) asks to be certified.
@@ -989,21 +970,15 @@ fn not_after(validity_days: u32) -> Result<time::OffsetDateTime, String> {
 pub fn enrolment_request(
     csr_pem: &str,
     instance_uid: &[u8],
+    ml_dsa_65: bool,
 ) -> Result<crate::enrolment::Request, String> {
     use rcgen::PublicKeyData as _;
     use sha2::{Digest, Sha256};
-    let (der, request) = read_request(csr_pem)?;
-    #[cfg_attr(
-        not(feature = "post-quantum"),
-        allow(clippy::infallible_destructuring_match)
-    )]
+    let (der, request) = read_request(csr_pem, ml_dsa_65)?;
     let request = match request {
         Request::Classical(request) => request,
-        #[cfg(feature = "post-quantum")]
         Request::MlDsa(_) => return ml_dsa_enrolment_request(&der, csr_pem, instance_uid),
     };
-    #[cfg(not(feature = "post-quantum"))]
-    let _ = der;
     let subject = match request
         .params
         .distinguished_name
@@ -1022,7 +997,6 @@ pub fn enrolment_request(
 
 /// What an ML-DSA enrolment request says about itself, as [`enrolment_request`] reads a
 /// classical one: its common name and the SHA-256 of its public key.
-#[cfg(feature = "post-quantum")]
 fn ml_dsa_enrolment_request(
     der: &[u8],
     csr_pem: &str,
@@ -1097,7 +1071,7 @@ impl crate::fleet::CertificateSigner for ClientCa {
     }
 
     fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String> {
-        check_claims(csr_pem, sender)
+        check_claims(csr_pem, sender, self.ml_dsa_65)
     }
 
     fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String> {
@@ -1526,8 +1500,8 @@ mod tests {
             validity: None,
             leaf_name: leaf_name(std::path::Path::new("client-ca.pem"), &ca_der).expect("name"),
             ca_der,
-            #[cfg(feature = "post-quantum")]
             ml_dsa: None,
+            ml_dsa_65: true,
             kinds: Vec::new(),
         }
     }
@@ -1609,7 +1583,7 @@ mod tests {
     fn a_host_certificate_is_named_by_its_ca_not_by_its_request() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (cert_pem, key_pem) = named_ca("Acme Fleet Client CA");
-        let ca = ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem))
+        let ca = ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem), true)
             .expect("loads");
         let issued = ca
             .sign(
@@ -1635,7 +1609,8 @@ mod tests {
     fn a_ca_whose_certificates_name_is_too_long_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (cert_pem, key_pem) = named_ca(&format!("{} CA", "x".repeat(53)));
-        let Err(err) = ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem))
+        let Err(err) =
+            ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem), true)
         else {
             panic!("a client CA whose certificates' name is 65 characters was accepted");
         };
@@ -1647,7 +1622,9 @@ mod tests {
         };
         assert!(err.contains("longer than 64"), "{err}");
         let (cert_pem, key_pem) = named_ca(&format!("{} CA", "x".repeat(52)));
-        assert!(ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem)).is_ok());
+        assert!(
+            ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem), true).is_ok()
+        );
     }
 
     /// The bootstrap CA names its certificates as the client CA does (OPS-operator-program-fleetctl §19).
@@ -1845,7 +1822,7 @@ mod tests {
                 UseCase::MemberCsr,
             )
             .expect("signed");
-        let enrolling = enrolment_request(&request, &[]).expect("request");
+        let enrolling = enrolment_request(&request, &[], true).expect("request");
         assert_eq!(signed.facts.key_fingerprint, enrolling.key_fingerprint);
     }
 
@@ -1906,10 +1883,10 @@ mod tests {
                 format!("urn:uuid:{other}").try_into().expect("uri"),
             )],
         );
-        let error = check_claims(&request, &uid_bytes()).expect_err("another identity");
+        let error = check_claims(&request, &uid_bytes(), true).expect_err("another identity");
         assert!(error.contains(other), "{error}");
-        assert!(check_claims(&csr_with(UID, Vec::new()), &uid_bytes()).is_ok());
-        assert!(check_claims(&csr_with("edge-01", Vec::new()), &uid_bytes()).is_ok());
+        assert!(check_claims(&csr_with(UID, Vec::new()), &uid_bytes(), true).is_ok());
+        assert!(check_claims(&csr_with("edge-01", Vec::new()), &uid_bytes(), true).is_ok());
     }
 
     /// A claim in a subject attribute of another string type is read as any other.
@@ -1931,7 +1908,7 @@ mod tests {
                 .expect("csr")
                 .pem()
                 .expect("pem");
-            let error = check_claims(&request, &uid_bytes()).expect_err("a hidden claim");
+            let error = check_claims(&request, &uid_bytes(), true).expect_err("a hidden claim");
             assert!(error.contains(other), "{error}");
         }
     }
@@ -2198,8 +2175,8 @@ mod tests {
                     UseCase::MemberCsr,
                 )
                 .map(|_| ()),
-                check_claims(&crafted, &[]),
-                enrolment_request(&crafted, &[]).map(|_| ()),
+                check_claims(&crafted, &[], true),
+                enrolment_request(&crafted, &[], true).map(|_| ()),
                 bootstrap_proof(&crafted).map(|_| ()),
                 bootstrap_proof_certificate(&crafted).map(|_| ()),
             ];
@@ -2688,7 +2665,6 @@ mod tests {
 
     /// A classical client CA and an ML-DSA one in `dir`, with `client_ca_file` holding both: what
     /// `[client_ca]` and `[tls]` name for a Server that signs both kinds.
-    #[cfg(feature = "post-quantum")]
     fn both_cas(
         dir: &std::path::Path,
     ) -> (
@@ -2719,13 +2695,12 @@ mod tests {
     /// A request for an ML-DSA-65 key is signed with the ML-DSA client CA, a classical one with the
     /// classical CA, each a client-authentication leaf with the carried values and the host.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_request_is_signed_by_the_ca_of_its_keys_kind() {
         use crate::test_support::ml_dsa_pki;
         let dir = tempfile::tempdir().expect("tempdir");
         let (config, tls, _) = both_cas(dir.path());
-        let ca = ClientCa::for_server(&config, &tls, None).expect("both CAs");
+        let ca = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
         let (request, _) = ml_dsa_pki::request("edge-01");
         assert_eq!(ca.requested_kind(&request), Ok(KeyKind::MlDsa65));
         let signed = ca
@@ -2758,30 +2733,31 @@ mod tests {
     /// A request for an ML-DSA-65 key to a Server without an ML-DSA client CA, and one for an
     /// ML-DSA-44 or ML-DSA-87 key to any, is refused naming why, and nothing is signed.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_request_whose_kind_has_no_ca_or_of_another_set_is_refused() {
-        use x509_cert::builder::{Builder as _, RequestBuilder};
-        use x509_cert::der::EncodePem as _;
-        fn of_set<P>() -> String
-        where
-            P: ml_dsa::MlDsaParams
-                + x509_cert::spki::AssociatedAlgorithmIdentifier<
-                    Params = x509_cert::der::AnyRef<'static>,
-                >,
-        {
-            let key = ml_dsa::SigningKey::<P>::from_seed(&ml_dsa::Seed::default());
-            RequestBuilder::new("CN=other".parse().expect("name"))
-                .expect("builder")
-                .build::<_, ml_dsa::Signature<P>>(&key)
-                .expect("request")
-                .to_pem(x509_cert::der::pem::LineEnding::LF)
-                .expect("pem")
+        // A request of another parameter set: an ML-DSA-65 request whose algorithm identifiers,
+        // of its key and of its signature, name that set. Its key is read by its identifier first.
+        fn of_set(last_arc: u8) -> String {
+            let (pem, _) = crate::test_support::ml_dsa_pki::request("other");
+            let mut der = fleet_pki::csr::der(pem.as_bytes()).expect("der");
+            let id = [
+                0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12,
+            ];
+            let mut renamed = 0;
+            for at in 0..der.len() - id.len() {
+                if der[at..at + id.len()] == id {
+                    der[at + id.len() - 1] = last_arc;
+                    renamed += 1;
+                }
+            }
+            assert_eq!(renamed, 2, "the key's and the signature's identifier");
+            fleet_pki::ml_dsa::request_pem(&der).expect("pem")
         }
         let dir = tempfile::tempdir().expect("tempdir");
         let (cert_pem, key_pem) = named_ca("Fleet Client CA");
-        let classical = ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem))
-            .expect("classical CA");
+        let classical =
+            ClientCa::from_config(&client_ca_config(dir.path(), &cert_pem, &key_pem), true)
+                .expect("classical CA");
         let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
         assert_eq!(
             classical.requested_kind(&request),
@@ -2792,11 +2768,8 @@ mod tests {
             Err(NO_ML_DSA_CA.to_string())
         );
         let (config, tls, _) = both_cas(dir.path());
-        let both = ClientCa::for_server(&config, &tls, None).expect("both CAs");
-        for (request, set) in [
-            (of_set::<ml_dsa::MlDsa44>(), "ML-DSA-44"),
-            (of_set::<ml_dsa::MlDsa87>(), "ML-DSA-87"),
-        ] {
+        let both = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
+        for (request, set) in [(of_set(0x11), "ML-DSA-44"), (of_set(0x13), "ML-DSA-87")] {
             let refused = both.requested_kind(&request).expect_err("refused");
             assert!(refused.contains(set), "{refused}");
             let refused = both
@@ -2809,18 +2782,17 @@ mod tests {
     /// An ML-DSA request's claims, its enrolment fingerprint and its renewal proof are read as a
     /// classical one's are.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_request_is_read_as_a_classical_one() {
         use crate::test_support::ml_dsa_pki;
         let dir = tempfile::tempdir().expect("tempdir");
         let (config, tls, ml_dsa) = both_cas(dir.path());
-        let ca = ClientCa::for_server(&config, &tls, None).expect("both CAs");
+        let ca = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
         let (claiming, _) = ml_dsa_pki::request(UID);
-        assert!(check_claims(&claiming, &uid_bytes()).is_ok());
-        let refused = check_claims(&claiming, &[0; 16]).expect_err("another identity");
+        assert!(check_claims(&claiming, &uid_bytes(), true).is_ok());
+        let refused = check_claims(&claiming, &[0; 16], true).expect_err("another identity");
         assert!(refused.contains("claims the instance_uid"), "{refused}");
-        let enrolling = enrolment_request(&claiming, &[]).expect("enrolment request");
+        let enrolling = enrolment_request(&claiming, &[], true).expect("enrolment request");
         assert_eq!(enrolling.subject, format!("CN={UID}"));
         let signed = ca
             .sign(
@@ -2849,27 +2821,26 @@ mod tests {
     /// While `[client_ca]` names its ML-DSA pair, `client_ca_file` holds every CA it signs with;
     /// a pair whose key is not the certificate's, or not ML-DSA-65, fails the start naming it.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_ml_dsa_client_ca_is_refused_unless_it_is_whole_and_trusted() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (config, tls, _) = both_cas(dir.path());
         let (cert_pem, _) = named_ca("Fleet Client CA");
         std::fs::write(dir.path().join("client-cas.pem"), cert_pem).expect("write");
-        let Err(refused) = ClientCa::for_server(&config, &tls, None) else {
+        let Err(refused) = ClientCa::for_server(&config, &tls, None, true) else {
             panic!("a CA outside client_ca_file");
         };
         assert!(refused.contains("[client_ca] cert_file"), "{refused}");
         assert!(refused.contains("client_ca_file"), "{refused}");
         let other = crate::test_support::ml_dsa_pki::MlDsaCa::new("Other");
         std::fs::write(dir.path().join("client-ca-ml-dsa-key.pem"), &other.key_pem).expect("write");
-        let Err(refused) = ClientCa::from_config(&config) else {
+        let Err(refused) = ClientCa::from_config(&config, true) else {
             panic!("another key");
         };
         assert!(refused.contains("key_file_ml_dsa"), "{refused}");
         let (_, classical_key) = named_ca("Other");
         std::fs::write(dir.path().join("client-ca-ml-dsa-key.pem"), classical_key).expect("write");
-        let Err(refused) = ClientCa::from_config(&config) else {
+        let Err(refused) = ClientCa::from_config(&config, true) else {
             panic!("a classical key");
         };
         assert!(
@@ -2914,23 +2885,186 @@ mod tests {
             dir.path().join("client-cas.pem")
         ))
         .expect("tls");
-        let ca = ClientCa::for_server(&config, &tls, None).expect("client CA");
+        let ca = ClientCa::for_server(&config, &tls, None, true).expect("client CA");
         assert_ends_days_after_issue(&ca, &csr("edge-01"), 90);
     }
 
     /// The ML-DSA client CA takes the same `validity_days`: at the bound, it issues an ML-DSA-65
     /// client certificate that ends 90 days after it is issued.
     /// Verifies: SEC-client-certificate-life-bounded, Q-7
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_client_certificate_ends_90_days_after_issue() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut config, tls, _) = both_cas(dir.path());
         config.validity_days = crate::config::MAX_CLIENT_CERTIFICATE_DAYS;
-        let ca = ClientCa::for_server(&config, &tls, None).expect("both CAs");
+        let ca = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
         let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
         assert_eq!(ca.requested_kind(&request), Ok(KeyKind::MlDsa65));
         assert_ends_days_after_issue(&ca, &request, 90);
+    }
+
+    /// The subject of an ML-DSA-65 client certificate, DER: the six values of [`six_values`] in
+    /// certificate order, the country a `PrintableString` and the rest `UTF8String`s, then the
+    /// common name the ML-DSA client CA's name gives, each in an RDN of its own.
+    const ML_DSA_SUBJECT: &str = concat!(
+        "3081b8310b30090603550406130241543118301606035504080c0f4f626572c3b673746572726569",
+        "6368310d300b06035504070c044c696e7a31133011060355040a0c0a4b756e646520476d62483112",
+        "3010060355040b0c095765726b204e6f7264312d302b06035504610c2436663163306239652d3261",
+        "34642d346335352d396231652d3064326633613462356336643128302606035504030c1f466c6565",
+        "74204d4c2d44534120436c69656e74204365727469666963617465",
+    );
+
+    /// The subject alternative names of an ML-DSA-65 client certificate for `host-1`, DER: the
+    /// host's URI alone.
+    const ML_DSA_SAN: &str = "301d861b75726e3a6f70616d702d666c6565743a686f73743a686f73742d31";
+
+    /// What an ML-DSA-65 client certificate the Server signs is made of keeps the shape it had
+    /// before its names moved into `fleet-pki`: the subject byte for byte, and the same as the
+    /// classical construction gives the same values; the issuer the CA's subject; the host's URI as
+    /// the one name; and the extensions in `rcgen`'s order with their criticality.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn an_ml_dsa_client_certificate_keeps_its_names_and_extensions() {
+        use x509_parser::extensions::ParsedExtension;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (config, tls, ml_dsa) = both_cas(dir.path());
+        let ca = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
+        let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
+        let signed = ca
+            .sign(&request, "host-1", &six_values(), UseCase::MemberCsr)
+            .expect("signed");
+        let der = cert_der(&signed.pem);
+        let (_, leaf) = X509Certificate::from_der(&der).expect("parses");
+        let subject = hex::encode(leaf.subject().as_raw());
+        let ca_der = cert_der(&ml_dsa.cert_pem);
+        let (_, ca_cert) = X509Certificate::from_der(&ca_der).expect("CA parses");
+        assert_eq!(leaf.issuer().as_raw(), ca_cert.subject().as_raw());
+
+        // The classical construction of the same values under the same common name.
+        let leaf_name = fleet_core::naming::leaf_common_name("Fleet ML-DSA Client CA");
+        let mut params = rcgen::CertificateParams::default();
+        params.distinguished_name = distinguished_name(&crate::bootstrap::carried_attributes(
+            &six_values(),
+            &leaf_name,
+        ))
+        .expect("a name");
+        let classical = params
+            .self_signed(&KeyPair::generate().expect("key"))
+            .expect("classical");
+        let (_, classical) = X509Certificate::from_der(classical.der()).expect("parses");
+        assert_eq!(leaf.subject().as_raw(), classical.subject().as_raw());
+
+        let mut extensions = Vec::new();
+        let mut sans = 0;
+        for extension in leaf.extensions() {
+            if let ParsedExtension::SubjectAlternativeName(_) = extension.parsed_extension() {
+                assert_eq!(hex::encode(extension.value), ML_DSA_SAN);
+                sans += 1;
+            }
+            extensions.push((extension.oid.to_id_string(), extension.critical));
+        }
+        assert_eq!(subject, ML_DSA_SUBJECT);
+        assert_eq!(
+            extensions,
+            [
+                ("2.5.29.17", false),
+                ("2.5.29.15", true),
+                ("2.5.29.37", false),
+                ("2.5.29.14", false),
+                ("2.5.29.19", true),
+            ]
+            .map(|(oid, critical)| (oid.to_string(), critical))
+        );
+        assert_eq!(sans, 1);
+    }
+
+    /// Without ML-DSA-65, as a build without the `post-quantum` feature answers, the CA refuses
+    /// its ML-DSA pair, and either lone key of it, naming the first key set and the feature, in
+    /// the text a build without the feature gives today; the files are not read.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn without_ml_dsa_65_the_client_ca_refuses_its_ml_dsa_pair_naming_the_feature() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut config, tls, _) = both_cas(dir.path());
+        let refusal = |key: &str| {
+            format!(
+                "{key} is set, and this Server is built without the post-quantum feature, so it \
+                 can neither serve nor sign ML-DSA-65 — run a release build, build with \
+                 --features post-quantum, or remove the key"
+            )
+        };
+        let pair = refusal("[client_ca] cert_file_ml_dsa");
+        assert_eq!(
+            ClientCa::from_config(&config, false).err(),
+            Some(pair.clone())
+        );
+        assert_eq!(
+            ClientCa::for_server(&config, &tls, None, false).err(),
+            Some(pair)
+        );
+        for (cert, key, named) in [
+            (true, false, "[client_ca] cert_file_ml_dsa"),
+            (false, true, "[client_ca] key_file_ml_dsa"),
+        ] {
+            config.cert_file_ml_dsa = cert.then(|| dir.path().join("absent.pem"));
+            config.key_file_ml_dsa = key.then(|| dir.path().join("absent-key.pem"));
+            assert_eq!(
+                ClientCa::from_config(&config, false).err(),
+                Some(refusal(named))
+            );
+        }
+    }
+
+    /// Without ML-DSA-65 the Server treats an ML-DSA request as a build without the feature
+    /// does today: read as a classical one, it does not parse, so it is neither signed, nor
+    /// filed, nor searched for claims. An ML-DSA CA in `client_ca_file` is not told apart: it is
+    /// known as classical. With ML-DSA-65 the same CA is known as ML-DSA.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn without_ml_dsa_65_an_ml_dsa_request_and_ca_are_treated_as_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (cert_pem, key_pem) = named_ca("Fleet Client CA");
+        let config = client_ca_config(dir.path(), &cert_pem, &key_pem);
+        let ml_dsa = crate::test_support::ml_dsa_pki::MlDsaCa::new("Fleet ML-DSA Client CA");
+        std::fs::write(
+            dir.path().join("client-cas.pem"),
+            format!("{cert_pem}{}", ml_dsa.cert_pem),
+        )
+        .expect("write");
+        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+            "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
+            dir.path().join("client-cas.pem")
+        ))
+        .expect("tls");
+        let issuer = {
+            let der = cert_der(&ml_dsa.cert_pem);
+            let (_, ca) = X509Certificate::from_der(&der).expect("CA");
+            fleet_pki::name_hash(ca.subject().as_raw())
+        };
+        let (request, _) = crate::test_support::ml_dsa_pki::request(UID);
+        let absent = ClientCa::for_server(&config, &tls, None, false).expect("classical CA");
+        assert_eq!(absent.issuer_kind(&issuer), Some(KeyKind::Classical));
+        for refused in [
+            absent.requested_kind(&request).map(|_| ()),
+            absent
+                .sign(&request, "host-1", &six_values(), UseCase::MemberCsr)
+                .map(|_| ()),
+            absent.renewal_proof(&request).map(|_| ()),
+            check_claims(&request, &uid_bytes(), false),
+            enrolment_request(&request, &[], false).map(|_| ()),
+        ] {
+            let refused = refused.expect_err("not read");
+            assert!(
+                refused.starts_with("the certificate signing request does not parse"),
+                "{refused}"
+            );
+        }
+        let present = ClientCa::for_server(&config, &tls, None, true).expect("classical CA");
+        assert_eq!(present.issuer_kind(&issuer), Some(KeyKind::MlDsa65));
+        assert_eq!(
+            present.requested_kind(&request),
+            Err(NO_ML_DSA_CA.to_string())
+        );
     }
 
     /// Without an ML-DSA pair, a `[client_ca]` CA that `client_ca_file` does not hold still starts,
@@ -2948,6 +3082,6 @@ mod tests {
             dir.path().join("client-cas.pem")
         ))
         .expect("tls");
-        assert!(ClientCa::for_server(&config, &tls, None).is_ok());
+        assert!(ClientCa::for_server(&config, &tls, None, true).is_ok());
     }
 }

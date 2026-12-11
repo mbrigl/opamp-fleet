@@ -6,9 +6,10 @@
 //! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and `issue`,
 //! only in a build with the feature `issue`, holds what every certificate it makes gets: its
 //! serial and how far its life starts before it is signed. [`key`] is a host or CA key of either
-//! kind, [`csr`] decodes a request strictly and reads a URI it asks for, and `ml_dsa`, only in a
-//! build with `post-quantum`, reads ML-DSA-65 requests and builds ML-DSA-65 certificates with
-//! `x509-cert` (SEC-agent-plane-ml-dsa-chains).
+//! kind, and [`csr`] decodes a request strictly and reads a URI it asks for. [`ml_dsa`] answers in
+//! every build whether the build carries ML-DSA-65, and reads and verifies with an ML-DSA-65 public
+//! key; only in a build with `post-quantum` does it read ML-DSA-65 requests and build ML-DSA-65
+//! certificates with `x509-cert` (SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki §4).
 
 #![forbid(unsafe_code)]
 
@@ -16,7 +17,6 @@ pub mod csr;
 #[cfg(feature = "issue")]
 pub mod issue;
 pub mod key;
-#[cfg(feature = "post-quantum")]
 pub mod ml_dsa;
 pub mod read;
 

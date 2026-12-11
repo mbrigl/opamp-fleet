@@ -29,11 +29,15 @@ Two features add to it, and neither is on by default:
 - `post-quantum` — the hybrid key exchange X25519MLKEM768, offered first in front of ring's
   X25519, P-256 and P-384, with ML-KEM-768 from
   [libcrux-ml-kem](https://crates.io/crates/libcrux-ml-kem); and ML-DSA-65 of FIPS 204 in the
-  provider, `fleet_tls::ml_dsa`: a verification algorithm under `0x0905` and a key provider that
-  loads an ML-DSA-65 key in the PKCS#8 `seed` form with
-  [fleet-pki](https://crates.io/crates/fleet-pki). A client whose CA file holds an ML-DSA-65 CA
-  accepts only a chain that ends at one and is signed with ML-DSA-65 throughout. A default build
-  carries no ML-DSA and no ML-KEM code.
+  provider: a verification algorithm under `0x0905` and a key provider that loads an ML-DSA-65
+  key in the PKCS#8 `seed` form with [fleet-pki](https://crates.io/crates/fleet-pki). A client
+  whose CA file holds an ML-DSA-65 CA accepts only a chain that ends at one and is signed with
+  ML-DSA-65 throughout. A default build carries no ML-DSA and no ML-KEM code.
+
+Every build answers what it carries: `fleet_tls::offers_x25519mlkem768()` whether the provider
+offers the hybrid, and `fleet_tls::ml_dsa::available()` whether it verifies and loads ML-DSA-65.
+An application passes these answers to what differs with them, and `fleet_tls::ml_dsa::issuer_of`
+reads the issuer of a certificate in every build.
 
 ## Versions
 

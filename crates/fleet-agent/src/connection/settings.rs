@@ -966,7 +966,7 @@ mod tests {
                 ca_pem: ca.pem().into_bytes(),
             },
         }
-        .rustls_config()
+        .rustls_config(true)
         .expect("server config");
         let router = axum::Router::new().route("/v1/opamp", axum::routing::post(|| async { "" }));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");

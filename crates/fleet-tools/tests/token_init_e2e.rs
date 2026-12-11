@@ -59,7 +59,8 @@ fn the_server_signs_with_what_token_init_made() {
         .expect("the audit key");
     let recorded = Arc::new(token::Recorded::default());
     token.set_audit(recorded.clone());
-    let ca = ClientCa::from_config_on(&fragment.client_ca, Some(&token)).expect("the client CA");
+    let ca =
+        ClientCa::from_config_on(&fragment.client_ca, Some(&token), true).expect("the client CA");
     assert!(
         BootstrapCa::from_config_on(&fragment.enrolment, Some(&fragment.client_ca), Some(&token))
             .expect("the bootstrap CA")
@@ -98,7 +99,6 @@ fn the_server_signs_with_what_token_init_made() {
 /// client CA's key on the token and the ML-DSA client CA as files beside `client-cas.pem`, and a
 /// Server configured from both fragments starts on them (SEC-agent-plane-ml-dsa-chains §16).
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[test]
 fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
     let Some(test) = token::TestToken::named() else {
@@ -178,8 +178,9 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
         config.client_ca.as_ref().expect("[client_ca]"),
         tls,
         Some(&token),
+        true,
     )
     .expect("the Server signs with both client CAs");
-    fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref())
+    fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
         .expect("the Server serves both chains");
 }

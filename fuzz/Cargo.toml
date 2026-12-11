@@ -20,23 +20,28 @@ opamp = { path = "../crates/opamp" }
 fleet-tls = { path = "../crates/fleet-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
-# With `post-quantum`, so the ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof` are read
-# (SEC-agent-plane-ml-dsa-chains §3).
-fleet-core = { path = "../crates/fleet-core", features = ["post-quantum"] }
+fleet-core = { path = "../crates/fleet-core" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
-# ML-DSA-65 requests and certificates of `ml_dsa_csr` and `ml_dsa_certificate` are read, and
-# with `issue`, so `ml_dsa_certificate` makes the CA it checks against
-# (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24).
+# ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
+# `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
+# against (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
+# the renewal proofs through this crate and has no `post-quantum` feature of its own
+# (DEV-post-quantum-in-tls-pki §2).
 fleet-pki = { path = "../crates/fleet-pki", features = ["issue", "post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
+# With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source
+# `connect_answer` includes by `#[path]`; that source names `tokio`, `tokio-tungstenite` and
+# `zeroize` itself (CLT-proxy-tunnel-in-fleet-transport §6).
+fleet-transport = { path = "../crates/fleet-transport", features = ["client"] }
+tokio = { version = "1", default-features = false, features = ["io-util"] }
+tokio-tungstenite = { version = "0.30", default-features = false }
+zeroize = "1"
 prost = "0.14"
 # The GitHub answers `opamp-fleetctl package fetch` reads, parsed as the tool parses them.
 serde_json = "1"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
 tempfile = "3"
 toml = "1"
-# The name of the ML-DSA CA `ml_dsa_certificate` checks against.
-x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 # Reads the issued certificate back, so the assertion is on what was signed, not on its text.
 x509-parser = "0.18"
 
@@ -169,6 +174,13 @@ bench = false
 [[bin]]
 name = "ml_dsa_renewal_proof"
 path = "fuzz_targets/ml_dsa_renewal_proof.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "connect_answer"
+path = "fuzz_targets/connect_answer.rs"
 test = false
 doc = false
 bench = false

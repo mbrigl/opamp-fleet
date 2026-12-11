@@ -1,4 +1,4 @@
-//! An ML-DSA certificate signing request as the Server reads it with `x509-cert`
+//! An ML-DSA certificate signing request as the Server reads it through `fleet-pki`
 //! (SEC-agent-plane-ml-dsa-chains §1, §14), from DER a peer chose. A request taken reads the same
 //! again. Verifies: Q-2
 #![no_main]

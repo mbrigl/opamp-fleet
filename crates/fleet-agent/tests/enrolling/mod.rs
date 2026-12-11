@@ -91,8 +91,9 @@ impl Ca {
     }
 }
 
-/// A Server on mutual TLS with a client CA whose certificates live `life` seconds, a bootstrap CA,
-/// the register, and an open enrolment window, as `main` builds them from `server.toml`.
+/// A Server on mutual TLS with a client CA whose certificates live `life` seconds, a bootstrap CA
+/// unless it enrols by token alone, the register, and an open enrolment window, as `main` builds
+/// them from `server.toml`.
 pub struct Served {
     pub dir: tempfile::TempDir,
     pub port: u16,
@@ -110,23 +111,34 @@ pub struct Served {
 impl Served {
     /// Started on the runtime the caller runs on.
     pub async fn start(life: i64) -> Self {
-        Self::start_with(life, false).await
+        Self::start_with(life, false, true).await
     }
 
     /// [`start`](Self::start), with the enrolment listener and its tokens
     /// (SEC-enrolment-by-token §1), as `[enrolment] token_listen` serves them.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
     pub async fn start_with_tokens(life: i64) -> Self {
-        Self::start_with(life, true).await
+        Self::start_with(life, true, true).await
     }
 
-    async fn start_with(life: i64, with_tokens: bool) -> Self {
+    /// [`start_with_tokens`](Self::start_with_tokens) without a bootstrap CA, as an `[enrolment]`
+    /// with `token_listen` and no `bootstrap_ca_file` serves it
+    /// (SEC-admission-bootstrap-ca-optional §17): the Agent plane trusts the client CA alone.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub async fn start_with_tokens_alone(life: i64) -> Self {
+        Self::start_with(life, true, false).await
+    }
+
+    async fn start_with(life: i64, with_tokens: bool, with_bootstrap_ca: bool) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let client_ca = Ca::new(pki, "client-ca");
-        let bootstrap_ca = Ca::new(pki, "bootstrap-ca");
         client_ca.issue(pki, "localhost");
-        bootstrap_ca.issue_bootstrap(pki, "bootstrap");
+        let bootstrap_ca = with_bootstrap_ca.then(|| {
+            let bootstrap_ca = Ca::new(pki, "bootstrap-ca");
+            bootstrap_ca.issue_bootstrap(pki, "bootstrap");
+            bootstrap_ca
+        });
 
         let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
         let enrolment = Arc::new(fleet_server::enrolment::Enrolment::new(clock.clone()));
@@ -137,10 +149,9 @@ impl Served {
                         .expect("ledger"),
                 ),
                 clock,
-                vec![
-                    client_ca.authority("client"),
-                    bootstrap_ca.authority("bootstrap"),
-                ],
+                std::iter::once(client_ca.authority("client"))
+                    .chain(bootstrap_ca.as_ref().map(|ca| ca.authority("bootstrap")))
+                    .collect(),
             )
             .expect("revocations"),
         );
@@ -151,6 +162,7 @@ impl Served {
                 pki.join("client-ca-key.pem").display().to_string(),
             ))
             .expect("client_ca config"),
+            true,
         )
         .expect("client ca")
         .with_validity(time::Duration::seconds(life));
@@ -187,13 +199,15 @@ impl Served {
             &tls,
             None,
             Some(&fleet_server::config::EnrolmentConfig {
-                bootstrap_ca_file: Some(pki.join("bootstrap-ca.pem")),
+                bootstrap_ca_file: bootstrap_ca.is_some().then(|| pki.join("bootstrap-ca.pem")),
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
                     fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
-                token_listen: None,
+                // The listener below is bound here; `server_tls` reads no address.
+                token_listen: with_tokens.then(|| "127.0.0.1:0".parse().expect("address")),
             }),
+            true,
         )
         .expect("server material");
         let admission = fleet_server::agent_cases::Admission::new(true)
@@ -204,7 +218,12 @@ impl Served {
         tokio::spawn(
             fleet_server::listen::plane(
                 listener,
-                Some(planes.agent.rustls_config().expect("agent plane config")),
+                Some(
+                    planes
+                        .agent
+                        .rustls_config(true)
+                        .expect("agent plane config"),
+                ),
                 64,
                 fleet_transport::server::listen::Handle::new(),
             )
@@ -222,7 +241,7 @@ impl Served {
                         Some(
                             planes
                                 .enrolment
-                                .rustls_config()
+                                .rustls_config(true)
                                 .expect("enrolment listener config"),
                         ),
                         64,

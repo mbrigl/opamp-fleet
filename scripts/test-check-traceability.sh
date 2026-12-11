@@ -206,6 +206,72 @@ echo "fn a_test_that_is_gone() {}" > "$d/tests/notes.md"
 expect fail "an Enforcement naming a test no file defines, a comment or Markdown naming it" "$d" \
   "[traceability/named-tests:undefined]"
 
+expect fail "the finding names the ADR's file and the line that names the test" "$d" \
+  "docs/adr/$(adr_id 1).md:11: its Enforcement names 'a_test_that_is_gone'"
+
+# A name before "in `<path>`", alone or in a run joined by ',' and 'and' over lines, is defined in
+# that file; a tracked file whose path ends in '/<path>' is it.
+d="$(repo named-test-in-its-file)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "- \`a_test_in_its_file\` in \`tests/t.rs\` decides it." \
+  "- \`one_two_three_four\`, \`five_six_seven_eight\` and" \
+  "  \`nine_ten_eleven_twelve\` in" \
+  "  \`t.rs\` decide it too." \
+  "- \`a_test_defined_twice\` in \`tests/c.rs\`.")"
+{
+  mark "$(adr_id 1)"; mark G-1
+  printf 'fn %s() {}\n' a_test_in_its_file one_two_three_four five_six_seven_eight \
+    nine_ten_eleven_twelve a_test_defined_twice
+} > "$d/tests/t.rs"
+echo "fn a_test_defined_twice() {}" > "$d/tests/c.rs"
+expect pass "an Enforcement naming tests in the files that define them, a run over lines included" \
+  "$d"
+
+d="$(repo named-test-elsewhere)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "Review holds the rest." \
+  "- \`a_test_in_another_file\` in \`tests/c.rs\` decides it.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn a_test_in_another_file() {}"; } > "$d/tests/t.rs"
+echo "fn another_test_of_this_file() {}" > "$d/tests/c.rs"
+expect fail "an Enforcement naming a test in a file that does not define it" "$d" \
+  "[traceability/named-tests:elsewhere] @ a_test_in_another_file @ tests/c.rs"
+expect fail "the finding names the line and the file that defines the test" "$d" \
+  "docs/adr/$(adr_id 1).md:12: its Enforcement names 'a_test_in_another_file' in 'tests/c.rs', which does not define it; tests/t.rs does"
+
+d="$(repo named-test-paragraph)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' "The test \`a_test_in_another_file\` in" "\`tests/c.rs\` decides it.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn a_test_in_another_file() {}"; } > "$d/tests/t.rs"
+echo "fn another_test_of_this_file() {}" > "$d/tests/c.rs"
+expect fail "a paragraph that breaks right after 'in' still names the file" "$d" \
+  "[traceability/named-tests:elsewhere] @ a_test_in_another_file @ tests/c.rs"
+
+d="$(repo named-test-run-elsewhere)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" \
+  "\`one_two_three_four\` and \`five_six_seven_eight\` in \`tests/c.rs\` decide it."
+{ mark "$(adr_id 1)"; mark G-1; echo "fn one_two_three_four() {}"; } > "$d/tests/t.rs"
+echo "fn five_six_seven_eight() {}" > "$d/tests/c.rs"
+expect fail "the first name of a run joined by 'and' is read in the run's file" "$d" \
+  "[traceability/named-tests:elsewhere] @ one_two_three_four @ tests/c.rs"
+
+# Only a run that ends in "in `<path>`" names a file: a name the prose separates from it, a word
+# without an extension, and a file named elsewhere in the item are not read.
+d="$(repo named-test-no-file)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "- \`one_two_three_four\` (clause 1), \`five_six_seven_eight\` in \`tests/c.rs\`." \
+  "- \`nine_ten_eleven_twelve\` runs in \`tests/c.rs\`; in \`tests/c.rs\` too." \
+  "- \`a_test_beside_a_word\` in \`tests\`.")"
+{
+  mark "$(adr_id 1)"; mark G-1
+  printf 'fn %s() {}\n' one_two_three_four nine_ten_eleven_twelve a_test_beside_a_word
+} > "$d/tests/t.rs"
+echo "fn five_six_seven_eight() {}" > "$d/tests/c.rs"
+expect pass "a name the text does not join to 'in \`<path>\`' is read in any file" "$d"
+
 d="$(repo named-test-proposed)"
 spec "$d" "**G-1** — it works."
 adr "$d" 0001 "🟡 proposed" "\`a_test_still_to_come\` will decide it."

@@ -1,25 +1,23 @@
 //! The check of a package signature pair (PKG-signatures-hybrid-ml-dsa §3 and §8): the Ed25519
-//! half with `ring`, the ML-DSA-65 half with RustCrypto's `ml-dsa`, both over the same statement.
-//! The one place the Client, its self-update and the Server verify a pair; the sizes, the
-//! attribute and the statement are the core's ([`super`]).
-
-use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa65};
+//! half with `ring`, the ML-DSA-65 half through `fleet-pki`, both over the same statement. The one
+//! place the Client, its self-update and the Server verify a pair; the sizes, the attribute and the
+//! statement are the core's ([`super`]). The check stands in every build: in a build without
+//! `post-quantum`, no [`MlDsa65Key`] is read, so no pair is checked
+//! (DEV-post-quantum-in-tls-pki §2, §4).
 
 use super::{split_pair, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN};
 
-// The sizes above are FIPS 204's, held to the crate's own encodings at compile time.
-const _: () = assert!(size_of::<EncodedSignature<MlDsa65>>() == ML_DSA_65_SIGNATURE_LEN);
-const _: () = assert!(size_of::<EncodedVerifyingKey<MlDsa65>>() == ML_DSA_65_PUBLIC_KEY_LEN);
-
-/// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6).
+/// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6) by
+/// `fleet-pki`.
 #[derive(Clone)]
-pub struct MlDsa65Key(Box<ml_dsa::VerifyingKey<MlDsa65>>);
+pub struct MlDsa65Key(fleet_pki::ml_dsa::PublicKey);
 
 impl MlDsa65Key {
     /// Decodes the hex form `verification_key_ml_dsa` takes.
     ///
     /// # Errors
-    /// Returns what is wrong with it: not hex, or not the 1 952 bytes of an ML-DSA-65 key.
+    /// Returns what is wrong with it: not hex, not the 1 952 bytes of an ML-DSA-65 key, or a build
+    /// that carries no ML-DSA-65.
     pub fn from_hex(text: &str) -> Result<Self, String> {
         Self::from_bytes(&super::ml_dsa_public_key(text)?)
     }
@@ -27,32 +25,23 @@ impl MlDsa65Key {
     /// Decodes the raw encoding of FIPS 204 (`pkEncode`).
     ///
     /// # Errors
-    /// Returns an error when `bytes` is not 1 952 bytes long. Every encoding of that length is a
-    /// key.
+    /// Returns an error when `bytes` is not 1 952 bytes long, or when the build carries no
+    /// ML-DSA-65. Otherwise every encoding of that length is a key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let encoded = EncodedVerifyingKey::<MlDsa65>::try_from(bytes).map_err(|_| {
-            format!(
-                "an ML-DSA-65 public key is {ML_DSA_65_PUBLIC_KEY_LEN} bytes \
-                 ({} hex characters), not {}",
-                ML_DSA_65_PUBLIC_KEY_LEN * 2,
-                bytes.len()
-            )
-        })?;
-        Ok(MlDsa65Key(Box::new(ml_dsa::VerifyingKey::decode(&encoded))))
+        fleet_pki::ml_dsa::PublicKey::from_bytes(bytes).map(MlDsa65Key)
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.0.encode().to_vec()
+        self.0.to_bytes()
     }
 
     /// Whether `signature` is an ML-DSA-65 signature over `statement` by this key: the pure
     /// variant with an empty context string (PKG-signatures-hybrid-ml-dsa §1).
     #[must_use]
     pub fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
-        ml_dsa::Signature::<MlDsa65>::try_from(signature)
-            .is_ok_and(|signature| self.0.verify_with_context(statement, b"", &signature))
+        self.0.verifies(statement, signature)
     }
 }
 
@@ -62,6 +51,10 @@ impl std::fmt::Debug for MlDsa65Key {
         f.write_str("MlDsa65Key(..)")
     }
 }
+
+// The sizes above are FIPS 204's, held to `fleet-pki`'s at compile time.
+const _: () = assert!(fleet_pki::ml_dsa::SIGNATURE_LEN == ML_DSA_65_SIGNATURE_LEN);
+const _: () = assert!(fleet_pki::ml_dsa::PUBLIC_KEY_LEN == ML_DSA_65_PUBLIC_KEY_LEN);
 
 /// Why a pair is not valid (PKG-signatures-hybrid-ml-dsa §3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +94,8 @@ pub fn verify_pair(
 
 #[cfg(test)]
 mod tests {
+    use ml_dsa::MlDsa65;
+
     use super::*;
     use crate::package::{floor_statement, statement, ED25519_SIGNATURE_LEN};
 

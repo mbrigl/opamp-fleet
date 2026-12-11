@@ -109,7 +109,7 @@ fn the_token_signs_and_every_signature_is_audited() {
     let entries = recorded.entries.clone();
     token.set_audit(Arc::new(recorded));
     let client_config = client_ca_on(dir.path(), ca_file, "client-ca");
-    let ca = ClientCa::from_config_on(&client_config, Some(&token)).expect("client CA");
+    let ca = ClientCa::from_config_on(&client_config, Some(&token), true).expect("client CA");
     assert_eq!(ca.key_label(), Some("client-ca"));
 
     // A host renews: the token signs, and the signature is audited.
@@ -210,6 +210,7 @@ fn without_a_record_nothing_is_signed() {
     let ca = ClientCa::from_config_on(
         &client_ca_on(dir.path(), ca_file, "client-ca"),
         Some(&token),
+        true,
     )
     .expect("client CA");
     // No record handed to the token yet, then one that refuses.
@@ -257,14 +258,17 @@ fn a_host_moves_to_the_token_key_at_its_ordinary_renewal() {
     let old_pem = params.self_signed(&old_key).expect("old CA").pem();
     std::fs::write(dir.path().join("old.pem"), &old_pem).expect("old CA file");
     std::fs::write(dir.path().join("old-key.pem"), old_key.serialize_pem()).expect("old key file");
-    let old_ca = ClientCa::from_config(&ClientCaConfig {
-        cert_file_ml_dsa: None,
-        key_file_ml_dsa: None,
-        cert_file: dir.path().join("old.pem"),
-        key_file: Some(dir.path().join("old-key.pem")),
-        key_label: None,
-        validity_days: 30,
-    })
+    let old_ca = ClientCa::from_config(
+        &ClientCaConfig {
+            cert_file_ml_dsa: None,
+            key_file_ml_dsa: None,
+            cert_file: dir.path().join("old.pem"),
+            key_file: Some(dir.path().join("old-key.pem")),
+            key_label: None,
+            validity_days: 30,
+        },
+        true,
+    )
     .expect("old CA");
     let host_key = KeyPair::generate().expect("host key");
     let host_csr = rcgen::CertificateParams::new(Vec::<String>::new())
@@ -291,6 +295,7 @@ fn a_host_moves_to_the_token_key_at_its_ordinary_renewal() {
     let new_ca = ClientCa::from_config_on(
         &client_ca_on(dir.path(), new_file, "client-ca"),
         Some(&token),
+        true,
     )
     .expect("new CA");
     let request = renewing(&held.pem, &host_key);
@@ -592,6 +597,7 @@ fn more_signers_than_sessions_take_turns_on_the_pool() {
     let ca = ClientCa::from_config_on(
         &client_ca_on(dir.path(), ca_file, "client-ca"),
         Some(&token),
+        true,
     )
     .expect("client CA");
     let signed: Vec<String> = std::thread::scope(|scope| {

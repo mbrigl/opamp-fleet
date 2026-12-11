@@ -115,7 +115,7 @@ fn serve(pki: &Pki) -> u16 {
 /// The endpoint over `tls`, plus a route that redirects.
 fn serve_tls(tls: ServerTls) -> u16 {
     fleet_tls::install_ring_provider();
-    let tls = tls.rustls_config().expect("server config");
+    let tls = tls.rustls_config(true).expect("server config");
     let router = opamp_connect::server::router(Arc::new(Gate), Settings::new(4096)).route(
         "/moved",
         post(|| async {
@@ -683,14 +683,12 @@ async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
 
 /// A classical CA and the two ML-DSA CAs of a fleet: a listener's identities of both kinds, and
 /// a Client's trust with or without the ML-DSA anchor.
-#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
 struct Fleet {
     classical: ClassicalCa,
     server_ml_dsa: MlDsaCa,
     client_ml_dsa: MlDsaCa,
 }
 
-#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
 impl Fleet {
     fn new() -> Self {
         Self {
@@ -747,7 +745,6 @@ async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(),
 /// A Client with an ML-DSA anchor is shown the ML-DSA chain by a listener that serves both, on
 /// either transport, though its file also holds the classical CA.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transports() {
     let fleet = Fleet::new();
@@ -804,7 +801,6 @@ async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transport
 /// with the anchor takes the ML-DSA chain of a listener that serves both, and refuses one that
 /// serves the classical chain alone (CLT-proxy-tunnel-in-fleet-transport §5).
 /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connection() {
     let fleet = Fleet::new();
@@ -839,7 +835,6 @@ async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connect
 /// either transport, though its file also holds the classical CA that issued that chain. It
 /// offers `0x0905` alone, which a classical key cannot sign, so the handshake ends in an alert.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_transports() {
     let fleet = Fleet::new();
@@ -892,7 +887,6 @@ async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_tran
 /// The exempt form of the same trust offers and accepts the classical chain: the form of the
 /// Client's own telemetry and of a third-party mirror.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
     let fleet = Fleet::new();
@@ -909,7 +903,6 @@ async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
 /// A Client with an ML-DSA anchor and an ML-DSA identity presents that identity to a listener
 /// whose client CAs include the ML-DSA one.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_identity_presents_it_on_both_transports() {
     let fleet = Fleet::new();
@@ -931,7 +924,6 @@ async fn a_client_with_an_ml_dsa_identity_presents_it_on_both_transports() {
 /// A Client whose trust holds the classical CA alone connects to a listener with both chains
 /// over the classical one, as before ML-DSA: the ML-DSA chain would not verify against its file.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_without_an_ml_dsa_anchor_connects_over_the_classical_chain() {
     let fleet = Fleet::new();
@@ -945,7 +937,6 @@ async fn a_client_without_an_ml_dsa_anchor_connects_over_the_classical_chain() {
 /// the classical one, and offers `0x0905` alone; its exempt form names none and offers the
 /// classical schemes.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(feature = "post-quantum")]
 #[test]
 fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
     let fleet = Fleet::new();
@@ -983,7 +974,6 @@ fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
 
 /// The `certificate_authorities`, each name's DER, and the `signature_algorithms` of the
 /// ClientHello `tls` sends.
-#[cfg(feature = "post-quantum")]
 fn client_hello(tls: &ClientTls) -> (Option<Vec<Vec<u8>>>, Vec<rustls::SignatureScheme>) {
     let config = tls.rustls_config().expect("a config").expect("built here");
     let mut client = rustls::ClientConnection::new(
@@ -1007,17 +997,4 @@ fn client_hello(tls: &ClientTls) -> (Option<Vec<Vec<u8>>>, Vec<rustls::Signature
             .map(|names| names.iter().map(|name| name.as_ref().to_vec()).collect()),
         hello.signature_schemes().to_vec(),
     )
-}
-
-/// A build without the feature trusts an ML-DSA anchor beside the classical CA as a file of CAs,
-/// and connects over the classical chain on either transport.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
-#[cfg(not(feature = "post-quantum"))]
-#[tokio::test]
-async fn without_the_feature_an_ml_dsa_anchor_leaves_the_classical_chain() {
-    let fleet = Fleet::new();
-    let port = fleet.listener(false);
-    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
-        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
-    }
 }

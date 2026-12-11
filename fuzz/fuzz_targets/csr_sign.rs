@@ -21,14 +21,17 @@ fn ca() -> &'static ClientCa {
         let key_file = dir.path().join("ca-key.pem");
         std::fs::write(&cert_file, cert.pem()).expect("write");
         std::fs::write(&key_file, key.serialize_pem()).expect("write");
-        let ca = ClientCa::from_config(&ClientCaConfig {
-            cert_file,
-            key_file: Some(key_file),
-            key_label: None,
-            validity_days: 30,
-            cert_file_ml_dsa: None,
-            key_file_ml_dsa: None,
-        })
+        let ca = ClientCa::from_config(
+            &ClientCaConfig {
+                cert_file,
+                key_file: Some(key_file),
+                key_label: None,
+                validity_days: 30,
+                cert_file_ml_dsa: None,
+                key_file_ml_dsa: None,
+            },
+            fleet_tls::ml_dsa::available(),
+        )
         .expect("ca");
         (ca, dir)
     })

@@ -929,7 +929,7 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
             ca_pem: pki.ca_pem.clone().into_bytes(),
         },
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let (listener, port) = bind();
     let (listener, told) = held_to_the_write_floor(listener, Handle::new(), WRITE_WINDOW);

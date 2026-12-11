@@ -160,10 +160,15 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
 /// Returns an error naming the file that cannot be read or holds nothing usable, or a `[rest.tls]`
 /// pair whose key does not match its certificate, and refuses a bootstrap CA that shares a subject
 /// with the client CA, since the two could not be told apart.
+///
+/// `ml_dsa_65` is whether the build serves ML-DSA-65, as [`fleet_tls::ml_dsa::available`]
+/// answers (DEV-post-quantum-in-tls-pki §5). Without it a `[tls]` `_ml_dsa` key is refused, and
+/// no CA of `client_ca_file` is told apart as an ML-DSA CA, as in a build without the feature.
 pub fn server_tls(
     tls: &TlsConfig,
     operator: Option<&RestTlsConfig>,
     enrolment: Option<&EnrolmentConfig>,
+    ml_dsa_65: bool,
 ) -> Result<PlaneTls, String> {
     let identity = identity(&tls.cert_file, &tls.key_file)?;
     let client_ca_file = tls
@@ -176,10 +181,10 @@ pub fn server_tls(
     // its issuer's name; two classical CAs of one subject stay allowed for a move to new CA keys
     // (SEC-agent-plane-ml-dsa-chains §4).
     if client_cas.iter().any(|ml_dsa| {
-        is_ml_dsa(ml_dsa)
-            && client_cas
-                .iter()
-                .any(|classical| !is_ml_dsa(classical) && classical.subject == ml_dsa.subject)
+        is_ml_dsa(ml_dsa, ml_dsa_65)
+            && client_cas.iter().any(|classical| {
+                !is_ml_dsa(classical, ml_dsa_65) && classical.subject == ml_dsa.subject
+            })
     }) {
         return Err(format!(
             "[tls] client_ca_file {} holds an ML-DSA CA that shares its subject with a classical \
@@ -190,19 +195,18 @@ pub fn server_tls(
     }
     // The configuration's check refuses these first; a caller that skips it is refused here,
     // naming the key that is set.
-    #[cfg(not(feature = "post-quantum"))]
     for (key, named) in [
         ("[tls] cert_file_ml_dsa", tls.cert_file_ml_dsa.is_some()),
         ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
     ] {
-        if named {
+        if named && !ml_dsa_65 {
             return Err(crate::config::ml_dsa_needs_the_feature(key));
         }
     }
     let ml_dsa_identity = match tls.ml_dsa_pair()? {
         Some((cert_file, key_file)) => {
             // A Gateway refuses its pair alike (SEC-agent-plane-ml-dsa-chains §6, §7).
-            if !client_cas.iter().any(is_ml_dsa) {
+            if !client_cas.iter().any(|ca| is_ml_dsa(ca, ml_dsa_65)) {
                 return Err(format!(
                     "[tls] cert_file_ml_dsa is set while [tls] client_ca_file {} holds no ML-DSA \
                      CA",
@@ -277,7 +281,7 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
         identity: identity.clone(),
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(fleet_tls::ml_dsa::available())
     .map_err(|e| {
         format!(
             "[rest.tls] key_file {} does not serve with cert_file {}: {e}",
@@ -302,8 +306,8 @@ fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
 }
 
 /// The Agent plane's ML-DSA pair (SEC-agent-plane-ml-dsa-chains §6): read as the classical one
-/// is, and refused unless the key is ML-DSA-65 and the certificate's.
-#[cfg(feature = "post-quantum")]
+/// is, and refused unless the key is ML-DSA-65 and the certificate's. Only a build that serves
+/// ML-DSA-65 reads it: [`server_tls`] refuses the keys first in any other.
 fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     use fleet_pki::key::Key;
     let identity = identity(cert_file, key_file)?;
@@ -334,30 +338,16 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
     Ok(identity)
 }
 
-/// Without the `post-quantum` feature an ML-DSA pair fails the start, naming the feature
-/// (SEC-agent-plane-ml-dsa-chains §6).
-#[cfg(not(feature = "post-quantum"))]
-fn ml_dsa_identity(_cert_file: &Path, _key_file: &Path) -> Result<Identity, String> {
-    Err(crate::config::ml_dsa_needs_the_feature(
-        "[tls] cert_file_ml_dsa",
-    ))
-}
-
-/// Whether a CA's key is ML-DSA-65; never in a build without `post-quantum`.
+/// Whether a CA's key is ML-DSA-65, by the algorithm identifier of its key; never where
+/// `ml_dsa_65`, whether the build serves ML-DSA-65, is not, so such a build tells no CA apart by
+/// its OID, as a build without the feature never did (DEV-post-quantum-in-tls-pki §5).
 #[must_use]
-pub fn is_ml_dsa(ca: &Ca) -> bool {
-    #[cfg(feature = "post-quantum")]
-    {
-        use x509_parser::prelude::SubjectPublicKeyInfo;
-        SubjectPublicKeyInfo::from_der(&ca.key).is_ok_and(|(_, key)| {
+pub fn is_ml_dsa(ca: &Ca, ml_dsa_65: bool) -> bool {
+    use x509_parser::prelude::SubjectPublicKeyInfo;
+    ml_dsa_65
+        && SubjectPublicKeyInfo::from_der(&ca.key).is_ok_and(|(_, key)| {
             fleet_pki::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string())
         })
-    }
-    #[cfg(not(feature = "post-quantum"))]
-    {
-        let _ = ca;
-        false
-    }
 }
 
 fn authorities_of(role: &str, cas: &[Ca]) -> Vec<Authority> {
@@ -462,7 +452,7 @@ mod tests {
             max_pending_per_bootstrap: crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
             token_listen: None,
         };
-        server_tls(&tls, None, Some(&enrolment))
+        server_tls(&tls, None, Some(&enrolment), true)
             .expect("server material")
             .issuers
     }
@@ -504,7 +494,7 @@ mod tests {
             key_file: path("ui-key.pem", &ui.serialize_pem()),
         };
 
-        let planes = server_tls(&tls, Some(&operator), None).expect("served");
+        let planes = server_tls(&tls, Some(&operator), None, true).expect("served");
         assert_eq!(planes.operator.identity.cert_pem, ui_cert.as_bytes());
         assert_eq!(
             planes.agent.identity.cert_pem,
@@ -515,7 +505,7 @@ mod tests {
             cert_file: operator.cert_file.clone(),
             key_file: path("other-key.pem", &other.serialize_pem()),
         };
-        let Err(refused) = server_tls(&tls, Some(&mismatched), None) else {
+        let Err(refused) = server_tls(&tls, Some(&mismatched), None, true) else {
             panic!("a key that does not match its certificate is served");
         };
         assert!(
@@ -526,7 +516,7 @@ mod tests {
             cert_file: operator.cert_file.clone(),
             key_file: dir.path().join("absent-key.pem"),
         };
-        let Err(refused) = server_tls(&tls, Some(&missing), None) else {
+        let Err(refused) = server_tls(&tls, Some(&missing), None, true) else {
             panic!("a key file that cannot be read is served");
         };
         assert!(refused.contains("absent-key.pem"), "{refused}");
@@ -681,7 +671,6 @@ mod tests {
 
     /// `[tls]` with a classical pair, the ML-DSA pair `ml_dsa` (certificate, key) where given, and
     /// `client_cas` as `client_ca_file`, written to `dir`.
-    #[cfg(feature = "post-quantum")]
     fn ml_dsa_tls(
         dir: &std::path::Path,
         ml_dsa: Option<(&str, &str)>,
@@ -710,7 +699,6 @@ mod tests {
     /// never; a pair whose key is not ML-DSA-65 or not its certificate's, or one while
     /// `client_ca_file` holds no ML-DSA CA, fails the start naming the keys.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_agent_plane_serves_an_ml_dsa_pair_only_when_it_is_whole() {
         use crate::test_support::ml_dsa_pki::{key_pem, MlDsaCa};
@@ -721,8 +709,8 @@ mod tests {
         let both = format!("{}{}", pem(&classical), ml_dsa.cert_pem);
         let pair = (server.cert_pem.as_str(), server.key_pem.as_str());
 
-        let planes =
-            server_tls(&ml_dsa_tls(dir.path(), Some(pair), &both), None, None).expect("served");
+        let planes = server_tls(&ml_dsa_tls(dir.path(), Some(pair), &both), None, None, true)
+            .expect("served");
         assert_eq!(
             planes
                 .agent
@@ -732,7 +720,10 @@ mod tests {
             Some(server.cert_pem.clone().into_bytes())
         );
         assert!(planes.operator.ml_dsa_identity.is_none());
-        planes.agent.rustls_config().expect("the Agent plane's TLS");
+        planes
+            .agent
+            .rustls_config(true)
+            .expect("the Agent plane's TLS");
         assert_eq!(
             planes.authorities.len(),
             2,
@@ -744,6 +735,7 @@ mod tests {
             &ml_dsa_tls(dir.path(), Some((&server.cert_pem, &other)), &both),
             None,
             None,
+            true,
         )
         .err()
         .expect("another key");
@@ -756,6 +748,7 @@ mod tests {
             &ml_dsa_tls(dir.path(), Some((&server.cert_pem, &classical_key)), &both),
             None,
             None,
+            true,
         )
         .err()
         .expect("a classical key");
@@ -764,6 +757,7 @@ mod tests {
             &ml_dsa_tls(dir.path(), Some(pair), &pem(&classical)),
             None,
             None,
+            true,
         )
         .err()
         .expect("no ML-DSA CA");
@@ -777,7 +771,6 @@ mod tests {
     /// the start naming the file; two classical CAs of one subject, as a move to new CA keys
     /// holds, start; without an ML-DSA pair the file starts as before.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_ca_must_not_share_its_subject_with_a_classical_one() {
         use crate::test_support::ml_dsa_pki::MlDsaCa;
@@ -793,6 +786,7 @@ mod tests {
             ),
             None,
             None,
+            true,
         )
         .err()
         .expect("a shared subject");
@@ -802,45 +796,66 @@ mod tests {
             format!("{}{}", pem(&classical), pem(&renewed)),
             format!("{}{}", pem(&classical), own.cert_pem),
         ] {
-            server_tls(&ml_dsa_tls(dir.path(), None, &cas), None, None).expect("starts");
+            server_tls(&ml_dsa_tls(dir.path(), None, &cas), None, None, true).expect("starts");
         }
     }
 
-    /// A caller that skips the configuration's check and names a lone `_ml_dsa` key in a build
-    /// without the feature is refused naming that key, not its twin.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65, as a build without the feature answers, an ML-DSA CA in
+    /// `client_ca_file` is not told apart: one that shares its subject with a classical CA there
+    /// starts, as it does in a build without the feature, and no CA reads as ML-DSA. With it the
+    /// same file is refused.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
     #[test]
-    fn a_lone_ml_dsa_key_without_the_feature_is_refused_by_its_name() {
+    fn without_ml_dsa_65_an_ml_dsa_ca_is_not_told_apart() {
+        use crate::test_support::ml_dsa_pki::MlDsaCa;
         let dir = tempfile::tempdir().expect("tempdir");
-        let at = |name: &str, content: &str| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, content).expect("write");
-            path
-        };
-        let key = rcgen::KeyPair::generate().expect("key");
-        let mut params =
-            rcgen::CertificateParams::new(vec!["localhost".to_string()]).expect("params");
-        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
-        params
-            .distinguished_name
-            .push(rcgen::DnType::CommonName, "Fleet Client CA");
-        let cert = at("ca.pem", &params.self_signed(&key).expect("cert").pem());
-        let key = at("ca-key.pem", &key.serialize_pem());
-        let tls: TlsConfig = toml::from_str(&format!(
-            "cert_file = {cert:?}\nkey_file = {key:?}\nclient_ca_file = {cert:?}\n\
-             key_file_ml_dsa = \"mk.pem\"\n"
-        ))
-        .expect("[tls]");
-        let refused = server_tls(&tls, None, None).err().expect("refused");
-        assert!(refused.contains("[tls] key_file_ml_dsa"), "{refused}");
-        let client_ca: crate::config::ClientCaConfig = toml::from_str(&format!(
-            "cert_file = {cert:?}\nkey_file = {key:?}\nkey_file_ml_dsa = \"mk.pem\"\n"
-        ))
-        .expect("[client_ca]");
-        let refused = crate::ca::ClientCa::from_config(&client_ca)
-            .err()
-            .expect("refused");
-        assert!(refused.contains("[client_ca] key_file_ml_dsa"), "{refused}");
+        let (classical, _, _) = ca("Fleet Client CA", None);
+        let twin = MlDsaCa::new("Fleet Client CA");
+        let tls = ml_dsa_tls(
+            dir.path(),
+            None,
+            &format!("{}{}", pem(&classical), twin.cert_pem),
+        );
+        let planes = server_tls(&tls, None, None, false).expect("starts");
+        assert_eq!(planes.issuers.members.len(), 2);
+        assert!(planes
+            .issuers
+            .members
+            .iter()
+            .all(|ca| !is_ml_dsa(ca, false)));
+        assert!(planes.issuers.members.iter().any(|ca| is_ml_dsa(ca, true)));
+        planes
+            .agent
+            .rustls_config(false)
+            .expect("the Agent plane's TLS");
+        assert!(server_tls(&tls, None, None, true).is_err());
+    }
+
+    /// A caller that skips the configuration's check and names a lone `[tls]` `_ml_dsa` key
+    /// without ML-DSA-65, as a build without the feature answers, is refused naming that key, not
+    /// its twin, with today's text.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn without_ml_dsa_65_a_lone_ml_dsa_key_is_refused_by_its_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (classical, _, _) = ca("Fleet Client CA", None);
+        for key in ["cert_file_ml_dsa", "key_file_ml_dsa"] {
+            let mut tls = ml_dsa_tls(dir.path(), None, &pem(&classical));
+            let named = Some(dir.path().join("ml-dsa.pem"));
+            if key == "cert_file_ml_dsa" {
+                tls.cert_file_ml_dsa = named;
+            } else {
+                tls.key_file_ml_dsa = named;
+            }
+            let refused = server_tls(&tls, None, None, false).err().expect("refused");
+            assert_eq!(
+                refused,
+                format!(
+                    "[tls] {key} is set, and this Server is built without the post-quantum \
+                     feature, so it can neither serve nor sign ML-DSA-65 — run a release build, \
+                     build with --features post-quantum, or remove the key"
+                )
+            );
+        }
     }
 }

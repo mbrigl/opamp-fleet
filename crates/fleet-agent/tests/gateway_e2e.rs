@@ -223,7 +223,7 @@ async fn spawn_tls_server() -> (u16, Arc<AppState>, tempfile::TempDir) {
         },
         client_auth: ClientAuth::None,
     }
-    .rustls_config()
+    .rustls_config(true)
     .expect("server config");
     let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("state"));
     let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());

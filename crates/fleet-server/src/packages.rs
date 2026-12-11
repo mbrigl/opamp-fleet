@@ -2200,14 +2200,14 @@ mod tests {
         );
     }
 
-    /// Built without the `post-quantum` feature, the Server still stores the pair, offers it to
-    /// an Agent with both keys and the Ed25519 signature alone to any other, and reports the
-    /// ML-DSA-65 signature `unchecked`, as written and when the store is reopened; an ML-DSA-65
-    /// signature of another length is still refused (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Without ML-DSA-65 in the build, the Server holds no ML-DSA-65 verifier, as a store opened
+    /// without one here: it still stores the pair, offers it to an Agent with both keys and the
+    /// Ed25519 signature alone to any other, and reports the ML-DSA-65 signature `unchecked`, as
+    /// written and when the store is reopened; an ML-DSA-65 signature of another length is still
+    /// refused (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_the_pair_is_offered_as_bytes_and_unchecked() {
+    fn without_ml_dsa_65_the_pair_is_offered_as_bytes_and_unchecked() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
         let set = stored_set(&store, "otelcol", "1.0.0", b"bytes");
@@ -2628,7 +2628,6 @@ mod tests {
     /// when the store is reopened, and the Ed25519 state beside it is untouched
     /// (PKG-signatures-hybrid-ml-dsa §6 and §10).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_server_checks_an_ml_dsa_signature_against_its_key_and_only_reports() {
         let (ml_dsa, public) = ml_dsa_keys();
@@ -2730,7 +2729,6 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key and its public key, as `[packages] verification_key_ml_dsa` gives it.
-    #[cfg(feature = "post-quantum")]
     fn ml_dsa_keys() -> (
         ml_dsa::SigningKey<ml_dsa::MlDsa65>,
         fleet_core::package::pair::MlDsa65Key,

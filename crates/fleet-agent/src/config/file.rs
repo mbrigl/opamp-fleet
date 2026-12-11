@@ -61,7 +61,7 @@ impl ClientConfig {
         config.state_dir_as_written = config.state_dir.clone();
         config.state_dir = absolute(&config.state_dir);
         config.supervisor_dir = config.supervisor_dir.as_deref().map(absolute);
-        config.checked(path)
+        config.checked(path, fleet_pki::ml_dsa::available())
     }
 
     /// The state directory a service installed from this file runs with (CLT-installed-service-capped-log §14):

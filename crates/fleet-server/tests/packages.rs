@@ -118,8 +118,11 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
         files.join("ca.pem").display().to_string(),
     ))
     .expect("tls config");
-    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
-    let agent_tls = planes.agent.rustls_config().expect("agent plane config");
+    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let agent_tls = planes
+        .agent
+        .rustls_config(true)
+        .expect("agent plane config");
 
     let revocations = Arc::new(
         fleet_server::revocation::Revocations::open(
@@ -2043,7 +2046,6 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
 /// one over other bytes — stored all the same, because the Server only reports — and `missing`
 /// for an entry signed with Ed25519 alone (PKG-signatures-hybrid-ml-dsa §6 and §10).
 /// Verifies: PKG-signatures-hybrid-ml-dsa
-#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stores_it() {
     use ring::rand::SecureRandom as _;

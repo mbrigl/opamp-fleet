@@ -183,6 +183,12 @@ jobs:
         run: bash scripts/sensor-timed-waits.sh --require "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
+      - name: Self-test the comment width check
+        run: bash scripts/test-check-comment-width.sh
+      - name: Check that the comment lines added to Rust and shell code since the base fit 100 columns
+        run: bash scripts/check-comment-width.sh "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
       - name: Self-test the binding ADRs sensor
         run: bash scripts/test-sensor-binding-adrs.sh
       - name: Report the ADRs in force whose Applies to names a path the change touches
@@ -263,8 +269,6 @@ jobs:
         run: bash scripts/check-shell.sh
       - name: Self-test the glibc floor check
         run: bash scripts/test-check-glibc-floor.sh
-      - name: Self-test the Rust check and its changed mode
-        run: bash scripts/test-check-rust.sh
       - name: Self-test the release build check and its changed mode
         run: bash scripts/test-check-release-build.sh
 
@@ -289,6 +293,9 @@ jobs:
       # It needs Cargo, so it runs in the rust job; the client jobs below run the check itself.
       - name: Self-test the crates the Client platform check tests
         run: bash scripts/test-check-client-platform.sh
+      # It runs the check under the real cargo on a fixture workspace too, so it runs here.
+      - name: Self-test the Rust check and its changed mode
+        run: bash scripts/test-check-rust.sh
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
