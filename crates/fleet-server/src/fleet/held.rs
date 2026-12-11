@@ -24,6 +24,7 @@ use opamp::uid::InstanceUid;
 use tracing::{debug, info, warn};
 
 use crate::agent_store::{PersistedAgent, Presence};
+use crate::revocation::CertId;
 
 use super::placement::Elsewhere;
 use super::{
@@ -58,34 +59,42 @@ pub(super) enum Took {
 pub(super) enum Carried {
     /// None, or the connection the report arrived on.
     Not,
-    /// An older connection of the host the report's connection presented: the report's connection
+    /// An older connection of the peer the report's connection presented: the report's connection
     /// takes the Agent.
     ByOlder,
-    /// A newer connection of that host: the report is taken up, and does not take the Agent.
+    /// A newer connection of that peer: the report is taken up, and does not take the Agent.
     ByNewer,
-    /// A newer connection of that host that carried no report of it for a heartbeat interval: the
+    /// A newer connection of that peer that carried no report of it for a heartbeat interval: the
     /// report's connection takes the Agent back.
     ByStale,
-    /// A connection of another peer, or one where either presented no host: a duplicate.
+    /// A connection of another peer, or one where either has no peer: a duplicate.
     ByAnotherPeer,
 }
 
 impl Carried {
-    /// Who carries `record` for a report on `conn`, which presented a certificate of `host`, at
-    /// `now_ms`, a carrier that has carried no report of it for `interval` being stale.
-    /// Connection ids grow, so the higher one is the newer connection. The host `record` names is
-    /// the one it last arrived over, which the connection that carries it presented.
+    /// Who carries `record` for a report on `conn` at `now_ms`, a carrier that has carried no
+    /// report of it for `interval` being stale. The peer of `conn` is `host`, the host its checked
+    /// certificate names, or else `certificate`, that certificate where it names none; a
+    /// connection whose certificate was not checked has neither.
+    /// Connection ids grow, so the higher one is the newer connection. The host and the
+    /// certificate `record` names are the ones the connection that carries it presented.
     pub(super) fn of(
         record: &AgentRecord,
         conn: ConnId,
         host: Option<&str>,
+        certificate: Option<&CertId>,
         now_ms: u64,
         interval: Duration,
     ) -> Self {
         match record.owner {
             Some(owner) if record.connected && owner != conn => {
                 let interval_ms = u64::try_from(interval.as_millis()).unwrap_or(u64::MAX);
-                if host.is_none() || record.host.as_deref() != host {
+                let same_peer = match (host, certificate) {
+                    (Some(host), _) => record.host.as_deref() == Some(host),
+                    (None, Some(certificate)) => record.certificate.as_ref() == Some(certificate),
+                    (None, None) => false,
+                };
+                if !same_peer {
                     Carried::ByAnotherPeer
                 } else if owner < conn {
                     Carried::ByOlder
@@ -2775,6 +2784,76 @@ mod tests {
             1,
             "the move to the new connection is logged once: {came_back:?}"
         );
+    }
+
+    /// One Agent whose certificate names no host comes back on a new connection before its old
+    /// connection's end reached the Server. It keeps its identity and its labels, and the newest
+    /// connection carries it. Another certificate that names no host is another peer, so the same
+    /// identity on it is a duplicate, re-keyed.
+    /// Verifies: SRV-peer-is-host-or-certificate
+    #[test]
+    fn an_agent_whose_certificate_names_no_host_keeps_its_identity_on_an_early_reconnect() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let revocations = Arc::new(
+            Revocations::open(
+                Box::new(crate::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
+                Arc::new(crate::clock::SystemClock),
+                Vec::new(),
+            )
+            .expect("revocations"),
+        );
+        let state = AppState::new(dir.path().join("configs"))
+            .expect("state")
+            .with_revocations(Some(revocations));
+        let uid = InstanceUid::default();
+        let (old, new, other) = (
+            state.connection_id(),
+            state.connection_id(),
+            state.connection_id(),
+        );
+        // An operator-provisioned certificate without `urn:opamp-fleet:host:`: one and the same
+        // on both connections.
+        let provisioned = Presented {
+            host: None,
+            ..of_host("provisioned")
+        };
+        let first = state.process_presented(
+            report(&uid, 1),
+            Transport::WebSocket,
+            Some(old),
+            Some(&provisioned),
+        );
+        assert!(first.reply.agent_identification.is_none());
+        label(&state, &uid, &[("site", "berlin")]);
+
+        let back = state.process_presented(
+            report(&uid, 2),
+            Transport::WebSocket,
+            Some(new),
+            Some(&provisioned),
+        );
+        assert!(
+            back.reply.agent_identification.is_none(),
+            "not a duplicate of itself"
+        );
+        assert_eq!(carrier_of(&state, &uid), Some((true, Some(new))));
+        assert_eq!(view(&state, &uid).labels.len(), 1, "it keeps its labels");
+
+        let another = Presented {
+            host: None,
+            ..of_host("another")
+        };
+        let clone = state.process_presented(
+            report(&uid, 3),
+            Transport::WebSocket,
+            Some(other),
+            Some(&another),
+        );
+        assert!(
+            clone.reply.agent_identification.is_some(),
+            "another certificate is another peer"
+        );
+        assert_eq!(carrier_of(&state, &uid), Some((true, Some(new))));
     }
 
     /// Who carries `uid` in `state`'s memory: whether connected, and on which connection.

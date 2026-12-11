@@ -418,14 +418,14 @@ impl AppState {
         // AgentIdentification, which the Client adopts. The newcomer starts a record of its own;
         // the incumbent and its connection stay untouched. (Stateless plain-HTTP polling offers
         // nothing to distinguish two pollers by, so detection is WebSocket-only.) An Agent that
-        // comes back on a new connection of the host whose certificate its old connection
-        // presented is not a duplicate of itself: the newest connection takes it, and the older
-        // one's reports no longer take it back
+        // comes back on a new connection of the peer its old connection presented is not a
+        // duplicate of itself: the newest connection takes it, and the older one's reports no
+        // longer take it back. The peer is the host the checked certificate names, or else that
+        // certificate
         // (SRV-peer-is-host-or-certificate §8).
-        let arrived_over = self
-            .revocations
-            .as_ref()
-            .and(presented.and_then(|p| p.host.clone()));
+        let checked = self.revocations.as_ref().and(presented);
+        let arrived_over = checked.and_then(|p| p.host.clone());
+        let certificate = checked.filter(|p| p.host.is_none()).map(|p| p.id.clone());
         let described = msg.agent_description.is_some();
         let mut superseded = false;
         let mut seen = {
@@ -439,6 +439,7 @@ impl AppState {
                         existing,
                         this_conn,
                         arrived_over.as_deref(),
+                        certificate.as_ref(),
                         now_ms,
                         self.heartbeat_interval(),
                     )
@@ -447,14 +448,16 @@ impl AppState {
                     Carried::ByOlder => {
                         info!(
                             agent = %uid,
-                            "the agent came back on a new connection of its host, which carries it now"
+                            "the agent came back on a new connection of its host or its \
+                             certificate, which carries it now"
                         );
                     }
                     Carried::ByStale => {
                         info!(
                             agent = %uid,
-                            "the connection of its host that carried the agent carried none of its \
-                             reports for a heartbeat interval; this one carries it now"
+                            "the connection of its host or its certificate that carried the \
+                             agent carried none of its reports for a heartbeat interval; this \
+                             one carries it now"
                         );
                     }
                     Carried::ByNewer => superseded = true,
@@ -613,7 +616,7 @@ impl AppState {
 
         // The take of an Agent this connection begins to carry, written now: its answer is taken
         // up with the record below.
-        // A report of an older connection of the host whose newer one carries the Agent takes it
+        // A report of an older connection of the peer whose newer one carries the Agent takes it
         // no more.
         let connects = !superseded && (created || !seen.connected || seen.owner != conn);
         let _taking = connects.then(|| Taking::of(&self.taking, uid));
@@ -652,7 +655,7 @@ impl AppState {
                 pending.remove(&old);
             }
         }
-        // Whether a newer connection of the host took the Agent while this round read and wrote
+        // Whether a newer connection of the peer took the Agent while this round read and wrote
         // the store, or still carries it: this connection then leaves it to that one.
         let superseded = conn.is_some_and(|this_conn| {
             fleet.get(&uid).is_some_and(|record| {
@@ -660,6 +663,7 @@ impl AppState {
                     record,
                     this_conn,
                     arrived_over.as_deref(),
+                    certificate.as_ref(),
                     now_ms,
                     self.heartbeat_interval(),
                 ) == Carried::ByNewer
@@ -700,6 +704,7 @@ impl AppState {
         // The Host it arrived over (SRV-fleet-record-agents-hosts §16) — none without a host register.
         let moved = record.host != arrived_over;
         record.host = arrived_over;
+        record.certificate = certificate;
 
         record.sequence_num = msg.sequence_num;
         record.transport = transport;
@@ -1023,6 +1028,7 @@ impl AppState {
         AgentRecord {
             labels: BTreeMap::new(),
             host: None,
+            certificate: None,
             placement: Placement::default(),
             holder: None,
             sequence_num,

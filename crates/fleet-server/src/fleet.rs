@@ -197,6 +197,10 @@ pub struct AgentRecord {
     /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16): its own on a direct connection,
     /// the Gateway's behind one. For the fleet view and label inheritance; it grants nothing.
     pub host: Option<String>,
+    /// The certificate that names no host the connection carrying it presented — runtime-only.
+    /// It is that connection's peer where `host` is none
+    /// (SRV-peer-is-host-or-certificate §8).
+    pub certificate: Option<CertId>,
     /// Where the Host and the Client Agent place this Agent — derived, never persisted.
     pub placement: Placement,
     /// The instance that holds it, as a shared store read it
@@ -378,6 +382,7 @@ impl AgentRecord {
             heard: false,
             labels: persisted.labels,
             host: persisted.host,
+            certificate: None,
             placement: Placement::default(),
             holder: None,
             assignment: persisted.assignment,

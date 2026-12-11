@@ -5022,9 +5022,10 @@ async fn a_peer_whose_first_reports_wait_keeps_its_agents_identities_on_its_new_
 }
 
 /// A duplicate `instance_uid` on two live connections of different peers is re-keyed as before:
-/// on two Gateways' connections, whose certificates bind no Agent, and on two connections that
-/// present no host, by the duplicate detection; on two hosts' connections by the binding of the
-/// identity to the host that reported it first. The incumbent keeps its identity each time.
+/// on two Gateways' connections, whose certificates bind no Agent, and on the connections of two
+/// certificates that name no host, by the duplicate detection; on two hosts' connections by the
+/// binding of the identity to the host that reported it first. The incumbent keeps its identity
+/// each time.
 /// Verifies: SRV-peer-is-host-or-certificate, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
@@ -5035,7 +5036,7 @@ async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
     let pki = Pki::new();
     let a = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
     let gateways = [pki.issue_to_host("gw-a"), pki.issue_to_host("gw-b")];
-    let unnamed = pki.issue("no-host");
+    let unnamed = [pki.issue("no-host-a"), pki.issue("no-host-b")];
     let hosts = [pki.issue_to_host("host-a"), pki.issue_to_host("host-b")];
     let mut gateway_sessions = Vec::new();
     for (cert, key) in &gateways {
@@ -5053,9 +5054,9 @@ async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
             gateway_sessions.remove(0),
         ),
         (
-            "two connections without a host",
-            websocket(&a, &pki, &unnamed.0, &unnamed.1).await,
-            websocket(&a, &pki, &unnamed.0, &unnamed.1).await,
+            "two certificates without a host",
+            websocket(&a, &pki, &unnamed[0].0, &unnamed[0].1).await,
+            websocket(&a, &pki, &unnamed[1].0, &unnamed[1].1).await,
         ),
         (
             "two hosts",
@@ -5079,6 +5080,52 @@ async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
         );
         drop((first, second));
     }
+}
+
+/// An Agent whose certificate names no host comes back on a new connection of that certificate
+/// while the Server still holds its old connection open. The new connection carries it, and it
+/// keeps its identity and its labels, one record. The older connection's close leaves it
+/// connected.
+/// Verifies: SRV-peer-is-host-or-certificate
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_agent_on_a_new_connection_of_its_certificate_without_a_host_is_carried_by_it() {
+    use futures_util::{SinkExt, StreamExt};
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    let pki = Pki::new();
+    let a = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
+    let (cert, key) = pki.issue("provisioned");
+    let uid = InstanceUid([0x37; 16]);
+    let mut old = websocket(&a, &pki, &cert, &key).await;
+    old.send(first_report(uid, 1)).await.expect("send");
+    assert_eq!(assigned(&mut old, 1).await, vec![None]);
+    let labels = std::collections::BTreeMap::from([("site".to_string(), "berlin".to_string())]);
+    let state = a.state.clone();
+    let set = labels.clone();
+    assert!(
+        tokio::task::spawn_blocking(move || state.set_labels(&uid, set).is_ok())
+            .await
+            .expect("join"),
+        "the labels are set"
+    );
+
+    let mut new = websocket(&a, &pki, &cert, &key).await;
+    new.send(first_report(uid, 2)).await.expect("send");
+    assert_eq!(
+        assigned(&mut new, 1).await,
+        vec![None],
+        "not re-keyed as a duplicate of itself"
+    );
+    old.close(None).await.expect("close");
+    while let Ok(Some(Ok(_))) = tokio::time::timeout(Duration::from_secs(5), old.next()).await {}
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let view = view_of(&a, uid).expect("held");
+    assert!(view.connected, "carried by the new connection");
+    assert_eq!(view.labels, labels, "it keeps its labels");
+    assert_eq!(a.state.snapshot().len(), 1, "one record");
+    assert_eq!(schema.query("SELECT count(*) FROM agents"), ["1"]);
 }
 
 /// A log line sink for a test's own subscriber.
