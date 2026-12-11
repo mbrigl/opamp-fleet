@@ -137,9 +137,10 @@ pub fn take_program(
 }
 
 /// Where the program sits inside a package tree (PKG-signed-packages-and-delivery): the block's answer, or the one the kind
-/// knows (CLT-plugins-act-through-the-core). A wrapped kind, one that names its program, refuses a block that
-/// states it, for the reason [`take_program`] refuses a program name — also where its package is a
-/// single file and the answer is that there is no tree (CLT-plugins-act-through-the-core §20).
+/// knows (CLT-plugins-act-through-the-core). A wrapped kind, one that names its program, refuses a
+/// block that states it, for the reason [`take_program`] refuses a program name — also where its
+/// package is a single file and the answer is that there is no tree
+/// (CLT-plugins-act-through-the-core §20).
 ///
 /// # Errors
 /// Returns an error when a block states a `program_path` its kind already supplies.

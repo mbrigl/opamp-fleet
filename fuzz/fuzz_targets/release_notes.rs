@@ -6,8 +6,8 @@
 
 use libfuzzer_sys::fuzz_target;
 
-// `fleet-tools` has no library (DEV-ten-crates-drivers-apart §22), so the parsers are compiled in by
-// their path. This target calls two of them.
+// `fleet-tools` has no library (DEV-ten-crates-drivers-apart §22), so the parsers are compiled in
+// by their path. This target calls two of them.
 #[allow(
     dead_code,
     reason = "the tag listing's and the checksum file's parsers are fuzzed by release_listing and checksum_file"

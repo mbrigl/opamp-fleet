@@ -35,8 +35,8 @@ const MEMBER: &str = "telegraf.exe";
 #[cfg(not(windows))]
 const MEMBER: &str = "usr/bin/telegraf";
 
-/// The Agent type every Telegraf Configuration is aimed at (CLT-agent-and-gateway-measures), a property
-/// of the packing side rather than of a host.
+/// The Agent type every Telegraf Configuration is aimed at (CLT-agent-and-gateway-measures), a
+/// property of the packing side rather than of a host.
 const SERVICE_NAME: &str = "telegraf";
 
 /// The name of the Configuration the kind points `--config` at, which is the name
@@ -119,7 +119,8 @@ impl Plugin for Telegraf {
                 tree_links: &[],
                 service_name: Some(SERVICE_NAME),
                 // Wrapped, with nothing to correct: the fleet's `[supervisors]`/`[updates]` policy
-                // stands, and the block says nothing about it (CLT-plugins-act-through-the-core §23).
+                // stands, and the block says nothing about it
+                // (CLT-plugins-act-through-the-core §23).
                 timing: Some(KindTiming::default()),
                 // Telegraf speaks no OpAMP to us; its Endpoint is bound and nothing connects to it.
                 endpoint_port: false,

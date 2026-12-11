@@ -1,8 +1,8 @@
-//! The `telegraf` kind, whose whole block is `type` and `name` (CLT-plugins-act-through-the-core), driven through
-//! the host the way the core drives it ([`telegraf`](CLT-telegraf-kind)): the derived
-//! program is where the install puts it, the version probe reaches it, a delivered Configuration
-//! lands where the kind points `--config`, and the kind applies it the way its platform allows — by
-//! signal where there are signals, by restart where there are none.
+//! The `telegraf` kind, whose whole block is `type` and `name` (CLT-plugins-act-through-the-core),
+//! driven through the host the way the core drives it ([`telegraf`](CLT-telegraf-kind)): the
+//! derived program is where the install puts it, the version probe reaches it, a delivered
+//! Configuration lands where the kind points `--config`, and the kind applies it the way its
+//! platform allows — by signal where there are signals, by restart where there are none.
 #![cfg(feature = "telegraf")]
 
 mod wrapped;

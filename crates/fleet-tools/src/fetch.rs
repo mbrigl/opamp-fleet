@@ -2369,7 +2369,8 @@ mod tests {
         assert!(url("linux", "386").ends_with("_linux_i386.tar.gz"));
         // The fleet's side of the list is no alias spelling and a valid token: the core table
         // leaves each as it is, so the artifact is stored under the spelling written here
-        // (PKG-signed-packages-and-delivery §6). The core names no set of canonical tokens to check it against.
+        // (PKG-signed-packages-and-delivery §6). The core names no set of canonical tokens to check
+        // it against.
         for (os, arch, _, _) in TELEGRAF_PLATFORMS {
             assert_eq!(fleet_core::platform::os_token(os).as_deref(), Ok(os));
             assert_eq!(fleet_core::platform::arch_token(arch).as_deref(), Ok(arch));
@@ -2396,7 +2397,8 @@ mod tests {
             "type = \"telegraf\"  (docs/artifacts/telegraf.md)"
         );
         // Every release tag Telegraf's list admits is three numbers, so it is fetched under
-        // `v<version>` and named as a Package by the same three numbers (PKG-versions-high-water-mark-floor §6).
+        // `v<version>` and named as a Package by the same three numbers
+        // (PKG-versions-high-water-mark-floor §6).
         let version = AgentKind::Telegraf
             .version_of_tag("v1.39.3")
             .expect("a release tag");
