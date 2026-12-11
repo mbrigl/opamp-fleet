@@ -109,7 +109,10 @@ programs on every pull request
   without a retry. cargo-nextest runs no doctests, so `cargo test --doc` runs them.
   [`.config/nextest.toml`](.config/nextest.toml) declares the serial group
   [DEV-tests-run-by-nextest](docs/adr/DEV-tests-run-by-nextest.md) names, empty while no test
-  needs it.
+  needs it. The tests of the bundled UI drive headless Chromium, which the Dev Container installs
+  (`sudo apt-get install --no-install-recommends chromium` elsewhere). They start `chromium` on
+  `PATH`, or the executable `CHROME` names, and fail without it
+  ([DEV-ui-tests-drive-headless-chromium](docs/adr/DEV-ui-tests-drive-headless-chromium.md)).
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
 - **Make development certificates:** `scripts/dev-pki.sh` writes them, a `server.toml` and a
   `supervisor.toml` to `.dev-pki/`; `scripts/seed_test_configs.sh --enrol` approves the development
