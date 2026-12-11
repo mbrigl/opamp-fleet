@@ -13,11 +13,6 @@ its evidence and the date of the revision that found it.
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
   literal fields, migration counts and placeholder tests as allowed rather than stops.
   Drafted: 2026-12-10
-- 2026-12-06, check: no CI job lints or tests the default build of `fleet-pki` and `fleet-tls` on
-  Windows or macOS. The products' development dependencies turn `post-quantum` on in both, so
-  `scripts/check-client-platform.sh` builds them with it, as the store checks, G-20, the service
-  smoke and the interop run do; only `scripts/check-rust.sh` tests their default code, on Linux.
-  Evidence: the doubts of #266; cut to what stays open by ticket 05 of `pq-one-place`.
 - 2026-12-06, check: the Packages tab's JavaScript is read by needle tests only and was never
   executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`. Running
   it needs a browser or a JavaScript runner the Dev Container lacks, a decision of its own.
