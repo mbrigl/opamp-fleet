@@ -9,28 +9,13 @@
          for it, and without it every configuration stays plain text. -->
     <script id="shiki" src="/shiki.js" defer></script>
     <script>
-      // The looks the UI can wear: each a stylesheet from this origin.
-      const UI_STYLES = {
-        default: { label: "GitKraken", href: "/ui.css" },
-        carbon: { label: "Carbon", href: "/ui-carbon.css" },
-        quiet: { label: "Quiet", href: "/ui-quiet.css" },
-      };
-      const UI_STYLE_KEY = "opamp-fleet-style";
-      // Light, dark, or whichever the operating system prefers: one choice, whatever the look. Its
-      // key is the one the UI has always used, so a browser's earlier light or dark still holds.
+      // Light, dark, or whichever the operating system prefers. Its key is the one the UI has
+      // always used, so a browser's earlier light or dark still holds.
       const UI_THEMES = ["system", "light", "dark"];
       const UI_THEME_KEY = "opamp-fleet-theme";
       const SYSTEM_DARK = window.matchMedia("(prefers-color-scheme: dark)");
-      // Storage can be denied outright (private mode, a locked-down profile). The default style,
-      // following the system, is then the answer every time.
-      function storedStyle() {
-        try {
-          const style = localStorage.getItem(UI_STYLE_KEY);
-          return Object.hasOwn(UI_STYLES, style) ? style : "default";
-        } catch (e) {
-          return "default";
-        }
-      }
+      // Storage can be denied outright (private mode, a locked-down profile). Following the system
+      // is then the answer every time.
       function storedTheme() {
         try {
           const theme = localStorage.getItem(UI_THEME_KEY);
@@ -43,15 +28,12 @@
       function shownTheme(theme) {
         return theme === "system" ? (SYSTEM_DARK.matches ? "dark" : "light") : theme;
       }
-      function applyStylesheet(style, theme) {
-        const link = document.getElementById("ui-style");
-        if (link.getAttribute("href") !== UI_STYLES[style].href) link.href = UI_STYLES[style].href;
+      function applyTheme(theme) {
         document.documentElement.dataset.theme = shownTheme(theme);
       }
-      // Before the first paint, or a stored choice would show the default look for a frame and then
-      // swap. The theme is always set outright, because the stylesheets open in different ones.
-      // The controls below re-apply the same values once the page is up.
-      applyStylesheet(storedStyle(), storedTheme());
+      // Before the first paint, or a stored dark would show light for a frame and then swap. The
+      // theme is always set outright. The buttons below re-apply the same value once the page is up.
+      applyTheme(storedTheme());
     </script>
   </head>
   <body>
@@ -61,10 +43,7 @@
           <h1>OpAMP Fleet</h1>
           <p>Monitor, configure, and manage your OpAMP fleet · <a class="name" href="/api/v1/docs" target="_blank" rel="noopener">API docs</a></p>
         </div>
-        <div style="display: flex; gap: 10px;">
-          <select id="style-select" title="Style" aria-label="Style"></select>
-          <div id="theme-switch" class="theme-switch" role="group" aria-label="Theme"></div>
-        </div>
+        <div id="theme-switch" class="theme-switch" role="group" aria-label="Theme"></div>
       </div>
 
       <!-- Each management is a tab, and the counts sit on the tabs themselves — so the numbers an
@@ -589,19 +568,13 @@
     <script>
       const $ = (id) => document.getElementById(id);
 
-      // Style and theme: which look, and light, dark or the system's within it. The two are
-      // independent — a look shows in whichever theme is chosen — and both are remembered per
-      // browser, since there is nothing per-operator on the server to keep them in.
+      // The theme: light, dark or the system's, remembered per browser, since there is nothing
+      // per-operator on the server to keep it in.
       // The buttons show only their sign; the name is the screen reader's and the tooltip's.
       const THEME_ICON = { system: "◐", light: "☀", dark: "☾" };
       // Held here as well as stored, so the controls still switch where storage is denied.
-      let currentStyle = storedStyle();
       let currentTheme = storedTheme();
-      // The combo's options and the theme's buttons are UI_STYLES and UI_THEMES, in their order
-      // (in the head). The pressed button is the theme chosen.
-      for (const [style, { label }] of Object.entries(UI_STYLES)) {
-        $("style-select").add(new Option(label, style));
-      }
+      // The buttons are UI_THEMES, in their order (in the head). The pressed one is the theme chosen.
       for (const theme of UI_THEMES) {
         const button = document.createElement("button");
         button.type = "button";
@@ -617,11 +590,9 @@
       }
       function applyLook() {
         try {
-          localStorage.setItem(UI_STYLE_KEY, currentStyle);
           localStorage.setItem(UI_THEME_KEY, currentTheme);
         } catch (e) { /* not remembered, still applied */ }
-        applyStylesheet(currentStyle, currentTheme);
-        $("style-select").value = currentStyle;
+        applyTheme(currentTheme);
         for (const button of $("theme-switch").children) {
           const theme = button.dataset.themeChoice;
           button.setAttribute("aria-pressed", String(theme === currentTheme));
@@ -630,10 +601,6 @@
             : `Always ${theme}`;
         }
       }
-      $("style-select").addEventListener("change", (event) => {
-        currentStyle = event.target.value;
-        applyLook();
-      });
       // A system that switches between light and dark, on a schedule or by hand, is followed live.
       SYSTEM_DARK.addEventListener("change", () => {
         if (currentTheme === "system") applyLook();

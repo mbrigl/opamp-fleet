@@ -30,6 +30,11 @@ carries a date once its tag exists.
 
 ### Removed
 
+- **The bundled UI has one look, the quiet one.** The GitKraken and Carbon looks and the style
+  combo that chose between them are gone, and the Operator plane no longer serves `/ui-carbon.css`
+  or `/ui-quiet.css`; `/ui.css` is now the quiet look. Light, dark or the system's is chosen as
+  before. **What to do:** nothing. A browser that kept another look opens in the quiet one; a
+  proxy or bookmark that names one of the two paths gets a 404.
 - **A Client no longer takes over a self-update that 0.8.8 started**
   ([CLT-self-update-one-lifecycle §25](docs/adr/CLT-self-update-one-lifecycle.md)). It reads no
   `update-marker.json` and writes no `update-outcome.json` for a rollback to 0.8.8. **What to do:**
