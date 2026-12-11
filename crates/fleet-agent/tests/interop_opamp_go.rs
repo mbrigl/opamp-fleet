@@ -430,7 +430,7 @@ async fn opamp_go_client_against_our_server_over_plain_http() {
 }
 
 /// Our Client binary, stopped on drop so a failing assertion never leaks it or its programs.
-struct OurClient(Child);
+struct OurClient(common::ClientUnderTest);
 
 impl OurClient {
     /// SIGTERM, the service managers' stop: the Client shuts down gracefully.
@@ -445,12 +445,6 @@ impl OurClient {
             assert!(Instant::now() < deadline, "the Client did not stop");
             std::thread::sleep(Duration::from_millis(50));
         }
-    }
-}
-
-impl Drop for OurClient {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
     }
 }
 
@@ -502,14 +496,13 @@ fn our_client_with(
     );
     let path = dir.join("supervisor.toml");
     std::fs::write(&path, config).expect("write supervisor.toml");
-    let child = Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("--config")
-        .arg(&path)
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .expect("spawn the Client");
-    (OurClient(child), state_dir)
+    let client = common::ClientUnderTest::spawn(
+        Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("--config")
+            .arg(&path),
+        &path.with_extension("log"),
+    );
+    (OurClient(client), state_dir)
 }
 
 fn our_client_against_go_server(scheme: &str) {

@@ -198,6 +198,65 @@ fn stop(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+/// The Client binary started by a test, its stdout and stderr appended to a file. It is stopped
+/// by [`stop_client`] when it drops, and the file is printed when it drops during a panic, so a
+/// failing test shows what the Client did. The output of the programs it supervises is in the
+/// file too: the Client logs it under each Supervisor's name. It derefs to its [`Child`], for a
+/// test that signals, kills or waits for it itself.
+///
+/// [`Child`]: std::process::Child
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub struct ClientUnderTest {
+    child: std::process::Child,
+    output: std::path::PathBuf,
+}
+
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+impl ClientUnderTest {
+    /// Starts `command` with its stdout and stderr appended to `output`. Appending lets a second
+    /// Client on the same file follow the first's output instead of erasing it.
+    pub fn spawn(command: &mut std::process::Command, output: &Path) -> Self {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(output)
+            .expect("open the client's output");
+        let errors = file.try_clone().expect("share the client's output");
+        ClientUnderTest {
+            child: command
+                .stdout(file)
+                .stderr(errors)
+                .spawn()
+                .expect("spawn the client"),
+            output: output.to_path_buf(),
+        }
+    }
+}
+
+impl std::ops::Deref for ClientUnderTest {
+    type Target = std::process::Child;
+
+    fn deref(&self) -> &Self::Target {
+        &self.child
+    }
+}
+
+impl std::ops::DerefMut for ClientUnderTest {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.child
+    }
+}
+
+impl Drop for ClientUnderTest {
+    fn drop(&mut self) {
+        stop_client(&mut self.child);
+        if std::thread::panicking() {
+            let output = std::fs::read_to_string(&self.output).unwrap_or_else(|e| e.to_string());
+            eprintln!("--- the client's output ---\n{output}--- end ---");
+        }
+    }
+}
+
 /// A loopback port for the Client under test to bind itself, nobody's at the moment.
 ///
 /// A port handed out by binding port 0 and released goes back to the range the system assigns

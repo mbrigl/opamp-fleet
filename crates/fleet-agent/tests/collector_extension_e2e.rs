@@ -10,9 +10,10 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 
+use common::ClientUnderTest;
 use fleet_server::fleet::AgentView;
 use futures_util::SinkExt;
 use opamp::proto::{
@@ -21,15 +22,6 @@ use opamp::proto::{
 };
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
-
-/// Stops the client on drop so a failing assertion never leaks it or its programs.
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
 
 /// Places the stub where the Collector Supervisor's bare program name resolves.
 fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
@@ -114,14 +106,11 @@ async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_
         ),
     )
     .expect("write supervisor.toml");
-    let _client = ClientUnderTest(
+    let _client = ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(&config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the client"),
+            .arg(&config_path),
+        &config_path.with_extension("log"),
     );
 
     // A Collector runs once it has a configuration, so the fleet gives it one — aimed at its type

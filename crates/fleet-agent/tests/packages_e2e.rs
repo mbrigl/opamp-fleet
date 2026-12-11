@@ -7,9 +7,10 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 
+use common::ClientUnderTest;
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use fleet_server::packages::{PackageStore, Platform};
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -50,14 +51,6 @@ fn this_host() -> Platform {
     Platform::new(std::env::consts::OS, std::env::consts::ARCH).expect("this host has a platform")
 }
 
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
-
 async fn spawn_server(
     store: PackageStore,
 ) -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempDir) {
@@ -90,14 +83,11 @@ async fn spawn_server_with(
 }
 
 fn spawn_client(config_path: &Path) -> ClientUnderTest {
-    ClientUnderTest(
+    ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the client"),
+            .arg(config_path),
+        &config_path.with_extension("log"),
     )
 }
 

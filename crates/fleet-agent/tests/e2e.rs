@@ -10,26 +10,12 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
+use common::ClientUnderTest;
 use fleet_server::fleet::{AgentView, AppState};
-
-/// Stops the client on drop so a failing assertion never leaks it or its programs, and prints the
-/// file its output goes to when the test fails. The output of its programs is in it too: the Client
-/// logs it under each Supervisor's name.
-struct ClientUnderTest(Child, PathBuf);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-        if std::thread::panicking() {
-            let output = std::fs::read_to_string(&self.1).unwrap_or_else(|e| e.to_string());
-            eprintln!("--- the client's output ---\n{output}--- end ---");
-        }
-    }
-}
 
 async fn spawn_server() -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -145,25 +131,13 @@ fn frame_len(bytes: &[u8]) -> Option<usize> {
     (bytes.len() >= total).then_some(total)
 }
 
-/// Starts the Client on `config_path`, its output appended to a file beside it, so a second Client
-/// on the same file follows the first's output instead of erasing it.
+/// Starts the Client on `config_path`, its output appended to a file beside it.
 fn spawn_client(config_path: &Path) -> ClientUnderTest {
-    let log = config_path.with_extension("log");
-    let output = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .expect("open the client's log");
-    let errors = output.try_clone().expect("share the client's log");
-    ClientUnderTest(
+    ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(config_path)
-            .stdout(output)
-            .stderr(errors)
-            .spawn()
-            .expect("spawn the client"),
-        log,
+            .arg(config_path),
+        &config_path.with_extension("log"),
     )
 }
 

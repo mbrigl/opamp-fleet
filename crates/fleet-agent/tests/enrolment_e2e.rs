@@ -1109,16 +1109,14 @@ async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
     );
 
     // The service: the program with the configuration and the state directory its unit names.
-    let log = std::fs::File::create(dir.join("service.log")).expect("output");
-    let mut service = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("--config")
-        .arg(root.join("supervisor.toml"))
-        .arg("--state-dir")
-        .arg(&state_dir)
-        .stdout(log.try_clone().expect("output"))
-        .stderr(log)
-        .spawn()
-        .expect("spawn the client");
+    let mut service = common::ClientUnderTest::spawn(
+        std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("--config")
+            .arg(root.join("supervisor.toml"))
+            .arg("--state-dir")
+            .arg(&state_dir),
+        &dir.join("service.log"),
+    );
     // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
     let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
         served.enrolment.pending().first().cloned()

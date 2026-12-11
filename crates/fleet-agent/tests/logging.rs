@@ -13,13 +13,13 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// Runs the Client the way `service install` writes the command line, against an endpoint nothing
 /// answers on: it must still log, because the failures worth reading are exactly the ones where
 /// there is no Server.
-fn spawn(dir: &Path, args: &[&str]) -> Child {
+fn spawn(dir: &Path, args: &[&str]) -> common::ClientUnderTest {
     let config = dir.join("supervisor.toml");
     std::fs::write(
         &config,
@@ -31,15 +31,14 @@ fn spawn(dir: &Path, args: &[&str]) -> Child {
         ),
     )
     .expect("write config");
-    Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("run")
-        .args(args)
-        .arg("--config")
-        .arg(&config)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn the client")
+    common::ClientUnderTest::spawn(
+        Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("run")
+            .args(args)
+            .arg("--config")
+            .arg(&config),
+        &dir.join("client.log"),
+    )
 }
 
 /// Waits for a file to appear under `dir`, or gives up.

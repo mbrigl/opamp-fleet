@@ -22,21 +22,11 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
 use fleet_server::fleet::AgentView;
-
-/// Stops the Client on drop, and with it the Collector it started, so a failing assertion never
-/// leaks either.
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
 
 /// A Collector starts a pipeline and its extension before it reports, and the release binary is
 /// large to load on a busy runner: past the shared deadline, but bounded.
@@ -182,14 +172,13 @@ async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {
         ),
     )
     .expect("write supervisor.toml");
-    let _client = ClientUnderTest(
+    // Stopped on drop, and with it the Collector it started, so a failing assertion never leaks
+    // either.
+    let _client = common::ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(&config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .expect("spawn the client"),
+            .arg(&config_path),
+        &config_path.with_extension("log"),
     );
 
     let (collector_type, supervisor_uid) =

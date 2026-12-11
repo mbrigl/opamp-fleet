@@ -5,10 +5,11 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
+use common::ClientUnderTest;
 use fleet_agent::config::ClientConfig;
 use fleet_agent::gateway::Timings;
 use fleet_agent::shutdown::shutdown_channel;
@@ -85,14 +86,6 @@ impl Ca {
             subject: facts.id.issuer,
             name: facts.issuer_name,
         }
-    }
-}
-
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
     }
 }
 
@@ -518,14 +511,11 @@ async fn the_client_enrols_through_a_gateway_and_then_reports_through_it() {
         ),
     )
     .expect("write");
-    let _client = ClientUnderTest(
+    let _client = ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(&config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the client"),
+            .arg(&config_path),
+        &config_path.with_extension("log"),
     );
 
     let pending =

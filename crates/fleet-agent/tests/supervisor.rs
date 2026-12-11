@@ -5,7 +5,7 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn wait_for(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
@@ -19,14 +19,13 @@ fn wait_for(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
-fn spawn_client(config_path: &Path) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("--config")
-        .arg(config_path)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn the client")
+fn spawn_client(config_path: &Path) -> common::ClientUnderTest {
+    common::ClientUnderTest::spawn(
+        Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("--config")
+            .arg(config_path),
+        &config_path.with_extension("log"),
+    )
 }
 
 /// Places the stub where a Managed Process must live (CLT-plugins-act-through-the-core): inside the Supervisor's own

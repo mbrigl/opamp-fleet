@@ -16,9 +16,10 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 
+use common::ClientUnderTest;
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use fleet_server::packages::{PackageStore, Platform};
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -54,13 +55,6 @@ fn ring_holding_signed(
     "stable".to_string()
 }
 
-struct ClientUnderTest(Child);
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
-
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
@@ -93,14 +87,11 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
 }
 
 fn spawn_client(config_path: &Path) -> ClientUnderTest {
-    ClientUnderTest(
+    ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn"),
+            .arg(config_path),
+        &config_path.with_extension("log"),
     )
 }
 
