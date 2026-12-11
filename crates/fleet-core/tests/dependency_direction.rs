@@ -1734,9 +1734,11 @@ fn chromiumoxide_breaks(krate: &str, manifest: &str, inherited: &toml::Table) ->
                 let entry = (value.get("workspace").and_then(toml::Value::as_bool) == Some(true))
                     .then(|| inherited.get(key))
                     .flatten();
-                let default = value
+                // A member that inherits its entry cannot turn the entry's default features off:
+                // Cargo ignores its `default-features = false` then.
+                let default = entry
+                    .map_or(value, |entry| entry)
                     .get("default-features")
-                    .or_else(|| entry.and_then(|e| e.get("default-features")))
                     .and_then(toml::Value::as_bool)
                     .unwrap_or(true);
                 if default {
@@ -1804,7 +1806,8 @@ fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
 
 /// The chromiumoxide rule finds it in another crate, in the Server's normal or per-target
 /// dependencies, with its default features, and with a feature that fetches, inherited from the
-/// workspace's entry too; the Server's dev-dependency without them passes.
+/// workspace's entry too, and the default features of an entry that a member's
+/// `default-features = false` cannot turn off; the Server's dev-dependency without them passes.
 #[test]
 fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
     let inherited: toml::Table =
@@ -1854,6 +1857,21 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
             &inherited
         ),
         ["crates/fleet-server/Cargo.toml: [dev-dependencies] turns on chromiumoxide's fetcher"]
+    );
+    let defaults: toml::Table = "chromiumoxide = \"0.9.1\"\n"
+        .parse()
+        .expect("the table parses");
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-server",
+            "[dev-dependencies]\n\
+             chromiumoxide = { workspace = true, default-features = false }\n",
+            &defaults
+        ),
+        [
+            "crates/fleet-server/Cargo.toml: [dev-dependencies] takes chromiumoxide with its default \
+             features"
+        ]
     );
 }
 

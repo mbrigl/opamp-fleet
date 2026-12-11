@@ -135,7 +135,7 @@ pub struct Ui {
     handler: tokio::task::JoinHandle<()>,
     recorder: Mutex<Recorder>,
     downloads: EventStream<EventDownloadProgress>,
-    download_dir: tempfile::TempDir,
+    _download_dir: tempfile::TempDir,
     _profile: tempfile::TempDir,
 }
 
@@ -202,7 +202,7 @@ impl Ui {
             handler,
             recorder: Mutex::new(recorder),
             downloads,
-            download_dir,
+            _download_dir: download_dir,
             _profile: profile,
         })
     }
@@ -336,12 +336,7 @@ impl Ui {
                 self.errors()
             );
         };
-        let path = path.map(PathBuf::from).unwrap_or_else(|| {
-            let mut files = std::fs::read_dir(self.download_dir.path())
-                .expect("the download directory")
-                .map(|entry| entry.expect("an entry").path());
-            files.next().expect("the downloaded file")
-        });
+        let path = PathBuf::from(path.expect("Chromium names the file it downloaded"));
         std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
     }
 
@@ -349,7 +344,15 @@ impl Ui {
     pub async fn finish(mut self) {
         // A round trip to the page, so each event sent before its answer has arrived.
         let _: bool = self.eval("true").await;
-        let errors = self.errors();
+        // Taken out of the recorder, so the drop of a failing test does not name them twice.
+        let errors = {
+            let mut recorder = self
+                .recorder
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            recorder.drain();
+            std::mem::take(&mut recorder.errors)
+        };
         assert!(errors.is_empty(), "the page recorded errors: {errors:#?}");
         self.browser.close().await.expect("close the browser");
         self.browser.wait().await.expect("the browser exits");

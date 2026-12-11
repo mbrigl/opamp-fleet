@@ -204,7 +204,7 @@ async fn import(ui: &Ui, file: &serde_json::Value, pills: &serde_json::Value) ->
     .await;
     ui.wait_for(
         &format!("the entries showing {pills}"),
-        &format!("{ENTRY_PILLS} === {:?}", pills.to_string()),
+        &format!("{ENTRY_PILLS} === JSON.stringify({pills})"),
     )
     .await;
     ui.eval("document.getElementById('set-sig-result').textContent")
