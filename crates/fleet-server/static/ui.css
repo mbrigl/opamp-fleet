@@ -247,15 +247,17 @@ select { height: 34px; padding: 0 10px; font-family: inherit; cursor: pointer; }
 .filters select { height: 32px; }
 
 .table-wrap { overflow-x: auto; }
-/* Fixed layout: the table is exactly as wide as its container and never wider — content
-   wraps or ellipsizes inside its column instead of growing a horizontal scrollbar. The
-   narrow columns are sized in px for the one kind of value they hold; Name gets a share of
-   the whole; what remains is split between the columns whose content is genuinely
-   elastic (Operating System is px too — its values repeat from a small set). Twelve columns
-   need 1360px before Rollout, Effective config and Health hold a badge and their heads; below
-   that the table keeps its width and the wrap's overflow-x scrolls it rather than writing a
-   head across its neighbour. */
-table { width: 100%; min-width: 1360px; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+/* Fixed layout: a table is as wide as its container — content wraps or ellipsizes inside its
+   column. The narrow columns are sized in px for the one kind of value they hold; Name gets a
+   share of the whole; what remains is split between the columns whose content is genuinely
+   elastic (Operating System is px too — its values repeat from a small set). The Agents table
+   alone is never narrower than 1360px: its twelve columns need that before Rollout, Effective
+   config and Health hold a badge and their heads, so below it the wrap's overflow-x scrolls
+   the table rather than a head being written across its neighbour. Its heads of two words
+   take a second line. */
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+table.agents { min-width: 1360px; }
+table.agents thead th { white-space: normal; vertical-align: bottom; }
 th[data-key="name"] { width: 16%; }
 th[data-key="version"] { width: 84px; }
 th[data-key="os"] { width: 130px; }
@@ -268,7 +270,7 @@ th[data-key="seen"] { width: 96px; }
 thead th {
   text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border);
   color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.07em; vertical-align: bottom; user-select: none;
+  letter-spacing: 0.07em; white-space: nowrap; user-select: none;
 }
 thead th.sortable { cursor: pointer; }
 thead th.sortable:hover { color: var(--text); }

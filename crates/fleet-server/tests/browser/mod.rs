@@ -238,6 +238,7 @@ impl Ui {
     /// document and each `input` or `change` event, under [`BOUND`]. Panics naming `what`, the
     /// page's messages and its recorded errors, when the bound passes first, or as soon as the
     /// page throws an error it does not catch.
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     pub async fn wait_for(&self, what: &str, js: &str) {
         // The check runs once the event that woke it has been handled, so a handler that the
         // event runs has done its work. An error the page does not catch ends the wait at once.
@@ -279,6 +280,7 @@ impl Ui {
     }
 
     /// The messages the page shows where a refusal or a result appears.
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     async fn messages(&self) -> String {
         self.eval::<String>(
             "JSON.stringify(Object.fromEntries(['set-error', 'set-sig-result', 'sets-error']

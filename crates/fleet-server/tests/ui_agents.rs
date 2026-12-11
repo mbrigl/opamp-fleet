@@ -21,13 +21,13 @@ const OVERFLOWING_HEADS: &str = "JSON.stringify([...document.querySelectorAll('#
 async fn every_head_of_the_agents_table_fits_its_column() {
     let server = support::spawn().await;
     let ui = Ui::open(&format!("http://{}/", server.rest_addr)).await;
-    ui.wait_for(
-        "the head of the Agents table",
-        "document.querySelectorAll('#head-row th').length > 0",
-    )
-    .await;
     for width in [1280, 1440, 1920] {
         ui.resize(width, 900).await;
+        assert_eq!(
+            ui.eval::<i64>("window.innerWidth").await,
+            width,
+            "the window's width"
+        );
         let overflowing: Vec<String> =
             serde_json::from_str(&ui.eval::<String>(OVERFLOWING_HEADS).await).expect("json");
         assert!(
@@ -46,5 +46,18 @@ async fn every_head_of_the_agents_table_fits_its_column() {
             "at {width} px, the table scrolls: {scrolls}"
         );
     }
+    // Only the Agents table keeps a width of its own; the others still take their container's.
+    let floored: Vec<String> = serde_json::from_str(
+        &ui.eval::<String>(
+            "JSON.stringify([...document.querySelectorAll('table:not(.agents)')]
+               .map((t) => getComputedStyle(t).minWidth).filter((w) => w !== '0px' && w !== 'auto'))",
+        )
+        .await,
+    )
+    .expect("json");
+    assert!(
+        floored.is_empty(),
+        "other tables with a minimum width: {floored:?}"
+    );
     ui.finish().await;
 }
