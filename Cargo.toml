@@ -221,6 +221,11 @@ hyper = { version = "1", default-features = false, features = ["server", "http1"
 # held against a real implementation's frames, not only frames written by hand. Already in the tree
 # as hyper's own dependency; a dev-dependency only, so it adds no code to either binary.
 h2 = { version = "0.4", default-features = false }
+# The tests of the bundled UI drive headless Chromium over the DevTools Protocol
+# (DEV-ui-tests-drive-headless-chromium §1): async on tokio, as the Server under test runs. A
+# dev-dependency of `fleet-server` alone. No default features, and never `fetcher`: no test
+# downloads a browser, it runs the one the Dev Container and the runner install.
+chromiumoxide = { version = "0.9.1", default-features = false }
 # `TCP_NOTSENT_LOWAT` on each accepted socket, so a writer is woken as finely as the write floor
 # judges (SEC-writes-held-to-pace-floor). Already in the tree as tokio's and axum-server's own
 # dependency, with `all`, which carries the option; `opamp` forbids the unsafe code `libc` needs.
