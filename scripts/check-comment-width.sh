@@ -17,8 +17,9 @@
 #     it, is not added; a move is read as the timed waits sensor reads one, by a line the diff
 #     removes elsewhere, one for each;
 #   - a line the change edits in place, in a hunk that replaces as many lines as it adds, passes
-#     where the line it replaces was already wider than 100 columns, so that a map that renames an
-#     identifier across the tree asks no wrap; any other line the change edits has to fit.
+#     where the line it replaces was already wider than 100 columns and it grows no wider, so
+#     that a map that renames an identifier across the tree to one no longer asks no wrap; any
+#     other line the change edits has to fit.
 # It is a heuristic: a line of a here-document in a shell file that starts with '#' reads as a
 # comment.
 #
@@ -87,8 +88,9 @@ done < <(LC_ALL=C awk '
     columns = width(text)
     if (columns <= 100) next
     # A line that a hunk of as many lines as it replaces puts in the place of one already wider
-    # than 100 columns was wide before: an identifier a map renames in place asks no wrap.
-    if (same && was[plus] > 100) next
+    # than 100 columns, and no wider than it, was wide before: an identifier a map renames in
+    # place to one no longer asks no wrap.
+    if (same && was[plus] > 100 && columns <= was[plus]) next
     # A link is one word, whatever its text holds; a line without a space outside its links
     # cannot break.
     sub(/^[ \t]+/, "", body)
