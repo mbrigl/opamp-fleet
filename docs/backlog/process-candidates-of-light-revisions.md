@@ -56,13 +56,6 @@ its evidence and the date of the revision that found it.
   store's contract now holds it). A review could ask, for each fix of a defect it
   found, which test fails without it.
   Drafted: 2026-12-10
-- 2026-12-10, tooling: `scripts/check-all.sh` touches a checkout's tracked files only where its
-  target directory lies outside it, as a linked worktree's in the main checkout's target. The main
-  checkout that builds into its own `target`, shared with the worktrees, is not touched, so after a
-  worktree's build it can take that build as fresh where its sources are older. Nor is a target
-  directory set by `build.target-dir` in a Cargo configuration read. Evidence: the review of
-  ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
-  Drafted: 2026-12-10
 - 2026-12-10, plan writing: a criterion and a decision of `pq-one-place` stated what the tree
   holds without a look at it. Criterion 5 of tickets 03 and 04 had `cargo tree -e normal,build`
   name no `x509-cert`, which `fleet-core` takes through `p12-keystore` (read as the ADR decides
