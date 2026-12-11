@@ -47,8 +47,9 @@
 # lies outside the checkout, or where the repository has another worktree, which may build into
 # it. A single clone that builds into its own target directory keeps its incremental builds. The
 # target directory is the one 'cargo metadata' names, which reads CARGO_TARGET_DIR and the
-# build.target-dir of a Cargo configuration; without a Cargo.toml or cargo, or on a path with a
-# quote or a backslash, it is CARGO_TARGET_DIR, else target in the checkout.
+# build.target-dir of a Cargo configuration; without a Cargo.toml or cargo, where cargo metadata
+# fails, or on a path with a quote or a backslash, it is CARGO_TARGET_DIR, else target in the
+# checkout. Where rustup lacks the toolchain the checkout pins, cargo metadata installs it first.
 #
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors. FLEET_MIN_FREE_GB=<n> is the free space, in GB, the build needs on the
@@ -95,9 +96,9 @@ fi
 min_free=$((10#$min_free))
 # The target directory the build writes to, as cargo metadata names it from the checkout, where
 # scripts/check-rust.sh runs cargo; it takes some 30 ms. JSON escapes a quote or a backslash, so a
-# path with one is not read. Without it, Cargo reads a relative CARGO_TARGET_DIR against the
-# working directory, read without symlinks. Its '.' and '..' steps are resolved by name, so it
-# compares with the checkout's path, as given or without symlinks.
+# path with one is not read. Without it, or where cargo metadata fails, Cargo reads a relative
+# CARGO_TARGET_DIR against the working directory, read without symlinks. Its '.' and '..' steps
+# are resolved by name, so it compares with the checkout's path, as given or without symlinks.
 target=""
 if [[ -f "$ROOT/Cargo.toml" ]] && command -v cargo > /dev/null 2>&1; then
   target="$(cd "$ROOT" && cargo metadata --format-version 1 --no-deps 2> /dev/null \
