@@ -17,18 +17,62 @@ use std::time::Duration;
 use common::ClientUnderTest;
 use fleet_server::fleet::{AgentView, AppState};
 
-async fn spawn_server() -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempDir) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let state = Arc::new(common::fleet_state(dir.path()));
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind the server");
-    let addr = listener.local_addr().expect("local addr");
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.expect("serve");
-    });
-    (addr, state, dir)
+/// Starts the real Server on a runtime of its own and answers its address, its state, the
+/// directory beside it, and the runtime, which ends the Server when it drops.
+///
+/// The test calls the state synchronously, and the stores sync some of those writes to disk, which
+/// takes a second and more on a loaded host. On the test's own runtime that held the Server and the
+/// relay with it, and a Client with a heartbeat of one second leaves a connection that stays
+/// silent for one (API-silent-websocket-is-ended).
+fn spawn_server() -> (
+    std::net::SocketAddr,
+    Arc<AppState>,
+    tempfile::TempDir,
+    ServerRuntime,
+) {
+    let runtime = ServerRuntime(Some(
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("the server's runtime"),
+    ));
+    let (addr, state, dir) = {
+        let _entered = runtime.handle().enter();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = Arc::new(common::fleet_state(dir.path()));
+        let app =
+            fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the server");
+        listener
+            .set_nonblocking(true)
+            .expect("a non-blocking listener");
+        let addr = listener.local_addr().expect("local addr");
+        let listener = tokio::net::TcpListener::from_std(listener).expect("the server's listener");
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+        (addr, state, dir)
+    };
+    (addr, state, dir, runtime)
+}
+
+/// The runtime the Server and its relay run on, apart from the test's: it ends them when it drops.
+struct ServerRuntime(Option<tokio::runtime::Runtime>);
+
+impl ServerRuntime {
+    fn handle(&self) -> &tokio::runtime::Handle {
+        self.0.as_ref().expect("the runtime runs").handle()
+    }
+}
+
+impl Drop for ServerRuntime {
+    fn drop(&mut self) {
+        // Inside the test's runtime, a runtime may not be dropped where it would block.
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
 }
 
 /// A loopback relay between the Client and the Server that holds back the OpAMP messages the
@@ -37,13 +81,19 @@ async fn spawn_server() -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempD
 /// still name the old hash and which the Server answers with the offer again: the race of a loaded
 /// host, made certain. WebSocket control frames pass while it holds, so the Client's pings are
 /// answered and it keeps the connection (API-silent-websocket-is-ended).
-async fn spawn_relay(
+///
+/// It runs on the Server's runtime `runtime`, so that a test holding its own thread holds neither.
+fn spawn_relay(
     server: std::net::SocketAddr,
+    runtime: &ServerRuntime,
 ) -> (std::net::SocketAddr, tokio::sync::watch::Sender<bool>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind the relay");
+    let _entered = runtime.handle().enter();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the relay");
+    listener
+        .set_nonblocking(true)
+        .expect("a non-blocking listener");
     let addr = listener.local_addr().expect("the relay's address");
+    let listener = tokio::net::TcpListener::from_std(listener).expect("the relay's listener");
     let (held, _) = tokio::sync::watch::channel(false);
     let gate = held.clone();
     tokio::spawn(async move {
@@ -194,9 +244,9 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
 // Verifies: CLT-plugins-act-through-the-core, CLT-server-manages-set-and-logging
 #[tokio::test]
 async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
-    let (server_addr, state, dir) = spawn_server().await;
+    let (server_addr, state, dir, server) = spawn_server();
     // The Client reaches the Server through a relay that can hold back the Server's push.
-    let (addr, push_held) = spawn_relay(server_addr).await;
+    let (addr, push_held) = spawn_relay(server_addr, &server);
     let state_dir: PathBuf = dir.path().join("client-state");
     let stub_marker = dir.path().join("stub-marker");
     // Every run of the stub, one line each: how often its process was started.
@@ -649,7 +699,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
 /// Verifies: CLT-server-manages-set-and-logging
 #[tokio::test]
 async fn a_refused_supervisor_set_leaves_the_running_supervisors_untouched() {
-    let (addr, state, dir) = spawn_server().await;
+    let (addr, state, dir, _server) = spawn_server();
     let state_dir: PathBuf = dir.path().join("client-state");
     let marker = dir.path().join("stub-marker");
     let program = stub_program_name();
@@ -738,7 +788,7 @@ async fn a_refused_supervisor_set_leaves_the_running_supervisors_untouched() {
 /// Verifies: CLT-server-manages-set-and-logging
 #[tokio::test]
 async fn a_server_offers_no_configuration_to_a_listed_supervisor() {
-    let (addr, state, dir) = spawn_server().await;
+    let (addr, state, dir, _server) = spawn_server();
     let state_dir: PathBuf = dir.path().join("client-state");
     let program = stub_program_name();
     let block = |name: &str| {
@@ -849,7 +899,7 @@ async fn a_server_offers_no_configuration_to_a_listed_supervisor() {
 /// Verifies: CLT-server-manages-set-and-logging
 #[tokio::test]
 async fn a_server_offers_no_supervisor_set_to_a_host_that_keeps_it() {
-    let (addr, state, dir) = spawn_server().await;
+    let (addr, state, dir, _server) = spawn_server();
     let state_dir: PathBuf = dir.path().join("client-state");
     let marker = dir.path().join("stub-marker");
     let program = stub_program_name();
@@ -964,7 +1014,7 @@ fn running(pid: u32) -> bool {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_dropped_client_leaves_none_of_its_programs_running() {
-    let (addr, _state, dir) = spawn_server().await;
+    let (addr, _state, dir, _server) = spawn_server();
     let state_dir: PathBuf = dir.path().join("client-state");
     let marker = dir.path().join("stub-marker");
     let program = stub_program_name();
@@ -1002,4 +1052,48 @@ async fn a_dropped_client_leaves_none_of_its_programs_running() {
         (!running(pid)).then_some(())
     })
     .await;
+}
+
+/// The Server answers while the test holds its own thread, as a store's write synced to disk holds
+/// it on a loaded host: the Client's one connection stands through a hold longer than its silence
+/// bound of one heartbeat interval (API-silent-websocket-is-ended). A Server that fell silent with
+/// the test was left, and the Client came back only after a wait of up to 30 s, past the deadline
+/// of a test's next wait.
+#[tokio::test]
+async fn the_server_answers_while_the_test_holds_its_thread() {
+    let (addr, state, dir, _server) = spawn_server();
+    let config_path = dir.path().join("supervisor.toml");
+    let toml = format!(
+        "endpoint = \"ws://{addr}/v1/opamp\"\nstate_dir = {state:?}\nheartbeat_interval_secs = 1\n",
+        state = dir.path().join("client-state").to_string_lossy(),
+    );
+    std::fs::write(&config_path, toml + &common::client_identity(dir.path()))
+        .expect("write supervisor.toml");
+    let _client = spawn_client(&config_path);
+    common::wait_until("the Client's own Agent connected", || {
+        view(&state.snapshot(), "Supervisor Agent")
+            .is_some_and(|agent| agent.connected)
+            .then_some(())
+    })
+    .await;
+
+    // timed: the hold under test, twice the Client's silence bound
+    std::thread::sleep(Duration::from_secs(2));
+
+    // A report sent after the hold: a connection the Client left is in its output by then.
+    let held = view(&state.snapshot(), "Supervisor Agent")
+        .expect("the Client's own Agent")
+        .sequence_num;
+    common::wait_until("a report after the hold", || {
+        view(&state.snapshot(), "Supervisor Agent")
+            .is_some_and(|agent| agent.connected && agent.sequence_num > held)
+            .then_some(())
+    })
+    .await;
+    let output =
+        std::fs::read_to_string(config_path.with_extension("log")).expect("the Client's output");
+    assert!(
+        !output.contains("connection lost"),
+        "the Client left the Server during the hold"
+    );
 }
