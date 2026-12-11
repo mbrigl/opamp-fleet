@@ -44,6 +44,13 @@ pub const INSTALL: &str = "sudo apt-get install --no-install-recommends chromium
 // timed: the deadline of one wait for a state of the page, which only a defect reaches.
 const BOUND: Duration = Duration::from_secs(20);
 
+/// The bound of Chromium's start, up to the DevTools address on its stderr. chromiumoxide's own
+/// 20 seconds are reached by a browser that works: in CI, beside the rest of the suite, a start
+/// took 14 to 17 seconds, while one alone takes under a second. Only a browser that does not
+/// start reaches this one.
+// timed: the deadline of the browser's start, which only a browser that does not start reaches.
+const START_BOUND: Duration = Duration::from_secs(90);
+
 /// The executable the tests start: the path `chrome` names when set, which is `CHROME`, else
 /// `chromium` found on `PATH`. Never chromiumoxide's own detection, which takes Google Chrome
 /// before Chromium (DEV-ui-tests-drive-headless-chromium §4). Without one, the error names
@@ -160,6 +167,7 @@ impl Ui {
             .chrome_executable(&executable)
             .user_data_dir(profile.path())
             .no_sandbox()
+            .launch_timeout(START_BOUND)
             .build()?;
         let (browser, mut handler) = Browser::launch(config).await.map_err(|e| {
             format!(
