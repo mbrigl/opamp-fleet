@@ -117,11 +117,11 @@ pub struct ServerConfig {
     pub max_new_connections_per_sec: u32,
     /// How long an orderly shutdown spreads the closing of the WebSocket sessions over, in seconds,
     /// from 0 to 300; 0 closes them all at once
-    /// (SRV-instance-opens-chosen-planes §3).
+    /// (SRV-peer-is-host-or-certificate §3).
     #[serde(default = "default_drain_secs")]
     pub drain_secs: u64,
     /// The planes this instance opens, `"agent"` and `"operator"`, both by default
-    /// (SRV-instance-opens-chosen-planes §22). Read through [`planes`](Self::planes), which
+    /// (SRV-peer-is-host-or-certificate §22). Read through [`planes`](Self::planes), which
     /// answers what the checks at load admitted.
     #[serde(default = "default_planes")]
     pub planes: Vec<String>,
@@ -616,7 +616,7 @@ pub struct DatabaseConfig {
     /// The database, when `store = "postgres"`; refused beside `store = "fs"`.
     pub postgres: Option<PostgresConfig>,
     /// How often an instance renews its lease, in seconds; PostgreSQL only
-    /// (SRV-instance-opens-chosen-planes §3).
+    /// (SRV-peer-is-host-or-certificate §3).
     pub lease_renew_secs: Option<u64>,
     /// How long after its last renewal a lease lapses, in seconds, at least three renewals;
     /// PostgreSQL only.
@@ -659,7 +659,7 @@ const DEFAULT_PRESENCE_INTERVAL_SECS: u64 = 30;
 const PRESENCE_INTERVAL_SECS: std::ops::RangeInclusive<u64> = 10..=60;
 
 /// The lease every instance on PostgreSQL holds while it serves
-/// (SRV-instance-opens-chosen-planes §3).
+/// (SRV-peer-is-host-or-certificate §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LeaseTimes {
     /// How often it is renewed.
@@ -1434,7 +1434,7 @@ fn default_drain_secs() -> u64 {
 const MAX_DRAIN_SECS: u64 = 300;
 
 /// Both planes, as `planes` names them where it is not set
-/// (SRV-instance-opens-chosen-planes §22).
+/// (SRV-peer-is-host-or-certificate §22).
 fn default_planes() -> Vec<String> {
     OpenPlanes::BOTH
         .names()
@@ -1443,7 +1443,7 @@ fn default_planes() -> Vec<String> {
         .collect()
 }
 
-/// The planes an instance opens, never none (SRV-instance-opens-chosen-planes §22): what
+/// The planes an instance opens, never none (SRV-peer-is-host-or-certificate §22): what
 /// `planes` names, and what a lease records of its instance (clause 26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenPlanes {
@@ -1462,7 +1462,7 @@ impl Default for OpenPlanes {
 
 impl OpenPlanes {
     /// Both planes: what an instance opens where `planes` is not set, and what a lease written by
-    /// a release that records no planes counts as (SRV-instance-opens-chosen-planes §26).
+    /// a release that records no planes counts as (SRV-peer-is-host-or-certificate §26).
     pub const BOTH: OpenPlanes = OpenPlanes {
         agent: true,
         operator: true,
@@ -1551,7 +1551,7 @@ impl OpenPlanes {
     }
 
     /// What the startup log says of the planes: the ones the instance opens, and any it leaves
-    /// closed (SRV-instance-opens-chosen-planes §25).
+    /// closed (SRV-peer-is-host-or-certificate §25).
     #[must_use]
     pub fn startup_line(self) -> String {
         let opened: Vec<&str> = self
@@ -1955,7 +1955,7 @@ impl ServerConfig {
     }
 
     /// The planes this instance opens, as `planes` names them, or both where the key is not set
-    /// (SRV-instance-opens-chosen-planes §22). The checks at load refuse a `planes` this would
+    /// (SRV-peer-is-host-or-certificate §22). The checks at load refuse a `planes` this would
     /// not read, so a loaded configuration answers what it names.
     #[must_use]
     pub fn planes(&self) -> OpenPlanes {
@@ -1963,7 +1963,7 @@ impl ServerConfig {
     }
 
     /// `planes` names at least one plane, each once, and both where the instance must be alone
-    /// (SRV-instance-opens-chosen-planes §22 and §23). Checked after every other check, so an
+    /// (SRV-peer-is-host-or-certificate §22 and §23). Checked after every other check, so an
     /// instance of one plane refuses each other mistake as one of both planes does, with the same
     /// message (clause 25).
     fn check_planes(&self) -> Result<(), String> {
@@ -3909,7 +3909,7 @@ mod tests {
 
     /// The rate of new Agent-plane connections defaults to 200 a second and the drain to 20
     /// seconds; a rate of zero and a drain past 300 seconds fail startup naming the key.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-instance-opens-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-peer-is-host-or-certificate
     #[test]
     fn the_new_connection_rate_and_the_drain_are_bounded() {
         let load = |keys: &str| {
@@ -4034,7 +4034,7 @@ mod tests {
 
     /// An instance must be alone on its database while it keeps its blobs as files or a CA key in a
     /// file, and names the key; with the blobs in S3 and no CA key on the Server it shares it.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn an_instance_with_files_of_its_own_must_be_alone() {
         let s3 = "[blobs]\nstore = \"s3\"\n[blobs.s3]\nendpoint = \"https://s3.example\"\n\
@@ -4074,7 +4074,7 @@ mod tests {
     }
 
     /// A configuration an instance of one plane may run: PostgreSQL, the blobs in S3, and no CA
-    /// key in a file (SRV-instance-opens-chosen-planes §23).
+    /// key in a file (SRV-peer-is-host-or-certificate §23).
     const SHARED: &str = "[database]\nstore = \"postgres\"\n[database.postgres]\n\
                           host = \"127.0.0.1\"\ndbname = \"fleet\"\nuser = \"fleet\"\n\
                           password_file = \"pw\"\ntls = false\n\
@@ -4088,7 +4088,7 @@ mod tests {
 
     /// Without `planes` an instance opens both planes; `planes` opens the ones it names, and an
     /// empty array, a name that is no plane or a name given twice fails startup, naming the key.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn planes_opens_both_by_default_and_refuses_an_empty_unknown_or_repeated_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4129,7 +4129,7 @@ mod tests {
 
     /// `FLEET_SERVER__PLANES` sets `planes` as every variable sets its key, and is refused as the
     /// file's key is.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-configuration-toml-and-environment
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-configuration-toml-and-environment
     #[test]
     fn planes_from_the_environment_opens_what_the_file_would() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4160,7 +4160,7 @@ mod tests {
     /// An instance that must be alone opens both planes: on the filesystem store, and on
     /// PostgreSQL with its blobs as files or a CA key in a file, a `planes` without both fails
     /// startup, naming `planes` and the key that makes the instance alone.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn an_instance_that_must_be_alone_refuses_planes_without_both() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4216,7 +4216,7 @@ mod tests {
     /// whose `[rest.tls]` key file cannot be read, and an Operator plane off the loopback without
     /// `[rest.auth]`; and it starts with the same valid configuration, its startup log naming the
     /// plane it opens and the plane it leaves closed.
-    /// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message() {
         fleet_tls::install_ring_provider();
@@ -4359,7 +4359,7 @@ mod tests {
     /// each one set fails startup naming it; with PostgreSQL they default to 10, 30 and 30 seconds,
     /// and a lease shorter than three renewals, a renewal of zero, or a presence interval outside 10
     /// to 60 seconds fails naming the key.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn the_lease_keys_apply_to_postgresql_alone() {
         let load = |database: &str| {

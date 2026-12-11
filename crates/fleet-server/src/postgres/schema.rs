@@ -149,7 +149,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     // A column only added, with a default. A Server of 0.8.0 writes no release into it, and every
     // lease taken before it is one of 0.8.0, which the default names
-    // (SRV-instance-opens-chosen-planes §16).
+    // (SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 12,
         oldest_server: "0.8.0",
@@ -208,7 +208,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // contract pair in its `INSERT`s and reads each Host's array only to discard it, so it serves
     // on what this leaves; a release before it does not serve beside this one
     // (SRV-state-stores-contract-pair §22,
-    // SRV-instance-opens-chosen-planes §16).
+    // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 19,
         oldest_server: "0.8.4",
@@ -218,7 +218,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // runs while serving, so it serves on what this leaves; a Server of 0.8.4 still names them and
     // does not serve beside this one
     // (SRV-state-stores-contract-pair §22,
-    // SRV-instance-opens-chosen-planes §16).
+    // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 20,
         oldest_server: "0.8.5",
@@ -226,8 +226,8 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     // A column with a default only added. A Server of 0.8.5 names it in no statement, and the
     // leases it writes take the default, both planes, so it serves on what this leaves
-    // (SRV-instance-opens-chosen-planes §26,
-    // SRV-instance-opens-chosen-planes §16).
+    // (SRV-peer-is-host-or-certificate §26,
+    // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 21,
         oldest_server: "0.8.5",
@@ -237,7 +237,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // names the column in no statement. Writing an entry's bytes or Ed25519 signature, it leaves
     // the ML-DSA-65 one as it was: this release reads one without an Ed25519 signature as absent,
     // and a stale one only makes a host with both keys refuse that install
-    // (PKG-signatures-hybrid-ml-dsa §10, SRV-instance-opens-chosen-planes §16).
+    // (PKG-signatures-hybrid-ml-dsa §10, SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 22,
         oldest_server: "0.8.10",
@@ -246,14 +246,14 @@ pub const MIGRATIONS: &[Migration] = &[
     // A nullable column only added, naming 0.8.10, the release before it. A Server of 0.8.10
     // names the column in no statement. Raising a floor, it leaves the ML-DSA-65 signature of the
     // version before: a host with both keys then refuses to keep that floor, and keeps the one it
-    // held (PKG-signatures-hybrid-ml-dsa §12, SRV-instance-opens-chosen-planes §16).
+    // held (PKG-signatures-hybrid-ml-dsa §12, SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 23,
         oldest_server: "0.8.10",
         sql: PACKAGE_FLOOR_ML_DSA,
     },
     // An index only added, naming 0.8.10, the release before it. A Server of 0.8.10 reads and
-    // writes the same rows through it (SRV-instance-opens-chosen-planes §16).
+    // writes the same rows through it (SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 24,
         oldest_server: "0.8.10",
@@ -261,7 +261,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     // A table only added, naming 0.8.10, the release before it. A Server of 0.8.10 names the
     // table in no statement and opens no enrolment listener (SEC-enrolment-by-token §7,
-    // SRV-instance-opens-chosen-planes §16).
+    // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 25,
         oldest_server: "0.8.10",
@@ -306,7 +306,7 @@ ALTER TABLE package_entries ADD COLUMN signature_ml_dsa bytea;
 ";
 
 /// The planes the instance that holds each lease opens
-/// (SRV-instance-opens-chosen-planes §26): a lease written by a release that records none takes
+/// (SRV-peer-is-host-or-certificate §26): a lease written by a release that records none takes
 /// the default, both planes, which is what such a release opens.
 const LEASE_PLANES: &str = "
 ALTER TABLE leases ADD COLUMN planes text[] NOT NULL DEFAULT '{agent,operator}';
@@ -440,7 +440,7 @@ CREATE INDEX blob_deletions_sweep ON blob_deletions (sweep);
 ";
 
 /// The release of the instance that holds each lease
-/// (SRV-instance-opens-chosen-planes §16):
+/// (SRV-peer-is-host-or-certificate §16):
 /// what an instance compares with the oldest Server its migrations leave before it
 /// migrates.
 const LEASE_RELEASE: &str = "
@@ -588,7 +588,7 @@ CREATE TABLE package_floors (
 ";
 
 /// The lease of every instance on this database
-/// (SRV-instance-opens-chosen-planes §1–§3).
+/// (SRV-peer-is-host-or-certificate §1–§3).
 /// The times are the database's own, so every instance reads the same clock. A
 /// lease whose `expires_at` has passed is lapsed, whatever its row still says.
 const LEASES: &str = r"
@@ -604,7 +604,7 @@ CREATE TABLE leases (
 
 /// Which Host each `instance_uid` is bound to: one row per binding, the `instance_uid` its key, so
 /// no two Hosts hold one
-/// (SRV-instance-opens-chosen-planes §19).
+/// (SRV-peer-is-host-or-certificate §19).
 /// It is filled from the arrays of the Hosts not marked as Gateways, as a Gateway's
 /// Host is bound none (SRV-fleet-record-agents-hosts §16); an `instance_uid` two such Hosts' arrays hold fails the
 /// migration, naming it and the Hosts, and changes nothing, for the operator to decide. A renewal's
@@ -632,7 +632,7 @@ CREATE INDEX certificates_predecessor ON certificates (predecessor_issuer, prede
 ";
 
 /// The members of each Deployment, one row each
-/// (SRV-instance-opens-chosen-planes §19):
+/// (SRV-peer-is-host-or-certificate §19):
 /// its Packages keyed by Agent type, so it holds at most one of each, and its
 /// Configurations by name. They are filled from the `packages` and `configurations` columns of
 /// `deployments`, which stay and are written from these rows. A Deployment it cannot split fails
@@ -727,7 +727,7 @@ ALTER TABLE agents ADD COLUMN holder uuid;
 ";
 
 /// How each Agent was taken
-/// (SRV-instance-opens-chosen-planes §8):
+/// (SRV-peer-is-host-or-certificate §8):
 /// `takes` counts every take and every batch that names a holder anew, so an instance
 /// writes a disconnect only where the row still holds the count it was answered, with no clock
 /// compared; `holder_changes` holds when the holder changed, the latest eleven times, by the
@@ -878,7 +878,7 @@ fn needs_newer(needs: &str, ours: &str) -> String {
 /// Refuses the schema when it names an oldest Server newer than `ours`, naming both versions: what
 /// an instance checks under the migrations' lock before it migrates and in the transaction that
 /// takes each lease
-/// (SRV-instance-opens-chosen-planes §16).
+/// (SRV-peer-is-host-or-certificate §16).
 ///
 /// # Errors
 /// Returns the refusal, or an error when a statement fails.
@@ -910,7 +910,7 @@ async fn leases_record_releases(client: &impl GenericClient) -> Result<bool, Str
 /// `None` when there is none. A lease of an instance that had to be alone counts as none: the
 /// caller holds the exclusive lock or found it free, so that lease's process is gone, and the
 /// next lease taken takes it over
-/// (SRV-instance-opens-chosen-planes §2 and §16).
+/// (SRV-peer-is-host-or-certificate §2 and §16).
 pub(crate) async fn lease_older_than(
     client: &impl GenericClient,
     oldest: &str,
@@ -963,7 +963,7 @@ pub(crate) async fn lease_older_than(
 /// refused before anything is written, naming both versions, and so is every schema while a live
 /// lease names a release older than the oldest Server the schema names once `migrations` are
 /// applied, naming both releases, whether they are applied already or not
-/// (SRV-instance-opens-chosen-planes §16).
+/// (SRV-peer-is-host-or-certificate §16).
 ///
 /// # Errors
 /// Returns an error when the schema needs a newer Server, a live lease is of an older one, or a
@@ -1039,7 +1039,7 @@ mod tests {
     /// 0.8.0, migration 19, the contract pair's defaults, names 0.8.4, and migration 20, which
     /// drops the pair, names 0.8.5.
     /// Verifies: SRV-state-stores-contract-pair
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn the_migrations_are_numbered_and_this_server_understands_them() {
         for (index, migration) in MIGRATIONS.iter().enumerate() {
@@ -1062,7 +1062,7 @@ mod tests {
         }
         // The first release to run beside another serves beside 0.8.0: its migrations name it, so
         // the instances of 0.8.0 that still run serve on the schema they leave
-        // (SRV-instance-opens-chosen-planes §16).
+        // (SRV-peer-is-host-or-certificate §16).
         for migration in &MIGRATIONS[10..18] {
             assert_eq!(
                 migration.oldest_server, "0.8.0",
@@ -1076,11 +1076,11 @@ mod tests {
         // The drop names 0.8.5, the first release that names no column of the pair.
         assert_eq!(MIGRATIONS[19].oldest_server, "0.8.5", "migration 20");
         // The lease's planes name 0.8.5 too: a Server of 0.8.5 names the column nowhere, and its
-        // leases take the default (SRV-instance-opens-chosen-planes §26).
+        // leases take the default (SRV-peer-is-host-or-certificate §26).
         assert_eq!(MIGRATIONS[20].oldest_server, "0.8.5", "migration 21");
         // The entry's ML-DSA-65 signature names 0.8.10, the release before the one that adds
         // it, so the instances of 0.8.10 still serve beside it
-        // (SRV-instance-opens-chosen-planes §16).
+        // (SRV-peer-is-host-or-certificate §16).
         assert_eq!(MIGRATIONS[21].oldest_server, "0.8.10", "migration 22");
         // So does the floor's (PKG-signatures-hybrid-ml-dsa §12).
         assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
@@ -1108,7 +1108,7 @@ mod tests {
 
     /// The migrations up to 0.8.10, which the tests replaying an older instance hand it, end with
     /// the one that names 0.8.5; the next names 0.8.10.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn the_migrations_up_to_0_8_10_end_where_0_8_10_did() {
         assert_eq!(MIGRATIONS[UP_TO_0_8_10 - 1].oldest_server, "0.8.5");

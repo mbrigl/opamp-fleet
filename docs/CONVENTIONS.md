@@ -111,7 +111,7 @@ skimmed. The design revision drops what prevented nothing
   reason (12ffd1ebe).
 - **A migration is judged against the release that runs beside it** — an additive migration
   names the release before its own as the oldest Server
-  ([SRV-instance-opens-chosen-planes §16](adr/SRV-instance-opens-chosen-planes.md)), and the code
+  ([SRV-peer-is-host-or-certificate §16](adr/SRV-peer-is-host-or-certificate.md)), and the code
   that reads its column lives with what that release leaves. Migration 22 named the release that
   adds the column, then the one before (042439abe, d73265512). A migration whose column a store
   reads at open extends the "older release" schemas of `crates/fleet-server/tests/instances.rs`,

@@ -130,7 +130,7 @@ impl EnrolmentTokenStore for PgEnrolmentTokenStore {
     }
 
     /// A live lease of a release before [`FIRST_RELEASE`] holds requests by token back: its
-    /// instance reads the queue and could not read one (SRV-instance-opens-chosen-planes §16).
+    /// instance reads the queue and could not read one (SRV-peer-is-host-or-certificate §16).
     fn held_back(&self) -> Result<Option<String>, String> {
         self.database.run(|pool| async move {
             let client = client(&pool).await?;
@@ -233,7 +233,7 @@ mod tests {
 
     /// Two instances file a key each under a token with one place left, behind a barrier, round
     /// after round, and exactly one key is filed each time (SEC-enrolment-by-token §7).
-    /// Verifies: SEC-enrolment-by-token, SRV-instance-opens-chosen-planes
+    /// Verifies: SEC-enrolment-by-token, SRV-peer-is-host-or-certificate
     #[test]
     fn two_instances_filing_at_once_never_pass_max_hosts() {
         let Some(test) = TestDatabase::named() else {

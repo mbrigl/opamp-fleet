@@ -103,7 +103,7 @@ struct Ending {
     disconnected: bool,
     /// It came on an older connection of the host whose newer one carries the Agent, which its
     /// goodbye does not end and a queued restart is not sent on
-    /// (SRV-instance-opens-chosen-planes §8).
+    /// (SRV-peer-is-host-or-certificate §8).
     superseded: bool,
     identification: Option<AgentIdentification>,
     reply_flags: u64,
@@ -185,7 +185,7 @@ pub struct AgentRecord {
     /// When the connection that carries it last carried a report of it, in milliseconds since the
     /// epoch — runtime-only. An older connection of its host takes it back once this is a
     /// heartbeat interval old
-    /// (SRV-instance-opens-chosen-planes §8).
+    /// (SRV-peer-is-host-or-certificate §8).
     pub carried_ms: u64,
     /// Whether this Server heard the Agent report since it started — runtime-only. What it holds
     /// of one it did not is what it loaded, which on a shared store another instance may have
@@ -200,7 +200,7 @@ pub struct AgentRecord {
     /// Where the Host and the Client Agent place this Agent — derived, never persisted.
     pub placement: Placement,
     /// The instance that holds it, as a shared store read it
-    /// (SRV-instance-opens-chosen-planes §13);
+    /// (SRV-peer-is-host-or-certificate §13);
     /// `None` for what this Server holds in memory.
     pub holder: Option<crate::agent_store::Holder>,
     /// What the operator's last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6). **Every offer
@@ -478,7 +478,7 @@ pub trait Clock: Send + Sync {
 }
 
 /// The port of the time that has passed, as a lease and a sweep measure it
-/// (SRV-instance-opens-chosen-planes §3,
+/// (SRV-peer-is-host-or-certificate §3,
 /// SRV-state-stores-contract-pair §14): a clock that counts the time the host was suspended, which the
 /// binary hands the lease and the package store (on Linux `CLOCK_BOOTTIME`). A reading is the time since an origin of the
 /// clock's own: two readings of one clock compare, readings of two clocks do not. The adapters'
@@ -871,7 +871,7 @@ impl AppState {
         //
         // On a shared store an instance holds only the Agents it carries, each loaded at its first
         // report here, and loads none at startup
-        // (SRV-instance-opens-chosen-planes §8).
+        // (SRV-peer-is-host-or-certificate §8).
         let mut fleet = HashMap::new();
         let mut written = HashMap::new();
         let restored = if agent_store.is_shared() {
@@ -1011,7 +1011,7 @@ impl AppState {
 
     /// Answers the messages of Agents only while `holds` answers that the lease is held by its
     /// clock
-    /// (SRV-instance-opens-chosen-planes §3).
+    /// (SRV-peer-is-host-or-certificate §3).
     /// Set once; a later call is ignored.
     pub fn answer_while(&self, holds: impl Fn() -> bool + Send + Sync + 'static) {
         let _ = self.proof.set(Box::new(holds));

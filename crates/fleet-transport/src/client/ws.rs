@@ -427,7 +427,7 @@ mod tests {
     }
 
     /// A connection opened from a named local address reaches the server from that address
-    /// (SRV-instance-opens-chosen-planes §20).
+    /// (SRV-peer-is-host-or-certificate §20).
     ///
     /// The named address must differ from the one the system would pick, or the test decides
     /// nothing: it is `127.0.0.7`, a second loopback address. Linux and Windows answer on all of
@@ -435,7 +435,7 @@ mod tests {
     /// alias of `lo0` there: `sudo ifconfig lo0 alias 127.0.0.7 up`. The `client-macos` job of CI
     /// sets it. No portable pair exists: `::1` and `127.0.0.1` are of two families, and a
     /// connection from one never reaches the other.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[tokio::test]
     async fn a_connection_from_a_named_address_reaches_the_server_from_it() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

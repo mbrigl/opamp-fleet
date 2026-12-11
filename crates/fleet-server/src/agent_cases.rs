@@ -274,7 +274,7 @@ pub struct AgentCases {
 /// Why a message is refused rather than answered.
 #[derive(Debug)]
 pub(crate) enum Unanswered {
-    /// This instance holds no lease it can prove (SRV-instance-opens-chosen-planes §3).
+    /// This instance holds no lease it can prove (SRV-peer-is-host-or-certificate §3).
     NoLease,
     /// A plain-HTTP request on the enrolment listener whose token no longer admits its key: deleted,
     /// ended, or past `max_hosts` — which is not said (SEC-enrolment-by-token §4).
@@ -549,7 +549,7 @@ impl AgentCases {
             }
         };
         // While an instance of a release that cannot read a request by token serves the records,
-        // none is taken (SRV-instance-opens-chosen-planes §16). The token was proved, so this is
+        // none is taken (SRV-peer-is-host-or-certificate §16). The token was proved, so this is
         // no guess, and counts nothing.
         match self
             .state
@@ -1212,7 +1212,7 @@ impl AgentCases {
     ) -> Result<ServerToAgent, Unanswered> {
         // Nothing is answered on a lease this instance cannot prove, after a suspend before its
         // listeners are closed included
-        // (SRV-instance-opens-chosen-planes §3).
+        // (SRV-peer-is-host-or-certificate §3).
         if !self.state.holds_its_lease() {
             return Err(Unanswered::NoLease);
         }
@@ -1286,7 +1286,7 @@ impl AgentCases {
     pub(crate) fn outbound(&self, carrier: &mut Connection, push: Push) -> Vec<ServerToAgent> {
         // Nothing is pushed on a lease this instance cannot prove: a queued restart stays queued,
         // and an offer or an approval waits for an instance that holds one
-        // (SRV-instance-opens-chosen-planes §3).
+        // (SRV-peer-is-host-or-certificate §3).
         if !self.state.holds_its_lease() {
             return Vec::new();
         }
@@ -1357,7 +1357,7 @@ impl AgentCases {
     }
 
     /// A restart command its connection did not take stays queued
-    /// (SRV-instance-opens-chosen-planes §8).
+    /// (SRV-peer-is-host-or-certificate §8).
     pub(crate) fn unsent(&self, message: &ServerToAgent) {
         self.state.unsent(message);
     }
@@ -1500,7 +1500,7 @@ impl AgentCases {
         let mut filed_now = None;
         if let Some((tokens, id)) = tokens {
             // An instance of an older release may have started since the admission
-            // (SRV-instance-opens-chosen-planes §16).
+            // (SRV-peer-is-host-or-certificate §16).
             match tokens.held_back() {
                 Ok(None) => {}
                 Ok(Some(_)) => return Ok(unavailable(&report.instance_uid, TOKENS_HELD_BACK)),
@@ -1915,7 +1915,7 @@ mod tests {
     }
 
     /// A restart command the endpoint reports unsent is queued again, so it is sent once more.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_restart_command_reported_unsent_is_queued_again() {
         let dir = tempfile::tempdir().expect("tempdir");
