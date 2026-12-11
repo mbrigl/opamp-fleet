@@ -45,6 +45,19 @@ carries a date once its tag exists.
   naming `[packages] self_update`. The section is refused as before. **What to do:** nothing; a
   configuration that loads today loads on.
 
+### Fixed
+
+- **An Agent whose certificate names no host keeps its identity when it reconnects early**
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)). An Agent
+  on a certificate an operator provisioned without `urn:opamp-fleet:host:<id>` that came back on
+  a new connection before the Server noticed its old connection end was taken for a duplicate of
+  itself. The Server gave it a new `instance_uid` without its labels and its assignment, and left
+  the old record behind, still connected. The certificate is now a peer of its own, as a host is,
+  and the newest connection of it carries the Agent. Clones that share one such certificate and
+  an `instance_uid` share one record, as clones of one host do. **What to do:** nothing. A record
+  such a reconnect left behind reads disconnected and counts toward `max_agents` until you forget
+  it.
+
 ## [0.8.11] - 2026-12-10
 
 ### Added

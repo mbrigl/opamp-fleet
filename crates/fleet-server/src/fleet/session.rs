@@ -1,4 +1,4 @@
-//! The round of an Agent's report (SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts): a report processed under the Agent's
+//! The round of an Agent's report (SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts): a report processed under the Agent's
 //! lock, its record created, taken or settled, the reply it is answered with, the connection
 //! settings it is offered, a goodbye and a forget. Its entry points are methods of `AppState`.
 //!
@@ -418,14 +418,14 @@ impl AppState {
         // AgentIdentification, which the Client adopts. The newcomer starts a record of its own;
         // the incumbent and its connection stay untouched. (Stateless plain-HTTP polling offers
         // nothing to distinguish two pollers by, so detection is WebSocket-only.) An Agent that
-        // comes back on a new connection of the host whose certificate its old connection
-        // presented is not a duplicate of itself: the newest connection takes it, and the older
-        // one's reports no longer take it back
-        // (SRV-instance-opens-chosen-planes §8).
-        let arrived_over = self
-            .revocations
-            .as_ref()
-            .and(presented.and_then(|p| p.host.clone()));
+        // comes back on a new connection of the peer its old connection presented is not a
+        // duplicate of itself: the newest connection takes it, and the older one's reports no
+        // longer take it back. The peer is the host the checked certificate names, or else that
+        // certificate
+        // (SRV-peer-is-host-or-certificate §8).
+        let checked = self.revocations.as_ref().and(presented);
+        let arrived_over = checked.and_then(|p| p.host.clone());
+        let certificate = checked.filter(|p| p.host.is_none()).map(|p| p.id.clone());
         let described = msg.agent_description.is_some();
         let mut superseded = false;
         let mut seen = {
@@ -439,6 +439,7 @@ impl AppState {
                         existing,
                         this_conn,
                         arrived_over.as_deref(),
+                        certificate.as_ref(),
                         now_ms,
                         self.heartbeat_interval(),
                     )
@@ -447,14 +448,16 @@ impl AppState {
                     Carried::ByOlder => {
                         info!(
                             agent = %uid,
-                            "the agent came back on a new connection of its host, which carries it now"
+                            "the agent came back on a new connection of its host or its \
+                             certificate, which carries it now"
                         );
                     }
                     Carried::ByStale => {
                         info!(
                             agent = %uid,
-                            "the connection of its host that carried the agent carried none of its \
-                             reports for a heartbeat interval; this one carries it now"
+                            "the connection of its host or its certificate that carried the \
+                             agent carried none of its reports for a heartbeat interval; this \
+                             one carries it now"
                         );
                     }
                     Carried::ByNewer => superseded = true,
@@ -613,7 +616,7 @@ impl AppState {
 
         // The take of an Agent this connection begins to carry, written now: its answer is taken
         // up with the record below.
-        // A report of an older connection of the host whose newer one carries the Agent takes it
+        // A report of an older connection of the peer whose newer one carries the Agent takes it
         // no more.
         let connects = !superseded && (created || !seen.connected || seen.owner != conn);
         let _taking = connects.then(|| Taking::of(&self.taking, uid));
@@ -652,7 +655,7 @@ impl AppState {
                 pending.remove(&old);
             }
         }
-        // Whether a newer connection of the host took the Agent while this round read and wrote
+        // Whether a newer connection of the peer took the Agent while this round read and wrote
         // the store, or still carries it: this connection then leaves it to that one.
         let superseded = conn.is_some_and(|this_conn| {
             fleet.get(&uid).is_some_and(|record| {
@@ -660,6 +663,7 @@ impl AppState {
                     record,
                     this_conn,
                     arrived_over.as_deref(),
+                    certificate.as_ref(),
                     now_ms,
                     self.heartbeat_interval(),
                 ) == Carried::ByNewer
@@ -700,6 +704,7 @@ impl AppState {
         // The Host it arrived over (SRV-fleet-record-agents-hosts §16) — none without a host register.
         let moved = record.host != arrived_over;
         record.host = arrived_over;
+        record.certificate = certificate;
 
         record.sequence_num = msg.sequence_num;
         record.transport = transport;
@@ -1023,6 +1028,7 @@ impl AppState {
         AgentRecord {
             labels: BTreeMap::new(),
             host: None,
+            certificate: None,
             placement: Placement::default(),
             holder: None,
             sequence_num,
@@ -1051,7 +1057,7 @@ impl AppState {
     /// On a shared store, loads the record of `uid` from it when this Server does not hold one, as
     /// at an Agent's first report here: another instance may have written it, and its labels, its
     /// assignment and its queued restart are what this report goes on from
-    /// (SRV-instance-opens-chosen-planes §8).
+    /// (SRV-peer-is-host-or-certificate §8).
     /// Read before the fleet lock is taken, so no other report waits for it. Answers
     /// whether it loaded one; one that cannot be read is logged, and the report goes on as an
     /// Agent's first.
@@ -1784,7 +1790,7 @@ mod tests {
     /// An Agent bound to a direct Host that reports over a Gateway since is placed by the Gateway
     /// it arrived over: the list, its view and a rollout to it all inherit the labels of the
     /// Client Agent behind that Gateway.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -1951,7 +1957,7 @@ mod tests {
     /// A queued restart pushed to every connection that named the Agent goes out only on the one
     /// that carries it: an older connection of its host that still names it, its peer likely
     /// gone, is handed none, and the restart stays queued for the newer one.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_pushed_restart_goes_out_only_on_the_connection_that_carries_the_agent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2022,7 +2028,7 @@ mod tests {
     /// marked closed meanwhile, goes on under the identity it assigned rather than start again
     /// from the message: a next round would mint a second identity and leave the first record
     /// behind. The Agent stays disconnected, as the closed connection left it.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_report_that_rekeyed_its_agent_does_not_start_again() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2112,7 +2118,7 @@ mod tests {
     /// its group's Client Agents another instance carries, the write of what it reported, and a
     /// re-key it asks for with the move of its binding are each made with the lock free, so no
     /// other report waits for them.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2196,7 +2202,7 @@ mod tests {
 
     /// While one Agent's report waits for a call to its store, another Agent's report is answered:
     /// what the fleet lock guards is applied before and after the call, never across it.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn another_agents_report_is_answered_while_one_agents_write_waits() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2252,7 +2258,7 @@ mod tests {
     /// A new Agent forgotten through another instance between its creation here and the end of
     /// the report that created it is created anew by a next round of that report, so what is held
     /// is stored.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_new_agent_forgotten_while_its_report_runs_is_created_anew() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2294,7 +2300,7 @@ mod tests {
     /// A restart requested while a delivery of the one queued before clears it is not lost: the
     /// request waits for the delivery, which holds the Agent's own lock across its clear, and is
     /// queued after it, so the Agent is sent it next.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_restart_requested_while_a_delivery_clears_one_stays_queued() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2357,7 +2363,7 @@ mod tests {
     /// delivers, but before it took the clear into memory, is not lost: the take-up of its
     /// announcement waits for the delivery, which holds the Agent's own lock, and then holds the
     /// request, which is sent next.
-    /// Verifies: SRV-fleet-record-agents-hosts, SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
     #[test]
     fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2418,7 +2424,7 @@ mod tests {
     /// The same request taken up after a missed notification, which names no Agent, is not lost
     /// either: the catch-up reads the restart the store queues under the Agent's own lock, waits
     /// for the delivery, and holds the request, which is sent next.
-    /// Verifies: SRV-fleet-record-agents-hosts, SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
     #[test]
     fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification(
     ) {
@@ -2479,7 +2485,7 @@ mod tests {
     /// delivers the one queued before is not lost, however the two meet: where the request came
     /// before the delivery's clear, the restart sent is both; where it came after, it stays queued
     /// and is sent next, once the carrying instance takes the announcement up.
-    /// Verifies: SRV-fleet-record-agents-hosts, SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
     #[test]
     fn a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2559,7 +2565,7 @@ mod tests {
     /// A label set while a report reads the Agent's record from the store, before it holds it, is
     /// not undone by what the read found: the label waits for the report, which holds the Agent's
     /// own lock, and is then taken into the record held.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_label_set_while_a_report_reads_the_record_is_not_undone() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2607,7 +2613,7 @@ mod tests {
     /// A report whose Agent leaves memory while it reads and writes the store — forgotten through
     /// another instance — starts again from what the store holds then, and the Agent is held
     /// under a record created anew.
-    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_report_whose_agent_leaves_memory_meanwhile_starts_again() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {
@@ -2650,7 +2656,7 @@ mod tests {
 
     /// A report whose Agent leaves memory in each of its rounds is answered `Unavailable`, so the
     /// Agent retries, rather than starting again without end.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {

@@ -262,6 +262,7 @@ pub(super) fn record_with(capabilities: u64) -> AgentRecord {
         heard: false,
         labels: BTreeMap::new(),
         host: None,
+        certificate: None,
         placement: Placement::default(),
         holder: None,
         assignment: None,

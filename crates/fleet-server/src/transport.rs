@@ -516,7 +516,7 @@ impl Handler for Fleet {
     }
 
     /// A restart command its connection did not take stays queued
-    /// (SRV-instance-opens-chosen-planes §8).
+    /// (SRV-peer-is-host-or-certificate §8).
     fn on_unsent(&self, message: &ServerToAgent) {
         self.0.unsent(message);
     }

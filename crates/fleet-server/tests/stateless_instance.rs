@@ -410,7 +410,7 @@ fn instance_id() -> String {
     )
 }
 
-// Verifies: SRV-state-stores-contract-pair, SRV-instance-opens-chosen-planes
+// Verifies: SRV-state-stores-contract-pair, SRV-peer-is-host-or-certificate
 #[test]
 fn a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write() {
     fleet_tls::install_ring_provider();
@@ -577,8 +577,8 @@ fn a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write() {
 /// the Server before it takes its lease: no lease row and no audit chain is left for another
 /// instance to count as live or to close as lapsed
 /// (SRV-state-stores-contract-pair §16,
-/// SRV-instance-opens-chosen-planes §2).
-// Verifies: SRV-state-stores-contract-pair, SRV-instance-opens-chosen-planes
+/// SRV-peer-is-host-or-certificate §2).
+// Verifies: SRV-state-stores-contract-pair, SRV-peer-is-host-or-certificate
 #[test]
 fn a_bucket_that_fails_startup_leaves_no_lease_behind() {
     fleet_tls::install_ring_provider();
@@ -652,8 +652,8 @@ fn a_bucket_that_fails_startup_leaves_no_lease_behind() {
 /// An instance whose lease lapsed while a newer Server migrated the schema stops at its new lease
 /// as at a failed start: it prints the refusal, naming the version the schema needs and its own,
 /// and exits with status 1
-/// (SRV-instance-opens-chosen-planes §16).
-// Verifies: SRV-instance-opens-chosen-planes
+/// (SRV-peer-is-host-or-certificate §16).
+// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions() {
     fleet_tls::install_ring_provider();
@@ -968,9 +968,9 @@ fn takes(port: u16) -> bool {
 /// audit chain, takes over a lapsed lease, and warns of the plane no live lease serves. The
 /// instance of the Operator plane writes no presence batch while the instance of the Agent plane
 /// beside it writes them. A bind that fails names the plane
-/// (SRV-instance-opens-chosen-planes §1, §24, §25 and §26,
+/// (SRV-peer-is-host-or-certificate §1, §24, §25 and §26,
 /// SEC-tls13-bounded-input-capped-waits §14).
-// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
+// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
 #[test]
 fn an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task() {
     fleet_tls::install_ring_provider();

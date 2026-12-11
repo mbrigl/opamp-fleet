@@ -1684,7 +1684,10 @@ certificate whose issuer and serial the register holds under another key is refu
 on a certificate you provisioned therefore needs its new host marked after its first renewal.
 An Agent belongs to the host that first reported it, until it is forgotten or that host's last
 certificate has ended: a connection with another host's certificate that reports for it is given an
-`instance_uid` of its own instead. A host holds at most three valid
+`instance_uid` of its own instead. An Agent that comes back on a new connection before the Server
+saw its old one end keeps its `instance_uid` when both present its host's certificate, or both
+one certificate that names no host. Clones that share such a certificate and an `instance_uid`
+therefore share one record. A host holds at most three valid
 certificates. A Gateway carries other hosts' Agents, so mark it once its certificate names a
 host. **A Gateway admits nobody until its host is marked:** only a marked host is handed the
 revocation list a Gateway refuses by (see

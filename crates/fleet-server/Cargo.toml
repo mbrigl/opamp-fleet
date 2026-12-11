@@ -103,7 +103,7 @@ fleet-pki = { workspace = true, features = ["post-quantum"] }
 # The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
 fleet-tls = { workspace = true, features = ["client", "post-quantum"] }
 # A Gateway in front of two instances in one test process
-# (SRV-instance-opens-chosen-planes §21).
+# (SRV-peer-is-host-or-certificate §21).
 # The Client depends on the Server only for its own tests, so this is no cycle.
 fleet-agent = { path = "../fleet-agent" }
 tokio-tungstenite.workspace = true

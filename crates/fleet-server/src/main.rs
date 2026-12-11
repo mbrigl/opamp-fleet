@@ -611,7 +611,7 @@ fn main() {
 
 async fn serve() {
     // The log goes to stderr, so that stdout carries only what a command prints as its result.
-    // On PostgreSQL each line names the instance id of the lease the instance holds (SRV-instance-opens-chosen-planes §1).
+    // On PostgreSQL each line names the instance id of the lease the instance holds (SRV-peer-is-host-or-certificate §1).
     let logged = fleet_server::instance::LoggedId::default();
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -629,13 +629,13 @@ async fn serve() {
     fleet_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
-    // (SRV-instance-opens-chosen-planes §3),
+    // (SRV-peer-is-host-or-certificate §3),
     // handed to the package store and the lease.
     let elapsed = since_boot().unwrap_or_else(fleet_server::clock::Elapsed::monotonic);
 
     let Layered { config, origin, .. } = load_config(parse_args());
     // The planes this instance opens; the whole configuration was read and checked as for both
-    // (SRV-instance-opens-chosen-planes §22 and §25).
+    // (SRV-peer-is-host-or-certificate §22 and §25).
     let opens = config.planes();
     info!("{}", opens.startup_line());
 
@@ -673,7 +673,7 @@ async fn serve() {
         }
     };
     // On PostgreSQL the instance id is made as soon as the store is known, so that every line
-    // from here on names it, and the first lease is taken under it (SRV-instance-opens-chosen-planes §1).
+    // from here on names it, and the first lease is taken under it (SRV-peer-is-host-or-certificate §1).
     let instance_id = if config.database.postgres().is_some() {
         match fleet_server::postgres::lease::new_instance_id() {
             Ok(id) => {
@@ -952,7 +952,7 @@ async fn serve() {
         }
     };
     // With PostgreSQL, a lease before anything is decided and before any listener opens
-    // (SRV-instance-opens-chosen-planes §1–§3):
+    // (SRV-peer-is-host-or-certificate §1–§3):
     // the audit chain is the lease's.
     let lease = match &records {
         fleet_server::Records::Postgres(database) => {
@@ -1182,7 +1182,7 @@ async fn serve() {
     // Two planes, two listeners (SEC-tls13-bounded-input-capped-waits): Agents reach the OpAMP endpoint and the package
     // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
     // plane's use cases and router are built only where the instance opens that plane
-    // (SRV-instance-opens-chosen-planes §24).
+    // (SRV-peer-is-host-or-certificate §24).
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
     // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
     // counts as a failed handshake of its address (SEC-enrolment-by-token §4).
@@ -1232,7 +1232,7 @@ async fn serve() {
         }
     };
     // `[rest.auth]` is read and checked on every instance, the Operator plane open or not
-    // (SRV-instance-opens-chosen-planes §25).
+    // (SRV-peer-is-host-or-certificate §25).
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
             // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never crosses a network in clear
@@ -1242,10 +1242,10 @@ async fn serve() {
         fleet_server::operator_app(state.clone(), operator_auth)
     });
 
-    // The revocations, and every other change, of the other instances followed (SRV-instance-opens-chosen-planes §9–§11),
+    // The revocations, and every other change, of the other instances followed (SRV-peer-is-host-or-certificate §9–§11),
     // and the presence of the Agents this instance carries written in batches under its lease
     // (SRV-fleet-record-agents-hosts §4). Without the Agent plane the instance carries no Agent
-    // and writes no presence (SRV-instance-opens-chosen-planes §24).
+    // and writes no presence (SRV-peer-is-host-or-certificate §24).
     let presence = match (&lease, &records) {
         (Some(lease), fleet_server::Records::Postgres(database)) => {
             state.serve_under(lease.held());
@@ -1266,7 +1266,7 @@ async fn serve() {
     };
     // A restart whose command was not sent and whose put-back failed is tried again until it
     // holds, on every store
-    // (SRV-instance-opens-chosen-planes §8).
+    // (SRV-peer-is-host-or-certificate §8).
     fleet_server::instance::retry_restarts(state.clone());
     // The handlers are installed before any plane is bound and logged as served, so a stop
     // sent as soon as the log says so drains the planes rather than ending the process.
@@ -1336,7 +1336,7 @@ async fn serve() {
     }
     // A new lease that found a schema a newer Server migrated stops the instance as a failed
     // start does, naming both versions
-    // (SRV-instance-opens-chosen-planes §16).
+    // (SRV-peer-is-host-or-certificate §16).
     if let fleet_server::Records::Postgres(database) = &records {
         if let Some(refusal) = database.outdated() {
             eprintln!("{refusal}");
@@ -1346,7 +1346,7 @@ async fn serve() {
     // number, so the ordinary restart restores a fleet without gaps or false silence.
     state.flush_agents();
     // And the presence of every Agent, its sessions ended by the drain, before the lease goes
-    // (SRV-instance-opens-chosen-planes §3):
+    // (SRV-peer-is-host-or-certificate §3):
     // once the periodic batches stopped, so none commits after it.
     if let Some(presence) = presence {
         presence.stop().await;
@@ -1562,7 +1562,7 @@ mod tests {
 
     /// On Linux the lease's clock is `CLOCK_BOOTTIME`: it reads, it moves on as time passes, and it
     /// counts at least as much as the monotonic clock, which a suspend would leave behind.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-peer-is-host-or-certificate
     #[cfg(target_os = "linux")]
     #[test]
     fn the_leases_clock_is_the_one_that_counts_a_suspend() {

@@ -60,7 +60,7 @@ use fs::{FsAgentStore, FsBlobStore, FsConfigBackend, FsDeploymentBackend, FsPack
 /// Whether an instance on PostgreSQL must be alone on its database, and the key that makes it so:
 /// blobs kept as files, or a CA key in a file. A CA key named by its label on a token makes it
 /// alone no more
-/// (SRV-instance-opens-chosen-planes §2,
+/// (SRV-peer-is-host-or-certificate §2,
 /// SEC-admission-bootstrap-ca-optional §41).
 #[must_use]
 pub fn exclusive(config: &config::ServerConfig) -> postgres::Exclusive {

@@ -405,10 +405,10 @@ nowhere and the test does not exempt it.
   [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
 - **Server instances** — on PostgreSQL every Server is an instance, and several share one
   database and one bucket
-  ([SRV-instance-opens-chosen-planes](adr/SRV-instance-opens-chosen-planes.md)). Each opens
+  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). Each opens
   the planes `planes` names, both by default and always both where it must be alone; every
   instance reads and checks the whole configuration
-  ([SRV-instance-opens-chosen-planes](adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)).
   `instance` takes a lease, a row of `postgres::lease`, before any listener it opens, renews it,
   proves it before every answer, and closes the planes it opens while it cannot. The lease records
   those planes, and each take and renewal warns once of a plane no live lease serves. Each lease it
@@ -497,7 +497,7 @@ nowhere and the test does not exempt it.
   cross unchanged, and the plain answers and the peer's address both endpoints use are `answers`.
   `lib.rs` builds each module over one core, and `main.rs` builds only those of the planes the
   instance opens, so an instance without the Agent plane carries no Agent and writes no presence
-  ([SRV-instance-opens-chosen-planes](adr/SRV-instance-opens-chosen-planes.md)). They are adapters
+  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are adapters
   in the table, since they read certificates and credentials through adapters, and
   [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
   each plane's modules name of the other.
@@ -611,7 +611,7 @@ nowhere and the test does not exempt it.
   as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s
   `Lease::take_as`. `clock::Elapsed::monotonic` is the adapter on `std::time::Instant`, and
   `main.rs` hands both of them `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
-  ([SRV-instance-opens-chosen-planes §3](adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §3](adr/SRV-peer-is-host-or-certificate.md)).
   The `[connection_offer]` and `[telemetry_offer]` sections become the fleet's offers in
   `config`.
 - **Server configuration** — `config` builds one TOML document from the defaults, `server.toml`
@@ -964,7 +964,7 @@ lease, which reads the Agent's record at its first report and takes it as its ho
 instance's lease has lapsed, the instance that removes it closes its audit chain. The others serve
 from what the lost instance committed to the database, the Operator plane included, which
 instances of its own may serve
-([SRV-instance-opens-chosen-planes](adr/SRV-instance-opens-chosen-planes.md)).
+([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)).
 
 **A Supervisor starts its program.** Without a process account the runner starts the Managed
 Process, its version probe and a package's preflight as the Client, and `supervisor::host` every

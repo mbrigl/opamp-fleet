@@ -1,8 +1,8 @@
 //! A fresh SoftHSM2 token for a test: initialised under a label of its own, its PIN in a file, with
 //! the keys and CA certificates a test asks for made on it. `FLEET_TEST_PKCS11_MODULE` names the
-//! module and `SOFTHSM2_CONF` the configuration whose token directory holds the tokens;
-//! `scripts/check-rust.sh` and `scripts/check-store.sh` set both. Without the module the tests that
-//! need a token say so and skip.
+//! module and `SOFTHSM2_CONF` a configuration beside which each process makes a token directory of
+//! its own; `scripts/check-rust.sh` and `scripts/check-store.sh` set both. Without the module the
+//! tests that need a token say so and skip.
 #![allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 
 use std::path::PathBuf;
@@ -42,9 +42,67 @@ fn random_hex(bytes: usize) -> String {
     hex::encode(random)
 }
 
+/// The configuration `SOFTHSM2_CONF` named when the process started, before
+/// [`own_token_directory`] named its own.
+static RUN_CONF: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Names SoftHSM2 a token directory of this process's own, once, before the process first loads
+/// the module: a `softhsm2.conf` in a new directory beside the one `SOFTHSM2_CONF` names, or in the
+/// temporary directory without one or where that directory refuses it, and `SOFTHSM2_CONF` names
+/// it from then on. SoftHSM2 gives each token it finds at its start the slot its serial names. A
+/// token another process is still initialising has no serial yet and takes slot 0, and a second
+/// such token aborts the process. So no two processes share a token directory; cargo-nextest runs
+/// each test in a process of its own.
+/// `crates/fleet-tools/src/pki.rs` carries a twin of this for its own tests.
+pub fn own_token_directory() {
+    RUN_CONF.get_or_init(|| {
+        let run = std::env::var_os("SOFTHSM2_CONF").map(PathBuf::from);
+        let beside = run
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map_or_else(std::env::temp_dir, PathBuf::from);
+        let mut made = tempfile::Builder::new();
+        made.prefix("process-");
+        let dir = made
+            .tempdir_in(&beside)
+            .or_else(|_| made.tempdir())
+            .expect("a directory for this process's tokens")
+            .keep();
+        std::fs::create_dir(dir.join("tokens")).expect("token directory");
+        let conf = dir.join("softhsm2.conf");
+        std::fs::write(
+            &conf,
+            format!(
+                "directories.tokendir = {}\nobjectstore.backend = file\nlog.level = ERROR\n",
+                dir.join("tokens").display()
+            ),
+        )
+        .expect("softhsm2.conf");
+        std::env::set_var("SOFTHSM2_CONF", conf);
+        run
+    });
+}
+
+/// The token directory of the configuration `SOFTHSM2_CONF` named when the process started, the
+/// one every test process of a run is handed; `None`, making nothing, without a module or without
+/// that configuration.
+pub fn run_token_directory() -> Option<PathBuf> {
+    std::env::var_os("FLEET_TEST_PKCS11_MODULE").filter(|m| !m.is_empty())?;
+    std::env::var_os("SOFTHSM2_CONF")?;
+    own_token_directory();
+    let conf = RUN_CONF.get()?.as_ref()?;
+    std::fs::read_to_string(conf)
+        .ok()?
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key.trim() == "directories.tokendir").then(|| PathBuf::from(value.trim()))
+        })
+}
+
 impl TestToken {
-    /// A token initialised on the module `FLEET_TEST_PKCS11_MODULE` names; `None`, said aloud,
-    /// without one.
+    /// A token initialised on the module `FLEET_TEST_PKCS11_MODULE` names, in this process's own
+    /// token directory; `None`, said aloud, without one.
     pub fn named() -> Option<Self> {
         let Some(module) = std::env::var_os("FLEET_TEST_PKCS11_MODULE").filter(|m| !m.is_empty())
         else {
@@ -55,6 +113,7 @@ impl TestToken {
             );
             return None;
         };
+        own_token_directory();
         static TURN: Mutex<()> = Mutex::new(());
         let turn = TURN
             .lock()

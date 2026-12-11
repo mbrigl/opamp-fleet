@@ -495,10 +495,6 @@ fn the_server_starts_on_a_software_token_and_says_so() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    assert!(
-        std::env::var_os("SOFTHSM2_CONF").is_some(),
-        "SoftHSM2 finds its configuration by SOFTHSM2_CONF"
-    );
     let dir = tempfile::tempdir().expect("dir");
     let token = test.open();
     let (_, client_file) = test.ca(&token, "client-ca", "OpAMP Fleet Client CA", dir.path());
@@ -576,6 +572,38 @@ fn the_server_starts_on_a_software_token_and_says_so() {
         .map(|entry| std::fs::read_to_string(entry.expect("entry").path()).unwrap_or_default())
         .collect::<String>();
     assert!(audit.contains("pkcs11.software_token"), "{audit}");
+}
+
+/// Two tokens that other processes of the run are still initialising, each without a serial yet,
+/// in the token directory the run named, abort no test. SoftHSM2 would give both slot 0 when the
+/// process first loads the module and abort it, so each process keeps its tokens in a directory of
+/// its own. The tokens are planted before this process loads the module.
+/// Verifies: SEC-admission-bootstrap-ca-optional
+#[test]
+fn half_made_tokens_of_other_processes_abort_no_test() {
+    let Some(shared) = token::run_token_directory() else {
+        eprintln!("no SOFTHSM2_CONF names a token directory the run shares: nothing to plant");
+        return;
+    };
+    let half_made: Vec<tempfile::TempDir> = (0..2)
+        .map(|_| {
+            let dir = tempfile::Builder::new()
+                .prefix("half-made-")
+                .tempdir_in(&shared)
+                .expect("a token directory");
+            // A token object as SoftHSM2 first writes it: its generation, no attribute yet.
+            std::fs::write(dir.path().join("token.object"), [0u8; 8])
+                .expect("a token without a serial");
+            dir
+        })
+        .collect();
+    let Some(test) = TestToken::named() else {
+        return;
+    };
+    let context = fleet_core::pkcs11::context(&test.config.module).expect("module");
+    fleet_core::pkcs11::slot_of(&context, &test.config.token_label, "token_label")
+        .expect("the test's token");
+    drop(half_made);
 }
 
 /// Signatures from more threads than the pool has sessions all complete and all verify: each waits
