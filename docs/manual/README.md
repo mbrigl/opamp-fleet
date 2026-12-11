@@ -65,7 +65,8 @@ development set of them.
    ```
 
    It also writes `.dev-pki/server.toml` and `.dev-pki/supervisor.toml`, which name the set by
-   absolute path. Every other key keeps its default.
+   absolute path. Every other key keeps its default. When the checkout moves,
+   `scripts/dev-pki.sh --repoint` makes these files name the set's new place and keeps its keys.
 
 2. **Start the Server.** It serves two planes on two ports, both over TLS 1.3: the **Agent plane**
    on `127.0.0.1:4320` (the OpAMP endpoint at `/v1/opamp` and the package downloads), and the

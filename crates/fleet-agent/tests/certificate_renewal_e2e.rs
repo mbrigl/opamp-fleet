@@ -6,19 +6,12 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use common::ClientUnderTest;
 use fleet_server::fleet::AppState;
-
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
 
 /// A CA of its own, written where `[client_ca]` would name it.
 fn client_ca(dir: &Path) -> fleet_server::ca::ClientCa {
@@ -117,15 +110,11 @@ async fn a_client_renews_each_certificate_before_it_expires() {
     // The Client's own account of what it did, for the failure message: without it a Client that
     // never connects leaves nothing to read but the count.
     let log_path = dir.path().join("client.log");
-    let log = std::fs::File::create(&log_path).expect("client log");
-    let _client = ClientUnderTest(
+    let _client = ClientUnderTest::spawn(
         windows_sized_main_thread(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(&config_path)
-            .stdout(Stdio::from(log.try_clone().expect("client log")))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .expect("spawn the client"),
+            .arg(&config_path),
+        &log_path,
     );
 
     // Three generations: each one must arrive while the one before is still valid.

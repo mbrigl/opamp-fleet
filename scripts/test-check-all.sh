@@ -10,7 +10,8 @@
 #
 # What scripts/check-rust.sh does is held by its own self-test, scripts/test-check-rust.sh; here
 # it is a stub like every other script. Cases hold that a checkout built into a target directory
-# outside it has its tracked files touched before any check starts.
+# outside it, or into its own beside a linked worktree, has its tracked files touched before any
+# check starts.
 #
 # Inputs: scripts/check-all.sh scripts/lib/
 #
@@ -223,9 +224,9 @@ else
 fi
 
 # A checkout built into a target directory outside it, as a linked worktree into the main
-# checkout's, has its tracked files touched before any check starts; one built into its own target
-# directory, given or by default, is left as it is. Every stub says whether a tracked file is newer
-# than a stamp older than the run, and the files are set to before the stamp first.
+# checkout's, has its tracked files touched before any check starts; a single clone built into its
+# own target directory, given or by default, is left as it is. Every stub says whether a tracked
+# file is newer than a stamp older than the run, and the files are set to before the stamp first.
 d="$(repo touched)"
 for s in "${scripts[@]}"; do
   printf 'if [ "%s/src/by-file.sh" -nt "%s/stamp" ]; then echo "SAW NEW"; else echo "SAW OLD"; fi\n' \
@@ -238,7 +239,7 @@ rm "$d/src/$(basename "${tests[0]}")"
 # touched <name> <expect NEW or OLD> [env...] — set the tracked files before the stamp, run the
 # runner in the checkout with the variables, and hold what every check saw.
 touched() {
-  local name="$1" want="$2" out rc saw
+  local name="$1" want="$2" rc saw
   shift 2
   (cd "$d" && git ls-files -z | xargs -0 touch -c -t 200001010000 --)
   touch -t 200001010000 "$d/lib/x.sh"
@@ -249,19 +250,45 @@ touched() {
   check "$name: every check saw the tracked files $([[ "$want" == NEW ]] && echo touched || echo as they were)" \
     test "$saw" -gt 0 -a "$saw" -eq "$(grep -c '^SAW ' <<< "$out")"
   if [[ "$want" == NEW ]]; then
-    check "$name: the runner says why it touched them" grep -qF "lies outside the checkout" <<< "$out"
+    check "$name: the runner says why it touched them" grep -qE "$why" <<< "$out"
     check "$name: an untracked file is left as it is" test ! "$d/lib/x.sh" -nt "$work/stamp"
     check "$name: a tracked file deleted from the working tree is not made again" \
       test ! -e "$d/src/$(basename "${tests[0]}")"
   else
-    check "$name: the runner says nothing of it" test "$(grep -c "lies outside the checkout" <<< "$out")" -eq 0
+    check "$name: the runner says nothing of it" test "$(grep -cE "$why" <<< "$out")" -eq 0
   fi
 }
+why="lies outside the checkout|another worktree of the repository"
 # Three runs of the runner, as each costs seconds: the relative path holds that it is read
 # against the working directory and that its '..' steps are resolved before the comparison.
 touched "a target directory outside the checkout" NEW CARGO_TARGET_DIR="$work/shared/target"
 touched "the checkout's own target directory, given" OLD CARGO_TARGET_DIR=../touched/./target
 touched "no target directory given" OLD
+
+# The main checkout that builds into its own target directory, beside a linked worktree that may
+# build into it too, has its tracked files touched; once the worktree is removed, it is left as it
+# is again, as the case before holds of a single clone.
+g "$d" worktree add -q "$work/touched-linked" main
+touched "the checkout's own target directory, with a linked worktree beside it" NEW
+check "a linked worktree: the runner names the other worktree" \
+  grep -qF "another worktree of the repository may build into" <<< "$out"
+g "$d" worktree remove "$work/touched-linked"
+
+# A target directory that a Cargo configuration sets with build.target-dir, outside the checkout,
+# is read as Cargo reads it, through cargo metadata; without cargo the case is skipped.
+if command -v cargo > /dev/null 2>&1; then
+  printf '[package]\nname = "touched"\nversion = "0.0.0"\nedition = "2021"\n' > "$d/Cargo.toml"
+  mkdir -p "$d/.cargo"
+  printf '[build]\ntarget-dir = "%s/configured/target"\n' "$work" > "$d/.cargo/config.toml"
+  : > "$d/src/lib.rs"
+  g "$d" add Cargo.toml .cargo/config.toml src/lib.rs
+  g "$d" commit -q -m "a crate whose Cargo configuration sets its target directory"
+  touched "a target directory that build.target-dir sets outside the checkout" NEW
+  check "build.target-dir: the runner names that target directory" \
+    grep -qF "$work/configured/target lies outside the checkout" <<< "$out"
+else
+  echo "check-all self-test: no cargo here, so the case of build.target-dir is skipped"
+fi
 
 d="$(repo untouched)"
 expect "--changed on an unchanged branch runs the checks and the self-tests without a line or with a missing input" \

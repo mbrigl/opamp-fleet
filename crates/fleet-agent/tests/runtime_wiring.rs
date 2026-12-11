@@ -9,8 +9,10 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
+
+use common::ClientUnderTest;
 
 use opamp::proto::{
     AgentToServer, DownloadableFile, PackageAvailable, PackageType, PackagesAvailable,
@@ -66,20 +68,6 @@ async fn spawn_server(server: Arc<Recording>) -> std::net::SocketAddr {
     addr
 }
 
-/// The Client binary, stopped when the test ends, and the file its output goes to, printed when
-/// the test fails.
-struct ClientUnderTest(Child, PathBuf);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-        if std::thread::panicking() {
-            let output = std::fs::read_to_string(&self.1).unwrap_or_else(|e| e.to_string());
-            eprintln!("--- the client's output ---\n{output}--- end ---");
-        }
-    }
-}
-
 /// Starts the Client against `server` with its state in `dir/state`, self-update armed: a
 /// verification key is set and `[packages] self_update` is left at its default.
 fn spawn_client(dir: &Path, server: std::net::SocketAddr) -> ClientUnderTest {
@@ -95,19 +83,12 @@ fn spawn_client(dir: &Path, server: std::net::SocketAddr) -> ClientUnderTest {
         ),
     )
     .expect("write the configuration");
-    let log = dir.join("supervisor.log");
-    let output = std::fs::File::create(&log).expect("create the client's log");
-    let errors = output.try_clone().expect("share the client's log");
-    ClientUnderTest(
+    ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("run")
             .arg("--config")
-            .arg(&config)
-            .stdout(output)
-            .stderr(errors)
-            .spawn()
-            .expect("spawn the client"),
-        log,
+            .arg(&config),
+        &dir.join("supervisor.log"),
     )
 }
 

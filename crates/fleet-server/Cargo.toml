@@ -118,3 +118,6 @@ proc-macro2.workspace = true
 # The tests sign the ML-DSA-65 signatures the Server checks with `[packages]
 # verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6).
 ml-dsa = { workspace = true, features = ["getrandom"] }
+# The browser tests run the bundled UI's JavaScript in headless Chromium, the one the Dev
+# Container and the runner install (DEV-ui-tests-drive-headless-chromium §1).
+chromiumoxide.workspace = true

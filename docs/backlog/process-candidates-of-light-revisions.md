@@ -13,14 +13,6 @@ its evidence and the date of the revision that found it.
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
   literal fields, migration counts and placeholder tests as allowed rather than stops.
   Drafted: 2026-12-10
-- 2026-12-06, check: no CI job lints or tests the default build of `fleet-pki` and `fleet-tls` on
-  Windows or macOS. The products' development dependencies turn `post-quantum` on in both, so
-  `scripts/check-client-platform.sh` builds them with it, as the store checks, G-20, the service
-  smoke and the interop run do; only `scripts/check-rust.sh` tests their default code, on Linux.
-  Evidence: the doubts of #266; cut to what stays open by ticket 05 of `pq-one-place`.
-- 2026-12-06, check: the Packages tab's JavaScript is read by needle tests only and was never
-  executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`. Running
-  it needs a browser or a JavaScript runner the Dev Container lacks, a decision of its own.
 - 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `fleet-pki` to the
   post-quantum list of `.github/workflows/release.yml`, a list that
   `crates/fleet-tools/tests/release_workflow.rs` asserts verbatim. Ticket 01 stopped on it, the
@@ -60,13 +52,6 @@ its evidence and the date of the revision that found it.
   `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`; the enrolment
   store's contract now holds it). A review could ask, for each fix of a defect it
   found, which test fails without it.
-  Drafted: 2026-12-10
-- 2026-12-10, tooling: `scripts/check-all.sh` touches a checkout's tracked files only where its
-  target directory lies outside it, as a linked worktree's in the main checkout's target. The main
-  checkout that builds into its own `target`, shared with the worktrees, is not touched, so after a
-  worktree's build it can take that build as fresh where its sources are older. Nor is a target
-  directory set by `build.target-dir` in a Cargo configuration read. Evidence: the review of
-  ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
   Drafted: 2026-12-10
 - 2026-12-10, plan writing: a criterion and a decision of `pq-one-place` stated what the tree
   holds without a look at it. Criterion 5 of tickets 03 and 04 had `cargo tree -e normal,build`

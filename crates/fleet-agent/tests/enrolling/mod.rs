@@ -2,26 +2,13 @@
 //! enrolment test, and the service smoke test that installs with a bootstrap certificate.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::Arc;
 
+use crate::common::ClientUnderTest;
 use fleet_server::fleet::AppState;
 use fleet_server::revocation::Revocations;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
-
-/// The Client binary, and the file its output goes to where the test does not read it itself:
-/// printed when the test fails, so a failure on a runner shows what the Client did.
-pub struct ClientUnderTest(Child, Option<PathBuf>);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        crate::common::stop_client(&mut self.0);
-        if let (true, Some(output)) = (std::thread::panicking(), &self.1) {
-            let output = std::fs::read_to_string(output).unwrap_or_else(|e| e.to_string());
-            eprintln!("--- the client's output ---\n{output}--- end ---");
-        }
-    }
-}
 
 /// A throwaway CA, written into `dir` as `<name>.pem` and `<name>-key.pem`.
 struct Ca {
@@ -322,17 +309,11 @@ impl Served {
             ),
         )
         .expect("write");
-        let output = pki.join("client.log");
-        let log = std::fs::File::create(&output).expect("output");
-        ClientUnderTest(
+        ClientUnderTest::spawn(
             Command::new(env!("CARGO_BIN_EXE_supervisor"))
                 .arg("--config")
-                .arg(&config_path)
-                .stdout(log.try_clone().expect("output"))
-                .stderr(log)
-                .spawn()
-                .expect("spawn the client"),
-            Some(output),
+                .arg(&config_path),
+            &pki.join("client.log"),
         )
     }
 
@@ -379,16 +360,11 @@ impl Served {
         ] {
             std::fs::copy(pki.join(from), self.state_dir.join(to)).expect("leave");
         }
-        let log = std::fs::File::create(output).expect("output");
-        ClientUnderTest(
+        ClientUnderTest::spawn(
             Command::new(env!("CARGO_BIN_EXE_supervisor"))
                 .arg("--config")
-                .arg(&config_path)
-                .stdout(log.try_clone().expect("output"))
-                .stderr(log)
-                .spawn()
-                .expect("spawn the client"),
-            None,
+                .arg(&config_path),
+            output,
         )
     }
 
@@ -411,17 +387,11 @@ impl Served {
             ),
         )
         .expect("write");
-        let output = pki.join("client.log");
-        let log = std::fs::File::create(&output).expect("output");
-        ClientUnderTest(
+        ClientUnderTest::spawn(
             Command::new(env!("CARGO_BIN_EXE_supervisor"))
                 .arg("--config")
-                .arg(&config_path)
-                .stdout(log.try_clone().expect("output"))
-                .stderr(log)
-                .spawn()
-                .expect("spawn the client"),
-            Some(output),
+                .arg(&config_path),
+            &pki.join("client.log"),
         )
     }
 }

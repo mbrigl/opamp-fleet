@@ -21,16 +21,27 @@
 # included (OPS-operator-program-fleetctl). The development dependencies of the products turn on
 # the post-quantum feature of fleet-pki and fleet-tls, as every release artifact carries it
 # (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests build once, with
-# it, and name it for no crate (DEV-post-quantum-in-tls-pki §6); the default build is
-# scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
+# it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the crates it tests
+# and runs nothing.
+#
+# The default build of fleet-pki and fleet-tls, without `post-quantum`, runs after them, where the
+# Client reaches the crate: each package on its own, so no development dependency of another
+# crate unifies the feature on. Each is linted with no feature and with the one feature its tests
+# need, `issue` for fleet-pki and `client` for fleet-tls, and tested with that feature, as
+# scripts/check-rust.sh lints and tests them on Linux. The tests run under cargo-nextest without a
+# retry, and the doctests under 'cargo test --doc', as scripts/check-rust.sh runs them; the
+# Client's own tests stay on 'cargo test'.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
-# compile error shows before a push rather than in CI. Without cargo-xwin or its target it says
-# so and skips; no CI job runs it on Linux.
+# compile error shows before a push rather than in CI. It runs no build of fleet-pki or fleet-tls
+# on its own: scripts/check-rust.sh lints and tests their default build on Linux, and neither
+# crate has code of its own for one platform. Without cargo-xwin or its target it says so and
+# skips; no CI job runs it on Linux.
 #
-# Needs the Rust toolchain of rust-toolchain.toml; on Linux, cargo-xwin and the target
-# x86_64-pc-windows-msvc as well. A macOS runner runs it under bash 3.2.
+# Needs the Rust toolchain of rust-toolchain.toml; on Windows and macOS, cargo-nextest at the
+# version the Dev Container pins, and it fails without it; on Linux, cargo-xwin and the target
+# x86_64-pc-windows-msvc. A macOS runner runs it under bash 3.2.
 #
 # Usage:
 #     scripts/check-client-platform.sh [--root <dir>] [--list]
@@ -81,6 +92,12 @@ fi
 packs=()
 for c in $crates; do packs+=(-p "$c"); done
 features=opamp-connect/client,opamp-connect/server
+# Each crate whose default build runs on its own, with the feature its tests need, as
+# <crate>:<feature>, where the Client reaches it.
+defaults=()
+for c in fleet-pki:issue fleet-tls:client; do
+  if grep -qx "${c%%:*}" <<< "$crates"; then defaults+=("$c"); fi
+done
 
 if [[ "$(uname -s)" == Linux ]]; then
   if ! command -v cargo-xwin >/dev/null \
@@ -95,6 +112,19 @@ if [[ "$(uname -s)" == Linux ]]; then
   exit 0
 fi
 
+if ! cargo nextest --version >/dev/null 2>&1; then
+  echo "cargo-nextest is required for the tests of fleet-pki and fleet-tls:" \
+    "cargo install --locked cargo-nextest@0.9.152" >&2
+  exit 1
+fi
 cargo clippy "${packs[@]}" -p fleet-tools \
   --features "$features" --all-targets --locked -- -D warnings
 cargo test "${packs[@]}" --features "$features" --locked
+for d in ${defaults[@]+"${defaults[@]}"}; do
+  crate="${d%%:*}" own="${d#*:}"
+  for f in "" "$own"; do
+    cargo clippy -p "$crate" --all-targets --locked --no-default-features --features "$f" -- -D warnings
+  done
+  cargo nextest run -p "$crate" --locked --no-default-features --features "$own" --retries 0
+  cargo test -p "$crate" --locked --no-default-features --features "$own" --doc
+done

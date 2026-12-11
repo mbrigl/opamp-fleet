@@ -21,7 +21,7 @@ mod common;
 mod self_updating;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -148,7 +148,7 @@ fn point_current_at(root: &Path, version_dir: &Path) {
 struct Supervised {
     program: PathBuf,
     config: PathBuf,
-    child: Child,
+    child: common::ClientUnderTest,
     exits: Vec<i32>,
 }
 
@@ -162,21 +162,13 @@ impl Supervised {
         }
     }
 
-    fn spawn(program: &Path, config: &Path) -> Child {
-        // The Client logs to stdout; keeping it beside the configuration makes a failing run
-        // readable instead of silent.
-        let log = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(config.with_extension("log"))
-            .expect("open the client log");
-        Command::new(program)
-            .arg("--config")
-            .arg(config)
-            .stdout(Stdio::from(log))
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the client")
+    fn spawn(program: &Path, config: &Path) -> common::ClientUnderTest {
+        // The Client's output beside the configuration, which the tests read and a failing run
+        // prints.
+        common::ClientUnderTest::spawn(
+            Command::new(program).arg("--config").arg(config),
+            &config.with_extension("log"),
+        )
     }
 
     /// Restarts the process if it has exited. Call it from the polling loop — this is the service
@@ -198,12 +190,6 @@ impl Supervised {
             before_restart(&self.exits);
             self.child = Self::spawn(&self.program, &self.config);
         }
-    }
-}
-
-impl Drop for Supervised {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.child);
     }
 }
 

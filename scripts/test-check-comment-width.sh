@@ -148,7 +148,8 @@ expect 1 "one that stood before, a rename or a move carries over, passes" "$d" \
   "1 comment line(s) added over 100 columns" before
 
 # A map renames an identifier in place: a hunk of as many lines as it replaces keeps a line that
-# was already wide; a line it widens past 100, or a hunk that adds more than it removes, does not.
+# was already wide and grows no wider; a line it widens, past 100 or past its old width, or a hunk
+# that adds more than it removes, does not.
 d="$(repo edited-in-place)"
 mkdir -p "$d/crates/x/src"
 {
@@ -158,17 +159,27 @@ mkdir -p "$d/crates/x/src"
   echo "fn b() {}"
   wide 105 "// A comment that cites OLD-name too"
 } > "$d/crates/x/src/lib.rs"
+{
+  wide 120 "// A comment that cites LONG-former-identifier"
+  echo "fn c() {}"
+  wide 110 "// A comment that cites SAME-old"
+} > "$d/crates/x/src/two.rs"
 commit "$d" "comments that cite an identifier"
 git -C "${d:?}" tag cited
 f="$d/crates/x/src/lib.rs"
 sed 's/OLD-name/NEW-and-longer-name/' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm "$f.tmp"
 echo "// and a second line" >> "$f"
+f="$d/crates/x/src/two.rs"
+sed 's/LONG-former-identifier/short-id/; s/SAME-old/SAME-new/' "$f" > "$f.tmp" \
+  && cat "$f.tmp" > "$f" && rm "$f.tmp"
 commit "$d" "the identifier renamed in place"
 expect 1 "a line widened past 100 by an edit in place fails" "$d" \
   "crates/x/src/lib.rs:3: 109 columns" cited
 expect 1 "a wide line a larger hunk replaces fails" "$d" "crates/x/src/lib.rs:5: 116 columns" cited
-expect 1 "a line already wide that an edit in place keeps wide passes" "$d" \
-  "2 comment line(s) added over 100 columns" cited
+expect 1 "a line already wide that an edit in place widens fails" "$d" \
+  "crates/x/src/lib.rs:1: 121 columns" cited
+expect 1 "a line already wide that an edit in place narrows or keeps as wide passes" "$d" \
+  "3 comment line(s) added over 100 columns" cited
 
 d="$(repo same-commit)"
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"

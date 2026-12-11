@@ -891,25 +891,35 @@ async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_reque
     assert_eq!(last_message(&served.state), None, "an Agent of the fleet");
     fleet_tls::install_ring_provider();
     let ca = std::fs::read(served.dir.path().join("client-ca.pem")).expect("client CA");
-    let tls = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(&ca).expect("roots"))
-        .with_no_client_auth();
-    let refused = reqwest::Client::builder()
-        .use_preconfigured_tls(tls)
-        .build()
-        .expect("client")
-        .post(format!("https://localhost:{}/v1/opamp", served.port))
-        .body(Vec::new())
-        .send()
-        .await;
-    let error = refused.expect_err("the Agent plane answered a connection without a certificate");
-    let mut why = Some(&error as &dyn std::error::Error);
-    let mut chain = String::new();
-    while let Some(cause) = why {
-        chain.push_str(&format!("{cause} / "));
-        why = cause.source();
-    }
-    assert!(chain.contains("CertificateRequired"), "{chain}");
+    let config = std::sync::Arc::new(
+        fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(&ca).expect("roots"))
+            .with_no_client_auth(),
+    );
+    let port = served.port;
+    // Under TLS 1.3 a peer ends its half of the handshake before the Server judges its empty
+    // certificate. A peer that then sent a request would leave it unread at the Server, whose
+    // alert would go out with a reset that Windows and macOS report in its place; this peer sends
+    // nothing and reads, so the alert reaches it on every platform.
+    let read = tokio::task::spawn_blocking(move || -> std::io::Result<usize> {
+        use std::io::Read as _;
+        let name = rustls::pki_types::ServerName::try_from("localhost").expect("name");
+        let connection = rustls::ClientConnection::new(config, name).expect("tls");
+        let tcp = std::net::TcpStream::connect(("127.0.0.1", port))?;
+        tcp.set_read_timeout(Some(Duration::from_secs(5)))?;
+        let mut tls = rustls::StreamOwned::new(connection, tcp);
+        while tls.conn.is_handshaking() {
+            tls.conn.complete_io(&mut tls.sock)?;
+        }
+        tls.read(&mut [0u8; 1])
+    })
+    .await
+    .expect("the peer");
+    let error = read.expect_err("the Agent plane answered a connection without a certificate");
+    assert!(
+        format!("{error:?}").contains("CertificateRequired"),
+        "{error:?}"
+    );
 }
 
 /// What the real Client says when it refuses to start on `config`: it must exit, unsuccessfully,
@@ -1109,16 +1119,14 @@ async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
     );
 
     // The service: the program with the configuration and the state directory its unit names.
-    let log = std::fs::File::create(dir.join("service.log")).expect("output");
-    let mut service = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("--config")
-        .arg(root.join("supervisor.toml"))
-        .arg("--state-dir")
-        .arg(&state_dir)
-        .stdout(log.try_clone().expect("output"))
-        .stderr(log)
-        .spawn()
-        .expect("spawn the client");
+    let mut service = common::ClientUnderTest::spawn(
+        std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("--config")
+            .arg(root.join("supervisor.toml"))
+            .arg("--state-dir")
+            .arg(&state_dir),
+        &dir.join("service.log"),
+    );
     // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
     let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
         served.enrolment.pending().first().cloned()

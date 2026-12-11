@@ -6,19 +6,12 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 
+use common::ClientUnderTest;
 use fleet_server::config::ConnectionOfferConfig;
 use fleet_server::fleet::{AppState, ConnectionOffer};
-
-struct ClientUnderTest(Child);
-
-impl Drop for ClientUnderTest {
-    fn drop(&mut self) {
-        common::stop_client(&mut self.0);
-    }
-}
 
 /// A Server armed with a heartbeat-only offer: it changes a setting without moving the endpoint,
 /// so the offer verifies against the very same listener.
@@ -43,14 +36,11 @@ async fn spawn_armed_server() -> (std::net::SocketAddr, Arc<AppState>, tempfile:
 }
 
 fn spawn_client(config_path: &Path) -> ClientUnderTest {
-    ClientUnderTest(
+    ClientUnderTest::spawn(
         Command::new(env!("CARGO_BIN_EXE_supervisor"))
             .arg("--config")
-            .arg(config_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the client"),
+            .arg(config_path),
+        &config_path.with_extension("log"),
     )
 }
 

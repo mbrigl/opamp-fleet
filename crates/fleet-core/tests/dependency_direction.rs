@@ -20,6 +20,9 @@
 //! the programs declare it, as a forwarding to `fleet-pki` and `fleet-tls`, no product takes the
 //! crates behind it as a normal or build dependency or requires it of a test target, and production
 //! code passes each capability check the run-time answer of `fleet-pki` or `fleet-tls`.
+//!
+//! The driver of DEV-ui-tests-drive-headless-chromium §1: chromiumoxide is a dev-dependency of
+//! `fleet-server` alone, without its default features and without `fetcher`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -1683,6 +1686,191 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
             "3: re-exports fleet_pki::read",
             "7: re-exports fleet_pki::read::Ca",
             "9: re-exports fleet_pki::read::Error",
+        ]
+    );
+}
+
+/// The features of chromiumoxide that turn on `fetcher`, the download of a browser
+/// (DEV-ui-tests-drive-headless-chromium §1): itself, its optional crate, and each feature that
+/// names a feature of that crate.
+const CHROMIUMOXIDE_FETCHING: &[&str] = &[
+    "fetcher",
+    "chromiumoxide_fetcher",
+    "native-tls",
+    "rustls",
+    "zip0",
+    "zip8",
+];
+
+/// What the manifest `manifest` of `krate` breaks of DEV-ui-tests-drive-headless-chromium §1:
+/// chromiumoxide named by another crate than `fleet-server` or in another table than its
+/// `[dev-dependencies]`, at the top or for a target, with its default features, or with a feature
+/// of [`CHROMIUMOXIDE_FETCHING`]. A dependency taken with `workspace = true` is read with its
+/// entry in `inherited`, the workspace's `[workspace.dependencies]`.
+fn chromiumoxide_breaks(krate: &str, manifest: &str, inherited: &toml::Table) -> Vec<String> {
+    let manifest: toml::Table = manifest.parse().expect("the manifest parses");
+    let mut tables = vec![(String::new(), &manifest)];
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (prefix, table) in tables {
+        for kind in ["dependencies", "build-dependencies", "dev-dependencies"] {
+            let Some(deps) = table.get(kind).and_then(toml::Value::as_table) else {
+                continue;
+            };
+            for (key, value) in deps {
+                if package_named(key, value, inherited) != "chromiumoxide" {
+                    continue;
+                }
+                let at = format!("crates/{krate}/Cargo.toml: [{prefix}{kind}]");
+                if krate != "fleet-server" || !prefix.is_empty() || kind != "dev-dependencies" {
+                    found.push(format!("{at} names chromiumoxide"));
+                }
+                let entry = (value.get("workspace").and_then(toml::Value::as_bool) == Some(true))
+                    .then(|| inherited.get(key))
+                    .flatten();
+                // A member that inherits its entry cannot turn the entry's default features off:
+                // Cargo ignores its `default-features = false` then.
+                let default = entry
+                    .map_or(value, |entry| entry)
+                    .get("default-features")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(true);
+                if default {
+                    found.push(format!(
+                        "{at} takes chromiumoxide with its default features"
+                    ));
+                }
+                for features in [Some(value), entry].into_iter().flatten() {
+                    for feature in features
+                        .get("features")
+                        .and_then(toml::Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(toml::Value::as_str)
+                    {
+                        if CHROMIUMOXIDE_FETCHING.contains(&feature) {
+                            found.push(format!("{at} turns on chromiumoxide's {feature}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// chromiumoxide is a dev-dependency of `fleet-server` alone, without its default features and
+/// without `fetcher`, so no test downloads a browser and no product links the driver
+/// (DEV-ui-tests-drive-headless-chromium §1). The lockfile holds no `chromiumoxide_fetcher`,
+/// whichever manifest would turn it on.
+/// Verifies: DEV-ui-tests-drive-headless-chromium
+#[test]
+fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
+    let inherited = workspace_dependencies();
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    let mut broken = Vec::new();
+    let mut named = false;
+    for member in root["workspace"]["members"].as_array().expect("members") {
+        let dir = crates_dir()
+            .join("..")
+            .join(member.as_str().expect("a path"));
+        let text = fs::read_to_string(dir.join("Cargo.toml")).expect("read the manifest");
+        let manifest: toml::Table = text.parse().expect("the manifest parses");
+        let krate = manifest["package"]["name"].as_str().expect("a name");
+        broken.extend(chromiumoxide_breaks(krate, &text, &inherited));
+        named |= krate == "fleet-server"
+            && manifest
+                .get("dev-dependencies")
+                .and_then(|deps| deps.get("chromiumoxide"))
+                .is_some();
+    }
+    assert!(
+        named,
+        "fleet-server's [dev-dependencies] name no chromiumoxide"
+    );
+    assert!(
+        broken.is_empty(),
+        "chromiumoxide breaks DEV-ui-tests-drive-headless-chromium §1: {broken:#?}"
+    );
+    assert!(
+        !locked_crates().contains("chromiumoxide_fetcher"),
+        "the lockfile holds chromiumoxide_fetcher: a manifest turns on chromiumoxide's fetcher"
+    );
+}
+
+/// The chromiumoxide rule finds it in another crate, in the Server's normal or per-target
+/// dependencies, with its default features, and with a feature that fetches, inherited from the
+/// workspace's entry too, and the default features of an entry that a member's
+/// `default-features = false` cannot turn off; the Server's dev-dependency without them passes.
+#[test]
+fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
+    let inherited: toml::Table =
+        "chromiumoxide = { version = \"0.9.1\", default-features = false }\n\
+         cdp = { package = \"chromiumoxide\", version = \"0.9.1\", features = [\"rustls\"] }\n"
+            .parse()
+            .expect("the table parses");
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-server",
+            "[dev-dependencies]\nchromiumoxide.workspace = true\n",
+            &inherited
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-agent",
+            "[dev-dependencies]\nchromiumoxide.workspace = true\n",
+            &inherited
+        ),
+        ["crates/fleet-agent/Cargo.toml: [dev-dependencies] names chromiumoxide"]
+    );
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-server",
+            "[dependencies]\nchromiumoxide = \"0.9.1\"\n\
+             [target.'cfg(unix)'.dev-dependencies]\ncdp.workspace = true\n",
+            &inherited
+        ),
+        [
+            "crates/fleet-server/Cargo.toml: [dependencies] names chromiumoxide",
+            "crates/fleet-server/Cargo.toml: [dependencies] takes chromiumoxide with its default \
+             features",
+            "crates/fleet-server/Cargo.toml: [target.cfg(unix).dev-dependencies] names chromiumoxide",
+            "crates/fleet-server/Cargo.toml: [target.cfg(unix).dev-dependencies] takes \
+             chromiumoxide with its default features",
+            "crates/fleet-server/Cargo.toml: [target.cfg(unix).dev-dependencies] turns on \
+             chromiumoxide's rustls",
+        ]
+    );
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-server",
+            "[dev-dependencies]\n\
+             chromiumoxide = { workspace = true, features = [\"fetcher\"] }\n",
+            &inherited
+        ),
+        ["crates/fleet-server/Cargo.toml: [dev-dependencies] turns on chromiumoxide's fetcher"]
+    );
+    let defaults: toml::Table = "chromiumoxide = \"0.9.1\"\n"
+        .parse()
+        .expect("the table parses");
+    assert_eq!(
+        chromiumoxide_breaks(
+            "fleet-server",
+            "[dev-dependencies]\n\
+             chromiumoxide = { workspace = true, default-features = false }\n",
+            &defaults
+        ),
+        [
+            "crates/fleet-server/Cargo.toml: [dev-dependencies] takes chromiumoxide with its default \
+             features"
         ]
     );
 }

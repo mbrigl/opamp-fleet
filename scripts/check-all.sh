@@ -31,9 +31,9 @@
 # mode before a push and on the conclusion of a conflicted merge; CI runs every self-test, so what
 # is skipped here is still decided before anything reaches main.
 #
-# Pure bash + coreutils/git, and the Rust toolchain for scripts/check-rust.sh. The individual checks
-# state their own dependencies — the shell lint needs ShellCheck and skips itself with a notice
-# where it is missing.
+# Pure bash + coreutils/git, and the Rust toolchain for scripts/check-rust.sh and, where it is
+# there, to read the target directory. The individual checks state their own dependencies — the
+# shell lint needs ShellCheck and skips itself with a notice where it is missing.
 #
 # Usage:
 #     scripts/check-all.sh [--changed] [--verbose]   (or: bash scripts/check-all.sh …)
@@ -42,8 +42,14 @@
 # that tree does not run the checks a second time. A tree that changed during the run, or a run on
 # a tree with changes or untracked files, records nothing.
 #
-# A run whose target directory, CARGO_TARGET_DIR, lies outside the checkout touches the checkout's
-# tracked files before any check starts, so no build that another checkout left there is reused.
+# A run touches the checkout's tracked files before any check starts where its target directory
+# may hold another checkout's build, so that no such build is reused: where the target directory
+# lies outside the checkout, or where the repository has another worktree, which may build into
+# it. A single clone that builds into its own target directory keeps its incremental builds. The
+# target directory is the one 'cargo metadata' names, which reads CARGO_TARGET_DIR and the
+# build.target-dir of a Cargo configuration; without a Cargo.toml or cargo, where cargo metadata
+# fails, or on a path with a quote or a backslash, it is CARGO_TARGET_DIR, else target in the
+# checkout. Where rustup lacks the toolchain the checkout pins, cargo metadata installs it first.
 #
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors. FLEET_MIN_FREE_GB=<n> is the free space, in GB, the build needs on the
@@ -88,10 +94,17 @@ if [[ ! "$min_free" =~ ^[0-9]{1,9}$ ]]; then
 fi
 # Read in base 10: a leading zero would make bash read it as octal.
 min_free=$((10#$min_free))
-# The target directory the build writes to. Cargo reads a relative one against the working
-# directory, read without symlinks. Its '.' and '..' steps are resolved by name, so it compares
-# with the checkout's path, as given or without symlinks.
-target="${CARGO_TARGET_DIR:-$ROOT/target}"
+# The target directory the build writes to, as cargo metadata names it from the checkout, where
+# scripts/check-rust.sh runs cargo; it takes some 30 ms. JSON escapes a quote or a backslash, so a
+# path with one is not read. Without it, or where cargo metadata fails, Cargo reads a relative
+# CARGO_TARGET_DIR against the working directory, read without symlinks. Its '.' and '..' steps
+# are resolved by name, so it compares with the checkout's path, as given or without symlinks.
+target=""
+if [[ -f "$ROOT/Cargo.toml" ]] && command -v cargo > /dev/null 2>&1; then
+  target="$(cd "$ROOT" && cargo metadata --format-version 1 --no-deps 2> /dev/null \
+    | sed -n 's/.*"target_directory":"\([^"\\]*\)".*/\1/p')"
+fi
+[[ -n "$target" ]] || target="${CARGO_TARGET_DIR:-$ROOT/target}"
 [[ "$target" == /* ]] || target="$(pwd -P)/$target"
 IFS=/ read -r -a steps <<< "$target"
 target=""
@@ -113,14 +126,20 @@ if ((min_free > 0)); then
   fi
 fi
 
-# A target directory outside the checkout may be shared with another checkout of the repository,
-# such as a linked worktree that builds into the main checkout's target. Cargo takes a build that
+# A target directory may be shared with another checkout of the repository: one outside the
+# checkout, as a linked worktree builds into the main checkout's target, and the checkout's own
+# where the repository has another worktree, which may build into it. Cargo takes a build that
 # another checkout left there as fresh where this checkout's sources are older than it, and the
 # checks would test that code. So every tracked file is touched before any check starts, and the
 # build compiles each crate of the workspace again.
+worktrees="$(git -C "$ROOT" worktree list --porcelain 2> /dev/null | grep -c '^worktree ')"
 if [[ "$target" != "$ROOT"/* && "$target" != "$(cd "$ROOT" && pwd -P)"/* ]]; then
   echo "check-all: the target directory $target lies outside the checkout, so its tracked files" \
     "were touched first."
+  (cd "$ROOT" && git ls-files -z | xargs -0 touch -c -h --)
+elif ((worktrees > 1)); then
+  echo "check-all: another worktree of the repository may build into the target directory" \
+    "$target, so the checkout's tracked files were touched first."
   (cd "$ROOT" && git ls-files -z | xargs -0 touch -c -h --)
 fi
 
@@ -249,6 +268,9 @@ run "Readiness script self-test" scripts/test-ready-for-main.sh
 # Integration branches of CONTRIBUTING.md; its self-test runs here.
 # On instruction: scripts/drop-merged-branch.sh
 run "Drop script self-test" scripts/test-drop-merged-branch.sh
+# The development PKI script makes keys on a maintainer's instruction, below; its self-test runs
+# here.
+run "Development PKI self-test" scripts/test-dev-pki.sh
 run "Traceability self-test" scripts/test-check-traceability.sh
 run "Traceability" scripts/check-traceability.sh
 run "Named test markers self-test" scripts/test-check-named-test-markers.sh

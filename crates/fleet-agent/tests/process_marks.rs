@@ -29,7 +29,7 @@ fn core_limits(limits: &str) -> Option<(String, String)> {
 #[test]
 fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
     use std::os::unix::fs::MetadataExt as _;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
     use std::time::{Duration, Instant};
 
     // SAFETY: geteuid(2) cannot fail and touches no memory.
@@ -53,14 +53,13 @@ fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
         ),
     )
     .expect("write config");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_supervisor"))
-        .arg("run")
-        .arg("--config")
-        .arg(&config)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn the client");
+    let mut child = common::ClientUnderTest::spawn(
+        Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .arg("run")
+            .arg("--config")
+            .arg(&config),
+        &dir.path().join("client.log"),
+    );
     let proc_dir = std::path::PathBuf::from(format!("/proc/{}", child.id()));
 
     // Between fork and exec the child is a copy of this test, with this test's limits: what the

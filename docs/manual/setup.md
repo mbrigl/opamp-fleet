@@ -613,7 +613,7 @@ nothing. Packages come only from the Server's origin, so they are held to the ML
 package mirror would keep the classical chain, but a Client has no mirror path yet. A Client does
 **not** move to an ML-DSA certificate yet: it keeps asking for a classical one at each renewal. The
 Server's ML-DSA client CA signs only a request for an ML-DSA-65 key, which no Client of this fleet
-makes yet ([the deferred move](../backlog/fleet-move-to-ml-dsa-deferred.md)). A foreign agent,
+makes yet; the move of the fleet to ML-DSA is deferred. A foreign agent,
 opamp-go among them, and every host without the ML-DSA server CA keep the classical chain.
 
 **A new fleet** makes the set with `pki init --ml-dsa`, beside the classical files of
