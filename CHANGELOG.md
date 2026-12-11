@@ -53,6 +53,12 @@ carries a date once its tag exists.
 
 ### Fixed
 
+- **The heads of the Agents table no longer run into each other.** Twelve columns shared a page
+  of at most 1280 px, so heads such as "Operating System" and "Effective config" were wider than
+  their columns and wrote across the next, and Rollout, Effective config and Health had about
+  55 px for their badges. The page now grows to 1600 px, a head of two words takes a second
+  line, and the table keeps at least 1360 px, scrolling sideways in a narrower window.
+  **What to do:** nothing.
 - **An Agent whose certificate names no host keeps its identity when it reconnects early**
   ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)). An Agent
   on a certificate an operator provisioned without `urn:opamp-fleet:host:<id>` that came back on

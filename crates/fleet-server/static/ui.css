@@ -137,7 +137,7 @@ body {
 ::selection { background: var(--accent-tint); color: var(--accent-text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 40px 32px 64px; }
+.wrap { max-width: 1600px; margin: 0 auto; padding: 40px 32px 64px; }
 
 /* The head is type alone: no band, no box. The controls in it are small and quiet, since they
    are set once and then forgotten. */
@@ -251,22 +251,24 @@ select { height: 34px; padding: 0 10px; font-family: inherit; cursor: pointer; }
    wraps or ellipsizes inside its column instead of growing a horizontal scrollbar. The
    narrow columns are sized in px for the one kind of value they hold; Name gets a share of
    the whole; what remains is split between the columns whose content is genuinely
-   elastic (Operating System is px too — its values repeat from a small set). The wrap's
-   overflow-x stays as the fallback for windows too narrow for any division. */
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+   elastic (Operating System is px too — its values repeat from a small set). Twelve columns
+   need 1360px before Rollout, Effective config and Health hold a badge and their heads; below
+   that the table keeps its width and the wrap's overflow-x scrolls it rather than writing a
+   head across its neighbour. */
+table { width: 100%; min-width: 1360px; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 th[data-key="name"] { width: 16%; }
-th[data-key="version"] { width: 72px; }
+th[data-key="version"] { width: 84px; }
 th[data-key="os"] { width: 130px; }
 th.col-network { width: 136px; }
-th[data-key="config"] { width: 110px; }
+th[data-key="config"] { width: 136px; }
 th[data-key="seq"] { width: 52px; }
-th[data-key="seen"] { width: 88px; }
+th[data-key="seen"] { width: 96px; }
 /* Column heads are labels, not content: small capitals in the muted ink, so the eye lands on
    the rows. */
 thead th {
   text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border);
   color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.07em; white-space: nowrap; user-select: none;
+  letter-spacing: 0.07em; vertical-align: bottom; user-select: none;
 }
 thead th.sortable { cursor: pointer; }
 thead th.sortable:hover { color: var(--text); }

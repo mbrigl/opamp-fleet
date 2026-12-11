@@ -26,6 +26,7 @@ use chromiumoxide::cdp::browser_protocol::browser::{
     SetDownloadBehaviorParams,
 };
 use chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams;
+use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
 use chromiumoxide::cdp::browser_protocol::log::{EventEntryAdded, LogEntryLevel, LogEntrySource};
 use chromiumoxide::cdp::js_protocol::runtime::{
     ConsoleApiCalledType, EvaluateParams, EventConsoleApiCalled, EventExceptionThrown, RemoteObject,
@@ -134,6 +135,7 @@ pub struct Ui {
     page: Page,
     handler: tokio::task::JoinHandle<()>,
     recorder: Mutex<Recorder>,
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     downloads: EventStream<EventDownloadProgress>,
     _download_dir: tempfile::TempDir,
     _profile: tempfile::TempDir,
@@ -285,7 +287,25 @@ impl Ui {
         .await
     }
 
+    /// Lays the page out in a window `width` CSS pixels wide and `height` high, as an operator's
+    /// browser of that size does, instead of chromiumoxide's 800 by 600.
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
+    pub async fn resize(&self, width: i64, height: i64) {
+        let params = SetDeviceMetricsOverrideParams::builder()
+            .width(width)
+            .height(height)
+            .device_scale_factor(1.0)
+            .mobile(false)
+            .build()
+            .expect("the window size");
+        self.page
+            .execute(params)
+            .await
+            .unwrap_or_else(|e| panic!("resize to {width}x{height}: {e}"));
+    }
+
     /// Clicks the element `selector` names, as a pointer does.
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     pub async fn click(&self, selector: &str) {
         self.page
             .find_element(selector)
@@ -297,6 +317,7 @@ impl Ui {
     }
 
     /// Chooses `file` in the file input `selector` names, as an operator does in its dialog.
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     pub async fn choose_file(&self, selector: &str, file: &Path) {
         let input = self
             .page
@@ -317,6 +338,7 @@ impl Ui {
 
     /// Clicks `selector` and answers the bytes of the download the click starts, waiting for the
     /// browser's event that the download completed, under [`BOUND`].
+    #[allow(dead_code)] // each browser-test binary uses a different subset of this helper
     pub async fn download(&mut self, selector: &str) -> Vec<u8> {
         self.click(selector).await;
         let downloads = &mut self.downloads;
