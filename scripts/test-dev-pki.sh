@@ -149,8 +149,9 @@ EOF
 cp "$d/offline/supervisor.toml.fragment" "$d/supervisor.toml"
 out="$(bash "$SCRIPT" --repoint "$d" 2>&1)"; rc=$?
 check "half a set: the script succeeds" test "$rc" -eq 0
-check "half a set: the files it has name its place" \
-  grep -qxF "ca_file = \"$d/offline/server-ca.pem\"" "$d/supervisor.toml" "$d/offline/supervisor.toml.fragment"
+for f in supervisor.toml offline/supervisor.toml.fragment; do
+  check "half a set: $f names its place" grep -qxF "ca_file = \"$d/offline/server-ca.pem\"" "$d/$f"
+done
 check "half a set: no file is made" test ! -e "$d/server.toml" -a ! -e "$d/server"
 
 # A place with an '&': bash 5.2 reads an unquoted '&' in a replacement as the text replaced.
