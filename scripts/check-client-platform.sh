@@ -29,14 +29,14 @@
 # crate unifies the feature on. Each is linted with no feature and with the one feature its tests
 # need, `issue` for fleet-pki and `client` for fleet-tls, and tested with that feature, as
 # scripts/check-rust.sh lints and tests them on Linux. The tests run under cargo-nextest without a
-# retry, and the doctests under 'cargo test --doc', as there (DEV-tests-run-by-nextest §1 to §3);
-# the Client's own tests stay on 'cargo test'.
+# retry, and the doctests under 'cargo test --doc', as scripts/check-rust.sh runs them; the
+# Client's own tests stay on 'cargo test'.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
-# compile error shows before a push rather than in CI. The default build of fleet-pki and
-# fleet-tls is linted for Windows the same way; their tests cannot run on that target here, and
-# scripts/check-rust.sh already runs them on Linux. Without cargo-xwin or its target it says so and
+# compile error shows before a push rather than in CI. It runs no build of fleet-pki or fleet-tls
+# on its own: scripts/check-rust.sh lints and tests their default build on Linux, and neither
+# crate has code of its own for one platform. Without cargo-xwin or its target it says so and
 # skips; no CI job runs it on Linux.
 #
 # Needs the Rust toolchain of rust-toolchain.toml; on Windows and macOS, cargo-nextest at the
@@ -109,17 +109,11 @@ if [[ "$(uname -s)" == Linux ]]; then
   cargo xwin clippy "${packs[@]}" -p fleet-tools \
     --features "$features" --all-targets --locked \
     --target x86_64-pc-windows-msvc -- -D warnings
-  for d in ${defaults[@]+"${defaults[@]}"}; do
-    for feature in "" "${d#*:}"; do
-      cargo xwin clippy -p "${d%%:*}" --all-targets --locked --no-default-features \
-        --features "$feature" --target x86_64-pc-windows-msvc -- -D warnings
-    done
-  done
   exit 0
 fi
 
 if ! cargo nextest --version >/dev/null 2>&1; then
-  echo "cargo-nextest is required (DEV-tests-run-by-nextest):" \
+  echo "cargo-nextest is required for the tests of fleet-pki and fleet-tls:" \
     "cargo install --locked cargo-nextest@0.9.152" >&2
   exit 1
 fi
@@ -127,10 +121,10 @@ cargo clippy "${packs[@]}" -p fleet-tools \
   --features "$features" --all-targets --locked -- -D warnings
 cargo test "${packs[@]}" --features "$features" --locked
 for d in ${defaults[@]+"${defaults[@]}"}; do
-  crate="${d%%:*}" feature="${d#*:}"
-  for f in "" "$feature"; do
+  crate="${d%%:*}" own="${d#*:}"
+  for f in "" "$own"; do
     cargo clippy -p "$crate" --all-targets --locked --no-default-features --features "$f" -- -D warnings
   done
-  cargo nextest run -p "$crate" --locked --no-default-features --features "$feature" --retries 0
-  cargo test -p "$crate" --locked --no-default-features --features "$feature" --doc
+  cargo nextest run -p "$crate" --locked --no-default-features --features "$own" --retries 0
+  cargo test -p "$crate" --locked --no-default-features --features "$own" --doc
 done

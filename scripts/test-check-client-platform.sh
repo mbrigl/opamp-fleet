@@ -212,15 +212,9 @@ done
 
 run_on Linux "$w"
 check "on Linux the check passes" test "$status" -eq 0
-for d in fleet-pki:issue fleet-tls:client; do
-  c="${d%%:*}" f="${d#*:}"
-  ran "on Linux $c is linted for Windows on its own without a feature" \
-    "xwin clippy -p $c --all-targets --locked --no-default-features --features  --target x86_64-pc-windows-msvc -- -D warnings"
-  ran "on Linux $c is linted for Windows on its own with $f alone" \
-    "xwin clippy -p $c --all-targets --locked --no-default-features --features $f --target x86_64-pc-windows-msvc -- -D warnings"
-done
-check "on Linux the check runs no test, which scripts/check-rust.sh runs" \
-  test -z "$(grep -E '^(test|nextest) ' "$work/log")"
+check "on Linux the check lints the Client for Windows" grep -q '^xwin clippy ' "$work/log"
+check "on Linux the check runs no build of fleet-pki or fleet-tls on its own, nor a test" \
+  test -z "$(grep -E -e '--no-default-features' -e '^(test|nextest) ' "$work/log")"
 
 run_on Darwin "$w" STUB_NO_NEXTEST=1
 check "without cargo-nextest the check fails" test "$status" -ne 0
@@ -232,10 +226,10 @@ w="$(workspace nodefaults)"
 close "$w"
 run_on Darwin "$w"
 check "a Client that reaches neither fleet-pki nor fleet-tls builds neither on its own" \
-  test -z "$(grep -E -- '-p fleet-(pki|tls) ' "$work/log")"
+  test -z "$(grep -E -- '--no-default-features' "$work/log")"
 
 # The Client's jobs install the cargo-nextest the Dev Container pins, and the check's hint names
-# it (DEV-tests-run-by-nextest §5).
+# it.
 container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
 for job in client-windows client-macos; do
   job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/checks.yml" \
