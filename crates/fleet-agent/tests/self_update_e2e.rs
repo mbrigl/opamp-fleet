@@ -163,8 +163,8 @@ impl Supervised {
     }
 
     fn spawn(program: &Path, config: &Path) -> common::ClientUnderTest {
-        // The Client logs to stdout; keeping it beside the configuration makes a failing run
-        // readable instead of silent.
+        // The Client's output beside the configuration, which the tests read and a failing run
+        // prints.
         common::ClientUnderTest::spawn(
             Command::new(program).arg("--config").arg(config),
             &config.with_extension("log"),
