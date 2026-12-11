@@ -16,9 +16,10 @@
 //!   host stays unbroken. Every artifact is verified against the checksum *upstream* published
 //!   before anything else happens to it.
 //! - **Repacked only where it must be.** An agent whose upstream publishes no archive a Client can
-//!   install is repacked deterministically, from its own tree alone (OPS-operator-program-fleetctl): the GLPI Agent,
-//!   whose `.tar.gz` is source, has its AppImage's file system extracted, never run, and repacked
-//!   (CLT-glpi-agent-kind §6). That is the one place the bytes change, and the tool says so.
+//!   install is repacked deterministically, from its own tree alone
+//!   (OPS-operator-program-fleetctl): the GLPI Agent, whose `.tar.gz` is source, has its AppImage's
+//!   file system extracted, never run, and repacked (CLT-glpi-agent-kind §6). That is the one place
+//!   the bytes change, and the tool says so.
 //!
 //! Interactive by default; every prompt has a flag, so the same tool serves a pipeline:
 //!   opamp-fleetctl package fetch                          # asks for everything
@@ -172,7 +173,8 @@ impl AgentKind {
     }
 
     /// What each project puts in front of the version in its tags: `v`, the `version/` this
-    /// project's release workflow creates them under (OPS-cargo-decides-product-version), and nothing at all for GLPI.
+    /// project's release workflow creates them under (OPS-cargo-decides-product-version), and
+    /// nothing at all for GLPI.
     fn tag_prefix(self) -> &'static str {
         match self {
             AgentKind::Otelcol | AgentKind::OtelcolContrib => "v",
@@ -930,8 +932,8 @@ const GLPI_LINUX: (&str, &str) = ("linux", "amd64");
 /// installs.
 ///
 /// The assets are named by upstream's `tag`. The repacked Linux artifact is this tool's own, so it
-/// is named by the Package version it is uploaded as (PKG-versions-high-water-mark-floor §6), which is also what the
-/// Packages tab reads out of a file name.
+/// is named by the Package version it is uploaded as (PKG-versions-high-water-mark-floor §6),
+/// which is also what the Packages tab reads out of a file name.
 fn glpi_plans(tag: &str, package_version: &str, assets: &[(String, String)]) -> Vec<Plan> {
     let sums: Option<String> = assets
         .iter()
@@ -1129,7 +1131,8 @@ fn repack_appimage_with(
 /// stated here, not taken from the kind: the kind is the Client's, and the tool depends on neither
 /// end (DEV-ten-crates-drivers-apart §22). Two tests hold both sides to the same link
 /// (CLT-plugins-act-through-the-core §26):
-/// `the_glpi_tree_keeps_the_link_the_kind_names` here, `the_defaults_are_the_artifacts` in the kind.
+/// `the_glpi_tree_keeps_the_link_the_kind_names` here, `the_defaults_are_the_artifacts` in the
+/// kind.
 const GLPI_TREE_LINKS: &[KeptLink] = &[KeptLink {
     path: "runtime/default/lib64/ld-linux-x86-64.so.2",
     target: "/lib64/ld-linux-x86-64.so.2",
@@ -3786,9 +3789,9 @@ mod tests {
         );
     }
 
-    /// The repack keeps exactly the link the `glpi` kind names, by its path and target: the
-    /// packing half of the kept-link contract, whose client half is `the_defaults_are_the_artifacts`
-    /// in the kind. Changed on one side only, the Client would refuse the tree the tool packed.
+    /// The repack keeps exactly the link the `glpi` kind names, by its path and target: the packing
+    /// half of the kept-link contract, whose client half is `the_defaults_are_the_artifacts` in the
+    /// kind. Changed on one side only, the Client would refuse the tree the tool packed.
     /// Verifies: CLT-glpi-agent-kind, CLT-plugins-act-through-the-core
     #[test]
     fn the_glpi_tree_keeps_the_link_the_kind_names() {

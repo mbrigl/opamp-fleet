@@ -28,10 +28,11 @@
 //!   `--script=glpi-agent`; without it, it is the AppImage's installer, whose `--version` names
 //!   the installer and which runs nothing else unless it is root.
 //! - as `glpi-agent.exe`, the bundled Perl, it reads Perl's switches up to the first argument that
-//!   is none, which is the script; `-I` takes its directory in the same argument or the next. Without a script, `--version` prints Perl's own banner. With
-//!   one, it is the GLPI Agent only if the script is the tree's `perl/bin/glpi-agent`, the tree's
-//!   `perl/agent` is among the `-I` roots, and it was started in the tree's root, as upstream's
-//!   portable launcher starts it; otherwise it fails as Perl does on a module it cannot find.
+//!   is none, which is the script; `-I` takes its directory in the same argument or the next.
+//!   Without a script, `--version` prints Perl's own banner. With one, it is the GLPI Agent only if
+//!   the script is the tree's `perl/bin/glpi-agent`, the tree's `perl/agent` is among the `-I`
+//!   roots, and it was started in the tree's root, as upstream's portable launcher starts it;
+//!   otherwise it fails as Perl does on a module it cannot find.
 
 use std::time::Duration;
 

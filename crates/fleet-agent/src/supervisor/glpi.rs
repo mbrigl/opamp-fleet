@@ -95,10 +95,10 @@ const NO_TASK: &str = "--no-task=deploy";
 const VERSION_ARGS: &[&str] = &["--version"];
 
 /// The version the GLPI Agent's banner names, written as SemVer by the rule a Package version is
-/// written by (CLT-glpi-agent-kind §4, PKG-versions-high-water-mark-floor §6). The banner's first line is
-/// `GLPI Agent (1.19-1)` from the 1.19 AppImage: the number sits in parentheses, mostly has two
-/// components, and may carry the package revision of upstream's build, so the strict SemVer read
-/// of the version probe would find nothing in it. It is the upstream version, which a later
+/// written by (CLT-glpi-agent-kind §4, PKG-versions-high-water-mark-floor §6). The banner's first
+/// line is `GLPI Agent (1.19-1)` from the 1.19 AppImage: the number sits in parentheses, mostly has
+/// two components, and may carry the package revision of upstream's build, so the strict SemVer
+/// read of the version probe would find nothing in it. It is the upstream version, which a later
 /// repack of the same release does not change; the Server decides by the
 /// `supervisor.package.version` the Supervisor reports
 /// (SRV-deployments-and-pinned-rollouts §14 and §25).
