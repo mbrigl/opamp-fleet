@@ -2643,9 +2643,38 @@ mod tests {
     /// slots while another initialises a token, so the tests of this process take turns.
     type Turn = std::sync::MutexGuard<'static, ()>;
 
-    /// A fresh SoftHSM2 token for one test, on the module `FLEET_TEST_PKCS11_MODULE` names, the
-    /// directory of its PIN file, and the test's turn on the module; `None`, said aloud, without
-    /// one.
+    /// Names SoftHSM2 a token directory of this process's own, once, before the process first
+    /// loads the module, as `own_token_directory` of `crates/fleet-server/tests/support/token.rs`
+    /// does for the Server's tests: SoftHSM2 aborts a process that finds two tokens other
+    /// processes are still initialising in its directory.
+    fn own_token_directory() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let beside = std::env::var_os("SOFTHSM2_CONF")
+                .and_then(|conf| PathBuf::from(conf).parent().map(PathBuf::from))
+                .unwrap_or_else(std::env::temp_dir);
+            let dir = tempfile::Builder::new()
+                .prefix("process-")
+                .tempdir_in(&beside)
+                .expect("a directory for this process's tokens")
+                .keep();
+            std::fs::create_dir(dir.join("tokens")).expect("token directory");
+            let conf = dir.join("softhsm2.conf");
+            std::fs::write(
+                &conf,
+                format!(
+                    "directories.tokendir = {}\nobjectstore.backend = file\nlog.level = ERROR\n",
+                    dir.join("tokens").display()
+                ),
+            )
+            .expect("softhsm2.conf");
+            std::env::set_var("SOFTHSM2_CONF", conf);
+        });
+    }
+
+    /// A fresh SoftHSM2 token for one test, on the module `FLEET_TEST_PKCS11_MODULE` names, in this
+    /// process's own token directory, the directory of its PIN file, and the test's turn on the
+    /// module; `None`, said aloud, without one.
     fn fresh_token() -> Option<(crate::token::TokenOptions, (tempfile::TempDir, Turn))> {
         use cryptoki::session::UserType;
         use cryptoki::types::AuthPin;
@@ -2657,6 +2686,7 @@ mod tests {
             );
             return None;
         };
+        own_token_directory();
         static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let turn = TURN
             .lock()

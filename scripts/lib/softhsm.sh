@@ -8,10 +8,12 @@ SOFTHSM_SKIPPED="skipped: no PKCS#11 token"
 
 # softhsm_env — names the module and a fresh configuration to the tests: writes a softhsm2.conf
 # whose token directory lies in a new temporary directory, outside the repository, and exports
-# SOFTHSM2_CONF and FLEET_TEST_PKCS11_MODULE. Each test initialises a token of its own there.
-# Sets SOFTHSM_DIR for the caller to remove. Where FLEET_TEST_PKCS11_MODULE is named already it
-# changes nothing. Without SoftHSM2 it says so and names nothing, except in a CI run (CI=true),
-# where it returns 1.
+# SOFTHSM2_CONF and FLEET_TEST_PKCS11_MODULE. Each test process writes a softhsm2.conf of its own
+# beside it, with a token directory of its own, and names that in SOFTHSM2_CONF: SoftHSM2 aborts a
+# process that finds two tokens others are still initialising in its directory. Each test
+# initialises a token of its own. Sets SOFTHSM_DIR, which holds them all, for the caller to remove.
+# Where FLEET_TEST_PKCS11_MODULE is named already it changes nothing. Without SoftHSM2 it says so
+# and names nothing, except in a CI run (CI=true), where it returns 1.
 softhsm_env() {
   SOFTHSM_DIR=""
   [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]] && return 0

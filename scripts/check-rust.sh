@@ -177,9 +177,9 @@ if ((changed_mode)) && [[ -z "$WHOLE" ]]; then scoped=1; fi
 # in_scope <crate> — whether the run covers the crate: the whole workspace, or an affected crate.
 in_scope() { ((!scoped)) || [[ " ${AFFECTED[*]-} " == *" $1 "* ]]; }
 
-# The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, a token
-# directory of their own in a temporary directory; a CI run without it fails, and so does a run
-# that names a module and still skips one of them.
+# The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, each test
+# process with a token directory of its own in a temporary directory; a CI run without it fails,
+# and so does a run that names a module and still skips one of them.
 # shellcheck source-path=SCRIPTDIR source=lib/softhsm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/softhsm.sh"
 softhsm_env
