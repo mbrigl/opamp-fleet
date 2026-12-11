@@ -13,9 +13,6 @@ its evidence and the date of the revision that found it.
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
   literal fields, migration counts and placeholder tests as allowed rather than stops.
   Drafted: 2026-12-10
-- 2026-12-06, check: the Packages tab's JavaScript is read by needle tests only and was never
-  executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`. Running
-  it needs a browser or a JavaScript runner the Dev Container lacks, a decision of its own.
 - 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `fleet-pki` to the
   post-quantum list of `.github/workflows/release.yml`, a list that
   `crates/fleet-tools/tests/release_workflow.rs` asserts verbatim. Ticket 01 stopped on it, the
