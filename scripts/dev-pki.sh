@@ -26,22 +26,95 @@
 # Client while it waits.
 # Trust the server CA, offline/server-ca.pem, in curl and in the browser.
 #
+# The configurations name the set by absolute path, so a set moved with its checkout, as from
+# /workspace to /workspaces/<name>, names files that are gone. --repoint keeps the set's keys, which
+# the enrolled Clients trust, and rewrites the place its four files name: server.toml,
+# supervisor.toml and the two fragments. It reads the old place off the files, from each quoted
+# path ending in /server/<file> or /offline/<file>, and names each file it changed. A set that names
+# its own place is left alone. The VS Code task "dev pki" runs it before each launch on a set that
+# exists, and makes one that does not.
+#
 # Usage:
-#     scripts/dev-pki.sh [--root <dir>] [directory]      (default: .dev-pki in the repository root)
-# Refuses to overwrite a directory that already holds a set. Exit code 2 on an argument it does
-# not read or a root that is no directory.
+#     scripts/dev-pki.sh [--root <dir>] [--repoint] [directory]
+#                                       (default directory: .dev-pki in the repository root)
+# Refuses to overwrite a directory that already holds a set. With --repoint, exit code 1 where the
+# directory holds no set. Exit code 2 on an argument it does not read or a root that is no
+# directory.
 
 set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/dev-pki.sh [--root <dir>] [directory]"
+usage="scripts/dev-pki.sh [--root <dir>] [--repoint] [directory]"
 # A directory it is given is read from where it was started, so it returns there after enter_root.
 started="$PWD"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
-rest_args "${BASH_SOURCE[0]}" "$usage" 1 "${ARGS[@]}"
+repoint=0
+rest=()
+for arg in ${ARGS[@]+"${ARGS[@]}"}; do
+  if [[ "$arg" == --repoint ]]; then repoint=1; else rest+=("$arg"); fi
+done
+rest_args "${BASH_SOURCE[0]}" "$usage" 1 ${rest[@]+"${rest[@]}"}
 cd "$started"
-OUT="${ARGS[0]:-$ROOT/.dev-pki}"
+OUT="${rest[0]:-$ROOT/.dev-pki}"
+
+# known <place> <places...> — whether the place is one of the others.
+known() {
+  local place="$1" other
+  shift
+  for other in "$@"; do [[ "$place" == "$other" ]] && return 0; done
+  return 1
+}
+
+# repoint_set — rewrite, in the four files of the set in $OUT, each place other than the set's own
+# that a quoted path ending in /server/<file> or /offline/<file> names. Only the place before
+# /server/ or /offline/ inside the quotes is replaced, so a place that is the start of another is
+# left whole. A '&' in the new place stays a '&', not the text it replaces.
+repoint_set() {
+  shopt -u patsub_replacement 2>/dev/null || true
+  local here file text line old dir from to changed=() olds=() re='"([^"]*)/(server|offline)/[^"/]+"'
+  local files=(server.toml supervisor.toml server/server.toml.fragment offline/supervisor.toml.fragment)
+  if [[ ! -d "$OUT/server" && ! -d "$OUT/offline" ]]; then
+    echo "$OUT holds no set; scripts/dev-pki.sh $OUT makes one" >&2
+    exit 1
+  fi
+  here="$(cd "$OUT" && pwd)"
+  for file in "${files[@]}"; do
+    [[ -f "$OUT/$file" ]] || continue
+    while IFS= read -r line; do
+      while [[ "$line" =~ $re ]]; do
+        old="${BASH_REMATCH[1]}"
+        line="${line#*"${BASH_REMATCH[0]}"}"
+        known "$old" "$here" ${olds[@]+"${olds[@]}"} || olds+=("$old")
+      done
+    done < "$OUT/$file"
+  done
+  if ((${#olds[@]} == 0)); then
+    echo "$here: nothing to repoint"
+    return
+  fi
+  for file in "${files[@]}"; do
+    [[ -f "$OUT/$file" ]] || continue
+    IFS= read -r -d '' text < "$OUT/$file" || true
+    line="$text"
+    for old in "${olds[@]}"; do
+      for dir in server offline; do
+        from="\"$old/$dir/" to="\"$here/$dir/"
+        text=${text//"$from"/$to}
+      done
+    done
+    [[ "$text" == "$line" ]] && continue
+    printf '%s' "$text" > "$OUT/$file"
+    changed+=("$file")
+  done
+  for old in "${olds[@]}"; do echo "Repointed the set: $old → $here"; done
+  printf '  %s\n' "${changed[@]}"
+}
+
+if ((repoint)); then
+  repoint_set
+  exit 0
+fi
 
 if [[ -e "$OUT/server" || -e "$OUT/offline" ]]; then
   echo "$OUT already holds a set; remove the directory to start over" >&2

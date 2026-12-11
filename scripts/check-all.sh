@@ -268,6 +268,9 @@ run "Readiness script self-test" scripts/test-ready-for-main.sh
 # Integration branches of CONTRIBUTING.md; its self-test runs here.
 # On instruction: scripts/drop-merged-branch.sh
 run "Drop script self-test" scripts/test-drop-merged-branch.sh
+# The development PKI script makes keys on a maintainer's instruction, below; its self-test runs
+# here.
+run "Development PKI self-test" scripts/test-dev-pki.sh
 run "Traceability self-test" scripts/test-check-traceability.sh
 run "Traceability" scripts/check-traceability.sh
 run "Named test markers self-test" scripts/test-check-named-test-markers.sh

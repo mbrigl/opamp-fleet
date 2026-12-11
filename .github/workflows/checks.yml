@@ -106,6 +106,8 @@ jobs:
         run: bash scripts/test-ready-for-main.sh
       - name: Self-test the drop script of a merged branch
         run: bash scripts/test-drop-merged-branch.sh
+      - name: Self-test the repointing of a moved development PKI set
+        run: bash scripts/test-dev-pki.sh
 
   traceability:
     runs-on: ubuntu-latest
