@@ -48,10 +48,11 @@ static RUN_CONF: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new
 
 /// Names SoftHSM2 a token directory of this process's own, once, before the process first loads
 /// the module: a `softhsm2.conf` in a new directory beside the one `SOFTHSM2_CONF` names, or in the
-/// temporary directory without one, and `SOFTHSM2_CONF` names it from then on. SoftHSM2 gives each
-/// token it finds at its start the slot its serial names. A token another process is still
-/// initialising has no serial yet and takes slot 0, and a second such token aborts the process. So
-/// no two processes share a token directory; cargo-nextest runs each test in a process of its own.
+/// temporary directory without one or where that directory refuses it, and `SOFTHSM2_CONF` names
+/// it from then on. SoftHSM2 gives each token it finds at its start the slot its serial names. A
+/// token another process is still initialising has no serial yet and takes slot 0, and a second
+/// such token aborts the process. So no two processes share a token directory; cargo-nextest runs
+/// each test in a process of its own.
 /// `crates/fleet-tools/src/pki.rs` carries a twin of this for its own tests.
 pub fn own_token_directory() {
     RUN_CONF.get_or_init(|| {
@@ -60,9 +61,11 @@ pub fn own_token_directory() {
             .as_deref()
             .and_then(std::path::Path::parent)
             .map_or_else(std::env::temp_dir, PathBuf::from);
-        let dir = tempfile::Builder::new()
-            .prefix("process-")
+        let mut made = tempfile::Builder::new();
+        made.prefix("process-");
+        let dir = made
             .tempdir_in(&beside)
+            .or_else(|_| made.tempdir())
             .expect("a directory for this process's tokens")
             .keep();
         std::fs::create_dir(dir.join("tokens")).expect("token directory");
@@ -81,8 +84,11 @@ pub fn own_token_directory() {
 }
 
 /// The token directory of the configuration `SOFTHSM2_CONF` named when the process started, the
-/// one every test process of a run is handed; `None` without one.
+/// one every test process of a run is handed; `None`, making nothing, without a module or without
+/// that configuration.
 pub fn run_token_directory() -> Option<PathBuf> {
+    std::env::var_os("FLEET_TEST_PKCS11_MODULE").filter(|m| !m.is_empty())?;
+    std::env::var_os("SOFTHSM2_CONF")?;
     own_token_directory();
     let conf = RUN_CONF.get()?.as_ref()?;
     std::fs::read_to_string(conf)

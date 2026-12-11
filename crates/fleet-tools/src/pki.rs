@@ -2653,9 +2653,11 @@ mod tests {
             let beside = std::env::var_os("SOFTHSM2_CONF")
                 .and_then(|conf| PathBuf::from(conf).parent().map(PathBuf::from))
                 .unwrap_or_else(std::env::temp_dir);
-            let dir = tempfile::Builder::new()
-                .prefix("process-")
+            let mut made = tempfile::Builder::new();
+            made.prefix("process-");
+            let dir = made
                 .tempdir_in(&beside)
+                .or_else(|_| made.tempdir())
                 .expect("a directory for this process's tokens")
                 .keep();
             std::fs::create_dir(dir.join("tokens")).expect("token directory");

@@ -495,10 +495,6 @@ fn the_server_starts_on_a_software_token_and_says_so() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    assert!(
-        std::env::var_os("SOFTHSM2_CONF").is_some(),
-        "SoftHSM2 finds its configuration by SOFTHSM2_CONF"
-    );
     let dir = tempfile::tempdir().expect("dir");
     let token = test.open();
     let (_, client_file) = test.ca(&token, "client-ca", "OpAMP Fleet Client CA", dir.path());
