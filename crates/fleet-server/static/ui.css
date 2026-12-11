@@ -137,7 +137,7 @@ body {
 ::selection { background: var(--accent-tint); color: var(--accent-text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 40px 32px 64px; }
+.wrap { max-width: 1600px; margin: 0 auto; padding: 40px 32px 64px; }
 
 /* The head is type alone: no band, no box. The controls in it are small and quiet, since they
    are set once and then forgotten. */
@@ -247,20 +247,24 @@ select { height: 34px; padding: 0 10px; font-family: inherit; cursor: pointer; }
 .filters select { height: 32px; }
 
 .table-wrap { overflow-x: auto; }
-/* Fixed layout: the table is exactly as wide as its container and never wider — content
-   wraps or ellipsizes inside its column instead of growing a horizontal scrollbar. The
-   narrow columns are sized in px for the one kind of value they hold; Name gets a share of
-   the whole; what remains is split between the columns whose content is genuinely
-   elastic (Operating System is px too — its values repeat from a small set). The wrap's
-   overflow-x stays as the fallback for windows too narrow for any division. */
+/* Fixed layout: a table is as wide as its container — content wraps or ellipsizes inside its
+   column. The narrow columns are sized in px for the one kind of value they hold; Name gets a
+   share of the whole; what remains is split between the columns whose content is genuinely
+   elastic (Operating System is px too — its values repeat from a small set). The Agents table
+   alone is never narrower than 1360px: its twelve columns need that before Rollout, Effective
+   config and Health hold a badge and their heads, so below it the wrap's overflow-x scrolls
+   the table rather than a head being written across its neighbour. Its heads of two words
+   take a second line. */
 table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+table.agents { min-width: 1360px; }
+table.agents thead th { white-space: normal; vertical-align: bottom; }
 th[data-key="name"] { width: 16%; }
-th[data-key="version"] { width: 72px; }
+th[data-key="version"] { width: 84px; }
 th[data-key="os"] { width: 130px; }
 th.col-network { width: 136px; }
-th[data-key="config"] { width: 110px; }
+th[data-key="config"] { width: 136px; }
 th[data-key="seq"] { width: 52px; }
-th[data-key="seen"] { width: 88px; }
+th[data-key="seen"] { width: 96px; }
 /* Column heads are labels, not content: small capitals in the muted ink, so the eye lands on
    the rows. */
 thead th {
