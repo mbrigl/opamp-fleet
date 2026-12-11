@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 - **Supersedes:** [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)
 
 ## Context
@@ -45,8 +45,9 @@ an orphan that counts toward `max_agents` until an operator forgets it.
 - **What stays.** Duplicate detection is WebSocket-only. Plain HTTP offers nothing that tells two
   pollers apart, and this record changes nothing there. A connection that presented no certificate
   at all exists only in tests, since the Agent plane admits none
-  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). It stays without
-  a peer.
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). So does a
+  Server without a revocation list, which reads no host from a certificate. Production always
+  builds one. Such a connection stays without a peer.
 - **A renewal and the reconnect it causes.** After a renewal the Client proves the new certificate
   by opening a WebSocket and closing it again, with no report on it
   (`probe` in `crates/opamp-connect/src/client/connection.rs`). It then leaves its connection only
@@ -172,9 +173,8 @@ Three things follow the planes an instance opens, each stated here or in the ADR
 
 We will let any number of Server instances serve one fleet from one PostgreSQL database, each
 holding a lease and the sessions it carries, writing presence in batches, telling the others of
-every change that concerns a live session by one `NOTIFY`, opening the Agent plane, the Operator
-plane or both, as the `planes` key of its configuration names, and taking a client certificate
-that names no host for a peer of its own.
+every change that concerns a live session by one `NOTIFY`, opening the planes the `planes` key of
+its configuration names, and taking a client certificate that names no host for a peer of its own.
 
 1. **Every Server on PostgreSQL is an instance, and there is no switch for "several".**
    - With `[database] store = "postgres"`
@@ -340,9 +340,15 @@ that names no host for a peer of its own.
        duplicate only an Agent alive on a connection of another peer.
      - A connection's peer is the host its client certificate names. Where the certificate names no
        host, the peer is that certificate, known by its issuer and serial number.
-     - A connection that presented no client certificate has no peer.
-     - The instance keeps the peer of the connection that carries an Agent in its memory, beside
-       the Agent's record. The store holds no copy of it.
+     - A connection whose client certificate the Server did not check has no peer. That is a
+       connection without a certificate, or one to a Server without a revocation list, and both
+       occur only in tests.
+     - A host peer is the record's host, as
+       [SRV-fleet-record-agents-hosts §16](SRV-fleet-record-agents-hosts.md) keeps it.
+     - Where the peer is a certificate, the instance keeps it in its memory beside the Agent's
+       record. The store holds no copy of it.
+     - A renewal gives a certificate that names no host a successor, which is a new peer. The peer
+       does not follow the renewal.
      - An Agent may come back on a new connection of the peer its old connection presented. The
        newest connection takes it. While a newer connection carries it, the older connection's
        reports, its goodbye among them, no longer take it back or end it. Nor is a queued restart
@@ -1018,6 +1024,11 @@ None.
   re-keyed once (clause 8).
 - Follow-ups: a bound on idle WebSockets on the Server, which would shorten how long a dead
   connection reads connected.
+- Follow-ups: a test whose Server checks no client certificate still re-keys an Agent that
+  reconnects early. `a_config_change_reaches_both_supervised_agents_over_one_connection` in
+  `crates/fleet-agent/tests/e2e.rs`, where the defect was first seen, is such a test. It needs a
+  fix of its own, such as a Server that checks a client certificate, or a wait for the old
+  connection's end.
 - Negative / trade-offs: a load balancer that rewrites the peer's address cannot be used in front of
   the Agent plane (clause 15).
 - Negative / trade-offs: a fleet with roles needs at least two instances of each plane to keep
@@ -1181,6 +1192,7 @@ decide:
     are two peers.
   - An Agent may come back on a new connection with the same certificate without a host. The new
     connection carries it, and the Agent keeps its identity and its labels.
+  - A duplicate on a connection that presented no client certificate is still re-keyed.
   - A queued restart is handed out, in a reply or sent unasked, only on the connection that carries
     the Agent.
   - An Agent on two connections of one Gateway may move to the older one. Its report there takes it
