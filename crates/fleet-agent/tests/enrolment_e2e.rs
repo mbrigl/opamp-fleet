@@ -909,7 +909,14 @@ async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_reque
         chain.push_str(&format!("{cause} / "));
         why = cause.source();
     }
-    assert!(chain.contains("CertificateRequired"), "{chain}");
+    // Under TLS 1.3 the Client sends its request before the Server judges its empty certificate,
+    // so the Server's alert meets unread data and goes out with a reset. Windows drops what it
+    // received when the reset arrives and reports the abort, or the reset, without the alert.
+    let aborted = chain.contains("os error 10053") || chain.contains("os error 10054");
+    assert!(
+        chain.contains("CertificateRequired") || (cfg!(windows) && aborted),
+        "{chain}"
+    );
 }
 
 /// What the real Client says when it refuses to start on `config`: it must exit, unsuccessfully,
