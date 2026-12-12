@@ -1089,9 +1089,9 @@ impl Session for Sim {
     }
 
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration> {
-        // As the `hivevm-opamp` client settles a reply (`client::protocol`): a command carries nothing
-        // else, and an error ends the reply there; `Unavailable` keeps the host away for the time
-        // it names, half a minute without a hint, and counts as a refusal.
+        // As the `hivevm-opamp` client settles a reply (`client::protocol`): a command carries
+        // nothing else, and an error ends the reply there; `Unavailable` keeps the host away for
+        // the time it names, half a minute without a hint, and counts as a refusal.
         if reply.command.is_some() {
             return None;
         }

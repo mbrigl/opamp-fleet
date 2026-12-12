@@ -59,9 +59,9 @@ x509_query() {
 # The workspace, its members in the order of this repository's manifest. Each crate with the
 # post-quantum feature declares it; fleet-agent declares two wrapped kinds besides, hivevm-pki
 # `issue`, hivevm-tls `client`, hivevm-transport `response`, `client` and `server`, and
-# hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-core, hivevm-transport and hivevm-opamp-connect declare
-# no post-quantum feature (DEV-post-quantum-in-tls-pki §2); fleet-agent, fleet-server and
-# fleet-tools declare one that only forwards (§3).
+# hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-core, hivevm-transport and
+# hivevm-opamp-connect declare no post-quantum feature (DEV-post-quantum-in-tls-pki §2);
+# fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3).
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
@@ -271,18 +271,19 @@ branch() {
   done
 }
 
-# rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
-# else from the resolve above; the query of the Client's graph with fleet-agent, $CLIENT_HTTP,
-# which is reqwest with its default features where it is unset, and
-# $CLIENT_PKI, with nothing when $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and
-# the query of hivevm-opamp-connect's graph with hivevm-opamp-connect, hivevm-opamp, hivevm-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY
-# is set, or failing it when $OPAMP_FAIL is set; and the query of hivevm-transport's graph with
-# hivevm-transport and $TRANSPORT_DEP, with nothing when $TRANSPORT_EMPTY is set, or failing it
-# when $TRANSPORT_FAIL is set; and 'cargo nextest' missing when $NEXTEST_MISSING is set, or
-# its run failing when $NEXTEST_FAIL is set; and the command $FAILS failing. The store and G-20
-# variables are set, as a developer's may be, one of each store added later among them, and
-# another FLEET_ variable. Sets OUT to its output, RC to its exit code, CALLS to the commands the
-# stub received, one per line, and ENVS to the test runs, each with the FLEET_ variables it saw.
+# rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH, else
+# from the resolve above; the query of the Client's graph with fleet-agent, $CLIENT_HTTP, which is
+# reqwest with its default features where it is unset, and $CLIENT_PKI, with nothing when
+# $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and the query of
+# hivevm-opamp-connect's graph with hivevm-opamp-connect, hivevm-opamp, hivevm-tls and $OPAMP_PKI,
+# with nothing when $OPAMP_EMPTY is set, or failing it when $OPAMP_FAIL is set; and the query of
+# hivevm-transport's graph with hivevm-transport and $TRANSPORT_DEP, with nothing when
+# $TRANSPORT_EMPTY is set, or failing it when $TRANSPORT_FAIL is set; and 'cargo nextest' missing
+# when $NEXTEST_MISSING is set, or its run failing when $NEXTEST_FAIL is set; and the command $FAILS
+# failing. The store and G-20 variables are set, as a developer's may be, one of each store added
+# later among them, and another FLEET_ variable. Sets OUT to its output, RC to its exit code, CALLS
+# to the commands the stub received, one per line, and ENVS to the test runs, each with the FLEET_
+# variables it saw.
 rust() {
   : > "$calls"
   : > "$envs"
@@ -534,8 +535,8 @@ check "a change to fleet-util over that resolve leaves fleet-tools out" \
 ran "a change to fleet-util over a graph without fleet-tools' dependency on it" \
   "test --workspace --locked --test reader"
 
-# fleet-tools alone: its token test, and neither the hivevm-opamp-connect lints, the kind lints, the token test of
-# fleet-server nor the fuzz check.
+# fleet-tools alone: its token test, and neither the hivevm-opamp-connect lints, the kind lints, the
+# token test of fleet-server nor the fuzz check.
 branch crates/fleet-tools/src/lib.rs
 rust --changed
 name="a change to fleet-tools"
@@ -553,16 +554,16 @@ check "$name: the first line names no affected crate" \
   test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: none; CI runs the whole workspace."
 ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
 
-# hivevm-opamp: no lint of a feature, which it has none of, the three of hivevm-opamp-connect, which depends on
-# it, and the fuzz check, as fuzz/ depends on it.
+# hivevm-opamp: no lint of a feature, which it has none of, the three of hivevm-opamp-connect, which
+# depends on it, and the fuzz check, as fuzz/ depends on it.
 branch crates/hivevm-opamp/src/lib.rs
 rust --changed
 name="a change to hivevm-opamp"
 check "$name: no hivevm-opamp feature lint" test "$(grep -c '^clippy -p hivevm-opamp --all-targets' <<< "$CALLS")" -eq 0
 check "$name: the three hivevm-opamp-connect feature lints" test "$(grep -c '^clippy -p hivevm-opamp-connect --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 3
 ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
-# hivevm-opamp-connect: its three feature lints, none with post-quantum, and no lint of hivevm-opamp, which it
-# does not affect.
+# hivevm-opamp-connect: its three feature lints, none with post-quantum, and no lint of
+# hivevm-opamp, which it does not affect.
 branch crates/hivevm-opamp-connect/src/lib.rs
 rust --changed
 name="a change to hivevm-opamp-connect"
@@ -796,10 +797,12 @@ check "$name: the check fails" test "$RC" -ne 0
 check "$name: it says the check cannot run" \
   grep -qF "printed no reqwest, so the check that the Client reads no" <<< "$OUT"
 
-# --- hivevm-opamp-connect's link to hivevm-pki ----------------------------------------------------------
+# --- hivevm-opamp-connect's link to hivevm-pki
+# ----------------------------------------------------------
 
-# The normal graph of hivevm-opamp-connect alone, with both sides, is read in every scope, and fails the
-# run when it names hivevm-pki: hivevm-opamp-connect never links it (DEV-post-quantum-in-tls-pki §2).
+# The normal graph of hivevm-opamp-connect alone, with both sides, is read in every scope, and fails
+# the run when it names hivevm-pki: hivevm-opamp-connect never links it (DEV-post-quantum-in-tls-pki
+# §2).
 branch docs/a.md
 rust --changed
 ran "a change to a document alone" "$OPAMP_QUERY"
@@ -814,8 +817,8 @@ not_ran "$name" "nextest run --workspace --locked --retries 0"
 branch crates/fleet-tools/src/lib.rs
 OPAMP_PKI="hivevm-pki-extra v0.1.0" rust
 check "hivevm-opamp-connect's graph without hivevm-pki: the check passes" test "$RC" -eq 0
-# A 'cargo tree' that fails gives no graph, and that must not read as an hivevm-opamp-connect free of
-# hivevm-pki.
+# A 'cargo tree' that fails gives no graph, and that must not read as an hivevm-opamp-connect free
+# of hivevm-pki.
 branch crates/fleet-tools/src/lib.rs
 OPAMP_FAIL=1 rust
 name="the query of hivevm-opamp-connect's graph fails"

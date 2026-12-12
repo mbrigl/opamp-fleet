@@ -1,4 +1,5 @@
-//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
+//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits,
+//! SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
 //! [`ClientTls`] (DEV-ten-crates-drivers-apart).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the

@@ -7,10 +7,11 @@
 //!   implements for a driver to call;
 //! - `hivevm_opamp::server` — the server side of an Agent's protocol state.
 //!
-//! It holds what the specification defines and nothing else, so it serves any OpAMP server or
-//! agent written in Rust. It reads no clock, sets no timer, opens no socket and logs nothing
+//! It holds what the specification defines and nothing else, so it serves any OpAMP server or agent
+//! written in Rust. It reads no clock, sets no timer, opens no socket and logs nothing
 //! (DEV-ten-crates-drivers-apart §30): a program brings its own input and output, or takes the
-//! drivers of `hivevm-opamp-connect`, which connect an Agent and serve an endpoint over either transport.
+//! drivers of `hivevm-opamp-connect`, which connect an Agent and serve an endpoint over either
+//! transport.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
 //! `v0.20.0`, which [`BASELINE`] states.

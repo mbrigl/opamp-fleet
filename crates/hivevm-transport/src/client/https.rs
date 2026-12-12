@@ -45,9 +45,10 @@ pub fn builder(
     if let Some(value) = proxy.authorization() {
         // `reqwest` keeps its own copy of the value, which this crate cannot wipe
         // (SEC-secrets-wiped-client-copies-locked §4). A 407 to it reaches the caller as
-        // `hyper-util`'s tunnel error, whose `Display` is "proxy authorization required": `hivevm-opamp`'s
-        // `connection::unreached` finds the refusal by that text alone, and its test
-        // `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` breaks if it changes.
+        // `hyper-util`'s tunnel error, whose `Display` is "proxy authorization required":
+        // `hivevm-opamp`'s `connection::unreached` finds the refusal by that text alone, and its
+        // test `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` breaks if it
+        // changes.
         let mut value = reqwest::header::HeaderValue::from_str(value)
             .map_err(|_| "the proxy's credential is no valid header value".to_string())?;
         value.set_sensitive(true);

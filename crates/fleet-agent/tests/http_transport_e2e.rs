@@ -2,11 +2,12 @@
 //! `packages_e2e.rs` prove over a WebSocket: a Configuration rollout is applied, and a signed
 //! package is downloaded, verified, swapped and reported `Installed`.
 //!
-//! Both transports feed the same Agent state machine and differ only in how bytes travel, which
-//! is exactly why this file has to exist: every other end-to-end test in this crate dials
-//! `ws://`, so the polling loop in `hivevm_opamp_connect::client::http` — its own loop, its own follow-up order,
-//! its own `ReportSink` that discards replies — was reachable by no test at all. A regression
-//! there would have been invisible until an operator switched a scheme in `supervisor.toml`.
+//! Both transports feed the same Agent state machine and differ only in how bytes travel, which is
+//! exactly why this file has to exist: every other end-to-end test in this crate dials `ws://`, so
+//! the polling loop in `hivevm_opamp_connect::client::http` — its own loop, its own follow-up
+//! order, its own `ReportSink` that discards replies — was reachable by no test at all. A
+//! regression there would have been invisible until an operator switched a scheme in
+//! `supervisor.toml`.
 //!
 //! The interval is the one real difference an operator feels, and it is not a defect: the
 //! WebSocket Server pushes within seconds, while a poller learns at its next poll —

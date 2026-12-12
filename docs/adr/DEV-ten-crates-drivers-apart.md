@@ -184,7 +184,7 @@ network from `hivevm-opamp-connect`. We will cut the workspace's libraries by co
 each typed errors, and version them with the application, `hivevm-opamp` keeping the Baseline's
 version.
 
-A library is a crate another project could use as it stands. The workspace holds:
+A library is a crate another project uses as it stands. The workspace holds:
 
 - `hivevm-opamp`, the OpAMP protocol: the wire layer and each side's protocol logic, without a
   feature, a runtime, a clock or a log.

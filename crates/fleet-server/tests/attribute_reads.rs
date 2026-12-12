@@ -1,8 +1,9 @@
 //! Structural: reads the Server's source.
 //!
 //! The Server reads an Agent's type and version, and a key from both attribute sets, through the
-//! lookups of `hivevm_opamp::attributes` alone (CLT-agent-and-gateway-measures §1 and §4), so the list,
-//! the filter, the Configurations, the Packages and the Hosts view cannot read them apart again.
+//! lookups of `hivevm_opamp::attributes` alone (CLT-agent-and-gateway-measures §1 and §4), so the
+//! list, the filter, the Configurations, the Packages and the Hosts view cannot read them apart
+//! again.
 //!
 //! The production code is read as a syntax tree by the reader in `tests/source`. Three things are
 //! refused there:
