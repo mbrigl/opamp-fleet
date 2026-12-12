@@ -216,7 +216,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 5. **Client certificates on both transports, required in the TLS handshake.**
    - `[tls] client_ca_file` in `server.toml` is required. The Server refuses a configuration
      without it at startup, naming the key.
-   - The Agent plane's listener verifies with `ClientAuth::Required` in `fleet-transport`. Its
+   - The Agent plane's listener verifies with `ClientAuth::Required` in `hivevm-transport`. Its
      roots are the client CA and, while `[enrolment]` names a `bootstrap_ca_file`, the bootstrap CA
      (clause 17).
    - The client CA file may hold a classical and an ML-DSA client CA

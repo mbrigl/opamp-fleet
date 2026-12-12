@@ -169,8 +169,8 @@ Forces that shape the rate limit:
     when the audit record holds back a CSR
     ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
 - **The Client honours `Unavailable` on both transports.**
-  [`opamp::client::protocol`](../../crates/hivevm-opamp/src/client/protocol.rs) turns it into a
-  wait, the `retry_info` or 30 s without one.
+  [`hivevm_opamp::client::protocol`](../../crates/hivevm-opamp/src/client/protocol.rs) turns it into
+  a wait, the `retry_info` or 30 s without one.
   - On a WebSocket the Client closes the connection, waits, and reconnects with a full report from
     every Agent it carries ([`ws.rs`](../../crates/hivevm-opamp-connect/src/client/ws.rs)).
   - On plain HTTP it waits and resumes its routine reports
@@ -273,7 +273,7 @@ bound the inputs and the named waits the clauses list.
 5. **TLS is TLS 1.3 alone, on rustls with the `ring` provider, everywhere; no OpenSSL, no system
    TLS library.** `reqwest` requires the `tls12` feature of `rustls`, so the code holds the floor
    where it builds every configuration rather than in the build.
-   - `fleet_tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
+   - `hivevm_tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
      else: `TLS13_AES_256_GCM_SHA384`, `TLS13_AES_128_GCM_SHA256` and
      `TLS13_CHACHA20_POLY1305_SHA256`.
    - In a build with `post-quantum`, the provider also offers the hybrid key exchange group
@@ -299,11 +299,11 @@ bound the inputs and the named waits the clauses list.
      replaces both, so self-signed installations work. Trust is the operator's file, never a
      Server's instruction.
 
-6. **Plaintext on LOOPBACK alone, refused at startup elsewhere.** A listener without TLS is
-   accepted only on a LOOPBACK address. `fleet-transport`'s `Listener::serve` refuses a plaintext
-   listener on any other address, and `opamp_connect::client` refuses `ws://` or `http://` to any
-   other host. Each end refuses such a configuration at startup with a message naming the
-   setting. It never warns and continues.
+6. **Plaintext on LOOPBACK alone, refused at startup elsewhere.** A listener without TLS is accepted
+   only on a LOOPBACK address. `hivevm-transport`'s `Listener::serve` refuses a plaintext listener
+   on any other address, and `hivevm_opamp_connect::client` refuses `ws://` or `http://` to any
+   other host. Each end refuses such a configuration at startup with a message naming the setting.
+   It never warns and continues.
 
 7. **Two planes, each on a listener of its own, split by audience rather than by path.**
 
@@ -374,7 +374,7 @@ bound the inputs and the named waits the clauses list.
 
 15. **Every plane's server is built in one place, and 30 seconds bound the time to a
     connection's first request and to each HTTP/1 header read.** `listen::plane` serves each
-    plane an instance opens on `fleet_transport::server::listen`
+    plane an instance opens on `hivevm_transport::server::listen`
     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)), which serves
     plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds and
     hyper's own default, in two places on every listener:
@@ -387,7 +387,7 @@ bound the inputs and the named waits the clauses list.
     `axum_server` 0.9 installs a timer itself but turns the header-read timeout off. So the
     listener sets the timer and both timeouts, and rests on no default of the library. The
     timeout is a setting of the listener, `with_header_read_timeout`, so a test can drive it short.
-    `hyper-util` is a dependency of `fleet-transport`'s `server` feature for this.
+    `hyper-util` is a dependency of `hivevm-transport`'s `server` feature for this.
 
 16. **The TLS handshake deadline is stated, not inherited.** `TLS_HANDSHAKE_TIMEOUT` is 10 seconds
     on the acceptor of each plane the instance opens. It is `axum_server`'s default value, named in
@@ -411,7 +411,7 @@ bound the inputs and the named waits the clauses list.
       announced in the headers but never sent is therefore bounded as one that stops.
     - A body that falls behind is answered `408`, and whatever was staged from it is removed. A
       WebSocket message that falls behind closes its connection with `1008`.
-    - The floor holds on every listener `fleet-transport`'s server serves: the Agent plane, the
+    - The floor holds on every listener `hivevm-transport`'s server serves: the Agent plane, the
       Operator plane, the Gateway endpoint and the Supervisor Endpoint. It holds for every route,
       the package upload included, and on both HTTP versions.
     - The two values are named constants, the same everywhere. A knob is added when an
@@ -419,7 +419,7 @@ bound the inputs and the named waits the clauses list.
 
 19. **A connection cap per plane.** `max_connections` caps the Agent plane (default 10 000) and
     `[rest] max_connections` the Operator plane (default 256). `0` is refused at startup.
-    - The accept loop of `fleet-transport`'s listener applies the cap. A connection past the cap is
+    - The accept loop of `hivevm-transport`'s listener applies the cap. A connection past the cap is
       closed on accept, before the TLS handshake, while the connections already established keep
       working.
     - A fleet larger than the default raises the key together with the process's file-descriptor
@@ -430,8 +430,8 @@ bound the inputs and the named waits the clauses list.
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
 
-20. **HTTP/2 is bounded on every listener.** `fleet-transport`'s listener sets the HTTP/2 builder of
-    every listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
+20. **HTTP/2 is bounded on every listener.** `hivevm-transport`'s listener sets the HTTP/2 builder
+    of every listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
     - `H2_MAX_CONCURRENT_STREAMS` is 100 per connection.
     - A keep-alive ping is sent every `H2_KEEP_ALIVE_INTERVAL` (30 s).
     - A peer that leaves one unanswered for `H2_KEEP_ALIVE_TIMEOUT` (20 s) is dropped.
@@ -559,7 +559,7 @@ bound the inputs and the named waits the clauses list.
     - `host`, or `serial` and the CA role where the certificate names no host;
     - `instance_uid`, hex, where the message carries a valid one;
     - `bucket`: `agent`, `host` or `gateway`, naming the bucket that was empty;
-    - `route`: `opamp` with the `transport`, or `download`.
+    - `route`: `hivevm-opamp` with the `transport`, or `download`.
 
     The entries are aggregated by event and peer address under the bound on refusals of
     [SEC-append-only-audit-record §4](SEC-append-only-audit-record.md). A host that floods costs at
@@ -586,7 +586,7 @@ bound the inputs and the named waits the clauses list.
 - Response compression on plain HTTP.
 - A connection cap on the Client's own listeners. The Gateway endpoint's cap is
   [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md)'s. The
-  Supervisor Endpoint carries the bounds of `fleet-transport`'s listener and no cap.
+  Supervisor Endpoint carries the bounds of `hivevm-transport`'s listener and no cap.
 - A rate limit on the Operator plane, guarded by the Operator plane's authentication and the
   failed-admission throttle
   ([SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)).
@@ -1126,7 +1126,7 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_peer_silent_before_its_first_request_is_hung_up_on`,
   `a_peer_silent_after_the_tls_handshake_is_hung_up_on`.
-- Clause 18's floor, over real connections to `fleet-transport`'s listener with the floor driven
+- Clause 18's floor, over real connections to `hivevm-transport`'s listener with the floor driven
   short. The tests run in real time, since a paused clock fires a socket's timeouts at once.
   [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_body_that_never_arrives_is_answered_408`, `a_body_that_trickles_is_answered_408`,

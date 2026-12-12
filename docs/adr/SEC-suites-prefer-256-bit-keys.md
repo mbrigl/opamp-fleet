@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the order of the cipher suites of `fleet_tls::provider()` in `crates/hivevm-tls/src/lib.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/hivevm-transport/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
+- **Applies to:** the order of the cipher suites of `hivevm_tls::provider()` in `crates/hivevm-tls/src/lib.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/hivevm-transport/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
 
 ## Context
 
@@ -38,13 +38,13 @@ Five facts shape the decision:
   `TLS_AES_128_GCM_SHA256` first on hardware with AES instructions. opamp-go, and the OpenTelemetry
   Collector's OpAMP extension through it, speak Go's TLS. Without a server order, the preference
   would hold only between this project's own two ends.
-- **The suites stood in this order in part before this record.** `fleet_tls::provider()` listed
+- **The suites stood in this order in part before this record.** `hivevm_tls::provider()` listed
   AES-256-GCM first, because `ring`'s own default list does. No test held the order, and no record
   explained it, so a reader could reorder it to the common AES-128-first form without noticing a
   loss.
 
 The order costs no dependency. The `post-quantum` feature gates `libcrux-ml-kem` and the ML-DSA
-code of `fleet-pki`, and the order needs neither. So the order holds in every build, with the
+code of `hivevm-pki`, and the order needs neither. So the order holds in every build, with the
 feature and without.
 
 ## Decision
@@ -53,7 +53,7 @@ We will order the TLS 1.3 suites as AES-256-GCM, ChaCha20-Poly1305, AES-128-GCM 
 and every listener will choose by that order.
 
 1. **The order is AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM.**
-   - `fleet_tls::provider()` must list `TLS13_AES_256_GCM_SHA384`,
+   - `hivevm_tls::provider()` must list `TLS13_AES_256_GCM_SHA384`,
      `TLS13_CHACHA20_POLY1305_SHA256` and `TLS13_AES_128_GCM_SHA256`, in this order.
    - The two suites with a 256-bit key stand before the one with a 128-bit key.
    - AES-256-GCM stands first, because CNSA 2.0 names it and ChaCha20-Poly1305 is not in CNSA 2.0.

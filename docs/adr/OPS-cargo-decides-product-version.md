@@ -16,7 +16,7 @@ The version a binary carries bears load in several places at once:
 - the self-update compares an offered version with what a staged binary reports
   ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
-The version resolution and its helper do not belong in a publishable crate, such as `opamp`
+The version resolution and its helper do not belong in a publishable crate, such as `hivevm-opamp`
 ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). Those crates carry nothing of
 this project's own.
 
@@ -52,7 +52,7 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 
 1. **`Cargo.toml` decides the number.**
    - The base is `[workspace.package] version`, the product's release number. No publishable crate
-     carries it: `opamp` carries the Baseline's `MAJOR.MINOR`, and the others carry their own
+     carries it: `hivevm-opamp` carries the Baseline's `MAJOR.MINOR`, and the others carry their own
      versions ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
    - Cargo hands it to the build script as `CARGO_PKG_VERSION`.
    - Bumping it is an ordinary reviewed commit.
@@ -219,8 +219,8 @@ None.
 - **A crate holding only build support.** A further crate for one function, where a shared crate
   already sits between the two ends
   ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)).
-- **The resolution in the `opamp` crate.** A crate fetched from a registry is never inside a git
-  checkout, so it would not build for anyone else
+- **The resolution in the `hivevm-opamp` crate.** A crate fetched from a registry is never inside a
+  git checkout, so it would not build for anyone else
   ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
 - **Keep comparing the full string and document `%2B`.** It treats an unusable interface as a
   training problem.

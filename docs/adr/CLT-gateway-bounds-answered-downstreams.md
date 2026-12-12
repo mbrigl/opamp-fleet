@@ -97,9 +97,8 @@ a downstream peer whose queue is full.
 - the queue's length of 64 messages;
 - a bound of its own on the Gateway's send of an upstream message, left open on purpose:
   - The send waits only while the endpoint upstream reads nothing of the connection.
-  - `opamp-connect`'s endpoint stops reading only while eight messages or the message limit wait,
-    or while it sends
-    ([API-silent-websocket-is-ended §7](API-silent-websocket-is-ended.md)).
+  - `hivevm-opamp-connect`'s endpoint stops reading only while eight messages or the message limit
+    wait, or while it sends ([API-silent-websocket-is-ended §7](API-silent-websocket-is-ended.md)).
   - A handling that stalls sends nothing and answers no ping. The silence bound of
     [API-silent-websocket-is-ended §2](API-silent-websocket-is-ended.md) then ends the connection.
   - A handling that goes on sends its replies and reads again. The send then waits on the

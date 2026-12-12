@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** every write a listener of `fleet-transport`'s server makes to a peer: the response bodies and the listener's settings in `crates/hivevm-transport/src/server/`, and the WebSocket sends and close frames of `serve_socket` in `crates/hivevm-opamp-connect/src/server.rs`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`; the listeners `crates/fleet-server/src/listeners/listen.rs` builds; and the `write.stalled` audit event
+- **Applies to:** every write a listener of `hivevm-transport`'s server makes to a peer: the response bodies and the listener's settings in `crates/hivevm-transport/src/server/`, and the WebSocket sends and close frames of `serve_socket` in `crates/hivevm-opamp-connect/src/server.rs`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`; the listeners `crates/fleet-server/src/listeners/listen.rs` builds; and the `write.stalled` audit event
 
 ## Context
 
@@ -82,7 +82,7 @@ revoked certificate's session is never ended.
 implements `cut` and ends a downstream peer whose queue fills
 ([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)).
 [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) ends a peer that falls silent,
-not a send that waits. This record bounds such a send on the listeners `fleet-transport` serves.
+not a send that waits. This record bounds such a send on the listeners `hivevm-transport` serves.
 
 **A deadline does not fit a send.** The Server's message limit is 64 MiB by default. A deadline
 long enough for such a message over a slow link leaves a stalled send in place for minutes. A
@@ -196,7 +196,7 @@ connection that falls below it.
 - how the Gateway's own download route in `crates/fleet-agent/src/gateway/cache.rs` reads its
   cached file, which clause 3 does not bind and
   [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) decides. Its writes are
-  held to the floor by clause 1, since it is served on `fleet-transport`'s listener;
+  held to the floor by clause 1, since it is served on `hivevm-transport`'s listener;
 - the Gateway's refusal measure for a cut on its endpoint
   ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md));
 - recording the read floor's `408` and `1008` in the audit record;
@@ -295,7 +295,7 @@ None.
   than the floor may be cut when its connection's send buffer has grown, up to about 20 KiB/s.
 - Negative / trade-offs: a chunk read on demand adds the latency of one read from the store to the
   download.
-- Negative / trade-offs: `fleet-transport`'s listener gains a setting for the cut's callback. It is
+- Negative / trade-offs: `hivevm-transport`'s listener gains a setting for the cut's callback. It is
   an addition, not a break, under
   [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
 - Follow-ups: the Gateway's refusal measure has no reason for a write below the floor. The read

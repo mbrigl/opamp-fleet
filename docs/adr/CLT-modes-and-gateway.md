@@ -139,7 +139,7 @@ Gateway as a hop applying the Server's admission.
      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
    - The Gateway therefore serves a WebSocket upgrade and a plain-HTTP POST on `/v1/opamp`.
    - It enforces the Baseline's message size limit, protobuf media type and gzip rules per hop.
-     It does so through the shared `opamp::endpoint` helpers
+     It does so through the shared `hivevm_opamp::endpoint` helpers
      ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 
 6. **axum serves it, as an ordinary dependency of the Client crate behind no Cargo feature.**
@@ -184,7 +184,7 @@ Gateway as a hop applying the Server's admission.
     admission; the Gateway holds no policy of its own, and its own hop is its own.**
     - Mutual TLS is per hop and mandatory downstream. The handshake requires a client certificate
       that chains to `client_ca_file`, or to the bootstrap CA where `[gateway.tls]
-      bootstrap_ca_file` names one (`ClientAuth::Required` in `fleet-transport`). A peer without
+      bootstrap_ca_file` names one (`ClientAuth::Required` in `hivevm-transport`). A peer without
       one never reaches OpAMP.
     - The downstream listener chooses its chain by the peer's `certificate_authorities`, and
       verifies an ML-DSA-65 client certificate as it verifies a classical one

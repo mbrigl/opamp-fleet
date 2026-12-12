@@ -1,4 +1,4 @@
-# CLT-proxy-tunnel-in-fleet-transport: The Client reaches off the loopback through the one HTTP proxy `supervisor.toml` names, by `CONNECT` alone, decided once in `fleet-transport`
+# CLT-proxy-tunnel-in-fleet-transport: The Client reaches off the loopback through the one HTTP proxy `supervisor.toml` names, by `CONNECT` alone, decided once in `hivevm-transport`
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
@@ -43,10 +43,10 @@ of the locked crates:
   Client reads no setting from the environment. The implicit proxy variables contradicted it.
 
 **Where the proxy lives.** On 2026-12-07 the human decided that the protocol-neutral transport
-layer leaves `opamp` for `fleet-transport`, and that the proxy lands there
+layer leaves `hivevm-opamp` for `hivevm-transport`, and that the proxy lands there
 ([DEV-ten-crates-drivers-apart §29](DEV-ten-crates-drivers-apart.md)). The one proxy decision, its
 `Proxy-Authorization` value and the `CONNECT` exchange of a WebSocket are therefore
-`fleet-transport`'s (clauses 7 and 9).
+`hivevm-transport`'s (clauses 7 and 9).
 
 **The human's decisions of 2026-12-06,** after the interrogation:
 
@@ -68,10 +68,10 @@ layer leaves `opamp` for `fleet-transport`, and that the proxy lands there
   ca_file`, nor the Client's certificate to the Server.
 - Plaintext stays on the loopback IP literals
   ([SEC-tls13-bounded-input-capped-waits §6](SEC-tls13-bounded-input-capped-waits.md),
-  `fleet_transport::loopback::check_url`).
+  `hivevm_transport::loopback::check_url`).
 - Opening a WebSocket is bounded address by address
   ([API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md)).
-- `opamp_connect::client::Connection` is the one description a connection is built from
+- `hivevm_opamp_connect::client::Connection` is the one description a connection is built from
   ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)). The `client`
   feature names its dependencies
   ([DEV-ten-crates-drivers-apart §3](DEV-ten-crates-drivers-apart.md)).
@@ -202,7 +202,7 @@ We will tunnel each connection the Client opens off the loopback through the HTT
    - The Client holds the password in its locked buffer
      ([SEC-secrets-wiped-client-copies-locked §5](SEC-secrets-wiped-client-copies-locked.md)) for
      the life of the process.
-   - `fleet-transport` holds the `Proxy-Authorization` value in a `Zeroizing` buffer. The copy
+   - `hivevm-transport` holds the `Proxy-Authorization` value in a `Zeroizing` buffer. The copy
      `reqwest` keeps is a library's
      ([SEC-secrets-wiped-client-copies-locked §4](SEC-secrets-wiped-client-copies-locked.md)).
    - The Client sends a credential only to a proxy whose host is a loopback IP literal (Q-1). A
@@ -224,15 +224,16 @@ We will tunnel each connection the Client opens off the loopback through the HTT
      fleet's connections through a host of its choosing. The proxy is the operator's local
      decision.
 
-9. **One decision in `fleet-transport` serves both transports.**
-   - The proxy, its no-proxy list and its `Proxy-Authorization` value are part of the description
-     of a connection, `opamp_connect::client::Connection`, and of every HTTPS client of the Client.
-   - One function of `fleet-transport` decides, for a URL, whether it goes through the proxy. The
+9. **One decision in `hivevm-transport` serves both transports.**
+   - The proxy, its no-proxy list and its `Proxy-Authorization` value are part of the description of
+     a connection, `hivevm_opamp_connect::client::Connection`, and of every HTTPS client of the
+     Client.
+   - One function of `hivevm-transport` decides, for a URL, whether it goes through the proxy. The
      WebSocket opening and every HTTPS client call it. On HTTPS it is the function of a
-     `reqwest::Proxy::custom`, which `fleet-transport` sets on the builder `fleet-tls` hands out.
-   - The `CONNECT` exchange of the WebSocket is a part of `fleet-transport`'s opening of a
-     WebSocket. It adds no dependency to the `client` feature of `fleet-transport` or
-     `opamp-connect`.
+     `reqwest::Proxy::custom`, which `hivevm-transport` sets on the builder `hivevm-tls` hands out.
+   - The `CONNECT` exchange of the WebSocket is a part of `hivevm-transport`'s opening of a
+     WebSocket. It adds no dependency to the `client` feature of `hivevm-transport` or
+     `hivevm-opamp-connect`.
    - The tunnel hands the WebSocket the same TCP stream a direct connection does. The type of the
      socket does not change.
 
@@ -302,19 +303,19 @@ None.
   through `reqwest`, and it caps the response head at 8 KiB. It is a `tower` service over
   `hyper`'s I/O traits. Its stream is not the `TcpStream` that `ws::Socket` is built on, so the
   public socket type would change, and `client` would name `hyper-util`. Another crate would
-  need a licence and advisory review for what about a hundred lines of `fleet-transport` do.
+  need a licence and advisory review for what about a hundred lines of `hivevm-transport` do.
 - **`reqwest`'s `NoProxy` grammar.** It follows curl: `example.com` also matches every subdomain,
   and an entry that does not parse silently becomes a domain. The WebSocket needs its own matcher
   anyway. One strict grammar of the project's own decides both transports alike.
 - **Any 2xx status opens the tunnel, as RFC 9110 allows.** `hyper-util`'s tunnel, and so every
   HTTPS client, accepts 200 alone. Both transports accept 200 alone, so they agree.
 - **Loopback through the proxy too.** Sends plaintext off the host. Rejected under Q-1.
-- **The proxy decision and the `CONNECT` exchange in `opamp::client`.** It kept the
+- **The proxy decision and the `CONNECT` exchange in `hivevm_opamp::client`.** It kept the
   protocol-neutral transport layer in the OpAMP crate. On 2026-12-07 the human moved that layer to
-  `fleet-transport`, where the proxy lands with it.
-- **The tunnel in `fleet-tls`.** `fleet-tls` builds every HTTPS client, so the tunnel could sit
+  `hivevm-transport`, where the proxy lands with it.
+- **The tunnel in `hivevm-tls`.** `hivevm-tls` builds every HTTPS client, so the tunnel could sit
   beside the builder. The WebSocket's `CONNECT` exchange is transport, not TLS, and the human
-  placed the transport layer in `fleet-transport` on 2026-12-07.
+  placed the transport layer in `hivevm-transport` on 2026-12-07.
 - **Basic to any proxy over `http://`.** It sends the credential in plaintext beyond the
   loopback, which Q-1 forbids. The human kept Q-1 on 2026-12-06. A relay on the loopback, such as
   Cntlm or Px, serves an authenticating remote proxy instead.
@@ -437,4 +438,4 @@ feature and `hyper-util`'s `client-proxy-system` stay off for `fleet-agent`, by 
 
 **Not mechanically decidable:** that no new outbound connection of the Client bypasses the one
 decision of clause 9. A test covers the connections that exist. Review checks that a new one is
-built through the decision of `fleet-transport`.
+built through the decision of `hivevm-transport`.

@@ -104,7 +104,7 @@ state how Server capabilities bind the Client.
    - The OpAMP half goes only to Agents that declare `AcceptsOpAMPConnectionSettings`. Each
      telemetry destination goes only to an Agent that declares the matching signal
      ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
-   - With only telemetry to offer, the telemetry is the whole offer, with no `opamp` block.
+   - With only telemetry to offer, the telemetry is the whole offer, with no `hivevm-opamp` block.
    - A certificate issued in answer to a CSR
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) travels as the
      standing OpAMP settings plus that certificate, under a hash of its own.
@@ -196,7 +196,8 @@ state how Server capabilities bind the Client.
      settings in force and the hash that reports them `APPLIED`. The Client writes it with no access
      for any other account: mode `0600` on Unix.
    - OpAMP fields fold: an offer that omits a field leaves the one in force.
-   - The file carries an `opamp` block only when an offer, or the state it folds into, had one.
+   - The file carries an `hivevm-opamp` block only when an offer, or the state it folds into, had
+     one.
    - How the telemetry destinations fold is
      [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)'s.
    - At startup the persisted settings override the `endpoint` and the heartbeat and poll intervals
@@ -312,7 +313,7 @@ state how Server capabilities bind the Client.
   re-offering, and a rejection would be invisible.
 - **Hot reload of the standing offer instead of a Server restart.** The Server has no hot reload; a
   restart is how a change to `server.toml` takes effect.
-- **Every offer always carries an `opamp` block.** The Server would synthesise a block it has
+- **Every offer always carries an `hivevm-opamp` block.** The Server would synthesise a block it has
   nothing to put in, and every telemetry change would verify and reconnect the whole fleet. It
   contradicts the Baseline's three classes and its first-reply SHOULD.
 - **Requiring `[connection_offer]` beside `[telemetry_offer]`.** An operator would have to
@@ -360,7 +361,7 @@ state how Server capabilities bind the Client.
   declaration therefore cannot be assumed generous, and this behaviour was read from the
   specification rather than checked against that peer.
 - The code: `verify` in `crates/fleet-agent/src/connection/settings.rs` applies the `ca_file`
-  condition to a move over TLS, `fleet_transport::loopback::check_url` in
+  condition to a move over TLS, `hivevm_transport::loopback::check_url` in
   `crates/hivevm-transport/src/loopback.rs` admits `ws://` and `http://` on a loopback IP literal,
   and `apply` in `crates/fleet-agent/src/connection/settings.rs` lets a persisted endpoint outrank
   `supervisor.toml`.

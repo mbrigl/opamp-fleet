@@ -129,12 +129,12 @@ We will pin one released `opamp-spec` version as the Protocol Baseline, test bot
 7. **`protox` compiles and `prost` generates, at build time.**
    - `protox::compile` feeds `prost_build`, so no system `protoc` exists anywhere in the build
      chain.
-   - The crate exposes the generated package as `opamp::proto`. All other code uses those types
-     and never touches paths or code generation.
+   - The crate exposes the generated package as `hivevm_opamp::proto`. All other code uses those
+     types and never touches paths or code generation.
    - Nobody commits generated code.
 
-8. **The WebSocket framing lives beside the types.** `opamp::frame` writes and reads the varint
-   header `0` before the protobuf body. It uses `prost`'s varint codec, not a second
+8. **The WebSocket framing lives beside the types.** `hivevm_opamp::frame` writes and reads the
+   varint header `0` before the protobuf body. It uses `prost`'s varint codec, not a second
    implementation.
 
 9. **Two oracles, and no third.**

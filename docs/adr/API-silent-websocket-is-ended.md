@@ -31,10 +31,10 @@ that a balancer still sends to, waits for a TLS answer that never comes. Plain H
 already: every exchange has `HTTP_TIMEOUT`, 30 seconds.
 
 Every conforming peer answers a WebSocket ping: RFC 6455 says an endpoint that receives a Ping must
-send a Pong. It needs nothing of OpAMP. So it holds against any Server the `opamp-connect` crate
-talks to, with heartbeats or without. It also holds on a Gateway's pool connection, which carries
-other Agents' reports and has no heartbeat of its own. The Server's rate limit counts messages
-handed to its handler
+send a Pong. It needs nothing of OpAMP. So it holds against any Server the `hivevm-opamp-connect`
+crate talks to, with heartbeats or without. It also holds on a Gateway's pool connection, which
+carries other Agents' reports and has no heartbeat of its own. The Server's rate limit counts
+messages handed to its handler
 ([SEC-tls13-bounded-input-capped-waits §24](SEC-tls13-bounded-input-capped-waits.md)). Its pace
 floor judges data frames
 ([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)). A ping is
@@ -44,7 +44,7 @@ The heartbeat interval is the operator's measure of how often an Agent is heard 
 stated in it. A bound that follows it keeps the failover inside G-20 whatever the operator sets. It
 costs one ping per connection per interval at most, since anything that arrives counts.
 
-The driver's crate, `opamp-connect`, carries its own version below 1.0
+The driver's crate, `hivevm-opamp-connect`, carries its own version below 1.0
 ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A new field on its public
 settings would break its interface. The heartbeat is already a field of the driver's settings.
 
@@ -101,10 +101,10 @@ silent once nothing has arrived on it for one heartbeat interval:
 6. **No existing interface changes.**
    - No public function or setting of the driver's crate, `crates/hivevm-opamp-connect`, changes.
      The bounds come from the heartbeat already in the settings.
-   - `fleet_transport::client::ws::Silence` and `opamp_connect::client::ws::silence_of` are public,
-     so that the Gateway's pool derives the same bounds.
-   - `opamp_connect::client::ws::run_from` is public. It is `run` with every connection opened from
-     a local address the caller names
+   - `hivevm_transport::client::ws::Silence` and `hivevm_opamp_connect::client::ws::silence_of` are
+     public, so that the Gateway's pool derives the same bounds.
+   - `hivevm_opamp_connect::client::ws::run_from` is public. It is `run` with every connection
+     opened from a local address the caller names
      ([SRV-peer-is-host-or-certificate §20](SRV-peer-is-host-or-certificate.md)).
    - Both are additions, not breaks under
      [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
@@ -141,9 +141,9 @@ None.
 ## Alternatives considered
 
 - **An answer awaited for each heartbeat.** Our Server answers every message. But nobody has
-  established that every OpAMP Server answers every message on a WebSocket, and the `opamp-connect`
-  crate talks to any Server. Without heartbeats there would be no check at all. A Gateway's pool
-  connection has no heartbeat of its own to await an answer to.
+  established that every OpAMP Server answers every message on a WebSocket, and the
+  `hivevm-opamp-connect` crate talks to any Server. Without heartbeats there would be no check at
+  all. A Gateway's pool connection has no heartbeat of its own to await an answer to.
 - **Fixed values.** Ten seconds to the ping and twenty to the end notice a frozen instance sooner.
   But they also end the connections of an instance that is merely slow, and send a fleet that is
   already under load back as a reconnect wave. Fifteen and thirty match the defaults but drift
@@ -163,9 +163,9 @@ None.
 - **The addresses raced, as Happy Eyeballs does (RFC 8305).** A dead first address costs less than
   an interval. But each attempt opens several connections at once and needs a staggering of its
   own. Trying the addresses in turn is simpler and bounded too.
-- **A new field on the driver's settings.** It would break the `opamp-connect` crate's interface
-  ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)) and gives nothing the
-  heartbeat does not.
+- **A new field on the driver's settings.** It would break the `hivevm-opamp-connect` crate's
+  interface ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)) and gives nothing
+  the heartbeat does not.
 
 ## Sources / Prior art
 

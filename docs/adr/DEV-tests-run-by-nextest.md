@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-08
 - **Deciders:** Markus Brigl
-- **Applies to:** the test runs of `scripts/check-rust.sh`, the one pass and the runs of `fleet-pki` and `fleet-tls` without `post-quantum`, and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the cargo-nextest install of `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, and the test commands of `README.md` (*Build, Test & Run*)
+- **Applies to:** the test runs of `scripts/check-rust.sh`, the one pass and the runs of `hivevm-pki` and `hivevm-tls` without `post-quantum`, and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the cargo-nextest install of `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, and the test commands of `README.md` (*Build, Test & Run*)
 
 ## Context
 
@@ -42,7 +42,7 @@ checkout:
 Each is a hidden order dependence, and so a defect by
 [`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done).
 One of them, `the_gateway_serves_no_artifact_it_relayed_no_offer_for` in `gateway_tls`, needs only
-the call to `fleet_tls::install_ring_provider` that its neighbours already make. The others need a
+the call to `hivevm_tls::install_ring_provider` that its neighbours already make. The others need a
 rewrite of their fixtures, which the maintainer does not want to wait for.
 
 The Dev Container and CI already install one Cargo tool at one pinned version: cargo-deny. The Dev
@@ -58,7 +58,7 @@ We will run the workspace's tests in every test run of `scripts/check-rust.sh` u
 at one pinned version, the doctests under `cargo test --doc`.
 
 1. **Runner.**
-   - The one pass, and the runs of `fleet-pki` and `fleet-tls` without `post-quantum`
+   - The one pass, and the runs of `hivevm-pki` and `hivevm-tls` without `post-quantum`
      ([DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md)), must run their tests with
      `cargo nextest run`.
    - This holds in both modes: the whole workspace, and the affected crates under `--changed`.
@@ -82,7 +82,7 @@ at one pinned version, the doctests under `cargo test --doc`.
      cargo-nextest. They left it in `93296254b`, holding their order across processes by lock files.
      The group holds no test since then.
    - `the_gateway_serves_no_artifact_it_relayed_no_offer_for` must not join the group. It must call
-     `fleet_tls::install_ring_provider` itself.
+     `hivevm_tls::install_ring_provider` itself.
    - A test must not join the group to hide a new failure. Only an ADR may widen the group.
    - A test whose order dependence is fixed must leave the group in the same change.
 5. **One pinned version.**

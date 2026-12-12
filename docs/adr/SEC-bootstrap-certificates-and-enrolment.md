@@ -332,7 +332,7 @@ find the bootstrap identity beside its program and enrol with it.
       `rc2` and `des` is not linked. It writes the PKCS#12 file in the Server and reads it in the
       Client. It is pure Rust on the RustCrypto crates. It handles the password-based encryption
       only, and the TLS handshake stays on `ring`.
-    - For ML-DSA, the Server reaches `x509-cert` and `ml-dsa` through `fleet-pki`, which takes
+    - For ML-DSA, the Server reaches `x509-cert` and `ml-dsa` through `hivevm-pki`, which takes
       them behind its `post-quantum` feature
       ([SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md),
       [DEV-post-quantum-in-tls-pki §1](DEV-post-quantum-in-tls-pki.md)). `x509-cert` builds every

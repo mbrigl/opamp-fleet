@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature verification algorithms, the key provider and the certificate choice of `fleet_tls` in `crates/hivevm-tls/src/lib.rs` and `crates/hivevm-tls/src/ml_dsa.rs`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-tls/src/client.rs` and `crates/hivevm-opamp-connect/src/client/connection.rs`, the `ml-dsa` and `x509-cert` dependencies of `fleet-pki` and the `post-quantum` features that reach it in `Cargo.toml`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, and of CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material in `crates/fleet-server/src/listeners/tls.rs` and the listeners it builds in `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server/src/stores/postgres/enrolment.rs` and `crates/fleet-server/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, its listing `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the Enrolments tab in `crates/fleet-server/static/index.html`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, its `pki status` and certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the `[tls]` and `[client_ca]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs`, its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener and admission in `crates/fleet-agent/src/gateway/mod.rs`, its fetches in `crates/fleet-agent/src/gateway/cache.rs`, `revocations.rs` and `floors.rs`, its `[gateway.tls]` section in `crates/fleet-agent/src/config/mod.rs`, the `pki` commands in `crates/fleet-tools/src/pki.rs`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, and every document that tells an operator how a host or a Gateway moves to ML-DSA certificates or how the classical client CA is retired
+- **Applies to:** the signature verification algorithms, the key provider and the certificate choice of `hivevm_tls` in `crates/hivevm-tls/src/lib.rs` and `crates/hivevm-tls/src/ml_dsa.rs`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-tls/src/client.rs` and `crates/hivevm-opamp-connect/src/client/connection.rs`, the `ml-dsa` and `x509-cert` dependencies of `hivevm-pki` and the `post-quantum` features that reach it in `Cargo.toml`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, and of CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material in `crates/fleet-server/src/listeners/tls.rs` and the listeners it builds in `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server/src/stores/postgres/enrolment.rs` and `crates/fleet-server/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, its listing `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the Enrolments tab in `crates/fleet-server/static/index.html`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, its `pki status` and certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the `[tls]` and `[client_ca]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs`, its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener and admission in `crates/fleet-agent/src/gateway/mod.rs`, its fetches in `crates/fleet-agent/src/gateway/cache.rs`, `revocations.rs` and `floors.rs`, its `[gateway.tls]` section in `crates/fleet-agent/src/config/mod.rs`, the `pki` commands in `crates/fleet-tools/src/pki.rs`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, and every document that tells an operator how a host or a Gateway moves to ML-DSA certificates or how the classical client CA is retired
 
 ## Context
 
@@ -143,7 +143,7 @@ ones, and let the operator retire the classical client CA.
      confidentiality rests on the hybrid key exchange of
      [SEC-key-exchange-hybrid-ml-kem](SEC-key-exchange-hybrid-ml-kem.md).
 3. **The code is `ml-dsa`, `x509-cert` and rustls' public traits, on `ring`.**
-   - `fleet_tls::provider()` adds a `SignatureVerificationAlgorithm` for ML-DSA-65 to the
+   - `hivevm_tls::provider()` adds a `SignatureVerificationAlgorithm` for ML-DSA-65 to the
      algorithms of `ring`, mapped to `0x0905`.
    - Its `KeyProvider` loads an ML-DSA-65 PKCS#8 key that holds the `seed` form into a signing
      key. Every other key goes to `ring`'s key provider.
@@ -152,10 +152,10 @@ ones, and let the operator retire the classical client CA.
      - the v1 form with `[0]` attributes.
    - So every configuration built from `provider()` verifies and signs ML-DSA-65. That includes
      every reqwest client of a process that installed it.
-   - The `post-quantum` feature of `fleet-pki` adds `ml-dsa` and `x509-cert`. That of `fleet-tls`
-     turns on `fleet-pki`'s, and so links `ml-dsa`. No other crate carries ML-DSA code
-     ([DEV-post-quantum-in-tls-pki §1 and §2](DEV-post-quantum-in-tls-pki.md)). `opamp-connect`
-     takes `x509-cert` and `ml-dsa` for its tests alone.
+   - The `post-quantum` feature of `hivevm-pki` adds `ml-dsa` and `x509-cert`. That of `hivevm-tls`
+     turns on `hivevm-pki`'s, and so links `ml-dsa`. No other crate carries ML-DSA code
+     ([DEV-post-quantum-in-tls-pki §1 and §2](DEV-post-quantum-in-tls-pki.md)).
+     `hivevm-opamp-connect` takes `x509-cert` and `ml-dsa` for its tests alone.
    - `x509-cert` builds every ML-DSA certificate and reads every ML-DSA CSR. `rcgen` keeps the
      classical ones.
    - An ML-DSA private key, its seed and its PEM are held in buffers wiped on drop
@@ -623,7 +623,7 @@ None.
 - [`docs/HARDENING.md`](../HARDENING.md), **H20**: the three steps and their cost.
 - The code read for this record: the client CA, the listener material and the CSR flow of the
   Server, the Client's CSR, renewal, trust and the copy of `server-ca.pem` its install writes,
-  the Gateway's admission and fetches, `fleet_tls`, and the `pki` commands.
+  the Gateway's admission and fetches, `hivevm_tls`, and the `pki` commands.
 
 ## Consequences
 
