@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use opamp::proto::{AgentCapabilities, ServerCapabilities};
+use hivevm_opamp::proto::{AgentCapabilities, ServerCapabilities};
 use quote::ToTokens;
 
 mod source;
@@ -120,7 +120,7 @@ fn the_agent_capability_matrix_matches_what_the_client_declares() {
         ),
         &[
             production(&workspace().join("crates/fleet-agent/src")),
-            production(&workspace().join("crates/opamp/src")),
+            production(&workspace().join("crates/hivevm-opamp/src")),
         ]
         .concat(),
     );

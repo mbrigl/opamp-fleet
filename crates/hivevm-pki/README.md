@@ -1,0 +1,46 @@
+# hivevm-pki
+
+Keys, certificate signing requests and X.509 certificates for Rust, read with
+[x509-parser](https://crates.io/crates/x509-parser) and signed with
+[rcgen](https://crates.io/crates/rcgen) on [ring](https://crates.io/crates/ring). It names no
+product, reads no configuration format and opens no file but the CA files a caller names.
+
+Without features it reads and verifies:
+
+- `hivevm_pki` — what a certificate is known by: the hash of its issuer's name (`name_hash`), its
+  serial without separators or leading zeros (`normalize_serial`), and RFC 5280's bound of 20
+  octets on a serial.
+- `hivevm_pki::read` — a certificate taken only when its serial fits that bound, its issuer and
+  serial, a signature verified with its key, and whether a CA issued it directly.
+- `hivevm_pki::key` — a private key: read from and written to PKCS#8 PEM, its public key, its
+  fingerprint, and a signature with it. Every decoded copy is wiped on drop.
+- `hivevm_pki::csr` — the strict decode of a PEM request, exactly one block and nothing around it,
+  and the reading of a URI it asks for.
+- `hivevm_pki::ml_dsa` — whether the build carries ML-DSA-65 (`available`), and an ML-DSA-65
+  public key read from its bytes or hex and the verification of a signature with it. Without
+  `post-quantum` the answer is "absent", reading a key or making one from its seed fails saying
+  the build carries no ML-DSA-65, and nothing verifies.
+
+Two features add to it, and neither is on by default:
+
+- `issue` — `hivevm_pki::issue`: a random positive serial of 16 bytes, a life that starts five
+  minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
+  certificate and key. A program that only reads certificates leaves it off and links no issuing
+  code.
+- `post-quantum` — what `hivevm_pki::ml_dsa` does: ML-DSA-65 of FIPS 204 with
+  [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
+  the public key verifies, a key made from its 32-byte seed or read in the PKCS#8 `seed` form,
+  hedged signatures, requests read and built, and with `issue` as well a CA that issues ML-DSA-65
+  certificates. The subject and the
+  subject alternative names (DNS names, URIs, IP addresses) are the crate's own `Subject` and
+  `AltName`, and `certificate_pem` and `request_pem` give the PEM of what is built, so a caller
+  names no type of `x509-cert`. ML-DSA-44 and ML-DSA-87 are refused, naming their set. A default
+  build carries no ML-DSA code: each of these fails saying the build carries no ML-DSA-65.
+
+## Versions
+
+The crate carries the version of the application it is developed in, below 1.0.
+
+## Licence
+
+Apache-2.0.

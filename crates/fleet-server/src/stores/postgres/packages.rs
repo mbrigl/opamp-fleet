@@ -1112,7 +1112,7 @@ mod tests {
         );
         let id = PackageId::new("otelcol", "1.2.3").expect("id");
         b.create(&id).expect("create");
-        let uid = opamp::uid::InstanceUid::default();
+        let uid = hivevm_opamp::uid::InstanceUid::default();
         let mut reported = record();
         reported.assignment = None;
         agents.put(&uid, &reported).expect("report");

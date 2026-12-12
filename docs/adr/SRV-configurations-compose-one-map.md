@@ -146,7 +146,7 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
   architecture](https://grafana.com/docs/grafana-cloud/send-data/fleet-management/introduction/architecture/):
   several matching pipelines sorted by name and merged.
 - [OpAMP specification](https://github.com/open-telemetry/opamp-spec/blob/main/specification.md)
-  and [`opamp.proto`](../../crates/opamp/proto/v0.20.0/opamp/v1/opamp.proto) at the Baseline
+  and [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto) at the Baseline
   ([`CONFORMANCE.md`](../CONFORMANCE.md)): `AgentConfigMap` of named entries, `config_hash` over
   the offer, `AgentConfigObject.role`, `service.name` as the Agent type.
 - [opamp-spec#184](https://github.com/open-telemetry/opamp-spec/issues/184) and

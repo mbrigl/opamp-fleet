@@ -22,7 +22,7 @@ use fleet_agent::supervisor::ports::{EventSender, InstallTarget, ProcessCommand,
 use fleet_agent::supervisor::process::{
     probe_version, Measures, Preflight, ProcessSpec, Runner, Spawner, VersionProbe,
 };
-use opamp::proto::{AgentRemoteConfig, ComponentHealth};
+use hivevm_opamp::proto::{AgentRemoteConfig, ComponentHealth};
 use tokio::sync::mpsc;
 
 mod wrapped;
@@ -561,7 +561,7 @@ async fn next_probed_version(events: &mut mpsc::Receiver<(usize, ProcessEvent)>)
                 .and_then(|kv| kv.value.clone())
                 .and_then(|v| v.value)
                 .map(|v| match v {
-                    opamp::proto::any_value::Value::StringValue(s) => s,
+                    hivevm_opamp::proto::any_value::Value::StringValue(s) => s,
                     other => panic!("expected a string version, got {other:?}"),
                 });
         }

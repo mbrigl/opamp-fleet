@@ -1,7 +1,7 @@
 //! The remote configuration channel (CLT-plugins-act-through-the-core): a received configuration applied or handed to
 //! the process adapter, and its outcome reported.
 
-use opamp::proto::{AgentRemoteConfig, RemoteConfigStatus, RemoteConfigStatuses};
+use hivevm_opamp::proto::{AgentRemoteConfig, RemoteConfigStatus, RemoteConfigStatuses};
 use tracing::{debug, error, info, warn};
 
 use super::AgentState;

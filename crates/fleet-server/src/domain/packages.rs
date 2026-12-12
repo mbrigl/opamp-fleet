@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::domain::blobs::{BlobHold, BlobStore};
 use crate::domain::deployments::Deployment;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentDescription, DownloadableFile, PackageAvailable, PackageType, PackagesAvailable,
 };
 use sha2::{Digest, Sha256};
@@ -69,13 +69,14 @@ impl Platform {
         // Non-identifying first: that is where an Agent reports its platform, and an identifying
         // copy is the fallback rather than the answer.
         let attribute = |key: &str| {
-            opamp::attributes::string_value(&description.non_identifying_attributes, key).or_else(
-                || opamp::attributes::string_value(&description.identifying_attributes, key),
-            )
+            hivevm_opamp::attributes::string_value(&description.non_identifying_attributes, key)
+                .or_else(|| {
+                    hivevm_opamp::attributes::string_value(&description.identifying_attributes, key)
+                })
         };
         Platform::new(
-            attribute(opamp::attributes::OS_TYPE)?,
-            attribute(opamp::attributes::HOST_ARCH)?,
+            attribute(hivevm_opamp::attributes::OS_TYPE)?,
+            attribute(hivevm_opamp::attributes::HOST_ARCH)?,
         )
         .ok()
     }
@@ -304,7 +305,7 @@ pub struct Entry {
 #[must_use]
 pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {
-        opamp::attributes::reported(description, fleet_core::package::SIGNATURE_ATTRIBUTE)
+        hivevm_opamp::attributes::reported(description, fleet_core::package::SIGNATURE_ATTRIBUTE)
             == Some(fleet_core::package::SIGNATURE_HYBRID)
     })
 }
@@ -1883,7 +1884,7 @@ fn upgrades(
 /// `supervisor.package.version` (SRV-deployments-and-pinned-rollouts §25), where it can be
 /// ordered. One that cannot says nothing, as an unorderable `service.version` says nothing.
 fn installed_package_version(description: Option<&AgentDescription>) -> Option<&str> {
-    opamp::attributes::string_value(
+    hivevm_opamp::attributes::string_value(
         &description?.non_identifying_attributes,
         fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
     )
@@ -1903,7 +1904,7 @@ fn claimed_version<'a>(set: &Package, installed: &'a InstalledVersions) -> Optio
 /// is held against when the Agent reports no version for the package itself (SRV-deployments-and-pinned-rollouts). It is also
 /// read beside a reported one, as what the Agent actually runs.
 fn reported_service_version(description: Option<&AgentDescription>) -> Option<&str> {
-    opamp::attributes::agent_version(description?)
+    hivevm_opamp::attributes::agent_version(description?)
 }
 
 /// What one Agent's Deployment would release to it, if an operator rolled out now.
@@ -1959,7 +1960,7 @@ fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
 /// `None` for an Agent that has not described itself or reports no type, which fits no Package
 /// (PKG-signed-packages-and-delivery). An empty value is `None` too: it is not a type.
 pub fn reported_agent_type(description: Option<&AgentDescription>) -> Option<&str> {
-    opamp::attributes::agent_type(description?)
+    hivevm_opamp::attributes::agent_type(description?)
 }
 
 /// The aggregate over what one Agent is offered — its name and its content. One Package per
@@ -2013,7 +2014,7 @@ mod tests {
     /// An Agent description reporting a platform and a type, plus whatever else a Selector
     /// should see.
     fn agent(os: &str, arch: &str, extra: &[(&str, &str)]) -> AgentDescription {
-        let attr = opamp::attributes::string_attr;
+        let attr = hivevm_opamp::attributes::string_attr;
         AgentDescription {
             identifying_attributes: vec![attr("service.name", "otelcol")],
             non_identifying_attributes: [("os.type", os), ("host.arch", arch)]
@@ -2030,7 +2031,10 @@ mod tests {
         let mut description = agent("linux", "amd64", &[]);
         description
             .identifying_attributes
-            .push(opamp::attributes::string_attr("service.version", version));
+            .push(hivevm_opamp::attributes::string_attr(
+                "service.version",
+                version,
+            ));
         description
     }
 
@@ -2138,7 +2142,7 @@ mod tests {
         let mut description = description;
         description
             .non_identifying_attributes
-            .push(opamp::attributes::string_attr(
+            .push(hivevm_opamp::attributes::string_attr(
                 fleet_core::package::SIGNATURE_ATTRIBUTE,
                 fleet_core::package::SIGNATURE_HYBRID,
             ));
@@ -3115,7 +3119,7 @@ mod tests {
             let mut description = running_agent(program);
             description
                 .non_identifying_attributes
-                .push(opamp::attributes::string_attr(
+                .push(hivevm_opamp::attributes::string_attr(
                     "supervisor.package.version",
                     installed,
                 ));
@@ -3679,8 +3683,10 @@ mod tests {
     /// An Agent of `agent_type` on `os`/amd64.
     fn typed_agent(agent_type: &str, os: &str) -> AgentDescription {
         let mut description = agent(os, "amd64", &[]);
-        description.identifying_attributes =
-            vec![opamp::attributes::string_attr("service.name", agent_type)];
+        description.identifying_attributes = vec![hivevm_opamp::attributes::string_attr(
+            "service.name",
+            agent_type,
+        )];
         description
     }
 

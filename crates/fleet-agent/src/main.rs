@@ -71,7 +71,7 @@ fn main() {
     fleet_agent::platform::process_marks::log_failures();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
 
     let cli::Parsed { cli, config_named } = cli::parse();
     let result = match cli.command {

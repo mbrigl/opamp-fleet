@@ -12,14 +12,14 @@ use std::sync::Arc;
 use fleet_server::agent_plane::agent_cases::Admission;
 use fleet_server::fleet::AppState;
 use fleet_server::trust::revocation::Revocations;
-use fleet_tls::client::ClientTls;
-use fleet_tls::Identity;
-use ml_dsa::MlDsaCa;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, AgentToServer, CertificateRequest, ConnectionSettingsRequest,
     OpAmpConnectionSettingsRequest, ServerToAgent,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_tls::client::ClientTls;
+use hivevm_tls::Identity;
+use ml_dsa::MlDsaCa;
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
@@ -80,7 +80,7 @@ struct Served {
 }
 
 async fn serve() -> Served {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let at = |name: &str, content: &str| {
         let path = dir.path().join(name);
@@ -213,7 +213,7 @@ async fn post(
     message: AgentToServer,
 ) -> Result<(reqwest::StatusCode, ServerToAgent), String> {
     let client = tls
-        .https_client(fleet_tls::client::Timeouts::Total(
+        .https_client(hivevm_tls::client::Timeouts::Total(
             std::time::Duration::from_secs(10),
         ))
         .expect("client");
@@ -298,7 +298,7 @@ async fn a_revoked_ml_dsa_certificate_is_refused_and_its_session_closed() {
         .expect("answered in time");
     assert!(matches!(answered, Some(Ok(Ws::Binary(_)))), "{answered:?}");
 
-    let der = fleet_tls::certificates(host.cert_pem.as_bytes()).expect("pem");
+    let der = hivevm_tls::certificates(host.cert_pem.as_bytes()).expect("pem");
     let id = fleet_server::trust::ca::cert_id(der[0].as_ref()).expect("id");
     served
         .revocations
@@ -332,7 +332,7 @@ async fn a_member_moves_to_ml_dsa_over_its_connection() {
     use rcgen::SigningKey as _;
     let served = serve().await;
     let (cert, key) = served.classical.issue(Some("host-move"));
-    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem")[0]
+    let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec();
     // As an approval registers an enrolment: the root of the chain.
@@ -368,7 +368,7 @@ async fn a_member_moves_to_ml_dsa_over_its_connection() {
             .cert,
     )
     .expect("PEM");
-    let issued_der = fleet_tls::certificates(issued.as_bytes()).expect("pem")[0]
+    let issued_der = hivevm_tls::certificates(issued.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec();
     let facts = fleet_server::trust::ca::facts(&issued_der).expect("facts");

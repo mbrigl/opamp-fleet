@@ -6,19 +6,20 @@
 //! configuration become [`ProcessEvent`]s for the owning Agent, whose `instance_uid` stays the
 //! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds no
 //! configuration, and serves exactly one local process; for a Foreign Agent nothing ever connects,
-//! and that is the whole of the handling. The communication itself is `opamp_connect::server`'s,
-//! the same endpoint the Server and the Gateway sit on (DEV-ten-crates-drivers-apart).
+//! and that is the whole of the handling. The communication itself is
+//! `hivevm_opamp_connect::server`'s, the same endpoint the Server and the Gateway sit on
+//! (DEV-ten-crates-drivers-apart).
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::platform::locked::{Locked, SecretKind};
-use fleet_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
-use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
-use opamp_connect::server::{
+use hivevm_opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
+use hivevm_opamp_connect::server::{
     Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports,
 };
+use hivevm_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
@@ -107,7 +108,7 @@ impl Endpoint {
         });
         // WebSocket-only, and on any path: this listener serves exactly one local process, so
         // there is nothing to route by.
-        let app = opamp_connect::server::router(
+        let app = hivevm_opamp_connect::server::router(
             handler,
             Settings {
                 max_message_size: self.max_message_size,
@@ -240,8 +241,10 @@ impl Handler for Folding {
             capabilities: ENDPOINT_CAPABILITIES,
             ..Default::default()
         };
-        if opamp::server::protocol::ask_for_components(report.available_components.as_ref(), asked)
-        {
+        if hivevm_opamp::server::protocol::ask_for_components(
+            report.available_components.as_ref(),
+            asked,
+        ) {
             reply.flags |= ServerToAgentFlags::ReportAvailableComponents as u64;
         }
         self.fold(report).await;
@@ -306,8 +309,8 @@ mod tests {
     use super::*;
     use crate::shutdown::shutdown_channel;
     use futures_util::{SinkExt, StreamExt};
-    use opamp::frame;
-    use opamp::proto::{AgentDescription, ComponentHealth, EffectiveConfig};
+    use hivevm_opamp::frame;
+    use hivevm_opamp::proto::{AgentDescription, ComponentHealth, EffectiveConfig};
     use std::time::Duration;
     use tokio::sync::mpsc;
     use tokio_tungstenite::tungstenite::Message;
@@ -323,7 +326,7 @@ mod tests {
             0,
             EventSender::new(0, event_tx),
             shutdown,
-            opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
             no_token(),
         )
         .expect("endpoint starts");
@@ -333,14 +336,16 @@ mod tests {
             .expect("the fake extension connects");
 
         let report = AgentToServer {
-            instance_uid: opamp::uid::InstanceUid::default().as_bytes().to_vec(),
+            instance_uid: hivevm_opamp::uid::InstanceUid::default()
+                .as_bytes()
+                .to_vec(),
             agent_description: Some(AgentDescription::default()),
             health: Some(ComponentHealth {
                 healthy: true,
                 ..Default::default()
             }),
             effective_config: Some(EffectiveConfig::default()),
-            available_components: Some(opamp::proto::AvailableComponents {
+            available_components: Some(hivevm_opamp::proto::AvailableComponents {
                 components: Default::default(),
                 hash: b"h".to_vec(),
             }),
@@ -348,7 +353,7 @@ mod tests {
         };
         socket
             .send(Message::Binary(
-                frame::encode_within(&report, opamp::frame::DEFAULT_MAX_MESSAGE_SIZE)
+                frame::encode_within(&report, hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE)
                     .expect("within the limit")
                     .into(),
             ))
@@ -389,7 +394,7 @@ mod tests {
             panic!("expected a binary reply");
         };
         let decoded: ServerToAgent =
-            frame::decode(&data, opamp::frame::DEFAULT_MAX_MESSAGE_SIZE).expect("decodable");
+            frame::decode(&data, hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE).expect("decodable");
         assert_eq!(decoded.instance_uid, report.instance_uid);
         assert_eq!(decoded.capabilities, ENDPOINT_CAPABILITIES);
         assert_eq!(
@@ -445,12 +450,14 @@ mod tests {
             .expect("the fake extension connects");
 
         let reporting = |hash: &[u8], map: bool| AgentToServer {
-            instance_uid: opamp::uid::InstanceUid::default().as_bytes().to_vec(),
-            available_components: Some(opamp::proto::AvailableComponents {
+            instance_uid: hivevm_opamp::uid::InstanceUid::default()
+                .as_bytes()
+                .to_vec(),
+            available_components: Some(hivevm_opamp::proto::AvailableComponents {
                 components: if map {
                     std::collections::HashMap::from([(
                         "receiver/otlp".to_string(),
-                        opamp::proto::ComponentDetails::default(),
+                        hivevm_opamp::proto::ComponentDetails::default(),
                     )])
                 } else {
                     Default::default()
@@ -479,7 +486,7 @@ mod tests {
             0,
             EventSender::new(0, event_tx),
             shutdown,
-            opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
             no_token(),
         )
         .expect("endpoint starts");
@@ -503,7 +510,9 @@ mod tests {
             .await
             .expect("connects");
         let report = AgentToServer {
-            instance_uid: opamp::uid::InstanceUid::default().as_bytes().to_vec(),
+            instance_uid: hivevm_opamp::uid::InstanceUid::default()
+                .as_bytes()
+                .to_vec(),
             ..Default::default()
         };
         let framed = frame::encode_within(&report, frame::DEFAULT_MAX_MESSAGE_SIZE).expect("frame");
@@ -570,7 +579,7 @@ mod tests {
             0,
             EventSender::new(0, event_tx),
             shutdown,
-            opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
             token.clone(),
         )
         .expect("endpoint starts");

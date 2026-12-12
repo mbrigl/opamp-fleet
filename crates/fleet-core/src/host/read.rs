@@ -1,4 +1,4 @@
-//! The host a certificate names, read with `x509-parser` from a certificate `fleet_pki::read`
+//! The host a certificate names, read with `x509-parser` from a certificate `hivevm_pki::read`
 //! took: the adapter the Server's admission and a Gateway's downstream admission read it through,
 //! beside the rule in [`super`] (DEV-ten-crates-drivers-apart §27).
 
@@ -21,8 +21,8 @@ pub fn host(certificate: &X509Certificate<'_>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use fleet_pki::name_hash;
-    use fleet_pki::read::{certificate, id};
+    use hivevm_pki::name_hash;
+    use hivevm_pki::read::{certificate, id};
 
     use super::*;
 

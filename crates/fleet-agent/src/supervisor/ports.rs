@@ -10,10 +10,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentDescription, AgentRemoteConfig, AvailableComponents, ComponentHealth, EffectiveConfig,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::mpsc;
 
 use crate::shutdown::Shutdown;

@@ -31,7 +31,7 @@ prevents a defect of the product, and run every fourth revision at full depth.
 1. **Light revision.** A revision is light unless clause 3 makes it deep.
    - It files a ticket, or proposes an ADR, only for a finding that names its evidence as
      [NUC-design-is-revised §3](NUC-design-is-revised.md) asks, and that prevents a defect of the
-     product: a behaviour of the Server, the Client, the Gateway, or the `opamp` crate.
+     product: a behaviour of the Server, the Client, the Gateway, or the `hivevm-opamp` crate.
    - A finding about a check, a convention, a script, CI, or the record goes as one line into the
      backlog entry `docs/backlog/process-candidates-of-light-revisions.md`, with its evidence.
    - It skips the audit of the rules added since the last revision.

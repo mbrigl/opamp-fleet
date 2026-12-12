@@ -1151,17 +1151,17 @@ dependencies = [
  "dialoguer",
  "flate2",
  "fleet-core",
- "fleet-pki",
  "fleet-server",
- "fleet-tls",
- "fleet-transport",
  "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-opamp",
+ "hivevm-opamp-connect",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "libc",
  "ml-dsa",
- "opamp",
- "opamp-connect",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-http",
@@ -1204,9 +1204,9 @@ version = "0.8.13"
 dependencies = [
  "cryptoki",
  "der 0.8.3",
- "fleet-pki",
  "git2",
  "hex",
+ "hivevm-pki",
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
@@ -1220,22 +1220,6 @@ dependencies = [
  "syn 3.0.10",
  "time",
  "toml",
- "x509-parser",
- "zeroize",
-]
-
-[[package]]
-name = "fleet-pki"
-version = "0.1.0"
-dependencies = [
- "hex",
- "ml-dsa",
- "rcgen",
- "ring",
- "sha2",
- "tempfile",
- "time",
- "x509-cert 0.3.1",
  "x509-parser",
  "zeroize",
 ]
@@ -1255,16 +1239,16 @@ dependencies = [
  "flate2",
  "fleet-agent",
  "fleet-core",
- "fleet-pki",
- "fleet-tls",
- "fleet-transport",
  "futures-util",
  "hex",
+ "hivevm-opamp",
+ "hivevm-opamp-connect",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "libc",
  "ml-dsa",
  "object_store",
- "opamp",
- "opamp-connect",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",
@@ -1297,23 +1281,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-tls"
-version = "0.1.0"
-dependencies = [
- "fleet-pki",
- "libcrux-ml-kem",
- "ml-dsa",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "toml",
- "webpki-roots 1.0.12",
- "x509-cert 0.3.1",
- "zeroize",
-]
-
-[[package]]
 name = "fleet-tools"
 version = "0.8.13"
 dependencies = [
@@ -1323,12 +1290,12 @@ dependencies = [
  "flate2",
  "fleet-agent",
  "fleet-core",
- "fleet-pki",
  "fleet-server",
- "fleet-tls",
- "fleet-transport",
  "fleet-util",
  "hex",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "rcgen",
  "reqwest",
  "ring",
@@ -1343,28 +1310,6 @@ dependencies = [
  "tokio",
  "toml",
  "x509-parser",
- "zeroize",
-]
-
-[[package]]
-name = "fleet-transport"
-version = "0.1.0"
-dependencies = [
- "axum",
- "axum-server",
- "fleet-tls",
- "futures-util",
- "h2",
- "hyper",
- "hyper-util",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "socket2",
- "tokio",
- "tokio-tungstenite",
- "tracing",
  "zeroize",
 ]
 
@@ -1706,6 +1651,97 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hivevm-opamp"
+version = "0.20.0"
+dependencies = [
+ "flate2",
+ "prost",
+ "prost-build",
+ "protox",
+ "uuid",
+]
+
+[[package]]
+name = "hivevm-opamp-connect"
+version = "0.8.13"
+dependencies = [
+ "axum",
+ "flate2",
+ "futures-util",
+ "h2",
+ "hivevm-opamp",
+ "hivevm-tls",
+ "hivevm-transport",
+ "ml-dsa",
+ "prost",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "x509-cert 0.3.1",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-pki"
+version = "0.8.13"
+dependencies = [
+ "hex",
+ "ml-dsa",
+ "rcgen",
+ "ring",
+ "sha2",
+ "tempfile",
+ "time",
+ "x509-cert 0.3.1",
+ "x509-parser",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-tls"
+version = "0.8.13"
+dependencies = [
+ "hivevm-pki",
+ "libcrux-ml-kem",
+ "ml-dsa",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "toml",
+ "webpki-roots 1.0.12",
+ "x509-cert 0.3.1",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-transport"
+version = "0.8.13"
+dependencies = [
+ "axum",
+ "axum-server",
+ "futures-util",
+ "h2",
+ "hivevm-tls",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "zeroize",
+]
 
 [[package]]
 name = "hmac"
@@ -2584,42 +2620,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "opamp"
-version = "0.20.0"
-dependencies = [
- "flate2",
- "prost",
- "prost-build",
- "protox",
- "uuid",
-]
-
-[[package]]
-name = "opamp-connect"
-version = "0.1.0"
-dependencies = [
- "axum",
- "flate2",
- "fleet-tls",
- "fleet-transport",
- "futures-util",
- "h2",
- "ml-dsa",
- "opamp",
- "prost",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "x509-cert 0.3.1",
- "zeroize",
-]
 
 [[package]]
 name = "openssl-probe"

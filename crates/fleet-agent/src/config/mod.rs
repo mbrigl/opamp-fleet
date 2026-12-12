@@ -1064,7 +1064,7 @@ pub struct ProxyConfig {
     /// key, rather than with the parser's words. Once the configuration is checked, it carries the
     /// no-proxy list; once the running Client has read the password, the credential too.
     #[serde(default, deserialize_with = "proxy_url")]
-    pub url: Option<fleet_transport::proxy::Proxy>,
+    pub url: Option<hivevm_transport::proxy::Proxy>,
     /// `[proxy] no_proxy`: the hosts and networks this Client connects to directly (§4).
     #[serde(default)]
     pub no_proxy: Option<Vec<String>>,
@@ -1155,7 +1155,7 @@ impl ProxyConfig {
     ) -> Result<Self, String> {
         let mut section = ProxyConfig {
             url: Some(
-                fleet_transport::proxy::Proxy::parse(url.trim())
+                hivevm_transport::proxy::Proxy::parse(url.trim())
                     .map_err(|e| format!("[proxy] url: {e}"))?,
             ),
             no_proxy: (!no_proxy.is_empty()).then(|| no_proxy.to_vec()),
@@ -1238,12 +1238,12 @@ fn proxy_password(
     Ok(zeroize::Zeroizing::new(line.to_string()))
 }
 
-/// Reads `[proxy] url` through `fleet-transport`'s grammar, naming the key in a refusal.
+/// Reads `[proxy] url` through `hivevm-transport`'s grammar, naming the key in a refusal.
 fn proxy_url<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<fleet_transport::proxy::Proxy>, D::Error> {
+) -> Result<Option<hivevm_transport::proxy::Proxy>, D::Error> {
     let url = String::deserialize(deserializer)?;
-    fleet_transport::proxy::Proxy::parse(&url)
+    hivevm_transport::proxy::Proxy::parse(&url)
         .map(Some)
         .map_err(|e| serde::de::Error::custom(format!("[proxy] url: {e}")))
 }
@@ -1316,7 +1316,7 @@ impl EnrolmentConfig {
 /// # Errors
 /// Returns the refusal, naming the key.
 pub fn check_enrolment_endpoint(endpoint: &str) -> Result<(), String> {
-    fleet_transport::loopback::check_url(endpoint).map_err(|e| format!("[enrolment] endpoint {e}"))
+    hivevm_transport::loopback::check_url(endpoint).map_err(|e| format!("[enrolment] endpoint {e}"))
 }
 
 /// The enrolment token `bytes` holds, read from `path`: its first line, without its line ending
@@ -1435,7 +1435,7 @@ fn default_state_dir() -> PathBuf {
 }
 
 fn default_max_message_size() -> usize {
-    opamp::frame::DEFAULT_MAX_MESSAGE_SIZE
+    hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE
 }
 
 /// One gibibyte — the Server's own `DEFAULT_MAX_PACKAGE_SIZE`. A Server that will not store a
@@ -1530,7 +1530,7 @@ impl ClientConfig {
     /// configuration is checked; `None` connects directly (CLT-proxy-tunnel-in-fleet-transport
     /// §1). Every connection this Client opens off the loopback takes it (§2).
     #[must_use]
-    pub fn http_proxy(&self) -> Option<&fleet_transport::proxy::Proxy> {
+    pub fn http_proxy(&self) -> Option<&hivevm_transport::proxy::Proxy> {
         self.proxy.as_ref().and_then(|proxy| proxy.url.as_ref())
     }
 
@@ -1555,7 +1555,7 @@ impl ClientConfig {
     /// anything starts, so a bad value fails startup rather than the first use of it. `path` only
     /// names the file in the error.
     ///
-    /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `fleet_pki::ml_dsa::available`
+    /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available`
     /// answers (DEV-post-quantum-in-tls-pki §5).
     ///
     /// # Errors
@@ -1848,7 +1848,7 @@ impl ClientConfig {
     /// The transport the endpoint names, held to the specification's rule: `wss://` or `https://`,
     /// and `ws://` or `http://` only to `127.0.0.1` or `::1` (SEC-tls13-bounded-input-capped-waits).
     pub fn transport(&self) -> Result<TransportKind, String> {
-        fleet_transport::loopback::check_url(&self.endpoint)
+        hivevm_transport::loopback::check_url(&self.endpoint)
             .map_err(|e| format!("endpoint {e}"))?;
         match self.endpoint.split("://").next() {
             Some("ws") | Some("wss") => Ok(TransportKind::WebSocket),

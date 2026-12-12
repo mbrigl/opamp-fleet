@@ -6,11 +6,11 @@ mod support;
 use std::io::Write;
 
 use fleet_server::fleet::SERVER_CAPABILITIES;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentToServer, AgentToServerFlags, RemoteConfigStatus, RemoteConfigStatuses,
     ServerErrorResponseType, ServerToAgent, ServerToAgentFlags,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 use support::{
     compressed_report, deploy, distribute, full_report, save_configuration, spawn, spawn_with_limit,
@@ -179,7 +179,7 @@ async fn a_queued_restart_is_delivered_once_as_a_command_only_reply() {
 
     // The agent declares AcceptsRestartCommand on top of the usual set.
     let mut report = full_report(&uid, "restartable", 1);
-    report.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+    report.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     exchange(&client, &url, &report).await;
 
     // A configuration is pending too — the command must never be combined with the offer.
@@ -199,12 +199,15 @@ async fn a_queued_restart_is_delivered_once_as_a_command_only_reply() {
     // restart bit too — the Server caches the last non-zero mask.)
     let follow_up = |sequence_num| {
         let mut report = compressed_report(&uid, sequence_num);
-        report.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+        report.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
         report
     };
     let reply = exchange(&client, &url, &follow_up(2)).await;
     let command = reply.command.expect("the restart command");
-    assert_eq!(command.r#type, opamp::proto::CommandType::Restart as i32);
+    assert_eq!(
+        command.r#type,
+        hivevm_opamp::proto::CommandType::Restart as i32
+    );
     assert!(reply.remote_config.is_none(), "command-only message");
     assert_eq!(reply.flags, 0);
 
@@ -264,10 +267,11 @@ async fn a_components_hash_is_answered_with_a_demand_for_the_full_map() {
     let uid = InstanceUid::default();
 
     let with_bit = |mut report: AgentToServer| {
-        report.capabilities |= opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
+        report.capabilities |=
+            hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
         report
     };
-    let hash_only = opamp::proto::AvailableComponents {
+    let hash_only = hivevm_opamp::proto::AvailableComponents {
         components: Default::default(),
         hash: b"h1".to_vec(),
     };
@@ -283,10 +287,10 @@ async fn a_components_hash_is_answered_with_a_demand_for_the_full_map() {
 
     // The full map arrives → stored, the demand stops, and the view names the components.
     let mut answer = with_bit(compressed_report(&uid, 2));
-    answer.available_components = Some(opamp::proto::AvailableComponents {
+    answer.available_components = Some(hivevm_opamp::proto::AvailableComponents {
         components: std::collections::HashMap::from([(
             "receiver/otlp".to_string(),
-            opamp::proto::ComponentDetails::default(),
+            hivevm_opamp::proto::ComponentDetails::default(),
         )]),
         hash: b"h1".to_vec(),
     });
@@ -315,14 +319,14 @@ async fn the_full_map_is_demanded_once_per_hash() {
 
     let reporting = |report: AgentToServer, hash: &[u8]| AgentToServer {
         capabilities: report.capabilities
-            | opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64,
-        available_components: Some(opamp::proto::AvailableComponents {
+            | hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64,
+        available_components: Some(hivevm_opamp::proto::AvailableComponents {
             components: Default::default(),
             hash: hash.to_vec(),
         }),
         ..report
     };
-    let demands = |reply: &opamp::proto::ServerToAgent| {
+    let demands = |reply: &hivevm_opamp::proto::ServerToAgent| {
         reply.flags & ServerToAgentFlags::ReportAvailableComponents as u64 != 0
     };
 
@@ -368,8 +372,9 @@ async fn an_agent_that_never_counts_is_asked_for_the_map_once() {
     let uid = InstanceUid::default();
 
     let mut report = full_report(&uid, "uncounted", 0);
-    report.capabilities |= opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
-    report.available_components = Some(opamp::proto::AvailableComponents {
+    report.capabilities |=
+        hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
+    report.available_components = Some(hivevm_opamp::proto::AvailableComponents {
         components: Default::default(),
         hash: b"h".to_vec(),
     });
@@ -393,7 +398,7 @@ async fn no_component_demand_without_the_declared_capability() {
     // The report carries a components hash but not the capability bit: the flag stays unset —
     // an undeclared capability is never exercised.
     let mut report = full_report(&uid, "quiet", 1);
-    report.available_components = Some(opamp::proto::AvailableComponents {
+    report.available_components = Some(hivevm_opamp::proto::AvailableComponents {
         components: Default::default(),
         hash: b"h".to_vec(),
     });
@@ -605,7 +610,7 @@ async fn a_poller_past_its_burst_is_answered_unavailable_in_the_body() {
     assert_eq!(error.r#type, ServerErrorResponseType::Unavailable as i32);
     assert!(matches!(
         error.details,
-        Some(opamp::proto::server_error_response::Details::RetryInfo(ref info))
+        Some(hivevm_opamp::proto::server_error_response::Details::RetryInfo(ref info))
             if info.retry_after_nanoseconds == 30_000_000_000
     ));
     assert_eq!(server.state.snapshot()[0].sequence_num, 2, "not processed");

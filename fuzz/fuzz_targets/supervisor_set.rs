@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use fleet_agent::config::ClientConfig;
 use libfuzzer_sys::fuzz_target;
-use opamp::proto::{AgentConfigMap, AgentConfigObject, AgentRemoteConfig};
+use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject, AgentRemoteConfig};
 
 static RUNNING: LazyLock<ClientConfig> = LazyLock::new(|| {
     toml::from_str("[supervisors]\ndelivered_env = [\"*\"]\ndelivered_args = true\n")

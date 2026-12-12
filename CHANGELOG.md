@@ -19,6 +19,15 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **The libraries' log targets carry their new names**
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
+  The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to
+  `hivevm-opamp`, `opamp-connect` to `hivevm-opamp-connect`, `fleet-transport` to
+  `hivevm-transport`, `fleet-tls` to `hivevm-tls` and `fleet-pki` to `hivevm-pki`. A line they
+  log, such as one of the listener, is logged under `hivevm_transport::server::listen` instead of
+  `fleet_transport::server::listen`. **What to do:** a `RUST_LOG` or a log filter that names
+  `opamp`, `opamp_connect`, `fleet_transport`, `fleet_tls` or `fleet_pki` names `hivevm_opamp`,
+  `hivevm_opamp_connect`, `hivevm_transport`, `hivevm_tls` or `hivevm_pki`.
 - **The Server's log targets name its modules by their new places**
   ([SRV-server-grouped-by-concern](docs/adr/SRV-server-grouped-by-concern.md)). The Server's
   modules are grouped by concern, so a line logged under `fleet_server::postgres::lease` is now

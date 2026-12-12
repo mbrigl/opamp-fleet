@@ -13,8 +13,8 @@ use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
 use fleet_server::trust::revocation::Revocations;
 use futures_util::StreamExt as _;
-use opamp::proto::AgentToServer;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::AgentToServer;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -83,7 +83,7 @@ impl Fleet {
         mark: bool,
         agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
     ) -> Self {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let ca = Ca::new(pki);
@@ -92,7 +92,7 @@ impl Fleet {
 
         let clock: Arc<dyn fleet_server::domain::time::Clock> =
             Arc::new(fleet_server::clock::SystemClock);
-        let der = fleet_tls::certificates(ca.pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(ca.pem.as_bytes()).expect("pem");
         let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         let revocations = Arc::new(
             Revocations::open(
@@ -179,9 +179,9 @@ impl Fleet {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = listener.local_addr().expect("addr");
         tokio::spawn(
-            fleet_transport::server::listen::Listener::new(
+            hivevm_transport::server::listen::Listener::new(
                 listener,
-                fleet_transport::server::listen::Handle::new(),
+                hivevm_transport::server::listen::Handle::new(),
             )
             .with_tls(planes.agent.rustls_config(true).expect("agent plane"))
             .serve(fleet_server::agent_app(state, admission)),
@@ -246,7 +246,7 @@ impl Fleet {
         let cert = self.ca.issue(self.dir.path(), name, name);
         let key =
             std::fs::read_to_string(self.dir.path().join(format!("{name}-key.pem"))).expect("key");
-        let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem");
         let serial = fleet_server::trust::ca::facts(der[0].as_ref())
             .expect("facts")
             .id
@@ -303,7 +303,7 @@ impl Fleet {
         key: &str,
         uid: &InstanceUid,
         sequence_num: u64,
-    ) -> opamp::proto::ServerToAgent {
+    ) -> hivevm_opamp::proto::ServerToAgent {
         let mut pem = key.as_bytes().to_vec();
         pem.extend_from_slice(cert.as_bytes());
         let client = reqwest::Client::builder()
@@ -325,7 +325,8 @@ impl Fleet {
             .await
             .expect("send");
         assert_eq!(response.status(), reqwest::StatusCode::OK);
-        opamp::proto::ServerToAgent::decode(response.bytes().await.expect("body")).expect("decode")
+        hivevm_opamp::proto::ServerToAgent::decode(response.bytes().await.expect("body"))
+            .expect("decode")
     }
 
     /// A WebSocket through the Gateway as the peer `(cert, key)`.
@@ -351,11 +352,11 @@ impl Fleet {
         >,
         tokio_tungstenite::tungstenite::Error,
     > {
-        let config = fleet_tls::client_builder()
-            .with_root_certificates(fleet_tls::root_store(self.ca.pem.as_bytes()).expect("roots"))
+        let config = hivevm_tls::client_builder()
+            .with_root_certificates(hivevm_tls::root_store(self.ca.pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-                fleet_tls::private_key(key.as_bytes()).expect("key"),
+                hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+                hivevm_tls::private_key(key.as_bytes()).expect("key"),
             )
             .expect("client config");
         let request =
@@ -528,9 +529,9 @@ async fn a_gateway_whose_list_goes_stale_admits_nobody() {
 /// Verifies: SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway
 #[tokio::test]
 async fn a_throttled_agent_behind_a_gateway_hears_unavailable_and_its_neighbour_does_not() {
-    let unavailable = |reply: &opamp::proto::ServerToAgent| {
+    let unavailable = |reply: &hivevm_opamp::proto::ServerToAgent| {
         reply.error_response.as_ref().is_some_and(|error| {
-            error.r#type == opamp::proto::ServerErrorResponseType::Unavailable as i32
+            error.r#type == hivevm_opamp::proto::ServerErrorResponseType::Unavailable as i32
         })
     };
     let fleet = Fleet::start_with(

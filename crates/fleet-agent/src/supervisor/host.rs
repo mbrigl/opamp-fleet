@@ -637,7 +637,7 @@ impl Host for CoreHost {
     fn report_health(&self, health: Health) -> Call<'_, ()> {
         Box::pin(async move {
             self.events
-                .send(ProcessEvent::Health(opamp::proto::ComponentHealth {
+                .send(ProcessEvent::Health(hivevm_opamp::proto::ComponentHealth {
                     healthy: health.healthy,
                     status: health.status,
                     last_error: health.last_error,
@@ -1136,7 +1136,7 @@ mod tests {
 
     fn apply(hash: &[u8]) -> ProcessCommand {
         ProcessCommand::ApplyConfig {
-            config: opamp::proto::AgentRemoteConfig {
+            config: hivevm_opamp::proto::AgentRemoteConfig {
                 config_hash: hash.to_vec(),
                 ..Default::default()
             },

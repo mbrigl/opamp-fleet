@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/api/packages.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/listeners/sections.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/trust/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/trust/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_plane/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
+- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/hivevm-tls/src/lib.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/hivevm-transport/src/loopback.rs` and `crates/hivevm-opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/hivevm-transport/src/client/backoff.rs` and `crates/hivevm-opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/hivevm-opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/hivevm-transport/src/server/` and `crates/hivevm-opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/api/packages.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/listeners/sections.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/trust/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/trust/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_plane/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
 
 ## Context
 
@@ -169,12 +169,12 @@ Forces that shape the rate limit:
     when the audit record holds back a CSR
     ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
 - **The Client honours `Unavailable` on both transports.**
-  [`opamp::client::protocol`](../../crates/opamp/src/client/protocol.rs) turns it into a wait,
-  the `retry_info` or 30 s without one.
+  [`hivevm_opamp::client::protocol`](../../crates/hivevm-opamp/src/client/protocol.rs) turns it into
+  a wait, the `retry_info` or 30 s without one.
   - On a WebSocket the Client closes the connection, waits, and reconnects with a full report from
-    every Agent it carries ([`ws.rs`](../../crates/opamp-connect/src/client/ws.rs)).
+    every Agent it carries ([`ws.rs`](../../crates/hivevm-opamp-connect/src/client/ws.rs)).
   - On plain HTTP it waits and resumes its routine reports
-    ([`http.rs`](../../crates/opamp-connect/src/client/http.rs)).
+    ([`http.rs`](../../crates/hivevm-opamp-connect/src/client/http.rs)).
 - **A refused message loses nothing.** The Server detects a gap in `sequence_num` and answers the
   next message it processes with `ReportFullState` (`fleet/session.rs`). The Baseline's *Retrying
   Messages* section lets a Client keep one up-to-date message of each kind rather than a queue.
@@ -237,8 +237,9 @@ bound the inputs and the named waits the clauses list.
    - an oversized message closes a WebSocket with `1009`;
    - an oversized reply is discarded rather than sent.
 
-   The shared helpers that implement this live in `crates/opamp`, `crates/opamp-connect` and
-   `crates/fleet-transport` ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+   The shared helpers that implement this live in `crates/hivevm-opamp`,
+   `crates/hivevm-opamp-connect` and `crates/hivevm-transport`
+   ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 
 4. **Reconnection belongs to the Client's transport layer, and a fleet comes back spread out.**
    - The first reconnect after an established connection is lost — cut, or closed by a Server
@@ -272,7 +273,7 @@ bound the inputs and the named waits the clauses list.
 5. **TLS is TLS 1.3 alone, on rustls with the `ring` provider, everywhere; no OpenSSL, no system
    TLS library.** `reqwest` requires the `tls12` feature of `rustls`, so the code holds the floor
    where it builds every configuration rather than in the build.
-   - `fleet_tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
+   - `hivevm_tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
      else: `TLS13_AES_256_GCM_SHA384`, `TLS13_AES_128_GCM_SHA256` and
      `TLS13_CHACHA20_POLY1305_SHA256`.
    - In a build with `post-quantum`, the provider also offers the hybrid key exchange group
@@ -298,11 +299,11 @@ bound the inputs and the named waits the clauses list.
      replaces both, so self-signed installations work. Trust is the operator's file, never a
      Server's instruction.
 
-6. **Plaintext on LOOPBACK alone, refused at startup elsewhere.** A listener without TLS is
-   accepted only on a LOOPBACK address. `fleet-transport`'s `Listener::serve` refuses a plaintext
-   listener on any other address, and `opamp_connect::client` refuses `ws://` or `http://` to any
-   other host. Each end refuses such a configuration at startup with a message naming the
-   setting. It never warns and continues.
+6. **Plaintext on LOOPBACK alone, refused at startup elsewhere.** A listener without TLS is accepted
+   only on a LOOPBACK address. `hivevm-transport`'s `Listener::serve` refuses a plaintext listener
+   on any other address, and `hivevm_opamp_connect::client` refuses `ws://` or `http://` to any
+   other host. Each end refuses such a configuration at startup with a message naming the setting.
+   It never warns and continues.
 
 7. **Two planes, each on a listener of its own, split by audience rather than by path.**
 
@@ -373,7 +374,7 @@ bound the inputs and the named waits the clauses list.
 
 15. **Every plane's server is built in one place, and 30 seconds bound the time to a
     connection's first request and to each HTTP/1 header read.** `listen::plane` serves each
-    plane an instance opens on `fleet_transport::server::listen`
+    plane an instance opens on `hivevm_transport::server::listen`
     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)), which serves
     plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds and
     hyper's own default, in two places on every listener:
@@ -386,7 +387,7 @@ bound the inputs and the named waits the clauses list.
     `axum_server` 0.9 installs a timer itself but turns the header-read timeout off. So the
     listener sets the timer and both timeouts, and rests on no default of the library. The
     timeout is a setting of the listener, `with_header_read_timeout`, so a test can drive it short.
-    `hyper-util` is a dependency of `fleet-transport`'s `server` feature for this.
+    `hyper-util` is a dependency of `hivevm-transport`'s `server` feature for this.
 
 16. **The TLS handshake deadline is stated, not inherited.** `TLS_HANDSHAKE_TIMEOUT` is 10 seconds
     on the acceptor of each plane the instance opens. It is `axum_server`'s default value, named in
@@ -410,7 +411,7 @@ bound the inputs and the named waits the clauses list.
       announced in the headers but never sent is therefore bounded as one that stops.
     - A body that falls behind is answered `408`, and whatever was staged from it is removed. A
       WebSocket message that falls behind closes its connection with `1008`.
-    - The floor holds on every listener `fleet-transport`'s server serves: the Agent plane, the
+    - The floor holds on every listener `hivevm-transport`'s server serves: the Agent plane, the
       Operator plane, the Gateway endpoint and the Supervisor Endpoint. It holds for every route,
       the package upload included, and on both HTTP versions.
     - The two values are named constants, the same everywhere. A knob is added when an
@@ -418,7 +419,7 @@ bound the inputs and the named waits the clauses list.
 
 19. **A connection cap per plane.** `max_connections` caps the Agent plane (default 10 000) and
     `[rest] max_connections` the Operator plane (default 256). `0` is refused at startup.
-    - The accept loop of `fleet-transport`'s listener applies the cap. A connection past the cap is
+    - The accept loop of `hivevm-transport`'s listener applies the cap. A connection past the cap is
       closed on accept, before the TLS handshake, while the connections already established keep
       working.
     - A fleet larger than the default raises the key together with the process's file-descriptor
@@ -429,8 +430,8 @@ bound the inputs and the named waits the clauses list.
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
 
-20. **HTTP/2 is bounded on every listener.** `fleet-transport`'s listener sets the HTTP/2 builder of
-    every listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
+20. **HTTP/2 is bounded on every listener.** `hivevm-transport`'s listener sets the HTTP/2 builder
+    of every listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
     - `H2_MAX_CONCURRENT_STREAMS` is 100 per connection.
     - A keep-alive ping is sent every `H2_KEEP_ALIVE_INTERVAL` (30 s).
     - A peer that leaves one unanswered for `H2_KEEP_ALIVE_TIMEOUT` (20 s) is dropped.
@@ -558,7 +559,7 @@ bound the inputs and the named waits the clauses list.
     - `host`, or `serial` and the CA role where the certificate names no host;
     - `instance_uid`, hex, where the message carries a valid one;
     - `bucket`: `agent`, `host` or `gateway`, naming the bucket that was empty;
-    - `route`: `opamp` with the `transport`, or `download`.
+    - `route`: `hivevm-opamp` with the `transport`, or `download`.
 
     The entries are aggregated by event and peer address under the bound on refusals of
     [SEC-append-only-audit-record §4](SEC-append-only-audit-record.md). A host that floods costs at
@@ -585,7 +586,7 @@ bound the inputs and the named waits the clauses list.
 - Response compression on plain HTTP.
 - A connection cap on the Client's own listeners. The Gateway endpoint's cap is
   [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md)'s. The
-  Supervisor Endpoint carries the bounds of `fleet-transport`'s listener and no cap.
+  Supervisor Endpoint carries the bounds of `hivevm-transport`'s listener and no cap.
 - A rate limit on the Operator plane, guarded by the Operator plane's authentication and the
   failed-admission throttle
   ([SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)).
@@ -695,8 +696,8 @@ None.
   the price of owning connection tracking and shutdown, which `axum_server` implements.
 - **A per-plane `header_read_timeout_secs` key.** A key whose only sensible value is the framework
   default is a knob nobody turns.
-- **The bound as a shared layer in `crates/opamp`.** It is one framework's builder knob in one
-  binary; the Client's outbound transports have no counterpart
+- **The bound as a shared layer in `crates/hivevm-opamp`.** It is one framework's builder knob in
+  one binary; the Client's outbound transports have no counterpart
   ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 - **HTTP/2 bounds and connection caps as `server.toml` keys alike.** A cap depends on the size of
   the fleet, so an operator must be able to raise it. The HTTP/2 numbers depend on the protocol's
@@ -846,8 +847,8 @@ None.
   - `ServerErrorResponse.retry_info`;
   - *Retrying Messages*.
 - The vendored Baseline schema,
-  [`opamp.proto`](../../crates/opamp/proto/v0.20.0/opamp/v1/opamp.proto): `ServerErrorResponse`,
-  `ServerErrorResponseType`, `RetryInfo`.
+  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto):
+  `ServerErrorResponse`, `ServerErrorResponseType`, `RetryInfo`.
 - [RFC 6585 section 4](https://datatracker.ietf.org/doc/html/rfc6585#section-4) (`429`).
 - The code the rate limit builds on:
   - [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs): the routes' `admit`
@@ -861,11 +862,11 @@ None.
   - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs): the `sequence_num` gap;
   - [`audit_log.rs`](../../crates/fleet-server/src/stores/audit_log.rs): the `unrecorded_before`
     count;
-  - [`server.rs`](../../crates/opamp-connect/src/server.rs): the `Handler` dispatch;
+  - [`server.rs`](../../crates/hivevm-opamp-connect/src/server.rs): the `Handler` dispatch;
   - the Client's handling of `Unavailable` in
-    [`protocol.rs`](../../crates/opamp/src/client/protocol.rs),
-    [`ws.rs`](../../crates/opamp-connect/src/client/ws.rs) and
-    [`http.rs`](../../crates/opamp-connect/src/client/http.rs);
+    [`protocol.rs`](../../crates/hivevm-opamp/src/client/protocol.rs),
+    [`ws.rs`](../../crates/hivevm-opamp-connect/src/client/ws.rs) and
+    [`http.rs`](../../crates/hivevm-opamp-connect/src/client/http.rs);
   - its routing by `instance_uid` in [`engine.rs`](../../crates/fleet-agent/src/engine.rs);
   - the Gateway's per-exchange `Downstream` in
     [`gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs) and its downward routing in
@@ -982,14 +983,14 @@ The transports and the message size limit (clauses 1 to 3):
   `scheme_selects_the_transport`, `rejects_an_unknown_scheme_and_unknown_keys` (clause 2);
   [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs):
   `a_configuration_rollout_reaches_a_polling_client` (clause 2).
-- [`crates/fleet-transport/src/websocket.rs`](../../crates/fleet-transport/src/websocket.rs):
+- [`crates/hivevm-transport/src/websocket.rs`](../../crates/hivevm-transport/src/websocket.rs):
   `every_websocket_reads_into_a_small_buffer_under_the_configured_limit` (clause 3). Both ends
   build their WebSocket configuration there, with the configured limit.
 -
-  [`crates/opamp-connect/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
+  [`crates/hivevm-opamp-connect/tests/client_connection.rs`](../../crates/hivevm-opamp-connect/tests/client_connection.rs):
   `a_websocket_message_larger_than_the_read_buffer_arrives_whole` (clause 3).
 -
-  [`crates/opamp-connect/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
+  [`crates/hivevm-opamp-connect/tests/server_endpoint.rs`](../../crates/hivevm-opamp-connect/tests/server_endpoint.rs):
   `an_oversized_message_left_unread_is_answered_by_a_graceful_close` (clause 3). The peer reads
   the `1009` close, not a reset.
 -
@@ -1000,27 +1001,29 @@ The transports and the message size limit (clauses 1 to 3):
 Reconnection, the cap on a named wait, and the bound on new connections (clause 4):
 
 -
-  [`crates/fleet-transport/src/client/backoff.rs`](../../crates/fleet-transport/src/client/backoff.rs):
+  [`crates/hivevm-transport/src/client/backoff.rs`](../../crates/hivevm-transport/src/client/backoff.rs):
   `backoff_doubles_and_caps_within_its_jittered_bounds`,
   `two_backoffs_do_not_produce_the_same_ladder`,
   `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds` and
   `a_named_wait_is_floored_at_the_next_step`;
-- [`crates/opamp-connect/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
+-
+  [`crates/hivevm-opamp-connect/src/client/ws.rs`](../../crates/hivevm-opamp-connect/src/client/ws.rs):
   `a_refused_upgrade_waits_its_retry_after_or_the_next_step`,
   `a_named_wait_past_the_cap_waits_the_cap`, `an_unavailable_of_a_day_waits_the_cap`,
   `an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top` and
   `consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled`;
-- [`crates/opamp-connect/src/client/http.rs`](../../crates/opamp-connect/src/client/http.rs):
+-
+  [`crates/hivevm-opamp-connect/src/client/http.rs`](../../crates/hivevm-opamp-connect/src/client/http.rs):
   `refusals_that_name_no_wait_are_polled_at_growing_intervals`;
 -
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after`, at a rate of 20;
   `a_tls_connection_past_the_rate_is_answered_503_over_http_1_1`;
   `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
-  `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed`: a connection past
-  the rate that speaks HTTP/2 anyway gets no answer and is closed;
+  `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed`: a connection past the
+  rate that speaks HTTP/2 anyway gets no answer and is closed;
 -
-  [`crates/fleet-transport/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
+  [`crates/hivevm-transport/src/server/listen.rs`](../../crates/hivevm-transport/src/server/listen.rs):
   `the_bucket_takes_its_rate_and_refills_at_it`, the rate of 200 a second without a listener;
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_new_connection_rate_and_the_drain_are_bounded`, the default of 200 and the refused `0`.
@@ -1034,19 +1037,19 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
   build in the Dev Container, which has no cmake.
   [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   exercises the rustls stack on both ends.
-- [`crates/fleet-tls/src/lib.rs`](../../crates/fleet-tls/src/lib.rs):
+- [`crates/hivevm-tls/src/lib.rs`](../../crates/hivevm-tls/src/lib.rs):
   `the_provider_offers_tls_1_3_suites_alone` (clause 5);
-  [`crates/fleet-transport/src/loopback.rs`](../../crates/fleet-transport/src/loopback.rs):
+  [`crates/hivevm-transport/src/loopback.rs`](../../crates/hivevm-transport/src/loopback.rs):
   `only_the_loopback_literals_are_loopback` (clause 6).
 -
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_client_offering_only_tls_1_2_is_refused` (clause 5),
   `a_plaintext_listener_off_the_loopback_is_refused` (clause 6).
 -
-  [`crates/opamp-connect/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
+  [`crates/hivevm-opamp-connect/tests/client_connection.rs`](../../crates/hivevm-opamp-connect/tests/client_connection.rs):
   `a_tls12_only_server_fails_the_handshake` (clause 5).
 -
-  [`crates/opamp-connect/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
+  [`crates/hivevm-opamp-connect/src/client/connection.rs`](../../crates/hivevm-opamp-connect/src/client/connection.rs):
   `plaintext_is_refused_off_the_loopback_literals` and
   `plaintext_off_the_loopback_is_refused_before_connecting` (clauses 2, 6).
 - [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
@@ -1120,30 +1123,30 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   `a_connection_that_never_finishes_its_headers_is_hung_up_on`,
   `an_established_session_outlives_the_header_bound` (clauses 15, 18).
 - Clause 15's first-request bound, with the bound driven short, in
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_peer_silent_before_its_first_request_is_hung_up_on`,
   `a_peer_silent_after_the_tls_handshake_is_hung_up_on`.
-- Clause 18's floor, over real connections to `fleet-transport`'s listener with the floor driven
+- Clause 18's floor, over real connections to `hivevm-transport`'s listener with the floor driven
   short. The tests run in real time, since a paused clock fires a socket's timeouts at once.
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_body_that_never_arrives_is_answered_408`, `a_body_that_trickles_is_answered_408`,
   `a_slow_body_above_the_floor_is_taken_whole`;
-  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
+  [`crates/hivevm-opamp-connect/tests/server_listen.rs`](../../crates/hivevm-opamp-connect/tests/server_listen.rs):
   `a_websocket_message_that_trickles_closes_with_1008`,
   `a_message_kept_open_by_pings_between_its_fragments_closes_with_1008`,
   `an_idle_websocket_stays_open`;
   [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`, on the Operator plane.
 - The end of a session after its close, in
-  [`crates/opamp-connect/src/server.rs`](../../crates/opamp-connect/src/server.rs), each also marked
-  `Verifies: SEC-writes-held-to-pace-floor`. The drain after the close is
+  [`crates/hivevm-opamp-connect/src/server.rs`](../../crates/hivevm-opamp-connect/src/server.rs),
+  each also marked `Verifies: SEC-writes-held-to-pace-floor`. The drain after the close is
   [SEC-writes-held-to-pace-floor §7](SEC-writes-held-to-pace-floor.md)'s:
   - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
     `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`, after the `1009` close
     of clause 3;
   - `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`.
 - Clause 17, in
-  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
+  [`crates/hivevm-opamp-connect/tests/server_listen.rs`](../../crates/hivevm-opamp-connect/tests/server_listen.rs):
   `a_spread_drain_closes_the_sessions_over_its_window` and
   `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`;
   [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
@@ -1151,19 +1154,19 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   [`crates/fleet-server/tests/shutdown_signal.rs`](../../crates/fleet-server/tests/shutdown_signal.rs):
   `sigterm_shuts_the_server_down_gracefully`.
 - Clause 19: in
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs),
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs),
   `connections_past_the_cap_are_refused_while_established_ones_keep_working`;
   in
-  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
+  [`crates/hivevm-opamp-connect/tests/server_listen.rs`](../../crates/hivevm-opamp-connect/tests/server_listen.rs),
   `a_websocket_session_holds_its_place_of_the_cap`;
   in [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs),
   `max_connections_defaults_per_plane_and_zero_is_refused`.
 - Clause 20, with the frames written by hand, since the workspace has no HTTP/2 client:
   - `an_http2_peer_is_offered_a_hundred_streams_at_most` in
-    [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+    [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
     the listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
   - `an_http2_peer_that_answers_no_ping_is_dropped` in
-    [`crates/fleet-transport/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs),
+    [`crates/hivevm-transport/src/server/listen.rs`](../../crates/hivevm-transport/src/server/listen.rs),
     with both keep-alive bounds driven short;
   - `a_listener_pings_http2_every_thirty_seconds_and_waits_twenty` in the same file: a listener
     built without the test's seam carries the stated keep-alive bounds.

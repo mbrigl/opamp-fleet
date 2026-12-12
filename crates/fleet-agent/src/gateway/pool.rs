@@ -19,10 +19,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use fleet_transport::client::ws::{Live, Liveness};
 use futures_util::{SinkExt, StreamExt};
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_transport::client::ws::{Live, Liveness};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tracing::{debug, info, warn};
@@ -73,7 +73,7 @@ impl Pool {
     ///
     /// The message is forwarded **unchanged** (CLT-modes-and-gateway): this encodes exactly what arrived.
     pub async fn forward(&self, uid: InstanceUid, report: &AgentToServer) -> Result<(), String> {
-        let frame = opamp::frame::encode_within(report, self.limit)
+        let frame = hivevm_opamp::frame::encode_within(report, self.limit)
             .map_err(|e| format!("cannot forward a report of {uid}: {e}"))?;
 
         // Two attempts: the assigned connection may have died between the last send and this one,
@@ -154,9 +154,9 @@ impl Pool {
         let mut upstream = crate::connection::transport::connection(&self.config)?;
         upstream.max_message_size = self.limit;
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping
-        // sent half-way, is taken for lost, by `fleet-transport`'s watch; opening is bounded by
+        // sent half-way, is taken for lost, by `hivevm-transport`'s watch; opening is bounded by
         // `connect_websocket` (API-silent-websocket-is-ended).
-        let silence = opamp_connect::client::ws::silence_of(upstream.heartbeat);
+        let silence = hivevm_opamp_connect::client::ws::silence_of(upstream.heartbeat);
         let socket = upstream.connect_websocket().await?;
 
         let (mut sink, mut stream) = socket.split();
@@ -210,7 +210,7 @@ impl Pool {
                     Ok(Message::Close(_)) | Err(_) => break,
                     Ok(_) => continue,
                 };
-                match opamp::frame::decode::<ServerToAgent>(&payload, limit) {
+                match hivevm_opamp::frame::decode::<ServerToAgent>(&payload, limit) {
                     // Routing is by `instance_uid` alone (CLT-modes-and-gateway §13): a message for an Agent
                     // this Gateway has never carried is dropped, never broadcast.
                     Ok(reply) => match InstanceUid::from_wire(&reply.instance_uid) {

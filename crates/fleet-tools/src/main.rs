@@ -47,10 +47,10 @@ enum Tree {
 fn main() -> ExitCode {
     // reqwest is built with `rustls-no-provider`, which refuses to construct a TLS client until a
     // process-wide provider exists (SEC-tls13-bounded-input-capped-waits).
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     // Whether this build carries ML-DSA-65: without it every ML-DSA option is refused
     // (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5).
-    let ml_dsa_65 = fleet_pki::ml_dsa::available();
+    let ml_dsa_65 = hivevm_pki::ml_dsa::available();
     let result = match Cli::parse().tree {
         Tree::Package(command) => package::run(command, ml_dsa_65).map(|()| 0),
         Tree::Pki(command) => pki::run(command, ml_dsa_65),

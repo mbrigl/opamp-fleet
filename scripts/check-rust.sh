@@ -5,32 +5,32 @@
 # gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build and the
 # tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
-# The opamp-connect crate is linted once per feature as well: inside the workspace Cargo builds it
-# with every feature any crate asks for, so only a build of each feature on its own shows that it
-# stands alone (DEV-ten-crates-drivers-apart §3); opamp has no feature, and the workspace's lint
-# is its lint. So is fleet-pki, with no feature, with `issue`,
-# with `post-quantum` and with both, fleet-tls, with no feature, with `client`, with
-# `post-quantum` and with both, and fleet-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-ten-crates-drivers-apart §3). opamp-connect and fleet-transport
-# have no `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
+# The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
+# builds it with every feature any crate asks for, so only a build of each feature on its own shows
+# that it stands alone (DEV-ten-crates-drivers-apart §3); hivevm-opamp has no feature, and the
+# workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with `post-quantum`
+# and with both, hivevm-tls, with no feature, with `client`, with `post-quantum` and with both, and
+# hivevm-transport, with no feature, with `response`, with `client` and with `server`
+# (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and hivevm-transport have no
+# `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
 #
 # The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
-# `issue` of fleet-pki. A build of several packages unifies their features, and the Client's tests
+# `issue` of hivevm-pki. A build of several packages unifies their features, and the Client's tests
 # turn `issue` on, so only the graph of the one package shows what its release build links. The
 # check runs in every scope.
 #
-# opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the normal
-# dependency graph of opamp-connect, read for that package alone with `client` and `server`, must
-# not name fleet-pki, which fleet-tls names only behind its own `post-quantum`, a feature no crate
-# of that graph turns on. The graph must name its root, or the check fails as one that cannot run.
-# The check runs in every scope.
+# hivevm-opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the normal
+# dependency graph of hivevm-opamp-connect, read for that package alone with `client` and `server`,
+# must not name hivevm-pki, which hivevm-tls names only behind its own `post-quantum`, a feature no
+# crate of that graph turns on. The graph must name its root, or the check fails as one that cannot
+# run. The check runs in every scope.
 #
-# A build of fleet-transport without a feature has no dependency
-# (DEV-ten-crates-drivers-apart §29): the normal and build dependency graph of fleet-transport
-# alone, with its default features, none, must name fleet-transport and nothing else. The graph
+# A build of hivevm-transport without a feature has no dependency
+# (DEV-ten-crates-drivers-apart §29): the normal and build dependency graph of hivevm-transport
+# alone, with its default features, none, must name hivevm-transport and nothing else. The graph
 # is read on its own, so a failing 'cargo tree' fails the run, and a graph that does not name
-# fleet-transport fails as one that cannot run. The check runs in every scope.
+# hivevm-transport fails as one that cannot run. The check runs in every scope.
 #
 # fleet-agent is linted without any wrapped Supervisor kind and with each one alone, and tested
 # without any: the default build carries every kind, so only these show that a build leaving one
@@ -40,18 +40,18 @@
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
-# SEC-key-exchange-hybrid-ml-kem §7). Only fleet-pki and fleet-tls carry that code, and the
+# SEC-key-exchange-hybrid-ml-kem §7). Only hivevm-pki and hivevm-tls carry that code, and the
 # programs fleet-agent, fleet-server and fleet-tools have a feature that only forwards to theirs
 # (DEV-post-quantum-in-tls-pki §1 to §3). So the dependency graph of the default build is held to
 # name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the three programs'
-# feature to name both. In the default graph fleet-pki has no edge to `x509-cert`
+# feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
 # (DEV-post-quantum-in-tls-pki §1): fleet-core's `p12-keystore` brings the same version, so the
 # check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #
-# The products' development dependencies turn on `post-quantum` of fleet-pki and of fleet-tls, so
+# The products' development dependencies turn on `post-quantum` of hivevm-pki and of hivevm-tls, so
 # every test build of the workspace carries the feature, and the workspace is built, tested and
-# linted once (DEV-post-quantum-in-tls-pki §6). Where fleet-pki is in scope, its tests and
-# doctests run once more without the feature, with `issue`, and where fleet-tls is, its own with
+# linted once (DEV-post-quantum-in-tls-pki §6). Where hivevm-pki is in scope, its tests and
+# doctests run once more without the feature, with `issue`, and where hivevm-tls is, its own with
 # `client`, so their default code is tested too. The plain build of the selection takes no
 # development dependency, so it compiles each program in scope without `post-quantum`.
 #
@@ -67,26 +67,26 @@
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against
-# the merge base with origin/main, else main, untracked files included, and every workspace crate
-# that depends on one of them by a normal, build or development dependency, transitively, read from
+# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against the
+# merge base with origin/main, else main, untracked files included, and every workspace crate that
+# depends on one of them by a normal, build or development dependency, transitively, read from
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
 # its sources compiles in through include_str! or include_bytes!. The pass builds, tests and lints
-# the affected crates. The lints of opamp-connect per feature, the lints of fleet-agent per kind
-# with its test without any, the lints of fleet-pki, of fleet-tls and of fleet-transport per
-# feature, the tests of fleet-pki and of fleet-tls without `post-quantum`, the check of each
-# program without it, and the token tests of fleet-server and of fleet-tools run where that crate
-# is affected. The fuzz targets are checked where fuzz/ changed or an affected crate is one
+# the affected crates. The lints of hivevm-opamp-connect per feature, the lints of fleet-agent per
+# kind with its test without any, the lints of hivevm-pki, of hivevm-tls and of hivevm-transport per
+# feature, the tests of hivevm-pki and of hivevm-tls without `post-quantum`, the check of each
+# program without it, and the token tests of fleet-server and of fleet-tools run where that crate is
+# affected. The fuzz targets are checked where fuzz/ changed or an affected crate is one
 # fuzz/Cargo.toml depends on. The structural tests, the other tests that read the tree where their
 # crate is not affected (the workspace pass runs them where it is), the refusal of an unmarked one,
 # the dependency-graph checks of the post-quantum feature, the checks of the Client's link to
-# issuing code, of opamp-connect's link to fleet-pki and of fleet-transport's dependencies, and the
-# format check run in every scope. A change to the root Cargo.toml, Cargo.lock, rust-toolchain.toml,
-# a file under .cargo/, this script or a library it sources runs the whole workspace, as does a run
-# on main or without a merge base. The first line names the affected crates, or why the run is
-# whole. CI runs the script without --changed, so the whole workspace, on every pull request.
-# scripts/lib/scope.sh reads the changed paths, the graph and the changed crates, as
-# scripts/check-release-build.sh reads them.
+# issuing code, of hivevm-opamp-connect's link to hivevm-pki and of hivevm-transport's dependencies,
+# and the format check run in every scope. A change to the root Cargo.toml, Cargo.lock,
+# rust-toolchain.toml, a file under .cargo/, this script or a library it sources runs the whole
+# workspace, as does a run on main or without a merge base. The first line names the affected
+# crates, or why the run is whole. CI runs the script without --changed, so the whole workspace, on
+# every pull request. scripts/lib/scope.sh reads the changed paths, the graph and the changed
+# crates, as scripts/check-release-build.sh reads them.
 #
 # The tests run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
@@ -244,7 +244,7 @@ if ((scoped)); then
   sel=()
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
-# The programs, whose `post-quantum` feature forwards to fleet-pki and fleet-tls alone
+# The programs, whose `post-quantum` feature forwards to hivevm-pki and hivevm-tls alone
 # (DEV-post-quantum-in-tls-pki §3): the graph with their feature is the release's.
 programs=(fleet-agent fleet-server fleet-tools)
 graph_features="$(printf '%s/post-quantum,' "${programs[@]}")"
@@ -273,35 +273,35 @@ for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
     exit 1
   fi
 done
-# fleet-pki brings x509-cert only with `post-quantum` (DEV-post-quantum-in-tls-pki §1). The same
+# hivevm-pki brings x509-cert only with `post-quantum` (DEV-post-quantum-in-tls-pki §1). The same
 # version reaches the default graph through fleet-core's p12-keystore, so for each x509-cert that
-# graph names, the crates that depend on it directly are read, and fleet-pki must not be one. Each
-# is read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
+# graph names, the crates that depend on it directly are read, and hivevm-pki must not be one. Each
+# is read on its own, so a failing 'cargo tree' fails the run instead of reading as no hivevm-pki.
 while read -r version; do
   [[ -n "$version" ]] || continue
   spec="x509-cert@${version#v}"
   if ! dependents="$(cargo tree --workspace --locked -e normal,build --target all -i "$spec" \
     --depth 1 --prefix none --format '{p}')"; then
-    echo "'cargo tree -i $spec' failed, so the check that fleet-pki links x509-cert only with" \
+    echo "'cargo tree -i $spec' failed, so the check that hivevm-pki links x509-cert only with" \
       "post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
     exit 1
   fi
   # A tree that does not name its root is no inverted tree of x509-cert, and proves nothing.
   if ! awk -v v="$version" '$1 == "x509-cert" && $2 == v { found = 1 } END { exit !found }' \
     <<< "$dependents"; then
-    echo "'cargo tree -i $spec' printed no tree of x509-cert, so the check that fleet-pki links" \
+    echo "'cargo tree -i $spec' printed no tree of x509-cert, so the check that hivevm-pki links" \
       "x509-cert only with post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
     exit 1
   fi
-  if grep -qE '^fleet-pki ' <<< "$dependents"; then
-    echo "the default build links x509-cert through fleet-pki, which takes it only with" \
+  if grep -qE '^hivevm-pki ' <<< "$dependents"; then
+    echo "the default build links x509-cert through hivevm-pki, which takes it only with" \
       "post-quantum (DEV-post-quantum-in-tls-pki §1); 'cargo tree -e normal,features -i $spec'" \
       "shows the path" >&2
     exit 1
   fi
 done < <(awk '$1 == "x509-cert" { print $2 }' <<< "$default_graph" | sort -u)
 # The Client's normal graph, each line a package and the features Cargo resolved for it there.
-# Read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
+# Read on its own, so a failing 'cargo tree' fails the run instead of reading as no hivevm-pki.
 if ! client_graph="$(cargo tree -p fleet-agent --locked -e normal --target all --all-features \
   --prefix none --format '{p} [{f}]')"; then
   echo "'cargo tree -p fleet-agent' failed, so the check that the Client links no issuing code" \
@@ -314,11 +314,11 @@ if ! grep -qE '^fleet-agent ' <<< "$client_graph"; then
     "links no issuing code (DEV-ten-crates-drivers-apart §24) cannot run" >&2
   exit 1
 fi
-client_pki="$(grep -E '^fleet-pki ' <<< "$client_graph" || true)"
+client_pki="$(grep -E '^hivevm-pki ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
   echo "the Client links issuing code: the normal dependency graph of fleet-agent turns on" \
-    "'issue' of fleet-pki, which only its tests may (DEV-ten-crates-drivers-apart §24);" \
-    "'cargo tree -p fleet-agent -e normal,features -i fleet-pki' shows the path" >&2
+    "'issue' of hivevm-pki, which only its tests may (DEV-ten-crates-drivers-apart §24);" \
+    "'cargo tree -p fleet-agent -e normal,features -i hivevm-pki' shows the path" >&2
   exit 1
 fi
 # The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
@@ -337,50 +337,50 @@ if [[ -n "$proxy_on" ]]; then
     "'cargo tree -p fleet-agent -e normal,features -i reqwest' shows the path" >&2
   exit 1
 fi
-# opamp-connect's normal graph with both sides, each line a package.
-# Read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
-if ! opamp_graph="$(cargo tree -p opamp-connect --locked -e normal --target all --no-default-features \
+# hivevm-opamp-connect's normal graph with both sides, each line a package.
+# Read on its own, so a failing 'cargo tree' fails the run instead of reading as no hivevm-pki.
+if ! opamp_graph="$(cargo tree -p hivevm-opamp-connect --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
-  echo "'cargo tree -p opamp-connect' failed, so the check that opamp-connect links no fleet-pki" \
+  echo "'cargo tree -p hivevm-opamp-connect' failed, so the check that hivevm-opamp-connect links no hivevm-pki" \
     "(DEV-ten-crates-drivers-apart §25) cannot run" >&2
   exit 1
 fi
-# A graph that names neither opamp-connect nor its fleet-tls is no graph of opamp-connect, and
-# proves nothing.
-if ! grep -qE '^opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^fleet-tls ' <<< "$opamp_graph"; then
-  echo "'cargo tree -p opamp-connect' printed no graph that names opamp-connect and fleet-tls, so" \
-    "the check that opamp-connect links no fleet-pki (DEV-ten-crates-drivers-apart §25)" \
+# A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of
+# hivevm-opamp-connect, and proves nothing.
+if ! grep -qE '^hivevm-opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^hivevm-tls ' <<< "$opamp_graph"; then
+  echo "'cargo tree -p hivevm-opamp-connect' printed no graph that names hivevm-opamp-connect and hivevm-tls, so" \
+    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-ten-crates-drivers-apart §25)" \
     "cannot run" >&2
   exit 1
 fi
-if grep -qE '^fleet-pki ' <<< "$opamp_graph"; then
-  echo "opamp-connect links fleet-pki: the normal dependency graph of opamp-connect with client" \
-    "and server names it, which fleet-tls takes only behind its own post-quantum" \
-    "(DEV-ten-crates-drivers-apart §25, §26); 'cargo tree -p opamp-connect" \
-    "-e normal,features --no-default-features --features client,server -i fleet-pki' shows the" \
+if grep -qE '^hivevm-pki ' <<< "$opamp_graph"; then
+  echo "hivevm-opamp-connect links hivevm-pki: the normal dependency graph of hivevm-opamp-connect with client" \
+    "and server names it, which hivevm-tls takes only behind its own post-quantum" \
+    "(DEV-ten-crates-drivers-apart §25, §26); 'cargo tree -p hivevm-opamp-connect" \
+    "-e normal,features --no-default-features --features client,server -i hivevm-pki' shows the" \
     "path" >&2
   exit 1
 fi
-# fleet-transport's graph without a feature, each line a package. Read on its own, so a failing
+# hivevm-transport's graph without a feature, each line a package. Read on its own, so a failing
 # 'cargo tree' fails the run instead of reading as a graph without a dependency.
-if ! transport_graph="$(cargo tree -p fleet-transport --locked -e normal,build --target all \
+if ! transport_graph="$(cargo tree -p hivevm-transport --locked -e normal,build --target all \
   --prefix none --format '{p}')"; then
-  echo "'cargo tree -p fleet-transport' failed, so the check that a build of fleet-transport" \
+  echo "'cargo tree -p hivevm-transport' failed, so the check that a build of hivevm-transport" \
     "without a feature has no dependency (DEV-ten-crates-drivers-apart §29) cannot run" >&2
   exit 1
 fi
-# A graph that does not name its root is no graph of fleet-transport, and proves nothing.
-if ! grep -qE '^fleet-transport ' <<< "$transport_graph"; then
-  echo "'cargo tree -p fleet-transport' printed no graph of fleet-transport, so the check that a" \
+# A graph that does not name its root is no graph of hivevm-transport, and proves nothing.
+if ! grep -qE '^hivevm-transport ' <<< "$transport_graph"; then
+  echo "'cargo tree -p hivevm-transport' printed no graph of hivevm-transport, so the check that a" \
     "build of it without a feature has no dependency (DEV-ten-crates-drivers-apart §29)" \
     "cannot run" >&2
   exit 1
 fi
-transport_deps="$(grep -vE '^fleet-transport ' <<< "$transport_graph" || true)"
+transport_deps="$(grep -vE '^hivevm-transport ' <<< "$transport_graph" || true)"
 if [[ -n "$transport_deps" ]]; then
-  echo "a build of fleet-transport without a feature has a dependency, which" \
+  echo "a build of hivevm-transport without a feature has a dependency, which" \
     "DEV-ten-crates-drivers-apart §29 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
-    "'cargo tree -p fleet-transport -e normal,build,features' shows why" >&2
+    "'cargo tree -p hivevm-transport -e normal,build,features' shows why" >&2
   exit 1
 fi
 # The tests run under cargo-nextest, a process per test, without a retry, and the
@@ -407,18 +407,18 @@ if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
 fi
-# fleet-pki and fleet-tls without `post-quantum`, which the products' development dependencies turn
-# on in every test build of the workspace: each package alone, so nothing unifies the feature on
-# (DEV-post-quantum-in-tls-pki §6).
-if in_scope fleet-pki; then
-  env "${unnamed[@]}" cargo nextest run -p fleet-pki --locked --no-default-features --features issue \
+# hivevm-pki and hivevm-tls without `post-quantum`, which the products' development dependencies
+# turn on in every test build of the workspace: each package alone, so nothing unifies the feature
+# on (DEV-post-quantum-in-tls-pki §6).
+if in_scope hivevm-pki; then
+  env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features --features issue \
     --retries 0
-  env "${unnamed[@]}" cargo test -p fleet-pki --locked --no-default-features --features issue --doc
+  env "${unnamed[@]}" cargo test -p hivevm-pki --locked --no-default-features --features issue --doc
 fi
-if in_scope fleet-tls; then
-  env "${unnamed[@]}" cargo nextest run -p fleet-tls --locked --no-default-features --features client \
+if in_scope hivevm-tls; then
+  env "${unnamed[@]}" cargo nextest run -p hivevm-tls --locked --no-default-features --features client \
     --retries 0
-  env "${unnamed[@]}" cargo test -p fleet-tls --locked --no-default-features --features client --doc
+  env "${unnamed[@]}" cargo test -p hivevm-tls --locked --no-default-features --features client --doc
 fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
@@ -435,24 +435,24 @@ if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
 fi
 cargo fmt --all --check
 if ((${#sel[@]})); then cargo clippy "${sel[@]}" --all-targets --locked -- -D warnings; fi
-if in_scope opamp-connect; then
+if in_scope hivevm-opamp-connect; then
   for feature in "" client server; do
-    cargo clippy -p opamp-connect --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+    cargo clippy -p hivevm-opamp-connect --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
-if in_scope fleet-pki; then
+if in_scope hivevm-pki; then
   for feature in "" issue post-quantum issue,post-quantum; do
-    cargo clippy -p fleet-pki --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+    cargo clippy -p hivevm-pki --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
-if in_scope fleet-tls; then
+if in_scope hivevm-tls; then
   for feature in "" client post-quantum client,post-quantum; do
-    cargo clippy -p fleet-tls --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+    cargo clippy -p hivevm-tls --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
-if in_scope fleet-transport; then
+if in_scope hivevm-transport; then
   for feature in "" response client server; do
-    cargo clippy -p fleet-transport --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+    cargo clippy -p hivevm-transport --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
 # The wrapped kinds are the features of fleet-agent's [features] table other than `default` and

@@ -279,11 +279,11 @@ fn a_listed_collector_runs_on_the_entries_the_operator_placed() {
     let storage = fleet_agent::platform::storage::Storage::new(supervisor_dir.clone())
         .expect("the supervisor's dir");
     storage
-        .store_remote_config(&opamp::proto::AgentRemoteConfig {
-            config: Some(opamp::proto::AgentConfigMap {
+        .store_remote_config(&hivevm_opamp::proto::AgentRemoteConfig {
+            config: Some(hivevm_opamp::proto::AgentConfigMap {
                 config_map: std::collections::HashMap::from([(
                     "fleet".to_string(),
-                    opamp::proto::AgentConfigObject {
+                    hivevm_opamp::proto::AgentConfigObject {
                         body: b"receivers: {}\n".to_vec(),
                         ..Default::default()
                     },

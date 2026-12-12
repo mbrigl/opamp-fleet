@@ -7,34 +7,33 @@
 #
 # The crates it tests are not named here but read from Cargo's resolve: fleet-agent and every
 # workspace crate it reaches through a normal or a build dependency, on any target. A crate the
-# Client gains is tested without an edit here, and one only the Server builds stays out, as does
-# one fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the
-# Client runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows
-# path, fleet-core is what the Client shares with the Server, fleet-pki reads the certificates of
-# both, fleet-tls builds the TLS and the HTTPS clients of both, and fleet-transport holds the
+# Client gains is tested without an edit here, and one only the Server builds stays out, as does one
+# fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the Client
+# runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows path,
+# fleet-core is what the Client shares with the Server, hivevm-pki reads the certificates of both,
+# hivevm-tls builds the TLS and the HTTPS clients of both, and hivevm-transport holds the
 # connections both share, whose listener wakes its writers differently on each platform
-# (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart).
-# opamp-connect is built with both of its features, as a Gateway serves its downstreams with its
-# endpoint on fleet-transport's listener, which fleet-agent names with `server`; opamp has no
-# feature (DEV-ten-crates-drivers-apart §3).
-# fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
-# included (OPS-operator-program-fleetctl). The development dependencies of the products turn on
-# the post-quantum feature of fleet-pki and fleet-tls, as every release artifact carries it
-# (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests build once, with
-# it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the crates it tests
-# and runs nothing.
+# (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart). hivevm-opamp-connect is built with
+# both of its features, as a Gateway serves its downstreams with its endpoint on hivevm-transport's
+# listener, which fleet-agent names with `server`; hivevm-opamp has no feature
+# (DEV-ten-crates-drivers-apart §3). fleet-tools is linted with them: every Client archive carries
+# `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The development dependencies
+# of the products turn on the post-quantum feature of hivevm-pki and hivevm-tls, as every release
+# artifact carries it (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests
+# build once, with it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the
+# crates it tests and runs nothing.
 #
-# The default build of fleet-pki and fleet-tls, without `post-quantum`, runs after them, where the
+# The default build of hivevm-pki and hivevm-tls, without `post-quantum`, runs after them, where the
 # Client reaches the crate: each package on its own, so no development dependency of another
 # crate unifies the feature on. Each is linted with no feature and with the one feature its tests
-# need, `issue` for fleet-pki and `client` for fleet-tls, and tested with that feature, as
+# need, `issue` for hivevm-pki and `client` for hivevm-tls, and tested with that feature, as
 # scripts/check-rust.sh lints and tests them on Linux. The tests run under cargo-nextest without a
 # retry, and the doctests under 'cargo test --doc', as scripts/check-rust.sh runs them; the
 # Client's own tests stay on 'cargo test'.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
-# compile error shows before a push rather than in CI. It runs no build of fleet-pki or fleet-tls
+# compile error shows before a push rather than in CI. It runs no build of hivevm-pki or hivevm-tls
 # on its own: scripts/check-rust.sh lints and tests their default build on Linux, and neither
 # crate has code of its own for one platform. Without cargo-xwin or its target it says so and
 # skips; no CI job runs it on Linux.
@@ -91,11 +90,11 @@ if ((list)); then
 fi
 packs=()
 for c in $crates; do packs+=(-p "$c"); done
-features=opamp-connect/client,opamp-connect/server
+features=hivevm-opamp-connect/client,hivevm-opamp-connect/server
 # Each crate whose default build runs on its own, with the feature its tests need, as
 # <crate>:<feature>, where the Client reaches it.
 defaults=()
-for c in fleet-pki:issue fleet-tls:client; do
+for c in hivevm-pki:issue hivevm-tls:client; do
   if grep -qx "${c%%:*}" <<< "$crates"; then defaults+=("$c"); fi
 done
 
@@ -113,7 +112,7 @@ if [[ "$(uname -s)" == Linux ]]; then
 fi
 
 if ! cargo nextest --version >/dev/null 2>&1; then
-  echo "cargo-nextest is required for the tests of fleet-pki and fleet-tls:" \
+  echo "cargo-nextest is required for the tests of hivevm-pki and hivevm-tls:" \
     "cargo install --locked cargo-nextest@0.9.152" >&2
   exit 1
 fi

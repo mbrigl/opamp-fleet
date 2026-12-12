@@ -135,7 +135,7 @@ fn receiver_tls(
         .expect("signed");
     let tls12_capable = rustls::crypto::CryptoProvider {
         cipher_suites: rustls::crypto::ring::ALL_CIPHER_SUITES.to_vec(),
-        ..fleet_tls::provider()
+        ..hivevm_tls::provider()
     };
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(tls12_capable))
         .with_protocol_versions(versions)
@@ -234,7 +234,7 @@ fn act(operator: u16, cert: &str) {
 /// `count` acts, one after the other on one connection; each must be answered, whatever its
 /// status.
 fn acts(operator: u16, cert: &str, count: usize) {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

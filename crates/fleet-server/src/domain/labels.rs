@@ -29,8 +29,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fleet_core::attributes::SUPERVISOR_KIND_PREFIX;
-use opamp::attributes::{HOST_ID, HOST_NAME};
-use opamp::proto::AgentDescription;
+use hivevm_opamp::attributes::{HOST_ID, HOST_NAME};
+use hivevm_opamp::proto::AgentDescription;
 
 /// The key prefix only the Server fills (SRV-fleet-record-agents-hosts §20).
 pub const RESERVED_PREFIX: &str = "fleet.";
@@ -183,7 +183,7 @@ pub fn effective_description(sources: &Sources<'_>) -> Option<AgentDescription> 
         non_identifying_attributes: sources
             .host
             .iter()
-            .map(|(key, value)| opamp::attributes::string_attr(key, value))
+            .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
             .chain(
                 reported
                     .non_identifying_attributes
@@ -202,7 +202,7 @@ pub fn effective_description(sources: &Sources<'_>) -> Option<AgentDescription> 
         }
         effective
             .non_identifying_attributes
-            .push(opamp::attributes::string_attr(key, value));
+            .push(hivevm_opamp::attributes::string_attr(key, value));
     }
     Some(effective)
 }
@@ -260,7 +260,7 @@ pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
 /// `host.name` that happens to be spelled alike. `None` when it reports neither.
 pub fn machine(description: Option<&AgentDescription>) -> Option<String> {
     let description = description?;
-    let reported = |key: &str| opamp::attributes::reported(description, key);
+    let reported = |key: &str| hivevm_opamp::attributes::reported(description, key);
     reported(HOST_ID)
         .map(|id| format!("{HOST_ID}={id}"))
         .or_else(|| reported(HOST_NAME).map(|name| format!("{HOST_NAME}={name}")))
@@ -272,10 +272,13 @@ mod tests {
 
     fn described(pairs: &[(&str, &str)]) -> AgentDescription {
         AgentDescription {
-            identifying_attributes: vec![opamp::attributes::string_attr("service.name", "otelcol")],
+            identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
+                "service.name",
+                "otelcol",
+            )],
             non_identifying_attributes: pairs
                 .iter()
-                .map(|(k, v)| opamp::attributes::string_attr(k, v))
+                .map(|(k, v)| hivevm_opamp::attributes::string_attr(k, v))
                 .collect(),
         }
     }

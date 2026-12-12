@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use fleet_core::naming;
 // The serial and the start every certificate gets, as the client CA's (OPS-operator-program-fleetctl §5).
-use fleet_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
+use hivevm_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, SanType,
@@ -275,7 +275,7 @@ impl Command {
 }
 
 /// Runs one `pki` command and answers the exit code. `ml_dsa_65` is whether the build carries
-/// ML-DSA-65, as `fleet_pki::ml_dsa::available` answers it.
+/// ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers it.
 ///
 /// # Errors
 /// Returns the message to print when an ML-DSA option is given to a build without ML-DSA-65, an
@@ -915,7 +915,7 @@ pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
     let existing = |file: &Path| -> Result<String, String> {
         let pem = std::fs::read_to_string(file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        fleet_tls::certificates(pem.as_bytes())
+        hivevm_tls::certificates(pem.as_bytes())
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         Ok(pem)
     };
@@ -1366,7 +1366,7 @@ pub use fleet_core::ending::read::Ending;
 /// Returns the message to print when the file cannot be read or holds no certificate.
 pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    let der = fleet_tls::first_certificate(&pem)
+    let der = hivevm_tls::first_certificate(&pem)
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     Ending::read(file, der.as_ref())
 }
@@ -1393,7 +1393,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
         }
         let pem =
             std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        let certificates = fleet_tls::certificates(&pem)
+        let certificates = hivevm_tls::certificates(&pem)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         for der in certificates {
             if !seen.contains(&der) {
@@ -1556,7 +1556,7 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let key_file = dir.join(format!("{stem}-key.pem"));
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let der = fleet_tls::first_certificate(&cert_pem)
+    let der = hivevm_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let issuer = issue::authority(&cert_file, &der, issue::read_key(&key_file)?)?;
     let ending = read_ending(&cert_file)?;
@@ -1889,7 +1889,7 @@ mod tests {
 
     fn parsed(file: &Path) -> Vec<u8> {
         let pem = std::fs::read(file).expect("read");
-        fleet_tls::certificates(&pem).expect("pem")[0]
+        hivevm_tls::certificates(&pem).expect("pem")[0]
             .as_ref()
             .to_vec()
     }
@@ -2027,7 +2027,7 @@ mod tests {
             Some(public)
         );
         assert!(fragment["packages"]["verification_key"].as_str().is_some());
-        let signing = fleet_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a seed");
+        let signing = hivevm_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a seed");
         let signature =
             hex::decode(crate::package::ml_dsa_sign(&signing, b"a statement").expect("sign"))
                 .expect("hex");
@@ -2736,7 +2736,7 @@ mod tests {
     /// Whether the certificate in `file` is signed by its own key.
     fn self_signed(file: &Path) -> bool {
         let pem = std::fs::read_to_string(file).expect("certificate");
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem")[0]
             .as_ref()
             .to_vec();
         let (_, cert) = X509Certificate::from_der(&der).expect("parse");
@@ -2905,7 +2905,7 @@ mod tests {
     /// The certificates of a PEM file, DER, in their order.
     fn all_certificates(file: &Path) -> Vec<Vec<u8>> {
         let pem = std::fs::read(file).expect("read");
-        fleet_tls::certificates(&pem)
+        hivevm_tls::certificates(&pem)
             .expect("pem")
             .iter()
             .map(|der| der.as_ref().to_vec())
@@ -3063,7 +3063,7 @@ mod tests {
         let (_, leaf) = X509Certificate::from_der(&leaf_der).expect("leaf");
         let (_, ca) = X509Certificate::from_der(&ca_der).expect("ca");
         assert!(is_ml_dsa(&leaf_der));
-        fleet_pki::ml_dsa::verify(
+        hivevm_pki::ml_dsa::verify(
             ca.public_key().raw,
             leaf.tbs_certificate.as_ref(),
             leaf.signature_value.data.as_ref(),
@@ -3124,7 +3124,7 @@ mod tests {
     }
 
     /// The names of an ML-DSA-65 server certificate keep their encoding byte for byte when they
-    /// are built on `fleet-pki`'s own subject and name types: the subject an O, an OU and a CN as
+    /// are built on `hivevm-pki`'s own subject and name types: the subject an O, an OU and a CN as
     /// `UTF8String`s, and the DNS name, the IP address and both loopback addresses in that order.
     /// Its CA's subject is held the same way.
     /// Verifies: OPS-operator-program-fleetctl, DEV-post-quantum-in-tls-pki

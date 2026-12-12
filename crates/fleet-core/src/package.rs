@@ -9,7 +9,7 @@
 //! Beside both, the pair a Client holding an ML-DSA-65 key requires (PKG-signatures-hybrid-ml-dsa):
 //! the Ed25519 signature and the ML-DSA-65 one over the same statement, its sizes and attribute
 //! here, its check in `pair`, the one place the Client, its self-update and the Server share.
-//! The check stands in every build and verifies the ML-DSA-65 half through `fleet-pki`, which
+//! The check stands in every build and verifies the ML-DSA-65 half through `hivevm-pki`, which
 //! alone carries ML-DSA code, and only with its `post-quantum` feature
 //! (DEV-post-quantum-in-tls-pki §1, §2).
 //!

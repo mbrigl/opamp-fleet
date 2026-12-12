@@ -3,7 +3,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use opamp::proto::AgentToServer;
+use hivevm_opamp::proto::AgentToServer;
 use prost::Message;
 
 const LIMIT: usize = 64 * 1024;
@@ -17,7 +17,7 @@ fuzz_target!(|data: &[u8]| {
         1 => "identity",
         _ => "",
     };
-    if let Ok(decoded) = opamp::endpoint::decode_body(body, encoding, LIMIT) {
+    if let Ok(decoded) = hivevm_opamp::endpoint::decode_body(body, encoding, LIMIT) {
         assert!(decoded.len() <= LIMIT, "decode_body returned more than its limit");
         let _ = AgentToServer::decode(decoded.as_slice());
     }

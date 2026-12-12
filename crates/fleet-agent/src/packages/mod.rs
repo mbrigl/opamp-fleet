@@ -11,7 +11,7 @@ pub mod update;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use opamp::proto::PackageDownloadDetails;
+use hivevm_opamp::proto::PackageDownloadDetails;
 use sha2::{Digest, Sha256};
 use tracing::{info, Instrument as _};
 
@@ -201,12 +201,12 @@ const MAX_REDIRECTS: usize = 5;
 /// proxy's decision carries a URL, and the `CONNECT` falls within the bound on connecting
 /// (CLT-proxy-tunnel-in-fleet-transport §2, §6).
 pub(crate) fn download_client(
-    tls: fleet_tls::client::ClientTls,
-    proxy: Option<&fleet_transport::proxy::Proxy>,
+    tls: hivevm_tls::client::ClientTls,
+    proxy: Option<&hivevm_transport::proxy::Proxy>,
 ) -> Result<reqwest::Client, String> {
-    fleet_transport::client::https::client(
+    hivevm_transport::client::https::client(
         &tls,
-        fleet_tls::client::Timeouts::PerOperation {
+        hivevm_tls::client::Timeouts::PerOperation {
             connect: std::time::Duration::from_secs(30),
             read: std::time::Duration::from_secs(60),
         },
@@ -239,7 +239,7 @@ impl ServerOrigin {
     /// Whether a download may go to `url`, and why not when it may not: the message names the
     /// origin it pointed at, and is what the Client reports `InstallFailed` with.
     fn permit(&self, url: &reqwest::Url) -> Result<(), String> {
-        fleet_transport::loopback::check_url(url.as_str())
+        hivevm_transport::loopback::check_url(url.as_str())
             .map_err(|e| format!("refusing {}: {e}", source_of(url.as_str())))?;
         if self.is_server(url) {
             return Ok(());
@@ -429,7 +429,7 @@ impl Waits {
         if !busy {
             return Ok(None);
         }
-        let Some(after) = fleet_transport::response::retry_after(response.headers()) else {
+        let Some(after) = hivevm_transport::response::retry_after(response.headers()) else {
             return Ok(None);
         };
         let wait = after
@@ -455,7 +455,7 @@ impl Waits {
     pub(crate) fn resume_wait(
         &mut self,
         url: &str,
-        backoff: &mut fleet_transport::client::Backoff,
+        backoff: &mut hivevm_transport::client::Backoff,
     ) -> Result<std::time::Duration, String> {
         let wait = backoff.advance().min(self.per_wait);
         if !self.begin(wait) {
@@ -488,7 +488,8 @@ fn with_headers(
                 "the offered download header {key:?} carries a value that is not a valid header"
             )
         })?;
-        // As the OpAMP transport marks its own credential (`opamp_connect::client::connection`).
+        // As the OpAMP transport marks its own credential
+        // (`hivevm_opamp_connect::client::connection`).
         value.set_sensitive(true);
         request = request.header(name, value);
     }
@@ -727,7 +728,7 @@ impl Resuming<'_> {
         use tokio::io::AsyncWriteExt as _;
 
         let mut waits = Waits::new(self.patience);
-        let mut backoff = fleet_transport::client::Backoff::new();
+        let mut backoff = hivevm_transport::client::Backoff::new();
         let mut resumes = 0u32;
         // The bytes in the staging file, and the artifact's size once an answer named it.
         let (mut held, mut size) = (0u64, None::<u64>);
@@ -1290,7 +1291,7 @@ mod tests {
     }
 
     fn origin_for(endpoint: &str) -> (ServerOrigin, reqwest::Client) {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let config: ClientConfig =
             toml::from_str(&format!("endpoint = \"{endpoint}\"\n")).expect("config");
         let client = download_client(
@@ -1970,7 +1971,7 @@ mod tests {
         state: &Path,
         artifact: &[u8],
     ) -> (ClientConfig, PackageDownload) {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let (keypair, public) = keypair();
         let mut config: ClientConfig = toml::from_str(&format!(
             "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = '{}'\n",
@@ -2124,7 +2125,7 @@ mod tests {
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[tokio::test]
     async fn a_client_with_both_keys_downloads_and_verifies_a_pair() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let artifact = resumed_artifact();
         let (server, _) = flaky(artifact.clone(), Vec::new()).await;
         let dir = tempfile::tempdir().expect("tempdir");

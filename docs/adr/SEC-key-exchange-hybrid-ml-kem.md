@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the key exchange groups of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/fleet-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-tls`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
+- **Applies to:** the key exchange groups of `hivevm_tls::provider()` in `crates/hivevm-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/hivevm-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `hivevm-tls`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
 
 ## Context
 
@@ -51,9 +51,9 @@ clauses of other records now stand in those clauses:
 - [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md), the hybrid
   group in the provider;
 - [DEV-ten-crates-drivers-apart §3](DEV-ten-crates-drivers-apart.md), the `post-quantum` feature
-  of `opamp-connect`;
+  of `hivevm-opamp-connect`;
 - [DEV-ten-crates-drivers-apart §25](DEV-ten-crates-drivers-apart.md), the group behind the
-  `post-quantum` feature of `fleet-tls`.
+  `post-quantum` feature of `hivevm-tls`.
 
 One more fact came up while checking the crate. `cargo deny` checks every target by default.
 `libcrux-intrinsics` names `core-models` 0.0.7 as a dependency under `cfg(hax)`. Through
@@ -64,7 +64,7 @@ to gate the targets the project ships.
 
 ## Decision
 
-We will add the hybrid key exchange X25519MLKEM768 of RFC 10024 to `fleet_tls::provider()` in a
+We will add the hybrid key exchange X25519MLKEM768 of RFC 10024 to `hivevm_tls::provider()` in a
 build with the Cargo feature `post-quantum`, offered first and beside the classical groups, with
 ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 
@@ -99,7 +99,7 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
      handshake.
    - The randomness of the key pair and of the encapsulation comes from `ring`'s system random
      source, as every other key of a handshake does.
-   - The group lives in the `fleet-tls` crate, beside `provider()`.
+   - The group lives in the `hivevm-tls` crate, beside `provider()`.
    - The code holds the ML-KEM private key, the seeds and the ML-KEM shared secret in buffers
      wiped on drop. rustls wipes the combined secret.
    - The copies at the boundary of `libcrux-ml-kem` are not wiped. Its types offer no wiping.
@@ -129,10 +129,10 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 ### The build
 
 7. **The build decides whether ML-KEM is in it.**
-   - The `fleet-tls` crate has a Cargo feature, `post-quantum`, off by default and linted alone
+   - The `hivevm-tls` crate has a Cargo feature, `post-quantum`, off by default and linted alone
      and with `client`. Only with it does `libcrux-ml-kem` enter the dependency graph.
-   - `fleet-transport` and `opamp-connect` have no such feature; they ask `fleet-tls` at run time
-     whether its provider offers the group
+   - `hivevm-transport` and `hivevm-opamp-connect` have no such feature; they ask `hivevm-tls` at
+     run time whether its provider offers the group
      ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)).
    - The `post-quantum` feature of `fleet-agent`, `fleet-server` and `fleet-tools` turns it on,
      beside the ML-DSA of [PKG-signatures-hybrid-ml-dsa §14](PKG-signatures-hybrid-ml-dsa.md).
@@ -257,7 +257,7 @@ None.
 
 Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`:
 
-- in `crates/fleet-tls/src/x25519_mlkem768.rs`, compiled with the feature:
+- in `crates/hivevm-tls/src/x25519_mlkem768.rs`, compiled with the feature:
   - that the group is offered for TLS 1.3 alone;
   - that an encapsulation to a client share and its decapsulation give one 64-byte secret, ML-KEM
     first, and that the shares have the lengths of clause 2;
@@ -270,10 +270,10 @@ Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`
   - that a tampered server share fails the handshake;
   - that the group's key generation and encapsulation give the keys, ciphertext and secret of NIST
     ACVP vectors, and that its decapsulation gives the secret back;
-- in `crates/fleet-tls/src/lib.rs`, that a default build's `provider()` offers no hybrid group, and
+- in `crates/hivevm-tls/src/lib.rs`, that a default build's `provider()` offers no hybrid group, and
   that a build with the feature offers it first and X25519 beside it;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the `post-quantum` feature of each
-  shipped crate turns on that of `fleet-tls`, that `deny.toml` names the targets of the release
+  shipped crate turns on that of `hivevm-tls`, that `deny.toml` names the targets of the release
   matrix, and that `.cargo/config.toml` forces `LIBCRUX_DISABLE_SIMD128` while the release runs
   cargo from the checkout's root.
 

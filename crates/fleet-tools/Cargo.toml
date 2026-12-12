@@ -16,19 +16,19 @@ path = "src/main.rs"
 [features]
 # PKG-signatures-hybrid-ml-dsa §14: the ML-DSA-65 key and signature only in a build with this
 # feature, off by default and on in the release artifacts. Without it every ML-DSA option is
-# refused, naming the feature. It forwards to `fleet-pki` and `fleet-tls` alone and gates no code
-# of this crate: the program asks `fleet-pki` at run time (DEV-post-quantum-in-tls-pki §3, §5).
-# It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7)
+# refused, naming the feature. It forwards to `hivevm-pki` and `hivevm-tls` alone and gates no code
+# of this crate: the program asks `hivevm-pki` at run time (DEV-post-quantum-in-tls-pki §3, §5).
+# It also turns on the hybrid TLS key exchange of `hivevm-tls` (SEC-key-exchange-hybrid-ml-kem §7)
 # and the ML-DSA-65 CAs and server certificates of `pki` (SEC-agent-plane-ml-dsa-chains §3, §16 to
 # §18).
-post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]
+post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup, and every HTTPS client the tool builds
-# (DEV-ten-crates-drivers-apart §22, §25, SEC-tls13-bounded-input-capped-waits). Never `opamp`:
+# (DEV-ten-crates-drivers-apart §22, §25, SEC-tls13-bounded-input-capped-waits). Never `hivevm-opamp`:
 # the tool speaks no OpAMP.
-fleet-tls = { workspace = true, features = ["client"] }
+hivevm-tls = { workspace = true, features = ["client"] }
 # What the tool shares with the Client, and never the Client itself (DEV-ten-crates-drivers-apart §22):
 # `archive` — the 7z Unix-mode convention, used when packing, and the unpackers, used by `pack` to
 # read back each `.7z` it writes and by the tests to open what these tools produce; `tree`, the
@@ -38,12 +38,12 @@ fleet-tls = { workspace = true, features = ["client"] }
 fleet-util.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
-# The `pki` commands make the fleet's CAs and certificates through `fleet-pki`'s `issue`
+# The `pki` commands make the fleet's CAs and certificates through `hivevm-pki`'s `issue`
 # (DEV-ten-crates-drivers-apart §24). `keygen --ml-dsa`, `sign` and `floor` with `--ml-dsa-key`
-# make the ML-DSA-65 package key from its seed and sign with it, hedged, through `fleet_pki::ml_dsa`
+# make the ML-DSA-65 package key from its seed and sign with it, hedged, through `hivevm_pki::ml_dsa`
 # (PKG-signatures-hybrid-ml-dsa §4), and the ML-DSA-65 CAs and certificates of `pki` are built on
 # its subject and name types and written as its PEM (SEC-agent-plane-ml-dsa-chains §3).
-fleet-pki = { workspace = true, features = ["issue"] }
+hivevm-pki = { workspace = true, features = ["issue"] }
 # PKG-signed-packages-and-delivery: `pack` writes the containers a Client can open, so it needs the *writers* — `compress`
 # for 7z, and the gzip/tar pair for `.tar.gz` and for the tree `opamp-fleetctl package fetch`
 # repacks.
@@ -78,7 +78,7 @@ toml.workspace = true
 reqwest.workspace = true
 # The read of a body within its cap, from the crate the Client reads its bodies with, and with
 # `response` alone: no WebSocket and no server stack (DEV-ten-crates-drivers-apart §22, §29).
-fleet-transport = { workspace = true, features = ["response"] }
+hivevm-transport = { workspace = true, features = ["response"] }
 rustls.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
@@ -93,10 +93,10 @@ zeroize.workspace = true
 [dev-dependencies]
 # The one test build carries ML-DSA-65; a test of a default build's refusal passes the capability
 # as absent (DEV-post-quantum-in-tls-pki §6).
-fleet-pki = { workspace = true, features = ["post-quantum"] }
+hivevm-pki = { workspace = true, features = ["post-quantum"] }
 # The one test build's TLS carries the hybrid key exchange and ML-DSA-65
 # (DEV-post-quantum-in-tls-pki §6).
-fleet-tls = { workspace = true, features = ["post-quantum"] }
+hivevm-tls = { workspace = true, features = ["post-quantum"] }
 tempfile = "3"
 # OPS-operator-program-fleetctl: the end-to-end test runs the real Server and the real Client in-process on what
 # `pki init` wrote, reading the fragments as their configuration files are read.
@@ -106,4 +106,4 @@ fleet-server = { path = "../fleet-server" }
 fleet-agent = { path = "../fleet-agent" }
 # The end-to-end tests hand the real Server a listener handle. A development dependency links into
 # no artifact (DEV-ten-crates-drivers-apart §22).
-fleet-transport = { workspace = true, features = ["server"] }
+hivevm-transport = { workspace = true, features = ["server"] }

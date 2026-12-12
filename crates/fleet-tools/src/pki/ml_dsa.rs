@@ -1,17 +1,17 @@
 //! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-agent-plane-ml-dsa-chains §4, §16 to §18): the
 //! ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate, built with
-//! `fleet_pki::ml_dsa` on its subject and name types and written as its PEM, in the shapes the
+//! `hivevm_pki::ml_dsa` on its subject and name types and written as its PEM, in the shapes the
 //! classical ones have (OPS-operator-program-fleetctl §9, §10, §13 and §18). The module stands in
-//! every build; in a build without ML-DSA-65, `fleet-pki` makes no key, and `run` refuses every
+//! every build; in a build without ML-DSA-65, `hivevm-pki` makes no key, and `run` refuses every
 //! ML-DSA option before it reaches here (DEV-post-quantum-in-tls-pki §4, §5).
 
 use std::path::Path;
 use std::time::SystemTime;
 
 use fleet_core::naming;
-use fleet_pki::issue::{Role, CLOCK_SKEW};
-use fleet_pki::key::Key;
-use fleet_pki::ml_dsa::{certificate_pem, AltName, Authority, Leaf, MlDsaKey, Subject};
+use hivevm_pki::issue::{Role, CLOCK_SKEW};
+use hivevm_pki::key::Key;
+use hivevm_pki::ml_dsa::{certificate_pem, AltName, Authority, Leaf, MlDsaKey, Subject};
 use rcgen::SanType;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
@@ -66,7 +66,7 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
     let key_file = dir.join(format!("{stem}-key.pem"));
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let der = fleet_tls::first_certificate(&cert_pem)
+    let der = hivevm_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let key_pem = Zeroizing::new(
         std::fs::read_to_string(&key_file)
@@ -128,7 +128,7 @@ pub(super) fn server_certificate(
     })
 }
 
-/// A subject alternative name as `fleet-pki` takes it.
+/// A subject alternative name as `hivevm-pki` takes it.
 fn general_name(san: &SanType) -> Result<AltName, String> {
     match san {
         SanType::DnsName(dns) => {

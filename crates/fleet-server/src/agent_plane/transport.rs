@@ -4,8 +4,8 @@
 //!
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline
-//! describes. The communication is `opamp_connect::server`'s, shared with the Gateway and the
-//! Supervisor Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`]
+//! describes. The communication is `hivevm_opamp_connect::server`'s, shared with the Gateway and
+//! the Supervisor Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`]
 //! handler, which hands every decoded report to [`AgentCases`], so transport is carriage, never
 //! semantics. Every route of the plane reaches state through [`AgentCases`] alone
 //! (SRV-server-grouped-by-concern §4).
@@ -18,11 +18,11 @@ use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use fleet_transport::server::listen::PeerCertificate;
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp_connect::server::{
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp_connect::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Unreadable,
 };
+use hivevm_transport::server::listen::PeerCertificate;
 use serde::Deserialize;
 
 use crate::agent_plane::agent_cases::{
@@ -36,7 +36,7 @@ use crate::listeners::tls::Peer;
 /// The endpoint path the Baseline names as the default, and the protobuf media type it requires —
 /// both from the shared crate, because the Gateway serves the same endpoint
 /// (DEV-ten-crates-drivers-apart).
-pub use opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
+pub use hivevm_opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 
 /// What a message is refused with while the instance holds no lease it can prove.
 const NO_LEASE: &str = "this instance holds no lease it can prove; connect again";
@@ -75,7 +75,8 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
         )
         .with_state(cases.clone());
     let fleet = Fleet(cases.clone());
-    let mut router = opamp_connect::server::router(Arc::new(fleet), settings).merge(gateways);
+    let mut router =
+        hivevm_opamp_connect::server::router(Arc::new(fleet), settings).merge(gateways);
     if cases.requires_admission() {
         // The outermost layer: every plain-HTTP POST and the upgrade GET — checked before the
         // WebSocket upgrade completes — answers 401 without a certificate that admits.
@@ -89,7 +90,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
 /// The listener asks for no client certificate, and nothing here reads one.
 pub fn enrolment_router(cases: Arc<AgentCases>) -> Router {
     let settings = Settings::new(cases.max_message_size());
-    opamp_connect::server::router(Arc::new(Fleet(cases.clone())), settings)
+    hivevm_opamp_connect::server::router(Arc::new(Fleet(cases.clone())), settings)
         // On the routes alone: a path the listener does not serve is `404` before any token is
         // read (SEC-enrolment-by-token §1).
         .route_layer(middleware::from_fn_with_state(cases, admit_token))
@@ -474,7 +475,7 @@ impl Handler for Fleet {
                 request
                     .extensions
                     .get::<crate::trust::enrolment_token::Admitted>(),
-                request.transport == opamp_connect::server::Transport::WebSocket,
+                request.transport == hivevm_opamp_connect::server::Transport::WebSocket,
                 request.peer,
             )
             .ok_or_else(|| Rejection {
@@ -576,7 +577,7 @@ mod tests {
     /// Asks `url` with the `Range` values `ranges`: the status, the `Content-Range`, the
     /// `Content-Length` and the body.
     async fn ask(url: &str, ranges: &[&str]) -> (u16, Option<String>, Option<u64>, Vec<u8>) {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let mut request = reqwest::Client::new().get(url);
         for range in ranges {
             request = request.header(reqwest::header::RANGE, *range);

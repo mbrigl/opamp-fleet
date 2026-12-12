@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentToServer, ConnectionSettingsOffers, OpAmpConnectionSettings, TelemetryConnectionSettings,
 };
 use prost::Message;
@@ -208,7 +208,7 @@ pub fn apply(config: &mut ClientConfig, stored: &ConnectionSettingsOffers) {
         return;
     };
     let endpoint = &settings.destination_endpoint;
-    if fleet_transport::loopback::is_plaintext(endpoint) && *endpoint != config.endpoint {
+    if hivevm_transport::loopback::is_plaintext(endpoint) && *endpoint != config.endpoint {
         // A move to plaintext persisted before it was refused: `supervisor.toml` decides where this
         // Client connects, so a host moved there returns at its next start (SEC-connection-settings-never-plaintext §9).
         warn!(
@@ -246,7 +246,7 @@ pub async fn verify(
     let moves = endpoint != config.endpoint;
     // Nor is a move to plaintext taken, on the loopback neither: no certificate would prove the
     // Server, and whoever listens on that port would be it (SEC-connection-settings-never-plaintext §5).
-    if moves && fleet_transport::loopback::is_plaintext(&endpoint) {
+    if moves && hivevm_transport::loopback::is_plaintext(&endpoint) {
         return Err(format!(
             "refusing the offered endpoint {endpoint}: an offer never moves this Client to \
              plaintext; a plaintext endpoint on the loopback is set in supervisor.toml"
@@ -271,13 +271,13 @@ pub async fn verify(
     let tls = crate::connection::tls::client_tls_for(config, candidate_cert)?;
     let mut candidate = crate::connection::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
-    opamp_connect::client::connection::probe(&candidate, probe_report).await
+    hivevm_opamp_connect::client::connection::probe(&candidate, probe_report).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use opamp::proto::{Header, Headers, TlsCertificate};
+    use hivevm_opamp::proto::{Header, Headers, TlsCertificate};
 
     fn offer_with(
         hash: &[u8],
@@ -334,8 +334,8 @@ mod tests {
     }
 
     /// Clause 6: what is persisted says only what was offered. A telemetry-only offer against a
-    /// fresh state directory must not leave behind an empty `opamp` block claiming the Server
-    /// offered settings it never sent.
+    /// fresh state directory must not leave behind an empty `hivevm-opamp` block claiming the
+    /// Server offered settings it never sent.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn merge_leaves_opamp_absent_when_neither_side_has_one() {
@@ -539,7 +539,7 @@ mod tests {
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn offered_tls_and_proxy_are_neither_stored_nor_claimed() {
-        use opamp::proto::{ProxyConnectionSettings, TlsConnectionSettings};
+        use hivevm_opamp::proto::{ProxyConnectionSettings, TlsConnectionSettings};
         let mut offer = offer_with(b"h1", "wss://server.example/v1/opamp", None, 0);
         if let Some(settings) = offer.opamp.as_mut() {
             settings.tls = Some(TlsConnectionSettings {
@@ -668,7 +668,7 @@ mod tests {
     #[tokio::test]
     async fn verify_sends_no_authorization_even_when_one_is_offered() {
         // The `http` probe builds a reqwest client, which needs a process-wide provider.
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         for scheme in ["ws", "http"] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
@@ -851,7 +851,7 @@ mod tests {
     async fn the_probe_of_an_offered_endpoint_goes_through_the_proxy() {
         use crate::connect_proxy::{Answer, RecordingProxy};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
         let ca = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
@@ -890,7 +890,7 @@ mod tests {
     async fn the_probe_of_an_offered_endpoint_the_list_names_connects_directly() {
         use crate::connect_proxy::{Answer, RecordingProxy};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
         let ca = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
@@ -935,11 +935,11 @@ mod tests {
     /// Verifies: SEC-connection-settings-never-plaintext
     #[tokio::test]
     async fn verify_presents_the_client_certificate_in_force() {
-        use fleet_tls::Identity;
-        use fleet_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
+        use hivevm_tls::Identity;
+        use hivevm_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
         use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(vec!["test-ca".to_string()]).expect("params");

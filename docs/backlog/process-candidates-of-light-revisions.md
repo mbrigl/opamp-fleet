@@ -13,7 +13,7 @@ its evidence and the date of the revision that found it.
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
   literal fields, migration counts and placeholder tests as allowed rather than stops.
   Drafted: 2026-12-10
-- 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `fleet-pki` to the
+- 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `hivevm-pki` to the
   post-quantum list of `.github/workflows/release.yml`, a list that
   `crates/fleet-tools/tests/release_workflow.rs` asserts verbatim. Ticket 01 stopped on it, the
   human decided to leave the list, and ticket 02 corrected the spec (184dc9a03). A spec that

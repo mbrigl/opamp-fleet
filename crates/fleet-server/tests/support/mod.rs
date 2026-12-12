@@ -4,10 +4,10 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use fleet_server::fleet::AppState;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     any_value, AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub struct TestServer {
@@ -38,7 +38,12 @@ pub async fn spawn_with_limit(limit: usize) -> TestServer {
 /// Agent to fall silent without waiting out the real one.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_stale_after(stale_after: std::time::Duration) -> TestServer {
-    spawn_full(None, opamp::frame::DEFAULT_MAX_MESSAGE_SIZE, stale_after).await
+    spawn_full(
+        None,
+        hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+        stale_after,
+    )
+    .await
 }
 
 /// The Server's own default, restated here so a scaffolded Server behaves like a real one.
@@ -49,7 +54,7 @@ const DEFAULT_STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(
 pub async fn spawn_with(offer: Option<fleet_server::fleet::ConnectionOffer>) -> TestServer {
     spawn_full(
         offer,
-        opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+        hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
         DEFAULT_STALE_AFTER,
     )
     .await
@@ -76,7 +81,7 @@ async fn spawn_full(
     stale_after: std::time::Duration,
 ) -> TestServer {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(
         state_on(dir.path())
@@ -123,7 +128,7 @@ pub async fn serve_guarded(
     let rest_addr = operator_listener.local_addr().expect("local addr");
     // Through `listen::plane`, as the binary serves them (SEC-tls13-bounded-input-capped-waits), so the whole suite runs
     // against a Server whose connection setup is bounded the way a real one's is.
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     tokio::spawn(
         fleet_server::listeners::listen::plane(agent_listener, None, 1024, handle.clone())
             .serve(agents),
@@ -324,7 +329,7 @@ impl ManualClock {
 pub async fn spawn_with_agent_rate(
     limits: fleet_server::trust::agent_rate::Limits,
 ) -> (TestServer, Arc<ManualClock>) {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let clock = ManualClock::new();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_agent_rate(Some(Arc::new(
@@ -349,7 +354,7 @@ pub async fn spawn_with_agent_rate(
 /// The same real router with own-telemetry destinations to offer (CLT-agent-and-gateway-measures).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_telemetry(offer: fleet_server::fleet::TelemetryOffer) -> TestServer {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_telemetry_offer(offer));
     let (addr, rest_addr) = serve(

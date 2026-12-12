@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-09
 - **Deciders:** Markus Brigl
-- **Applies to:** docs/CONFORMANCE.md, crates/opamp/build.rs, crates/opamp/proto/, scripts/check-protocol-baseline.sh, interop/, crates/fleet-agent/tests/interop_opamp_go.rs, crates/fleet-agent/tests/interop_collector.rs, scripts/check-interop.sh, scripts/lib/otelcol.sh, scripts/install_tools.sh, .github/workflows/interop.yml, and every change that adds or alters protocol behaviour
+- **Applies to:** docs/CONFORMANCE.md, crates/hivevm-opamp/build.rs, crates/hivevm-opamp/proto/, scripts/check-protocol-baseline.sh, interop/, crates/fleet-agent/tests/interop_opamp_go.rs, crates/fleet-agent/tests/interop_collector.rs, scripts/check-interop.sh, scripts/lib/otelcol.sh, scripts/install_tools.sh, .github/workflows/interop.yml, and every change that adds or alters protocol behaviour
 
 ## Context
 
@@ -23,9 +23,9 @@ protocol and of this project make that commitment impossible to keep by good int
   OpAMP" is not a statement an operator can act on. It needs a per-capability record of what is
   live and how mature it is upstream.
 - **The two ends share their reading.** The Client and the Server are tested against each other end
-  to end. But both depend on `crates/opamp` and `crates/opamp-connect` and were written from the
-  same sentences. A misread MUST is symmetric: two peers that agree perfectly and are both wrong.
-  Only another implementation finds that class of defect.
+  to end. But both depend on `crates/hivevm-opamp` and `crates/hivevm-opamp-connect` and were
+  written from the same sentences. A misread MUST is symmetric: two peers that agree perfectly and
+  are both wrong. Only another implementation finds that class of defect.
 
 The build has constraints of its own:
 
@@ -117,11 +117,11 @@ We will pin one released `opamp-spec` version as the Protocol Baseline, test bot
 
 5. **The schema is vendored unchanged under a version-named directory.**
    - `opamp.proto` and `anyvalue.proto` sit byte-identical to the upstream tag in
-     `crates/opamp/proto/<BASELINE>/opamp/v1/`.
+     `crates/hivevm-opamp/proto/<BASELINE>/opamp/v1/`.
    - A move of the Baseline adds the new directory and deletes the old one in the same change.
 
 6. **One constant derives every path.**
-   - `crates/opamp/build.rs` holds `BASELINE`.
+   - `crates/hivevm-opamp/build.rs` holds `BASELINE`.
    - The file paths and the include root `proto/<BASELINE>`, the directory above `opamp/v1`,
      derive from it.
    - No other place may write a proto path.
@@ -129,12 +129,12 @@ We will pin one released `opamp-spec` version as the Protocol Baseline, test bot
 7. **`protox` compiles and `prost` generates, at build time.**
    - `protox::compile` feeds `prost_build`, so no system `protoc` exists anywhere in the build
      chain.
-   - The crate exposes the generated package as `opamp::proto`. All other code uses those types
-     and never touches paths or code generation.
+   - The crate exposes the generated package as `hivevm_opamp::proto`. All other code uses those
+     types and never touches paths or code generation.
    - Nobody commits generated code.
 
-8. **The WebSocket framing lives beside the types.** `opamp::frame` writes and reads the varint
-   header `0` before the protobuf body. It uses `prost`'s varint codec, not a second
+8. **The WebSocket framing lives beside the types.** `hivevm_opamp::frame` writes and reads the
+   varint header `0` before the protobuf body. It uses `prost`'s varint codec, not a second
    implementation.
 
 9. **Two oracles, and no third.**
@@ -400,7 +400,7 @@ None.
   build the workspace on Linux, Windows and macOS. Neither they nor the Dev Container install
   `protoc`. Every build compiles the generated types from the vendored files through `BASELINE`
   (clauses 5 to 7).
-- `crates/opamp/src/frame.rs` holds the framing: `round_trips_a_message`,
+- `crates/hivevm-opamp/src/frame.rs` holds the framing: `round_trips_a_message`,
   `rejects_a_non_zero_header`, `rejects_a_truncated_header` (clause 8).
 - `crates/fleet-agent/tests/interop_opamp_go.rs`, run by
   [`interop.yml`](../../.github/workflows/interop.yml), cites this ADR on every scenario (clauses

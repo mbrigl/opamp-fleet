@@ -11,12 +11,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentConfigMap, AgentIdentification, AgentToServer, AgentToServerFlags,
     ConnectionSettingsOffers, PackageStatuses, ServerToAgent, ServerToAgentFlags, TlsCertificate,
 };
-use opamp::server::protocol as server_protocol;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::server::protocol as server_protocol;
+use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::watch;
 use tracing::{info, warn};
 
@@ -745,7 +745,7 @@ impl AppState {
             record.remote_config_status = Some(status);
         }
         if let Some(status) = msg.connection_settings_status {
-            if status.status == opamp::proto::ConnectionSettingsStatuses::Failed as i32 {
+            if status.status == hivevm_opamp::proto::ConnectionSettingsStatuses::Failed as i32 {
                 warn!(agent = %uid, error = %status.error_message, "connection settings rejected");
             }
             record.connection_settings_status = Some(status);
@@ -795,7 +795,7 @@ impl AppState {
         record: &mut AgentRecord,
         statuses: PackageStatuses,
     ) {
-        use opamp::proto::PackageStatusEnum as P;
+        use hivevm_opamp::proto::PackageStatusEnum as P;
         for (name, status) in &statuses.packages {
             let before = record
                 .package_statuses
@@ -882,7 +882,7 @@ impl AppState {
         if !ending.disconnected
             && !ending.superseded
             && record.capabilities
-                & opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64
+                & hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64
                 != 0
             && server_protocol::ask_for_components(
                 record.available_components.as_ref(),
@@ -901,7 +901,8 @@ impl AppState {
             && !ending.superseded
             && ending.identification.is_none()
             && ending.reply_flags == 0
-            && record.capabilities & opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64
+            && record.capabilities
+                & hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64
                 != 0
         {
             return Settled::Restart(issued);
@@ -1105,13 +1106,18 @@ impl AppState {
         // lacks is one nobody will ever act on.
         let telemetry = TelemetryOffer {
             own_metrics: self.telemetry_offer.own_metrics.clone().filter(|_| {
-                record.capabilities & opamp::proto::AgentCapabilities::ReportsOwnMetrics as u64 != 0
+                record.capabilities
+                    & hivevm_opamp::proto::AgentCapabilities::ReportsOwnMetrics as u64
+                    != 0
             }),
             own_traces: self.telemetry_offer.own_traces.clone().filter(|_| {
-                record.capabilities & opamp::proto::AgentCapabilities::ReportsOwnTraces as u64 != 0
+                record.capabilities
+                    & hivevm_opamp::proto::AgentCapabilities::ReportsOwnTraces as u64
+                    != 0
             }),
             own_logs: self.telemetry_offer.own_logs.clone().filter(|_| {
-                record.capabilities & opamp::proto::AgentCapabilities::ReportsOwnLogs as u64 != 0
+                record.capabilities & hivevm_opamp::proto::AgentCapabilities::ReportsOwnLogs as u64
+                    != 0
             }),
         };
 
@@ -1134,7 +1140,7 @@ impl AppState {
             .as_ref()
             .filter(|_| {
                 record.capabilities
-                    & opamp::proto::AgentCapabilities::AcceptsOpAmpConnectionSettings as u64
+                    & hivevm_opamp::proto::AgentCapabilities::AcceptsOpAmpConnectionSettings as u64
                     != 0
             })
             .map(|offer| offer.settings.clone());
@@ -1276,7 +1282,7 @@ enum Pending {
 fn gate(record: &AgentRecord, offer: ConnectionSettingsOffers) -> Option<ConnectionSettingsOffers> {
     if let Some(status) = &record.connection_settings_status {
         if status.last_connection_settings_hash == offer.hash
-            && status.status != opamp::proto::ConnectionSettingsStatuses::Applying as i32
+            && status.status != hivevm_opamp::proto::ConnectionSettingsStatuses::Applying as i32
         {
             return None;
         }
@@ -1317,7 +1323,7 @@ mod tests {
     use crate::fleet::views::AgentView;
     use crate::fleet::{is_stale, RETRY_AFTER};
     use crate::trust::revocation::{CertId, Revocations, SpeaksFor};
-    use opamp::proto::ServerErrorResponseType;
+    use hivevm_opamp::proto::ServerErrorResponseType;
     use std::collections::HashSet;
     use std::sync::atomic::AtomicU64;
     use std::sync::{Arc, Mutex, OnceLock};
@@ -1356,7 +1362,8 @@ mod tests {
     #[test]
     fn a_connected_agent_that_went_quiet_is_forgotten() {
         let state = forgettable_state();
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
+        let mut record =
+            record_with(hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
         record.connected = true;
         record.last_seen_ms = now_ms() - 120_000;
         let uid = insert(&state, record);
@@ -1370,7 +1377,7 @@ mod tests {
     #[test]
     fn a_silent_agent_is_forgotten_although_it_can_never_be_stale() {
         let state = forgettable_state();
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
+        let mut record = record_with(hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64);
         record.connected = true;
         record.transport = Transport::Http;
         record.last_seen_ms = now_ms() - 86_400_000;
@@ -1406,7 +1413,7 @@ mod tests {
     }
 
     fn record_at(last_seen_ms: u64) -> AgentRecord {
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
+        let mut record = record_with(hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64);
         record.last_seen_ms = last_seen_ms;
         record
     }
@@ -1443,7 +1450,7 @@ mod tests {
         let error = reply.error_response.expect("an error");
         assert_eq!(error.r#type, ServerErrorResponseType::Unavailable as i32);
         match error.details {
-            Some(opamp::proto::server_error_response::Details::RetryInfo(info)) => {
+            Some(hivevm_opamp::proto::server_error_response::Details::RetryInfo(info)) => {
                 assert_eq!(info.retry_after_nanoseconds, RETRY_AFTER.as_nanos() as u64);
             }
             other => panic!("no retry_info: {other:?}"),
@@ -1551,7 +1558,7 @@ mod tests {
             .expect("state")
             .with_stale_after(Duration::from_secs(90));
         let mut goodbye = report(&uid, 1);
-        goodbye.agent_disconnect = Some(opamp::proto::AgentDisconnect {});
+        goodbye.agent_disconnect = Some(hivevm_opamp::proto::AgentDisconnect {});
         state.process(goodbye, Transport::WebSocket, Some(1));
         let path = dir.join("agents").join(format!("{uid}.json"));
         assert!(path.exists(), "the record was persisted");
@@ -1614,7 +1621,7 @@ mod tests {
                     instance_uid: victim.as_bytes().to_vec(),
                     ..Default::default()
                 };
-                first.capabilities = opamp::proto::AgentCapabilities::ReportsStatus as u64;
+                first.capabilities = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64;
                 first
             },
             Transport::Http,
@@ -1700,7 +1707,7 @@ mod tests {
         let uid = InstanceUid::default();
         let message = || AgentToServer {
             instance_uid: uid.as_bytes().to_vec(),
-            capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+            capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
             ..Default::default()
         };
         let conn = state.connection_id();
@@ -1970,7 +1977,8 @@ mod tests {
         let host = of_host("edge-1");
         let restartable = |sequence_num| {
             let mut msg = report(&uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
             msg
         };
         state.process_presented(restartable(1), Transport::WebSocket, Some(old), Some(&host));
@@ -2735,7 +2743,7 @@ mod tests {
         assert!(stored.contains("canary"), "{stored}");
 
         let mut goodbye = report(&new_uid, 3);
-        goodbye.agent_disconnect = Some(opamp::proto::AgentDisconnect {});
+        goodbye.agent_disconnect = Some(hivevm_opamp::proto::AgentDisconnect {});
         state.process(goodbye, Transport::WebSocket, Some(1));
         assert!(state.forget_agent(&new_uid).is_ok());
         state.process(report(&new_uid, 4), Transport::WebSocket, Some(2));

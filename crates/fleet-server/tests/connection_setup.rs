@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use fleet_server::agent_plane::agent_cases::Admission;
 use fleet_server::fleet::AppState;
-use fleet_transport::server::listen::Handle;
 use futures_util::{SinkExt, StreamExt};
-use opamp::frame;
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::frame;
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_transport::server::listen::Handle;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 

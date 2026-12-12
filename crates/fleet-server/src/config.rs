@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use opamp::proto::{Header, Headers, OpAmpConnectionSettings, TelemetryConnectionSettings};
+use hivevm_opamp::proto::{Header, Headers, OpAmpConnectionSettings, TelemetryConnectionSettings};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
 
@@ -342,7 +342,7 @@ impl PackagesConfig {
     }
 
     /// Whether the ML-DSA-65 key may stand in this build: `ml_dsa_65` is whether the build
-    /// carries ML-DSA-65, as `fleet_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki
+    /// carries ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki
     /// §5). A build without the `post-quantum` feature has no check to hold the key to, so a key
     /// named there fails the start (PKG-signatures-hybrid-ml-dsa §14). With the feature, whether
     /// it decodes.
@@ -793,9 +793,9 @@ impl ConnectionOfferConfig {
         // An offer never moves a fleet to plaintext, on the loopback neither: whoever listens on
         // that port would be the fleet's Server, unproven (SEC-connection-settings-never-plaintext §1).
         if let Some(endpoint) = &self.endpoint {
-            fleet_transport::loopback::check_url(endpoint)
+            hivevm_transport::loopback::check_url(endpoint)
                 .map_err(|e| format!("[connection_offer] endpoint {e}"))?;
-            if fleet_transport::loopback::is_plaintext(endpoint) {
+            if hivevm_transport::loopback::is_plaintext(endpoint) {
                 return Err(format!(
                     "[connection_offer] endpoint {endpoint}: an offer never moves a fleet to \
                      plaintext — use wss:// or https://"
@@ -868,7 +868,7 @@ impl TelemetryOfferConfig {
 }
 
 fn default_agent_max_connections() -> usize {
-    fleet_transport::server::listen::DEFAULT_MAX_CONNECTIONS
+    hivevm_transport::server::listen::DEFAULT_MAX_CONNECTIONS
 }
 
 fn default_max_new_connections_per_sec() -> u32 {
@@ -910,7 +910,7 @@ fn default_rest_listen() -> SocketAddr {
 const DEFAULT_DATA_DIR: &str = "fleet-data";
 
 fn default_max_message_size() -> usize {
-    opamp::frame::DEFAULT_MAX_MESSAGE_SIZE
+    hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE
 }
 
 /// Long enough that a host offline over a holiday still comes back on a valid certificate, short
@@ -1121,7 +1121,7 @@ impl ServerConfig {
                 })?;
         config
             .read_table_files()
-            .and_then(|()| config.check(fleet_tls::ml_dsa::available()))
+            .and_then(|()| config.check(hivevm_tls::ml_dsa::available()))
             .map_err(|e| format!("{origin}: {e}"))?;
         config.database.carry_pool_size();
         Ok(Layered {
@@ -1150,7 +1150,7 @@ impl ServerConfig {
     }
 
     /// The startup checks every layered document passes, its source aside. `ml_dsa_65` is
-    /// whether the build serves and signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers;
+    /// whether the build serves and signs ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers;
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
     /// (DEV-post-quantum-in-tls-pki §5).
     fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
@@ -1203,7 +1203,7 @@ impl ServerConfig {
         // A malformed key fails startup, not the first signature it would have checked (PKG-signed-packages-and-delivery).
         self.packages.verification_key()?;
         self.packages
-            .check_ml_dsa_key(fleet_pki::ml_dsa::available())?;
+            .check_ml_dsa_key(hivevm_pki::ml_dsa::available())?;
         self.blobs.check()?;
         self.database.check()?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
@@ -1516,7 +1516,7 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        if !fleet_transport::loopback::is_loopback_literal(&self.rest.listen.ip().to_string())
+        if !hivevm_transport::loopback::is_loopback_literal(&self.rest.listen.ip().to_string())
             && self.rest.auth.is_none()
         {
             return Err(format!(
@@ -3565,7 +3565,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let at = |name: &str, content: &str| {
             let path = dir.path().join(name);
@@ -3624,7 +3624,7 @@ mod tests {
                 config.tls.as_ref().ok_or("[tls] is required")?,
                 config.rest.tls.as_ref(),
                 config.enrolment.as_ref(),
-                fleet_tls::ml_dsa::available(),
+                hivevm_tls::ml_dsa::available(),
             )
             .map(|_| config)
         };

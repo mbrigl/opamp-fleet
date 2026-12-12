@@ -1,7 +1,7 @@
 //! This project's own attribute keys: the `supervisor.*` namespace in which a Client states what
 //! it carries and what it installed, and which the Server reads (DEV-ten-crates-drivers-apart).
 //! They are no semantic convention and no key of the Baseline, so they live here, not in
-//! `opamp::attributes`.
+//! `hivevm_opamp::attributes`.
 
 /// The namespace that is the Supervisor's own statement — the kinds a Client carries, the version
 /// of the Package a Supervisor installed — which neither a Managed Process nor an operator's

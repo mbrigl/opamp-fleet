@@ -31,9 +31,9 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use fleet_transport::server::listen::PeerCertificate;
-use opamp::proto::{DownloadableFile, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{DownloadableFile, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_transport::server::listen::PeerCertificate;
 use tracing::{debug, error, info, warn};
 
 use crate::config::ClientConfig;
@@ -100,7 +100,7 @@ impl Artifact {
 /// would take it.
 #[must_use]
 pub fn host_of(der: &[u8]) -> Option<String> {
-    fleet_core::host::read::host(&fleet_pki::read::certificate(der).ok()?)
+    fleet_core::host::read::host(&hivevm_pki::read::certificate(der).ok()?)
 }
 
 /// The host a downstream certificate speaks as (CLT-modes-and-gateway §15): the one it names, else the
@@ -117,8 +117,8 @@ pub fn speaker_of(der: &[u8]) -> Option<String> {
 /// its `notAfter`, and the certificate as the revocation list names it.
 #[must_use]
 pub fn end_of(der: &[u8]) -> Option<End> {
-    let cert = fleet_pki::read::certificate(der).ok()?;
-    let (issuer, serial) = fleet_pki::read::id(&cert);
+    let cert = hivevm_pki::read::certificate(der).ok()?;
+    let (issuer, serial) = hivevm_pki::read::id(&cert);
     Some(End {
         not_after: cert.validity().not_after.timestamp(),
         issuer,
@@ -1903,7 +1903,7 @@ mod tests {
     }
 
     fn config(server: std::net::SocketAddr, state: &Path, capacity: u64) -> Arc<ClientConfig> {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         Arc::new(
             toml::from_str(&format!(
                 "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = {:?}\n\
@@ -1925,14 +1925,14 @@ mod tests {
     fn offer(uid: InstanceUid, artifacts: &[&Artifact]) -> ServerToAgent {
         ServerToAgent {
             instance_uid: uid.as_bytes().to_vec(),
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: artifacts
                     .iter()
                     .enumerate()
                     .map(|(n, artifact)| {
                         (
                             format!("p{n}"),
-                            opamp::proto::PackageAvailable {
+                            hivevm_opamp::proto::PackageAvailable {
                                 file: Some(DownloadableFile {
                                     download_url: artifact.path.clone(),
                                     content_hash: artifact.hash.clone(),
@@ -2944,7 +2944,7 @@ mod tests {
     async fn the_cache_is_filled_through_the_proxy() {
         use crate::connect_proxy::{Answer, RecordingProxy};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let proxy =
             RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
         let dir = tempfile::tempdir().expect("tempdir");

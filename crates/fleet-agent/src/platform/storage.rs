@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use opamp::proto::AgentRemoteConfig;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::AgentRemoteConfig;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 use tracing::warn;
 
@@ -1617,7 +1617,7 @@ mod windows_grants {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use opamp::proto::{AgentConfigMap, AgentConfigObject};
+    use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject};
     use std::collections::HashMap;
 
     #[test]

@@ -9,12 +9,12 @@
 
 use std::collections::BTreeMap;
 
-use opamp::attributes;
-use opamp::proto::{
+use hivevm_opamp::attributes;
+use hivevm_opamp::proto::{
     any_value, AgentDescription, ComponentHealth, KeyValue, PackageStatuses, RemoteConfigStatus,
     RemoteConfigStatuses,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -343,7 +343,7 @@ fn display_version(reported: &str) -> String {
 /// A declared capability bitmask as the names from the Baseline's `AgentCapabilities`. Undefined
 /// bits are surfaced verbatim rather than dropped — a peer declaring them is worth seeing.
 pub(crate) fn capability_names(mask: u64) -> Vec<String> {
-    use opamp::proto::AgentCapabilities as C;
+    use hivevm_opamp::proto::AgentCapabilities as C;
     const KNOWN: [(C, &str); 16] = [
         (C::ReportsStatus, "ReportsStatus"),
         (C::AcceptsRemoteConfig, "AcceptsRemoteConfig"),
@@ -414,7 +414,7 @@ fn attr_map(attributes: &[KeyValue]) -> BTreeMap<String, String> {
 /// The name of a package's installation state, as the list searches it and the view shows it:
 /// `Unknown` for a state the Baseline does not name.
 pub(crate) fn package_status_name(status: i32) -> &'static str {
-    use opamp::proto::PackageStatusEnum as S;
+    use hivevm_opamp::proto::PackageStatusEnum as S;
     match status {
         s if s == S::Installed as i32 => "Installed",
         s if s == S::Installing as i32 => "Installing",
@@ -495,7 +495,8 @@ pub fn derive(source: &Source<'_>) -> Derived {
     fields.extend(identifying.iter().map(|(k, v)| format!("{k}={v}")));
     fields.extend(capability_names(source.capabilities));
     if let Some(statuses) = source.package_statuses {
-        let mut packages: Vec<&opamp::proto::PackageStatus> = statuses.packages.values().collect();
+        let mut packages: Vec<&hivevm_opamp::proto::PackageStatus> =
+            statuses.packages.values().collect();
         packages.sort_by(|a, b| a.name.cmp(&b.name));
         for package in packages {
             fields.extend([
@@ -581,7 +582,7 @@ pub fn agent_key(
 /// query that counts as stale whatever was heard before `seen_before_ms`.
 #[must_use]
 pub fn is_stale(capabilities: u64, last_seen_ms: u64, seen_before_ms: u64) -> bool {
-    capabilities & opamp::proto::AgentCapabilities::ReportsHeartbeat as u64 != 0
+    capabilities & hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64 != 0
         && last_seen_ms < seen_before_ms
 }
 
@@ -661,8 +662,8 @@ mod tests {
     #[test]
     fn the_view_joins_a_string_array_attribute() {
         let attrs = vec![
-            opamp::attributes::string_attr("host.name", "edge-01"),
-            opamp::attributes::string_array_attr(
+            hivevm_opamp::attributes::string_attr("host.name", "edge-01"),
+            hivevm_opamp::attributes::string_array_attr(
                 "host.ip",
                 &["10.0.0.7".into(), "192.168.1.140".into()],
             ),
@@ -687,7 +688,7 @@ mod tests {
 
     #[test]
     fn capability_names_decode_known_bits_and_surface_undefined_ones() {
-        use opamp::proto::AgentCapabilities as C;
+        use hivevm_opamp::proto::AgentCapabilities as C;
         assert!(capability_names(0).is_empty());
         assert_eq!(
             capability_names(C::ReportsStatus as u64 | C::ReportsHealth as u64),
@@ -815,7 +816,7 @@ mod tests {
     /// The type of one Agent as each path reads it: the list and its `service_name` filter, the
     /// fit of a Configuration, and the offer of a Package (CLT-agent-and-gateway-measures §1).
     fn types_read(identifying: &[(&str, &str)], non_identifying: &[(&str, &str)]) -> [String; 3] {
-        let attrs = |pairs: &[(&str, &str)]| -> Vec<opamp::proto::KeyValue> {
+        let attrs = |pairs: &[(&str, &str)]| -> Vec<hivevm_opamp::proto::KeyValue> {
             pairs
                 .iter()
                 .map(|(k, v)| attributes::string_attr(k, v))

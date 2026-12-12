@@ -14,7 +14,7 @@
 //! instances that answer its probe, and connects to the instance from the peer's own address, which
 //! on the loopback every test address is, so the instances see each peer as it is. Each simulated
 //! host has a certificate and a loopback address of its own and carries its Agents on one
-//! connection through the `crates/opamp` client.
+//! connection through the `crates/hivevm-opamp` client.
 //!
 //! They need the whole stack and run for minutes, so they run only where `FLEET_G20_STACK=1` names
 //! it, and skip, saying so, elsewhere. `scripts/check-g20.sh` runs them in the release profile and
@@ -44,18 +44,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use fleet_transport::client::ws::Connector;
 use futures_util::TryStreamExt as _;
-use object_store::aws::{AmazonS3, AmazonS3Builder};
-use object_store::path::Path as Key;
-use object_store::{ObjectStore as _, ObjectStoreExt as _};
-use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
-use opamp::proto::{
+use hivevm_opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
+use hivevm_opamp::proto::{
     server_error_response, AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue,
     ServerErrorResponseType, ServerToAgent, ServerToAgentFlags,
 };
-use opamp::uid::InstanceUid;
-use opamp_connect::client::ws::{run_from, Settings};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_opamp_connect::client::ws::{run_from, Settings};
+use hivevm_transport::client::ws::Connector;
+use object_store::aws::{AmazonS3, AmazonS3Builder};
+use object_store::path::Path as Key;
+use object_store::{ObjectStore as _, ObjectStoreExt as _};
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType, SerialNumber};
 use tracing::Instrument as _;
 
@@ -221,7 +221,7 @@ impl Role {
             .password(&self.password)
             .connect_timeout(Duration::from_secs(10));
         let roots = self.ca_file.as_ref().map(|path| {
-            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            hivevm_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -236,7 +236,7 @@ impl Role {
                     let client = match roots {
                         Some(roots) => {
                             let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                                fleet_tls::client_builder()
+                                hivevm_tls::client_builder()
                                     .with_root_certificates(roots)
                                     .with_no_client_auth(),
                             );
@@ -289,7 +289,7 @@ impl Role {
         let path = format!("SET search_path = {}", self.name);
         let statement = statement.to_string();
         let roots = self.ca_file.as_ref().map(|path| {
-            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            hivevm_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -304,7 +304,7 @@ impl Role {
                     let client = match roots {
                         Some(roots) => {
                             let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                                fleet_tls::client_builder()
+                                hivevm_tls::client_builder()
                                     .with_root_certificates(roots)
                                     .with_no_client_auth(),
                             );
@@ -492,7 +492,7 @@ impl Pki {
     ) -> Vec<HostTls> {
         let threads = std::thread::available_parallelism().map_or(4, usize::from);
         let chunk = count.div_ceil(threads).max(1);
-        let roots = fleet_tls::root_store(self.server_pem.as_bytes()).expect("roots");
+        let roots = hivevm_tls::root_store(self.server_pem.as_bytes()).expect("roots");
         let name = &name;
         std::thread::scope(|scope| {
             let parts: Vec<_> = (0..count)
@@ -522,7 +522,7 @@ impl Pki {
                                 )];
                                 params.serial_number = Some(SerialNumber::from(serial));
                                 let cert = params.signed_by(&key, &issuer).expect("signed");
-                                let config = fleet_tls::client_builder()
+                                let config = hivevm_tls::client_builder()
                                     .with_root_certificates(roots.clone())
                                     .with_client_auth_cert(
                                         vec![cert.der().clone()],
@@ -1004,7 +1004,7 @@ fn pair(key: &str, value: &str) -> KeyValue {
     KeyValue {
         key: key.to_string(),
         value: Some(AnyValue {
-            value: Some(opamp::proto::any_value::Value::StringValue(
+            value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                 value.to_string(),
             )),
         }),
@@ -1089,9 +1089,9 @@ impl Session for Sim {
     }
 
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration> {
-        // As the `opamp` client settles a reply (`client::protocol`): a command carries nothing
-        // else, and an error ends the reply there; `Unavailable` keeps the host away for the time
-        // it names, half a minute without a hint, and counts as a refusal.
+        // As the `hivevm-opamp` client settles a reply (`client::protocol`): a command carries
+        // nothing else, and an error ends the reply there; `Unavailable` keeps the host away for
+        // the time it names, half a minute without a hint, and counts as a refusal.
         if reply.command.is_some() {
             return None;
         }
@@ -1118,7 +1118,7 @@ impl Session for Sim {
         if reply.flags & ServerToAgentFlags::ReportFullState as u64 != 0 {
             agent.owes_full = true;
         }
-        // An identity the Server assigns is the Agent's from here on, as the `opamp` client
+        // An identity the Server assigns is the Agent's from here on, as the `hivevm-opamp` client
         // adopts it.
         if let Some(new) = reply
             .agent_identification
@@ -1509,7 +1509,7 @@ fn failover(loss: Loss) {
     if !stack_named() {
         return;
     }
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();
@@ -1887,7 +1887,7 @@ fn g20_the_operator_plane_answers_within_2_s_while_a_killed_agent_plane_instance
     if !stack_named() {
         return;
     }
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();
@@ -2286,7 +2286,7 @@ fn g20_three_instances_carry_the_presence_and_notifications_of_100_000_agents() 
             }
         );
     }
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();

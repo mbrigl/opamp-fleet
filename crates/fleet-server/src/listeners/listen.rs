@@ -1,5 +1,5 @@
 //! How the planes an instance opens are served (SEC-tls13-bounded-input-capped-waits §15). The
-//! listener, its TLS and its bounds on connection setup are `fleet-transport`'s
+//! listener, its TLS and its bounds on connection setup are `hivevm-transport`'s
 //! (DEV-ten-crates-drivers-apart §6); what is the Server's is that the planes it opens share one
 //! handle and one idea of shutting down (SEC-tls13-bounded-input-capped-waits §17).
 
@@ -7,7 +7,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fleet_transport::server::listen::{Handle, Listener, StalledWrite};
+use hivevm_transport::server::listen::{Handle, Listener, StalledWrite};
 use rustls::pki_types::CertificateDer;
 use rustls::ServerConfig;
 

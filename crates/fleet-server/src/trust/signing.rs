@@ -37,7 +37,7 @@ impl UseCase {
 pub enum KeyKind {
     /// ECDSA, Ed25519 or RSA.
     Classical,
-    /// ML-DSA-65, only where the build carries it, as `fleet_tls::ml_dsa::available` answers.
+    /// ML-DSA-65, only where the build carries it, as `hivevm_tls::ml_dsa::available` answers.
     MlDsa65,
 }
 

@@ -78,7 +78,7 @@ impl Beside {
         std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
-            .map(|dir| Self::in_dir(&dir, fleet_pki::ml_dsa::available()))
+            .map(|dir| Self::in_dir(&dir, hivevm_pki::ml_dsa::available()))
             .unwrap_or_default()
     }
 
@@ -94,11 +94,11 @@ impl Beside {
                 dir.display()
             )
         })?;
-        Ok(Self::in_dir(dir, fleet_pki::ml_dsa::available()))
+        Ok(Self::in_dir(dir, hivevm_pki::ml_dsa::available()))
     }
 
     /// What lies in `dir` under the fleet's file names. `ml_dsa_65` is whether the build carries
-    /// ML-DSA-65, as `fleet_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki §5).
+    /// ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki §5).
     #[must_use]
     pub fn in_dir(dir: &Path, ml_dsa_65: bool) -> Self {
         let file = |name: &str| Some(dir.join(name)).filter(|path| path.is_file());
@@ -715,7 +715,7 @@ fn read_certificates(
         crate::connection::tls::MAX_PEM_BYTES,
     )
     .map_err(|e| e.to_string())?;
-    let certificates = fleet_tls::certificates(&bytes).map_err(|_| {
+    let certificates = hivevm_tls::certificates(&bytes).map_err(|_| {
         format!(
             "{} is not a CA file: it holds no PEM certificate",
             path.display()
@@ -2285,7 +2285,7 @@ mod tests {
 
     /// The certificates `path` holds, by their DER.
     fn certificates_in(path: &Path) -> Vec<Vec<u8>> {
-        fleet_tls::certificates(&std::fs::read(path).expect("read"))
+        hivevm_tls::certificates(&std::fs::read(path).expect("read"))
             .expect("certificates")
             .iter()
             .map(|der| der.to_vec())
@@ -3028,7 +3028,7 @@ mod tests {
                     identity.cert_pem,
                     cert_pem.replace("\r\n", "\n").into_bytes()
                 );
-                fleet_tls::private_key(&identity.key_pem).expect("a key");
+                hivevm_tls::private_key(&identity.key_pem).expect("a key");
             }
             other => panic!("expected the opened file, got {other:?}"),
         }

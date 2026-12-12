@@ -14,14 +14,14 @@ use fleet_agent::config::ClientConfig;
 use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
 use futures_util::{SinkExt, StreamExt};
-use opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use rcgen::{CertificateParams, DnType, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+#[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
 use connect_proxy::{Answer, RecordingProxy};
 
@@ -37,7 +37,7 @@ struct Pki {
 
 impl Pki {
     fn new() -> Self {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params
@@ -104,11 +104,11 @@ impl Pki {
         &self,
         gateway: SocketAddr,
     ) -> WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>> {
-        let config = fleet_tls::client_builder()
-            .with_root_certificates(fleet_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
+        let config = hivevm_tls::client_builder()
+            .with_root_certificates(hivevm_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                fleet_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
-                fleet_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
+                hivevm_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
+                hivevm_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
             )
             .expect("client config");
         let (socket, _) = tokio_tungstenite::connect_async_tls_with_config(
@@ -126,7 +126,7 @@ impl Pki {
 /// The real Server on an ephemeral port.
 async fn spawn_server() -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("state"));
     let app = fleet_server::agent_app(
@@ -208,9 +208,9 @@ fn report(uid: &InstanceUid, sequence: u64) -> AgentToServer {
 /// The real Server over TLS on `127.0.0.1`, its certificate naming `localhost`, and the file of
 /// that certificate a Client trusts it by, in the directory returned.
 async fn spawn_tls_server() -> (u16, Arc<AppState>, tempfile::TempDir) {
-    use fleet_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
+    use hivevm_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let key = KeyPair::generate().expect("key");
     let cert = CertificateParams::new(vec!["localhost".to_string()])
@@ -220,7 +220,7 @@ async fn spawn_tls_server() -> (u16, Arc<AppState>, tempfile::TempDir) {
     std::fs::write(dir.path().join("server-ca.pem"), cert.pem()).expect("write the trust");
     let tls = ServerTls {
         ml_dsa_identity: None,
-        identity: fleet_tls::Identity {
+        identity: hivevm_tls::Identity {
             cert_pem: cert.pem().into_bytes(),
             key_pem: key.serialize_pem().into_bytes().into(),
         },
@@ -285,7 +285,7 @@ async fn a_gateway_with_a_proxy_opens_its_upstream_through_it() {
 
     let uid = InstanceUid::default();
     let mut socket = pki.ws(listen).await;
-    let frame = opamp::frame::encode_within(&report(&uid, 1), 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report(&uid, 1), 64 << 20).expect("encode");
     socket
         .send(Message::Binary(frame.into()))
         .await
@@ -298,7 +298,7 @@ async fn a_gateway_with_a_proxy_opens_its_upstream_through_it() {
     let Message::Binary(payload) = reply else {
         panic!("expected a binary reply")
     };
-    let reply = opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
+    let reply = hivevm_opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
     assert_eq!(InstanceUid::from_wire(&reply.instance_uid), Some(uid));
     assert_eq!(state.snapshot().len(), 1, "the Agent reached the Server");
     let targets = proxy.targets();
@@ -319,7 +319,7 @@ async fn two_agents_reach_the_server_over_one_folded_connection() {
     // One downstream peer on WebSocket.
     let ws_uid = InstanceUid::default();
     let mut socket = pki.ws(gateway).await;
-    let frame = opamp::frame::encode_within(&report(&ws_uid, 1), 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report(&ws_uid, 1), 64 << 20).expect("encode");
     socket
         .send(Message::Binary(frame.into()))
         .await
@@ -332,7 +332,7 @@ async fn two_agents_reach_the_server_over_one_folded_connection() {
     let Message::Binary(payload) = reply else {
         panic!("expected a binary reply")
     };
-    let reply = opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
+    let reply = hivevm_opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
     assert_eq!(
         InstanceUid::from_wire(&reply.instance_uid),
         Some(ws_uid),
@@ -431,7 +431,7 @@ async fn a_downstream_connection_carries_no_more_than_its_agent_cap() {
 
     // The first two Agents are within the cap: carried, forwarded, and answered.
     for uid in &uids[..2] {
-        let frame = opamp::frame::encode_within(&report(uid, 1), 64 << 20).expect("encode");
+        let frame = hivevm_opamp::frame::encode_within(&report(uid, 1), 64 << 20).expect("encode");
         socket
             .send(Message::Binary(frame.into()))
             .await
@@ -448,7 +448,7 @@ async fn a_downstream_connection_carries_no_more_than_its_agent_cap() {
     }
 
     // The third is past the cap: its report is dropped, so nothing comes back for it.
-    let frame = opamp::frame::encode_within(&report(&uids[2], 1), 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report(&uids[2], 1), 64 << 20).expect("encode");
     socket
         .send(Message::Binary(frame.into()))
         .await

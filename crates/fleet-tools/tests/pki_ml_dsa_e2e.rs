@@ -12,8 +12,8 @@ use std::sync::Arc;
 use fleet_server::config::ServerConfig;
 use fleet_server::fleet::AppState;
 use fleet_server::trust::revocation::Revocations;
-use fleet_tls::client::{ClientTls, Timeouts};
-use fleet_tls::Identity;
+use hivevm_tls::client::{ClientTls, Timeouts};
+use hivevm_tls::Identity;
 
 fn os(arg: &str) -> &std::ffi::OsStr {
     arg.as_ref()
@@ -102,7 +102,7 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::trust::ca::ClientCa) {
                     .expect("agent plane config"),
             ),
             64,
-            fleet_transport::server::listen::Handle::new(),
+            hivevm_transport::server::listen::Handle::new(),
         )
         .serve(fleet_server::agent_app(state, admission)),
     );
@@ -167,7 +167,7 @@ fn first_pem(file: &Path) -> Vec<u8> {
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let (server_dir, offline_dir) = (dir.path().join("server"), dir.path().join("offline"));
     fleetctl(&[
@@ -203,7 +203,7 @@ async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_add_ml_dsa_fragment_serves_both_chains() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let (server_dir, offline_dir) = (dir.path().join("server"), dir.path().join("offline"));
     let with_dirs = |command: &'static str| {

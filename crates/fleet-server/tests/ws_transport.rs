@@ -7,9 +7,11 @@ use std::time::Duration;
 
 use fleet_server::fleet::SERVER_CAPABILITIES;
 use futures_util::{SinkExt, StreamExt};
-use opamp::frame;
-use opamp::proto::{AgentDisconnect, RemoteConfigStatus, RemoteConfigStatuses, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::frame;
+use hivevm_opamp::proto::{
+    AgentDisconnect, RemoteConfigStatus, RemoteConfigStatuses, ServerToAgent,
+};
+use hivevm_opamp::uid::InstanceUid;
 use support::{
     compressed_report, deploy, distribute, distribute_with_role, full_report, save_configuration,
     spawn,
@@ -29,7 +31,7 @@ async fn connect(addr: std::net::SocketAddr) -> Socket {
 /// The limit is not what these tests are about; they use the recommended default.
 const LIMIT: usize = frame::DEFAULT_MAX_MESSAGE_SIZE;
 
-async fn send(socket: &mut Socket, msg: &opamp::proto::AgentToServer) {
+async fn send(socket: &mut Socket, msg: &hivevm_opamp::proto::AgentToServer) {
     socket
         .send(Message::Binary(
             frame::encode_within(msg, LIMIT)
@@ -266,7 +268,7 @@ async fn a_restart_is_pushed_to_a_connected_agent_as_its_own_frame() {
     let mut socket = connect(server.addr).await;
     let uid = InstanceUid::default();
     let mut report = full_report(&uid, "restartable", 1);
-    report.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+    report.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     send(&mut socket, &report).await;
     recv(&mut socket).await;
 
@@ -282,7 +284,10 @@ async fn a_restart_is_pushed_to_a_connected_agent_as_its_own_frame() {
 
     let pushed = recv(&mut socket).await;
     let command = pushed.command.expect("the pushed restart command");
-    assert_eq!(command.r#type, opamp::proto::CommandType::Restart as i32);
+    assert_eq!(
+        command.r#type,
+        hivevm_opamp::proto::CommandType::Restart as i32
+    );
     assert!(pushed.remote_config.is_none(), "command-only frame");
 }
 
@@ -461,8 +466,8 @@ const SMALL: fleet_server::trust::agent_rate::Limits = fleet_server::trust::agen
 /// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_session_past_its_burst_is_answered_unavailable_with_retry_info() {
-    use opamp::proto::server_error_response::Details;
-    use opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
+    use hivevm_opamp::proto::server_error_response::Details;
+    use hivevm_opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
 
     let (server, clock) = support::spawn_with_agent_rate(SMALL).await;
     let mut socket = connect(server.addr).await;
@@ -514,7 +519,7 @@ async fn a_session_past_its_burst_is_answered_unavailable_with_retry_info() {
 async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = std::sync::Arc::new(
         fleet_server::fleet::AppState::new(dir.path().join("fleet-configs"))
@@ -526,7 +531,7 @@ async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
     );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("local addr");
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     let serving = tokio::spawn(
         fleet_server::listeners::listen::plane(listener, None, 64, handle.clone()).serve(app),
     );
@@ -679,7 +684,7 @@ async fn nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock() {
     let mut socket = connect(server.addr).await;
     let uid = InstanceUid::default();
     let mut report = full_report(&uid, "restartable", 1);
-    report.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+    report.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     send(&mut socket, &report).await;
     recv(&mut socket).await;
 
@@ -714,7 +719,7 @@ async fn nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock() {
     // The lease proved again, the restart is still queued: the next report is sent it.
     suspended.store(0, Ordering::SeqCst);
     let mut next = full_report(&uid, "restartable", 2);
-    next.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+    next.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     send(&mut socket, &next).await;
     assert!(
         recv(&mut socket).await.command.is_some(),

@@ -4,7 +4,7 @@
 //! chunked response that advertises none, while the bytes stream in. And the download goes to this
 //! Client's own Server origin and nowhere else (PKG-signed-packages-and-delivery §51).
 
-#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+#[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
 
 use std::net::SocketAddr;
@@ -27,7 +27,7 @@ use futures_util::stream;
 /// Server origin is `127.0.0.1`.
 async fn spawn() -> SocketAddr {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     // Both loopbacks on one port, as two listeners: a `[::]` socket takes IPv4 too on Linux but
     // not on Windows, where IPV6_V6ONLY is the default.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -391,7 +391,7 @@ async fn the_staging_directory_is_kept_owner_only() {
 async fn counted_source() -> (SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let hits = Arc::new(AtomicUsize::new(0));
     let counted = hits.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -491,7 +491,7 @@ async fn tls_origin(
     next: Option<String>,
 ) -> (SocketAddr, std::sync::Arc<std::sync::atomic::AtomicBool>) {
     use axum::Extension;
-    use fleet_transport::server::listen::{ClientAuth, Listener, PeerCertificate, ServerTls};
+    use hivevm_transport::server::listen::{ClientAuth, Listener, PeerCertificate, ServerTls};
     let key = rcgen::KeyPair::generate().expect("key");
     let cert =
         rcgen::CertificateParams::new(vec!["127.0.0.1".to_string(), "localhost".to_string()])
@@ -500,7 +500,7 @@ async fn tls_origin(
             .expect("signed");
     let config = ServerTls {
         ml_dsa_identity: None,
-        identity: fleet_tls::Identity {
+        identity: hivevm_tls::Identity {
             cert_pem: cert.pem().into_bytes(),
             key_pem: key.serialize_pem().into_bytes().into(),
         },
@@ -542,7 +542,7 @@ async fn tls_origin(
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(
-        Listener::new(listener, fleet_transport::server::listen::Handle::new())
+        Listener::new(listener, hivevm_transport::server::listen::Handle::new())
             .with_tls(config)
             .serve(app),
     );
@@ -555,7 +555,7 @@ async fn tls_origin(
 /// Verifies: SEC-admission-bootstrap-ca-optional, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_client_certificate_goes_to_the_servers_origin_alone() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let ca_key = rcgen::KeyPair::generate().expect("ca key");
     let mut ca_params =
         rcgen::CertificateParams::new(vec!["download test CA".to_string()]).expect("params");
@@ -636,7 +636,7 @@ async fn the_client_certificate_goes_to_the_servers_origin_alone() {
 async fn a_download_and_the_floors_go_through_the_proxy() {
     use connect_proxy::{Answer, RecordingProxy};
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let ca_key = rcgen::KeyPair::generate().expect("ca key");
     let mut ca_params =
         rcgen::CertificateParams::new(vec!["download test CA".to_string()]).expect("params");

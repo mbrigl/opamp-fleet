@@ -192,7 +192,7 @@ impl FloorFile {
 
     /// Requires both signatures of every floor kept from now on: `key` is the raw ML-DSA-65
     /// public key of `[packages] verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §9), and
-    /// `ml_dsa_65` whether the build carries ML-DSA-65, as `fleet_pki::ml_dsa::available` answers
+    /// `ml_dsa_65` whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers
     /// (DEV-post-quantum-in-tls-pki §5).
     #[must_use]
     pub fn with_ml_dsa_key(mut self, key: Option<Vec<u8>>, ml_dsa_65: bool) -> Self {
@@ -394,9 +394,9 @@ pub async fn fetch(config: &ClientConfig) -> Result<Vec<u8>, String> {
 /// As [`fetch`].
 pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, String> {
     let url = crate::packages::resolve_url(path, &config.endpoint)?;
-    let client = fleet_transport::client::https::client(
+    let client = hivevm_transport::client::https::client(
         &crate::connection::tls::client_tls(config)?,
-        fleet_tls::client::Timeouts::Total(FETCH_TIMEOUT),
+        hivevm_tls::client::Timeouts::Total(FETCH_TIMEOUT),
         config.http_proxy(),
     )?;
     let response = client
@@ -407,7 +407,7 @@ pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, St
     if !response.status().is_success() {
         return Err(format!("{url} answered {}", response.status()));
     }
-    fleet_transport::response::read_within(response, MAX_BYTES)
+    hivevm_transport::response::read_within(response, MAX_BYTES)
         .await
         .map_err(|e| {
             format!(
@@ -555,7 +555,7 @@ mod tests {
     #[tokio::test]
     async fn a_body_of_the_floors_past_the_limit_is_refused_without_waiting_for_its_end() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         for stated in [true, false] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
@@ -610,7 +610,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor
     #[tokio::test]
     async fn a_failed_fetch_keeps_the_kept_floors() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let operator = keypair();
         let served = std::sync::Arc::new(Mutex::new(Some(Floors::from([(
             "otelcol".to_string(),
@@ -807,7 +807,7 @@ mod tests {
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[tokio::test]
     async fn a_client_with_both_keys_fetches_the_floors_with_both_signatures() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let operator = keypair();
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
         let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
@@ -858,7 +858,7 @@ mod tests {
     #[tokio::test]
     async fn without_ml_dsa_65_the_floors_with_both_signatures_are_never_fetched() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let operator = keypair();
         let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
         let hits = std::sync::Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);

@@ -8,7 +8,7 @@ use fleet_server::config::RestAuthConfig;
 use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
 use fleet_server::operator_plane::operator_cases::OperatorAuth;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use std::sync::Arc;
 use support::{full_report, TestServer};
@@ -18,7 +18,7 @@ const PROTOBUF: &str = "application/x-protobuf";
 /// A Server whose Operator plane accepts one operator, with package delivery armed so the Agent
 /// plane has an artifact to serve.
 async fn spawn_guarded() -> TestServer {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(

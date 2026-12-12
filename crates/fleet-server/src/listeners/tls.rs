@@ -1,6 +1,7 @@
 //! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits,
 //! SEC-admission-bootstrap-ca-optional), read from the files `[tls]`, `[rest.tls]` and
-//! `[enrolment]` name and handed to `fleet-transport`'s listener (DEV-ten-crates-drivers-apart §6).
+//! `[enrolment]` name and handed to `hivevm-transport`'s listener (DEV-ten-crates-drivers-apart
+//! §6).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
 //! certificate in the handshake, verified against the client CA and, while `[enrolment]` is set,
@@ -12,10 +13,10 @@
 use crate::trust::ca::is_client_auth_leaf;
 use std::path::Path;
 
-use fleet_pki::name_hash;
-use fleet_pki::read::Ca;
-use fleet_tls::Identity;
-use fleet_transport::server::listen::{ClientAuth, ServerTls};
+use hivevm_pki::name_hash;
+use hivevm_pki::read::Ca;
+use hivevm_tls::Identity;
+use hivevm_transport::server::listen::{ClientAuth, ServerTls};
 use x509_parser::prelude::{FromDer, X509Certificate};
 
 use crate::listeners::sections::RestTlsConfig;
@@ -123,7 +124,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
     let fingerprint = hex::encode(Sha256::digest(certificate));
     match X509Certificate::from_der(certificate) {
         Ok((_, parsed)) => {
-            let (issuer, serial) = fleet_pki::read::id(&parsed);
+            let (issuer, serial) = hivevm_pki::read::id(&parsed);
             Peer::Enrolling {
                 subject: crate::trust::ca::name_text(parsed.subject()),
                 carried: Box::new(crate::trust::ca::carried_subject(parsed.subject())),
@@ -151,7 +152,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
 /// pair whose key does not match its certificate, and refuses a bootstrap CA that shares a subject
 /// with the client CA, since the two could not be told apart.
 ///
-/// `ml_dsa_65` is whether the build serves ML-DSA-65, as [`fleet_tls::ml_dsa::available`]
+/// `ml_dsa_65` is whether the build serves ML-DSA-65, as [`hivevm_tls::ml_dsa::available`]
 /// answers (DEV-post-quantum-in-tls-pki §5). Without it a `[tls]` `_ml_dsa` key is refused, and
 /// no CA of `client_ca_file` is told apart as an ML-DSA CA, as in a build without the feature.
 pub fn server_tls(
@@ -271,7 +272,7 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
         identity: identity.clone(),
         client_auth: ClientAuth::None,
     }
-    .rustls_config(fleet_tls::ml_dsa::available())
+    .rustls_config(hivevm_tls::ml_dsa::available())
     .map_err(|e| {
         format!(
             "[rest.tls] key_file {} does not serve with cert_file {}: {e}",
@@ -285,11 +286,11 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
 /// A certificate chain and its key, each file read and checked to hold what it is named for.
 fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     let cert_pem = read(cert_file)?;
-    fleet_tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
+    hivevm_tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
     // Read, and parsed, in buffers wiped when they are dropped
     // (SEC-secrets-wiped-client-copies-locked §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
-    fleet_tls::private_key(&key_pem)
+    hivevm_tls::private_key(&key_pem)
         .map(zeroize::Zeroizing::new)
         .map_err(|_| format!("{} contains no private key", key_file.display()))?;
     Ok(Identity { cert_pem, key_pem })
@@ -299,7 +300,7 @@ fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
 /// is, and refused unless the key is ML-DSA-65 and the certificate's. Only a build that serves
 /// ML-DSA-65 reads it: [`server_tls`] refuses the keys first in any other.
 fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
-    use fleet_pki::key::Key;
+    use hivevm_pki::key::Key;
     let identity = identity(cert_file, key_file)?;
     let pem = std::str::from_utf8(&identity.key_pem)
         .map_err(|_| format!("[tls] key_file_ml_dsa {} is no PEM", key_file.display()))?;
@@ -315,7 +316,7 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
         }
     };
     let certificate =
-        fleet_tls::first_certificate(&identity.cert_pem).map_err(|e| in_file(cert_file, &e))?;
+        hivevm_tls::first_certificate(&identity.cert_pem).map_err(|e| in_file(cert_file, &e))?;
     let (_, parsed) = X509Certificate::from_der(certificate.as_ref())
         .map_err(|e| format!("cannot parse {}: {e}", cert_file.display()))?;
     if parsed.public_key().raw != key.spki()?.as_slice() {
@@ -336,7 +337,7 @@ pub fn is_ml_dsa(ca: &Ca, ml_dsa_65: bool) -> bool {
     use x509_parser::prelude::SubjectPublicKeyInfo;
     ml_dsa_65
         && SubjectPublicKeyInfo::from_der(&ca.key).is_ok_and(|(_, key)| {
-            fleet_pki::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string())
+            hivevm_pki::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string())
         })
 }
 
@@ -352,7 +353,7 @@ fn authorities_of(role: &str, cas: &[Ca]) -> Vec<Authority> {
 
 /// Every certificate in a CA file, read once.
 fn cas(path: &Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
-    fleet_tls::certificates(pem)
+    hivevm_tls::certificates(pem)
         .map_err(|e| in_file(path, &e))?
         .iter()
         .map(|der| {

@@ -1,0 +1,95 @@
+[package]
+name = "hivevm-transport"
+description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone and the one decision of what goes through an HTTP proxy, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect, through a CONNECT tunnel where one is named, with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
+# The application's version (DEV-ten-crates-drivers-apart §2).
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["tls", "listener", "websocket", "loopback", "backoff"]
+categories = ["network-programming"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+# No feature is on by default: a default build is the loopback rule and has no dependency
+# (DEV-ten-crates-drivers-apart §29).
+[features]
+# What a client reads of an HTTP response: a body within a limit and the `Retry-After` in
+# delta-seconds, with `reqwest` alone (DEV-ten-crates-drivers-apart §29).
+response = ["dep:reqwest"]
+# The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
+# the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
+# (DEV-ten-crates-drivers-apart §29). The proxy's HTTPS clients start from the builder of
+# `hivevm-tls`, and its `Proxy-Authorization` value is held in a `Zeroizing` buffer
+# (CLT-proxy-tunnel-in-fleet-transport §7, §9).
+client = ["response", "dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:hivevm-tls", "hivevm-tls?/client", "dep:zeroize"]
+# The listener with its bounds and pace floors, the paced WebSocket upgrade whose sessions a drain
+# closes, and the one WebSocket configuration (DEV-ten-crates-drivers-apart §6, §29).
+server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:hivevm-tls"]
+
+[dependencies]
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+# The spread of a throttled peer's `Retry-After`, of a drain's closing instants and of a client's
+# backoff, from the `ring` the TLS already links (SEC-tls13-bounded-input-capped-waits).
+ring = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+# TLS termination with a handshake bound, and the hyper timer without which the header-read bound
+# of SEC-tls13-bounded-input-capped-waits silently does nothing.
+axum-server = { workspace = true, optional = true }
+hyper = { workspace = true, optional = true }
+hyper-util = { workspace = true, optional = true }
+# The send threshold of an accepted socket (SEC-writes-held-to-pace-floor).
+socket2 = { workspace = true, optional = true }
+# The one WebSocket configuration of both sides, and a client's opening of a WebSocket.
+tokio-tungstenite = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+# The listener's TLS, built with `hivevm-tls`, the one workspace crate this one names
+# (DEV-ten-crates-drivers-apart §26).
+rustls = { workspace = true, optional = true }
+hivevm-tls = { workspace = true, optional = true }
+# The `Proxy-Authorization` value of a proxy with Basic is wiped when it is dropped, only with
+# `client` (CLT-proxy-tunnel-in-fleet-transport §7). `hivevm-tls` links it in any case.
+zeroize = { workspace = true, optional = true }
+# The HTTP client whose responses `response` reads: the bounded read of a body and the
+# `Retry-After` of a header map (DEV-ten-crates-drivers-apart §29).
+reqwest = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The TLS of the peers in the tests, which a build with `client` alone does not name. The one test
+# build carries ML-DSA-65 and the hybrid key exchange; a test of a default build's refusal passes
+# the capability as absent (DEV-post-quantum-in-tls-pki §6).
+hivevm-tls = { workspace = true, features = ["post-quantum"] }
+# Virtual time, so a test of a floor's window decides it when every task waits, not after a wait.
+tokio = { workspace = true, features = ["test-util"] }
+futures-util.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+# Generating certificates for the TLS tests, rather than pasting fixtures that expire.
+rcgen.workspace = true
+# A real HTTP/2 client the write floor is held against.
+h2.workspace = true
+
+# The environment belongs to the whole process, so the test that sets the proxy variables runs in
+# a binary of its own (CLT-proxy-tunnel-in-fleet-transport §8).
+[[test]]
+name = "https_environment"
+required-features = ["client"]
+
+[[test]]
+name = "server_listen"
+required-features = ["server"]
+
+[[test]]
+name = "server_upgrade"
+required-features = ["server"]
+
+# docs.rs shows every part, each marked with the feature it needs.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }

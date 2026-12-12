@@ -4,7 +4,7 @@
 //! certificate.
 
 mod common;
-#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+#[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
 mod enrolling;
 
@@ -402,7 +402,7 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
     let key_pem = std::fs::read_to_string(pki.join("bootstrap-key.pem")).expect("key");
     let cert_pem = std::fs::read(pki.join("bootstrap.pem")).expect("cert");
     let key = KeyPair::from_pem(&key_pem).expect("key");
-    let cert_der = fleet_tls::certificates(&cert_pem).expect("cert")[0].to_vec();
+    let cert_der = hivevm_tls::certificates(&cert_pem).expect("cert")[0].to_vec();
     let p12_dir = pki.join("fleet-files");
     std::fs::create_dir_all(&p12_dir).expect("dir");
     let p12 = p12_dir.join("bootstrap.p12");
@@ -594,8 +594,8 @@ async fn enrol_and_renew(scheme: &str) {
     let csr =
         std::fs::read(state_dir.join(fleet_agent::connection::tls::PENDING_CSR_FILE)).expect("csr");
     assert!(
-        fleet_pki::csr::requested_uri(
-            &fleet_pki::csr::der(&csr).expect("one PEM block"),
+        hivevm_pki::csr::requested_uri(
+            &hivevm_pki::csr::der(&csr).expect("one PEM block"),
             fleet_core::bootstrap_proof::URI_PREFIX
         )
         .expect("a request")
@@ -613,7 +613,7 @@ async fn enrol_and_renew(scheme: &str) {
             use sha2::Digest as _;
             let pem = std::fs::read(served.dir.path().join("bootstrap.pem")).expect("bootstrap");
             hex::encode(sha2::Sha256::digest(
-                fleet_tls::certificates(&pem).expect("pem")[0].as_ref(),
+                hivevm_tls::certificates(&pem).expect("pem")[0].as_ref(),
             ))
         },
         "queued under the bootstrap certificate it proves"
@@ -889,11 +889,11 @@ async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_reque
         "a certificate issued"
     );
     assert_eq!(last_message(&served.state), None, "an Agent of the fleet");
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let ca = std::fs::read(served.dir.path().join("client-ca.pem")).expect("client CA");
     let config = std::sync::Arc::new(
-        fleet_tls::client_builder()
-            .with_root_certificates(fleet_tls::root_store(&ca).expect("roots"))
+        hivevm_tls::client_builder()
+            .with_root_certificates(hivevm_tls::root_store(&ca).expect("roots"))
             .with_no_client_auth(),
     );
     let port = served.port;

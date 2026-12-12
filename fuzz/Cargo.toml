@@ -14,10 +14,10 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-opamp = { path = "../crates/opamp" }
+hivevm-opamp = { path = "../crates/hivevm-opamp" }
 # With `post-quantum`, so the lengths of an ML-DSA-65 key and signature that `ml_dsa_verify`
 # splits its input by are built (SEC-agent-plane-ml-dsa-chains §3).
-fleet-tls = { path = "../crates/fleet-tls", features = ["post-quantum"] }
+hivevm-tls = { path = "../crates/hivevm-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
 fleet-core = { path = "../crates/fleet-core" }
@@ -27,12 +27,12 @@ fleet-core = { path = "../crates/fleet-core" }
 # against (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
 # the renewal proofs through this crate and has no `post-quantum` feature of its own
 # (DEV-post-quantum-in-tls-pki §2).
-fleet-pki = { path = "../crates/fleet-pki", features = ["issue", "post-quantum"] }
+hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
 # With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source
 # `connect_answer` includes by `#[path]`; that source names `tokio`, `tokio-tungstenite` and
 # `zeroize` itself (CLT-proxy-tunnel-in-fleet-transport §6).
-fleet-transport = { path = "../crates/fleet-transport", features = ["client"] }
+hivevm-transport = { path = "../crates/hivevm-transport", features = ["client"] }
 tokio = { version = "1", default-features = false, features = ["io-util"] }
 tokio-tungstenite = { version = "0.30", default-features = false }
 zeroize = "1"

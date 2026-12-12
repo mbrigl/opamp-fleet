@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
@@ -46,14 +46,14 @@ connection, an orphan that counted toward `max_agents` until an operator forgot 
   Server without a revocation list, which reads no host from a certificate. Production always
   builds one. Such a connection stays without a peer.
 - **A renewal and the reconnect it causes.** After a renewal the Client proves the new certificate
-  by opening a WebSocket and closing it again, with no report on it
-  (`probe` in `crates/opamp-connect/src/client/connection.rs`). It then leaves its connection only
-  once the Server answered its close, or after 1.5 seconds
-  (`CLOSE_ANSWER` in `crates/opamp-connect/src/client/ws.rs`). The Server has then normally ended
-  the old connection before the new one reports. A renewal of a provisioned certificate brings a
-  new serial number and a host, and so a new peer. Where the Server answers the close later than
-  the bound, the new connection meets the old one still carrying the Agent, and the Agent is
-  re-keyed once, as today.
+  by opening a WebSocket and closing it again, with no report on it (`probe` in
+  `crates/hivevm-opamp-connect/src/client/connection.rs`). It then leaves its connection only once
+  the Server answered its close, or after 1.5 seconds (`CLOSE_ANSWER` in
+  `crates/hivevm-opamp-connect/src/client/ws.rs`). The Server has then normally ended the old
+  connection before the new one reports. A renewal of a provisioned certificate brings a new serial
+  number and a host, and so a new peer. Where the Server answers the close later than the bound, the
+  new connection meets the old one still carrying the Agent, and the Agent is re-keyed once, as
+  today.
 
 **What the human decided on 2026-12-11.** Where a connection presents no host, its client
 certificate, known by its issuer and serial number, is its peer. The rules of clause 8 for the
@@ -708,9 +708,9 @@ its configuration names, and taking a client certificate that names no host for 
       about 1 100 a second across the two left, instead of within half a second.
     - The G-20 test sends the 3 300 Agents of one of three instances to the other two over 30
       seconds, about 56 a second each, below the bound of 200 each must absorb.
-    - The WebSocket driver of `crates/opamp` logs the delay it drew when a connection is lost. It
-      may connect from a local address the application names. A Client names none. The G-20 test
-      names one per simulated host. A balancer keyed on the peer's address then tells the hosts
+    - The WebSocket driver of `crates/hivevm-opamp` logs the delay it drew when a connection is
+      lost. It may connect from a local address the application names. A Client names none. The G-20
+      test names one per simulated host. A balancer keyed on the peer's address then tells the hosts
       apart, and the test sees that no Agent reconnected before its delay.
 
 21. **A Gateway's pool keeps each downstream Agent on one instance while its connection lives.**
@@ -965,8 +965,8 @@ None.
 - The code of the defect: `Carried::of` in `crates/fleet-server/src/fleet/ownership.rs`, its use in
   `report_round` in `crates/fleet-server/src/fleet/session.rs`, `Subject::Certificate` in
   `crates/fleet-server/src/trust/agent_rate.rs`, `probe` in
-  `crates/opamp-connect/src/client/connection.rs`, `CLOSE_ANSWER` in
-  `crates/opamp-connect/src/client/ws.rs`, and the offer's handling in
+  `crates/hivevm-opamp-connect/src/client/connection.rs`, `CLOSE_ANSWER` in
+  `crates/hivevm-opamp-connect/src/client/ws.rs`, and the offer's handling in
   `crates/fleet-agent/src/connection/transport.rs`.
 - The OpAMP specification's `AgentIdentification` and its duplicate `instance_uid` detection, a
   SHOULD of the Baseline, which names no way to tell a duplicate from a reconnect.
@@ -1234,7 +1234,7 @@ decide:
     instances that answer its probe. It connects to the instance from the peer's own address, which
     on the loopback every test address is, so the instances see the peer's address.
   - Each simulated host has a certificate and an address of its own and carries `k` Agents on one
-    connection through the `crates/opamp` client.
+    connection through the `crates/hivevm-opamp` client.
   - The tests name `k`, and the time the fleet took to connect, which neither bound counts.
 - A fleet of 10 000 simulated Agents, one on each connection, across three instances, one of them
   killed (`SIGKILL`), is carried by the other two within `lease_secs` plus two heartbeat intervals
@@ -1626,13 +1626,13 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/tests/ws_transport.rs`:
   - `a_message_is_not_answered_while_the_lease_is_lapsed_by_its_clock`;
   - `nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock`;
-- in `crates/fleet-transport/src/client/ws.rs`:
+- in `crates/hivevm-transport/src/client/ws.rs`:
   - `a_connection_from_a_named_address_reaches_the_server_from_it`;
-- in `crates/opamp-connect/src/client/ws.rs`:
+- in `crates/hivevm-opamp-connect/src/client/ws.rs`:
   - `a_lost_connection_logs_the_delay_it_drew_and_waits_it`;
   - `a_reconnect_on_verified_settings_waits_for_the_servers_close`;
   - `a_reconnect_waits_no_longer_than_the_bound_for_a_silent_server`;
-- in `crates/opamp-connect/tests/server_endpoint.rs`:
+- in `crates/hivevm-opamp-connect/tests/server_endpoint.rs`:
   - `a_plain_http_reply_past_the_limit_is_reported_unsent`.
 
 **Not mechanically decidable:** the operator's side of clauses 14, 15 and 17: the balancer's

@@ -661,7 +661,7 @@ fn carry_agents(
             report.line(format!("skipped: {} — not an Agent record", path.display()));
             continue;
         };
-        if opamp::uid::InstanceUid::parse(uid).is_none() {
+        if hivevm_opamp::uid::InstanceUid::parse(uid).is_none() {
             report.line(format!(
                 "skipped: {} — not named after an Instance UID",
                 path.display()
@@ -896,8 +896,8 @@ mod tests {
                  "revoked_ms": 2}
             ])),
         );
-        let released = opamp::uid::InstanceUid::default().to_string();
-        let unreleased = opamp::uid::InstanceUid::default().to_string();
+        let released = hivevm_opamp::uid::InstanceUid::default().to_string();
+        let unreleased = hivevm_opamp::uid::InstanceUid::default().to_string();
         write(
             &config_dir.join("revocation/hosts.json"),
             json(serde_json::json!({
@@ -1159,7 +1159,7 @@ mod tests {
             .expect("open")
             .load()
             .expect("load");
-        let released = &agents[&opamp::uid::InstanceUid::parse(&old.released).expect("uid")];
+        let released = &agents[&hivevm_opamp::uid::InstanceUid::parse(&old.released).expect("uid")];
         assert_eq!(released.labels["channel"], "stable");
         let assignment = released.assignment.as_ref().expect("kept");
         assert_eq!(assignment.deployment, "stable");
@@ -1168,7 +1168,8 @@ mod tests {
             assignment.configurations.is_empty(),
             "a pin released without a Deployment has no place in one"
         );
-        let unreleased = &agents[&opamp::uid::InstanceUid::parse(&old.unreleased).expect("uid")];
+        let unreleased =
+            &agents[&hivevm_opamp::uid::InstanceUid::parse(&old.unreleased).expect("uid")];
         assert!(unreleased.assignment.is_none());
         for uid in [&old.released, &old.unreleased] {
             assert!(
@@ -1273,7 +1274,7 @@ mod tests {
             .expect("open")
             .load()
             .expect("load");
-        let released = &agents[&opamp::uid::InstanceUid::parse(&old.released).expect("uid")];
+        let released = &agents[&hivevm_opamp::uid::InstanceUid::parse(&old.released).expect("uid")];
         assert!(released.assignment.is_none());
         assert!(
             text.contains(&format!(

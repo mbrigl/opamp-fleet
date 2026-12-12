@@ -19,8 +19,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use opamp::proto::{ServerToAgent, TlsCertificate};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{ServerToAgent, TlsCertificate};
+use hivevm_opamp::uid::InstanceUid;
 use tracing::{debug, info, warn};
 
 use crate::domain::agent_store::{PersistedAgent, Presence};
@@ -853,7 +853,7 @@ impl AppState {
     /// take is kept and tried again by [`retry_restarts`](Self::retry_restarts)
     /// (SRV-peer-is-host-or-certificate §8).
     pub fn unsent(&self, message: &ServerToAgent) {
-        let restart = opamp::proto::CommandType::Restart as i32;
+        let restart = hivevm_opamp::proto::CommandType::Restart as i32;
         if message.command.as_ref().map(|c| c.r#type) != Some(restart) {
             return;
         }
@@ -1550,7 +1550,7 @@ mod tests {
     use crate::fleet::fixtures::*;
     use crate::fleet::{ConnectionOffer, RestartError, DEFAULT_HEARTBEAT};
     use crate::trust::revocation::{Presented, Revocations};
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         AgentDescription, AgentToServer, AgentToServerFlags, ServerErrorResponseType,
         ServerToAgentFlags,
     };
@@ -1565,7 +1565,8 @@ mod tests {
         let uid = InstanceUid([0x30; 16]);
         let restartable = |sequence_num| {
             let mut msg = report(&uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
             msg
         };
         state.process(restartable(1), Transport::WebSocket, Some(1));
@@ -1616,7 +1617,7 @@ mod tests {
             .reply;
         assert_eq!(
             reply.command.map(|c| c.r#type),
-            Some(opamp::proto::CommandType::Restart as i32),
+            Some(hivevm_opamp::proto::CommandType::Restart as i32),
             "the next connection is sent it"
         );
         let reply = state
@@ -1960,7 +1961,8 @@ mod tests {
         let (uid, gone) = (InstanceUid([0x31; 16]), InstanceUid([0x32; 16]));
         let restartable = |uid: &InstanceUid, sequence_num| {
             let mut msg = report(uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
             msg
         };
         for uid in [&uid, &gone] {
@@ -2015,7 +2017,7 @@ mod tests {
             .reply;
         assert_eq!(
             reply.command.map(|c| c.r#type),
-            Some(opamp::proto::CommandType::Restart as i32),
+            Some(hivevm_opamp::proto::CommandType::Restart as i32),
             "the next connection is sent it"
         );
     }
@@ -2249,7 +2251,7 @@ mod tests {
             .reply;
         assert_eq!(
             reply.command.map(|c| c.r#type),
-            Some(opamp::proto::CommandType::Restart as i32),
+            Some(hivevm_opamp::proto::CommandType::Restart as i32),
             "the next report is sent it"
         );
     }
@@ -2409,7 +2411,7 @@ mod tests {
             .reply;
         assert_eq!(
             reply.command.map(|c| c.r#type),
-            Some(opamp::proto::CommandType::Restart as i32),
+            Some(hivevm_opamp::proto::CommandType::Restart as i32),
             "the Agent is sent it"
         );
     }
@@ -2882,7 +2884,7 @@ mod tests {
             Some(&host),
         );
         let mut goodbye = report(&uid, 2);
-        goodbye.agent_disconnect = Some(opamp::proto::AgentDisconnect {});
+        goodbye.agent_disconnect = Some(hivevm_opamp::proto::AgentDisconnect {});
         let answered =
             state.process_presented(goodbye, Transport::WebSocket, Some(old), Some(&host));
         assert!(
@@ -2905,7 +2907,8 @@ mod tests {
         let host = of_host("edge-1");
         let restartable = |sequence_num| {
             let mut msg = report(&uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
             msg
         };
         state.process_presented(restartable(1), Transport::WebSocket, Some(old), Some(&host));
@@ -2936,8 +2939,9 @@ mod tests {
         let host = of_host("edge-1");
         let hashed = |sequence_num| {
             let mut msg = report(&uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
-            msg.available_components = Some(opamp::proto::AvailableComponents {
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
+            msg.available_components = Some(hivevm_opamp::proto::AvailableComponents {
                 hash: vec![sequence_num as u8],
                 ..Default::default()
             });
@@ -3004,8 +3008,9 @@ mod tests {
         let (older, newer) = (state.connection_id(), state.connection_id());
         let hashed = |sequence_num: u64| {
             let mut msg = report(&uid, sequence_num);
-            msg.capabilities |= opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
-            msg.available_components = Some(opamp::proto::AvailableComponents {
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64;
+            msg.available_components = Some(hivevm_opamp::proto::AvailableComponents {
                 hash: vec![7],
                 ..Default::default()
             });
@@ -3034,7 +3039,7 @@ mod tests {
             "the move to the stale carrier's older connection is logged"
         );
         let mut goodbye = report(&uid, 2);
-        goodbye.agent_disconnect = Some(opamp::proto::AgentDisconnect {});
+        goodbye.agent_disconnect = Some(hivevm_opamp::proto::AgentDisconnect {});
         state.process_presented(goodbye, Transport::WebSocket, Some(older), Some(&gateway));
         assert_eq!(
             carrier_of(&state, &uid),
@@ -3313,7 +3318,7 @@ mod tests {
         assert!(b.forget_agent(&elsewhere).is_ok(), "forget through B");
         // A report that changes the record finds it gone.
         let mut changed = report(&elsewhere, 3);
-        changed.health = Some(opamp::proto::ComponentHealth {
+        changed.health = Some(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             ..Default::default()
         });
@@ -4744,7 +4749,7 @@ mod tests {
         assert_eq!(stored_presence(&test, &uid), "none false 1");
         hooks.failing_takes.store(true, Ordering::SeqCst);
         let mut newer = report(&uid, 2);
-        newer.health = Some(opamp::proto::ComponentHealth {
+        newer.health = Some(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             status: "running".to_string(),
             ..Default::default()
@@ -4792,7 +4797,7 @@ mod tests {
         assert_eq!(stored_presence(&test, &uid), format!("{LEASE_B} true 1"));
         hooks.failing_takes.store(true, Ordering::SeqCst);
         let mut newer = report(&uid, 2);
-        newer.health = Some(opamp::proto::ComponentHealth {
+        newer.health = Some(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             ..Default::default()
         });
@@ -4827,7 +4832,7 @@ mod tests {
     /// The report of `uid` with `sequence_num` and a health.
     fn healthy_report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
         let mut healthy = report(uid, sequence_num);
-        healthy.health = Some(opamp::proto::ComponentHealth {
+        healthy.health = Some(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             ..Default::default()
         });
@@ -4959,7 +4964,7 @@ mod tests {
         );
         hooks.failing_takes.store(true, Ordering::SeqCst);
         let mut newer = report(&uid, 2);
-        newer.health = Some(opamp::proto::ComponentHealth {
+        newer.health = Some(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             ..Default::default()
         });

@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use opamp::proto::ServerToAgent;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::ServerToAgent;
+use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tracing::{debug, warn};

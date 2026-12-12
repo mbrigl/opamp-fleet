@@ -14,7 +14,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
 use fleet_core::rate::{Table, TOKEN};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 use crate::domain::time::Clock;
 use crate::trust::revocation::CertId;

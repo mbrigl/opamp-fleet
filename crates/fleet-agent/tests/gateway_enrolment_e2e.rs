@@ -15,8 +15,8 @@ use fleet_agent::gateway::Timings;
 use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
 use fleet_server::trust::revocation::Revocations;
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
@@ -79,7 +79,7 @@ impl Ca {
     }
 
     fn authority(&self, role: &str) -> fleet_server::trust::revocation::Authority {
-        let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(self.pem.as_bytes()).expect("pem");
         let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         fleet_server::trust::revocation::Authority {
             role: role.to_string(),
@@ -105,7 +105,7 @@ struct Fleet {
 impl Fleet {
     /// `bootstrap` names the Gateway's `[gateway.tls] bootstrap_ca_file`, or leaves it out.
     async fn start(bootstrap: bool) -> Self {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let client_ca = Ca::new(pki, "client-ca");
@@ -199,9 +199,9 @@ impl Fleet {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = listener.local_addr().expect("addr");
         tokio::spawn(
-            fleet_transport::server::listen::Listener::new(
+            hivevm_transport::server::listen::Listener::new(
                 listener,
-                fleet_transport::server::listen::Handle::new(),
+                hivevm_transport::server::listen::Handle::new(),
             )
             .with_tls(planes.agent.rustls_config(true).expect("agent plane"))
             .serve(fleet_server::agent_app(state.clone(), admission)),
@@ -307,13 +307,13 @@ impl Fleet {
     /// A WebSocket upgrade through the Gateway as the peer `(cert, key)`: the status it is refused
     /// with, or `None` when it upgraded.
     async fn upgrade(&self, cert: &str, key: &str) -> Option<u16> {
-        let config = fleet_tls::client_builder()
+        let config = hivevm_tls::client_builder()
             .with_root_certificates(
-                fleet_tls::root_store(self.client_ca.pem.as_bytes()).expect("roots"),
+                hivevm_tls::root_store(self.client_ca.pem.as_bytes()).expect("roots"),
             )
             .with_client_auth_cert(
-                fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-                fleet_tls::private_key(key.as_bytes()).expect("key"),
+                hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+                hivevm_tls::private_key(key.as_bytes()).expect("key"),
             )
             .expect("client config");
         let request =
@@ -344,7 +344,7 @@ fn bootstrap_csr(cert: &str, key: &str) -> Vec<u8> {
     use rcgen::{PublicKeyData as _, SigningKey as _};
     use sha2::{Digest as _, Sha256};
     let new_key = KeyPair::generate().expect("new key");
-    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
+    let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
     let signature = KeyPair::from_pem(key)
         .expect("key")
         .sign(&fleet_core::bootstrap_proof::statement(&Sha256::digest(
@@ -374,9 +374,9 @@ fn with_csr(uid: &InstanceUid, csr: Vec<u8>) -> AgentToServer {
     AgentToServer {
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num: 1,
-        connection_settings_request: Some(opamp::proto::ConnectionSettingsRequest {
-            opamp: Some(opamp::proto::OpAmpConnectionSettingsRequest {
-                certificate_request: Some(opamp::proto::CertificateRequest { csr }),
+        connection_settings_request: Some(hivevm_opamp::proto::ConnectionSettingsRequest {
+            opamp: Some(hivevm_opamp::proto::OpAmpConnectionSettingsRequest {
+                certificate_request: Some(hivevm_opamp::proto::CertificateRequest { csr }),
             }),
         }),
         ..Default::default()
@@ -399,7 +399,7 @@ async fn a_gateway_admits_a_bootstrap_certificate_for_one_enrolment_request() {
 
     assert_eq!(fleet.upgrade(&cert, &key).await, Some(403));
     let described = AgentToServer {
-        agent_description: Some(opamp::proto::AgentDescription::default()),
+        agent_description: Some(hivevm_opamp::proto::AgentDescription::default()),
         ..with_csr(&uid, bootstrap_csr(&cert, &key))
     };
     let unproven = CertificateParams::new(vec!["edge".to_string()])
@@ -542,7 +542,7 @@ async fn the_client_enrols_through_a_gateway_and_then_reports_through_it() {
         })
         .await;
     let host =
-        fleet_server::trust::ca::facts(fleet_tls::certificates(&issued).expect("pem")[0].as_ref())
+        fleet_server::trust::ca::facts(hivevm_tls::certificates(&issued).expect("pem")[0].as_ref())
             .expect("facts")
             .host
             .expect("a host");

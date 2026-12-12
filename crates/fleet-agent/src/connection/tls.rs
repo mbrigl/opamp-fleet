@@ -1,14 +1,15 @@
-//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional), read from disk and handed to `opamp` as
+//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits,
+//! SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
 //! [`ClientTls`] (DEV-ten-crates-drivers-apart).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
 //! identity in force — the one the Server issued, else the one the operator configured. Building a
-//! rustls configuration or an HTTP client from that material is `opamp`'s.
+//! rustls configuration or an HTTP client from that material is `hivevm-opamp`'s.
 
 use std::path::Path;
 
-use fleet_tls::client::ClientTls;
-use fleet_tls::Identity;
+use hivevm_tls::client::ClientTls;
+use hivevm_tls::Identity;
 use zeroize::Zeroizing;
 
 use crate::config::ClientConfig;
@@ -80,7 +81,7 @@ pub fn client_tls_for(
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
         // Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15); the issued one outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
-            // `opamp` takes the key as its own buffer: the copy is made here, and it is not
+            // `hivevm-opamp` takes the key as its own buffer: the copy is made here, and it is not
             // locked (SEC-secrets-wiped-client-copies-locked).
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
@@ -150,7 +151,7 @@ pub(crate) fn certificates_file(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, String> {
-    fleet_tls::certificates(&pem).map_err(|e| format!("{}: {e}", path.display()))?;
+    hivevm_tls::certificates(&pem).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(pem)
 }
 
@@ -163,7 +164,7 @@ pub(crate) fn key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
 
 pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
     let pem = Zeroizing::new(pem);
-    fleet_tls::private_key(&pem)
+    hivevm_tls::private_key(&pem)
         .map(Zeroizing::new)
         .map_err(|_| format!("{} contains no private key", path.display()))?;
     Ok(pem)
@@ -285,7 +286,7 @@ mod tests {
         let identity =
             fleet_util::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(
-            fleet_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
+            hivevm_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
             cert.der().as_ref()
         );
 

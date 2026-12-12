@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/opamp/src/attributes.rs` and the `supervisor.*` keys in `crates/fleet-core/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook in `crates/opamp/src/client/mod.rs` and the drivers in `crates/opamp-connect/src/client/` that call it, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
+- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/hivevm-opamp/src/attributes.rs` and the `supervisor.*` keys in `crates/fleet-core/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook in `crates/hivevm-opamp/src/client/mod.rs` and the drivers in `crates/hivevm-opamp-connect/src/client/` that call it, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
 
 ## Context
 
@@ -82,14 +82,14 @@ IEEE RA hexadecimal form: as hyphen-separated octets in uppercase".
 [specification](../SPECIFICATION.md) puts security before convenience (Strategy *Security before
 convenience*, Q-1 *Secure by default*): every connection that leaves the host is TLS 1.3, plaintext
 is accepted on the loopback alone, and a configuration that breaks this is refused rather than
-warned about. Three capability bits of the Baseline are one feature: `ReportsOwnTraces`
-(`0x0020`), `ReportsOwnMetrics` (`0x0040`) and `ReportsOwnLogs` (`0x0080`), all `[Beta]`. Each
-means "the Agent can report own \<signal\> to the destination specified by the Server via
+warned about. Three capability bits of the Baseline are one feature: `ReportsOwnTraces` (`0x0020`),
+`ReportsOwnMetrics` (`0x0040`) and `ReportsOwnLogs` (`0x0080`), all `[Beta]`. Each means "the Agent
+can report own \<signal\> to the destination specified by the Server via
 `ConnectionSettingsOffers.own_*`". The destination is a `TelemetryConnectionSettings` whose
-`destination_endpoint` "MUST be a full URL an OTLP/HTTP/Protobuf receiver with path", and the
-Agent "MAY refuse to send the telemetry if the URL begins with `http://`"
-([`opamp.proto`](../../crates/opamp/proto/v0.20.0/opamp/v1/opamp.proto)). The Baseline asks that
-the `AgentDescription`'s identifying attributes appear in the OTLP Resource, and names process
+`destination_endpoint` "MUST be a full URL an OTLP/HTTP/Protobuf receiver with path", and the Agent
+"MAY refuse to send the telemetry if the URL begins with `http://`"
+([`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto)). The Baseline asks
+that the `AgentDescription`'s identifying attributes appear in the OTLP Resource, and names process
 metrics ("CPU or RAM usage") as what own metrics are for.
 
 **"Own" cannot mean a Managed Process's internals.** Upstream's `opampsupervisor` answers the offer
@@ -917,7 +917,7 @@ None.
 
 ## Sources / Prior art
 
-- [`opamp.proto`](../../crates/opamp/proto/v0.20.0/opamp/v1/opamp.proto), `AgentDescription`:
+- [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto), `AgentDescription`:
   `service.name` as the type, `service.instance.id` as the identity, and the non-identifying
   clause admitting user-defined attributes.
 - [Bindplane, Bring Your Own
@@ -970,17 +970,17 @@ None.
   partition's next rollout, the same mechanism one level up.
 - [OpAMP specification](https://github.com/open-telemetry/opamp-spec/blob/main/specification.md),
   *Own Telemetry Reporting*, and the vendored
-  [`opamp.proto`](../../crates/opamp/proto/v0.20.0/opamp/v1/opamp.proto): the three capability
-  bits, `ConnectionSettingsOffers.own_*` ("If this field is not set then the Agent should assume
-  that the settings are unchanged") and `hash`, `TelemetryConnectionSettings` (the
+  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto): the three
+  capability bits, `ConnectionSettingsOffers.own_*` ("If this field is not set then the Agent should
+  assume that the settings are unchanged") and `hash`, `TelemetryConnectionSettings` (the
   OTLP/HTTP/Protobuf MUST, the "MAY refuse `http://`", `certificate`'s withdrawal by omission and
   the advice on `ca_cert`), the identifying attributes in the Resource, and the 10 s recommended
   reporting interval.
 -
   [`opampsupervisor`](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/cmd/opampsupervisor),
-  `cmd/opampsupervisor/supervisor/supervisor.go`: `updateOwnTelemetryData`,
-  `setupOwnTelemetry`, `processOwnTelemetryConnSettingsMessage`,
-  `loadLastReceivedOwnTelemetryConfig` and the dispatch in `onMessage`; and the spans it emits,
+  `cmd/opampsupervisor/supervisor/supervisor.go`: `updateOwnTelemetryData`, `setupOwnTelemetry`,
+  `processOwnTelemetryConnSettingsMessage`, `loadLastReceivedOwnTelemetryConfig` and the dispatch in
+  `onMessage`; and the spans it emits,
   [contrib#38724](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/38724)
   and [contrib#38797](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/38797).
 - `opamp-go`, `client/internal/receivedprocessor.go`: passes `OwnMetrics`, `OwnTraces`,
@@ -1192,7 +1192,8 @@ These tests verify this record:
     `an_offered_private_key_is_refused_by_name` (clause 39).
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   `a_measure_is_handed_on_with_its_agents_names` (clause 15).
-- [`crates/opamp-connect/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
+-
+  [`crates/hivevm-opamp-connect/src/client/ws.rs`](../../crates/hivevm-opamp-connect/src/client/ws.rs):
   `a_lost_connection_is_told_to_the_session` (clause 15).
 -
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):

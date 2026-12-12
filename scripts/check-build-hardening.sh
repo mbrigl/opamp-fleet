@@ -49,11 +49,11 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 WORKFLOWS=".github/workflows"
 RELEASE="$WORKFLOWS/release.yml"
 FORBID_UNSAFE=(
-  crates/opamp/src/lib.rs
-  crates/opamp-connect/src/lib.rs
-  crates/fleet-pki/src/lib.rs
-  crates/fleet-tls/src/lib.rs
-  crates/fleet-transport/src/lib.rs
+  crates/hivevm-opamp/src/lib.rs
+  crates/hivevm-opamp-connect/src/lib.rs
+  crates/hivevm-pki/src/lib.rs
+  crates/hivevm-tls/src/lib.rs
+  crates/hivevm-transport/src/lib.rs
   crates/fleet-core/src/lib.rs
   crates/fleet-server/src/lib.rs
   crates/fleet-tools/src/main.rs

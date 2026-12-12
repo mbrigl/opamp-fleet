@@ -1,8 +1,9 @@
 //! Structural: reads the Server's source.
 //!
 //! The Server reads an Agent's type and version, and a key from both attribute sets, through the
-//! lookups of `opamp::attributes` alone (CLT-agent-and-gateway-measures §1 and §4), so the list,
-//! the filter, the Configurations, the Packages and the Hosts view cannot read them apart again.
+//! lookups of `hivevm_opamp::attributes` alone (CLT-agent-and-gateway-measures §1 and §4), so the
+//! list, the filter, the Configurations, the Packages and the Hosts view cannot read them apart
+//! again.
 //!
 //! The production code is read as a syntax tree by the reader in `tests/source`. Three things are
 //! refused there:
@@ -167,7 +168,7 @@ fn the_server_reads_an_agents_type_version_and_keys_through_the_shared_lookups()
         .collect();
     assert!(
         found.is_empty(),
-        "read these through opamp::attributes (reported, agent_type, agent_version):\n{}",
+        "read these through hivevm_opamp::attributes (reported, agent_type, agent_version):\n{}",
         found.join("\n")
     );
 }
@@ -180,12 +181,12 @@ fn the_check_names_each_read_past_the_lookups() {
             string_value(&d.identifying_attributes, attributes::SERVICE_NAME).is_some()
         }
         fn version(d: &AgentDescription) -> Option<&str> {
-            opamp::attributes::string_value(&d.non_identifying_attributes, "service.version")
+            hivevm_opamp::attributes::string_value(&d.non_identifying_attributes, "service.version")
         }
         fn instance(d: &AgentDescription) -> Option<&str> {
             string_value(&d.non_identifying_attributes, SERVICE_INSTANCE_NAME)
         }
-        use opamp::attributes::SERVICE_VERSION as V;
+        use hivevm_opamp::attributes::SERVICE_VERSION as V;
         fn by_hand(d: &AgentDescription, key: &str) -> bool {
             let ids = &d.identifying_attributes;
             ids.iter().any(|kv| kv.key == key)

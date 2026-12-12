@@ -194,11 +194,11 @@ pub fn build_engine(
     // it. The text was redacted at load; without it, echoing a stored offer would say nothing
     // about this Client. No file means the defaults run, and there is nothing truthful to show.
     if let Some(source) = &config.source {
-        self_state.set_process_effective_config(opamp::proto::EffectiveConfig {
-            config_map: Some(opamp::proto::AgentConfigMap {
+        self_state.set_process_effective_config(hivevm_opamp::proto::EffectiveConfig {
+            config_map: Some(hivevm_opamp::proto::AgentConfigMap {
                 config_map: std::collections::HashMap::from([(
                     "supervisor.toml".to_string(),
-                    opamp::proto::AgentConfigObject {
+                    hivevm_opamp::proto::AgentConfigObject {
                         role: String::new(),
                         body: source.clone().into_bytes(),
                         content_type: String::new(),
@@ -280,7 +280,7 @@ fn report_orphaned_supervisor_dirs(config: &ClientConfig) {
 /// capability; disabled none does — an undeclared capability must never be exercised.
 fn declare_heartbeat(config: &ClientConfig, mut state: AgentState) -> AgentState {
     if config.heartbeat_interval_secs > 0 {
-        state.declare_capability(opamp::proto::AgentCapabilities::ReportsHeartbeat);
+        state.declare_capability(hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat);
     }
     state
 }
@@ -621,7 +621,7 @@ mod tests {
     use super::block::{check_endpoint_port, effective_service_name, effective_timing};
     use super::*;
     use crate::shutdown::shutdown_channel;
-    use opamp::proto::AgentCapabilities;
+    use hivevm_opamp::proto::AgentCapabilities;
     use std::path::PathBuf;
     use std::time::Duration;
 
@@ -891,14 +891,14 @@ mod tests {
     /// scheduled, and the refusal it reports.
     fn offer_to(engine: &mut Engine, index: usize, version: &str) -> (bool, String) {
         let uid = engine.uids().nth(index).expect("an agent");
-        engine.handle(&opamp::proto::ServerToAgent {
+        engine.handle(&hivevm_opamp::proto::ServerToAgent {
             instance_uid: uid.as_bytes().to_vec(),
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: [(
                     "managed-agent".to_string(),
-                    opamp::proto::PackageAvailable {
+                    hivevm_opamp::proto::PackageAvailable {
                         version: version.to_string(),
-                        file: Some(opamp::proto::DownloadableFile {
+                        file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: "/x".to_string(),
                             content_hash: b"chash".to_vec(),
                             ..Default::default()
@@ -1071,7 +1071,7 @@ mod tests {
                 .iter()
                 .map(|report| {
                     let description = report.agent_description.as_ref().expect("description");
-                    opamp::attributes::string_value(
+                    hivevm_opamp::attributes::string_value(
                         &description.non_identifying_attributes,
                         fleet_core::package::SIGNATURE_ATTRIBUTE,
                     )
@@ -1365,14 +1365,14 @@ mod tests {
     fn store_offer(supervisor_dir: &std::path::Path) -> std::path::PathBuf {
         use crate::supervisor::ports::AgentStorage as _;
         let storage = Storage::new(supervisor_dir.to_path_buf()).expect("storage");
-        let entry = |body: &str, role: &str| opamp::proto::AgentConfigObject {
+        let entry = |body: &str, role: &str| hivevm_opamp::proto::AgentConfigObject {
             body: body.as_bytes().to_vec(),
             role: role.to_string(),
             content_type: String::new(),
         };
         storage
-            .store_remote_config(&opamp::proto::AgentRemoteConfig {
-                config: Some(opamp::proto::AgentConfigMap {
+            .store_remote_config(&hivevm_opamp::proto::AgentRemoteConfig {
+                config: Some(hivevm_opamp::proto::AgentConfigMap {
                     config_map: std::collections::HashMap::from([
                         ("fleet".to_string(), entry("receivers: {}\n", "")),
                         ("ruleset".to_string(), entry("rules: []\n", "rules")),
@@ -1618,11 +1618,11 @@ mod tests {
                          command = \"managed-agent\"\n";
             Storage::new(managed.state_dir.clone())
                 .expect("storage")
-                .store_remote_config(&opamp::proto::AgentRemoteConfig {
-                    config: Some(opamp::proto::AgentConfigMap {
+                .store_remote_config(&hivevm_opamp::proto::AgentRemoteConfig {
+                    config: Some(hivevm_opamp::proto::AgentConfigMap {
                         config_map: std::collections::HashMap::from([(
                             "fleet".to_string(),
-                            opamp::proto::AgentConfigObject {
+                            hivevm_opamp::proto::AgentConfigObject {
                                 body: block.as_bytes().to_vec(),
                                 ..Default::default()
                             },
@@ -1727,9 +1727,9 @@ mod tests {
             let mut engine = build_engine(&config, &shutdown, Spawner::Local).expect("build");
             let uid = engine.poll_reports()[SELF_AGENT_INDEX].instance_uid.clone();
             for hash in [b"set-a", b"set-a", b"set-b", b"set-a"] {
-                engine.handle(&opamp::proto::ServerToAgent {
+                engine.handle(&hivevm_opamp::proto::ServerToAgent {
                     instance_uid: uid.clone(),
-                    remote_config: Some(opamp::proto::AgentRemoteConfig {
+                    remote_config: Some(hivevm_opamp::proto::AgentRemoteConfig {
                         config: None,
                         config_hash: hash.to_vec(),
                     }),

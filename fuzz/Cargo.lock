@@ -1043,15 +1043,15 @@ dependencies = [
  "clap",
  "dialoguer",
  "fleet-core",
- "fleet-pki",
- "fleet-tls",
- "fleet-transport",
  "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-opamp",
+ "hivevm-opamp-connect",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "libc",
- "opamp",
- "opamp-connect",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-http",
@@ -1087,9 +1087,9 @@ version = "0.8.13"
 dependencies = [
  "cryptoki",
  "der 0.8.3",
- "fleet-pki",
  "git2",
  "hex",
+ "hivevm-pki",
  "p12-keystore",
  "pkcs12",
  "pkcs5",
@@ -1108,13 +1108,13 @@ version = "0.0.0"
 dependencies = [
  "fleet-agent",
  "fleet-core",
- "fleet-pki",
  "fleet-server",
- "fleet-tls",
- "fleet-transport",
  "fleet-util",
+ "hivevm-opamp",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "libfuzzer-sys",
- "opamp",
  "prost",
  "rcgen",
  "serde_json",
@@ -1122,21 +1122,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "toml",
- "x509-parser",
- "zeroize",
-]
-
-[[package]]
-name = "fleet-pki"
-version = "0.1.0"
-dependencies = [
- "hex",
- "ml-dsa",
- "rcgen",
- "ring",
- "sha2",
- "time",
- "x509-cert 0.3.1",
  "x509-parser",
  "zeroize",
 ]
@@ -1154,15 +1139,15 @@ dependencies = [
  "deadpool-postgres",
  "flate2",
  "fleet-core",
- "fleet-pki",
- "fleet-tls",
- "fleet-transport",
  "futures-util",
  "hex",
+ "hivevm-opamp",
+ "hivevm-opamp-connect",
+ "hivevm-pki",
+ "hivevm-tls",
+ "hivevm-transport",
  "libc",
  "object_store",
- "opamp",
- "opamp-connect",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",
@@ -1186,39 +1171,6 @@ dependencies = [
  "utoipa-axum",
  "webpki-roots 1.0.12",
  "x509-parser",
- "zeroize",
-]
-
-[[package]]
-name = "fleet-tls"
-version = "0.1.0"
-dependencies = [
- "fleet-pki",
- "libcrux-ml-kem",
- "reqwest",
- "ring",
- "rustls",
- "webpki-roots 1.0.12",
- "zeroize",
-]
-
-[[package]]
-name = "fleet-transport"
-version = "0.1.0"
-dependencies = [
- "axum",
- "axum-server",
- "fleet-tls",
- "futures-util",
- "hyper",
- "hyper-util",
- "reqwest",
- "ring",
- "rustls",
- "socket2",
- "tokio",
- "tokio-tungstenite",
- "tracing",
  "zeroize",
 ]
 
@@ -1532,6 +1484,83 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hivevm-opamp"
+version = "0.20.0"
+dependencies = [
+ "flate2",
+ "prost",
+ "prost-build",
+ "protox",
+ "uuid",
+]
+
+[[package]]
+name = "hivevm-opamp-connect"
+version = "0.8.13"
+dependencies = [
+ "axum",
+ "futures-util",
+ "hivevm-opamp",
+ "hivevm-tls",
+ "hivevm-transport",
+ "prost",
+ "reqwest",
+ "rustls",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-pki"
+version = "0.8.13"
+dependencies = [
+ "hex",
+ "ml-dsa",
+ "rcgen",
+ "ring",
+ "sha2",
+ "time",
+ "x509-cert 0.3.1",
+ "x509-parser",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-tls"
+version = "0.8.13"
+dependencies = [
+ "hivevm-pki",
+ "libcrux-ml-kem",
+ "reqwest",
+ "ring",
+ "rustls",
+ "webpki-roots 1.0.12",
+ "zeroize",
+]
+
+[[package]]
+name = "hivevm-transport"
+version = "0.8.13"
+dependencies = [
+ "axum",
+ "axum-server",
+ "futures-util",
+ "hivevm-tls",
+ "hyper",
+ "hyper-util",
+ "reqwest",
+ "ring",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "zeroize",
+]
 
 [[package]]
 name = "hmac"
@@ -2420,35 +2449,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "opamp"
-version = "0.20.0"
-dependencies = [
- "flate2",
- "prost",
- "prost-build",
- "protox",
- "uuid",
-]
-
-[[package]]
-name = "opamp-connect"
-version = "0.1.0"
-dependencies = [
- "axum",
- "fleet-tls",
- "fleet-transport",
- "futures-util",
- "opamp",
- "prost",
- "reqwest",
- "rustls",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "zeroize",
-]
 
 [[package]]
 name = "openssl-probe"

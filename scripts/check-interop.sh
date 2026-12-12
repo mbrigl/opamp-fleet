@@ -8,9 +8,9 @@
 # interop/README.md says what the opamp-go part covers and how a red run is triaged.
 #
 # The opamp-go part runs once, in one build: fleet-agent's development dependencies turn on the
-# post-quantum feature of fleet-pki and fleet-tls, so that build is the release's, and its run holds
-# the Server serving both chains. Go offers X25519MLKEM768 first, so one scenario restricts the Go
-# side to classical groups, and the key exchange of a default build stays covered
+# post-quantum feature of hivevm-pki and hivevm-tls, so that build is the release's, and its run
+# holds the Server serving both chains. Go offers X25519MLKEM768 first, so one scenario restricts
+# the Go side to classical groups, and the key exchange of a default build stays covered
 # (DEV-post-quantum-in-tls-pki §6).
 #
 # The opamp-go part formats and vets the Go harness under interop/ first. Without a Go toolchain,

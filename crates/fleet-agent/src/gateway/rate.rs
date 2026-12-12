@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use fleet_core::rate::{peer_key, Table};
-use opamp::proto::ServerToAgent;
+use hivevm_opamp::proto::ServerToAgent;
 use tracing::warn;
 
 use crate::config::GatewayRateLimitConfig;
@@ -200,13 +200,13 @@ impl HostRate {
 /// Gateway does not speak for.
 #[must_use]
 pub fn unavailable(instance_uid: &[u8]) -> ServerToAgent {
-    opamp::server::protocol::unavailable(instance_uid, 0, THROTTLED, RETRY_AFTER)
+    hivevm_opamp::server::protocol::unavailable(instance_uid, 0, THROTTLED, RETRY_AFTER)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use opamp::proto::server_error_response;
+    use hivevm_opamp::proto::server_error_response;
 
     const LIMITS: GatewayRateLimitConfig = GatewayRateLimitConfig {
         messages_per_sec: 2,
@@ -321,7 +321,7 @@ mod tests {
         let error = reply.error_response.expect("an error response");
         assert_eq!(
             error.r#type,
-            opamp::proto::ServerErrorResponseType::Unavailable as i32
+            hivevm_opamp::proto::ServerErrorResponseType::Unavailable as i32
         );
         assert!(error.error_message.contains("too many messages"));
         match error.details {

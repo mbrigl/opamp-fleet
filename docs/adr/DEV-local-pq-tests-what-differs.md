@@ -20,19 +20,19 @@ pass ran every test of the affected crates a second time. On 2026-12-09 the defa
 eight crates that have it, and 70 only without it; the other 3009 run in both builds. In a full run
 of `scripts/check-rust.sh` the tests of the `post-quantum` pass took about 127 s.
 
-The feature changes the code of two kinds of place. In `fleet-pki`, `fleet-tls` and
-`fleet-transport` it changes the cryptography and the TLS handshake itself: the provider offers
+The feature changes the code of two kinds of place. In `hivevm-pki`, `hivevm-tls` and
+`hivevm-transport` it changes the cryptography and the TLS handshake itself: the provider offers
 X25519MLKEM768 first, verifies ML-DSA-65 and picks an ML-DSA chain. Every test of those crates may
-see that. In `opamp-connect`, `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` it adds
-code behind `cfg`, and the tests of that code exist only with the feature. Their other tests run the
-same code in both builds, apart from the group their TLS handshakes negotiate, which the tests of
-the three crates above hold.
+see that. In `hivevm-opamp-connect`, `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`
+it adds code behind `cfg`, and the tests of that code exist only with the feature. Their other tests
+run the same code in both builds, apart from the group their TLS handshakes negotiate, which the
+tests of the three crates above hold.
 
 The human decided on 2026-12-09 to slim the local `post-quantum` pass to what the feature changes,
 and keep it local, rather than move the post-quantum code into one place first. On 2026-12-10 the
 human moved the code into one place after all
 ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)), and the pass went: one test build
-carries the feature, and the tests of `fleet-pki` and `fleet-tls` run once more without it. Clause
+carries the feature, and the tests of `hivevm-pki` and `hivevm-tls` run once more without it. Clause
 11 records that.
 
 **The runs that repeated work.** With the scope of 2026-12-07 the local gate was still slow. On
@@ -108,10 +108,10 @@ programs.
    - The script must read the graph from Cargo, not from a list of its own.
 6. **What runs for the affected crates.**
    - The build, the tests and the lint of the one pass run on the affected crates.
-   - The tests and doctests of `fleet-pki` and of `fleet-tls` without `post-quantum` run for each
+   - The tests and doctests of `hivevm-pki` and of `hivevm-tls` without `post-quantum` run for each
      of them that is affected, as clause 11 says.
-   - The lints per feature set of `opamp-connect`, `fleet-pki`, `fleet-tls` and `fleet-transport`
-     run for each of them that is affected.
+   - The lints per feature set of `hivevm-opamp-connect`, `hivevm-pki`, `hivevm-tls` and
+     `hivevm-transport` run for each of them that is affected.
    - The lint of `fleet-agent` with each wrapped kind alone runs when `fleet-agent` is affected.
    - The lint of `fleet-agent` without any kind and its test without any kind run when
      `fleet-agent` is affected and declares at least one wrapped kind. Without a kind, the one
@@ -151,7 +151,7 @@ programs.
     through the products' development dependencies, whole or scoped, with `--changed` or without.
     What a default build changes is tested as
     [DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md) says: the tests and doctests
-    of `fleet-pki` and `fleet-tls` without the feature, and each refusal of a product with the
+    of `hivevm-pki` and `hivevm-tls` without the feature, and each refusal of a product with the
     capability passed as absent.
 
 **Out of scope:**
@@ -262,7 +262,7 @@ The self-test `scripts/test-check-rust.sh` cites this ADR with a `Verifies:` mar
 - the affected crates for a change in each crate, including the crates that depend on it;
 - a crate changed through a file it compiles in from outside its directory;
 - the whole run for each path of clause 3, on `main`, and without a merge base;
-- no `post-quantum` pass, and the test runs of `fleet-pki` and `fleet-tls` without the feature
+- no `post-quantum` pass, and the test runs of `hivevm-pki` and `hivevm-tls` without the feature
   only where each is affected;
 - the per-feature lints, the token tests and the fuzz check only where clause 6 names them;
 - the lint and the test of `fleet-agent` without a kind only when it declares a kind;

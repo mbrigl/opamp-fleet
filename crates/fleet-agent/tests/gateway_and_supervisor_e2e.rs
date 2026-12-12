@@ -17,8 +17,8 @@ use common::ClientUnderTest;
 use fleet_server::domain::agent_store::AgentStore;
 use fleet_server::fleet::{AgentView, AppState};
 use futures_util::SinkExt;
-use opamp::proto::{AgentCapabilities, AgentToServer, ConnectionSettingsStatuses};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentCapabilities, AgentToServer, ConnectionSettingsStatuses};
+use hivevm_opamp::uid::InstanceUid;
 use rcgen::{CertificateParams, DnType, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
@@ -34,7 +34,7 @@ struct Pki {
 
 impl Pki {
     fn new() -> Self {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params
@@ -102,11 +102,11 @@ impl Pki {
         WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
         tokio_tungstenite::tungstenite::Error,
     > {
-        let config = fleet_tls::client_builder()
-            .with_root_certificates(fleet_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
+        let config = hivevm_tls::client_builder()
+            .with_root_certificates(hivevm_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                fleet_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
-                fleet_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
+                hivevm_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
+                hivevm_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
             )
             .expect("client config");
         let (socket, _) = tokio_tungstenite::connect_async_tls_with_config(
@@ -246,7 +246,7 @@ async fn a_host_supervises_and_gateways_at_the_same_time() {
         capabilities: AgentCapabilities::ReportsStatus as u64,
         ..Default::default()
     };
-    let frame = opamp::frame::encode_within(&report, 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report, 64 << 20).expect("encode");
     socket
         .send(Message::Binary(frame.into()))
         .await
@@ -397,7 +397,7 @@ async fn a_verified_offer_restarts_the_gateway_and_leaves_the_supervisors_runnin
         capabilities: AgentCapabilities::ReportsStatus as u64,
         ..Default::default()
     };
-    let frame = opamp::frame::encode_within(&report, 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report, 64 << 20).expect("encode");
     socket
         .send(Message::Binary(frame.into()))
         .await
@@ -505,9 +505,9 @@ async fn the_client_binary_reports_its_gateway_cache() {
     let (endpoint, exports) = spawn_metrics_receiver().await;
     std::fs::write(
         state_dir.join(fleet_agent::connection::settings::SETTINGS_FILE),
-        opamp::proto::ConnectionSettingsOffers {
+        hivevm_opamp::proto::ConnectionSettingsOffers {
             hash: vec![1; 32],
-            own_metrics: Some(opamp::proto::TelemetryConnectionSettings {
+            own_metrics: Some(hivevm_opamp::proto::TelemetryConnectionSettings {
                 destination_endpoint: endpoint,
                 ..Default::default()
             }),

@@ -9,8 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
-use opamp::attributes;
-use opamp::proto::AgentDescription;
+use hivevm_opamp::attributes;
+use hivevm_opamp::proto::AgentDescription;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

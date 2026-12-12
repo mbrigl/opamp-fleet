@@ -12,7 +12,7 @@ use fleet_agent::connection::csr;
 use fleet_agent::connection::settings::SETTINGS_FILE;
 use fleet_agent::platform::storage::Storage;
 use fleet_agent::service::layout::{self, Layout};
-use opamp::proto::ConnectionSettingsOffers;
+use hivevm_opamp::proto::ConnectionSettingsOffers;
 
 const UNTOUCHED: &[u8] = b"what the link points at\n";
 

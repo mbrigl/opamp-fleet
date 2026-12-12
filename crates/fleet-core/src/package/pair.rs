@@ -1,5 +1,5 @@
 //! The check of a package signature pair (PKG-signatures-hybrid-ml-dsa §3 and §8): the Ed25519
-//! half with `ring`, the ML-DSA-65 half through `fleet-pki`, both over the same statement. The one
+//! half with `ring`, the ML-DSA-65 half through `hivevm-pki`, both over the same statement. The one
 //! place the Client, its self-update and the Server verify a pair; the sizes, the attribute and the
 //! statement are the core's ([`super`]). The check stands in every build: in a build without
 //! `post-quantum`, no [`MlDsa65Key`] is read, so no pair is checked
@@ -8,9 +8,9 @@
 use super::{split_pair, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN};
 
 /// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6) by
-/// `fleet-pki`.
+/// `hivevm-pki`.
 #[derive(Clone)]
-pub struct MlDsa65Key(fleet_pki::ml_dsa::PublicKey);
+pub struct MlDsa65Key(hivevm_pki::ml_dsa::PublicKey);
 
 impl MlDsa65Key {
     /// Decodes the hex form `verification_key_ml_dsa` takes.
@@ -28,7 +28,7 @@ impl MlDsa65Key {
     /// Returns an error when `bytes` is not 1 952 bytes long, or when the build carries no
     /// ML-DSA-65. Otherwise every encoding of that length is a key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        fleet_pki::ml_dsa::PublicKey::from_bytes(bytes).map(MlDsa65Key)
+        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes).map(MlDsa65Key)
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.
@@ -52,9 +52,9 @@ impl std::fmt::Debug for MlDsa65Key {
     }
 }
 
-// The sizes above are FIPS 204's, held to `fleet-pki`'s at compile time.
-const _: () = assert!(fleet_pki::ml_dsa::SIGNATURE_LEN == ML_DSA_65_SIGNATURE_LEN);
-const _: () = assert!(fleet_pki::ml_dsa::PUBLIC_KEY_LEN == ML_DSA_65_PUBLIC_KEY_LEN);
+// The sizes above are FIPS 204's, held to `hivevm-pki`'s at compile time.
+const _: () = assert!(hivevm_pki::ml_dsa::SIGNATURE_LEN == ML_DSA_65_SIGNATURE_LEN);
+const _: () = assert!(hivevm_pki::ml_dsa::PUBLIC_KEY_LEN == ML_DSA_65_PUBLIC_KEY_LEN);
 
 /// Why a pair is not valid (PKG-signatures-hybrid-ml-dsa §3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

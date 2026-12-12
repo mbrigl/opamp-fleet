@@ -14,11 +14,11 @@ use std::sync::{Arc, Mutex};
 
 use common::ClientUnderTest;
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentToServer, DownloadableFile, PackageAvailable, PackageType, PackagesAvailable,
     ServerToAgent,
 };
-use opamp_connect::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
+use hivevm_opamp_connect::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
 
 /// The test's Server: the reports it received, in order, and the offer it answers the first one
 /// with, if any.
@@ -56,9 +56,9 @@ impl Handler for Recording {
 
 /// Serves `server` on an ephemeral loopback port, plaintext WebSocket.
 async fn spawn_server(server: Arc<Recording>) -> std::net::SocketAddr {
-    let app = opamp_connect::server::router(
+    let app = hivevm_opamp_connect::server::router(
         server,
-        Settings::new(opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
+        Settings::new(hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

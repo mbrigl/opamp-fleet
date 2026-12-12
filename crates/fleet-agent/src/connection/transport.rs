@@ -1,15 +1,15 @@
 //! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits,
 //! DEV-ten-crates-drivers-apart). The connection itself — the transport, its TLS, backoff,
-//! heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s. What is the Client's
-//! is which material it is built from, in [`connection`], and [`Upstream`]: the session over the
-//! [`Engine`], with the flows that follow a reply.
+//! heartbeat, framing, limits, throttling, the goodbye — is `hivevm_opamp::client`'s. What is the
+//! Client's is which material it is built from, in [`connection`], and [`Upstream`]: the session
+//! over the [`Engine`], with the flows that follow a reply.
 
 use std::time::Duration;
 
-use fleet_tls::client::ClientTls;
-use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp_connect::client::Connection;
+use hivevm_opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp_connect::client::Connection;
+use hivevm_tls::client::ClientTls;
 use tracing::Instrument as _;
 
 use crate::config::ClientConfig;
@@ -27,8 +27,8 @@ impl StopSignal for Shutdown {
     }
 }
 
-/// The Client as an `opamp::client` session: the Engine's *n* Agents over one connection, and what
-/// the Client does after a reply.
+/// The Client as an `hivevm_opamp::client` session: the Engine's *n* Agents over one connection,
+/// and what the Client does after a reply.
 pub(crate) struct Upstream<'a> {
     pub engine: &'a mut Engine,
     pub config: &'a mut ClientConfig,
@@ -106,7 +106,7 @@ impl Session for Upstream<'_> {
         crate::observability::telemetry::connection_up(true);
         if self.enrolling()
             && reply.error_response.as_ref().is_some_and(|error| {
-                error.r#type == opamp::proto::ServerErrorResponseType::BadRequest as i32
+                error.r#type == hivevm_opamp::proto::ServerErrorResponseType::BadRequest as i32
             })
         {
             tracing::warn!(
@@ -548,15 +548,17 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
     let mut connection = connection(config)?;
     if let Some((endpoint, token)) = config.enrolling_by_token() {
         endpoint.clone_into(&mut connection.endpoint);
-        // `opamp-connect` takes the value as its own string, wiped when the connection is dropped:
-        // the copy is made here, at the call, and is not locked
+        // `hivevm-opamp-connect` takes the value as its own string, wiped when the connection is
+        // dropped: the copy is made here, at the call, and is not locked
         // (SEC-secrets-wiped-client-copies-locked §3). Sized before it is filled, so no growth
         // leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
         const SCHEME: &str = "Bearer ";
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);
         value.push_str(token.as_str());
-        connection.authorization = Some(opamp_connect::client::connection::Zeroizing::new(value));
+        connection.authorization = Some(hivevm_opamp_connect::client::connection::Zeroizing::new(
+            value,
+        ));
     }
     Ok(connection)
 }
@@ -604,7 +606,9 @@ pub async fn run(
         floors,
     };
     Ok(
-        match opamp_connect::client::connection::run(&connection, &mut session, shutdown).await? {
+        match hivevm_opamp_connect::client::connection::run(&connection, &mut session, shutdown)
+            .await?
+        {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
             // The only end the Client asks for is the self-update restart (CLT-self-update-one-lifecycle).
@@ -632,7 +636,7 @@ mod tests {
     use super::*;
     use crate::platform::storage::Storage;
     use crate::supervisor::agent::AgentState;
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         AgentToServer, DownloadableFile, PackageAvailable, PackageStatusEnum, PackagesAvailable,
         ServerToAgent,
     };
@@ -660,9 +664,9 @@ mod tests {
     fn telemetry_only_offer(uid: Vec<u8>, endpoint: &str) -> ServerToAgent {
         ServerToAgent {
             instance_uid: uid,
-            connection_settings: Some(opamp::proto::ConnectionSettingsOffers {
+            connection_settings: Some(hivevm_opamp::proto::ConnectionSettingsOffers {
                 hash: b"telemetry-1".to_vec(),
-                own_metrics: Some(opamp::proto::TelemetryConnectionSettings {
+                own_metrics: Some(hivevm_opamp::proto::TelemetryConnectionSettings {
                     destination_endpoint: endpoint.to_string(),
                     ..Default::default()
                 }),
@@ -674,11 +678,11 @@ mod tests {
 
     /// SEC-connection-settings-never-plaintext: an offer carrying only a telemetry destination is applied **in place** — no
     /// verification by connecting, no reconnect — and acknowledged. Before it, the Client required
-    /// `opamp` to be present and dropped this message whole: no `APPLYING`, no status, no
+    /// `hivevm-opamp` to be present and dropped this message whole: no `APPLYING`, no status, no
     /// exporters, and a Server whose hash gate therefore never closed and re-offered for ever.
     #[tokio::test]
     async fn a_telemetry_only_offer_is_applied_without_reconnecting() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
         // Loopback is the cleartext exception (CLT-agent-and-gateway-measures) — nothing leaves the machine.
@@ -715,7 +719,7 @@ mod tests {
         assert_eq!(status.last_connection_settings_hash, b"telemetry-1");
         assert_eq!(
             status.status,
-            opamp::proto::ConnectionSettingsStatuses::Applied as i32,
+            hivevm_opamp::proto::ConnectionSettingsStatuses::Applied as i32,
             "{}",
             status.error_message
         );
@@ -727,7 +731,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_refused_telemetry_destination_is_reported_failed_on_the_same_offer() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
         // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-and-gateway-measures).
@@ -748,7 +752,7 @@ mod tests {
             .expect("an acknowledgement is owed");
         assert_eq!(
             status.status,
-            opamp::proto::ConnectionSettingsStatuses::Failed as i32
+            hivevm_opamp::proto::ConnectionSettingsStatuses::Failed as i32
         );
         assert!(
             status.error_message.contains("cleartext"),
@@ -780,7 +784,7 @@ mod tests {
         config.supervisor_defaults.server_manages_set = false;
         engine.handle(&ServerToAgent {
             instance_uid: uid,
-            remote_config: Some(opamp::proto::AgentRemoteConfig {
+            remote_config: Some(hivevm_opamp::proto::AgentRemoteConfig {
                 config: None,
                 config_hash: b"set-1".to_vec(),
             }),
@@ -805,7 +809,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_shutdown_stops_a_download_waiting_out_retry_after() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let (asked_tx, asked) = tokio::sync::oneshot::channel::<()>();
         let asked_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(asked_tx)));
         let app = axum::Router::new().route(
@@ -973,7 +977,7 @@ mod tests {
     #[tokio::test]
     async fn a_download_is_measured_on_success_and_on_failure() {
         use crate::supervisor::ports::Measure;
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let artifact = vec![7u8; 2048];
         let content_hash = Sha256::digest(&artifact).to_vec();
         let keypair = {
@@ -1086,7 +1090,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_slow_download_is_reported_as_downloading_with_progress() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let artifact = vec![7u8; 3072];
         let content_hash = Sha256::digest(&artifact).to_vec();
         // Signed with a key of the test's own: a Client takes nothing unsigned (PKG-signed-packages-and-delivery).

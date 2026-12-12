@@ -189,7 +189,7 @@ impl Role {
             .user(&self.user)
             .password(&self.password);
         let roots = self.ca_file.as_ref().map(|path| {
-            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            hivevm_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -251,9 +251,9 @@ where
         .block_on(async move {
             let client = match roots {
                 Some(roots) => {
-                    fleet_tls::install_ring_provider();
+                    hivevm_tls::install_ring_provider();
                     let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                        fleet_tls::client_builder()
+                        hivevm_tls::client_builder()
                             .with_root_certificates(roots)
                             .with_no_client_auth(),
                     );
@@ -413,7 +413,7 @@ fn instance_id() -> String {
 // Verifies: SRV-state-stores-contract-pair, SRV-peer-is-host-or-certificate
 #[test]
 fn a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let Some(bucket) = Bucket::named() else {
         return;
@@ -581,7 +581,7 @@ fn a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write() {
 // Verifies: SRV-state-stores-contract-pair, SRV-peer-is-host-or-certificate
 #[test]
 fn a_bucket_that_fails_startup_leaves_no_lease_behind() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let Some(bucket) = Bucket::named() else {
         return;
@@ -656,7 +656,7 @@ fn a_bucket_that_fails_startup_leaves_no_lease_behind() {
 // Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let Some(bucket) = Bucket::named() else {
         return;
@@ -763,7 +763,7 @@ fn an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions()
 // Verifies: SRV-state-stores-contract-pair
 #[test]
 fn an_instance_takes_its_lease_before_it_opens_a_listener() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let files = tempfile::tempdir().expect("tempdir");
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()])
@@ -973,7 +973,7 @@ fn takes(port: u16) -> bool {
 // Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
 #[test]
 fn an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let mut started = Vec::new();
     for (planes, served, opens, closed) in [
         (
@@ -1276,7 +1276,7 @@ fn blobs_to_s3_names_a_missing_or_wrong_argument() {
 // Verifies: SRV-state-stores-contract-pair
 #[test]
 fn blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let Some(bucket) = Bucket::named() else {
         return;
@@ -1379,7 +1379,7 @@ fn blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it() {
 // Verifies: SEC-append-only-audit-record
 #[test]
 fn audit_verify_with_no_schema_named_reads_the_default_and_fails_where_the_record_does_not_hold() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(role) = Role::named() else { return };
     let files = tempfile::tempdir().expect("tempdir");
     let (config, _, _) = on_postgres_with_a_data_dir(&role, files.path());
@@ -1461,12 +1461,14 @@ impl Drop for Container {
 #[test]
 fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
     use futures_util::{SinkExt as _, StreamExt as _};
-    use opamp::proto::{AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue};
+    use hivevm_opamp::proto::{
+        AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue,
+    };
     use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType};
     use std::os::unix::fs::MetadataExt as _;
     use tokio_tungstenite::tungstenite::Message;
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let Some(image) = variable("FLEET_TEST_SERVER_IMAGE") else {
         eprintln!(
             "skipped: no Server image is named — set FLEET_TEST_SERVER_IMAGE to an image built \
@@ -1588,11 +1590,11 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
 
     // An Agent on the host's certificate is admitted: its report is answered without an error,
     // and the database holds its record.
-    let uid = opamp::uid::InstanceUid::from_wire(&[7; 16]).expect("a uid");
+    let uid = hivevm_opamp::uid::InstanceUid::from_wire(&[7; 16]).expect("a uid");
     let pair = |key: &str, value: &str| KeyValue {
         key: key.to_string(),
         value: Some(AnyValue {
-            value: Some(opamp::proto::any_value::Value::StringValue(
+            value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                 value.to_string(),
             )),
         }),
@@ -1610,19 +1612,21 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
         }),
         ..Default::default()
     };
-    let tls = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(server.cert.pem().as_bytes()).expect("roots"))
+    let tls = hivevm_tls::client_builder()
+        .with_root_certificates(
+            hivevm_tls::root_store(server.cert.pem().as_bytes()).expect("roots"),
+        )
         .with_client_auth_cert(
             vec![host.der().clone()],
             rustls::pki_types::PrivateKeyDer::Pkcs8(host_key.serialize_der().into()),
         )
         .expect("client auth");
     let reply = bucket.runtime.block_on(async {
-        let limit = opamp::frame::DEFAULT_MAX_MESSAGE_SIZE;
-        let mut socket = fleet_transport::client::ws::open(
+        let limit = hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE;
+        let mut socket = hivevm_transport::client::ws::open(
             &format!("wss://127.0.0.1:{agent}/v1/opamp"),
             &Default::default(),
-            Some(fleet_transport::client::ws::Connector::Rustls(
+            Some(hivevm_transport::client::ws::Connector::Rustls(
                 std::sync::Arc::new(tls),
             )),
             limit,
@@ -1634,7 +1638,7 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
         .expect("the Agent plane takes the host's certificate");
         socket
             .send(Message::Binary(
-                opamp::frame::encode_within(&report, limit)
+                hivevm_opamp::frame::encode_within(&report, limit)
                     .expect("within the limit")
                     .into(),
             ))
@@ -1647,8 +1651,10 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
                 .expect("an open connection")
                 .expect("a frame");
             if let Message::Binary(data) = message {
-                break opamp::frame::decode::<opamp::proto::ServerToAgent>(&data, limit)
-                    .expect("decode");
+                break hivevm_opamp::frame::decode::<hivevm_opamp::proto::ServerToAgent>(
+                    &data, limit,
+                )
+                .expect("decode");
             }
         }
     });

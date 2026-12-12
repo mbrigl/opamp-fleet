@@ -163,7 +163,7 @@ only when both signatures verify.
 
 14. **The build decides whether ML-DSA is in it.**
     - `fleet-agent`, `fleet-server` and `fleet-tools` have a Cargo feature `post-quantum`, off by
-      default, which turns on the same feature of `fleet-pki` and `fleet-tls`
+      default, which turns on the same feature of `hivevm-pki` and `hivevm-tls`
       ([DEV-post-quantum-in-tls-pki §3](DEV-post-quantum-in-tls-pki.md)). Only with it does
       `ml-dsa` enter the dependency graph; a default build is classical and carries no ML-DSA
       code.

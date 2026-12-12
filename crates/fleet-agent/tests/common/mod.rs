@@ -107,7 +107,7 @@ pub fn release_to_every_agent(
     configurations: &[&str],
 ) -> usize {
     for agent in state.snapshot() {
-        let uid = opamp::uid::InstanceUid::parse(&agent.instance_uid).expect("a uid");
+        let uid = hivevm_opamp::uid::InstanceUid::parse(&agent.instance_uid).expect("a uid");
         let mut labels = agent.labels.clone();
         labels.insert(CHANNEL.0.to_string(), CHANNEL.1.to_string());
         assert!(

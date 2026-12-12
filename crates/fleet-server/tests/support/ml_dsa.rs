@@ -1,4 +1,4 @@
-//! ML-DSA-65 CAs and the certificates they issue, built with `fleet-pki` on its own subject and
+//! ML-DSA-65 CAs and the certificates they issue, built with `hivevm-pki` on its own subject and
 //! name types as the Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3,
 //! DEV-post-quantum-in-tls-pki §4), on the ML-DSA-65 the one test build carries
 //! (DEV-post-quantum-in-tls-pki §6): the unit tests of the Server, its integration tests and the
@@ -7,8 +7,8 @@
 
 use std::time::{Duration, SystemTime};
 
-use fleet_pki::issue::Role;
-use fleet_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
+use hivevm_pki::issue::Role;
+use hivevm_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
 
 /// A year, the life of every CA here.
 const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -16,7 +16,7 @@ const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 /// The PEM of a certificate (DER).
 #[must_use]
 pub fn pem(der: &[u8]) -> String {
-    fleet_pki::ml_dsa::certificate_pem(der).expect("pem")
+    hivevm_pki::ml_dsa::certificate_pem(der).expect("pem")
 }
 
 /// A subject of `attributes`, each an attribute type in dotted form and its value as a
@@ -135,10 +135,10 @@ pub fn key_pem() -> String {
 #[must_use]
 pub fn request(common_name: &str) -> (String, String) {
     let key = MlDsaKey::generate().expect("ML-DSA-65 key");
-    let der = fleet_pki::ml_dsa::build_request(&key, &subject(&[(CN, common_name)]), &[])
+    let der = hivevm_pki::ml_dsa::build_request(&key, &subject(&[(CN, common_name)]), &[])
         .expect("request");
     (
-        fleet_pki::ml_dsa::request_pem(&der).expect("pem"),
+        hivevm_pki::ml_dsa::request_pem(&der).expect("pem"),
         key.to_pkcs8_pem().expect("key PEM").to_string(),
     )
 }
@@ -160,10 +160,10 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
         base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(fleet_core::renewal::encode(renewed_der, &signature))
     );
-    let der = fleet_pki::ml_dsa::build_request(&key, &subject(&[(CN, "renewal")]), &[proof])
+    let der = hivevm_pki::ml_dsa::build_request(&key, &subject(&[(CN, "renewal")]), &[proof])
         .expect("request");
     (
-        fleet_pki::ml_dsa::request_pem(&der).expect("pem"),
+        hivevm_pki::ml_dsa::request_pem(&der).expect("pem"),
         key.to_pkcs8_pem().expect("key PEM").to_string(),
     )
 }
@@ -171,7 +171,7 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
 /// What an ML-DSA-65 key in PEM signs `message` into, for a renewal proof.
 #[must_use]
 pub fn ml_dsa_signs(key_pem: &str, message: &[u8]) -> Vec<u8> {
-    fleet_pki::key::Key::from_pem(key_pem)
+    hivevm_pki::key::Key::from_pem(key_pem)
         .expect("key")
         .sign(message)
         .expect("sign")

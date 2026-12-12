@@ -1,7 +1,7 @@
 //! The connection settings channel (SEC-connection-settings-never-plaintext): a restored outcome, and the transport's verdict on
 //! an offer reported.
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     ConnectionSettingsOffers, ConnectionSettingsStatus, ConnectionSettingsStatuses,
 };
 

@@ -30,7 +30,7 @@ fn ca() -> &'static ClientCa {
                 cert_file_ml_dsa: None,
                 key_file_ml_dsa: None,
             },
-            fleet_tls::ml_dsa::available(),
+            hivevm_tls::ml_dsa::available(),
         )
         .expect("ca");
         (ca, dir)

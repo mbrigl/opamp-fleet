@@ -1,4 +1,4 @@
-//! The ML-DSA-65 verification of `fleet_pki`, which `fleet_tls`'s verification algorithm takes
+//! The ML-DSA-65 verification of `hivevm_pki`, which `hivevm_tls`'s verification algorithm takes
 //! (SEC-agent-plane-ml-dsa-chains §1, §3), over the public key, the message and the signature a
 //! peer chose: a certificate's and a CertificateVerify's. The input is a public key's 1 952
 //! bytes, a signature's 3 309 and the message; a shorter input is a shorter key or signature,
@@ -6,8 +6,8 @@
 //! Verifies: Q-2
 #![no_main]
 
-use fleet_pki::ml_dsa::verifies;
-use fleet_tls::ml_dsa::{PUBLIC_KEY_LEN, SIGNATURE_LEN};
+use hivevm_pki::ml_dsa::verifies;
+use hivevm_tls::ml_dsa::{PUBLIC_KEY_LEN, SIGNATURE_LEN};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

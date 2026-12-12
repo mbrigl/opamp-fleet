@@ -6,8 +6,8 @@
 
 use std::sync::atomic::Ordering;
 
-use opamp::proto::PackagesAvailable;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::PackagesAvailable;
+use hivevm_opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
 use crate::domain::agent_store::Pin;
@@ -487,7 +487,7 @@ impl Drop for UploadReservation<'_> {
 /// Whether this Agent declared that it accepts packages — the first condition of every offer
 /// (PKG-signed-packages-and-delivery §35).
 fn accepts_packages(record: &AgentRecord) -> bool {
-    record.capabilities & opamp::proto::AgentCapabilities::AcceptsPackages as u64 != 0
+    record.capabilities & hivevm_opamp::proto::AgentCapabilities::AcceptsPackages as u64 != 0
 }
 
 #[cfg(test)]
@@ -497,7 +497,7 @@ mod tests {
     use crate::fleet::fixtures::*;
     use crate::fleet::Processed;
     use crate::trust::revocation::{CertId, Presented};
-    use opamp::proto::{AgentDescription, AgentToServer, PackageStatuses};
+    use hivevm_opamp::proto::{AgentDescription, AgentToServer, PackageStatuses};
     use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
 
@@ -577,13 +577,13 @@ mod tests {
     /// One report of an `otelcol` Agent on linux/amd64 that accepts packages, over a certificate
     /// naming `host`, echoing `echoed` as the aggregate hash it holds.
     fn report_from(state: &AppState, host: &str, uid: InstanceUid, echoed: &[u8]) -> Processed {
-        let attr = opamp::attributes::string_attr;
+        let attr = hivevm_opamp::attributes::string_attr;
         state.process_presented(
             AgentToServer {
                 instance_uid: uid.as_bytes().to_vec(),
-                capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64
-                    | opamp::proto::AgentCapabilities::AcceptsPackages as u64
-                    | opamp::proto::AgentCapabilities::ReportsPackageStatuses as u64,
+                capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64
+                    | hivevm_opamp::proto::AgentCapabilities::AcceptsPackages as u64
+                    | hivevm_opamp::proto::AgentCapabilities::ReportsPackageStatuses as u64,
                 agent_description: Some(AgentDescription {
                     identifying_attributes: vec![attr("service.name", "otelcol")],
                     non_identifying_attributes: vec![
@@ -623,7 +623,7 @@ mod tests {
         state.process_presented(
             AgentToServer {
                 instance_uid: vec![2; 16],
-                capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+                capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
                 ..Default::default()
             },
             Transport::Http,
@@ -664,12 +664,12 @@ mod tests {
         report_from(&state, "h1", uid, &[]);
         assert_eq!(state.rollout_deployment("stable").expect("rollout"), 1);
         assert!(state.offers_artifact("h1", &id, &linux()));
-        let attr = opamp::attributes::string_attr;
+        let attr = hivevm_opamp::attributes::string_attr;
         let reply = state.process_presented(
             AgentToServer {
                 instance_uid: uid.as_bytes().to_vec(),
                 sequence_num: 1,
-                capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+                capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
                 agent_description: Some(AgentDescription {
                     identifying_attributes: vec![attr("service.name", "otelcol")],
                     non_identifying_attributes: vec![
@@ -945,9 +945,9 @@ mod tests {
             InstanceUid([0xb3; 16]),
         );
         let none = crate::trust::revocation::SubjectValues::default;
-        let takes = opamp::proto::AgentCapabilities::ReportsStatus as u64
-            | opamp::proto::AgentCapabilities::AcceptsPackages as u64
-            | opamp::proto::AgentCapabilities::ReportsPackageStatuses as u64;
+        let takes = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64
+            | hivevm_opamp::proto::AgentCapabilities::AcceptsPackages as u64
+            | hivevm_opamp::proto::AgentCapabilities::ReportsPackageStatuses as u64;
         report_listed(
             &a,
             "gw",

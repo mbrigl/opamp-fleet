@@ -19,7 +19,7 @@ git2.workspace = true
 # through this crate (DEV-ten-crates-drivers-apart §24). The ML-DSA-65 half of a package or floor
 # pair is verified through its `ml_dsa`, which carries ML-DSA code only when a binary turns on its
 # `post-quantum` (DEV-post-quantum-in-tls-pki §1, §3).
-fleet-pki.workspace = true
+hivevm-pki.workspace = true
 # The shape of the Gateways' revocation list, which the Server writes and a Gateway reads; already
 # linked by both ends.
 serde.workspace = true
@@ -54,10 +54,10 @@ cryptoki = { workspace = true, optional = true }
 pkcs11 = ["dep:cryptoki"]
 
 [dev-dependencies]
-# The ML-DSA-65 test that needs both crates issues its certificates with `fleet-pki`, on its own
+# The ML-DSA-65 test that needs both crates issues its certificates with `hivevm-pki`, on its own
 # subject and name types (DEV-post-quantum-in-tls-pki §4). The one test build carries ML-DSA-65
 # (DEV-post-quantum-in-tls-pki §6).
-fleet-pki = { workspace = true, features = ["issue", "post-quantum"] }
+hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # The tests sign what the pair check verifies; signing needs the system's randomness, which only
 # the tests and the operator program turn on (PKG-signatures-hybrid-ml-dsa §1).
 ml-dsa = { workspace = true, features = ["getrandom"] }

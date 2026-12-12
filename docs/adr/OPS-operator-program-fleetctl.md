@@ -128,8 +128,8 @@ The forces:
   or is packed by a changed rule. The Server cannot hold it under the version of the first.
 - **More than one kind's fetch verifies an upstream's OpenPGP signature.**
 - **The reading of a certificate's end has a natural home in `fleet-core`.** `fleet-core` carries
-  `x509-parser` and `time` through `fleet-pki`. Each program still reads the file itself, through
-  `fleet-tls`, the one reader of a certificate's PEM
+  `x509-parser` and `time` through `hivevm-pki`. Each program still reads the file itself, through
+  `hivevm-tls`, the one reader of a certificate's PEM
   ([DEV-ten-crates-drivers-apart §17](DEV-ten-crates-drivers-apart.md)). The core `ending` stays
   plain date arithmetic without a dependency, as that clause describes it. The reading is its
   adapter `ending::read`.
@@ -238,9 +238,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      (clause 21).
    - One function in `fleet-core` reads a certificate's end, the days it has left, and the line
      `pki status` prints for it.
-   - Each program reads the file through `fleet-tls`: the first certificate of a certificate file
-     with `fleet_tls::first_certificate`, and every certificate of a CA file with
-     `fleet_tls::certificates`. So a bundle's second CA is watched too. Both commands and the
+   - Each program reads the file through `hivevm-tls`: the first certificate of a certificate file
+     with `hivevm_tls::first_certificate`, and every certificate of a CA file with
+     `hivevm_tls::certificates`. So a bundle's second CA is watched too. Both commands and the
      running Server so read and judge alike.
    - None of the commands makes a host certificate or a bootstrap certificate.
 
@@ -986,7 +986,7 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - `--fleet` is an unknown option;
   - a product or an organization outside its grammar, a wildcard, and an empty `--name` are
     refused.
-- In `crates/fleet-pki/src/issue.rs` (clauses 5 and 10):
+- In `crates/hivevm-pki/src/issue.rs` (clauses 5 and 10):
   - `a_leaf_is_its_role_alone`: a leaf is `CA:FALSE` with `digitalSignature` and the one extended
     key usage of its role, whatever its parameters asked for;
   - `a_serial_is_sixteen_random_positive_bytes`: a serial is 16 bytes, positive, and differs from

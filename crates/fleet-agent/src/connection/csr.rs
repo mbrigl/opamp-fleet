@@ -434,7 +434,7 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     }
     let identity = crate::connection::tls::client_tls(config).ok()?.identity?;
     // Read here only to sign, from a buffer wiped on drop (DEV-ten-crates-drivers-apart §4).
-    let certificate = fleet_tls::certificates(&identity.cert_pem).ok()?;
+    let certificate = hivevm_tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;
     let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
@@ -762,8 +762,8 @@ mod tests {
     fn bootstrap_proof_of(csr: &[u8]) -> Option<(Vec<u8>, bool)> {
         use base64::Engine as _;
         use sha2::{Digest as _, Sha256};
-        let der = fleet_pki::csr::der(csr).expect("one PEM block");
-        let encoded = fleet_pki::csr::requested_uri(&der, fleet_core::bootstrap_proof::URI_PREFIX)
+        let der = hivevm_pki::csr::der(csr).expect("one PEM block");
+        let encoded = hivevm_pki::csr::requested_uri(&der, fleet_core::bootstrap_proof::URI_PREFIX)
             .expect("a request")?;
         let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(encoded)
@@ -841,8 +841,8 @@ mod tests {
             "a renewal is no enrolment"
         );
         assert!(
-            fleet_pki::csr::requested_uri(
-                &fleet_pki::csr::der(&renewal).expect("one PEM block"),
+            hivevm_pki::csr::requested_uri(
+                &hivevm_pki::csr::der(&renewal).expect("one PEM block"),
                 fleet_core::renewal::URI_PREFIX
             )
             .expect("a request")

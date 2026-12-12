@@ -275,6 +275,10 @@ Only a normalization renumbers them
 7. **Q-7** — **A client certificate ends on its own.** Every client certificate the Server issues
    shall end at most 90 days after it is issued. The Client shall renew it before it ends, over a
    new key it makes on the host, without an operator.
+8. **Q-8** — **The building blocks are libraries of their own.** The OpAMP protocol and its
+   drivers, the transport, TLS, certificates, and the file and archive handling are crates that name
+   nothing of this project and report their errors as types of their own, so another project can
+   take them from the registry.
 
 ## Non-Goals
 

@@ -22,8 +22,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
-use opamp::attributes;
-use opamp::proto::AgentDescription;
+use hivevm_opamp::attributes;
+use hivevm_opamp::proto::AgentDescription;
 
 use crate::domain::configs::validate_name;
 use crate::domain::packages::PackageId;
@@ -582,7 +582,7 @@ pub(crate) mod tests {
             identifying_attributes: Vec::new(),
             non_identifying_attributes: pairs
                 .iter()
-                .map(|(key, value)| opamp::attributes::string_attr(key, value))
+                .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
                 .collect(),
         }
     }

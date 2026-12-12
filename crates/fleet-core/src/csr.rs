@@ -1,8 +1,8 @@
 //! The proofs a certificate signing request carries (CLT-modes-and-gateway §18, §20 and §21),
-//! read through the strict decode and the requested URIs of `fleet_pki::csr`, on the Server and on
+//! read through the strict decode and the requested URIs of `hivevm_pki::csr`, on the Server and on
 //! a Gateway alike.
 
-use fleet_pki::csr::requested_uri;
+use hivevm_pki::csr::requested_uri;
 
 /// The two proofs a certificate signing request may carry: a renewal's (CLT-modes-and-gateway §18) and
 /// an enrolment's (clause 20).
@@ -32,7 +32,7 @@ impl Proof {
 pub const BOTH_PROOFS: &str =
     "the certificate signing request carries both a renewal proof and a bootstrap proof";
 
-/// The encoded `proof` a certificate signing request (DER, from [`fleet_pki::csr::der`]) carries,
+/// The encoded `proof` a certificate signing request (DER, from [`hivevm_pki::csr::der`]) carries,
 /// or `None` when it carries none: the one reader of a proof, on the Server and on a Gateway
 /// alike. Nothing is verified.
 ///
@@ -51,7 +51,7 @@ pub fn proof(csr_der: &[u8], proof: Proof) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use fleet_pki::csr::der;
+    use hivevm_pki::csr::der;
 
     use super::*;
     use crate::bootstrap_proof::URI_PREFIX;

@@ -1,9 +1,9 @@
-# DEV-post-quantum-in-tls-pki: The `post-quantum` feature lives in `fleet-tls` and `fleet-pki` alone, and the products ask those two crates at run time what the build can do
+# DEV-post-quantum-in-tls-pki: The `post-quantum` feature lives in `hivevm-tls` and `hivevm-pki` alone, and the products ask those two crates at run time what the build can do
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate, every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/fleet-tls/` and `crates/fleet-pki/` with and without the feature, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/fleet-transport/`, `crates/opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, and the structural test `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate, every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/hivevm-tls/` and `crates/hivevm-pki/` with and without the feature, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, and the structural test `crates/fleet-core/tests/dependency_direction.rs`
 
 ## Context
 
@@ -21,7 +21,8 @@ record keeps what it keeps out of a default build.
 `cfg(feature = "post-quantum")` stood at 209 places, 186 in `src/` and 23 in `tests/`. A count on
 2026-12-10 (commit b1b0f63af) found 270 lines in the products that name the feature. Of these, 63
 are logic branches, 140 tests, 27 refusals of a key or an option, 20 documentation, 6 imports or
-module gates, and 14 manifest lines. `opamp` has none. `opamp-connect` has none in `src/`.
+module gates, and 14 manifest lines. `hivevm-opamp` has none. `hivevm-opamp-connect` has none in
+`src/`.
 
 So `scripts/check-rust.sh` builds, tests and lints the workspace a second time with the feature.
 On 2026-12-09 the default pass ran 3079 tests and the `post-quantum` pass 3106. In a full run, the
@@ -45,11 +46,11 @@ the build:
 
 Each is the one capability "this build carries ML-DSA-65". The sixth, whether the provider offers
 X25519MLKEM768 and verifies ML-DSA-65 in TLS, has no product site. It lies wholly inside
-`fleet_tls::provider()`. rustls 0.23.48 makes a `CryptoProvider` run-time data with public
+`hivevm_tls::provider()`. rustls 0.23.48 makes a `CryptoProvider` run-time data with public
 fields: `kx_groups`, `signature_verification_algorithms` and `key_provider`. No product names
 `X25519MLKEM768` or `libcrux`. The products name `ml-dsa` or `x509-cert` directly in three places:
 `fleet-core`'s package pair, `fleet-server`'s CA, and `fleet-tools`' package keys and `pki`.
-`fleet-pki` already holds the ML-DSA-65 key, verification, requests, `Authority` and `Leaf`.
+`hivevm-pki` already holds the ML-DSA-65 key, verification, requests, `Authority` and `Leaf`.
 
 The binaries are built with the feature for a release. `.github/workflows/release.yml` passes
 `--features post-quantum` to `fleet-agent`, `fleet-tools` and `fleet-server`, and its SBOM runs
@@ -60,13 +61,13 @@ name four features in `PQ=`: those of `fleet-core`, `fleet-agent`, `fleet-server
 **What the human decided on 2026-12-10.**
 
 1. **One test build.** The products' development dependencies turn the feature on in
-   `fleet-tls` and `fleet-pki`. The product tests run once. A product tests the refusals of a
-   default build by passing the capability as absent. What runs besides: the tests of `fleet-tls`
-   and `fleet-pki` without the feature, and, until 2026-12-12, a `cargo check` of the three
+   `hivevm-tls` and `hivevm-pki`. The product tests run once. A product tests the refusals of a
+   default build by passing the capability as absent. What runs besides: the tests of `hivevm-tls`
+   and `hivevm-pki` without the feature, and, until 2026-12-12, a `cargo check` of the three
    binaries without it. The `post-quantum` pass of `scripts/check-rust.sh` goes.
 2. **A default binary recognises no ML-DSA CA or CSR.** Recognition by OID needs no ML-DSA code.
    It still waits on the run-time capability, so a default build behaves as today.
-3. **`x509-cert` stays optional in `fleet-pki`,** behind the feature. `fleet-pki` gets subject
+3. **`x509-cert` stays optional in `hivevm-pki`,** behind the feature. `hivevm-pki` gets subject
    and SAN types of its own, so no product names `x509-cert`.
 
 The human keeps the local gate full. The human discarded moving the `post-quantum` pass or the
@@ -75,8 +76,8 @@ feature matrix to CI on 2026-12-09.
 Cargo's feature resolver version 2, which the workspace sets, activates the features a
 development dependency asks for only in a build of a target that needs it, such as a test. So the
 development dependencies of clause 6 leave a release build and `cargo tree -e normal,build` as
-they are. Inside a test build of the whole workspace, they turn the feature on in `fleet-tls` and
-`fleet-pki` for every crate. That is why those two crates also need a test run of their own
+they are. Inside a test build of the whole workspace, they turn the feature on in `hivevm-tls` and
+`hivevm-pki` for every crate. That is why those two crates also need a test run of their own
 without it.
 
 ### The records it shapes
@@ -87,7 +88,7 @@ This record first narrowed clauses of six records in place, after the precedent 
 feature:
 
 - [DEV-ten-crates-drivers-apart §3, §24, §25 and §29](DEV-ten-crates-drivers-apart.md): the
-  feature sets of the crates, `ml_dsa` of `fleet-pki` and of `fleet-tls`, and the listener's
+  feature sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, and the listener's
   second identity;
 - [SEC-key-exchange-hybrid-ml-kem §7](SEC-key-exchange-hybrid-ml-kem.md): which crates carry the
   feature that brings ML-KEM;
@@ -104,9 +105,9 @@ development dependency, so it already compiles them without the feature.
 
 Checked and left as they stand:
 
-- [DEV-ten-crates-drivers-apart §26](DEV-ten-crates-drivers-apart.md): "`fleet-tls` names no
-  workspace crate but `fleet-pki`. It names that one only behind `post-quantum`" stays true. The
-  run-time answer of `fleet-tls`, the
+- [DEV-ten-crates-drivers-apart §26](DEV-ten-crates-drivers-apart.md): "`hivevm-tls` names no
+  workspace crate but `hivevm-pki`. It names that one only behind `post-quantum`" stays true. The
+  run-time answer of `hivevm-tls`, the
   issuer of a certificate and the choice of a chain take rustls and DER alone.
 - [SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md) and
   [SEC-agent-plane-ml-dsa-chains §7](SEC-agent-plane-ml-dsa-chains.md) refuse each `_ml_dsa` key
@@ -115,45 +116,46 @@ Checked and left as they stand:
 
 ## Decision
 
-We will keep the `post-quantum` feature in `fleet-tls` and `fleet-pki` alone, and the products
+We will keep the `post-quantum` feature in `hivevm-tls` and `hivevm-pki` alone, and the products
 will ask those two crates at run time what the build can do.
 
 1. **Two crates carry the post-quantum code.**
-   - `fleet-pki` and `fleet-tls` are the only crates whose code changes with `post-quantum`.
-   - In `fleet-pki`, only `post-quantum` may bring `ml-dsa` and `x509-cert` into the graph.
-   - In `fleet-tls`, only `post-quantum` may bring `libcrux-ml-kem` and the feature of `fleet-pki`.
-   - `x509-cert` must stay an optional dependency of `fleet-pki`.
-2. **The products carry no post-quantum code switch.** The products are `opamp`,
-   `opamp-connect`, `fleet-transport`, `fleet-core`, `fleet-util`, `fleet-server`, `fleet-agent`
-   and `fleet-tools`.
+   - `hivevm-pki` and `hivevm-tls` are the only crates whose code changes with `post-quantum`.
+   - In `hivevm-pki`, only `post-quantum` may bring `ml-dsa` and `x509-cert` into the graph.
+   - In `hivevm-tls`, only `post-quantum` may bring `libcrux-ml-kem` and the feature of
+     `hivevm-pki`.
+   - `x509-cert` must stay an optional dependency of `hivevm-pki`.
+2. **The products carry no post-quantum code switch.** The products are `hivevm-opamp`,
+   `hivevm-opamp-connect`, `hivevm-transport`, `fleet-core`, `fleet-util`, `fleet-server`,
+   `fleet-agent` and `fleet-tools`.
    - No source, test, example or build script of a product may name `feature = "post-quantum"`,
      in `cfg`, `cfg!` or `cfg_attr`.
-   - `opamp`, `opamp-connect`, `fleet-transport`, `fleet-core` and `fleet-util` must declare no
-     `post-quantum` feature.
+   - `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`, `fleet-core` and `fleet-util` must
+     declare no `post-quantum` feature.
    - No product may name `ml-dsa`, `x509-cert` or `libcrux-ml-kem` as a normal or build
      dependency.
    - No test target of a product may carry `required-features` with `post-quantum`.
 3. **The binaries select the feature.**
    - `fleet-agent`, `fleet-server` and `fleet-tools` must each declare exactly
-     `post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]`.
+     `post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]`.
    - That feature forwards and gates no code of its own crate.
    - Each release build of the three programs must pass `--features post-quantum`.
    - The `PQ=` list of the SBOM runs must name the three binaries' features and no other crate's.
    - A default build carries no ML-KEM and no ML-DSA code.
-4. **`fleet-tls` and `fleet-pki` answer at run time.**
+4. **`hivevm-tls` and `hivevm-pki` answer at run time.**
    - Every public item of each must stand in a build with and without `post-quantum`, with the
      same signature.
-   - `fleet-pki` must answer whether the build carries ML-DSA-65.
-   - `fleet-tls` must answer whether its provider offers X25519MLKEM768, and whether it verifies
+   - `hivevm-pki` must answer whether the build carries ML-DSA-65.
+   - `hivevm-tls` must answer whether its provider offers X25519MLKEM768, and whether it verifies
      and loads ML-DSA-65.
    - Without the feature, an operation that needs ML-DSA-65 must return an error saying the build
      carries no ML-DSA-65. A verification must fail.
-   - `fleet-pki` must own the types of a subject and of a subject alternative name that its
+   - `hivevm-pki` must own the types of a subject and of a subject alternative name that its
      ML-DSA-65 `Authority` and `Leaf` take, and the PEM of what they build. No product may name a
      type of `x509-cert`.
 5. **The products decide by the answer, and every build behaves as today.**
    - A product's check that differs with a capability must take the capability as a parameter.
-   - Production code must pass the answer of `fleet-pki` or `fleet-tls`.
+   - Production code must pass the answer of `hivevm-pki` or `hivevm-tls`.
    - Each refusal of a key or an option in a build without the feature must keep its text, which
      names the feature.
    - A Server without ML-DSA-65 must still store, offer and serve ML-DSA-65 signatures as bytes,
@@ -162,10 +164,10 @@ will ask those two crates at run time what the build can do.
    - Without ML-DSA-65, the Server must not tell an ML-DSA CA in `client_ca_file` or an ML-DSA CSR
      apart by its OID. It must treat each as a build without the feature treats it today.
 6. **One test build.**
-   - Each product must turn on `post-quantum` of `fleet-tls` and of `fleet-pki` in its
+   - Each product must turn on `post-quantum` of `hivevm-tls` and of `hivevm-pki` in its
      development dependencies, where it depends on that crate.
    - A product must test a refusal of a default build by passing the capability as absent.
-   - `scripts/check-rust.sh` must test `fleet-tls` and `fleet-pki` without `post-quantum`.
+   - `scripts/check-rust.sh` must test `hivevm-tls` and `hivevm-pki` without `post-quantum`.
    - The plain build of `scripts/check-rust.sh` must take no development dependency, so it
      compiles `fleet-agent`, `fleet-server` and `fleet-tools` without `post-quantum` where they are
      in scope. In a whole run it unifies the normal features of every member, wider than a
@@ -184,7 +186,7 @@ will ask those two crates at run time what the build can do.
   names;
 - what CI runs beyond `scripts/check-rust.sh`, and the platforms of
   `scripts/check-client-platform.sh`;
-- where the products' tests take their ML-DSA-65 keys from, through `fleet-pki` or a development
+- where the products' tests take their ML-DSA-65 keys from, through `hivevm-pki` or a development
   dependency of their own.
 
 ## Latitude
@@ -196,11 +198,11 @@ None.
 - **A second build with end-to-end targets that require the feature.** Product tests run on the
   default build, and the tests that need ML-DSA-65 become targets with
   `required-features = ["post-quantum"]`. The human rejected it on 2026-12-10. Every dependent of
-  `fleet-tls` is built a second time, and the disk and the time of that build remain.
+  `hivevm-tls` is built a second time, and the disk and the time of that build remain.
 - **A default binary that recognises ML-DSA CAs and CSRs by OID** and refuses them with a clearer
   message. Recognition needs no ML-DSA code. The human rejected it on 2026-12-10: it changes what a
   default build does.
-- **`x509-cert` as a normal dependency of `fleet-pki`.** It carries no ML-DSA, and the subject and
+- **`x509-cert` as a normal dependency of `hivevm-pki`.** It carries no ML-DSA, and the subject and
   SAN types could stay those of `x509-cert`. The human rejected it on 2026-12-10: it adds a
   dependency to every default build, and
   [SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md) would change.
@@ -208,10 +210,10 @@ None.
   test run, the simplest form. A default binary would then carry the unaudited ML-KEM code,
   against [SEC-key-exchange-hybrid-ml-kem](SEC-key-exchange-hybrid-ml-kem.md).
 - **One new crate for all post-quantum code.** The backlog entry named it beside the chosen form.
-  It splits the provider of `fleet-tls` and the key code of `fleet-pki` across a third crate, and
-  adds an eleventh crate. `fleet-tls` and `fleet-pki` already hold that code.
-- **No feature on the binaries.** The release would name the features of `fleet-tls` and
-  `fleet-pki` on its command lines. The refusal texts name the program's feature
+  It splits the provider of `hivevm-tls` and the key code of `hivevm-pki` across a third crate, and
+  adds an eleventh crate. `hivevm-tls` and `hivevm-pki` already hold that code.
+- **No feature on the binaries.** The release would name the features of `hivevm-tls` and
+  `hivevm-pki` on its command lines. The refusal texts name the program's feature
   `post-quantum`, which an operator builds with, and the release commands and their test would
   change for no gain. Not tried with Cargo here.
 - **A `cargo check` of the binaries without the feature.** The human chose it on 2026-12-10, so
@@ -252,14 +254,14 @@ None.
   pass.
 - Positive: `fleet-core` drops `ml-dsa`, `fleet-server` and `fleet-tools` drop `x509-cert`, and
   the two copies of the ML-DSA name building in `fleet-server` and `fleet-tools` become one in
-  `fleet-pki`.
-- Negative / trade-offs: the public API of `fleet-tls` and `fleet-pki` holds ML-DSA-65 items in a
+  `hivevm-pki`.
+- Negative / trade-offs: the public API of `hivevm-tls` and `hivevm-pki` holds ML-DSA-65 items in a
   build that cannot use them. A caller learns at run time, not at compile time, that the build
   lacks the capability.
 - Negative / trade-offs: no test runs a default binary's wiring of the run-time answer. The tests
-  with the capability passed as absent, the tests of `fleet-tls` and `fleet-pki` without the
+  with the capability passed as absent, the tests of `hivevm-tls` and `hivevm-pki` without the
   feature, and the plain build of the binaries hold it between them.
-- Negative / trade-offs: the no-feature test run of `fleet-tls` and `fleet-pki` is a small build
+- Negative / trade-offs: the no-feature test run of `hivevm-tls` and `hivevm-pki` is a small build
   of its own.
 - Negative / trade-offs: the saving on the disk is not measured. The 127 s of tests of the second
   pass are the only evidenced number.
@@ -272,8 +274,8 @@ The tests below carry `Verifies: DEV-post-quantum-in-tls-pki`.
   - a source, test, example or build script of a product names `feature = "post-quantum"`
     (clause 2);
   - a product other than the three binaries declares a `post-quantum` feature (clause 2);
-  - the `post-quantum` feature of a binary names anything but `fleet-pki/post-quantum` and
-    `fleet-tls/post-quantum` (clause 3);
+  - the `post-quantum` feature of a binary names anything but `hivevm-pki/post-quantum` and
+    `hivevm-tls/post-quantum` (clause 3);
   - a product names `ml-dsa`, `x509-cert` or `libcrux-ml-kem` as a normal or build dependency
     (clause 2);
   - a test target of a product requires `post-quantum` (clause 2).
@@ -283,14 +285,14 @@ The tests below carry `Verifies: DEV-post-quantum-in-tls-pki`.
   - the Server's start refusing each `_ml_dsa` key, its pairs offered as bytes and reported
     `unchecked`, and an ML-DSA CA and CSR treated as today;
   - `opamp-fleetctl` refusing every ML-DSA option.
-- In `fleet-tls` and `fleet-pki`, tests run without the feature that their run-time answer is
+- In `hivevm-tls` and `hivevm-pki`, tests run without the feature that their run-time answer is
   "absent" and each ML-DSA-65 operation fails as clause 4 says.
 - `crates/fleet-tools/tests/release_workflow.rs` holds the release builds and the `PQ=` list of
   clause 3.
 - `scripts/check-rust.sh` holds clause 6. Its self-test `scripts/test-check-rust.sh` fails when
   the script does one of these:
   - runs a second workspace pass with the feature;
-  - omits the test run of `fleet-tls` and `fleet-pki` without the feature;
+  - omits the test run of `hivevm-tls` and `hivevm-pki` without the feature;
   - runs a `cargo check` of the binaries;
   - leaves a program in scope out of its plain build, or builds it with a flag that takes
     development dependencies.

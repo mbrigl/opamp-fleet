@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-tls/`, `crates/fleet-pki/`, `crates/fleet-transport/`, `crates/opamp-connect/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them the key of `fleet_tls::Identity` in `crates/fleet-tls/src/lib.rs`, the key of `fleet_pki::ml_dsa::MlDsaKey` in `crates/fleet-pki/src/ml_dsa.rs`, `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/trust/ca.rs`, `Password` in `crates/fleet-server/src/trust/bootstrap.rs`, the Basic password in `crates/fleet-server/src/operator_plane/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/trust/sections.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/stores/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/stores/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/platform/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them the key of `hivevm_tls::Identity` in `crates/hivevm-tls/src/lib.rs`, the key of `hivevm_pki::ml_dsa::MlDsaKey` in `crates/hivevm-pki/src/ml_dsa.rs`, `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/trust/ca.rs`, `Password` in `crates/fleet-server/src/trust/bootstrap.rs`, the Basic password in `crates/fleet-server/src/operator_plane/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/trust/sections.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/stores/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/stores/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/platform/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
 
 ## Context
 
@@ -51,7 +51,7 @@ What the crates around the secrets do, read in the locked sources:
   own. `object_store` 0.14.2 keeps the key `AmazonS3Builder::with_secret_access_key` is handed as
   a `String`. Neither names `zeroize`.
 
-`fleet_tls::Identity` carries the key as PEM into every connection
+`hivevm_tls::Identity` carries the key as PEM into every connection
 ([DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md)). There the key is
 a `Zeroizing` buffer, wiped on drop but not locked.
 
@@ -61,7 +61,7 @@ memory out of core dumps, not out of swap. The human chose to lock the buffers o
 long-lived secrets, and to warn when the lock fails. Two facts shape where the lock lives:
 
 - The Client's own code holds its private key for one call. It hands the key to
-  `fleet_tls::Identity`, which keeps the long-lived copy. `fleet-tls` is out of scope, so no
+  `hivevm_tls::Identity`, which keeps the long-lived copy. `hivevm-tls` is out of scope, so no
   buffer of the Client's own holds that key long enough to lock.
 - The locked buffer cannot live in `fleet-util`.
   [DEV-ten-crates-drivers-apart §16](DEV-ten-crates-drivers-apart.md) puts there only
@@ -81,14 +81,13 @@ here is any of these:
 - the Supervisor Endpoint token.
 
 1. **One dependency, default features.** `[workspace.dependencies]` pins `zeroize` once
-   ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)), with its
-   default `alloc` feature and no derive. `fleet-core`, `fleet-util`, `fleet-agent`,
-   `fleet-server` and `fleet-tools` name it where they hold a secret. The library crates
-   `fleet-tls`, `fleet-pki`, `fleet-transport` and `opamp-connect` name it too, for the keys,
-   tokens and proxy credentials they hold. It pulls no TLS or crypto
-   backend, so the rule of
-   [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md) on the TLS
-   and crypto backend holds.
+   ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)), with its default `alloc`
+   feature and no derive. `fleet-core`, `fleet-util`, `fleet-agent`, `fleet-server` and
+   `fleet-tools` name it where they hold a secret. The library crates `hivevm-tls`, `hivevm-pki`,
+   `hivevm-transport` and `hivevm-opamp-connect` name it too, for the keys, tokens and proxy
+   credentials they hold. It pulls no TLS or crypto backend, so the rule of
+   [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md) on the TLS and
+   crypto backend holds.
 2. **`Zeroizing` is the whole mechanism of the wipe.** A secret is a `Zeroizing<Vec<u8>>` or a
    `Zeroizing<String>`, or a struct field of that type. No type of this project's own wraps it,
    except the locked buffer of clause 5. A
@@ -98,8 +97,8 @@ here is any of these:
    `String` or `Vec<u8>` of a secret, the code makes the copy at that call and nowhere earlier.
    While this project's code holds a crate's own type that implements `Zeroize`, such as
    `PrivateKeyDer`, it wraps that value in `Zeroizing`. The credentials this project's transport
-   crates hold for a connection, `opamp_connect::client::Connection::authorization` and
-   `fleet_transport::proxy::Proxy`'s `Proxy-Authorization`, are such copies: wiped when dropped,
+   crates hold for a connection, `hivevm_opamp_connect::client::Connection::authorization` and
+   `hivevm_transport::proxy::Proxy`'s `Proxy-Authorization`, are such copies: wiped when dropped,
    and not locked.
 4. **What a library keeps is not wiped.** The following lie outside the reach of this project's
    code, and this decision makes no claim about them:
@@ -120,7 +119,7 @@ here is any of these:
      - the enrolment token of `[enrolment] token_file`
        ([SEC-enrolment-by-token §6](SEC-enrolment-by-token.md)).
    - The Client's private key is not among them. Its code holds the key for one call and hands it
-     to `fleet_tls::Identity`, whose copy is out of scope.
+     to `hivevm_tls::Identity`, whose copy is out of scope.
    - The type lives in `fleet-agent`. The Client's core modules name it as they name `zeroize`.
    - The type locks the buffer's pages when the secret moves in. At drop it wipes the bytes first
      and unlocks the pages after.
@@ -134,8 +133,8 @@ here is any of these:
 
 **Out of scope:**
 
-- `fleet-tls`. [DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md) wipes
-  the key `fleet_tls::Identity` carries. Locking it changes the publishable crate's interface
+- `hivevm-tls`. [DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md) wipes
+  the key `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface
   again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
 - Excluding memory from core dumps, which
@@ -160,11 +159,11 @@ here is any of these:
   and gate access behind `expose_secret`. It costs a second crate and a wrapper every call site
   unwraps, where `Zeroizing` dereferences to the buffer and the `Debug` redactions exist already
   (`Identity`, `BootstrapIdentity`, `Password`). Not chosen.
-- **Include `fleet-tls`.** It covers the copy that lives longest, but changes a clause of an
+- **Include `hivevm-tls`.** It covers the copy that lives longest, but changes a clause of an
   accepted ADR in the publishable crate's interface, which supersedes that ADR. Left to its own
   decision.
-- **Locking the private key in a buffer of the Client's own beside the `fleet-tls` copy.** A
-  second long-lived copy only to lock it. The unlocked `fleet-tls` copy stays all the same.
+- **Locking the private key in a buffer of the Client's own beside the `hivevm-tls` copy.** A
+  second long-lived copy only to lock it. The unlocked `hivevm-tls` copy stays all the same.
 - **The locked buffer in `fleet-util`.** The operator tool would build a type it must not use.
 - **Core types holding plain `Zeroizing` buffers, locked only at the edge.** The secret would lie
   unlocked for as long as it sits in a core type.
@@ -191,7 +190,7 @@ here is any of these:
 - Negative / trade-offs: the protection is partial.
   - `ring`, `reqwest` and `p12-keystore` keep copies that live as long as a connection or a parse.
   - `tokio-postgres` and `object_store` keep theirs as long as the Server's record and blob stores.
-  - `fleet-tls`'s `Identity` keeps the Client's key wiped on drop but unlocked.
+  - `hivevm-tls`'s `Identity` keeps the Client's key wiped on drop but unlocked.
   - A `Vec` that grows reallocates and leaves the old buffer behind, so a secret buffer is read at
     its final size.
 - Negative / trade-offs: the signatures that carry a secret inside the application crates take and
@@ -200,7 +199,7 @@ here is any of these:
   service account (V). The Client's locked secrets fit in a few pages. The key `ring` holds inside
   a rustls configuration stays unlocked (clause 4), so swap can still hold the Client's key.
 - Negative / trade-offs: the count of buffers per page takes a lock shared by the process.
-- Follow-ups: locking the key of `fleet_tls::Identity`.
+- Follow-ups: locking the key of `hivevm_tls::Identity`.
 
 ## Enforcement
 

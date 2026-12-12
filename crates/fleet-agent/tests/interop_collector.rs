@@ -133,7 +133,7 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, source: &Path) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs the pinned otelcol-contrib; run with --ignored in the interop job"]
 async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let collector = otelcol_contrib();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
