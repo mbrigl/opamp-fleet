@@ -64,8 +64,8 @@ use tokio_postgres::config::SslMode;
 use tokio_postgres::NoTls;
 use tokio_postgres_rustls::MakeRustlsConnect;
 
-use crate::config::PostgresConfig;
 use crate::stores::bridge::Bridge;
+use crate::stores::sections::PostgresConfig;
 
 /// How long a connection may take to be made, at startup and while the Server runs.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -271,7 +271,7 @@ impl Database {
             "database {} on {}:{}",
             config.dbname, config.host, config.port
         );
-        let password = crate::config::read_secret_file(
+        let password = crate::trust::sections::read_secret_file(
             "[database.postgres] password_file",
             &config.password_file,
         )?;
@@ -1389,7 +1389,7 @@ pub(crate) mod testing {
                 user,
                 password_file: password_file.into(),
                 tls: ca_file.is_some(),
-                pool_size: crate::config::DEFAULT_POOL_SIZE,
+                pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
                 ca_file,
             };
             let mut random = [0u8; 8];
@@ -1694,9 +1694,11 @@ pub(crate) mod testing {
         }
 
         fn admin_connection(&self) -> (tokio_postgres::Config, Tls) {
-            let password =
-                crate::config::read_secret_file("password_file", &self.config.password_file)
-                    .expect("the test database's password");
+            let password = crate::trust::sections::read_secret_file(
+                "password_file",
+                &self.config.password_file,
+            )
+            .expect("the test database's password");
             (
                 pg_config(&self.config, &password, None),
                 tls(&self.config).expect("tls"),
@@ -1864,7 +1866,7 @@ mod tests {
             password_file: "/nonexistent".into(),
             ca_file: None,
             tls,
-            pool_size: crate::config::DEFAULT_POOL_SIZE,
+            pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
         }
     }
 
@@ -1986,9 +1988,12 @@ mod tests {
         for mode in [0o640, 0o440, 0o400] {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("chmod");
             assert_eq!(
-                crate::config::read_secret_file("[database.postgres] password_file", &path)
-                    .expect("group read is allowed")
-                    .as_str(),
+                crate::trust::sections::read_secret_file(
+                    "[database.postgres] password_file",
+                    &path
+                )
+                .expect("group read is allowed")
+                .as_str(),
                 "secret"
             );
         }

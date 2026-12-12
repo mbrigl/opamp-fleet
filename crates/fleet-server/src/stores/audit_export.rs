@@ -24,8 +24,8 @@ use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::logs::{LogBatch, LogExporter as _, SdkLogRecord, SdkLoggerProvider};
 use tracing::{info, warn};
 
-use crate::config::AuditExportConfig;
 use crate::domain::audit::{Audit, Entry};
+use crate::stores::sections::AuditExportConfig;
 
 /// The entries waiting to be exported at most; one more is dropped and counted.
 pub const QUEUE: usize = 2048;

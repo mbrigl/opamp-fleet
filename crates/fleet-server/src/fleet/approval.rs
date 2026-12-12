@@ -701,7 +701,7 @@ mod tests {
             std::fs::write(&key_file, key.serialize_pem()).expect("ca key file");
         }
         let ca = crate::trust::ca::ClientCa::from_config(
-            &crate::config::ClientCaConfig {
+            &crate::trust::sections::ClientCaConfig {
                 cert_file_ml_dsa: None,
                 key_file_ml_dsa: None,
                 cert_file,
@@ -1325,7 +1325,7 @@ mod tests {
         std::fs::write(dir.join("client-ca-ml-dsa.pem"), &ml_dsa.cert_pem).expect("write");
         std::fs::write(dir.join("client-ca-ml-dsa-key.pem"), &ml_dsa.key_pem).expect("write");
         let ca = crate::trust::ca::ClientCa::from_config(
-            &crate::config::ClientCaConfig {
+            &crate::trust::sections::ClientCaConfig {
                 cert_file: dir.join("client-ca.pem"),
                 key_file: Some(dir.join("client-ca-key.pem")),
                 key_label: None,

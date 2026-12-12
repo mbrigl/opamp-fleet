@@ -20,7 +20,6 @@ use std::path::Path;
 use opamp::uid::InstanceUid;
 
 use super::{client, schema, sql, Database, Exclusive, Opening, IMPORT_TIMEOUT};
-use crate::config::{PostgresConfig, S3BlobsConfig};
 use crate::domain::agent_store::{AgentStore as _, PersistedAgent};
 use crate::domain::blobs::BlobStore as _;
 use crate::domain::configs::{ConfigBackend as _, Configuration};
@@ -28,6 +27,7 @@ use crate::domain::deployments::{Deployment, DeploymentBackend as _};
 use crate::domain::floors::{Floor, FloorStore as _};
 use crate::domain::packages::{Package, PackageBackend as _};
 use crate::stores::fs;
+use crate::stores::sections::{PostgresConfig, S3BlobsConfig};
 use crate::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
 use crate::trust::enrolment::{EnrolmentStore as _, Persisted};
 use crate::trust::enrolment_token::{EnrolmentTokenStore as _, Token};
@@ -1312,7 +1312,7 @@ mod tests {
             password_file: password,
             ca_file: None,
             tls: false,
-            pool_size: crate::config::DEFAULT_POOL_SIZE,
+            pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
         };
         let err = run(&old, Blobs::Files(&new), &config).expect_err("nothing listens");
         assert!(err.contains(&format!("127.0.0.1:{port}")), "{err}");

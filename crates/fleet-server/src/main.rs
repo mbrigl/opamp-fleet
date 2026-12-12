@@ -214,17 +214,18 @@ fn pki(mut args: impl Iterator<Item = String>) -> ! {
         _ => usage(),
     };
     let config = load_config(named).config;
-    let endings = pki::status(&config).unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(1);
-    });
+    let endings =
+        pki::status(&config.certificate_files(), &config.ca_bundles()).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1);
+        });
     let now = time::OffsetDateTime::now_utc();
     for ending in &endings {
         println!("{}", ending.line(now));
     }
     // The audit key's public half, for the operator to keep where the Server cannot rewrite it
     // (SEC-append-only-audit-record §12).
-    match pki::audit_key(&config) {
+    match pki::audit_key(config.pkcs11.as_ref(), config.audit.key_label.as_deref()) {
         Ok(None) => {}
         Ok(Some((label, pem, sha256))) => {
             println!("audit key {label:?}  SHA-256 {sha256}  — keep this public key where the Server cannot rewrite it:");
@@ -835,7 +836,8 @@ async fn serve() {
     // What the Server serves, trusts and signs with until it restarts, read right after the files
     // above were: the warnings below judge these, not whatever the files hold later
     // (OPS-operator-program-fleetctl §21).
-    let watched = fleet_server::trust::pki::loaded_of(&config);
+    let watched =
+        fleet_server::trust::pki::loaded_of(&config.certificate_files(), &config.ca_bundles());
     if let Some(notice) = uploaded_artifacts_notice(client_ca.is_some()) {
         // SRV-fleet-record-agents-hosts §16.
         info!("{notice}");

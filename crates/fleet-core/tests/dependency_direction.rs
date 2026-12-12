@@ -249,6 +249,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // plane's credential through `credentials` and reads the request's headers, as the
             // guard it took from `api` did, so it is no core module either.
             ("operator_plane::operator_cases", Adapter),
+            ("operator_plane::sections", Adapter),
             ("trust::agent_rate", Core),
             ("domain::agent_store", Core),
             // The HTTP answers and the peer's address both planes' endpoints share, with `axum`.
@@ -279,6 +280,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("domain::time", Core),
             ("domain::packages", Core),
             ("trust::revocation", Core),
+            ("trust::sections", Adapter),
             ("trust::signing", Core),
             ("trust::throttle", Core),
             ("operator_plane::api", Adapter),
@@ -306,6 +308,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("stores::fs::packages", Adapter),
             ("stores::fs::revocation", Adapter),
             ("listeners::listen", Adapter),
+            ("listeners::sections", Adapter),
             ("migrate", Adapter),
             ("trust::pki", Adapter),
             ("trust::pkcs11", Adapter),
@@ -328,6 +331,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("stores::postgres::packages", Adapter),
             ("stores::postgres::schema", Adapter),
             ("stores::s3", Adapter),
+            ("stores::sections", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
             ("listeners::tls", Adapter),
@@ -2450,22 +2454,7 @@ const SERVER_ROOT: &[&str] = &[
 /// The edges the move could not cut without changing code (SRV-server-grouped-by-concern §8): the
 /// module that names, the module it reaches, and the follow-up that cuts the edge. No entry is
 /// added; one that no longer occurs fails the test, so the list only shrinks.
-const GROUP_EXCEPTIONS: &[(&str, &str, &str)] = &[
-    ("trust::pkcs11", "config", CONFIG_SECTIONS),
-    ("stores::s3", "config", CONFIG_SECTIONS),
-    ("listeners::tls", "config", CONFIG_SECTIONS),
-    ("operator_plane::operator_cases", "config", CONFIG_SECTIONS),
-    ("stores::audit_export", "config", CONFIG_SECTIONS),
-    ("stores::postgres", "config", CONFIG_SECTIONS),
-    ("stores::postgres::import", "config", CONFIG_SECTIONS),
-    ("stores::postgres::lease", "config", CONFIG_SECTIONS),
-    ("trust::ca", "config", CONFIG_SECTIONS),
-    ("trust::pki", "config", CONFIG_SECTIONS),
-];
-
-/// The follow-up that cuts the edges into `config` (SRV-server-grouped-by-concern, *Consequences*).
-const CONFIG_SECTIONS: &str =
-    "each configuration section moves to the group that reads it, and `config` composes them";
+const GROUP_EXCEPTIONS: &[(&str, &str, &str)] = &[];
 
 /// The Server's modules built for its tests alone, which the group rule does not read: they wire
 /// what a test needs from any group.

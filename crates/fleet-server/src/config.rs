@@ -21,6 +21,66 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
+/// The certificates the configuration depends on, as `server pki status` and the running Server
+/// read them (OPS-operator-program-fleetctl §21).
+impl ServerConfig {
+    /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
+    /// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
+    /// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
+    #[must_use]
+    pub fn certificate_files(&self) -> Vec<PathBuf> {
+        let config = self;
+        let mut files = Vec::new();
+        if let Some(tls) = &config.tls {
+            files.push(tls.cert_file.clone());
+            files.extend(tls.cert_file_ml_dsa.clone());
+            files.extend(tls.client_ca_file.clone());
+        }
+        if let Some(operator) = &config.rest.tls {
+            files.push(operator.cert_file.clone());
+        }
+        if let Some(ca) = &config.client_ca {
+            files.push(ca.cert_file.clone());
+            files.extend(ca.cert_file_ml_dsa.clone());
+        }
+        if let Some(enrolment) = &config.enrolment {
+            files.extend(enrolment.bootstrap_ca_file.clone());
+        }
+        let mut seen = std::collections::HashSet::new();
+        files.retain(|file| seen.insert(file.clone()));
+        files
+    }
+
+    /// The CA bundles among [`certificate_files`](Self::certificate_files): `[tls] client_ca_file`,
+    /// which holds every client CA, and `[enrolment] bootstrap_ca_file`. Each CA of a bundle is
+    /// read and judged; of every other file, a certificate chain, the first certificate alone, as
+    /// before (SEC-agent-plane-ml-dsa-chains §4).
+    pub fn ca_bundles(&self) -> Vec<PathBuf> {
+        let config = self;
+        let mut files: Vec<PathBuf> = Vec::new();
+        if let Some(tls) = &config.tls {
+            files.extend(tls.client_ca_file.clone());
+        }
+        if let Some(enrolment) = &config.enrolment {
+            files.extend(enrolment.bootstrap_ca_file.clone());
+        }
+        files
+    }
+}
+
+// The sections each group reads live in that group (SRV-server-grouped-by-concern §3); the
+// configuration composes them.
+pub use crate::domain::lease::OpenPlanes;
+pub use crate::listeners::sections::RestTlsConfig;
+pub use crate::operator_plane::sections::RestAuthConfig;
+pub use crate::stores::sections::{
+    AuditExportConfig, PostgresConfig, S3BlobsConfig, DEFAULT_POOL_SIZE,
+};
+pub use crate::trust::sections::{
+    ml_dsa_needs_the_feature, read_secret_file, ClientCaConfig, EnrolmentConfig, Pkcs11Config,
+    TlsConfig, MAX_CLIENT_CERTIFICATE_DAYS,
+};
+
 /// `server.toml`. Every setting has a default; unknown keys are rejected so a typo fails loudly at
 /// startup instead of silently applying a default.
 #[derive(Debug, Deserialize)]
@@ -183,7 +243,7 @@ impl AgentRateLimitConfig {
         }
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         for (key, value) in [
             ("messages_per_sec", self.messages_per_sec),
             ("burst", self.burst),
@@ -227,61 +287,6 @@ pub struct AuditConfig {
     pub export: Option<AuditExportConfig>,
 }
 
-/// The `[audit.export]` section
-/// (SEC-append-only-audit-record §15):
-/// the OTLP/HTTP endpoint every entry of the audit record is sent to as a log record,
-/// over TLS 1.3, plaintext to a loopback IP literal alone. The Server authenticates to it with
-/// nothing beyond TLS.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AuditExportConfig {
-    /// The full OTLP/HTTP URL of the logs, its path included: `https://`, or `http://` to
-    /// 127.0.0.1 or ::1 alone.
-    pub endpoint: String,
-    /// One PEM root for a receiver whose certificate no public root signs.
-    pub ca_file: Option<PathBuf>,
-}
-
-impl AuditExportConfig {
-    fn check(&self) -> Result<(), String> {
-        // Q-1: the record is never sent unencrypted beyond the loopback.
-        let endpoint = &self.endpoint;
-        match endpoint.split_once("://").map(|(scheme, _)| scheme) {
-            Some("https") => Ok(()),
-            Some("http")
-                if fleet_transport::loopback::is_loopback_literal(
-                    fleet_transport::loopback::host_of(endpoint),
-                ) =>
-            {
-                Ok(())
-            }
-            Some("http") => Err(format!(
-                "[audit.export] endpoint {endpoint}: plaintext is for 127.0.0.1 and ::1 alone — \
-                 use https://"
-            )),
-            _ => Err(format!(
-                "[audit.export] endpoint {endpoint} must start with https:// (http:// only to \
-                 127.0.0.1 or ::1)"
-            )),
-        }
-    }
-}
-
-/// The `[pkcs11]` section
-/// (SEC-admission-bootstrap-ca-optional §35):
-/// the module the Server loads, the token it signs on, and the file of the user PIN.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pkcs11Config {
-    /// The path of the PKCS#11 library.
-    pub module: PathBuf,
-    /// The label of the token.
-    pub token_label: String,
-    /// The file holding the user PIN, readable by its owner and group alone and written by its
-    /// owner alone. The PIN is never written into `server.toml`.
-    pub pin_file: PathBuf,
-}
-
 /// How many days an entry is kept on PostgreSQL where `[audit] retain_days` is not set.
 pub const DEFAULT_RETAIN_DAYS: u64 = 365;
 
@@ -309,7 +314,7 @@ impl AuditConfig {
 
     /// Each key against the store `store` names: one set for the other store fails naming it, and
     /// none bounds the record to nothing — the record is never switched off.
-    fn check(&self, store: &str) -> Result<(), String> {
+    pub(crate) fn check(&self, store: &str) -> Result<(), String> {
         let postgres = store == "postgres";
         let (wrong, right) = if postgres {
             ("\"postgres\"", "retain_days")
@@ -467,7 +472,7 @@ impl BlobsConfig {
     /// Loud validation (SRV-state-stores-contract-pair §14, §17 and §18): a known store, the bucket's section exactly
     /// when the store is S3, and an S3 connection that stays off plaintext and holds no half of a
     /// key pair.
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         match (self.store.as_str(), &self.s3) {
             ("fs", None) => Ok(()),
             ("fs", Some(_)) => Err(
@@ -485,121 +490,6 @@ impl BlobsConfig {
                 "[blobs] store must be \"fs\" or \"s3\", not {other:?}"
             )),
         }
-    }
-}
-
-/// The `[blobs.s3]` section (SRV-state-stores-contract-pair §16–§18): the one bucket that keeps the artifacts,
-/// and how the Server reaches it. Every setting of the connection is here and nowhere else; the
-/// Server reads no `AWS_*` variable that would change one.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct S3BlobsConfig {
-    /// The store's URL, `https://`; `http://` only to 127.0.0.1 or ::1 (SRV-state-stores-contract-pair §17).
-    pub endpoint: String,
-    /// The bucket. The Server does not create it.
-    pub bucket: String,
-    /// The region the requests are signed for.
-    pub region: String,
-    /// Where under the bucket the Server's keys live: empty, or ending in `/`. Objects are kept at
-    /// `<prefix>blobs/<sha256>`, an upload in progress at `<prefix>staging/<random>`.
-    #[serde(default)]
-    pub prefix: String,
-    /// One PEM root for a store whose certificate no public root signs.
-    pub ca_file: Option<PathBuf>,
-    /// The key ID of a static key pair, set together with `secret_access_key_file`. Without both,
-    /// the Server uses its platform's workload identity (SRV-state-stores-contract-pair §18).
-    pub access_key_id: Option<String>,
-    /// The file holding the secret of that key pair, readable by its owner and group alone.
-    pub secret_access_key_file: Option<PathBuf>,
-}
-
-impl std::fmt::Debug for S3BlobsConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("S3BlobsConfig")
-            .field("endpoint", &self.endpoint)
-            .field("bucket", &self.bucket)
-            .field("region", &self.region)
-            .field("prefix", &self.prefix)
-            .field("ca_file", &self.ca_file)
-            .field(
-                "access_key_id",
-                &self.access_key_id.as_ref().map(|_| "<set>"),
-            )
-            .field("secret_access_key_file", &self.secret_access_key_file)
-            .finish()
-    }
-}
-
-impl S3BlobsConfig {
-    /// Whether the endpoint is plaintext, which [`check`](Self::check) allows on the loopback
-    /// alone.
-    #[must_use]
-    pub fn allows_http(&self) -> bool {
-        fleet_transport::loopback::is_plaintext(&self.endpoint)
-    }
-
-    fn check(&self) -> Result<(), String> {
-        // Q-1: a package is never sent unencrypted beyond the loopback, to the store neither.
-        let endpoint = &self.endpoint;
-        match endpoint.split_once("://").map(|(scheme, _)| scheme) {
-            Some("https") => {}
-            Some("http")
-                if fleet_transport::loopback::is_loopback_literal(
-                    fleet_transport::loopback::host_of(endpoint),
-                ) => {}
-            Some("http") => {
-                return Err(format!(
-                    "[blobs.s3] endpoint {endpoint}: plaintext is for 127.0.0.1 and ::1 alone — \
-                     use https://"
-                ))
-            }
-            _ => {
-                return Err(format!(
-                    "[blobs.s3] endpoint {endpoint} must start with https:// (http:// only to \
-                     127.0.0.1 or ::1)"
-                ))
-            }
-        }
-        for (key, value) in [("bucket", &self.bucket), ("region", &self.region)] {
-            if value.trim().is_empty() {
-                return Err(format!("[blobs.s3] {key} must not be empty"));
-            }
-        }
-        let prefix = &self.prefix;
-        if !prefix.is_empty()
-            && (!prefix.ends_with('/')
-                || prefix.starts_with('/')
-                || prefix
-                    .split('/')
-                    .rev()
-                    .skip(1)
-                    .any(|segment| segment.is_empty() || segment == "." || segment == ".."))
-        {
-            return Err(format!(
-                "[blobs.s3] prefix {prefix:?} must be empty or end in `/`, with no empty, `.` or \
-                 `..` segment, e.g. \"fleet/\""
-            ));
-        }
-        // `object_store` percent-encodes these in a key it builds, so the Server's keys would
-        // not be the ones it lists under the prefix: refused here rather than at the first upload.
-        if let Some(c) = prefix
-            .chars()
-            .find(|c| !c.is_ascii() || c.is_ascii_control() || "\\{^}%`]\">[~<#|*?".contains(*c))
-        {
-            return Err(format!(
-                "[blobs.s3] prefix {prefix:?} holds {c:?}, which the S3 client would \
-                 percent-encode — use letters, digits and - _ . / ! ' ( ) & $ @ = ; : + , and \
-                 space"
-            ));
-        }
-        if self.access_key_id.is_some() != self.secret_access_key_file.is_some() {
-            return Err(
-                "[blobs.s3] access_key_id and secret_access_key_file are set together or not at \
-                 all — without both, the Server uses its platform's workload identity"
-                    .to_string(),
-            );
-        }
-        Ok(())
     }
 }
 
@@ -642,8 +532,6 @@ impl Default for DatabaseConfig {
     }
 }
 
-/// The connections an instance's pool holds at most, by default (SRV-state-stores-contract-pair §24).
-pub const DEFAULT_POOL_SIZE: usize = 16;
 /// The fewest and the most connections a pool may hold: at least two, so one is left beside a
 /// creation of an Agent's record.
 const POOL_SIZES: std::ops::RangeInclusive<usize> = 2..=256;
@@ -778,7 +666,7 @@ impl DatabaseConfig {
 
     /// Loud validation (SRV-state-stores-contract-pair §1 and §24): a known store, the database's section exactly
     /// when the store is PostgreSQL, and a connection that stays off plaintext beyond the loopback.
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         self.check_lease()?;
         match (self.store.as_str(), &self.postgres) {
             ("fs", None) => Ok(()),
@@ -798,133 +686,6 @@ impl DatabaseConfig {
             )),
         }
     }
-}
-
-/// The `[database.postgres]` section (SRV-state-stores-contract-pair §24): the one database that keeps the records,
-/// and how the Server reaches it. Every setting of the connection is here and nowhere else; the
-/// Server reads no `PG*` variable that would change one.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PostgresConfig {
-    /// The database's host name or IP address — what its certificate must name.
-    pub host: String,
-    /// Its port.
-    #[serde(default = "default_postgres_port")]
-    pub port: u16,
-    /// The database. The Server does not create it.
-    pub dbname: String,
-    /// The role the Server signs in as. The Server does not create it.
-    pub user: String,
-    /// The file holding the role's password, readable by its owner and group alone.
-    pub password_file: PathBuf,
-    /// One PEM root for a database whose certificate no public root signs.
-    pub ca_file: Option<PathBuf>,
-    /// `false` connects without TLS, which is allowed to a loopback IP literal alone (Q-1).
-    #[serde(default = "default_postgres_tls")]
-    pub tls: bool,
-    /// The connections the pool holds at most: `[database] pool_size`, carried here when the
-    /// configuration is loaded.
-    #[serde(skip, default = "default_pool_size")]
-    pub pool_size: usize,
-}
-
-fn default_pool_size() -> usize {
-    DEFAULT_POOL_SIZE
-}
-
-fn default_postgres_port() -> u16 {
-    5432
-}
-
-fn default_postgres_tls() -> bool {
-    true
-}
-
-impl PostgresConfig {
-    fn check(&self) -> Result<(), String> {
-        for (key, value) in [
-            ("host", &self.host),
-            ("dbname", &self.dbname),
-            ("user", &self.user),
-        ] {
-            if value.trim().is_empty() {
-                return Err(format!("[database.postgres] {key} must not be empty"));
-            }
-        }
-        if self.port == 0 {
-            return Err("[database.postgres] port must not be 0".to_string());
-        }
-        if self.host.starts_with('/') {
-            return Err(format!(
-                "[database.postgres] host {:?} names a socket directory — the Server connects \
-                 over TCP, to a host name or an IP address",
-                self.host
-            ));
-        }
-        // Q-1: a credential never crosses a network unencrypted, the database password neither.
-        if !self.tls && !fleet_transport::loopback::is_loopback_literal(&self.host) {
-            return Err(format!(
-                "[database.postgres] tls = false is for a host that is a loopback IP literal \
-                 (127.0.0.1 or ::1) alone, and host is {:?} — remove tls = false",
-                self.host
-            ));
-        }
-        if !self.tls && self.ca_file.is_some() {
-            return Err(
-                "[database.postgres] ca_file is set but tls = false — a root verifies nothing \
-                 without TLS; remove one of them"
-                    .to_string(),
-            );
-        }
-        Ok(())
-    }
-}
-
-/// The secret in `file`, which no account outside the file's group may read and no account but
-/// its owner may write: the key `key` names it in every refusal (SRV-state-stores-contract-pair §18 and
-/// 24). Group read is allowed — `0640`, or `0440` with a group of the orchestrator's choice,
-/// as Kubernetes mounts a secret with `fsGroup` — and nothing for others, nor group write.
-/// Surrounding whitespace is dropped, and an empty secret is refused. The file's bytes and the
-/// secret are held in buffers wiped when they are dropped, on every path
-/// (SEC-secrets-wiped-client-copies-locked); a caller whose library takes an owned copy makes it at
-/// that call.
-///
-/// # Errors
-/// Returns an error naming the key and the file when it cannot be read, is not UTF-8 text, may be
-/// read by others or written by its group, or is empty.
-pub fn read_secret_file(key: &str, file: &Path) -> Result<zeroize::Zeroizing<String>, String> {
-    use std::io::Read as _;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(file)
-            .map_err(|e| format!("{key} {}: {e}", file.display()))?
-            .permissions()
-            .mode();
-        if mode & 0o027 != 0 {
-            return Err(format!(
-                "{key} {} may be read by others or written by its group (mode {:o}) — restrict \
-                 it: chmod 600, or 640 to let its group read it",
-                file.display(),
-                mode & 0o777
-            ));
-        }
-    }
-    let failed = |e: std::io::Error| format!("{key} {}: {e}", file.display());
-    let mut handle = std::fs::File::open(file).map_err(failed)?;
-    // Sized to the file, so the buffer is read at its final size and not grown and left behind.
-    let size = handle.metadata().map_err(failed)?.len();
-    let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(
-        usize::try_from(size).unwrap_or_default(),
-    ));
-    handle.read_to_end(&mut bytes).map_err(failed)?;
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| format!("{key} {}: not UTF-8 text", file.display()))?;
-    let secret = text.trim();
-    if secret.is_empty() {
-        return Err(format!("{key} {} is empty", file.display()));
-    }
-    Ok(zeroize::Zeroizing::new(secret.to_string()))
 }
 
 /// The Ed25519 adapter behind [`SignatureVerifier`](crate::domain::packages::SignatureVerifier):
@@ -967,41 +728,6 @@ impl crate::domain::packages::SignatureVerifier for MlDsa65Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         self.0.verifies(statement, signature)
     }
-}
-
-/// The `[enrolment]` section (SEC-admission-bootstrap-ca-optional §17).
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EnrolmentConfig {
-    /// PEM certificate of the CA that issues bootstrap certificates. A certificate from it can
-    /// only enrol: it needs an open enrolment window and an operator's approval. Absent, the
-    /// Agent plane trusts the client CA alone and hosts enrol by token
-    /// (SEC-admission-bootstrap-ca-optional §17).
-    #[serde(default)]
-    pub bootstrap_ca_file: Option<PathBuf>,
-    /// PEM PKCS#8 key of that CA. With it, or with `bootstrap_ca_key_label`, the Server issues
-    /// bootstrap certificates on an operator's request; without either enrolment works with
-    /// bootstrap certificates made elsewhere (SEC-admission-bootstrap-ca-optional §17).
-    #[serde(default)]
-    pub bootstrap_ca_key_file: Option<PathBuf>,
-    /// The label of that CA's private key on the `[pkcs11]` token, in place of
-    /// `bootstrap_ca_key_file`.
-    #[serde(default)]
-    pub bootstrap_ca_key_label: Option<String>,
-    /// The most requests of one bootstrap certificate the pending queue holds at once, 1 to
-    /// [`MAX_PENDING`](crate::trust::enrolment::MAX_PENDING)
-    /// (SEC-bootstrap-certificates-and-enrolment).
-    #[serde(default = "default_max_pending_per_bootstrap")]
-    pub max_pending_per_bootstrap: usize,
-    /// The address of the enrolment listener, where a host asks for enrolment with an enrolment
-    /// token and without a client certificate (SEC-enrolment-by-token §1). Absent, the Server
-    /// opens no enrolment listener and accepts no token.
-    #[serde(default)]
-    pub token_listen: Option<SocketAddr>,
-}
-
-fn default_max_pending_per_bootstrap() -> usize {
-    crate::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP
 }
 
 /// The `[admission_throttle]` section (SEC-admission-bootstrap-ca-optional §19).
@@ -1056,18 +782,6 @@ pub struct RestConfig {
     pub tls: Option<RestTlsConfig>,
 }
 
-/// The `[rest.tls]` section (SEC-tls13-bounded-input-capped-waits): the certificate the Operator plane serves in place of
-/// `[tls]`'s, typically from the operator's own PKI so that browsers trust it as they are. Nothing
-/// else: the Operator plane asks for no client certificate, so a `client_ca_file` here is refused.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RestTlsConfig {
-    /// PEM certificate chain, the leaf first.
-    pub cert_file: PathBuf,
-    /// PEM private key of the leaf.
-    pub key_file: PathBuf,
-}
-
 impl Default for RestConfig {
     fn default() -> Self {
         RestConfig {
@@ -1076,67 +790,6 @@ impl Default for RestConfig {
             max_connections: default_rest_max_connections(),
             tls: None,
         }
-    }
-}
-
-/// The `[rest.auth]` section (SEC-admission-bootstrap-ca-optional): who may reach the Operator plane. Basic only — the
-/// audience is a browser and `curl`, and Basic is the one scheme both speak without a login page.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RestAuthConfig {
-    /// Accepted Basic credentials, `user = "<Argon2id hash>"` (SEC-admission-bootstrap-ca-optional §21). Several allow
-    /// a rotation, or an individual operator's credential to be withdrawn on its own.
-    #[serde(default)]
-    pub basic_users: BTreeMap<String, String>,
-    /// A TOML file holding the `basic_users` table, readable by the Server's account alone; never
-    /// beside it, and the one way the environment names credentials (SRV-configuration-toml-and-environment §5).
-    pub basic_users_file: Option<PathBuf>,
-}
-
-impl std::fmt::Debug for RestAuthConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RestAuthConfig")
-            .field("basic_users", &self.basic_users.keys().collect::<Vec<_>>())
-            .field("basic_users_file", &self.basic_users_file)
-            .finish()
-    }
-}
-
-impl RestAuthConfig {
-    /// The check the Operator plane runs on every request (SEC-admission-bootstrap-ca-optional §2).
-    ///
-    /// # Errors
-    /// Returns an error naming an entry that is not a hash this Server keeps.
-    pub fn credentials(&self) -> Result<crate::operator_plane::credentials::Credentials, String> {
-        crate::operator_plane::credentials::Credentials::new(&self.basic_users, self.challenge())
-            .map_err(|e| format!("[rest.auth.basic_users] {e}"))
-    }
-
-    /// The `WWW-Authenticate` challenge — what makes a browser ask for the password rather than
-    /// show the operator a bare `401` (RFC 7617).
-    pub fn challenge(&self) -> String {
-        r#"Basic realm="opamp""#.to_string()
-    }
-
-    /// A section that authenticates nobody would lock the operator out of their own Server, and an
-    /// empty user or password is a half-written credential rather than an intent
-    /// (DEV-ten-crates-drivers-apart).
-    fn check(&self) -> Result<(), String> {
-        if self.basic_users.is_empty() {
-            return Err(
-                "a [rest.auth] section needs at least one entry in [rest.auth.basic_users] or \
-                 in its basic_users_file"
-                    .to_string(),
-            );
-        }
-        for (user, password) in &self.basic_users {
-            if user.is_empty() || password.is_empty() {
-                return Err(format!(
-                    "the [rest.auth.basic_users] entry {user:?} needs a name and a password"
-                ));
-            }
-        }
-        self.credentials().map(|_| ())
     }
 }
 
@@ -1163,7 +816,7 @@ pub struct ConnectionOfferConfig {
 impl ConnectionOfferConfig {
     /// Loud validation (DEV-ten-crates-drivers-apart): no credential key, at least one offered
     /// field, and an endpoint that keeps the fleet on TLS off the loopback.
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         for (key, value) in [
             ("bearer_token_file", &self.bearer_token_file),
             ("username", &self.username),
@@ -1234,7 +887,7 @@ impl TelemetryOfferConfig {
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
     /// (CLT-agent-and-gateway-measures), which is a thing to be said rather than a URL to be
     /// checked.
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         let endpoints = [
             ("metrics_endpoint", &self.metrics_endpoint),
             ("traces_endpoint", &self.traces_endpoint),
@@ -1255,164 +908,6 @@ impl TelemetryOfferConfig {
                          https://collector.example:4318/v1/metrics"
                     ));
                 }
-            }
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TlsConfig {
-    /// PEM certificate chain.
-    pub cert_file: PathBuf,
-    /// PEM private key.
-    pub key_file: PathBuf,
-    /// PEM bundle of the certificate authorities a **client** certificate must chain to, required
-    /// (SEC-admission-bootstrap-ca-optional). The Agent plane asks for the certificate in the TLS handshake, so a peer without
-    /// one, or with one this bundle (or the bootstrap CA of `[enrolment]`) does not verify, never
-    /// reaches a route — the package download included. An `Option` only so its absence can be
-    /// named at startup.
-    pub client_ca_file: Option<PathBuf>,
-    /// The Agent plane's ML-DSA-65 chain, PEM, beside `cert_file`: presented to a peer that names
-    /// its CA and offers ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §6, §9). Set with
-    /// `key_file_ml_dsa`, both or neither, and only in a build with `post-quantum`. The Operator
-    /// plane never serves it.
-    #[serde(default)]
-    pub cert_file_ml_dsa: Option<PathBuf>,
-    /// The ML-DSA-65 key of `cert_file_ml_dsa`, PKCS#8 PEM in the `seed` form.
-    #[serde(default)]
-    pub key_file_ml_dsa: Option<PathBuf>,
-}
-
-impl TlsConfig {
-    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
-    ///
-    /// # Errors
-    /// Returns an error naming the keys when one is named without the other.
-    pub fn ml_dsa_pair(&self) -> Result<Option<(&PathBuf, &PathBuf)>, String> {
-        pair(
-            "[tls]",
-            self.cert_file_ml_dsa.as_ref(),
-            self.key_file_ml_dsa.as_ref(),
-        )
-    }
-}
-
-/// An ML-DSA pair of `section`, both or neither (SEC-agent-plane-ml-dsa-chains §6).
-fn pair<'a>(
-    section: &str,
-    cert: Option<&'a PathBuf>,
-    key: Option<&'a PathBuf>,
-) -> Result<Option<(&'a PathBuf, &'a PathBuf)>, String> {
-    match (cert, key) {
-        (Some(cert), Some(key)) => Ok(Some((cert, key))),
-        (None, None) => Ok(None),
-        _ => Err(format!(
-            "{section} names cert_file_ml_dsa and key_file_ml_dsa both or neither"
-        )),
-    }
-}
-
-/// What an `_ml_dsa` key is refused with in a build without ML-DSA-65, the `post-quantum` feature
-/// (SEC-agent-plane-ml-dsa-chains §6).
-#[must_use]
-pub fn ml_dsa_needs_the_feature(key: &str) -> String {
-    format!(
-        "{key} is set, and this Server is built without the post-quantum feature, so it can \
-         neither serve nor sign ML-DSA-65 — run a release build, build with --features \
-         post-quantum, or remove the key"
-    )
-}
-
-/// The `[client_ca]` section (SEC-admission-bootstrap-ca-optional): the certificate authority this Server signs Agent CSRs
-/// with. Present is what arms the CSR flow — `AcceptsConnectionSettingsRequest` is declared only
-/// while it is, the same "declare what is actually armed" rule `[connection_offer]` follows.
-///
-/// It is deliberately *not* the listener's own certificate and key. The Baseline's own schema warns
-/// against storing a CA's private key where the server certificate lives, because compromising the
-/// Server would then mint fleet members at will.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ClientCaConfig {
-    /// PEM certificate of the issuing CA.
-    pub cert_file: PathBuf,
-    /// PEM private key of the issuing CA; exactly one of it and `key_label` is set.
-    pub key_file: Option<PathBuf>,
-    /// The label of the issuing CA's private key on the `[pkcs11]` token.
-    pub key_label: Option<String>,
-    /// How long an issued certificate is valid. Short is the point: validity plus renewal bounds a
-    /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-bootstrap-ca-optional).
-    /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-client-certificate-life-bounded).
-    #[serde(default = "default_validity_days")]
-    pub validity_days: u32,
-    /// The ML-DSA client CA's certificate, PEM: what the Server signs a request for an ML-DSA-65
-    /// key with (SEC-agent-plane-ml-dsa-chains §4, §6). Set with `key_file_ml_dsa`, both or
-    /// neither, and only in a build with `post-quantum`. `validity_days` holds for it too.
-    #[serde(default)]
-    pub cert_file_ml_dsa: Option<PathBuf>,
-    /// The ML-DSA client CA's key, a PKCS#8 PEM file in the `seed` form; never a label on the
-    /// token (SEC-agent-plane-ml-dsa-chains §5).
-    #[serde(default)]
-    pub key_file_ml_dsa: Option<PathBuf>,
-}
-
-impl ClientCaConfig {
-    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
-    ///
-    /// # Errors
-    /// Returns an error naming the keys when one is named without the other.
-    pub fn ml_dsa_pair(&self) -> Result<Option<(&PathBuf, &PathBuf)>, String> {
-        pair(
-            "[client_ca]",
-            self.cert_file_ml_dsa.as_ref(),
-            self.key_file_ml_dsa.as_ref(),
-        )
-    }
-
-    /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose
-    /// certificates expire before the Client would renew them, is a configuration error rather than
-    /// a runtime surprise. `ml_dsa_65` is whether the build serves and signs ML-DSA-65, as the
-    /// start passes it (DEV-post-quantum-in-tls-pki §5).
-    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
-        if self.validity_days == 0 {
-            return Err("[client_ca] validity_days must be greater than zero".to_string());
-        }
-        if self.validity_days > MAX_CLIENT_CERTIFICATE_DAYS {
-            return Err(format!(
-                "[client_ca] validity_days = {} is above {MAX_CLIENT_CERTIFICATE_DAYS} — a client \
-                 certificate ends at most {MAX_CLIENT_CERTIFICATE_DAYS} days after it is issued; \
-                 lower it to {MAX_CLIENT_CERTIFICATE_DAYS} or less",
-                self.validity_days
-            ));
-        }
-        if self.key_file.is_some() == self.key_label.is_some() {
-            return Err(
-                "[client_ca] names its key as exactly one of key_file and key_label".to_string(),
-            );
-        }
-        // Any `_ml_dsa` key, alone or in its pair, names the feature first.
-        for (key, named) in [
-            (
-                "[client_ca] cert_file_ml_dsa",
-                self.cert_file_ml_dsa.is_some(),
-            ),
-            (
-                "[client_ca] key_file_ml_dsa",
-                self.key_file_ml_dsa.is_some(),
-            ),
-        ] {
-            if named && !ml_dsa_65 {
-                return Err(ml_dsa_needs_the_feature(key));
-            }
-        }
-        let ml_dsa = self.ml_dsa_pair()?;
-        for path in std::iter::once(&self.cert_file)
-            .chain(&self.key_file)
-            .chain(ml_dsa.into_iter().flat_map(|(cert, key)| [cert, key]))
-        {
-            if !path.exists() {
-                return Err(format!("[client_ca] {} does not exist", path.display()));
             }
         }
         Ok(())
@@ -1444,138 +939,6 @@ fn default_planes() -> Vec<String> {
         .collect()
 }
 
-/// The planes an instance opens, never none (SRV-peer-is-host-or-certificate §22): what
-/// `planes` names, and what a lease records of its instance (clause 26).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OpenPlanes {
-    /// The Agent plane: the OpAMP endpoint, the package downloads and the Gateways' revocation
-    /// list, on `listen`.
-    pub agent: bool,
-    /// The Operator plane: the REST API, its docs and the UI, on `[rest] listen`.
-    pub operator: bool,
-}
-
-impl Default for OpenPlanes {
-    fn default() -> Self {
-        Self::BOTH
-    }
-}
-
-impl OpenPlanes {
-    /// Both planes: what an instance opens where `planes` is not set, and what a lease written by
-    /// a release that records no planes counts as (SRV-peer-is-host-or-certificate §26).
-    pub const BOTH: OpenPlanes = OpenPlanes {
-        agent: true,
-        operator: true,
-    };
-
-    /// The planes `names` names, each `"agent"` or `"operator"`.
-    ///
-    /// # Errors
-    /// Returns an error naming `planes` when `names` is empty, names a plane twice, or names
-    /// another word.
-    pub fn named(names: &[String]) -> Result<Self, String> {
-        let mut planes = OpenPlanes {
-            agent: false,
-            operator: false,
-        };
-        for name in names {
-            let opened = match name.as_str() {
-                "agent" => &mut planes.agent,
-                "operator" => &mut planes.operator,
-                other => {
-                    return Err(format!(
-                        "planes names {other:?}, which is no plane — name \"agent\", \
-                         \"operator\", or both"
-                    ))
-                }
-            };
-            if *opened {
-                return Err(format!(
-                    "planes names {name:?} twice — name each plane once"
-                ));
-            }
-            *opened = true;
-        }
-        if planes.is_none() {
-            return Err(
-                "planes is empty — an instance opens at least one plane; name \"agent\", \
-                 \"operator\", or both, or remove the key for both"
-                    .to_string(),
-            );
-        }
-        Ok(planes)
-    }
-
-    /// The planes the names a lease records serve, each name it knows: a name of a later release
-    /// is passed over.
-    #[must_use]
-    pub fn recorded(names: &[String]) -> Self {
-        OpenPlanes {
-            agent: names.iter().any(|name| name == "agent"),
-            operator: names.iter().any(|name| name == "operator"),
-        }
-    }
-
-    /// Whether neither plane is named.
-    #[must_use]
-    pub fn is_none(self) -> bool {
-        !self.agent && !self.operator
-    }
-
-    /// Whether both planes are named.
-    #[must_use]
-    pub fn both(self) -> bool {
-        self.agent && self.operator
-    }
-
-    /// The names of the planes, as `planes` and a lease write them.
-    #[must_use]
-    pub fn names(self) -> Vec<&'static str> {
-        let mut names = Vec::new();
-        if self.agent {
-            names.push("agent");
-        }
-        if self.operator {
-            names.push("operator");
-        }
-        names
-    }
-
-    /// The planes as the log names them, each with its name in prose.
-    #[must_use]
-    pub fn each(self) -> Vec<(bool, &'static str)> {
-        vec![
-            (self.agent, "the Agent plane"),
-            (self.operator, "the Operator plane"),
-        ]
-    }
-
-    /// What the startup log says of the planes: the ones the instance opens, and any it leaves
-    /// closed (SRV-peer-is-host-or-certificate §25).
-    #[must_use]
-    pub fn startup_line(self) -> String {
-        let opened: Vec<&str> = self
-            .each()
-            .into_iter()
-            .filter_map(|(open, name)| open.then_some(name))
-            .collect();
-        let closed: Vec<&str> = self
-            .each()
-            .into_iter()
-            .filter_map(|(open, name)| (!open).then_some(name))
-            .collect();
-        match closed.as_slice() {
-            [] => format!("opening {}", opened.join(" and ")),
-            closed => format!(
-                "opening {}; {} stays closed",
-                opened.join(" and "),
-                closed.join(" and ")
-            ),
-        }
-    }
-}
-
 fn default_rest_max_connections() -> usize {
     256
 }
@@ -1603,19 +966,6 @@ fn default_max_message_size() -> usize {
 /// lost packet, and a fleet view that flickers is one nobody trusts.
 fn default_stale_after_secs() -> u64 {
     90
-}
-
-/// The longest life of a client certificate, classical or ML-DSA-65: Q-7's 90 days, held by a
-/// refusal at startup (SEC-client-certificate-life-bounded §1, §4). Not the bootstrap
-/// certificate's cap, which has its own reason (OPS-operator-program-fleetctl §14).
-pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;
-
-/// A month: short enough that a certificate stolen unnoticed is good for weeks, not a quarter;
-/// long enough that a host offline for ten days still renews on its own, renewing at two thirds
-/// of the life (SEC-admission-bootstrap-ca-optional §8; the ten days correct its fortnight, as
-/// the Context of SEC-client-certificate-life-bounded says).
-fn default_validity_days() -> u32 {
-    30
 }
 
 /// Roomy enough for the real thing: an `otelcol-contrib` binary is a few hundred megabytes.
@@ -1808,7 +1158,7 @@ impl ServerConfig {
     /// whether the build serves and signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers;
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
     /// (DEV-post-quantum-in-tls-pki §5).
-    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
+    pub(crate) fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
         // that silently did nothing would tell them the fleet still needs it.

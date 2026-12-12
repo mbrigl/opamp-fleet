@@ -14,7 +14,6 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use opamp::uid::InstanceUid;
 
-use crate::config::RestAuthConfig;
 use crate::domain::agent_store::ReportedValues;
 use crate::domain::audit::{Audit, Entry, Permit, Unavailable};
 use crate::domain::configs::{Configuration, Revision};
@@ -27,6 +26,7 @@ use crate::fleet::{
     HostAgents, PlaneName, RestartError, RolloutError, StoreFull, UploadReservation,
 };
 use crate::operator_plane::credentials::{Credentials, Verdict};
+use crate::operator_plane::sections::RestAuthConfig;
 use crate::trust::bootstrap::{
     DeleteError as BootstrapDeleteError, Entry as BootstrapEntry, IssueError, IssueRequest, Pair,
 };

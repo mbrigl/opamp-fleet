@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use super::{client, schema, sql, Database, Exclusive, EXCLUSIVE_LOCK, MIGRATION_LOCK};
-use crate::config::OpenPlanes;
+use crate::domain::lease::OpenPlanes;
 
 /// The planes every live lease serves, read in the statement that asks: the names of each lease's
 /// `planes`, which a lease of a release that records none holds as both, by the column's default

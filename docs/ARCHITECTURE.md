@@ -492,8 +492,10 @@ nowhere and the test does not exempt it.
   the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
   `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
   each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,
-  `migrate` and `clock`. The configuration's sections are still read from `config` by the groups
-  below it, an exception the group test lists until each section moves to the group that reads it.
+  `migrate` and `clock`. A section of the configuration lives in the group that reads it, in its
+  `sections` module (`trust::sections`, `stores::sections`, `listeners::sections`,
+  `operator_plane::sections`), and `config` composes them; the instance's open planes are
+  `domain::lease`'s.
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
