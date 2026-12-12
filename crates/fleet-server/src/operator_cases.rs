@@ -1,9 +1,8 @@
-//! The Operator plane's use cases (SRV-two-use-case-layers §1): every operation the REST API, the
-//! bundled UI and any later Operator-plane endpoint read and change, as the methods of one type,
-//! [`OperatorCases`]. `api` carries HTTP and JSON and calls these methods and nothing else that
-//! holds state (SRV-two-use-case-layers §2); the core's values, records, views and errors cross
-//! unchanged (SRV-two-use-case-layers §3). Audit and the throttle stay in the core and are reached
-//! here (SRV-two-use-case-layers §4).
+//! The Operator plane's use cases (SRV-server-grouped-by-concern §4): every operation the REST API,
+//! the bundled UI and any later Operator-plane endpoint read and change, as the methods of one
+//! type, [`OperatorCases`]. `api` carries HTTP and JSON and calls these methods and nothing else
+//! that holds state; the core's values, records, views and errors cross unchanged. Audit and the
+//! throttle stay in the core and are reached here (SRV-server-grouped-by-concern §4).
 //!
 //! The plane's credential check is [`OperatorAuth`]; the root builds it from `[rest.auth]` and
 //! hands it to [`OperatorCases`] with the fleet's state.

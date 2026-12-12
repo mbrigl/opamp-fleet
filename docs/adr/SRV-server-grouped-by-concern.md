@@ -1,6 +1,6 @@
 # SRV-server-grouped-by-concern: The Server's modules are grouped by concern, and each group is reached through its root
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the wiring in `lib.rs` and `main.rs`, the group table and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`

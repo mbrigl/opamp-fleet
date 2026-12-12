@@ -447,7 +447,7 @@ impl bootstrap::BootstrapCertificates {
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
 /// `download_url` is resolved against the Agent's own endpoint.
 pub fn agent_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Router {
-    // The plane reaches state through its use cases alone (SRV-two-use-case-layers §5).
+    // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
     let cases = Arc::new(agent_cases::AgentCases::new(state, admission));
     transport::router(cases.clone()).merge(transport::guard_download(
         transport::download_router(cases.clone()),
@@ -465,6 +465,6 @@ pub fn enrolment_app(state: Arc<AppState>, admission: agent_cases::Admission) ->
 /// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
 /// (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is what its loopback default is for.
 pub fn operator_app(state: Arc<AppState>, auth: Option<operator_cases::OperatorAuth>) -> Router {
-    // The plane reaches state through its use cases alone (SRV-two-use-case-layers §5).
+    // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
     api::router(Arc::new(operator_cases::OperatorCases::new(state, auth)))
 }
