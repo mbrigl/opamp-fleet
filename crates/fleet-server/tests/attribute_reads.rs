@@ -24,21 +24,21 @@ mod source;
 use source::production_files;
 
 /// The files, below `src/`, where a literal key is a write, not a read: the Server's own resource.
-const WRITES_A_KEY: [&str; 1] = ["audit_export.rs"];
+const WRITES_A_KEY: [&str; 1] = ["stores/audit_export.rs"];
 
 /// The functions, by file below `src/`, that take a description's identifying set themselves.
 const READS_THE_SETS_ITSELF: [(&str, &str); 7] = [
     // The Platform reads the non-identifying set first: an Agent reports its platform there.
-    ("packages.rs", "reported"),
+    ("domain/packages.rs", "reported"),
     // Walkers over every attribute, which look up no key: the labels an Agent reported, the
     // effective description and its merge, the map the view shows, and the list's search text.
-    ("labels.rs", "reported_keys"),
-    ("labels.rs", "adds_nothing"),
-    ("labels.rs", "effective_description"),
-    ("listing.rs", "display_values"),
-    ("listing.rs", "derive"),
+    ("domain/labels.rs", "reported_keys"),
+    ("domain/labels.rs", "adds_nothing"),
+    ("domain/labels.rs", "effective_description"),
+    ("domain/listing.rs", "display_values"),
+    ("domain/listing.rs", "derive"),
     // The API's copy of the view's map of attributes, not a description's set.
-    ("api.rs", "from"),
+    ("operator_plane/api.rs", "from"),
 ];
 
 /// What `file` reads past the shared lookups, one line per finding.
@@ -158,8 +158,8 @@ fn the_server_reads_an_agents_type_version_and_keys_through_the_shared_lookups()
     assert!(
         files
             .iter()
-            .any(|(path, _)| below(&src, path) == "listing.rs"),
-        "the reader found no listing.rs under {src:?}"
+            .any(|(path, _)| below(&src, path) == "domain/listing.rs"),
+        "the reader found no domain/listing.rs under {src:?}"
     );
     let found: Vec<String> = files
         .iter()
@@ -193,7 +193,7 @@ fn the_check_names_each_read_past_the_lookups() {
         "#,
     )
     .expect("the fixture parses");
-    let found = reads_past_the_lookups("configs.rs", &code);
+    let found = reads_past_the_lookups("domain/configs.rs", &code);
     assert_eq!(found.len(), 5, "{found:#?}");
     let has = |within: &str, what: &str| {
         found
@@ -223,13 +223,13 @@ fn the_check_leaves_the_named_exceptions() {
         "#,
     )
     .expect("the fixture parses");
-    assert!(reads_past_the_lookups("packages.rs", &code)
+    assert!(reads_past_the_lookups("domain/packages.rs", &code)
         .iter()
         .all(|finding| !finding.contains("identifying")));
-    assert!(reads_past_the_lookups("audit_export.rs", &code)
+    assert!(reads_past_the_lookups("stores/audit_export.rs", &code)
         .iter()
         .all(|finding| !finding.contains("spells")));
-    assert!(reads_past_the_lookups("configs.rs", &code)
+    assert!(reads_past_the_lookups("domain/configs.rs", &code)
         .iter()
         .any(|finding| finding.contains("spells")));
 }
