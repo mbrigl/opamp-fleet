@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-08-12
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-server/src/domain/configs.rs, crates/fleet-server/src/operator_plane/api.rs, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/platform/storage.rs and the Supervisor plugins
+- **Applies to:** crates/fleet-server/src/domain/configs.rs, crates/fleet-server/src/operator_plane/api.rs and its resource modules under crates/fleet-server/src/operator_plane/api/, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/platform/storage.rs and the Supervisor plugins
 
 ## Context
 
