@@ -100,7 +100,7 @@ feature:
 
 On 2026-12-12 the human also dropped the `cargo check` of the three binaries without the feature
 that clause 6 first asked for. The plain `cargo build` of `scripts/check-rust.sh` takes no
-development dependency, so it already compiles their default build.
+development dependency, so it already compiles them without the feature.
 
 Checked and left as they stand:
 
@@ -166,9 +166,11 @@ will ask those two crates at run time what the build can do.
      development dependencies, where it depends on that crate.
    - A product must test a refusal of a default build by passing the capability as absent.
    - `scripts/check-rust.sh` must test `fleet-tls` and `fleet-pki` without `post-quantum`.
-   - The plain build of `scripts/check-rust.sh` must take no development dependency, so it is the
-     default build of `fleet-agent`, `fleet-server` and `fleet-tools` where they are in scope. No
-     `cargo check` of them runs besides.
+   - The plain build of `scripts/check-rust.sh` must take no development dependency, so it
+     compiles `fleet-agent`, `fleet-server` and `fleet-tools` without `post-quantum` where they are
+     in scope. In a whole run it unifies the normal features of every member, wider than a
+     program's own build; no member turns `post-quantum` on there. No `cargo check` of them runs
+     besides.
    - `scripts/check-rust.sh` must not build, test or lint the workspace a second time with the
      feature.
    - Its dependency graph checks stay. The default normal and build graph names no `ml-dsa` and
@@ -215,7 +217,9 @@ None.
 - **A `cargo check` of the binaries without the feature.** The human chose it on 2026-12-10, so
   that something would compile the default binaries in the local gate, and dropped it on
   2026-12-12: the plain build of the workspace already compiles them without development
-  dependencies, so the check compiled the same code a second time.
+  dependencies, so the check compiled the same code a second time. The check unified the
+  features of the three programs alone, the plain build those of the whole selection; neither
+  turns on `post-quantum`.
 - **The `post-quantum` pass or the feature matrix in CI only.** The human discarded it on
   2026-12-09. The local gate stays full.
 - **No decision.** The 209 places and the second pass stay, and so does the disk the second

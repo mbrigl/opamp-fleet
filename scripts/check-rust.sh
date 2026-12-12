@@ -53,7 +53,7 @@
 # linted once (DEV-post-quantum-in-tls-pki §6). Where fleet-pki is in scope, its tests and
 # doctests run once more without the feature, with `issue`, and where fleet-tls is, its own with
 # `client`, so their default code is tested too. The plain build of the selection takes no
-# development dependency, so it is the default build of each program in scope.
+# development dependency, so it compiles each program in scope without `post-quantum`.
 #
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
