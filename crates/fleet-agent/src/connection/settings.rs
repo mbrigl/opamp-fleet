@@ -334,8 +334,9 @@ mod tests {
     }
 
     /// Clause 6: what is persisted says only what was offered. A telemetry-only offer against a
-    /// fresh state directory must not leave behind an empty `hivevm-opamp` block claiming the
-    /// Server offered settings it never sent. Verifies: SEC-connection-settings-never-plaintext
+    /// fresh state directory must not leave behind an empty `hivevm-opamp` block claiming the Server
+    /// offered settings it never sent.
+    /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn merge_leaves_opamp_absent_when_neither_side_has_one() {
         let merged = merge(None, &telemetry_only(b"t1", "https://x/v1/metrics"));

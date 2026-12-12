@@ -6,9 +6,8 @@
 //! configuration become [`ProcessEvent`]s for the owning Agent, whose `instance_uid` stays the
 //! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds no
 //! configuration, and serves exactly one local process; for a Foreign Agent nothing ever connects,
-//! and that is the whole of the handling. The communication itself is
-//! `hivevm_opamp_connect::server`'s, the same endpoint the Server and the Gateway sit on
-//! (DEV-ten-crates-drivers-apart).
+//! and that is the whole of the handling. The communication itself is `hivevm_opamp_connect::server`'s,
+//! the same endpoint the Server and the Gateway sit on (DEV-ten-crates-drivers-apart).
 
 use std::net::SocketAddr;
 use std::sync::Arc;

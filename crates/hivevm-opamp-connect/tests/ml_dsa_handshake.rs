@@ -1,8 +1,8 @@
-//! A mutual TLS 1.3 handshake over pure ML-DSA-65 chains between two `hivevm-opamp` ends, in the
-//! one test build, whose `hivevm-tls` carries ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §1, §3, §9,
-//! §10, DEV-post-quantum-in-tls-pki §6): the tracer bullet of the certificates of H20. The ML-DSA
-//! certificates are built with `x509-cert` and `ml-dsa`, which proves the builder before anything
-//! depends on it; the classical ones with `rcgen`.
+//! A mutual TLS 1.3 handshake over pure ML-DSA-65 chains between two `hivevm-opamp` ends, in the one
+//! test build, whose `hivevm-tls` carries ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §1, §3, §9,
+//! §10, DEV-post-quantum-in-tls-pki §6): the tracer bullet of the
+//! certificates of H20. The ML-DSA certificates are built with `x509-cert` and `ml-dsa`, which
+//! proves the builder before anything depends on it; the classical ones with `rcgen`.
 
 use std::sync::{Arc, Mutex};
 

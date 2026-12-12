@@ -7,9 +7,9 @@
 //! application's: it supplies the content through [`ReportContent`] and is handed the rest as a
 //! [`Received`].
 //!
-//! It performs no I/O and needs only `hivevm-opamp` and the standard library, so a program that
-//! brings its own I/O can drive it directly; the drivers of `hivevm-opamp-connect` are built on top
-//! of it (DEV-ten-crates-drivers-apart §7).
+//! It performs no I/O and needs only `hivevm-opamp` and the standard library, so a program that brings its
+//! own I/O can drive it directly; the drivers of `hivevm-opamp-connect` are built on top of it
+//! (DEV-ten-crates-drivers-apart §7).
 
 use std::time::Duration;
 

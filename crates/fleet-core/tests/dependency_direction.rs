@@ -1903,10 +1903,10 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
 
 /// The rules take `hivevm-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
 /// is a re-export, and its code may name `hivevm-pki` and no other workspace crate
-/// (DEV-ten-crates-drivers-apart §25, §26). A path into its root leaves the core, since that root
-/// is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names the
-/// adapter `client` and left the core before it. `hivevm_opamp::BASELINE` and
-/// `hivevm_pki::name_hash` show that a root of role Root or Core still does not.
+/// (DEV-ten-crates-drivers-apart §25, §26). A path into its root leaves the core, since that
+/// root is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names
+/// the adapter `client` and left the core before it. `hivevm_opamp::BASELINE` and `hivevm_pki::name_hash`
+/// show that a root of role Root or Core still does not.
 #[test]
 fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     let src = "pub use hivevm_tls::client::ClientTls;\nuse hivevm_tls::Identity;\n\
@@ -1930,10 +1930,10 @@ fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     assert!(!leaves_the_core("hivevm-pki", &path("name_hash")));
 }
 
-/// The rules take `hivevm-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27): a
-/// `pub use` or a `pub type` of one of its items is a re-export; its manifest may name `hivevm-tls`
-/// and no other workspace crate, `hivevm-opamp` the two and no other; and its shipped code may name
-/// no workspace crate but the other neutral ones, so a path into `hivevm-opamp` is found. A path
+/// The rules take `hivevm-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27):
+/// a `pub use` or a `pub type` of one of its items is a re-export; its manifest may name
+/// `hivevm-tls` and no other workspace crate, `hivevm-opamp` the two and no other; and its shipped code
+/// may name no workspace crate but the other neutral ones, so a path into `hivevm-opamp` is found. A path
 /// into its module `loopback` stays in the core, as a path into `hivevm_opamp::endpoint` did.
 #[test]
 fn hivevm_transport_is_held_as_a_neutral_crate() {
@@ -2094,13 +2094,13 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
     );
 }
 
-/// The crates the core of `hivevm-opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart
-/// §1).
+/// The crates the core of `hivevm-opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart §1).
 const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
 
-/// The core of `hivevm-opamp` depends on `prost`, `uuid` and `flate2` alone and declares no
-/// feature: the drivers and every dependency they bring are `hivevm-opamp-connect`'s
-/// (DEV-ten-crates-drivers-apart §1, §3, §30). Verifies: DEV-ten-crates-drivers-apart
+/// The core of `hivevm-opamp` depends on `prost`, `uuid` and `flate2` alone and declares no feature: the
+/// drivers and every dependency they bring are `hivevm-opamp-connect`'s
+/// (DEV-ten-crates-drivers-apart §1, §3, §30).
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
     let manifest = read_manifest(crates_dir().join("hivevm-opamp/Cargo.toml"));
@@ -2148,10 +2148,11 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// The shipped code of `hivevm-opamp` reads no clock, sets no timer, logs nothing and opens no
-/// socket: it names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`,
-/// `std::thread` or `std::net` (DEV-ten-crates-drivers-apart §30). Verifies:
-/// DEV-ten-crates-drivers-apart
+/// The shipped code of `hivevm-opamp` reads no clock, sets no timer, logs nothing and opens no socket: it
+/// names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`, `std::thread` or
+/// `std::net`
+/// (DEV-ten-crates-drivers-apart §30).
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_opamp_core_reads_no_clock_and_logs_nothing() {
     let src = crates_dir().join("hivevm-opamp/src");
@@ -3029,11 +3030,10 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
     assert!(found[2].contains("names Placement of fleet::placement, through the root"));
 }
 
-// --- The post-quantum feature in hivevm-pki and hivevm-tls alone
-// ----------------------------------
+// --- The post-quantum feature in hivevm-pki and hivevm-tls alone ----------------------------------
 
-/// The products: every workspace crate but `hivevm-pki` and `hivevm-tls`, the two whose code
-/// changes with `post-quantum` (DEV-post-quantum-in-tls-pki §1, §2).
+/// The products: every workspace crate but `hivevm-pki` and `hivevm-tls`, the two whose code changes
+/// with `post-quantum` (DEV-post-quantum-in-tls-pki §1, §2).
 const PRODUCTS: &[&str] = &[
     "hivevm-opamp",
     "hivevm-opamp-connect",
@@ -3053,8 +3053,8 @@ const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
 /// (DEV-post-quantum-in-tls-pki §3).
 const FORWARDING: &[&str] = &["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"];
 
-/// The crates only `hivevm-pki` and `hivevm-tls` take, behind the feature: no product names one as
-/// a normal or build dependency (DEV-post-quantum-in-tls-pki §2).
+/// The crates only `hivevm-pki` and `hivevm-tls` take, behind the feature: no product names one as a
+/// normal or build dependency (DEV-post-quantum-in-tls-pki §2).
 const POST_QUANTUM_CRATES: &[&str] = &["ml-dsa", "x509-cert", "libcrux-ml-kem"];
 
 /// The line of each `feature = "post-quantum"` the Rust source `src` names, in a `cfg`, a `cfg!`, a
@@ -3202,10 +3202,11 @@ fn no_product_names_the_post_quantum_feature_in_code() {
     );
 }
 
-/// The feature lives in `hivevm-pki` and `hivevm-tls`: every other workspace crate is a product;
-/// only the programs declare the feature, as the forwarding alone; no product takes `ml-dsa`,
+/// The feature lives in `hivevm-pki` and `hivevm-tls`: every other workspace crate is a product; only
+/// the programs declare the feature, as the forwarding alone; no product takes `ml-dsa`,
 /// `x509-cert` or `libcrux-ml-kem` as a normal or build dependency; and no test target of one
-/// requires the feature (DEV-post-quantum-in-tls-pki §2, §3). Verifies: DEV-post-quantum-in-tls-pki
+/// requires the feature (DEV-post-quantum-in-tls-pki §2, §3).
+/// Verifies: DEV-post-quantum-in-tls-pki
 #[test]
 fn the_products_declare_no_post_quantum_code_and_the_programs_only_forward() {
     let mut classified: BTreeSet<String> = PRODUCTS.iter().map(|p| p.to_string()).collect();
@@ -3733,12 +3734,11 @@ required-features = ["server"]
 }
 
 /// The capability reader finds a literal `true` passed to each of the Client's and the Server's
-/// signature checks, a literal passed to a TLS check, and `hivevm-tls`'s answer where
-/// `hivevm-pki`'s is due; it lets pass the answer due, a check forwarding its own parameter, a
-/// `let` bound to the answer, a value the type holds, a call with another count of arguments, and
-/// test code. It finds a struct literal that sets the field `ml_dsa_65` to `true`, not to `false`
-/// or the parameter. Where a function that is no check shares a check's name and count, it still
-/// finds a literal.
+/// signature checks, a literal passed to a TLS check, and `hivevm-tls`'s answer where `hivevm-pki`'s
+/// is due; it lets pass the answer due, a check forwarding its own parameter, a `let` bound to the
+/// answer, a value the type holds, a call with another count of arguments, and test code. It finds
+/// a struct literal that sets the field `ml_dsa_65` to `true`, not to `false` or the parameter.
+/// Where a function that is no check shares a check's name and count, it still finds a literal.
 #[test]
 fn the_capability_reader_finds_a_literal_and_the_wrong_answer() {
     let src = r##"

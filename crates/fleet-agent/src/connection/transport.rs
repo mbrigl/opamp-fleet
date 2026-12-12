@@ -1,8 +1,8 @@
 //! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits,
 //! DEV-ten-crates-drivers-apart). The connection itself — the transport, its TLS, backoff,
-//! heartbeat, framing, limits, throttling, the goodbye — is `hivevm_opamp::client`'s. What is the
-//! Client's is which material it is built from, in [`connection`], and [`Upstream`]: the session
-//! over the [`Engine`], with the flows that follow a reply.
+//! heartbeat, framing, limits, throttling, the goodbye — is `hivevm_opamp::client`'s. What is the Client's
+//! is which material it is built from, in [`connection`], and [`Upstream`]: the session over the
+//! [`Engine`], with the flows that follow a reply.
 
 use std::time::Duration;
 
@@ -27,8 +27,8 @@ impl StopSignal for Shutdown {
     }
 }
 
-/// The Client as an `hivevm_opamp::client` session: the Engine's *n* Agents over one connection,
-/// and what the Client does after a reply.
+/// The Client as an `hivevm_opamp::client` session: the Engine's *n* Agents over one connection, and what
+/// the Client does after a reply.
 pub(crate) struct Upstream<'a> {
     pub engine: &'a mut Engine,
     pub config: &'a mut ClientConfig,
@@ -548,8 +548,8 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
     let mut connection = connection(config)?;
     if let Some((endpoint, token)) = config.enrolling_by_token() {
         endpoint.clone_into(&mut connection.endpoint);
-        // `hivevm-opamp-connect` takes the value as its own string, wiped when the connection is
-        // dropped: the copy is made here, at the call, and is not locked
+        // `hivevm-opamp-connect` takes the value as its own string, wiped when the connection is dropped:
+        // the copy is made here, at the call, and is not locked
         // (SEC-secrets-wiped-client-copies-locked §3). Sized before it is filled, so no growth
         // leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
         const SCHEME: &str = "Bearer ";

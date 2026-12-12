@@ -11,10 +11,9 @@
 //! the Gateways' revocation list and the shape of its body (SEC-admission-bootstrap-ca-optional
 //! §34), the URI that names a client certificate's host and its reading (`host`), and the link of
 //! an audit record's hash chain (`audit_chain`). What only the Client and the operator tool share
-//! is in `fleet-util` (DEV-ten-crates-drivers-apart). The protocol is in `hivevm-opamp`, its
-//! drivers in `hivevm-opamp-connect`, the connections below it in `hivevm-transport`, TLS in
-//! `hivevm-tls`, and keys, requests and certificates in `hivevm-pki`
-//! (DEV-ten-crates-drivers-apart).
+//! is in `fleet-util` (DEV-ten-crates-drivers-apart). The protocol is in `hivevm-opamp`, its drivers in
+//! `hivevm-opamp-connect`, the connections below it in `hivevm-transport`, TLS in `hivevm-tls`, and keys,
+//! requests and certificates in `hivevm-pki` (DEV-ten-crates-drivers-apart).
 
 #![forbid(unsafe_code)]
 

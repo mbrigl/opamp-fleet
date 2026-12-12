@@ -3,15 +3,15 @@
 # Sensor: a change a deployment sees, without a CHANGELOG.md entry (NUC-checks-are-bash §4, the sensors the
 # template ships).
 #
-# Lists the commits between a base and a head that a running deployment may have to be told about,
-# when no commit of the change touches CHANGELOG.md. Such a commit has a Conventional Commits
-# subject of type fix or feat, or marks a breaking change with a '!' after its type or a 'BREAKING
-# CHANGE' line, and it touches the shipped code: of a crate the products are built from,
-# crates/{hivevm-opamp,hivevm-opamp-connect,hivevm-pki,hivevm-tls,hivevm-transport,fleet-core,fleet-util,
-# fleet-server,fleet-agent,fleet-tools}/, its src/, proto/ or static/, its build.rs or its
-# Cargo.toml; Cargo.lock, which a dependency's fix moves; or packaging/. A merge commit counts for
-# the CHANGELOG.md it touches, never as such a commit. A change no deployment sees answers the
-# sensor in its pull request, on the line 'CHANGELOG.md:' under Documents and decisions
+# Lists the commits between a base and a head that a running deployment may have to be told
+# about, when no commit of the change touches CHANGELOG.md. Such a commit has a Conventional
+# Commits subject of type fix or feat, or marks a breaking change with a '!' after its type or a
+# 'BREAKING CHANGE' line, and it touches the shipped code: of a crate the products are built
+# from, crates/{hivevm-opamp,hivevm-opamp-connect,hivevm-pki,hivevm-tls,hivevm-transport,fleet-core,fleet-util,
+# fleet-server,fleet-agent,fleet-tools}/, its src/, proto/ or static/, its build.rs or its Cargo.toml;
+# Cargo.lock, which a dependency's fix moves; or packaging/. A merge commit counts for the
+# CHANGELOG.md it touches, never as such a commit. A change no deployment sees answers the sensor
+# in its pull request, on the line 'CHANGELOG.md:' under Documents and decisions
 # (.github/PULL_REQUEST_TEMPLATE.md). It reports and never fails.
 #
 # Pure bash + git + grep. Usage:

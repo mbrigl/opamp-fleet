@@ -3,12 +3,11 @@
 //! The operator tool depends on neither end (DEV-ten-crates-drivers-apart §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
-//! table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp` or
-//! `hivevm-opamp-connect` either: the tool speaks no OpAMP, and builds its HTTPS clients with
-//! `hivevm-tls`. Its `[dev-dependencies]` may name all of them: the end-to-end tests run the real
-//! Server and the real Client in-process, and a development dependency links into no artifact. It
-//! names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
-//! through it.
+//! table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp` or `hivevm-opamp-connect`
+//! either: the tool speaks no OpAMP, and builds its HTTPS clients with `hivevm-tls`. Its
+//! `[dev-dependencies]` may name all of them: the end-to-end tests run the real Server and the
+//! real Client in-process, and a development dependency links into no artifact. It names `hivevm-transport` with `response` alone,
+//! so it links no WebSocket and no server stack through it.
 
 use std::path::Path;
 
@@ -56,8 +55,9 @@ fn ends_named(manifest: &str) -> Vec<String> {
     named
 }
 
-/// The tool's manifest names neither end, nor `hivevm-opamp` or `hivevm-opamp-connect`, outside its
-/// development dependencies. Verifies: DEV-ten-crates-drivers-apart
+/// The tool's manifest names neither end, nor `hivevm-opamp` or `hivevm-opamp-connect`, outside its development
+/// dependencies.
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_operator_tool_depends_on_neither_end() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -88,8 +88,8 @@ fn an_end_in_any_shipped_table_is_found() {
     );
 }
 
-/// The reader finds `hivevm-opamp` in a table that ships, under a rename too, and lets the
-/// development dependencies name it.
+/// The reader finds `hivevm-opamp` in a table that ships, under a rename too, and lets the development
+/// dependencies name it.
 #[test]
 fn opamp_in_a_shipped_table_is_found() {
     assert!(ends_named("[dev-dependencies]\nhivevm-opamp = { path = \"x\" }\n").is_empty());

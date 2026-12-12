@@ -1,6 +1,6 @@
-//! The drivers of the OpAMP protocol (DEV-ten-crates-drivers-apart §30): they carry the protocol of
-//! `hivevm-opamp` over the network, on the listener and connect of `hivevm-transport`. Neither side
-//! is on by default:
+//! The drivers of the OpAMP protocol (DEV-ten-crates-drivers-apart §30): they carry the protocol
+//! of `hivevm-opamp` over the network, on the listener and connect of `hivevm-transport`. Neither side is
+//! on by default:
 //!
 //! - `client` — `hivevm_opamp_connect::client`: an Agent's connection over either transport, TLS
 //!   included, driving the `hivevm_opamp::client::Session` the application implements;
@@ -10,8 +10,7 @@
 //!
 //! The client builds its TLS with `hivevm-tls` from the material the application hands it
 //! (DEV-ten-crates-drivers-apart §4). The crate reads no file and no configuration format. What a
-//! report carries and what a reply means is `hivevm-opamp`'s, which this crate names by its own
-//! path.
+//! report carries and what a reply means is `hivevm-opamp`'s, which this crate names by its own path.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

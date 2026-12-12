@@ -276,8 +276,8 @@ fn peer_of(extensions: &Extensions) -> Option<SocketAddr> {
 
 /// The WebSocket upgrade, on `hivevm-transport`'s paced upgrade: it checks the request, the handler
 /// accepts or refuses the connection, and the upgrade answers it and takes the connection over
-/// through hyper, so that `hivevm-opamp` reads the frames itself and can judge a message by its
-/// data (DEV-ten-crates-drivers-apart §5).
+/// through hyper, so that `hivevm-opamp` reads the frames itself and can judge a message by its data
+/// (DEV-ten-crates-drivers-apart §5).
 async fn upgrade<H: Handler>(
     State(endpoint): State<Arc<Endpoint<H>>>,
     request: Request,
