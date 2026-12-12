@@ -5,14 +5,14 @@
 # gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build and the
 # tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
-# The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo builds it
-# with every feature any crate asks for, so only a build of each feature on its own shows that it
-# stands alone (DEV-ten-crates-drivers-apart §3); hivevm-opamp has no feature, and the workspace's lint
-# is its lint. So is hivevm-pki, with no feature, with `issue`,
-# with `post-quantum` and with both, hivevm-tls, with no feature, with `client`, with
-# `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and hivevm-transport
-# have no `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
+# The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
+# builds it with every feature any crate asks for, so only a build of each feature on its own shows
+# that it stands alone (DEV-ten-crates-drivers-apart §3); hivevm-opamp has no feature, and the
+# workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with `post-quantum`
+# and with both, hivevm-tls, with no feature, with `client`, with `post-quantum` and with both, and
+# hivevm-transport, with no feature, with `response`, with `client` and with `server`
+# (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and hivevm-transport have no
+# `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
 #
 # The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
@@ -21,10 +21,10 @@
 # check runs in every scope.
 #
 # hivevm-opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the normal
-# dependency graph of hivevm-opamp-connect, read for that package alone with `client` and `server`, must
-# not name hivevm-pki, which hivevm-tls names only behind its own `post-quantum`, a feature no crate
-# of that graph turns on. The graph must name its root, or the check fails as one that cannot run.
-# The check runs in every scope.
+# dependency graph of hivevm-opamp-connect, read for that package alone with `client` and `server`,
+# must not name hivevm-pki, which hivevm-tls names only behind its own `post-quantum`, a feature no
+# crate of that graph turns on. The graph must name its root, or the check fails as one that cannot
+# run. The check runs in every scope.
 #
 # A build of hivevm-transport without a feature has no dependency
 # (DEV-ten-crates-drivers-apart §29): the normal and build dependency graph of hivevm-transport
@@ -67,26 +67,26 @@
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against
-# the merge base with origin/main, else main, untracked files included, and every workspace crate
-# that depends on one of them by a normal, build or development dependency, transitively, read from
+# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against the
+# merge base with origin/main, else main, untracked files included, and every workspace crate that
+# depends on one of them by a normal, build or development dependency, transitively, read from
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
 # its sources compiles in through include_str! or include_bytes!. The pass builds, tests and lints
-# the affected crates. The lints of hivevm-opamp-connect per feature, the lints of fleet-agent per kind
-# with its test without any, the lints of hivevm-pki, of hivevm-tls and of hivevm-transport per
+# the affected crates. The lints of hivevm-opamp-connect per feature, the lints of fleet-agent per
+# kind with its test without any, the lints of hivevm-pki, of hivevm-tls and of hivevm-transport per
 # feature, the tests of hivevm-pki and of hivevm-tls without `post-quantum`, the check of each
-# program without it, and the token tests of fleet-server and of fleet-tools run where that crate
-# is affected. The fuzz targets are checked where fuzz/ changed or an affected crate is one
+# program without it, and the token tests of fleet-server and of fleet-tools run where that crate is
+# affected. The fuzz targets are checked where fuzz/ changed or an affected crate is one
 # fuzz/Cargo.toml depends on. The structural tests, the other tests that read the tree where their
 # crate is not affected (the workspace pass runs them where it is), the refusal of an unmarked one,
 # the dependency-graph checks of the post-quantum feature, the checks of the Client's link to
-# issuing code, of hivevm-opamp-connect's link to hivevm-pki and of hivevm-transport's dependencies, and the
-# format check run in every scope. A change to the root Cargo.toml, Cargo.lock, rust-toolchain.toml,
-# a file under .cargo/, this script or a library it sources runs the whole workspace, as does a run
-# on main or without a merge base. The first line names the affected crates, or why the run is
-# whole. CI runs the script without --changed, so the whole workspace, on every pull request.
-# scripts/lib/scope.sh reads the changed paths, the graph and the changed crates, as
-# scripts/check-release-build.sh reads them.
+# issuing code, of hivevm-opamp-connect's link to hivevm-pki and of hivevm-transport's dependencies,
+# and the format check run in every scope. A change to the root Cargo.toml, Cargo.lock,
+# rust-toolchain.toml, a file under .cargo/, this script or a library it sources runs the whole
+# workspace, as does a run on main or without a merge base. The first line names the affected
+# crates, or why the run is whole. CI runs the script without --changed, so the whole workspace, on
+# every pull request. scripts/lib/scope.sh reads the changed paths, the graph and the changed
+# crates, as scripts/check-release-build.sh reads them.
 #
 # The tests run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
@@ -345,8 +345,8 @@ if ! opamp_graph="$(cargo tree -p hivevm-opamp-connect --locked -e normal --targ
     "(DEV-ten-crates-drivers-apart §25) cannot run" >&2
   exit 1
 fi
-# A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of hivevm-opamp-connect, and
-# proves nothing.
+# A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of
+# hivevm-opamp-connect, and proves nothing.
 if ! grep -qE '^hivevm-opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^hivevm-tls ' <<< "$opamp_graph"; then
   echo "'cargo tree -p hivevm-opamp-connect' printed no graph that names hivevm-opamp-connect and hivevm-tls, so" \
     "the check that hivevm-opamp-connect links no hivevm-pki (DEV-ten-crates-drivers-apart §25)" \
@@ -407,9 +407,9 @@ if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
 fi
-# hivevm-pki and hivevm-tls without `post-quantum`, which the products' development dependencies turn
-# on in every test build of the workspace: each package alone, so nothing unifies the feature on
-# (DEV-post-quantum-in-tls-pki §6).
+# hivevm-pki and hivevm-tls without `post-quantum`, which the products' development dependencies
+# turn on in every test build of the workspace: each package alone, so nothing unifies the feature
+# on (DEV-post-quantum-in-tls-pki §6).
 if in_scope hivevm-pki; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features --features issue \
     --retries 0

@@ -253,8 +253,8 @@ async fn serve<S: Session, X: StopSignal>(
 
     // A Server that sends nothing for a heartbeat interval, not even the pong to a ping sent
     // half-way, is taken for lost: frozen, without power or cut off, it closes nothing, and TCP
-    // would hold the connection for many minutes
-    // (API-silent-websocket-is-ended). `hivevm-transport`'s watch says when to ping and when to end.
+    // would hold the connection for many minutes (API-silent-websocket-is-ended).
+    // `hivevm-transport`'s watch says when to ping and when to end.
     let mut liveness = Liveness::new(silence_of(settings.heartbeat));
     // Whether a reply has been handled on this connection, not one that throttled.
     let mut answered = false;

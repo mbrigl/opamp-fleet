@@ -5,8 +5,8 @@
 //! - [`protocol`] — the state machine: which fields a report carries, and what a reply means for
 //!   the protocol.
 //! - [`Session`], [`ReportSink`] and [`StopSignal`] — what a driver calls and is called by. The
-//!   drivers of `hivevm-opamp-connect` implement the WebSocket and plain-HTTP transports on them, and a
-//!   program that brings its own input and output can drive a [`Session`] without that crate.
+//!   drivers of `hivevm-opamp-connect` implement the WebSocket and plain-HTTP transports on them,
+//!   and a program that brings its own input and output can drive a [`Session`] without that crate.
 //!
 //! What the Agents report and what is done with a reply is the application's: it implements
 //! [`Session`], and a driver calls it.

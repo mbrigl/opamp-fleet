@@ -7,22 +7,21 @@
 #
 # The crates it tests are not named here but read from Cargo's resolve: fleet-agent and every
 # workspace crate it reaches through a normal or a build dependency, on any target. A crate the
-# Client gains is tested without an edit here, and one only the Server builds stays out, as does
-# one fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the
-# Client runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows
-# path, fleet-core is what the Client shares with the Server, hivevm-pki reads the certificates of
-# both, hivevm-tls builds the TLS and the HTTPS clients of both, and hivevm-transport holds the
+# Client gains is tested without an edit here, and one only the Server builds stays out, as does one
+# fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the Client
+# runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows path,
+# fleet-core is what the Client shares with the Server, hivevm-pki reads the certificates of both,
+# hivevm-tls builds the TLS and the HTTPS clients of both, and hivevm-transport holds the
 # connections both share, whose listener wakes its writers differently on each platform
-# (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart).
-# hivevm-opamp-connect is built with both of its features, as a Gateway serves its downstreams with its
-# endpoint on hivevm-transport's listener, which fleet-agent names with `server`; hivevm-opamp has no
-# feature (DEV-ten-crates-drivers-apart §3).
-# fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
-# included (OPS-operator-program-fleetctl). The development dependencies of the products turn on
-# the post-quantum feature of hivevm-pki and hivevm-tls, as every release artifact carries it
-# (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests build once, with
-# it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the crates it tests
-# and runs nothing.
+# (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart). hivevm-opamp-connect is built with
+# both of its features, as a Gateway serves its downstreams with its endpoint on hivevm-transport's
+# listener, which fleet-agent names with `server`; hivevm-opamp has no feature
+# (DEV-ten-crates-drivers-apart §3). fleet-tools is linted with them: every Client archive carries
+# `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The development dependencies
+# of the products turn on the post-quantum feature of hivevm-pki and hivevm-tls, as every release
+# artifact carries it (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests
+# build once, with it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the
+# crates it tests and runs nothing.
 #
 # The default build of hivevm-pki and hivevm-tls, without `post-quantum`, runs after them, where the
 # Client reaches the crate: each package on its own, so no development dependency of another
