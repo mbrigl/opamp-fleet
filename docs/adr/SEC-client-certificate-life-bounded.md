@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/config.rs`, the life `crates/fleet-server/src/trust/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
+- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/trust/sections.rs`, the life `crates/fleet-server/src/trust/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
@@ -88,9 +88,9 @@ None.
 ## Sources / Prior art
 
 None external. The number is Q-7's. The facts are read in the code: the check of `[client_ca]` in
-`crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/trust/ca.rs`, the
-cap in `crates/fleet-server/src/trust/bootstrap.rs`, and `RENEW_AFTER` in
-`crates/fleet-agent/src/connection/csr.rs`.
+`crates/fleet-server/src/trust/sections.rs`, the life given in
+`crates/fleet-server/src/trust/ca.rs`, the cap in `crates/fleet-server/src/trust/bootstrap.rs`, and
+`RENEW_AFTER` in `crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
 

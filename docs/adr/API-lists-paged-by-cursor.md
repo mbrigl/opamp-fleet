@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-07
 - **Deciders:** Markus Brigl
-- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/operator_plane/api.rs` and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/trust/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/domain/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
+- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/operator_plane/api/agents.rs` and `crates/fleet-server/src/operator_plane/api/hosts.rs`, their paging in `crates/fleet-server/src/operator_plane/api/paging.rs`, and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/trust/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/domain/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
 
 ## Context
 
@@ -241,8 +241,10 @@ None.
   pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api):
   the next page carried in a `Link` header with `rel="next"`, absent on the last page, and a
   `per_page` above the maximum reduced without an error.
-- The code: the list routes in `crates/fleet-server/src/operator_plane/api.rs` and
-  `crates/fleet-server/src/operator_plane/api/`; the order and cursor in
+- The code: the list routes in
+  `crates/fleet-server/src/operator_plane/api/agents.rs` and
+  `crates/fleet-server/src/operator_plane/api/hosts.rs`, and their paging in
+  `crates/fleet-server/src/operator_plane/api/paging.rs`; the order and cursor in
   `crates/fleet-server/src/domain/listing.rs`; `render`, `renderSelectorOptions` and the refresh
   intervals in `crates/fleet-server/static/index.html`; `matches` in
   `crates/fleet-server/src/domain/deployments.rs`.

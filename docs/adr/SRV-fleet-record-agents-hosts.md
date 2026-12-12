@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-14
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-server/src/fleet.rs, the construction and the stored reads in crates/fleet-server/src/fleet/placement.rs, crates/fleet-server/src/domain/agent_store.rs and its adapters, crates/fleet-server/src/domain/labels.rs, the host register in crates/fleet-server/src/trust/revocation.rs and its adapters, the /api/v1/agents and /api/v1/hosts routes of crates/fleet-server/src/operator_plane/api.rs, stale_after_secs and [database] presence_interval_secs in server.toml, the Hosts and Agents tabs of the bundled UI in crates/fleet-server/static/index.html, and every document that tells an operator what a Host is, when it ends, or how labels and Selectors work
+- **Applies to:** crates/fleet-server/src/fleet.rs, the construction and the stored reads in crates/fleet-server/src/fleet/placement.rs, crates/fleet-server/src/domain/agent_store.rs and its adapters, crates/fleet-server/src/domain/labels.rs, the host register in crates/fleet-server/src/trust/revocation.rs and its adapters, the /api/v1/agents and /api/v1/hosts routes of crates/fleet-server/src/operator_plane/api/agents.rs and crates/fleet-server/src/operator_plane/api/hosts.rs, stale_after_secs and [database] presence_interval_secs in server.toml, the Hosts and Agents tabs of the bundled UI in crates/fleet-server/static/index.html, and every document that tells an operator what a Host is, when it ends, or how labels and Selectors work
 
 ## Context
 
