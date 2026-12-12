@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-17
 - **Deciders:** Markus Brigl
-- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/operator_plane/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, `ui-carbon.css` and `ui-quiet.css`, the script that builds the vendored file under `scripts/`, and `NOTICE`
+- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/operator_plane/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, the script that builds the vendored file under `scripts/`, and `NOTICE`
 
 ## Context
 
@@ -37,7 +37,7 @@ Forces:
 
 We will colour an Agent's effective configuration in the bundled UI with Shiki 4.5.0 and its
 JavaScript regex engine. Shiki is vendored as one pre-built file. A test checks its pinned version
-and SHA-256. Its colours come from each look's stylesheet.
+and SHA-256. Its colours come from the UI's stylesheet.
 
 1. **One vendored file, built once, never in CI.**
    - `crates/fleet-server/static/shiki.js` is a single browser script built from `shiki@4.5.0`
@@ -50,7 +50,7 @@ and SHA-256. Its colours come from each look's stylesheet.
    - CI and the Dev Container need no `node`. The bundled UI keeps no frontend toolchain
      ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)).
    - The Server embeds the file and serves it from its own origin as `/shiki.js`, like the
-     stylesheets.
+     stylesheet.
    - The CSP does not change. `script-src 'self'` covers the file, and nothing needs WebAssembly
      or `eval`.
 
@@ -72,9 +72,9 @@ and SHA-256. Its colours come from each look's stylesheet.
 
    Only YAML, TOML and INI are bundled. A developer adds a grammar when a supported kind needs it.
 
-4. **The colours are the look's.** The theme emits `var(--shiki-…)` colours. Each of `ui.css`,
-   `ui-carbon.css` and `ui-quiet.css` defines them for its light and dark theme. A coloured
-   configuration therefore follows the look and the theme the operator chose.
+4. **The colours are the look's.** The theme emits `var(--shiki-…)` colours. `ui.css`, the
+   stylesheet of the UI's one look, defines them for its light and dark theme. A coloured
+   configuration therefore follows the theme the operator chose.
    - The theme is Shiki's CSS-variables theme with token rules of this project's on top.
    - The CSS-variables theme alone leaves some text in the foreground colour: TOML table headers
      and keys, and everything in INI but its comments.
@@ -152,4 +152,4 @@ Tests that carry `Verifies: SRV-ui-colours-with-shiki`, in
 - `the_ui_colours_an_effective_configuration_by_the_agents_type`:
   - the UI loads `/shiki.js`;
   - it maps `otelcol*` to YAML, `supervisor` to TOML, and `fluent-bit` to INI;
-  - each of the three stylesheets defines the CSS-variables theme's colours for light and dark.
+  - `ui.css` defines the CSS-variables theme's colours for light and dark.
