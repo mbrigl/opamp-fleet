@@ -10,6 +10,7 @@ pub mod enrolment_token;
 pub mod pkcs11;
 pub mod pki;
 pub mod revocation;
+pub mod sections;
 pub mod signing;
 pub mod throttle;
 pub mod token_secrets;

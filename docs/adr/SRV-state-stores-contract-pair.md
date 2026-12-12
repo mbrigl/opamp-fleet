@@ -1201,7 +1201,7 @@ otherwise.
   - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
     `a_record_that_does_not_decode_can_be_forgotten`,
     `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`;
-  - [`fleet/held.rs`](../../crates/fleet-server/src/fleet/held.rs):
+  - [`fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs):
     `an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds`;
   - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
     `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it`;

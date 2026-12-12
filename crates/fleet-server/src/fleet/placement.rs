@@ -415,8 +415,8 @@ impl AppState {
         self.clients_elsewhere(group, &|uid| fleet.contains_key(uid))
     }
 
-    /// The Client Agents of `group` read from the store, of those `held` says this instance does
-    /// not hold, as [`client_agents_elsewhere`](Self::client_agents_elsewhere) answers them.
+    /// The Client Agents of `group` read from the store, of those `ownership` says this instance
+    /// does not hold, as [`client_agents_elsewhere`](Self::client_agents_elsewhere) answers them.
     fn clients_elsewhere(
         &self,
         group: &Group,
@@ -730,9 +730,9 @@ fn unindex(groups: &mut HashMap<Group, HashSet<InstanceUid>>, group: &Group, uid
     }
 }
 
-/// The Client Agents behind `gateway` that report `machine` and that `held` says this instance does
-/// not hold, with their labels, of the Agents `arrived` read as arrived over the Gateway's Host. A
-/// read that failed is logged, and none is answered.
+/// The Client Agents behind `gateway` that report `machine` and that `ownership` says this instance
+/// does not hold, with their labels, of the Agents `arrived` read as arrived over the Gateway's
+/// Host. A read that failed is logged, and none is answered.
 fn clients_behind(
     gateway: &str,
     machine: &str,

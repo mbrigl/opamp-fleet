@@ -16,9 +16,9 @@ use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, SanType};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
 
-use crate::config::ClientCaConfig;
 pub use crate::trust::pkcs11::UseCase;
 use crate::trust::revocation::{CertId, Facts, Signed, SubjectValues};
+use crate::trust::sections::ClientCaConfig;
 use crate::trust::signing::KeyKind;
 
 pub use fleet_core::host::HOST_URI_PREFIX;
@@ -138,7 +138,7 @@ impl ClientCa {
     /// cannot be read or holds no certificate.
     pub fn for_server(
         config: &ClientCaConfig,
-        tls: &crate::config::TlsConfig,
+        tls: &crate::trust::sections::TlsConfig,
         token: Option<&std::sync::Arc<crate::trust::pkcs11::Token>>,
         ml_dsa_65: bool,
     ) -> Result<Self, String> {
@@ -226,7 +226,7 @@ impl ClientCa {
             ),
         ] {
             if named && !ml_dsa_65 {
-                return Err(crate::config::ml_dsa_needs_the_feature(key));
+                return Err(crate::trust::sections::ml_dsa_needs_the_feature(key));
             }
         }
         let ml_dsa = config
@@ -1101,7 +1101,7 @@ impl BootstrapCa {
     /// to `bootstrap_ca_file`, a key that is the client CA's (SEC-admission-bootstrap-ca-optional §17), and a CA whose
     /// name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     pub fn from_config(
-        enrolment: &crate::config::EnrolmentConfig,
+        enrolment: &crate::trust::sections::EnrolmentConfig,
         client_ca: Option<&ClientCaConfig>,
     ) -> Result<Option<Self>, String> {
         Self::from_config_on(enrolment, client_ca, None)
@@ -1112,7 +1112,7 @@ impl BootstrapCa {
     /// # Errors
     /// As [`from_config`](Self::from_config), and naming the key when the token holds no such key.
     pub fn from_config_on(
-        enrolment: &crate::config::EnrolmentConfig,
+        enrolment: &crate::trust::sections::EnrolmentConfig,
         client_ca: Option<&ClientCaConfig>,
         token: Option<&std::sync::Arc<crate::trust::pkcs11::Token>>,
     ) -> Result<Option<Self>, String> {
@@ -2261,10 +2261,10 @@ mod tests {
         dir: &std::path::Path,
         cert_pem: &str,
         key_pem: &str,
-    ) -> crate::config::EnrolmentConfig {
+    ) -> crate::trust::sections::EnrolmentConfig {
         std::fs::write(dir.join("bootstrap-ca.pem"), cert_pem).expect("write");
         std::fs::write(dir.join("bootstrap-ca-key.pem"), key_pem).expect("write");
-        crate::config::EnrolmentConfig {
+        crate::trust::sections::EnrolmentConfig {
             bootstrap_ca_file: Some(dir.join("bootstrap-ca.pem")),
             bootstrap_ca_key_file: Some(dir.join("bootstrap-ca-key.pem")),
             bootstrap_ca_key_label: None,
@@ -2306,7 +2306,7 @@ mod tests {
         assert!(BootstrapCa::from_config(&enrolment, None)
             .expect("loads")
             .is_some());
-        let without_key = crate::config::EnrolmentConfig {
+        let without_key = crate::trust::sections::EnrolmentConfig {
             bootstrap_ca_key_file: None,
             bootstrap_ca_key_label: None,
             ..enrolment
@@ -2686,7 +2686,7 @@ mod tests {
         dir: &std::path::Path,
     ) -> (
         ClientCaConfig,
-        crate::config::TlsConfig,
+        crate::trust::sections::TlsConfig,
         crate::test_support::ml_dsa_pki::MlDsaCa,
     ) {
         let (cert_pem, key_pem) = named_ca("Fleet Client CA");
@@ -2701,7 +2701,7 @@ mod tests {
             format!("{cert_pem}{}", ml_dsa.cert_pem),
         )
         .expect("write");
-        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+        let tls: crate::trust::sections::TlsConfig = toml::from_str(&format!(
             "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
             dir.join("client-cas.pem")
         ))
@@ -2895,9 +2895,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let (cert_pem, key_pem) = named_ca("Fleet Client CA");
         let mut config = client_ca_config(dir.path(), &cert_pem, &key_pem);
-        config.validity_days = crate::config::MAX_CLIENT_CERTIFICATE_DAYS;
+        config.validity_days = crate::trust::sections::MAX_CLIENT_CERTIFICATE_DAYS;
         std::fs::write(dir.path().join("client-cas.pem"), &cert_pem).expect("write");
-        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+        let tls: crate::trust::sections::TlsConfig = toml::from_str(&format!(
             "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
             dir.path().join("client-cas.pem")
         ))
@@ -2913,7 +2913,7 @@ mod tests {
     fn an_ml_dsa_client_certificate_ends_90_days_after_issue() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut config, tls, _) = both_cas(dir.path());
-        config.validity_days = crate::config::MAX_CLIENT_CERTIFICATE_DAYS;
+        config.validity_days = crate::trust::sections::MAX_CLIENT_CERTIFICATE_DAYS;
         let ca = ClientCa::for_server(&config, &tls, None, true).expect("both CAs");
         let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
         assert_eq!(ca.requested_kind(&request), Ok(KeyKind::MlDsa65));
@@ -3047,7 +3047,7 @@ mod tests {
             format!("{cert_pem}{}", ml_dsa.cert_pem),
         )
         .expect("write");
-        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+        let tls: crate::trust::sections::TlsConfig = toml::from_str(&format!(
             "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
             dir.path().join("client-cas.pem")
         ))
@@ -3093,7 +3093,7 @@ mod tests {
         let config = client_ca_config(dir.path(), &cert_pem, &key_pem);
         let (other, _) = named_ca("Another CA");
         std::fs::write(dir.path().join("client-cas.pem"), other).expect("write");
-        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+        let tls: crate::trust::sections::TlsConfig = toml::from_str(&format!(
             "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
             dir.path().join("client-cas.pem")
         ))

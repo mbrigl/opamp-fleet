@@ -18,8 +18,9 @@ use fleet_tls::Identity;
 use fleet_transport::server::listen::{ClientAuth, ServerTls};
 use x509_parser::prelude::{FromDer, X509Certificate};
 
-use crate::config::{EnrolmentConfig, RestTlsConfig, TlsConfig};
+use crate::listeners::sections::RestTlsConfig;
 use crate::trust::revocation::{Authority, CertId, SubjectValues};
+use crate::trust::sections::{EnrolmentConfig, TlsConfig};
 
 /// The material each plane serves with, and who issued what the Agent plane admits.
 pub struct PlaneTls {
@@ -189,7 +190,7 @@ pub fn server_tls(
         ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
     ] {
         if named && !ml_dsa_65 {
-            return Err(crate::config::ml_dsa_needs_the_feature(key));
+            return Err(crate::trust::sections::ml_dsa_needs_the_feature(key));
         }
     }
     let ml_dsa_identity = match tls.ml_dsa_pair()? {

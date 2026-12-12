@@ -23,8 +23,8 @@ use cryptoki::slot::Slot;
 use cryptoki::types::AuthPin;
 use fleet_core::pkcs11::{der_signature, ec_point, log_in, slot_of, text, P256_PARAMS};
 
-use crate::config::Pkcs11Config;
 use crate::domain::audit::{Audit, Entry, Permit};
+use crate::trust::sections::Pkcs11Config;
 pub use crate::trust::signing::UseCase;
 
 /// The sessions a token keeps open at most; no setting changes it.
@@ -80,7 +80,7 @@ impl Token {
     /// Fails startup naming the key: a PIN file that others may read or its group may write, a
     /// module that does not load, a token that is not found, and a PIN that is refused.
     pub fn open(config: &Pkcs11Config) -> Result<Arc<Self>, String> {
-        let pin = crate::config::read_secret_file("[pkcs11] pin_file", &config.pin_file)?;
+        let pin = crate::trust::sections::read_secret_file("[pkcs11] pin_file", &config.pin_file)?;
         let pin = AuthPin::from(pin.as_str());
         for writable in writable_by_others(&config.module) {
             tracing::warn!(

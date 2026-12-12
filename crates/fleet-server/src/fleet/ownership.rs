@@ -4,10 +4,10 @@
 //! the per-Agent locks. Its entry points are methods of `AppState`.
 //!
 //! It also holds three helpers of the contexts ranked above it (SRV-fleet-contexts-call-by-rank):
-//! - `take_labels`, which takes labels into a held record, called by `rollout` and by `held`'s
+//! - `take_labels`, which takes labels into a held record, called by `rollout` and by `ownership`'s
 //!   own take-up;
 //! - `end_session`, which notes the end of a forgotten Agent's session, called by `session` and
-//!   by `held`'s own take-up;
+//!   by `ownership`'s own take-up;
 //! - `persist_if_dirty`, which writes a record when its durable content changed, called by
 //!   `approval` and `session`.
 //!
@@ -476,7 +476,8 @@ impl AppState {
     /// group again. What the store holds of it is no longer what was last written whole.
     ///
     /// Here, not in `rollout`, which sets labels, because the take-up of what another instance
-    /// wrote takes them too, and `held` ranks below `rollout` (SRV-fleet-contexts-call-by-rank).
+    /// wrote takes them too, and `ownership` ranks below `rollout`
+    /// (SRV-fleet-contexts-call-by-rank).
     pub(super) fn take_labels(
         &self,
         fleet: &mut HashMap<InstanceUid, AgentRecord>,
@@ -1123,7 +1124,7 @@ impl AppState {
     /// one forgotten through another instance is not, and is not written again.
     ///
     /// Here, not in `session`, whose round it ends, because `approval` persists a report whose
-    /// certificate it refused and ranks below `session`, and `held` ranks below both
+    /// certificate it refused and ranks below `session`, and `ownership` ranks below both
     /// (SRV-fleet-contexts-call-by-rank).
     pub(super) fn persist_if_dirty(&self, uid: &InstanceUid, persisted: &PersistedAgent) -> bool {
         match self.persist(uid, persisted) {
@@ -1185,7 +1186,7 @@ impl AppState {
     /// then ends its session.
     ///
     /// Here, not in `session`, which forgets, because dropping an Agent forgotten through another
-    /// instance ends its session too, and `held` ranks below `session`
+    /// instance ends its session too, and `ownership` ranks below `session`
     /// (SRV-fleet-contexts-call-by-rank).
     pub(super) fn end_session(&self, uid: &InstanceUid, record: &AgentRecord) {
         if let (true, Some(conn)) = (record.connected, record.owner) {

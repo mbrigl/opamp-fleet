@@ -47,7 +47,7 @@ All of them sat behind the features all the same.
 3. The core takes the time as an argument. It reads no clock and sets no timer. Timers, sleeps and
    the reconnect stay in `opamp-connect`.
 4. The backoff stays in `fleet-transport`. It is not the connection's alone: the Server's S3 store
-   (`s3.rs`) and its fleet state (`fleet.rs`, `fleet/held.rs`), and the Client's package
+   (`s3.rs`) and its fleet state (`fleet.rs`, `fleet/ownership.rs`), and the Client's package
    downloads (`packages/mod.rs`) and Supervisor restarts (`supervisor/process.rs`) take it.
 
 **The version.** Clause 2 holds `opamp`'s `MAJOR.MINOR` to the Baseline's and lets a breaking change

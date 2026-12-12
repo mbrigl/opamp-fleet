@@ -453,7 +453,7 @@ nowhere and the test does not exempt it.
      announced of the Agents a notice names, the catch-up after a missed notification (`catch_up`:
      one read of the records and one of the holders of every Agent held, from which each kind of
      kept state and every group is taken up), and the per-Agent locks — is the core module
-     `fleet::held`, behind the same `AppState` entry points. It also takes labels into a held
+     `fleet::ownership`, behind the same `AppState` entry points. It also takes labels into a held
      record, notes the end of a forgotten Agent's session, and keeps the persist path that writes a
      record when its durable content changed, which `approval` and `session` call.
   4. Packages in the fleet — the Package Sets, their entries and signatures, the upload limit, the
@@ -492,8 +492,10 @@ nowhere and the test does not exempt it.
   the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
   `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
   each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,
-  `migrate` and `clock`. The configuration's sections are still read from `config` by the groups
-  below it, an exception the group test lists until each section moves to the group that reads it.
+  `migrate` and `clock`. A section of the configuration lives in the group that reads it, in its
+  `sections` module (`trust::sections`, `stores::sections`, `listeners::sections`,
+  `operator_plane::sections`), and `config` composes them; the instance's open planes are
+  `domain::lease`'s.
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
@@ -624,6 +626,11 @@ nowhere and the test does not exempt it.
 - **REST views** — what the REST API reads and returns is shaped in `api`, which derives its OpenAPI
   schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md)); the
   core's types — among them the fleet view `AgentView` — carry no schema, and `api` converts them.
+  `api` holds the router, the OpenAPI document and the guard, and one module per resource holds
+  its routes and their bodies: `operator_plane::api::agents`, `operator_plane::api::configurations`,
+  `operator_plane::api::packages` with the floors, `operator_plane::api::deployments`,
+  `operator_plane::api::enrolment` with the bootstrap certificates and tokens, and
+  `operator_plane::api::hosts` with the certificates and revocations.
   `operator_plane::api::paging` reads `limit` and `cursor`, encodes the opaque cursor, and writes
   `X-Total-Count` and the `Link` of the four lists that page. The bundled UI is one page,
   `static/index.html`, with one stylesheet, `static/ui.css`, and the vendored Shiki that colours an

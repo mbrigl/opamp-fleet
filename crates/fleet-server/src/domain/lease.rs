@@ -55,3 +55,135 @@ impl Proof {
 fn nanos(time: Duration) -> u64 {
     u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)
 }
+
+/// The planes an instance opens, never none (SRV-peer-is-host-or-certificate §22): what
+/// `planes` names, and what a lease records of its instance (clause 26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenPlanes {
+    /// The Agent plane: the OpAMP endpoint, the package downloads and the Gateways' revocation
+    /// list, on `listen`.
+    pub agent: bool,
+    /// The Operator plane: the REST API, its docs and the UI, on `[rest] listen`.
+    pub operator: bool,
+}
+
+impl Default for OpenPlanes {
+    fn default() -> Self {
+        Self::BOTH
+    }
+}
+
+impl OpenPlanes {
+    /// Both planes: what an instance opens where `planes` is not set, and what a lease written by
+    /// a release that records no planes counts as (SRV-peer-is-host-or-certificate §26).
+    pub const BOTH: OpenPlanes = OpenPlanes {
+        agent: true,
+        operator: true,
+    };
+
+    /// The planes `names` names, each `"agent"` or `"operator"`.
+    ///
+    /// # Errors
+    /// Returns an error naming `planes` when `names` is empty, names a plane twice, or names
+    /// another word.
+    pub fn named(names: &[String]) -> Result<Self, String> {
+        let mut planes = OpenPlanes {
+            agent: false,
+            operator: false,
+        };
+        for name in names {
+            let opened = match name.as_str() {
+                "agent" => &mut planes.agent,
+                "operator" => &mut planes.operator,
+                other => {
+                    return Err(format!(
+                        "planes names {other:?}, which is no plane — name \"agent\", \
+                         \"operator\", or both"
+                    ))
+                }
+            };
+            if *opened {
+                return Err(format!(
+                    "planes names {name:?} twice — name each plane once"
+                ));
+            }
+            *opened = true;
+        }
+        if planes.is_none() {
+            return Err(
+                "planes is empty — an instance opens at least one plane; name \"agent\", \
+                 \"operator\", or both, or remove the key for both"
+                    .to_string(),
+            );
+        }
+        Ok(planes)
+    }
+
+    /// The planes the names a lease records serve, each name it knows: a name of a later release
+    /// is passed over.
+    #[must_use]
+    pub fn recorded(names: &[String]) -> Self {
+        OpenPlanes {
+            agent: names.iter().any(|name| name == "agent"),
+            operator: names.iter().any(|name| name == "operator"),
+        }
+    }
+
+    /// Whether neither plane is named.
+    #[must_use]
+    pub fn is_none(self) -> bool {
+        !self.agent && !self.operator
+    }
+
+    /// Whether both planes are named.
+    #[must_use]
+    pub fn both(self) -> bool {
+        self.agent && self.operator
+    }
+
+    /// The names of the planes, as `planes` and a lease write them.
+    #[must_use]
+    pub fn names(self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.agent {
+            names.push("agent");
+        }
+        if self.operator {
+            names.push("operator");
+        }
+        names
+    }
+
+    /// The planes as the log names them, each with its name in prose.
+    #[must_use]
+    pub fn each(self) -> Vec<(bool, &'static str)> {
+        vec![
+            (self.agent, "the Agent plane"),
+            (self.operator, "the Operator plane"),
+        ]
+    }
+
+    /// What the startup log says of the planes: the ones the instance opens, and any it leaves
+    /// closed (SRV-peer-is-host-or-certificate §25).
+    #[must_use]
+    pub fn startup_line(self) -> String {
+        let opened: Vec<&str> = self
+            .each()
+            .into_iter()
+            .filter_map(|(open, name)| open.then_some(name))
+            .collect();
+        let closed: Vec<&str> = self
+            .each()
+            .into_iter()
+            .filter_map(|(open, name)| (!open).then_some(name))
+            .collect();
+        match closed.as_slice() {
+            [] => format!("opening {}", opened.join(" and ")),
+            closed => format!(
+                "opening {}; {} stays closed",
+                opened.join(" and "),
+                closed.join(" and ")
+            ),
+        }
+    }
+}

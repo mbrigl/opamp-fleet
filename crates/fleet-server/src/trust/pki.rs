@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use fleet_core::ending::Standing;
 use time::OffsetDateTime;
 
-use crate::config::ServerConfig;
+use crate::trust::sections::Pkcs11Config;
 
 pub use fleet_core::ending::read::Ending;
 
@@ -41,46 +41,6 @@ pub fn read_endings(file: &Path) -> Result<Vec<Ending>, String> {
         .collect()
 }
 
-/// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
-/// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
-/// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
-#[must_use]
-pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    if let Some(tls) = &config.tls {
-        files.push(tls.cert_file.clone());
-        files.extend(tls.cert_file_ml_dsa.clone());
-        files.extend(tls.client_ca_file.clone());
-    }
-    if let Some(operator) = &config.rest.tls {
-        files.push(operator.cert_file.clone());
-    }
-    if let Some(ca) = &config.client_ca {
-        files.push(ca.cert_file.clone());
-        files.extend(ca.cert_file_ml_dsa.clone());
-    }
-    if let Some(enrolment) = &config.enrolment {
-        files.extend(enrolment.bootstrap_ca_file.clone());
-    }
-    let mut seen = std::collections::HashSet::new();
-    files.retain(|file| seen.insert(file.clone()));
-    files
-}
-
-/// The CA bundles among [`depended_on`]: `[tls] client_ca_file`, which holds every client CA, and
-/// `[enrolment] bootstrap_ca_file`. Each CA of a bundle is read and judged; of every other file,
-/// a certificate chain, the first certificate alone, as before (SEC-agent-plane-ml-dsa-chains §4).
-fn bundles(config: &ServerConfig) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = Vec::new();
-    if let Some(tls) = &config.tls {
-        files.extend(tls.client_ca_file.clone());
-    }
-    if let Some(enrolment) = &config.enrolment {
-        files.extend(enrolment.bootstrap_ca_file.clone());
-    }
-    files
-}
-
 /// The ends of `file`: every CA of it when it is one of `bundles`, else its first certificate.
 fn endings_of(file: &Path, bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
     if bundles.iter().any(|bundle| bundle == file) {
@@ -95,11 +55,10 @@ fn endings_of(file: &Path, bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
 ///
 /// # Errors
 /// Returns the message to print when a named file cannot be read.
-pub fn status(config: &ServerConfig) -> Result<Vec<Ending>, String> {
-    let bundles = bundles(config);
+pub fn status(files: &[PathBuf], bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
     let mut endings = Vec::new();
-    for file in depended_on(config) {
-        endings.extend(endings_of(&file, &bundles)?);
+    for file in files {
+        endings.extend(endings_of(file, bundles)?);
     }
     Ok(endings)
 }
@@ -111,11 +70,12 @@ pub struct Watched {
     bundles: Vec<PathBuf>,
 }
 
-/// What the Server reads at startup of the files `config` depends on: every CA of each bundle,
-/// the first certificate of every other file. A file that cannot be read is said once, here.
+/// What the Server reads at startup of `files`, the files its configuration depends on: every CA
+/// of each of `bundles`, the first certificate of every other file. A file that cannot be read is
+/// said once, here.
 #[must_use]
-pub fn loaded_of(config: &ServerConfig) -> Watched {
-    watched(&depended_on(config), bundles(config))
+pub fn loaded_of(files: &[PathBuf], bundles: &[PathBuf]) -> Watched {
+    watched(files, bundles.to_vec())
 }
 
 /// The ends of `files`, every CA of those among `bundles` and the first certificate of the rest.
@@ -141,15 +101,18 @@ fn watched(files: &[PathBuf], bundles: Vec<PathBuf>) -> Watched {
 ///
 /// # Errors
 /// Returns an error when the token cannot be opened or holds no such key.
-pub fn audit_key(config: &ServerConfig) -> Result<Option<(String, String, String)>, String> {
-    let (Some(pkcs11), Some(label)) = (&config.pkcs11, &config.audit.key_label) else {
+pub fn audit_key(
+    pkcs11: Option<&Pkcs11Config>,
+    label: Option<&str>,
+) -> Result<Option<(String, String, String)>, String> {
+    let (Some(pkcs11), Some(label)) = (pkcs11, label) else {
         return Ok(None);
     };
     let token = crate::trust::pkcs11::Token::open(pkcs11)?;
     let key = token.key("[audit] key_label", label)?;
     let spki = crate::trust::signing::CheckpointSigner::public_key_der(&key);
     Ok(Some((
-        label.clone(),
+        label.to_string(),
         crate::trust::signing::public_pem(&spki),
         crate::trust::signing::key_sha256(&spki),
     )))
@@ -239,6 +202,7 @@ pub fn warn_endings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::ServerConfig;
     use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
     use time::Duration;
 
@@ -355,7 +319,7 @@ mod tests {
         )
         .expect("parse");
         assert_eq!(
-            depended_on(&config),
+            config.certificate_files(),
             [PathBuf::from("server.pem"), PathBuf::from("ui.pem")]
         );
         let config: ServerConfig = toml::from_str(
@@ -363,7 +327,7 @@ mod tests {
              [rest.tls]\ncert_file = \"server.pem\"\nkey_file = \"server-key.pem\"\n",
         )
         .expect("parse");
-        assert_eq!(depended_on(&config), [PathBuf::from("server.pem")]);
+        assert_eq!(config.certificate_files(), [PathBuf::from("server.pem")]);
     }
 
     // Verifies: OPS-operator-program-fleetctl
@@ -423,7 +387,7 @@ mod tests {
             at("ca-ml-dsa.pem"),
         ))
         .expect("parse");
-        let endings = status(&config).expect("status");
+        let endings = status(&config.certificate_files(), &config.ca_bundles()).expect("status");
         let of = |name: &str| endings.iter().filter(|e| e.file == at(name)).count();
         assert_eq!(of("client-cas.pem"), 2, "both CAs of the bundle");
         assert_eq!(of("server.pem"), 1, "a chain's first certificate alone");
@@ -436,7 +400,11 @@ mod tests {
             "the second CA of the bundle is ending"
         );
         let audit = Recorded::default();
-        let replaced = warn_endings(&loaded_of(&config), Some(&audit), now);
+        let replaced = warn_endings(
+            &loaded_of(&config.certificate_files(), &config.ca_bundles()),
+            Some(&audit),
+            now,
+        );
         assert!(replaced.is_empty(), "{replaced:?}");
         assert_eq!(
             audit.0.lock().expect("lock").len(),
@@ -459,7 +427,7 @@ mod tests {
         ))
         .expect("parse");
         aged_ca(&root.path().join("client-ca.pem"), 10, 3000);
-        let loaded = loaded_of(&config);
+        let loaded = loaded_of(&config.certificate_files(), &config.ca_bundles());
         aged_ca(&served, 1, 3000);
         let unreadable = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         let chain = std::fs::read_to_string(&served).expect("read") + unreadable;

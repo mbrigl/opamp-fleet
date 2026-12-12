@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 - **Supersedes:** [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)
 
 ## Context
@@ -18,10 +18,10 @@ identifier alone.
 **An Agent whose certificate names no host loses its identity when it reconnects early.** The old
 clause 8 takes one host for one peer: an Agent that comes back on a new connection of its host is
 carried by the newest connection. It adds "A connection that presented no host has no such peer."
-`Carried::of` in `crates/fleet-server/src/fleet/held.rs` therefore takes an Agent still connected
-on another connection for a duplicate whenever either connection presented no host. The Server
-answers the newcomer a new `instance_uid`, and the Client adopts it. Under it the Agent has no
-labels and no assignment. Its old record keeps both and stays connected on the dead connection,
+`Carried::of` in `crates/fleet-server/src/fleet/ownership.rs` therefore takes an Agent still
+connected on another connection for a duplicate whenever either connection presented no host. The
+Server answers the newcomer a new `instance_uid`, and the Client adopts it. Under it the Agent has
+no labels and no assignment. Its old record keeps both and stays connected on the dead connection,
 an orphan that counts toward `max_agents` until an operator forgets it.
 
 - **Who is affected.** A connection presents no host where its client certificate names no
@@ -956,7 +956,7 @@ None.
   synchronous replication and failover run beside the application.
 - The code: `AppState` and its `push` channel in `crates/fleet-server/src/fleet.rs`; the duplicate
   detection in `crates/fleet-server/src/fleet/session.rs` and
-  `crates/fleet-server/src/fleet/held.rs`; the session guard in
+  `crates/fleet-server/src/fleet/ownership.rs`; the session guard in
   `crates/fleet-server/src/agent_plane/agent_cases.rs`; `subscribe` in
   `crates/fleet-server/src/trust/revocation.rs` and `crates/fleet-server/src/trust/enrolment.rs`.
 - The specification's goal G-20 and its success criteria.
@@ -965,7 +965,7 @@ None.
   `crates/fleet-server/src/config.rs`; the signing of a CSR in
   `crates/fleet-server/src/fleet/approval.rs` and of a bootstrap certificate in
   `crates/fleet-server/src/trust/bootstrap.rs`.
-- The code of the defect: `Carried::of` in `crates/fleet-server/src/fleet/held.rs`, its use in
+- The code of the defect: `Carried::of` in `crates/fleet-server/src/fleet/ownership.rs`, its use in
   `report_round` in `crates/fleet-server/src/fleet/session.rs`, `Subject::Certificate` in
   `crates/fleet-server/src/trust/agent_rate.rs`, `probe` in
   `crates/opamp-connect/src/client/connection.rs`, `CLOSE_ANSWER` in
@@ -1051,8 +1051,8 @@ PostgreSQL that the `FLEET_TEST_POSTGRES_*` variables name (
 [SRV-state-stores-contract-pair §25](SRV-state-stores-contract-pair.md)). They run with two
 instances in one test process, or three where a bullet says so. Most stand in
 [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs),
-[`crates/fleet-server/src/fleet/held.rs`](../../crates/fleet-server/src/fleet/held.rs) and the
-adapters under
+[`crates/fleet-server/src/fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs) and
+the adapters under
 [`crates/fleet-server/src/stores/postgres/`](../../crates/fleet-server/src/stores/postgres/). They
 decide:
 
@@ -1330,7 +1330,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/src/trust/enrolment.rs`:
   - `two_instances_on_one_store_answer_a_request_as_the_store_holds_it`;
   - `a_decision_on_a_request_another_instance_is_deciding_is_answered_so`;
-- in `crates/fleet-server/src/fleet/held.rs`:
+- in `crates/fleet-server/src/fleet/ownership.rs`:
   - `a_restart_whose_send_failed_is_queued_again_on_files`;
   - `a_restart_whose_send_failed_is_queued_again_on_postgres`;
   - `a_kept_put_back_is_dropped_by_a_request_or_a_delivery_meanwhile`;

@@ -24,9 +24,9 @@ use object_store::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::config::S3BlobsConfig;
 use crate::domain::blobs::{is_hash, BlobStore};
 use crate::stores::bridge::Bridge;
+use crate::stores::sections::S3BlobsConfig;
 
 /// The bytes of one part of a multipart upload. S3 takes no part below 5 MiB but the last, so an
 /// upload holds this much in memory while it is streamed.
@@ -607,8 +607,10 @@ fn builder(
         .with_http_connector(TlsConnector::new(config.ca_file.as_deref(), limits)?);
     match (&config.access_key_id, &config.secret_access_key_file) {
         (Some(key_id), Some(file)) => {
-            let secret =
-                crate::config::read_secret_file("[blobs.s3] secret_access_key_file", file)?;
+            let secret = crate::trust::sections::read_secret_file(
+                "[blobs.s3] secret_access_key_file",
+                file,
+            )?;
             // `object_store` takes the key as its own `String`: the copy is made at this call, and
             // the one read is wiped when it is dropped (SEC-secrets-wiped-client-copies-locked §3
             // and §4).

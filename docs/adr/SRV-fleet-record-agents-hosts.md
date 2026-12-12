@@ -697,7 +697,7 @@ The record, its port, forgetting and re-keying (clauses 1 to 5, 10 to 14 and 21)
 
 Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
 
-- [`fleet/held.rs`](../../crates/fleet-server/src/fleet/held.rs):
+- [`fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs):
   `presence_is_written_in_batches_and_never_once_per_heartbeat`,
   `what_is_kept_of_an_agents_presence_follows_its_takes`,
   `the_first_presence_batch_writes_only_the_agents_carried`,
