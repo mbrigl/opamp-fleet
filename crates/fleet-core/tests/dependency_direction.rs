@@ -2478,32 +2478,34 @@ fn server_group(module: &str) -> Option<(&'static str, u8)> {
 }
 
 /// What the shipped code `src` of the Server's module `module` names of another group that
-/// SRV-server-grouped-by-concern refuses: a module below a group's interface (§2), a group of the
-/// same or a higher rank, or the crate root (§3). Each finding is the module reached and the
-/// reason.
+/// SRV-server-grouped-by-concern refuses: a module below a group's interface, from a group or the
+/// crate root (§2); a group of the same or a higher rank, or the crate root's modules and items,
+/// from a group (§3). Each finding is the module reached and the reason.
 fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
     let krate = "fleet-server";
-    let Some((own, rank)) = server_group(module) else {
-        return Vec::new();
-    };
+    let own = server_group(module);
     let mut found = Vec::new();
     for Named { segments, line, .. } in paths(&tokenize(src)) {
         let Target::Internal(k, segments) = resolve(krate, module, &segments) else {
             continue;
         };
-        if k != krate {
+        if k != krate || segments.is_empty() {
             continue;
         }
         let (reached, _) = module_of(k, &segments);
         let path = segments.join("::");
-        match server_group(reached) {
-            Some((group, _)) if group == own => {}
-            Some((group, other)) => {
-                if other >= rank {
-                    found.push((
-                        reached,
-                        format!("{module}:{line}: names {path} of {group}, not ranked below {own}"),
-                    ));
+        match (own, server_group(reached)) {
+            (Some((mine, _)), Some((group, _))) if group == mine => {}
+            (own, Some((group, other))) => {
+                if let Some((mine, rank)) = own {
+                    if other >= rank {
+                        found.push((
+                            reached,
+                            format!(
+                                "{module}:{line}: names {path} of {group}, not ranked below {mine}"
+                            ),
+                        ));
+                    }
                 }
                 if reached.split("::").count() > 2 {
                     found.push((
@@ -2512,11 +2514,11 @@ fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
                     ));
                 }
             }
-            None if reached.is_empty() => {}
-            None => found.push((
+            (Some(_), None) => found.push((
                 reached,
                 format!("{module}:{line}: names {path} of the crate root"),
             )),
+            (None, None) => {}
         }
     }
     found
@@ -2572,6 +2574,50 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
         found.is_empty(),
         "a group of the Server reaches past an interface or upwards: {found:#?}"
     );
+}
+
+/// The check the group test stands on: a module below another group's interface, a group of the
+/// same or a higher rank, the other plane, the crate root's items, the crate root reaching below an
+/// interface, and test code, each judged as it should be.
+#[test]
+fn the_group_check_finds_what_a_group_may_not_name() {
+    let reaching = r##"
+        use crate::domain::configs::ConfigStore;
+        use crate::stores::postgres::agents::PgAgentStore;
+        fn f() { crate::operator_plane::api::router(); }
+        fn g() { crate::Records::Postgres(db); }
+        #[cfg(test)]
+        mod tests { use crate::stores::fs::agents::FsAgentStore; }
+    "##;
+    let found: Vec<String> = group_reach("trust::ca", reaching)
+        .into_iter()
+        .map(|(_, f)| f)
+        .collect();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    for expected in [
+        "of stores, not ranked below trust",
+        "below the interface of stores",
+        "of operator_plane, not ranked below trust",
+        "Records::Postgres of the crate root",
+    ] {
+        assert!(
+            found.iter().any(|f| f.contains(expected)),
+            "{expected}: {found:#?}"
+        );
+    }
+    // The two planes share a rank: neither names the other.
+    let plane = "fn f() { crate::operator_plane::operator_cases::OperatorCases::new(); }";
+    let found = group_reach("agent_plane::transport", plane);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("not ranked below agent_plane"));
+    // The crate root may name every group, but only through its interface.
+    let root = r##"
+        use crate::stores::postgres::PgAgentStore;
+        use crate::stores::postgres::agents::PgAgentStore;
+    "##;
+    let found = group_reach("main", root);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("below the interface of stores"));
 }
 
 /// The check the plane test stands on: a path to the other plane's modules, a type that holds

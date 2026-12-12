@@ -936,10 +936,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("blobs");
         let a = delivering_on(
             &database,
-            Box::new(
-                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
-                    .expect("open"),
-            ),
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
             dir.path(),
         );
         let (client, agent, other) = (
@@ -1010,7 +1007,7 @@ mod tests {
         );
 
         let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+            crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
         ));
         let whole = hooked.whole_queries.clone();
         let b = delivering_on(&database, Box::new(hooked), dir.path());

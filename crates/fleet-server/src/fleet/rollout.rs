@@ -1750,8 +1750,7 @@ mod tests {
             delivering_on(
                 database,
                 Box::new(
-                    crate::stores::postgres::agents::PgAgentStore::open(database.clone())
-                        .expect("open"),
+                    crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
                 ),
                 dir,
             )

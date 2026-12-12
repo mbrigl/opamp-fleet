@@ -635,7 +635,7 @@ pub(super) fn on_postgres(
     agents: Box<dyn AgentStore>,
 ) -> AppState {
     let revocations = Revocations::open(
-        Box::new(crate::stores::postgres::ledger::PgLedgerStore::new(
+        Box::new(crate::stores::postgres::PgLedgerStore::new(
             database.clone(),
         )),
         Arc::new(crate::clock::SystemClock),
@@ -644,7 +644,7 @@ pub(super) fn on_postgres(
     .expect("revocations");
     AppState::with_stores(
         agents,
-        Box::new(crate::stores::postgres::configs::PgConfigBackend::new(
+        Box::new(crate::stores::postgres::PgConfigBackend::new(
             database.clone(),
         )),
         Box::new(crate::clock::SystemClock),
@@ -856,7 +856,7 @@ pub(super) fn released_through(
     database: &Arc<crate::stores::postgres::Database>,
     uid: &InstanceUid,
 ) -> Option<String> {
-    crate::stores::postgres::agents::PgAgentStore::new(database.clone())
+    crate::stores::postgres::PgAgentStore::new(database.clone())
         .get(uid)
         .expect("read")
         .and_then(|stored| stored.assignment)

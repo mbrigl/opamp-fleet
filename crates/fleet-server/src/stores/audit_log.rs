@@ -15,7 +15,7 @@
 //! [`crate::stores::fs::FsAuditStore`], one chain in files that rotate by size.
 //!
 //! On PostgreSQL the record is one chain per lease (SEC-append-only-audit-record), the adapter
-//! [`crate::stores::postgres::audit::PgAuditStore`]. Each entry is marked with the lease it was
+//! [`crate::stores::postgres::PgAuditStore`]. Each entry is marked with the lease it was
 //! decided under. The writer writes into the chain of the lease held now: entries decided under a
 //! lease that lapsed before they were written go into the next chain, marked `taken_under` the old
 //! one, those decided while no lease was held are marked `taken_under` `none`, and a write that

@@ -926,7 +926,8 @@ Further tests carry `Verifies: SEC-append-only-audit-record`:
   `the_archive_is_offered_only_before_the_first_chain`,
   `the_first_chain_names_the_files_a_server_on_postgresql_wrote_before`,
   `the_instance_that_takes_over_a_lapsed_lease_closes_its_chain` and
-  `two_instances_each_write_their_own_chain_and_both_verify`. -
+  `two_instances_each_write_their_own_chain_and_both_verify`.
+-
   [`crates/fleet-server/src/stores/postgres/audit_prune.rs`](../../crates/fleet-server/src/stores/postgres/audit_prune.rs):
   `a_chain_linked_from_an_older_chain_holds`,
   `a_predecessor_carried_by_a_chain_that_fails_names_nothing`,
@@ -934,7 +935,8 @@ Further tests carry `Verifies: SEC-append-only-audit-record`:
   `an_audit_pruned_in_a_chain_that_fails_links_no_other_chain`,
   `closed_chains_are_pruned_by_one_instance_at_a_time`,
   `entries_older_than_retain_days_are_removed_and_what_is_left_still_verifies` and
-  `the_links_a_pruned_audit_pruned_recorded_are_carried_on`. -
+  `the_links_a_pruned_audit_pruned_recorded_are_carried_on`.
+-
   [`crates/fleet-server/src/stores/postgres/checkpoint.rs`](../../crates/fleet-server/src/stores/postgres/checkpoint.rs):
   `a_signer_whose_lease_ends_lets_go_of_its_lock_at_once` and
   `a_signer_whose_session_the_database_ends_learns_its_lock_is_gone`.
@@ -944,7 +946,8 @@ Further tests carry `Verifies: SEC-append-only-audit-record`:
   `the_first_chain_names_the_archive_and_audit_verify_checks_the_link`.
 -
   [`crates/fleet-server/src/stores/postgres/lease.rs`](../../crates/fleet-server/src/stores/postgres/lease.rs):
-  `the_chain_of_a_gone_holders_live_lease_is_closed_as_holder_gone`. -
+  `the_chain_of_a_gone_holders_live_lease_is_closed_as_holder_gone`.
+-
   [`crates/fleet-server/tests/audit_checkpoints.rs`](../../crates/fleet-server/tests/audit_checkpoints.rs):
   `a_rotation_counts_once_signed_and_a_forged_one_does_not`,
   `the_heads_are_signed_on_the_token_and_verify_against_its_public_half`,

@@ -5,8 +5,8 @@
 
 use std::sync::{Arc, OnceLock};
 
-use fleet_server::enrolment_token::EnrolmentTokenStore as _;
-use fleet_server::enrolment_token::{EnrolmentTokens, Token, MAX_HEADER_BYTES};
+use fleet_server::trust::enrolment_token::EnrolmentTokenStore as _;
+use fleet_server::trust::enrolment_token::{EnrolmentTokens, Token, MAX_HEADER_BYTES};
 use libfuzzer_sys::fuzz_target;
 
 /// The id of the one token on record: 12 zero bytes. Its secret is 32 zero bytes, so the seed
@@ -21,12 +21,12 @@ fn tokens() -> &'static EnrolmentTokens {
     &TOKENS
         .get_or_init(|| {
             let dir = tempfile::tempdir().expect("tempdir");
-            let store = fleet_server::fs::FsEnrolmentTokenStore::open(dir.path());
+            let store = fleet_server::stores::fs::FsEnrolmentTokenStore::open(dir.path());
             store
                 .insert(&Token {
                     id: ID.to_string(),
                     secret_sha256: ZERO_SECRET_SHA256.to_string(),
-                    subject: fleet_server::revocation::SubjectValues {
+                    subject: fleet_server::trust::revocation::SubjectValues {
                         organization: "Fuzz".to_string(),
                         organizational_unit: "Header".to_string(),
                         ..Default::default()
@@ -39,7 +39,7 @@ fn tokens() -> &'static EnrolmentTokens {
                 .expect("the token");
             let tokens = EnrolmentTokens::open_on(
                 Arc::new(fleet_server::clock::SystemClock),
-                Arc::new(fleet_server::token_secrets::SystemSecrets),
+                Arc::new(fleet_server::trust::token_secrets::SystemSecrets),
                 Box::new(store),
             )
             .expect("tokens");

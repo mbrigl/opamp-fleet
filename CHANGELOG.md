@@ -17,6 +17,20 @@ carries a date once its tag exists.
 
 ## [0.8.13]
 
+### Changed
+
+- **The Server's log targets name its modules by their new places**
+  ([SRV-server-grouped-by-concern](docs/adr/SRV-server-grouped-by-concern.md)). The Server's
+  modules are grouped by concern, so a line logged under `fleet_server::postgres::lease` is now
+  logged under `fleet_server::stores::postgres::lease`. The groups: `configs`, `deployments`,
+  `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store` and `audit` under
+  `domain::`; `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`,
+  `throttle`, `agent_rate` and `token_secrets` under `trust::`; `fs`, `postgres`, `s3`, `bridge`,
+  `audit_log`, `audit_export` and `checkpoint` under `stores::`; `tls`, `listen` and `answers`
+  under `listeners::`; `transport` and `agent_cases` under `agent_plane::`; `api`,
+  `operator_cases` and `credentials` under `operator_plane::`. **What to do:** a `RUST_LOG` or a
+  log filter that names one of these modules by its path names the new path.
+
 ### Fixed
 
 - **The Server answers a Client's close with a close frame.** It ended the connection without

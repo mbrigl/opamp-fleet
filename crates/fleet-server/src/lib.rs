@@ -116,9 +116,7 @@ impl Records {
     pub fn agents(&self) -> Result<Box<dyn domain::agent_store::AgentStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsAgentStore::open(dir)?),
-            Records::Postgres(db) => {
-                Box::new(stores::postgres::agents::PgAgentStore::open(db.clone())?)
-            }
+            Records::Postgres(db) => Box::new(stores::postgres::PgAgentStore::open(db.clone())?),
         })
     }
 
@@ -129,9 +127,7 @@ impl Records {
     pub fn configs(&self) -> Result<Box<dyn domain::configs::ConfigBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsConfigBackend::open(dir)?),
-            Records::Postgres(db) => {
-                Box::new(stores::postgres::configs::PgConfigBackend::new(db.clone()))
-            }
+            Records::Postgres(db) => Box::new(stores::postgres::PgConfigBackend::new(db.clone())),
         })
     }
 
@@ -142,9 +138,9 @@ impl Records {
     pub fn deployments(&self) -> Result<Box<dyn domain::deployments::DeploymentBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsDeploymentBackend::open(dir)?),
-            Records::Postgres(db) => Box::new(
-                stores::postgres::deployments::PgDeploymentBackend::new(db.clone()),
-            ),
+            Records::Postgres(db) => {
+                Box::new(stores::postgres::PgDeploymentBackend::new(db.clone()))
+            }
         })
     }
 
@@ -155,9 +151,7 @@ impl Records {
     pub fn packages(&self) -> Result<Box<dyn domain::packages::PackageBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsPackageBackend::open(dir)?),
-            Records::Postgres(db) => Box::new(stores::postgres::packages::PgPackageBackend::new(
-                db.clone(),
-            )),
+            Records::Postgres(db) => Box::new(stores::postgres::PgPackageBackend::new(db.clone())),
         })
     }
 
@@ -168,9 +162,7 @@ impl Records {
     pub fn bootstrap(&self) -> Result<Box<dyn trust::bootstrap::BootstrapStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(stores::fs::FsBootstrapStore::open(dir)?),
-            Records::Postgres(db) => Box::new(stores::postgres::bootstrap::PgBootstrapStore::new(
-                db.clone(),
-            )),
+            Records::Postgres(db) => Box::new(stores::postgres::PgBootstrapStore::new(db.clone())),
         })
     }
 
@@ -179,9 +171,7 @@ impl Records {
     pub fn enrolment(&self) -> Box<dyn trust::enrolment::EnrolmentStore> {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsEnrolmentStore::open(dir)),
-            Records::Postgres(db) => Box::new(stores::postgres::enrolment::PgEnrolmentStore::new(
-                db.clone(),
-            )),
+            Records::Postgres(db) => Box::new(stores::postgres::PgEnrolmentStore::new(db.clone())),
         }
     }
 
@@ -191,7 +181,7 @@ impl Records {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsEnrolmentTokenStore::open(dir)),
             Records::Postgres(db) => {
-                Box::new(stores::postgres::enrolment_token::PgEnrolmentTokenStore::new(db.clone()))
+                Box::new(stores::postgres::PgEnrolmentTokenStore::new(db.clone()))
             }
         }
     }
@@ -201,9 +191,7 @@ impl Records {
     pub fn floors(&self) -> Box<dyn domain::floors::FloorStore> {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsFloorStore::open(dir)),
-            Records::Postgres(db) => {
-                Box::new(stores::postgres::floors::PgFloorStore::new(db.clone()))
-            }
+            Records::Postgres(db) => Box::new(stores::postgres::PgFloorStore::new(db.clone())),
         }
     }
 
@@ -214,9 +202,7 @@ impl Records {
     pub fn ledger(&self) -> Result<Box<dyn trust::revocation::LedgerStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(stores::fs::FsLedgerStore::open(dir)?),
-            Records::Postgres(db) => {
-                Box::new(stores::postgres::ledger::PgLedgerStore::new(db.clone()))
-            }
+            Records::Postgres(db) => Box::new(stores::postgres::PgLedgerStore::new(db.clone())),
         })
     }
 }

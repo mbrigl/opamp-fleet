@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/agent_plane/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/trust/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/operator_plane/credentials.rs`, `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, admission throttling in `crates/fleet-server/src/trust/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp-connect/src/server.rs` sends, the serial numbers `crates/fleet-server/src/trust/ca.rs` assigns, the revocation list in `crates/fleet-server/src/trust/revocation.rs` and `crates/fleet-server/src/stores/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/trust/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-agent/src/connection/tls.rs` and `crates/fleet-agent/src/connection/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages/mod.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/trust/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs` and the reading of the bootstrap CA's key in `crates/fleet-server/src/main.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live, or which settings `[enrolment]` needs
+- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/agent_plane/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/trust/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/operator_plane/credentials.rs`, `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, admission throttling in `crates/fleet-server/src/trust/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp-connect/src/server.rs` sends, the serial numbers `crates/fleet-server/src/trust/ca.rs` assigns, the revocation list in `crates/fleet-server/src/trust/revocation.rs` and `crates/fleet-server/src/stores/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/trust/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-agent/src/connection/tls.rs` and `crates/fleet-agent/src/connection/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages/mod.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/trust/signing.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/trust/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs` and the reading of the bootstrap CA's key in `crates/fleet-server/src/main.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live, or which settings `[enrolment]` needs
 
 ## Context
 
@@ -156,15 +156,15 @@ signs two kinds of certificate: as the local client CA it signs every host certi
   leaves it ([OPS-operator-program-fleetctl §8](OPS-operator-program-fleetctl.md),
   [OPS-operator-program-fleetctl §12](OPS-operator-program-fleetctl.md)).
 
-The `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` separates the signing of a host
-certificate from the code that decides to sign it, and `crates/fleet-server/src/trust/bootstrap.rs`
-signs the bootstrap certificates. The CA keys are ECDSA P-256, which every PKCS#11 token supports.
-`rcgen` 0.14 signs with any key that implements its `SigningKey` trait, so the same code builds the
-certificate and only the signature comes from elsewhere. A hardware or cloud HSM costs money and
-operation that a first step does not need. SoftHSM2 speaks the same PKCS#11 interface, is free,
-and runs wherever the Server runs. The Server is built and tested against it and moves to a
-hardware token by naming another module. Whether the Server keeps its records in files or in
-PostgreSQL does not change what a token protects.
+The `CertificateSigner` port in `crates/fleet-server/src/trust/signing.rs` separates the signing of
+a host certificate from the code that decides to sign it, and
+`crates/fleet-server/src/trust/bootstrap.rs` signs the bootstrap certificates. The CA keys are ECDSA
+P-256, which every PKCS#11 token supports. `rcgen` 0.14 signs with any key that implements its
+`SigningKey` trait, so the same code builds the certificate and only the signature comes from
+elsewhere. A hardware or cloud HSM costs money and operation that a first step does not need.
+SoftHSM2 speaks the same PKCS#11 interface, is free, and runs wherever the Server runs. The Server
+is built and tested against it and moves to a hardware token by naming another module. Whether the
+Server keeps its records in files or in PostgreSQL does not change what a token protects.
 
 ## Decision
 
@@ -913,8 +913,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   (OASIS): `CKA_EXTRACTABLE`, `CKA_SENSITIVE`, `CKM_ECDSA` and its `r || s` signature format.
 - [SoftHSM2](https://github.com/softhsm/SoftHSMv2), which reports `SoftHSM` as its manufacturer.
 - RFC 5480 and RFC 5758: the DER `ECDSA-Sig-Value` an X.509 signature carries.
-- The code as it stands: `CertificateSigner` in `crates/fleet-server/src/fleet.rs`, the local CA in
-  `crates/fleet-server/src/trust/ca.rs`, bootstrap issuance in
+- The code as it stands: `CertificateSigner` in `crates/fleet-server/src/trust/signing.rs`, the
+  local CA in `crates/fleet-server/src/trust/ca.rs`, bootstrap issuance in
   `crates/fleet-server/src/trust/bootstrap.rs`, key generation in `crates/fleet-tools/src/pki.rs`.
 - Read on 2026-12-09 at `c28797340`: `EnrolmentConfig` in `crates/fleet-server/src/config.rs`,
   `server_tls` and `Issuers::classify` in `crates/fleet-server/src/listeners/tls.rs`, and the

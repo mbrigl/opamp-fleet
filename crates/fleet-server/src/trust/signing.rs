@@ -41,15 +41,15 @@ pub enum KeyKind {
     MlDsa65,
 }
 
-/// The CSR flow's port (SEC-admission-bootstrap-ca-optional): what signs an Agent's certificate signing request. The local
-/// CA ([`ClientCa`](crate::trust::ca::ClientCa)) is the adapter the composition root wires when
-/// `[client_ca]` is configured.
+/// The CSR flow's port (SEC-admission-bootstrap-ca-optional): what signs an Agent's certificate
+/// signing request. The local CA ([`ClientCa`](crate::trust::ca::ClientCa)) is the adapter the
+/// composition root wires when `[client_ca]` is configured.
 pub trait CertificateSigner: Send + Sync {
     /// The signed certificate, PEM, for a CSR in PEM, and what it says about itself. Its subject
     /// carries `subject` — the values copied from the bootstrap certificate or the predecessor
-    /// (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and never the request's. `use_case` is what
-    /// asked for it, which the audit entry of a signature with a token key names
-    /// (SEC-admission-bootstrap-ca-optional §38).
+    /// (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and never the
+    /// request's. `use_case` is what asked for it, which the audit entry of a signature with a
+    /// token key names (SEC-admission-bootstrap-ca-optional §38).
     ///
     /// # Errors
     /// Returns an error when the request does not parse or cannot be signed.
@@ -61,21 +61,23 @@ pub trait CertificateSigner: Send + Sync {
         use_case: UseCase,
     ) -> Result<Signed, String>;
 
-    /// The certificate a CSR proves it renews, when it carries a renewal proof (CLT-modes-and-gateway §18);
-    /// `Ok(None)` when it carries none.
+    /// The certificate a CSR proves it renews, when it carries a renewal proof
+    /// (CLT-modes-and-gateway §18); `Ok(None)` when it carries none.
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a proof that does not hold.
     fn renewal_proof(&self, csr_pem: &str) -> Result<Option<Facts>, String>;
 
-    /// The issuer and serial of the bootstrap certificate a CSR's bootstrap proof names (CLT-modes-and-gateway §18),
-    /// read without checking the proof; `Ok(None)` when it carries none.
+    /// The issuer and serial of the bootstrap certificate a CSR's bootstrap proof names
+    /// (CLT-modes-and-gateway §18), read without checking the proof; `Ok(None)` when it carries
+    /// none.
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a proof that does not parse.
     fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String>;
 
-    /// Checks the request's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional).
+    /// Checks the request's claims to an `instance_uid` against its sender's
+    /// (SEC-admission-bootstrap-ca-optional).
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a request that claims another identity.

@@ -1136,7 +1136,7 @@ mod tests {
         let database = test.open();
         let now = Arc::new(AtomicU64::new(1_000_000_000));
         let revocations = Revocations::open(
-            Box::new(crate::stores::postgres::ledger::PgLedgerStore::new(
+            Box::new(crate::stores::postgres::PgLedgerStore::new(
                 database.clone(),
             )),
             Arc::new(crate::clock::SystemClock),
@@ -1144,11 +1144,8 @@ mod tests {
         )
         .expect("revocations");
         let state = AppState::with_stores(
-            Box::new(
-                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
-                    .expect("open"),
-            ),
-            Box::new(crate::stores::postgres::configs::PgConfigBackend::new(
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
+            Box::new(crate::stores::postgres::PgConfigBackend::new(
                 database.clone(),
             )),
             Box::new(Manual(now.clone())),
@@ -1159,7 +1156,7 @@ mod tests {
         assert_eq!(
             test.once(&format!(
                 "SELECT count(*)::text FROM agents WHERE derived_from IS DISTINCT FROM {}",
-                crate::stores::postgres::schema::stamp!()
+                crate::stores::postgres::stamp!()
             )),
             "0",
             "every write wrote the derived columns with the record"
@@ -1476,10 +1473,7 @@ mod tests {
         let database = test.open();
         let a = on_postgres(
             &database,
-            Box::new(
-                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
-                    .expect("open"),
-            ),
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
         );
         let (client, agent, other) = (
             InstanceUid([0x91; 16]),
@@ -1499,7 +1493,7 @@ mod tests {
         label(&a, &client, &[("ring", "early")]);
 
         let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+            crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
         ));
         let whole = hooked.whole_queries.clone();
         let dir = tempfile::tempdir().expect("blobs");

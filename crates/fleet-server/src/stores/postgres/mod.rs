@@ -14,23 +14,44 @@
 //! the S3 store does ([`Bridge`]): the pool lives on a runtime of its own, and every call waits on
 //! a channel for its work there.
 
-pub mod agent_page;
-pub mod agents;
-pub mod audit;
-pub mod audit_prune;
-pub mod bootstrap;
-pub mod checkpoint;
-pub mod configs;
-pub mod deployments;
-pub mod enrolment;
-pub mod enrolment_token;
-pub mod floors;
-pub mod import;
-pub mod lease;
-pub mod ledger;
-pub mod notify;
-pub mod packages;
-pub mod schema;
+mod agent_page;
+mod agents;
+mod audit;
+mod audit_prune;
+mod bootstrap;
+mod checkpoint;
+mod configs;
+mod deployments;
+mod enrolment;
+mod enrolment_token;
+mod floors;
+mod import;
+mod lease;
+mod ledger;
+mod notify;
+mod packages;
+mod schema;
+
+// The interface of the PostgreSQL adapter (SRV-server-grouped-by-concern §2): its files stay
+// private to the group, and what the crate root and the tests take from them is re-exported here.
+pub use agents::PgAgentStore;
+pub use audit::{archive_in, verify as verify_audit, PgAuditStore, Verified};
+pub use audit_prune::{prune, prune_daily, Pruned};
+pub use bootstrap::PgBootstrapStore;
+pub use checkpoint::Checkpoints;
+pub use configs::PgConfigBackend;
+pub use deployments::PgDeploymentBackend;
+pub use enrolment::PgEnrolmentStore;
+pub use enrolment_token::PgEnrolmentTokenStore;
+pub use floors::PgFloorStore;
+pub use import::{blobs_to_s3, run as import_state, Blobs};
+pub use lease::{new_instance_id, Terms};
+pub use ledger::PgLedgerStore;
+pub use notify::{Heard, Notice};
+pub use packages::PgPackageBackend;
+#[cfg(test)]
+pub(crate) use schema::stamp;
+pub use schema::{server_version, Migration, MIGRATIONS, UP_TO_0_8_10};
 
 use std::future::Future;
 use std::path::Path;

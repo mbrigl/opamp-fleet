@@ -110,7 +110,7 @@ pub trait TokenSecrets: Send + Sync {
 /// tokens persist. The filesystem adapter
 /// ([`FsEnrolmentTokenStore`](crate::stores::fs::FsEnrolmentTokenStore)) keeps them in
 /// `enrolment-tokens.json`, the PostgreSQL adapter
-/// ([`PgEnrolmentTokenStore`](crate::stores::postgres::enrolment_token::PgEnrolmentTokenStore)) in
+/// ([`PgEnrolmentTokenStore`](crate::stores::postgres::PgEnrolmentTokenStore)) in
 /// the table `enrolment_tokens`. On PostgreSQL each act reads the table, so every instance on one
 /// database admits the same tokens and sees a deletion at once; the filesystem adapter, the file's
 /// only writer, answers from memory.

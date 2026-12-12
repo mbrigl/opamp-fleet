@@ -131,7 +131,7 @@ fn audit_verify_database(
             ..fleet_server::stores::postgres::Opening::default()
         },
     )?;
-    let verified = fleet_server::stores::postgres::audit::verify(&database, archive, check)?;
+    let verified = fleet_server::stores::postgres::verify_audit(&database, archive, check)?;
     for line in &verified.lines {
         println!("{line}");
     }
@@ -332,7 +332,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
             std::process::exit(1);
         }
         (Some(bucket), None) => (
-            fleet_server::stores::postgres::import::Blobs::Bucket(bucket),
+            fleet_server::stores::postgres::Blobs::Bucket(bucket),
             format!(
                 "copied into the database {} and the bucket {} — keep [database] store = \
                  \"postgres\" and [blobs] store = \"s3\", and start the Server; {} stays as the \
@@ -343,7 +343,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
             ),
         ),
         (None, Some(data_dir)) => (
-            fleet_server::stores::postgres::import::Blobs::Files(data_dir),
+            fleet_server::stores::postgres::Blobs::Files(data_dir),
             format!(
                 "copied into the database {} and into {} — set data_dir to it in server.toml, \
                  keep [database] store = \"postgres\", and start the Server; {} stays as the \
@@ -355,7 +355,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
         ),
         (None, None) => usage(),
     };
-    match fleet_server::stores::postgres::import::run(&from, blobs, database) {
+    match fleet_server::stores::postgres::import_state(&from, blobs, database) {
         Ok(report) => {
             for line in &report.lines {
                 println!("{line}");
@@ -398,7 +398,7 @@ fn blobs_to_s3(mut args: impl Iterator<Item = String>) -> ! {
         );
         std::process::exit(1);
     };
-    match fleet_server::stores::postgres::import::blobs_to_s3(&data_dir, database, bucket) {
+    match fleet_server::stores::postgres::blobs_to_s3(&data_dir, database, bucket) {
         Ok(report) => {
             for line in &report.lines {
                 println!("{line}");
@@ -676,7 +676,7 @@ async fn serve() {
     // On PostgreSQL the instance id is made as soon as the store is known, so that every line
     // from here on names it, and the first lease is taken under it (SRV-peer-is-host-or-certificate §1).
     let instance_id = if config.database.postgres().is_some() {
-        match fleet_server::stores::postgres::lease::new_instance_id() {
+        match fleet_server::stores::postgres::new_instance_id() {
             Ok(id) => {
                 logged.name(id.clone());
                 Some(id)
@@ -969,7 +969,7 @@ async fn serve() {
             // Only while the database holds no chain: a later start never reads them.
             // With S3 too there is no data directory, and no archive to offer.
             let archive = match config.data_dir().map(|data_dir| {
-                fleet_server::stores::postgres::audit::archive_in(
+                fleet_server::stores::postgres::archive_in(
                     database,
                     &data_dir.join(fleet_server::stores::fs::AUDIT),
                 )
@@ -982,14 +982,14 @@ async fn serve() {
                 }
             };
             // What every lease of this instance records, and where the lines its takes write go.
-            let terms = fleet_server::stores::postgres::lease::Terms {
+            let terms = fleet_server::stores::postgres::Terms {
                 audit_key_label: config.audit.key_label.clone(),
                 archive,
                 export: export.as_ref().map(|export| export.sink()),
                 planes: opens,
             };
             let made = instance_id.clone().map_or_else(
-                fleet_server::stores::postgres::lease::new_instance_id,
+                fleet_server::stores::postgres::new_instance_id,
                 Ok::<String, String>,
             );
             match made.and_then(|id| {
@@ -1045,7 +1045,7 @@ async fn serve() {
     let started = match (&records, &lease) {
         (fleet_server::Records::Postgres(database), Some(lease)) => {
             fleet_server::stores::audit_log::AuditLog::start_signing(
-                Box::new(fleet_server::stores::postgres::audit::PgAuditStore::new(
+                Box::new(fleet_server::stores::postgres::PgAuditStore::new(
                     database.clone(),
                     lease.held(),
                 )),
@@ -1053,12 +1053,10 @@ async fn serve() {
                 clock.clone(),
                 Some((lease.held(), Some(lease.proof()))),
                 sink,
-                signing(Box::new(
-                    fleet_server::stores::postgres::checkpoint::Checkpoints::new(
-                        database.clone(),
-                        lease.held(),
-                    ),
-                )),
+                signing(Box::new(fleet_server::stores::postgres::Checkpoints::new(
+                    database.clone(),
+                    lease.held(),
+                ))),
             )
         }
         _ => config
@@ -1107,7 +1105,7 @@ async fn serve() {
     // after (SRV-state-stores-contract-pair §12).
     if let (fleet_server::Records::Postgres(database), Some(lease)) = (&records, &lease) {
         let (database, audit, held) = (database.clone(), audit_log.clone(), lease.held());
-        fleet_server::stores::postgres::audit_prune::prune_daily(
+        fleet_server::stores::postgres::prune_daily(
             database,
             audit,
             held,

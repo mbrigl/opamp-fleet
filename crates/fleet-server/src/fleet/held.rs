@@ -1649,12 +1649,9 @@ mod tests {
         let database = test.open();
         let state = on_postgres(
             &database,
-            Box::new(
-                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
-                    .expect("open"),
-            ),
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
         );
-        let stored = crate::stores::postgres::agents::PgAgentStore::new(database.clone());
+        let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
         a_restart_whose_send_failed_is_queued_again(&state, &stored);
     }
 
@@ -1778,7 +1775,7 @@ mod tests {
     #[test]
     fn a_request_announced_with_a_missed_notification_drops_a_put_back_its_delivery_left() {
         use crate::domain::changed::Changed;
-        use crate::stores::postgres::notify::{Heard, Notice};
+        use crate::stores::postgres::{Heard, Notice};
         let (state, failing, stored, _dir) = with_failing_restarts();
         let uid = InstanceUid([0x3a; 16]);
         kept_put_back(&state, &failing, &uid);
@@ -1904,9 +1901,9 @@ mod tests {
             return;
         };
         let database = test.shared();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let failing = hooked.failing_restarts.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
@@ -1921,7 +1918,7 @@ mod tests {
         let kept = || a.kept.unput_restarts.lock().expect("restarts lock").len();
         assert_eq!(kept(), 1, "kept for retry");
 
-        let other = crate::stores::postgres::agents::PgAgentStore::new(test.shared());
+        let other = crate::stores::postgres::PgAgentStore::new(test.shared());
         assert_eq!(
             other.set_restart_pending(&uid, true),
             Ok(Some(false)),
@@ -2134,13 +2131,13 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let failing = hooked.failing_restarts.clone();
         let state = on_postgres(&database, Box::new(hooked));
         state.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-        let stored = crate::stores::postgres::agents::PgAgentStore::new(database.clone());
+        let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
         a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity(
             &state, &failing, &stored,
         );
@@ -2210,9 +2207,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let hooks = (
             hooked.failing_restarts.clone(),
             hooked.failing_rekeys.clone(),
@@ -2270,13 +2267,13 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let failing = hooked.failing_restarts.clone();
         let state = on_postgres(&database, Box::new(hooked));
         state.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-        let stored = crate::stores::postgres::agents::PgAgentStore::new(database.clone());
+        let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
         a_kept_put_back_follows_a_rekey_the_agent_asks_for(&state, &failing, &stored);
     }
 
@@ -2312,9 +2309,9 @@ mod tests {
         tried_first: bool,
     ) {
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let (failing, losing, unreadable) = (
             hooked.failing_restarts.clone(),
             hooked.losing_rekeys.clone(),
@@ -2322,7 +2319,7 @@ mod tests {
         );
         let a = on_postgres(&database, Box::new(hooked));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-        let stored = crate::stores::postgres::agents::PgAgentStore::new(database.clone());
+        let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
         let uid = InstanceUid([0x3c; 16]);
         kept_put_back(&a, &failing, &uid);
         losing.store(true, Ordering::SeqCst);
@@ -2663,11 +2660,11 @@ mod tests {
         };
         let database = test.open();
         let elsewhere = InstanceUid([0x81; 16]);
-        crate::stores::postgres::agents::PgAgentStore::new(database.clone())
+        crate::stores::postgres::PgAgentStore::new(database.clone())
             .put(&elsewhere, &crate::domain::agent_store::tests::record())
             .expect("another instance's record");
         let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+            crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
         ));
         let loads = hooked.loads.clone();
         let state = on_postgres(&database, Box::new(hooked));
@@ -3281,9 +3278,7 @@ mod tests {
         let on = |lease: &str| {
             let state = on_postgres(
                 &database,
-                Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                    database.clone(),
-                )),
+                Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
             );
             state.serve_under(tokio::sync::watch::channel(Some(lease.to_string())).1);
             state
@@ -3344,9 +3339,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_holders = hooked.after_holders.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(
@@ -3354,9 +3349,7 @@ mod tests {
         );
         let b = on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         b.serve_under(
             tokio::sync::watch::channel(Some("00000000-0000-7000-8000-00000000000b".to_string())).1,
@@ -3396,16 +3389,14 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let failing = hooked.failing_gets.clone();
         let a = on_postgres(&database, Box::new(hooked));
         let b = on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         let (bound, labelled) = (InstanceUid([0x61; 16]), InstanceUid([0x62; 16]));
         for uid in [bound, labelled] {
@@ -3453,16 +3444,14 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_get_many = hooked.after_get_many.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         let b = on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         let uid = InstanceUid([0x63; 16]);
         a.process(report(&uid, 1), Transport::Http, None);
@@ -3500,16 +3489,14 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let probe = hooked.probe.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         let b = on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         let uids = [0x64, 0x65, 0x66].map(|byte| InstanceUid([byte; 16]));
         for uid in &uids {
@@ -3557,9 +3544,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let (probe, failing) = (hooked.probe.clone(), hooked.failing_restarts.clone());
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(
@@ -3568,9 +3555,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("blobs");
         let b = delivering_on(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
             dir.path(),
         );
         b.serve_under(
@@ -3700,9 +3685,9 @@ mod tests {
     fn hooked_pair(
         database: &Arc<crate::stores::postgres::Database>,
     ) -> (Arc<AppState>, Arc<AppState>, PresenceHooks) {
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let hooks = PresenceHooks {
             losing_takes: hooked.losing_takes.clone(),
             failing_takes: hooked.failing_takes.clone(),
@@ -3715,9 +3700,7 @@ mod tests {
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
         let b = Arc::new(on_postgres(
             database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         ));
         b.serve_under(tokio::sync::watch::channel(Some(LEASE_B.to_string())).1);
         (a, b, hooks)
@@ -3900,9 +3883,7 @@ mod tests {
             let a = Arc::new(
                 on_postgres(
                     &database,
-                    Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                        database.clone(),
-                    )),
+                    Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
                 )
                 .with_revocations(Some(Arc::new(revocations)))
                 .with_floors(Some(Arc::new(
@@ -4112,9 +4093,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let (losing, failing) = (hooked.losing_rekeys.clone(), hooked.failing_moved.clone());
         let a = on_postgres(&database, Box::new(hooked));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
@@ -4184,9 +4165,9 @@ mod tests {
             return;
         };
         let database = test.shared();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let failing = hooked.failing_moved.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
@@ -4263,9 +4244,9 @@ mod tests {
         tokio::runtime::Runtime,
     ) {
         let database = test.shared();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let (failing, reads) = (hooked.failing_moved.clone(), hooked.moved_reads.clone());
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
@@ -4528,9 +4509,7 @@ mod tests {
         let database = test.open();
         let a = on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         let (lease, leases) = tokio::sync::watch::channel(Some(LEASE_A.to_string()));
         a.serve_under(leases);
@@ -5005,9 +4984,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let losing = hooked.losing_takes.clone();
         let a = on_postgres(&database, Box::new(hooked));
         let (lease, leases) = tokio::sync::watch::channel(Some(LEASE_A.to_string()));
@@ -5063,9 +5042,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_presence = hooked.after_presence.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         let (lease, leases) = tokio::sync::watch::channel(Some(LEASE_A.to_string()));
@@ -5104,17 +5083,15 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_take = hooked.after_take.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
         let b = Arc::new(on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         ));
         b.serve_under(tokio::sync::watch::channel(Some(LEASE_B.to_string())).1);
         let uid = InstanceUid([0x94; 16]);
@@ -5171,18 +5148,16 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_take = hooked.after_take.clone();
         let blobs = tempfile::tempdir().expect("blobs");
         let a = Arc::new(delivering_on(&database, Box::new(hooked), blobs.path()));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
         let b = Arc::new(delivering_on(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
             blobs.path(),
         ));
         aim_at_the_early_ring(&b);
@@ -5206,7 +5181,7 @@ mod tests {
         }
         let created = a.process(restartable(&uid, 1), Transport::WebSocket, Some(7));
         assert_eq!(created.uid, Some(uid));
-        let stored = crate::stores::postgres::agents::PgAgentStore::new(database.clone())
+        let stored = crate::stores::postgres::PgAgentStore::new(database.clone())
             .get(&uid)
             .expect("read")
             .expect("stored");
@@ -5234,9 +5209,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_take = hooked.after_take.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
@@ -5271,16 +5246,14 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let probe = hooked.probe.clone();
         let a = on_postgres(&database, Box::new(hooked));
         let b = Arc::new(on_postgres(
             &database,
-            Box::new(crate::stores::postgres::agents::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         ));
         let uid = InstanceUid([0x99; 16]);
         let subject = crate::trust::revocation::SubjectValues::default;
@@ -5326,9 +5299,9 @@ mod tests {
             return;
         };
         let database = test.open();
-        let hooked = Hooked::new(Box::new(
-            crate::stores::postgres::agents::PgAgentStore::new(database.clone()),
-        ));
+        let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+            database.clone(),
+        )));
         let after_rekey = hooked.after_rekey.clone();
         let a = Arc::new(on_postgres(&database, Box::new(hooked)));
         a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);

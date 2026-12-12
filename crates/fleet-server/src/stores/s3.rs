@@ -1107,7 +1107,7 @@ pub(crate) mod tests {
         // The first open applies the schema, whose table the leases below are rows of. Each
         // names this release, so the opens below take them for leases of instances beside them.
         drop(test.shared());
-        let release = crate::stores::postgres::schema::server_version();
+        let release = crate::stores::postgres::server_version();
         for lease in leases {
             test.sql(&format!(
                 "INSERT INTO leases (instance_id, host, must_be_alone, taken_at, renewed_at, \

@@ -929,7 +929,7 @@ mod tests {
             let a_database = test.shared();
             let a = Arc::new(on_postgres(
                 &a_database,
-                Box::new(crate::stores::postgres::agents::PgAgentStore::new(
+                Box::new(crate::stores::postgres::PgAgentStore::new(
                     a_database.clone(),
                 )),
             ));
@@ -937,7 +937,7 @@ mod tests {
             let b_database = test.shared();
             let b = Arc::new(on_postgres(
                 &b_database,
-                Box::new(crate::stores::postgres::agents::PgAgentStore::new(
+                Box::new(crate::stores::postgres::PgAgentStore::new(
                     b_database.clone(),
                 )),
             ));

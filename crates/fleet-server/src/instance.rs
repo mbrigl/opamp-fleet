@@ -33,9 +33,9 @@ use crate::config::{LeaseTimes, OpenPlanes};
 use crate::domain::changed::Changed;
 use crate::fleet::AppState;
 use crate::fleet::PlaneName;
-use crate::stores::postgres::lease::Terms;
-use crate::stores::postgres::notify::{Heard, Notice};
 use crate::stores::postgres::Database;
+use crate::stores::postgres::Terms;
+use crate::stores::postgres::{Heard, Notice};
 
 /// How long an instance waits before it tries again to take a lease, or to bind a listener, after
 /// it could not.
@@ -100,7 +100,7 @@ impl Lease {
         host: &str,
         terms: Terms,
     ) -> Result<Self, String> {
-        let instance_id = crate::stores::postgres::lease::new_instance_id()?;
+        let instance_id = crate::stores::postgres::new_instance_id()?;
         Self::take_as(
             database,
             times,
@@ -480,7 +480,7 @@ async fn renew(lease: &Renewing, taken: Taken) {
                 terms.clone(),
             );
             match tokio::task::spawn_blocking(move || {
-                let fresh = crate::stores::postgres::lease::new_instance_id()?;
+                let fresh = crate::stores::postgres::new_instance_id()?;
                 take_in_time(&db, &clock, times, &host, fresh, Some(&lost), &terms)
             })
             .await
@@ -1488,7 +1488,7 @@ mod tests {
         gated, take_up, Agents, Due, Heard, Hearing, LoggedId, NamesInstance, Proof, NO_LEASE,
     };
     use crate::domain::changed::Changed;
-    use crate::stores::postgres::notify::Notice;
+    use crate::stores::postgres::Notice;
 
     /// A request is served while the lease is held by its clock, and answered `503` once the clock
     /// has jumped past its lapse, as after a suspend, though nothing else has noticed yet.

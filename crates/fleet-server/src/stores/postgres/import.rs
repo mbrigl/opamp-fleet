@@ -427,9 +427,9 @@ pub(crate) fn blobs_to_s3_in(
     // its startup sweep rather than deleting this command's staging objects
     // (SRV-state-stores-contract-pair §19).
     let hold = database.hold_blobs_within(sweep_wait)?;
-    let packages = crate::Records::Postgres(database.clone())
-        .packages()?
-        .load()?;
+    let packages = crate::domain::packages::PackageBackend::load(&super::PgPackageBackend::new(
+        database.clone(),
+    ))?;
     let store = open(bucket)?;
     let uploaded = upload(&blobs, &packages, &store, bucket)?;
     // The hold's connection runs on the database's runtime: the database outlives it.
