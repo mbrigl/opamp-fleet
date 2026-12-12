@@ -1,6 +1,6 @@
 # DEV-default-programs-compiled-once: The local gate compiles the default programs in its build alone, without a `cargo check` of their own
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** the clause this decision hands to DEV-post-quantum-in-tls-pki: the `cargo check` of the programs without `post-quantum` in `scripts/check-rust.sh` and its cases in `scripts/test-check-rust.sh`

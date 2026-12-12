@@ -1,7 +1,7 @@
 # DEV-post-quantum-in-tls-pki: The `post-quantum` feature lives in `fleet-tls` and `fleet-pki` alone, and the products ask those two crates at run time what the build can do
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-12-10
+- **Status:** ⚪ superseded by [DEV-default-programs-compiled-once](DEV-default-programs-compiled-once.md)
+- **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate, every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/fleet-tls/` and `crates/fleet-pki/` with and without the feature, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/fleet-transport/`, `crates/opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, and the structural test `crates/fleet-core/tests/dependency_direction.rs`
 
