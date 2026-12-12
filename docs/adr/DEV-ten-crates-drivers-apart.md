@@ -100,11 +100,19 @@ Client's process supervision is extracted.
 
 **Where the code stands.** The rename has landed: the five libraries are `hivevm-opamp`,
 `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-tls` and `hivevm-pki`, and all but
-`hivevm-opamp` take the workspace's version. `fleet-util` still holds `archive`, `tree`,
-`nofollow`, `password` and `identity`, and `fleet-core` still holds the PKCS#12 codec. The
-libraries' errors are not yet typed, and their rustdoc still cites the record. Clauses 11, 16,
-17, 27 and 31 decide where that code goes and what it becomes; the changes that carry it out
-follow.
+`hivevm-opamp` take the workspace's version. The rest is decided here and carried out by the
+changes that follow:
+- `fleet-util` still holds `archive`, `tree`, `nofollow`, `password` and `identity`, and
+  `fleet-core` still holds the PKCS#12 codec (clauses 11, 16, 17, 22, 24);
+- `hivevm_pki::issue::read_key` still opens a key file (clauses 24, 27);
+- `hivevm-transport` re-exports `tokio_tungstenite::Connector` and `hivevm-opamp-connect`
+  re-exports `zeroize::Zeroizing` (clause 26);
+- the libraries' errors are not yet typed, and their rustdoc still cites the record (clauses 27,
+  31).
+
+Until those changes land, no test decides the rules of clauses 26, 27 and 31 that name these
+items, and `fleet-util` keeps the two rules it was held to: every crate names its items by their
+`fleet_util::` path and none re-exports one, and it names no workspace crate but `fleet-core`.
 
 **The version.** Clause 2 holds `hivevm-opamp`'s `MAJOR.MINOR` to the Baseline's and lets a
 breaking change wait for the next Baseline. Moving the drivers out broke the protocol crate's API.
@@ -424,7 +432,8 @@ Both binaries hold their configuration to a strict parse.
     decides its crate. What the Baseline defines goes to `hivevm-opamp` or `hivevm-opamp-connect`
     (clause 17). What clauses 24, 25 and 29 name goes to `hivevm-pki`, `hivevm-tls` or
     `hivevm-transport`.
-    - `fleet-util` is dissolved: its items go where clause 17 names.
+    - `fleet-util` is dissolved: its items go where clause 17 names. While it stands, who shares
+      an item still decides whether it sits there, as the Context says.
     - `fleet-core` holds what is this project's and is shared by two of the Server, the Client and
       the operator tool. The operator tool counts here, because it makes what an end must accept.
       `fleet-core` is published by none of them (clause 2).
@@ -633,7 +642,8 @@ Both binaries hold their configuration to a strict parse.
     - A default build of `hivevm-tls` carries neither `ml-dsa` nor `libcrux-ml-kem`.
 
 26. **The workspace crates depend in one direction, libraries on libraries alone.** A test
-    decides each rule.
+    decides each rule; the rules a test does not decide yet are those the Enforcement lists under
+    "will".
     - No library names a `fleet-` crate.
     - `hivevm-pki` names no workspace crate.
     - `hivevm-tls` names no workspace crate but `hivevm-pki`. It names that one only behind
