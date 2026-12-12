@@ -1045,7 +1045,7 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
     // The program comes back, and a restart the Server commands starts it.
     std::fs::rename(&away, &stub).expect("bring the program back");
     let (uid, _, _) = snapshot_of("myagent").expect("the supervisor's agent");
-    let uid = opamp::uid::InstanceUid::parse(&uid).expect("a uid");
+    let uid = hivevm_opamp::uid::InstanceUid::parse(&uid).expect("a uid");
     assert!(
         state.request_restart(&uid).is_ok(),
         "the Server queues a restart of the supervisor"
@@ -1226,7 +1226,7 @@ async fn a_version_offered_again_on_probation_reports_installing_until_the_commi
         .expect("the supervisor's agent")
         .instance_uid
         .clone();
-    let uid = opamp::uid::InstanceUid::parse(&uid).expect("a uid");
+    let uid = hivevm_opamp::uid::InstanceUid::parse(&uid).expect("a uid");
     assert!(
         state.request_restart(&uid).is_ok(),
         "the Server queues a restart of the supervisor"

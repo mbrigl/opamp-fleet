@@ -9,8 +9,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use opamp::proto::{AgentConfigMap, AgentConfigObject, AgentRemoteConfig, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject, AgentRemoteConfig, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use serde::Serialize;
 use tracing::{info, warn};
 
@@ -368,7 +368,8 @@ impl AppState {
                 .ok_or(RestartError::UnknownAgent)?
                 .capabilities
         };
-        if capabilities & opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64 == 0 {
+        if capabilities & hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64 == 0
+        {
             return Err(RestartError::NoCapability);
         }
         // Operator intent survives a Server restart like any other durable state (SRV-fleet-record-agents-hosts).
@@ -865,7 +866,8 @@ pub(super) fn offer(
     desired: Option<&DesiredConfig>,
 ) -> Option<AgentRemoteConfig> {
     let desired = desired?;
-    if record.capabilities & opamp::proto::AgentCapabilities::AcceptsRemoteConfig as u64 == 0 {
+    if record.capabilities & hivevm_opamp::proto::AgentCapabilities::AcceptsRemoteConfig as u64 == 0
+    {
         return None;
     }
     let reported = record
@@ -905,8 +907,8 @@ pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64) -> ServerToA
     ServerToAgent {
         instance_uid: uid.as_bytes().to_vec(),
         capabilities,
-        command: Some(opamp::proto::ServerToAgentCommand {
-            r#type: opamp::proto::CommandType::Restart as i32,
+        command: Some(hivevm_opamp::proto::ServerToAgentCommand {
+            r#type: hivevm_opamp::proto::CommandType::Restart as i32,
         }),
         ..Default::default()
     }
@@ -972,7 +974,9 @@ mod tests {
     use crate::fleet::views::AgentView;
     use crate::fleet::Processed;
     use crate::trust::revocation::{CertId, Presented};
-    use opamp::proto::{AgentDescription, AgentToServer, PackageStatuses, RemoteConfigStatus};
+    use hivevm_opamp::proto::{
+        AgentDescription, AgentToServer, PackageStatuses, RemoteConfigStatus,
+    };
     use std::sync::Arc;
 
     /// A fleet on `dir` whose Deployments are armed: an empty package store under `packages`, and
@@ -1162,7 +1166,8 @@ mod tests {
         {
             let state = AppState::new(dir.clone()).expect("state");
             let mut msg = report(&uid, 1);
-            msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+            msg.capabilities |=
+                hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
             state.process(msg, Transport::WebSocket, Some(1));
             assert!(state.request_restart(&uid).is_ok(), "queued");
         }
@@ -1181,7 +1186,7 @@ mod tests {
         let uid = InstanceUid::default();
         let state = AppState::new(dir.path().to_path_buf()).expect("state");
         let mut msg = report(&uid, 1);
-        msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+        msg.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
         state.process(msg, Transport::WebSocket, Some(1));
         let other = crate::stores::fs::FsAgentStore::open(dir.path()).expect("open");
 
@@ -1217,8 +1222,8 @@ mod tests {
         config_hash: &[u8],
         packages_hash: &[u8],
     ) -> Processed {
-        use opamp::proto::AgentCapabilities as C;
-        let attr = opamp::attributes::string_attr;
+        use hivevm_opamp::proto::AgentCapabilities as C;
+        let attr = hivevm_opamp::attributes::string_attr;
         state.process_presented(
             AgentToServer {
                 instance_uid: uid.as_bytes().to_vec(),
@@ -1235,7 +1240,7 @@ mod tests {
                 }),
                 remote_config_status: (!config_hash.is_empty()).then(|| RemoteConfigStatus {
                     last_remote_config_hash: config_hash.to_vec(),
-                    status: opamp::proto::RemoteConfigStatuses::Applied as i32,
+                    status: hivevm_opamp::proto::RemoteConfigStatuses::Applied as i32,
                     ..Default::default()
                 }),
                 package_statuses: (!packages_hash.is_empty()).then(|| PackageStatuses {

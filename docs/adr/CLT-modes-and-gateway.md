@@ -998,7 +998,7 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     - `a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on` (clause 5). The
       downstream endpoint holds the header bound of the Server's Agent plane.
   -
-    [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+    [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
     `a_client_offering_only_tls_1_2_is_refused`, against the listener and `ServerTls` the
     downstream endpoint is served with (clause 11).
   - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
@@ -1088,9 +1088,9 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
   - [`crates/fleet-core/src/csr.rs`](../../crates/fleet-core/src/csr.rs):
     `a_requested_uri_is_found_by_its_prefix` (clauses 18, 20);
     `a_request_with_both_proofs_is_refused_whichever_is_read` (clause 21).
-  - [`crates/fleet-pki/src/csr.rs`](../../crates/fleet-pki/src/csr.rs):
+  - [`crates/hivevm-pki/src/csr.rs`](../../crates/hivevm-pki/src/csr.rs):
     `a_request_is_exactly_one_pem_block` (clause 21).
-  - [`crates/fleet-pki/src/read.rs`](../../crates/fleet-pki/src/read.rs):
+  - [`crates/hivevm-pki/src/read.rs`](../../crates/hivevm-pki/src/read.rs):
     `a_ca_issued_only_what_it_signed_directly` (clauses 21, 25).
   - [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
     `an_enrolment_request_proves_its_bootstrap_certificate` (clause 20).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of the crates scripts/check-client-platform.sh tests on macOS and Windows, and of the
-# runs of the default build of fleet-pki and fleet-tls.
+# runs of the default build of hivevm-pki and hivevm-tls.
 # Verifies: DEV-post-quantum-in-tls-pki
 #
 # Each case writes a Cargo workspace of empty library crates under a temporary directory and runs
@@ -11,8 +11,8 @@
 # repository's own workspace. Only Cargo is needed. The fixture cases need no network, since every
 # dependency is a path; that case reads this repository's resolve, which a cold cache fetches.
 #
-# The last cases run the check without --list on a fixture whose Client reaches fleet-pki and
-# fleet-tls, with stubs of 'uname', 'rustup' and 'cargo-xwin' first on PATH and a stub 'cargo'
+# The last cases run the check without --list on a fixture whose Client reaches hivevm-pki and
+# hivevm-tls, with stubs of 'uname', 'rustup' and 'cargo-xwin' first on PATH and a stub 'cargo'
 # that hands 'cargo tree' to the real one and records every other command. They assert the
 # commands the check runs as on macOS, on Windows and on Linux, and its refusal without
 # cargo-nextest. A case reads that the jobs client-windows and client-macos of checks.yml install
@@ -50,12 +50,12 @@ member() {
 workspace() {
   local w="$work/$1"
   mkdir -p "$w"
-  member "$w" opamp
+  member "$w" hivevm-opamp
   member "$w" fleet-core
   member "$w" fleet-util dependencies fleet-core
   member "$w" fleet-store
-  member "$w" fleet-server dependencies fleet-core dependencies opamp dependencies fleet-store
-  member "$w" fleet-agent dependencies opamp dependencies fleet-core dependencies fleet-util \
+  member "$w" fleet-server dependencies fleet-core dependencies hivevm-opamp dependencies fleet-store
+  member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
     dev-dependencies fleet-server
   member "$w" fleet-tools dependencies fleet-util dependencies fleet-core \
     dev-dependencies fleet-agent
@@ -93,48 +93,48 @@ listed() {
 w="$(workspace plain)"
 close "$w"
 listed "the Client's crates, without the Server's or what fleet-agent only tests with" "$w" \
-  fleet-agent fleet-core fleet-util opamp
+  fleet-agent fleet-core fleet-util hivevm-opamp
 
 w="$(workspace gained)"
 member "$w" fleet-new
 member "$w" fleet-util dependencies fleet-core dependencies fleet-new
 close "$w"
 listed "a crate the Client gains through another of its crates is tested" "$w" \
-  fleet-agent fleet-core fleet-new fleet-util opamp
+  fleet-agent fleet-core fleet-new fleet-util hivevm-opamp
 
 w="$(workspace windows)"
 member "$w" fleet-win
-member "$w" fleet-agent dependencies opamp dependencies fleet-core dependencies fleet-util \
+member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
   "target.'cfg(windows)'.dependencies" fleet-win
 close "$w"
 listed "a crate the Client builds on one target only is tested" "$w" \
-  fleet-agent fleet-core fleet-util fleet-win opamp
+  fleet-agent fleet-core fleet-util fleet-win hivevm-opamp
 
 w="$(workspace build)"
 member "$w" fleet-build
-member "$w" opamp build-dependencies fleet-build
+member "$w" hivevm-opamp build-dependencies fleet-build
 close "$w"
 listed "a crate a Client crate's build script needs is tested" "$w" \
-  fleet-agent fleet-build fleet-core fleet-util opamp
+  fleet-agent fleet-build fleet-core fleet-util hivevm-opamp
 
 w="$(workspace dev)"
 member "$w" fleet-fixture
 member "$w" fleet-util dependencies fleet-core dev-dependencies fleet-fixture
 close "$w"
-listed "a crate a Client crate only tests with is not" "$w" fleet-agent fleet-core fleet-util opamp
+listed "a crate a Client crate only tests with is not" "$w" fleet-agent fleet-core fleet-util hivevm-opamp
 
 # This repository: the four crates the Client builds from today, not the Server's, and no crate
 # from a registry.
 out="$(bash "$CHECK" --list 2> "$work/stderr")" || sed 's/^/    /' "$work/stderr" >&2
-for c in fleet-agent fleet-util opamp fleet-core; do
+for c in fleet-agent fleet-util hivevm-opamp fleet-core; do
   check "this workspace's list holds $c" grep -qx "$c" <<< "$out"
 done
-check "this workspace's list holds fleet-pki, which the Client reads certificates with" \
-  grep -qx fleet-pki <<< "$out"
-check "this workspace's list holds fleet-tls, which the Client builds its TLS with" \
-  grep -qx fleet-tls <<< "$out"
-check "this workspace's list holds fleet-transport, which the Client's connections share" \
-  grep -qx fleet-transport <<< "$out"
+check "this workspace's list holds hivevm-pki, which the Client reads certificates with" \
+  grep -qx hivevm-pki <<< "$out"
+check "this workspace's list holds hivevm-tls, which the Client builds its TLS with" \
+  grep -qx hivevm-tls <<< "$out"
+check "this workspace's list holds hivevm-transport, which the Client's connections share" \
+  grep -qx hivevm-transport <<< "$out"
 check "this workspace's list holds no fleet-server" test -z "$(grep -x fleet-server <<< "$out")"
 outside=""
 while IFS= read -r c; do [[ -d "$ROOT/crates/$c" ]] || outside+=" $c"; done <<< "$out"
@@ -142,7 +142,7 @@ check "this workspace's list holds only crates under crates/" test -z "$outside"
 [[ -z "$outside" ]] || echo "    outside crates/:$outside" >&2
 
 # The check names the post-quantum feature of no crate: the products' development dependencies
-# turn it on in fleet-pki and fleet-tls in every build of all targets (DEV-post-quantum-in-tls-pki
+# turn it on in hivevm-pki and hivevm-tls in every build of all targets (DEV-post-quantum-in-tls-pki
 # §6).
 check "the check names no crate's post-quantum feature" \
   test "$(grep -c '/post-quantum' "$CHECK")" -eq 0
@@ -188,16 +188,16 @@ ran() {
 }
 
 w="$(workspace defaults)"
-member "$w" fleet-pki
-member "$w" fleet-tls
-member "$w" fleet-agent dependencies opamp dependencies fleet-core dependencies fleet-util \
-  dependencies fleet-pki dependencies fleet-tls dev-dependencies fleet-server
+member "$w" hivevm-pki
+member "$w" hivevm-tls
+member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
+  dependencies hivevm-pki dependencies hivevm-tls dev-dependencies fleet-server
 close "$w"
 
 for os in Darwin MINGW64_NT-10.0-20348; do
   run_on "$os" "$w"
   check "on $os the check passes" test "$status" -eq 0
-  for d in fleet-pki:issue fleet-tls:client; do
+  for d in hivevm-pki:issue hivevm-tls:client; do
     c="${d%%:*}" f="${d#*:}"
     ran "on $os $c is linted on its own without a feature" \
       "clippy -p $c --all-targets --locked --no-default-features --features  -- -D warnings"
@@ -213,7 +213,7 @@ done
 run_on Linux "$w"
 check "on Linux the check passes" test "$status" -eq 0
 check "on Linux the check lints the Client for Windows" grep -q '^xwin clippy ' "$work/log"
-check "on Linux the check runs no build of fleet-pki or fleet-tls on its own, nor a test" \
+check "on Linux the check runs no build of hivevm-pki or hivevm-tls on its own, nor a test" \
   test -z "$(grep -E -e '--no-default-features' -e '^(test|nextest) ' "$work/log")"
 
 run_on Darwin "$w" STUB_NO_NEXTEST=1
@@ -225,7 +225,7 @@ check "without cargo-nextest the check runs nothing" test ! -s "$work/log"
 w="$(workspace nodefaults)"
 close "$w"
 run_on Darwin "$w"
-check "a Client that reaches neither fleet-pki nor fleet-tls builds neither on its own" \
+check "a Client that reaches neither hivevm-pki nor hivevm-tls builds neither on its own" \
   test -z "$(grep -E -- '--no-default-features' "$work/log")"
 
 # The Client's jobs install the cargo-nextest the Dev Container pins, and the check's hint names

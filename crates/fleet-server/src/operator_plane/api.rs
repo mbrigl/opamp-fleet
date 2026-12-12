@@ -17,7 +17,7 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 use utoipa::{IntoParams, OpenApi, ToSchema};

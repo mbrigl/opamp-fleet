@@ -296,7 +296,7 @@ The list above is per mechanism; this is the same state per **surface**, since a
 one listener and not on its neighbour is the failure mode worth seeing at a glance. ✅ in force,
 ⚠️ partial, ❌ absent.
 
-- **Every listener below that serves OpAMP or the REST API** (`fleet_transport::server::listen`,
+- **Every listener below that serves OpAMP or the REST API** (`hivevm_transport::server::listen`,
   SEC-tls13-bounded-input-capped-waits §18): ✅ a body or WebSocket message that has begun delivers
   64 KiB in every 60 s or is cut off — `408`, or a `1008` close — while nothing has a deadline and
   an idle connection is left alone.
@@ -320,7 +320,7 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
   - ✅ the package upload has no deadline, but is held to the floor above, and its size to
     `max_package_size_bytes` and the whole store, uploads still arriving included, to
     `max_total_package_bytes` · ✅ capped, HTTP/2-bounded and throttled as above
-- **Client → Server**, outbound (`opamp_connect::client::connection`,
+- **Client → Server**, outbound (`hivevm_opamp_connect::client::connection`,
   DEV-ten-crates-drivers-apart).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
     ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
@@ -400,7 +400,7 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
 1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
    ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
    `post-quantum` feature, every release artifact among them, offers the hybrid first on every
-   connection built from `fleet_tls::provider()`, and X25519, P-256 and P-384 beside it; a
+   connection built from `hivevm_tls::provider()`, and X25519, P-256 and P-384 beside it; a
    classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
    P-256 or P-384 with one, as before. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and
    AVX2 code is formally verified, its NEON code is not, so every aarch64 build takes the portable

@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fleet_core::revocation_list::{Entry as ListEntry, ListBody};
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::watch;
 use tracing::{debug, info, warn};
 
@@ -1491,14 +1491,14 @@ impl AgentCases {
                 crate::trust::ca::check_claims(
                     &pem,
                     &report.instance_uid,
-                    fleet_tls::ml_dsa::available(),
+                    hivevm_tls::ml_dsa::available(),
                 )?;
                 self.state.signs_requested_kind(&pem)?;
                 proves_the_handshake(&pem, &enrolling.requester)?;
                 crate::trust::ca::enrolment_request(
                     &pem,
                     &report.instance_uid,
-                    fleet_tls::ml_dsa::available(),
+                    hivevm_tls::ml_dsa::available(),
                 )
             }) {
             Ok(request) => request,
@@ -1606,7 +1606,7 @@ impl AgentCases {
         // A request that is not one PEM block, or that carries both proofs, is refused where any
         // CSR is.
         let pem = std::str::from_utf8(&csr.csr).ok()?;
-        let csr_der = fleet_pki::csr::der(pem.as_bytes()).ok()?;
+        let csr_der = hivevm_pki::csr::der(pem.as_bytes()).ok()?;
         fleet_core::csr::proof(&csr_der, fleet_core::csr::Proof::Bootstrap)
             .ok()
             .flatten()?;
@@ -1668,7 +1668,7 @@ impl AgentCases {
         let filed = String::from_utf8(csr.csr.clone())
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
-                crate::trust::ca::check_claims(&pem, uid, fleet_tls::ml_dsa::available())?;
+                crate::trust::ca::check_claims(&pem, uid, hivevm_tls::ml_dsa::available())?;
                 self.state.signs_requested_kind(&pem)?;
                 let der = crate::trust::ca::bootstrap_proof(&pem)?
                     .ok_or_else(|| "the bootstrap proof does not parse".to_string())?;
@@ -1703,7 +1703,11 @@ impl AgentCases {
                     gateway: gateway.clone(),
                 });
                 Ok((
-                    crate::trust::ca::enrolment_request(&pem, uid, fleet_tls::ml_dsa::available())?,
+                    crate::trust::ca::enrolment_request(
+                        &pem,
+                        uid,
+                        hivevm_tls::ml_dsa::available(),
+                    )?,
                     requester,
                 ))
             });
@@ -1827,7 +1831,7 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
     let handshake = match handshake {
         Requester::Bootstrap(handshake) => handshake,
         Requester::Token(_) => {
-            let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
+            let der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
             for proof in [
                 fleet_core::csr::Proof::Bootstrap,
                 fleet_core::csr::Proof::Renewal,
@@ -1934,8 +1938,8 @@ mod tests {
             AgentToServer {
                 instance_uid: uid.as_bytes().to_vec(),
                 sequence_num: 1,
-                capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64
-                    | opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64,
+                capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64
+                    | hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64,
                 ..Default::default()
             },
             Transport::WebSocket,

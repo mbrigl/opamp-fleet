@@ -1,13 +1,13 @@
-//! The ML-DSA-65 test that needs both `fleet-pki` and `fleet-core`: a renewal proof, which
-//! `fleet-core` owns, signed with ML-DSA-65. The tests of `fleet-pki`'s requests and CA alone
-//! moved back into `fleet-pki`, since a neutral crate must not depend on `fleet-core`
+//! The ML-DSA-65 test that needs both `hivevm-pki` and `fleet-core`: a renewal proof, which
+//! `fleet-core` owns, signed with ML-DSA-65. The tests of `hivevm-pki`'s requests and CA alone
+//! moved back into `hivevm-pki`, since a neutral crate must not depend on `fleet-core`
 //! (DEV-ten-crates-drivers-apart §26, §27).
 
 use std::time::{Duration, SystemTime};
 
-use fleet_pki::issue::Role;
-use fleet_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
-use fleet_pki::read;
+use hivevm_pki::issue::Role;
+use hivevm_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
+use hivevm_pki::read;
 use sha2::{Digest as _, Sha256};
 
 /// A subject of the common name `common_name` alone.

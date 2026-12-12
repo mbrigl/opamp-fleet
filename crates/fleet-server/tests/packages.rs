@@ -5,11 +5,11 @@ mod support;
 
 use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, AgentToServer, PackageStatus, PackageStatusEnum, PackageStatuses,
     ServerCapabilities, ServerToAgent,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use std::sync::Arc;
 use support::{full_report, TestServer};
@@ -19,7 +19,7 @@ const PROTOBUF: &str = "application/x-protobuf";
 /// A Server with package delivery armed over a temp store; returns the server and its temp dir.
 async fn spawn_with_packages() -> (TestServer, tempfile::TempDir) {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -81,7 +81,7 @@ impl Member {
 /// its Operator plane open, plus one member host.
 async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
     use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType};
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let ca_key = KeyPair::generate().expect("ca key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("ca params");
@@ -151,7 +151,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
     let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, None)
         .with_revocations(Some(revocations));
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     let agent_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let operator_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let (addr, rest_addr) = (
@@ -190,7 +190,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
     )
 }
 
-async fn exchange(server: &TestServer, msg: &opamp::proto::AgentToServer) -> ServerToAgent {
+async fn exchange(server: &TestServer, msg: &hivevm_opamp::proto::AgentToServer) -> ServerToAgent {
     let response = reqwest::Client::new()
         .post(format!("http://{}/v1/opamp", server.addr))
         .header("content-type", PROTOBUF)
@@ -710,7 +710,7 @@ async fn a_version_waiting_for_its_rollout_cannot_be_fetched() {
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn an_artifact_past_the_configured_limit_is_refused() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -765,8 +765,8 @@ async fn a_selector_aims_a_rollout_at_part_of_the_fleet() {
     if let Some(description) = elsewhere.agent_description.as_mut() {
         for attribute in &mut description.non_identifying_attributes {
             if attribute.key == "os.type" {
-                attribute.value = Some(opamp::proto::AnyValue {
-                    value: Some(opamp::proto::any_value::Value::StringValue(
+                attribute.value = Some(hivevm_opamp::proto::AnyValue {
+                    value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                         "windows".to_string(),
                     )),
                 });
@@ -1482,7 +1482,7 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
         server: &TestServer,
         uid: &InstanceUid,
         sequence: u64,
-    ) -> Option<opamp::proto::PackagesAvailable> {
+    ) -> Option<hivevm_opamp::proto::PackagesAvailable> {
         let mut report = full_report(uid, "edge-01", sequence);
         report.capabilities |= AgentCapabilities::AcceptsPackages as u64;
         exchange(server, &report).await.packages_available
@@ -1624,7 +1624,7 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_package_store_has_a_total_size_ceiling() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     // A ceiling of 10 KiB: the first 8 KiB artifact fits, a second does not.
@@ -1983,7 +1983,7 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
     let public = ring::signature::KeyPair::public_key(&keypair)
         .as_ref()
         .to_vec();
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages"))
         .expect("store")
@@ -2071,7 +2071,7 @@ async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stor
         &ml_dsa.expanded_key().verifying_key().encode(),
     )
     .expect("public key");
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages"))
         .expect("store")
@@ -2472,7 +2472,7 @@ async fn a_conflict_takes_the_candidate_away_and_leaves_the_assignment_standing(
         server: &TestServer,
         uid: &InstanceUid,
         sequence: u64,
-    ) -> Option<opamp::proto::PackagesAvailable> {
+    ) -> Option<hivevm_opamp::proto::PackagesAvailable> {
         let mut report = full_report(uid, "edge-01", sequence);
         report.capabilities |= AgentCapabilities::AcceptsPackages as u64;
         exchange(server, &report).await.packages_available
@@ -2922,7 +2922,7 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let window = std::time::Duration::from_millis(300);
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
@@ -2937,9 +2937,9 @@ async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     let port = listener.local_addr().expect("addr").port();
     let operators = fleet_server::operator_app(state, None);
     tokio::spawn(
-        fleet_transport::server::listen::Listener::new(
+        hivevm_transport::server::listen::Listener::new(
             listener,
-            fleet_transport::server::listen::Handle::new(),
+            hivevm_transport::server::listen::Handle::new(),
         )
         .with_pace(window, 1024)
         .serve(operators),
@@ -2990,7 +2990,7 @@ async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
 async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -3003,9 +3003,9 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     tokio::spawn(
-        fleet_transport::server::listen::Listener::new(
+        hivevm_transport::server::listen::Listener::new(
             listener,
-            fleet_transport::server::listen::Handle::new(),
+            hivevm_transport::server::listen::Handle::new(),
         )
         .serve(fleet_server::operator_app(state, None)),
     );
@@ -3083,7 +3083,7 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
 async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_leaves_nothing() {
     use tokio::io::AsyncWriteExt as _;
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -3096,9 +3096,9 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
     );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     let served = tokio::spawn(
-        fleet_transport::server::listen::Listener::new(listener, handle.clone())
+        hivevm_transport::server::listen::Listener::new(listener, handle.clone())
             .serve(fleet_server::operator_app(state, None)),
     );
     let set = format!(
@@ -3172,7 +3172,7 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
 /// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let clock = support::ManualClock::new();
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
@@ -3363,7 +3363,7 @@ async fn spawn_with_floors(
     public: &[u8],
     audit: Option<Arc<dyn fleet_server::domain::audit::Audit>>,
 ) -> TestServer {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let floors = fleet_server::domain::floors::PackageFloors::open(Box::new(
         fleet_server::stores::fs::FsFloorStore::open(&dir.join("fleet-configs")),
     ))

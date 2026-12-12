@@ -1355,9 +1355,9 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
     assert_eq!(gated, built);
 }
 
-/// The post-quantum feature the release builds each shipped program with forwards to `fleet-pki`
-/// and `fleet-tls` alone, the two crates whose code changes with it
-/// (DEV-post-quantum-in-tls-pki §3). Through `fleet-tls` it turns on the hybrid TLS key exchange,
+/// The post-quantum feature the release builds each shipped program with forwards to `hivevm-pki`
+/// and `hivevm-tls` alone, the two crates whose code changes with it
+/// (DEV-post-quantum-in-tls-pki §3). Through `hivevm-tls` it turns on the hybrid TLS key exchange,
 /// so every release artifact offers X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §7).
 /// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
 #[test]
@@ -1372,7 +1372,7 @@ fn the_post_quantum_feature_of_each_shipped_program_forwards_to_fleet_pki_and_fl
             .collect();
         assert_eq!(
             features,
-            [r#"post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]"#],
+            [r#"post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]"#],
             "{krate}"
         );
     }

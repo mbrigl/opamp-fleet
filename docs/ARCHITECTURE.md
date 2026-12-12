@@ -75,7 +75,7 @@ golden path and the test pattern an agent copies from are named here.
 Ten crates in one workspace
 ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
-- **`opamp`** — the OpAMP protocol without input or output, publishable on its own
+- **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
   ([DEV-ten-crates-drivers-apart §1](adr/DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). It has no feature and
   depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the framing of a
@@ -91,146 +91,138 @@ Ten crates in one workspace
   `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
   Server, the Gateway and the Supervisor Endpoint call it. The crate reads no clock, sets no
   timer, opens no socket and names neither `tokio` nor `tracing`.
-- **`opamp-connect`** — the drivers of the protocol, publishable on its own
+- **`hivevm-opamp-connect`** — the drivers of the protocol, publishable on its own
   ([DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). Behind `client`,
   the two transports — `client::http`, one POST per exchange, and `client::ws`, one connection
   for every Agent of the session — and `client::connection`, which builds a connection and its
   headers from a `Connection` the application fills in, with its TLS and its HTTP client taken
-  from the `fleet_tls::client::ClientTls` the `Connection` holds. The WebSocket driver ends a
+  from the `hivevm_tls::client::ClientTls` the `Connection` holds. The WebSocket driver ends a
   connection on which nothing arrived for one heartbeat interval: it derives the bounds from the
-  heartbeat with `opamp_connect::client::ws::silence_of` and reads its socket through
-  `fleet_transport::client::ws::Liveness`, which tells it when to ping and when to end
+  heartbeat with `hivevm_opamp_connect::client::ws::silence_of` and reads its socket through
+  `hivevm_transport::client::ws::Liveness`, which tells it when to ping and when to end
   ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
-  `fleet_transport::client::Backoff`, and read a `Retry-After` with
-  `fleet_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
-  message size limit with `fleet_transport::response::read_within`. What an HTTP refusal and its
+  `hivevm_transport::client::Backoff`, and read a `Retry-After` with
+  `hivevm_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
+  message size limit with `hivevm_transport::response::read_within`. What an HTTP refusal and its
   `Retry-After` mean to a session stays in the drivers; what an `Unavailable` in a `ServerToAgent`
-  means is settled by `opamp`'s state machine. The
+  means is settled by `hivevm-opamp`'s state machine. The
   WebSocket driver, the probe and `Connection::connect_websocket` open their socket with
-  `fleet_transport::client::ws::open`.
+  `hivevm_transport::client::ws::open`.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it
-  handles a message. Its WebSocket upgrade is `fleet-transport`'s paced upgrade: the handler's
+  handles a message. Its WebSocket upgrade is `hivevm-transport`'s paced upgrade: the handler's
   `on_connecting` decides between its checks and its answer, and the session loop reads the
   socket it hands over, which holds each message and write to the floor of the listener it is
   served on. The loop keeps the framing, the `1009` close, the order of handled messages and the
   outbound side, and closes in a drain only between two messages. The application serves its
-  router on `fleet-transport`'s listener.
-  Both sides read their frames with `tokio-tungstenite`, through sockets `fleet-transport` opens
+  router on `hivevm-transport`'s listener.
+  Both sides read their frames with `tokio-tungstenite`, through sockets `hivevm-transport` opens
   and takes over, with its one WebSocket configuration.
-  The client side builds its TLS with `fleet-tls`, and refuses plaintext off the loopback literals
-  through `fleet-transport`'s `loopback` before it connects. `opamp`, `fleet-tls` and
-  `fleet-transport` are the workspace crates `opamp-connect` names. It has no `post-quantum`
-  feature, and its normal graph never names `fleet-pki`
+  The client side builds its TLS with `hivevm-tls`, and refuses plaintext off the loopback literals
+  through `hivevm-transport`'s `loopback` before it connects. `hivevm-opamp`, `hivevm-tls` and
+  `hivevm-transport` are the workspace crates `hivevm-opamp-connect` names. It has no `post-quantum`
+  feature, and its normal graph never names `hivevm-pki`
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
-- **`fleet-transport`** — the connections every end shares, below any protocol, publishable on
-  its own and named by nothing of this project: no URI, no product name, no workspace crate but
-  `fleet-tls`
-  ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §29](adr/DEV-ten-crates-drivers-apart.md)). In every build
-  it holds `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and
-  `::1` alone: `fleet_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and
-  `ws://` and `http://` only to those literals, and a host name is never loopback. A build without
-  a feature is this rule and has no dependency. The Server's configuration, the Client's
-  configuration and every endpoint offered to it, the crate's own listener and the connection
-  description of `opamp-connect` all check through it.
-  Behind `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's
-  two planes, the Gateway's downstream endpoint and the Supervisor Endpoint
-  ([DEV-ten-crates-drivers-apart §6](adr/DEV-ten-crates-drivers-apart.md)), with its TLS
-  from `fleet-tls` and its bounds — among them a cap on the connections it holds and the new ones
-  it takes a second, a deadline on the TLS handshake, one timeout on the time to a connection's
-  first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and pings — and
-  `server::pace`, the floor every body and WebSocket message it serves is held to. The same floor
-  holds what it writes: the stream wrapper of each connection times its waiting bytes and ends a
-  connection below the floor
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past
-  the rate, or past the cap where the listener answers, gets one `503` with a spread
-  `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
-  closed on accept
-  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
-  The listener draws that spread, and the closing instants of a spread drain, from `random`, as
-  the backoff of `client` draws its jitter. It
-  puts the peer address, the peer certificate, its floor and the set of upgraded sessions into
-  every request. `server::upgrade` is the paced WebSocket upgrade a route of any protocol upgrades
-  through: it checks the opening handshake as RFC 6455 asks, lets the application accept or
-  refuse the connection, answers it and takes it over through hyper. Its `Socket` reads the
-  frames through the reader that follows their headers, holds every data message to the
-  listener's floor and asks to close with `1008` below it and with `1001` when the listener's
-  drain reaches the session, and holds the writes to the write floor. After its close frame it
-  reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer sees the
-  close rather than a reset.
-  Every listener chooses the suite by its own order
+- **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
+  own and named by nothing of this project: no URI, no product name, no workspace crate but
+  `hivevm-tls` ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §29](adr/DEV-ten-crates-drivers-apart.md)). In every build it holds
+  `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and `::1` alone:
+  `hivevm_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and `ws://` and
+  `http://` only to those literals, and a host name is never loopback. A build without a feature is
+  this rule and has no dependency. The Server's configuration, the Client's configuration and every
+  endpoint offered to it, the crate's own listener and the connection description of
+  `hivevm-opamp-connect` all check through it. Behind `server`, `server::listen` is the listener
+  every OpAMP surface is served on, the Server's two planes, the Gateway's downstream endpoint and
+  the Supervisor Endpoint ([DEV-ten-crates-drivers-apart §6](adr/DEV-ten-crates-drivers-apart.md)),
+  with its TLS from `hivevm-tls` and its bounds — among them a cap on the connections it holds and
+  the new ones it takes a second, a deadline on the TLS handshake, one timeout on the time to a
+  connection's first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and
+  pings — and `server::pace`, the floor every body and WebSocket message it serves is held to. The
+  same floor holds what it writes: the stream wrapper of each connection times its waiting bytes and
+  ends a connection below the floor
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past the
+  rate, or past the cap where the listener answers, gets one `503` with a spread `Retry-After` over
+  HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is closed on accept
+  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)). The
+  listener draws that spread, and the closing instants of a spread drain, from `random`, as the
+  backoff of `client` draws its jitter. It puts the peer address, the peer certificate, its floor
+  and the set of upgraded sessions into every request. `server::upgrade` is the paced WebSocket
+  upgrade a route of any protocol upgrades through: it checks the opening handshake as RFC 6455
+  asks, lets the application accept or refuse the connection, answers it and takes it over through
+  hyper. Its `Socket` reads the frames through the reader that follows their headers, holds every
+  data message to the listener's floor and asks to close with `1008` below it and with `1001` when
+  the listener's drain reaches the session, and holds the writes to the write floor. After its close
+  frame it reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer
+  sees the close rather than a reset. Every listener chooses the suite by its own order
   ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). A listener holds a
   second, ML-DSA identity and presents it to a peer that names its CA
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)) where
-  `ServerTls::rustls_config` is passed `fleet-tls`'s answer that it loads ML-DSA-65; without it the
+  `ServerTls::rustls_config` is passed `hivevm-tls`'s answer that it loads ML-DSA-65; without it the
   identity is refused, naming the feature. The crate has no `post-quantum` feature
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
-  Behind `client` or `server`, `websocket` is the one configuration of every WebSocket either
-  side opens: the receive limit and a read buffer of 4 KiB, sized to an Agent's messages. It is
-  private to the crate: the opening and the upgrade apply it.
-  Behind `client`, `client::backoff` is the `Backoff` every reconnect and every retry of the Client
-  waits along: exponential from one second to a minute with equal jitter, the first wait after a
-  lost connection drawn over 30 seconds, and a wait a server names floored at the next step and
-  capped at 300 seconds
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind `client` or `server`,
+  `websocket` is the one configuration of every WebSocket either side opens: the receive limit and a
+  read buffer of 4 KiB, sized to an Agent's messages. It is private to the crate: the opening and
+  the upgrade apply it. Behind `client`, `client::backoff` is the `Backoff` every reconnect and
+  every retry of the Client waits along: exponential from one second to a minute with equal jitter,
+  the first wait after a lost connection drawn over 30 seconds, and a wait a server names floored at
+  the next step and capped at 300 seconds
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). The
   Supervisor's restarts of a Managed Process and the package downloads wait along it too.
-  `client::ws` opens a WebSocket within one bound on the name's resolution and one on each
-  address in turn, from a local address where the caller names one; it is the crate's one way to
-  open a WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message
-  limit, the bound and the local address. Behind `client` too, `proxy` holds `Proxy`, the one
-  HTTP proxy `supervisor.toml` names, with the grammar of its URL, its no-proxy list
-  (`Proxy::bypassing`) and its Basic `Proxy-Authorization` value (`Proxy::with_basic`), held
-  wiped on drop, and `Proxy::tunnels`, the one decision of which URLs go through it, where a
-  loopback IP literal and a host the list names never do
+  `client::ws` opens a WebSocket within one bound on the name's resolution and one on each address
+  in turn, from a local address where the caller names one; it is the crate's one way to open a
+  WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message limit,
+  the bound and the local address. Behind `client` too, `proxy` holds `Proxy`, the one HTTP proxy
+  `supervisor.toml` names, with the grammar of its URL, its no-proxy list (`Proxy::bypassing`) and
+  its Basic `Proxy-Authorization` value (`Proxy::with_basic`), held wiped on drop, and
+  `Proxy::tunnels`, the one decision of which URLs go through it, where a loopback IP literal and a
+  host the list names never do
   ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
-  `client::https` builds every HTTPS client of the Client from `fleet-tls`'s builder, with a
-  custom `reqwest` proxy whose function is `Proxy::tunnels` for `https://` URLs alone, or with no
-  proxy; `fleet-tls`'s builder itself reads no proxy from the environment.
-  `open_through` takes a `Proxy` besides: where the
-  proxy's decision sends the endpoint through it, each address of the proxy gets the TCP
-  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB (crate-private, so the
-  fuzz target `connect_answer` compiles that file by its path, Q-2), the TLS handshake
-  and the upgrade within one bound,
-  on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
-  `200` ends the attempt with `Connect::Tunnel`. `opamp-connect`'s connection description carries
-  the proxy, so the Client's runtime on both transports, the probe of an offered endpoint and the
-  Gateway's upstream pool open through it; the Client's downloads, floors, own telemetry and the
-  Gateway's fetches build their clients through `client::https` with it. It holds `Silence`, the
-  ping and end bounds of a silent WebSocket, and `Liveness`, the watch that reads a socket within
-  them and tells its caller when to ping and when to end; `opamp-connect`'s WebSocket driver and
-  the Gateway's upstream pool read their sockets through it. `client` turns on `response`, which
-  adds `reqwest` alone. Its adapter `response` holds what a client reads of an HTTP response:
-  `read_within`, a body read into memory within a limit, refused before it is read when its
-  `Content-Length` states more and at the first chunk past the limit otherwise, with an error that
-  says which, so that each caller words the refusal itself; `retry_after`, the `Retry-After` of a
-  header map in delta-seconds; and `retry_after_seconds`, the reading of the value.
-  `opamp-connect`'s drivers, the Client's package download, the Gateway's fetches of the
-  revocation list and the floors, and the operator tool read through it.
-- **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
-  named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
+  `client::https` builds every HTTPS client of the Client from `hivevm-tls`'s builder, with a custom
+  `reqwest` proxy whose function is `Proxy::tunnels` for `https://` URLs alone, or with no proxy;
+  `hivevm-tls`'s builder itself reads no proxy from the environment. `open_through` takes a `Proxy`
+  besides: where the proxy's decision sends the endpoint through it, each address of the proxy gets
+  the TCP connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB (crate-private,
+  so the fuzz target `connect_answer` compiles that file by its path, Q-2), the TLS handshake and
+  the upgrade within one bound, on the same TCP stream, so the socket type is the same; a proxy that
+  answers anything but a `200` ends the attempt with `Connect::Tunnel`. `hivevm-opamp-connect`'s
+  connection description carries the proxy, so the Client's runtime on both transports, the probe of
+  an offered endpoint and the Gateway's upstream pool open through it; the Client's downloads,
+  floors, own telemetry and the Gateway's fetches build their clients through `client::https` with
+  it. It holds `Silence`, the ping and end bounds of a silent WebSocket, and `Liveness`, the watch
+  that reads a socket within them and tells its caller when to ping and when to end;
+  `hivevm-opamp-connect`'s WebSocket driver and the Gateway's upstream pool read their sockets
+  through it. `client` turns on `response`, which adds `reqwest` alone. Its adapter `response` holds
+  what a client reads of an HTTP response: `read_within`, a body read into memory within a limit,
+  refused before it is read when its `Content-Length` states more and at the first chunk past the
+  limit otherwise, with an error that says which, so that each caller words the refusal itself;
+  `retry_after`, the `Retry-After` of a header map in delta-seconds; and `retry_after_seconds`, the
+  reading of the value. `hivevm-opamp-connect`'s drivers, the Client's package download, the
+  Gateway's fetches of the revocation list and the floors, and the operator tool read through it.
+- **`hivevm-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
+  named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
   ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads
-  PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads PEM
+  (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
-  It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
-  a client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
-  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by
-  its `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
-  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
-  In every build, `fleet_tls::offers_x25519mlkem768` and `fleet_tls::ml_dsa::available` answer
+  It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs a
+  client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
+  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by its
+  `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
+  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring. In
+  every build, `hivevm_tls::offers_x25519mlkem768` and `hivevm_tls::ml_dsa::available` answer
   whether the provider offers the hybrid and verifies and loads ML-DSA-65, and
-  `fleet_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
+  `hivevm_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
   answers ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). With the
   `post-quantum` feature, `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's
-  algorithms through `fleet-pki`, and loads an ML-DSA-65 key and signs with it through `fleet-pki`'s
-  `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers `0x0905` alone
-  and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its HTTPS clients
-  take the rustls configuration it builds; its exempt form (`ClientTls::exempt`) offers and
-  accepts what it would without the anchor
+  algorithms through `hivevm-pki`, and loads an ML-DSA-65 key and signs with it through
+  `hivevm-pki`'s `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers
+  `0x0905` alone and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its
+  HTTPS clients take the rustls configuration it builds; its exempt form (`ClientTls::exempt`)
+  offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
-- **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
+- **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
   ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
@@ -254,7 +246,7 @@ Ten crates in one workspace
   a certificate and verifies a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
-  that turns `issue` on. `fleet-pki` and `fleet-tls` are the only crates whose code changes with
+  that turns `issue` on. `hivevm-pki` and `hivevm-tls` are the only crates whose code changes with
   `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
   tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
   and checks that the three programs compile without it. `dependency_direction.rs` holds the
@@ -267,12 +259,12 @@ Ten crates in one workspace
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `fleet-pki`'s `ml_dsa`, in
+  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `hivevm-pki`'s `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
   [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
-  a CSR by the adapter `csr` through `fleet-pki`'s — the URI that names a certificate's host and
+  a CSR by the adapter `csr` through `hivevm-pki`'s — the URI that names a certificate's host and
   the host a certificate that names none is taken for (`host`), with the host a certificate names
   read by the adapter `host::read`, when a
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
@@ -282,7 +274,7 @@ Ten crates in one workspace
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
-  the first certificate of a CA file is read by `fleet_tls::first_certificate` — and the
+  the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
   `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
@@ -290,7 +282,7 @@ Ten crates in one workspace
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
   token's signature
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
-  It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
+  It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
   ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
@@ -315,20 +307,20 @@ Ten crates in one workspace
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
   of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa` makes the ML-DSA-65 CAs and
-  server certificates through `fleet_pki::ml_dsa`, on its `Subject` and `AltName` and as its PEM
+  server certificates through `hivevm_pki::ml_dsa`, on its `Subject` and `AltName` and as its PEM
   (SEC-agent-plane-ml-dsa-chains), and `package` makes the ML-DSA-65 package key from its seed and
   signs with it there too. The crate names neither `ml-dsa` nor `x509-cert`, and no code of it
-  changes with `post-quantum`: `main` passes `fleet_pki::ml_dsa::available` to `package` and
+  changes with `post-quantum`: `main` passes `hivevm_pki::ml_dsa::available` to `package` and
   `pki`, which refuse every ML-DSA option where it answers "absent"
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `gpgv` verifies an
   upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
   `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
   upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
   `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
-  `fleet_transport::response::read_within`, and it
-  names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
-  through it. It builds its HTTPS clients with `fleet-tls` and names neither `opamp` nor
-  `opamp-connect`. The crate
+  `hivevm_transport::response::read_within`, and it
+  names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
+  through it. It builds its HTTPS clients with `hivevm-tls` and names neither `hivevm-opamp` nor
+  `hivevm-opamp-connect`. The crate
   depends on neither end: what it shares with the Client — the 7z Unix-mode convention
   (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
   keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
@@ -478,7 +470,7 @@ nowhere and the test does not exempt it.
   8. The round of an Agent's report — a report processed under the Agent's lock, its record
      created, taken or settled, the reply and the connection settings it is offered, a goodbye and a
      forget — is the core module `fleet::session`, behind the same `AppState` entry points. What
-     the protocol decides of a report in that round is `opamp::server::protocol`'s.
+     the protocol decides of a report in that round is `hivevm_opamp::server::protocol`'s.
 
   The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
   context imports by name what it takes from the root, from its siblings and from the crate;
@@ -521,7 +513,7 @@ nowhere and the test does not exempt it.
   bootstrap_ca_file` there is no bootstrap one, and any other fails admission
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). The enrolment
   listener is a third listener of an instance that opens the Agent plane, at `[enrolment]
-  token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it loads ML-DSA-65,
+  token_listen`, and opens no plane of its own. Where `hivevm-tls` answers that it loads ML-DSA-65,
   the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside the classical one,
   and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start take
@@ -603,7 +595,7 @@ nowhere and the test does not exempt it.
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
-  key, which `ca` signs with the ML-DSA client CA where `fleet-tls` answers that the build carries
+  key, which `ca` signs with the ML-DSA client CA where `hivevm-tls` answers that the build carries
   ML-DSA-65, is a renewal or a move a Host makes at once
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
@@ -752,36 +744,30 @@ nowhere and the test does not exempt it.
   `connection::transport` describes the upstream `Connection` from `supervisor.toml` and runs the
   Engine over it. The settings verification in `connection::settings`, the Gateway's upstream pool
   (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
-  (`supervisor::endpoint`) use the same `opamp`, `opamp-connect`, `fleet-transport` and `fleet-tls`
-  building blocks ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
-  The Gateway's
-  `revocations` keeps the list it fetches from its Server and refuses what that list names
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
-  and its `floors` fetches both floors routes and hands the hosts behind it, on each, what it
-  last fetched from that route,
-  behind the same verdict
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)).
-  The Gateway's `cache` sees every offer `registry` hands down, fetches each artifact offered on
-  the Server's route once into the state directory, and serves it on the downstream download route
-  to the hosts it was offered to
-  ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). The route reads
-  the held file one chunk at a time, as the response asks for it, and holds no thread while its
-  peer waits.
-  Which host the Gateway takes to speak for an `instance_uid` is decided in the core module
+  (`supervisor::endpoint`) use the same `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`
+  and `hivevm-tls` building blocks
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)). The Gateway's `revocations`
+  keeps the list it fetches from its Server and refuses what that list names
+  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)), and its `floors` fetches both floors
+  routes and hands the hosts behind it, on each, what it last fetched from that route, behind the
+  same verdict ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)).
+  The Gateway's `cache` sees every offer `registry` hands down, fetches each artifact offered on the
+  Server's route once into the state directory, and serves it on the downstream download route to
+  the hosts it was offered to
+  ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). The route reads the
+  held file one chunk at a time, as the response asks for it, and holds no thread while its peer
+  waits. Which host the Gateway takes to speak for an `instance_uid` is decided in the core module
   `gateway::policy`; the cache holds the bindings and keeps them across restarts in the journal
   `gateway::store` reads and writes beside the artifacts; while that journal cannot be read the
-  Gateway carries no downstream Agent
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
-  With a bootstrap CA the Gateway tells an
-  enrolling peer from a member and relays its one plain-HTTP enrolment request without a binding
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
+  Gateway carries no downstream Agent ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). With
+  a bootstrap CA the Gateway tells an enrolling peer from a member and relays its one plain-HTTP
+  enrolment request without a binding ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
   `gateway::rate` holds a token bucket per downstream host, or per enrolling peer's address, in a
   table of `fleet_core::rate`; the downstream endpoint and the download route take a token before
-  they do anything else
-  ([CLT-gateway-rate-limits-hosts](adr/CLT-gateway-rate-limits-hosts.md)).
-  The downstream listener holds at most `[gateway] max_connections`. Past the cap it answers
-  through `fleet_transport::server::listen` and counts the refusal. `registry` hands a Server
-  message to a downstream peer without waiting, and cuts a peer whose queue is full
+  they do anything else ([CLT-gateway-rate-limits-hosts](adr/CLT-gateway-rate-limits-hosts.md)). The
+  downstream listener holds at most `[gateway] max_connections`. Past the cap it answers through
+  `hivevm_transport::server::listen` and counts the refusal. `registry` hands a Server message to a
+  downstream peer without waiting, and cuts a peer whose queue is full
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
 - **Client engine** — `engine` routes the Server's replies to the Agents over one connection
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry

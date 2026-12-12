@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the order of the cipher suites of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/fleet-transport/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
+- **Applies to:** the order of the cipher suites of `fleet_tls::provider()` in `crates/hivevm-tls/src/lib.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/hivevm-transport/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
 
 ## Context
 
@@ -177,9 +177,9 @@ None.
 
 Tests that cite this record with `Verifies: SEC-suites-prefer-256-bit-keys`:
 
-- in `crates/fleet-tls/src/lib.rs`, that `provider()` lists AES-256-GCM, ChaCha20-Poly1305 and
+- in `crates/hivevm-tls/src/lib.rs`, that `provider()` lists AES-256-GCM, ChaCha20-Poly1305 and
   AES-128-GCM in this order, in a build with the feature and without;
-- in `crates/fleet-transport/src/server/listen.rs`, each with this project's client configuration
+- in `crates/hivevm-transport/src/server/listen.rs`, each with this project's client configuration
   or a client of a given suite list against a listener of `ServerTls::rustls_config`, the
   handshake run in memory:
   - that this project's client and listener negotiate `TLS13_AES_256_GCM_SHA384`;

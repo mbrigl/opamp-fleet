@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the key exchange groups of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/fleet-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-tls`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
+- **Applies to:** the key exchange groups of `fleet_tls::provider()` in `crates/hivevm-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/hivevm-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-tls`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
 
 ## Context
 
@@ -257,7 +257,7 @@ None.
 
 Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`:
 
-- in `crates/fleet-tls/src/x25519_mlkem768.rs`, compiled with the feature:
+- in `crates/hivevm-tls/src/x25519_mlkem768.rs`, compiled with the feature:
   - that the group is offered for TLS 1.3 alone;
   - that an encapsulation to a client share and its decapsulation give one 64-byte secret, ML-KEM
     first, and that the shares have the lengths of clause 2;
@@ -270,7 +270,7 @@ Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`
   - that a tampered server share fails the handshake;
   - that the group's key generation and encapsulation give the keys, ciphertext and secret of NIST
     ACVP vectors, and that its decapsulation gives the secret back;
-- in `crates/fleet-tls/src/lib.rs`, that a default build's `provider()` offers no hybrid group, and
+- in `crates/hivevm-tls/src/lib.rs`, that a default build's `provider()` offers no hybrid group, and
   that a build with the feature offers it first and X25519 beside it;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the `post-quantum` feature of each
   shipped crate turns on that of `fleet-tls`, that `deny.toml` names the targets of the release

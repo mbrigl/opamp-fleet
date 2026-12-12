@@ -3,8 +3,8 @@
 
 mod support;
 
-use opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 
 fn offer() -> fleet_server::fleet::TelemetryOffer {
@@ -102,7 +102,9 @@ async fn a_withdrawn_signal_is_offered_as_an_empty_destination() {
         "a withdrawal carries no credential"
     );
     assert!(
-        reply.capabilities & opamp::proto::ServerCapabilities::OffersConnectionSettings as u64 != 0,
+        reply.capabilities
+            & hivevm_opamp::proto::ServerCapabilities::OffersConnectionSettings as u64
+            != 0,
         "a Server with a withdrawal to make has something to offer"
     );
 }
@@ -132,7 +134,9 @@ async fn a_telemetry_only_server_declares_that_it_offers_connection_settings() {
     let reply = exchange(&server, report(AgentCapabilities::ReportsOwnMetrics as u64)).await;
 
     assert!(
-        reply.capabilities & opamp::proto::ServerCapabilities::OffersConnectionSettings as u64 != 0,
+        reply.capabilities
+            & hivevm_opamp::proto::ServerCapabilities::OffersConnectionSettings as u64
+            != 0,
         "the offer below is exactly the capability being exercised"
     );
     assert!(reply.connection_settings.is_some());

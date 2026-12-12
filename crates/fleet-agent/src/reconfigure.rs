@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use opamp::proto::{AgentRemoteConfig, AgentToServer};
+use hivevm_opamp::proto::{AgentRemoteConfig, AgentToServer};
 use tracing::{info, instrument, warn, Instrument as _};
 use zeroize::Zeroizing;
 
@@ -674,7 +674,7 @@ pub fn offered_blocks(
     crate::platform::storage::check_entry_names(offer)?;
     // Entries in name order: the composed map is unordered on the wire, and the written file
     // should not depend on iteration luck.
-    let mut entries: Vec<(&String, &opamp::proto::AgentConfigObject)> = map.iter().collect();
+    let mut entries: Vec<(&String, &hivevm_opamp::proto::AgentConfigObject)> = map.iter().collect();
     entries.sort_by_key(|(name, _)| name.as_str());
 
     let mut blocks = Vec::new();
@@ -933,7 +933,7 @@ fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use opamp::proto::{AgentConfigMap, AgentConfigObject};
+    use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject};
 
     /// The purge of an apply without a second service: moved aside, then deleted.
     fn purge_removed(config: &ClientConfig, removed: &[String]) {
@@ -1427,7 +1427,7 @@ mod tests {
     /// Verifies: CLT-server-manages-set-and-logging
     #[tokio::test]
     async fn a_delivered_set_cannot_switch_remote_config_back_on_for_a_listed_name() {
-        use opamp::proto::{AgentCapabilities, RemoteConfigStatuses};
+        use hivevm_opamp::proto::{AgentCapabilities, RemoteConfigStatuses};
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         let section = "[supervisors]\nremote_config_disabled = [\"agent\"]\n\
@@ -1504,7 +1504,7 @@ mod tests {
     /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_supervisor_named_after_an_entry_of_the_clients_is_refused() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         let dir = tempfile::tempdir().expect("tempdir");
         let state = dir.path().join("state");
         let path = dir.path().join("supervisor.toml");
@@ -2312,7 +2312,7 @@ mod tests {
         use crate::platform::storage::{HighWaterFile, Storage, HIGH_WATER_FILE};
         use crate::supervisor::agent::AgentState;
         use crate::supervisor::ports::HighWaterMarks;
-        use opamp::proto::ServerToAgent;
+        use hivevm_opamp::proto::ServerToAgent;
         use std::sync::Arc;
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2338,12 +2338,12 @@ mod tests {
         };
         let offer = |agent: &mut AgentState, version: &str| {
             let handled = agent.handle(&ServerToAgent {
-                packages_available: Some(opamp::proto::PackagesAvailable {
+                packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                     packages: [(
                         "otelcol".to_string(),
-                        opamp::proto::PackageAvailable {
+                        hivevm_opamp::proto::PackageAvailable {
                             version: version.to_string(),
-                            file: Some(opamp::proto::DownloadableFile {
+                            file: Some(hivevm_opamp::proto::DownloadableFile {
                                 download_url: "/x".to_string(),
                                 content_hash: b"chash".to_vec(),
                                 ..Default::default()
@@ -2571,7 +2571,7 @@ mod tests {
     /// Verifies: CLT-supervisor-set-reconciled-at-start
     #[tokio::test]
     async fn a_comment_or_a_reformatted_file_is_no_difference() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         let dir = tempfile::tempdir().expect("tempdir");
         let other = "[[supervisor]]\ntype = \"command\"\nname = \"other\"\ncommand = \"agent\"\n";
         let reformatted = "# the other one first, edited by hand\n\
@@ -2605,7 +2605,7 @@ mod tests {
     /// Verifies: CLT-supervisor-set-reconciled-at-start
     #[tokio::test]
     async fn the_servers_offer_of_the_stored_hash_is_applied_after_a_difference() {
-        use opamp::proto::{RemoteConfigStatuses, ServerToAgent};
+        use hivevm_opamp::proto::{RemoteConfigStatuses, ServerToAgent};
         let dir = tempfile::tempdir().expect("tempdir");
         let mut config = stored_and_edited(dir.path(), EDITED, AGENT);
         let (_tx, shutdown) = crate::shutdown::shutdown_channel();
@@ -2706,7 +2706,7 @@ mod tests {
     }
 
     /// The status the Client's own Agent reports next.
-    fn self_status(engine: &mut Engine) -> opamp::proto::RemoteConfigStatus {
+    fn self_status(engine: &mut Engine) -> hivevm_opamp::proto::RemoteConfigStatus {
         engine.poll_reports()[0]
             .remote_config_status
             .clone()
@@ -2721,7 +2721,7 @@ mod tests {
     /// Verifies: CLT-log-level-raised-remotely
     #[tokio::test(start_paused = true)]
     async fn an_offered_level_is_applied_and_falls_back_after_its_time() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         use std::time::Duration;
         let (level, _guard, lines) = reloadable_filter();
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2789,7 +2789,7 @@ mod tests {
     /// Verifies: CLT-log-level-raised-remotely
     #[tokio::test]
     async fn an_unknown_level_fails_the_offer_before_anything_stops() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         for (entries, reason) in [
             (
                 vec![("fleet", "[logging]\nlevel = \"loud\"\n")],
@@ -2845,7 +2845,7 @@ mod tests {
     /// Verifies: CLT-log-level-raised-remotely
     #[tokio::test]
     async fn a_stored_offer_raises_no_level_at_start() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         let dir = tempfile::tempdir().expect("tempdir");
         let config = stored_and_edited(dir.path(), AGENT, &format!("{AGENT}{DEBUG}"));
         let (_tx, shutdown) = crate::shutdown::shutdown_channel();
@@ -2870,7 +2870,7 @@ mod tests {
     /// Verifies: CLT-log-level-raised-remotely
     #[tokio::test]
     async fn an_applied_level_leaves_the_file_unchanged() {
-        use opamp::proto::RemoteConfigStatuses;
+        use hivevm_opamp::proto::RemoteConfigStatuses;
         let dir = tempfile::tempdir().expect("tempdir");
         let mut config = stored_and_edited(dir.path(), AGENT, AGENT);
         let path = config.path.clone().expect("path");

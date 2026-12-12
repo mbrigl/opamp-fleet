@@ -12,7 +12,7 @@ use std::time::Duration;
 use axum::extract::Request;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use fleet_transport::server::listen::PeerCertificate;
+use hivevm_transport::server::listen::PeerCertificate;
 use tokio::time::Instant;
 use tracing::{info, warn};
 
@@ -206,7 +206,7 @@ mod tests {
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[tokio::test]
     async fn a_gateway_serves_each_floors_route_from_its_own_fetch() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let alone = r#"{"otelcol":{"signature":"07","version":"2.0.0"}}"#;
         let pair = r#"{"otelcol":{"signature":"07","signature_ml_dsa":"05","version":"2.0.0"}}"#;
         let pairs_up = Arc::new(Mutex::new(true));

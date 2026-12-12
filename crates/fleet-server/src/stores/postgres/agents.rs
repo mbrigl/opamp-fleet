@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use super::Cached as GenericClient;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 
 use super::notify::{follow_commit, notify, will_follow};
@@ -1834,12 +1834,12 @@ mod tests {
             .get_or_insert_with(Default::default)
             .non_identifying_attributes
             .extend([
-                opamp::attributes::string_attr("zone", "b"),
+                hivevm_opamp::attributes::string_attr("zone", "b"),
                 // Taken, and no value a Selector matches: no pair to suggest.
-                opamp::proto::KeyValue {
+                hivevm_opamp::proto::KeyValue {
                     key: "port".to_string(),
-                    value: Some(opamp::proto::AnyValue {
-                        value: Some(opamp::proto::any_value::Value::IntValue(8)),
+                    value: Some(hivevm_opamp::proto::AnyValue {
+                        value: Some(hivevm_opamp::proto::any_value::Value::IntValue(8)),
                     }),
                 },
             ]);
@@ -2973,7 +2973,7 @@ mod tests {
             ))
         };
         let mut full = record();
-        full.package_statuses = Some(opamp::proto::PackageStatuses {
+        full.package_statuses = Some(hivevm_opamp::proto::PackageStatuses {
             error_message: "a package".to_string(),
             ..Default::default()
         });
@@ -3665,8 +3665,8 @@ mod tests {
                 .get_or_insert_with(Default::default)
                 .non_identifying_attributes
                 .extend([
-                    opamp::attributes::string_attr("supervisor.kind.collector", "1"),
-                    opamp::attributes::string_attr("host.id", "m1"),
+                    hivevm_opamp::attributes::string_attr("supervisor.kind.collector", "1"),
+                    hivevm_opamp::attributes::string_attr("host.id", "m1"),
                 ]);
             client
         };

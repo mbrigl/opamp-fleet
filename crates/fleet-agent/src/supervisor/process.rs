@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use opamp::proto::{AgentDescription, ComponentHealth};
+use hivevm_opamp::proto::{AgentDescription, ComponentHealth};
 use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
@@ -26,7 +26,7 @@ use crate::supervisor::ports::{
     REFUSED, UNREACHABLE,
 };
 use crate::supervisor::restart::{AfterFailure, RestartPolicy};
-use fleet_transport::client::Backoff;
+use hivevm_transport::client::Backoff;
 
 /// How a plugin wants its Managed Process invoked, rebuilt whenever the configuration changed.
 #[derive(Clone)]
@@ -2019,8 +2019,8 @@ pub async fn probe_version(
             info!(program = %program.display(), version = %version, "version probed");
             events
                 .send(ProcessEvent::Description(AgentDescription {
-                    identifying_attributes: vec![opamp::attributes::string_attr(
-                        opamp::attributes::SERVICE_VERSION,
+                    identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
+                        hivevm_opamp::attributes::SERVICE_VERSION,
                         &version,
                     )],
                     non_identifying_attributes: Vec::new(),
@@ -2875,7 +2875,7 @@ mod tests {
         assert_eq!(commanded, vec![RestartCause::Command]);
         commands
             .send(ProcessCommand::ApplyConfig {
-                config: opamp::proto::AgentRemoteConfig {
+                config: hivevm_opamp::proto::AgentRemoteConfig {
                     config_hash: vec![1],
                     ..Default::default()
                 },
@@ -2917,7 +2917,7 @@ mod tests {
         let run = tokio::spawn(runner.run(shutdown));
         commands
             .send(ProcessCommand::ApplyConfig {
-                config: opamp::proto::AgentRemoteConfig {
+                config: hivevm_opamp::proto::AgentRemoteConfig {
                     config_hash: vec![9],
                     ..Default::default()
                 },
@@ -3781,7 +3781,7 @@ mod tests {
             .and_then(|v| v.value);
         assert_eq!(
             version,
-            Some(opamp::proto::any_value::Value::StringValue(
+            Some(hivevm_opamp::proto::any_value::Value::StringValue(
                 "1.2.3".to_string()
             ))
         );

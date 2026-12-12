@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use opamp::proto::AgentToServer;
+use hivevm_opamp::proto::AgentToServer;
 
 use crate::domain::agent_store::{Creation, Pin};
 use crate::domain::configs::Revision;
@@ -25,9 +25,12 @@ pub(super) fn report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     AgentToServer {
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
-        capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+        capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
         agent_description: Some(AgentDescription {
-            identifying_attributes: vec![opamp::attributes::string_attr("service.name", "otelcol")],
+            identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
+                "service.name",
+                "otelcol",
+            )],
             ..Default::default()
         }),
         ..Default::default()
@@ -95,7 +98,7 @@ pub(super) fn report_listed(
     let pairs = |pairs: &[(&str, &str)]| {
         pairs
             .iter()
-            .map(|(key, value)| opamp::attributes::string_attr(key, value))
+            .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
             .collect()
     };
     let message = AgentToServer {
@@ -293,7 +296,7 @@ pub(super) fn report_over(
         .expect("described")
         .non_identifying_attributes = pairs
         .iter()
-        .map(|(key, value)| opamp::attributes::string_attr(key, value))
+        .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
         .collect();
     state.process_presented(
         message,
@@ -311,7 +314,7 @@ pub(super) fn report_over(
 
 pub(super) fn restartable(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     let mut msg = report(uid, sequence_num);
-    msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+    msg.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     msg
 }
 

@@ -20,8 +20,8 @@ use fleet_server::stores::postgres::{Database, Migration, Opening, MIGRATIONS, U
 use fleet_server::trust::enrolment::Enrolment;
 use fleet_server::trust::revocation::{CertId, Revocations};
 use fleet_server::Records;
-use opamp::proto::{AgentCapabilities, AgentToServer};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentCapabilities, AgentToServer};
+use hivevm_opamp::uid::InstanceUid;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
 #[path = "support/token.rs"]
@@ -115,9 +115,9 @@ impl Session {
     async fn open(self) -> tokio_postgres::Client {
         match self.roots {
             Some(roots) => {
-                fleet_tls::install_ring_provider();
+                hivevm_tls::install_ring_provider();
                 let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                    fleet_tls::client_builder()
+                    hivevm_tls::client_builder()
                         .with_root_certificates(roots)
                         .with_no_client_auth(),
                 );
@@ -280,7 +280,7 @@ impl Schema {
             .user(&self.config.user)
             .password(password.trim());
         let roots = self.config.ca_file.as_ref().map(|path| {
-            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            hivevm_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -346,7 +346,7 @@ impl Pki {
     }
 
     fn authorities(&self) -> Vec<fleet_server::trust::revocation::Authority> {
-        let der = fleet_tls::certificates(self.ca_pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(self.ca_pem.as_bytes()).expect("pem");
         let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         vec![fleet_server::trust::revocation::Authority {
             role: "client".to_string(),
@@ -628,7 +628,7 @@ impl Instance {
         gated: Option<Gated>,
         planes: OpenPlanes,
     ) -> Self {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let name = schema.name.clone();
         // The tokens' table is migration 25: a release before it, on the schema it leaves, has no
@@ -973,11 +973,11 @@ type Socket =
 /// A WebSocket to `instance`'s Agent plane presenting `cert`.
 async fn websocket(instance: &Instance, pki: &Pki, cert: &str, key: &str) -> Socket {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-    let config = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let config = hivevm_tls::client_builder()
+        .with_root_certificates(hivevm_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-            fleet_tls::private_key(key.as_bytes()).expect("key"),
+            hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+            hivevm_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     let request = format!("wss://localhost:{}/v1/opamp", instance.agent.port())
@@ -1007,7 +1007,7 @@ async fn exchange(socket: &mut Socket) {
         capabilities: AgentCapabilities::ReportsStatus as u64,
         ..Default::default()
     };
-    let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
     socket.send(Ws::Binary(framed.into())).await.expect("send");
     loop {
         match tokio::time::timeout(Duration::from_secs(5), socket.next())
@@ -1040,7 +1040,7 @@ async fn closed_within(socket: &mut Socket, within: Duration) -> Option<(u16, St
 }
 
 fn cert_id(pem: &str) -> CertId {
-    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+    let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
     fleet_server::trust::ca::facts(der[0].as_ref())
         .expect("facts")
         .id
@@ -1511,7 +1511,7 @@ async fn an_instance_whose_clock_jumps_past_its_lapse_serves_nothing_until_it_ho
         capabilities: AgentCapabilities::ReportsStatus as u64,
         ..Default::default()
     };
-    let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
     // The send may already find the session cut.
     let _ = session.send(Ws::Binary(framed.into())).await;
     match tokio::time::timeout(Duration::from_secs(5), client.get(&url).send()).await {
@@ -2226,8 +2226,9 @@ async fn a_restart_requested_while_the_listening_connection_was_cut_is_sent_once
         .await
         .expect("B did not send the restart once it listened again");
     assert!(
-        sent.command
-            .is_some_and(|command| command.r#type == opamp::proto::CommandType::Restart as i32),
+        sent.command.is_some_and(
+            |command| command.r#type == hivevm_opamp::proto::CommandType::Restart as i32
+        ),
         "B sent something else"
     );
 }
@@ -2403,7 +2404,7 @@ async fn an_etag_one_instance_answered_is_answered_304_by_another() {
     let b = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
     let (cert, key) = pki.issue_to_host("gw-1");
     let gateway = agent_client(&pki, &cert, &key);
-    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
+    let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem");
     let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     let on_a = a.revocations.clone();
     let marked = tokio::task::spawn_blocking(move || {
@@ -2528,7 +2529,7 @@ impl fleet_server::trust::signing::CertificateSigner for Issuing {
             ca_key_pem: self.ca_key_pem.clone(),
         };
         let (pem, _) = pki.issue_to_host(host);
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
         let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         Ok(fleet_server::trust::revocation::Signed { pem, facts })
     }
@@ -2759,7 +2760,7 @@ fn issue_bootstrap(bootstrap: &Pki) -> (String, String) {
 
 /// A report of `uid` that asks for a certificate for `csr`.
 fn csr_report(uid: &InstanceUid, csr: String) -> AgentToServer {
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         CertificateRequest, ConnectionSettingsRequest, OpAmpConnectionSettingsRequest,
     };
     AgentToServer {
@@ -2795,7 +2796,7 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> (String, KeyPair) {
     use rcgen::{PublicKeyData as _, SigningKey as _};
     use sha2::{Digest, Sha256};
     let new_key = KeyPair::generate().expect("new key");
-    let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem")[0]
+    let old_der = hivevm_tls::certificates(old_pem.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec();
     let signature = old_key
@@ -2825,7 +2826,7 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> (String, KeyPair) {
 async fn certificate_for(socket: &mut Socket, report: &AgentToServer, within: Duration) -> String {
     use futures_util::SinkExt;
     use tokio_tungstenite::tungstenite::Message as Ws;
-    let framed = opamp::frame::encode_within(report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(report, usize::MAX).expect("frame");
     socket.send(Ws::Binary(framed.into())).await.expect("send");
     let deadline = tokio::time::Instant::now() + within;
     loop {
@@ -2847,7 +2848,7 @@ async fn certificate_for(socket: &mut Socket, report: &AgentToServer, within: Du
 fn signed_by(pem: &str, ca_pem: &str) -> bool {
     use x509_parser::prelude::{FromDer, X509Certificate};
     let der = |pem: &str| {
-        fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
+        hivevm_tls::certificates(pem.as_bytes()).expect("pem")[0]
             .as_ref()
             .to_vec()
     };
@@ -3087,7 +3088,7 @@ async fn enrol(instance: &Instance, pki: &Pki, bootstrap: &Pki) -> Option<String
     let mut socket = websocket(instance, pki, &bootstrap_cert, &bootstrap_key).await;
     let (csr, _) = fresh_csr();
     let report = csr_report(&InstanceUid::default(), csr);
-    let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
     socket.send(Ws::Binary(framed.into())).await.expect("send");
     next_message(&mut socket, Duration::from_secs(20))
         .await
@@ -3273,7 +3274,7 @@ async fn an_instance_reads_nothing_again_for_its_own_notifications() {
 async fn next_message(
     session: &mut Socket,
     within: Duration,
-) -> Option<opamp::proto::ServerToAgent> {
+) -> Option<hivevm_opamp::proto::ServerToAgent> {
     use futures_util::StreamExt;
     use tokio_tungstenite::tungstenite::Message as Ws;
     let deadline = tokio::time::Instant::now() + within;
@@ -3281,7 +3282,7 @@ async fn next_message(
         match tokio::time::timeout_at(deadline, session.next()).await {
             Err(_) => return None,
             Ok(Some(Ok(Ws::Binary(bytes)))) => {
-                return Some(opamp::frame::decode(&bytes, usize::MAX).expect("decode"));
+                return Some(hivevm_opamp::frame::decode(&bytes, usize::MAX).expect("decode"));
             }
             Ok(Some(Ok(_))) => continue,
             other => panic!("the session ended: {other:?}"),
@@ -3295,7 +3296,7 @@ async fn next_message(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_agent() {
     use futures_util::SinkExt;
-    use opamp::proto::{AgentDescription, AnyValue, KeyValue};
+    use hivevm_opamp::proto::{AgentDescription, AnyValue, KeyValue};
     use tokio_tungstenite::tungstenite::Message as Ws;
     let Some(schema) = Schema::named() else {
         return;
@@ -3315,7 +3316,7 @@ async fn a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_a
             identifying_attributes: vec![KeyValue {
                 key: "service.name".to_string(),
                 value: Some(AnyValue {
-                    value: Some(opamp::proto::any_value::Value::StringValue(
+                    value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                         "otelcol".to_string(),
                     )),
                 }),
@@ -3324,7 +3325,7 @@ async fn a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_a
         }),
         ..Default::default()
     };
-    let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
     session.send(Ws::Binary(framed.into())).await.expect("send");
     next_message(&mut session, Duration::from_secs(5))
         .await
@@ -3605,7 +3606,7 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
     let (renewed, _) = pki.issue("edge-01");
     let old = cert_id(&old);
     let renewed = {
-        let der = fleet_tls::certificates(renewed.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(renewed.as_bytes()).expect("pem");
         fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts")
     };
     let renewed_id = renewed.id.clone();
@@ -3725,9 +3726,9 @@ async fn report_as(
     capabilities: u64,
     attributes: Attributes<'_>,
     healthy: bool,
-) -> opamp::proto::ServerToAgent {
+) -> hivevm_opamp::proto::ServerToAgent {
     use futures_util::SinkExt;
-    use opamp::proto::{AgentDescription, AnyValue, ComponentHealth, KeyValue};
+    use hivevm_opamp::proto::{AgentDescription, AnyValue, ComponentHealth, KeyValue};
     use tokio_tungstenite::tungstenite::Message as Ws;
     let pairs = |pairs: &[(&str, &str)]| {
         pairs
@@ -3735,7 +3736,7 @@ async fn report_as(
             .map(|(key, value)| KeyValue {
                 key: (*key).to_string(),
                 value: Some(AnyValue {
-                    value: Some(opamp::proto::any_value::Value::StringValue(
+                    value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                         (*value).to_string(),
                     )),
                 }),
@@ -3758,7 +3759,7 @@ async fn report_as(
         }),
         ..Default::default()
     };
-    let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+    let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
     session.send(Ws::Binary(framed.into())).await.expect("send");
     next_message(session, Duration::from_secs(5))
         .await
@@ -3878,11 +3879,10 @@ async fn a_restart_requested_through_one_instance_stays_until_the_carrying_insta
                 .expect("request")
         }
     };
-    let is_restart = |message: &opamp::proto::ServerToAgent| {
-        message
-            .command
-            .as_ref()
-            .is_some_and(|command| command.r#type == opamp::proto::CommandType::Restart as i32)
+    let is_restart = |message: &hivevm_opamp::proto::ServerToAgent| {
+        message.command.as_ref().is_some_and(|command| {
+            command.r#type == hivevm_opamp::proto::CommandType::Restart as i32
+        })
     };
 
     assert!(
@@ -4075,7 +4075,7 @@ fn an_agent_forgotten_through_one_instance_is_not_written_again_by_another() {
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64
             | AgentCapabilities::ReportsHealth as u64,
-        health: Some(opamp::proto::ComponentHealth {
+        health: Some(hivevm_opamp::proto::ComponentHealth {
             healthy,
             ..Default::default()
         }),
@@ -4140,7 +4140,7 @@ fn an_agent_rekeyed_at_its_request_keeps_its_stored_record() {
     let rekeyed = a
         .process(
             report(
-                opamp::proto::AgentToServerFlags::RequestInstanceUid as u64,
+                hivevm_opamp::proto::AgentToServerFlags::RequestInstanceUid as u64,
                 2,
             ),
             Transport::WebSocket,
@@ -4202,7 +4202,7 @@ async fn an_agent_rekeyed_through_one_instance_is_dropped_under_its_old_identity
     let rekeyed = tokio::task::spawn_blocking(move || {
         on_a.process(
             report(
-                opamp::proto::AgentToServerFlags::RequestInstanceUid as u64,
+                hivevm_opamp::proto::AgentToServerFlags::RequestInstanceUid as u64,
                 3,
             ),
             Transport::WebSocket,
@@ -4228,7 +4228,7 @@ async fn an_agent_rekeyed_through_one_instance_is_dropped_under_its_old_identity
 async fn a_rollout_counts_only_the_agents_it_released_to() {
     use fleet_server::domain::agent_store::Transport;
     use fleet_server::fleet::{AppState, RolloutError};
-    use opamp::proto::{AgentDescription, AnyValue, KeyValue};
+    use hivevm_opamp::proto::{AgentDescription, AnyValue, KeyValue};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4249,7 +4249,7 @@ async fn a_rollout_counts_only_the_agents_it_released_to() {
             identifying_attributes: vec![KeyValue {
                 key: "service.name".to_string(),
                 value: Some(AnyValue {
-                    value: Some(opamp::proto::any_value::Value::StringValue(
+                    value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                         "otelcol".to_string(),
                     )),
                 }),
@@ -4323,7 +4323,7 @@ fn the_shutdown_flush_writes_only_the_agents_this_instance_heard_from() {
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64
             | AgentCapabilities::ReportsHealth as u64,
-        health: Some(opamp::proto::ComponentHealth {
+        health: Some(hivevm_opamp::proto::ComponentHealth {
             healthy,
             ..Default::default()
         }),
@@ -4378,7 +4378,7 @@ fn the_shutdown_flush_leaves_an_agent_that_moved_to_another_instance_as_that_one
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64
             | AgentCapabilities::ReportsHealth as u64,
-        health: Some(opamp::proto::ComponentHealth {
+        health: Some(hivevm_opamp::proto::ComponentHealth {
             healthy,
             ..Default::default()
         }),
@@ -4428,11 +4428,11 @@ fn the_shutdown_flush_leaves_an_agent_that_moved_away_and_disconnected_as_last_w
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64
             | AgentCapabilities::ReportsHealth as u64,
-        health: Some(opamp::proto::ComponentHealth {
+        health: Some(hivevm_opamp::proto::ComponentHealth {
             healthy,
             ..Default::default()
         }),
-        agent_disconnect: goodbye.then(opamp::proto::AgentDisconnect::default),
+        agent_disconnect: goodbye.then(hivevm_opamp::proto::AgentDisconnect::default),
         ..Default::default()
     };
     let (lease_a, lease_b) = (
@@ -4481,7 +4481,7 @@ fn a_disconnect_is_written_after_an_instance_whose_clock_runs_ahead_held_the_age
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64,
-        agent_disconnect: goodbye.then(opamp::proto::AgentDisconnect::default),
+        agent_disconnect: goodbye.then(hivevm_opamp::proto::AgentDisconnect::default),
         ..Default::default()
     };
     let (lease_a, lease_b) = (
@@ -4531,11 +4531,11 @@ fn a_batch_that_names_its_instance_anew_counts_as_a_take() {
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64
             | AgentCapabilities::ReportsHealth as u64,
-        health: Some(opamp::proto::ComponentHealth {
+        health: Some(hivevm_opamp::proto::ComponentHealth {
             healthy,
             ..Default::default()
         }),
-        agent_disconnect: goodbye.then(opamp::proto::AgentDisconnect::default),
+        agent_disconnect: goodbye.then(hivevm_opamp::proto::AgentDisconnect::default),
         ..Default::default()
     };
     let (lease_a, lease_b) = (
@@ -4588,7 +4588,7 @@ fn the_goodbye_of_an_agent_forgotten_and_connected_again_is_written() {
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64,
-        agent_disconnect: goodbye.then(opamp::proto::AgentDisconnect::default),
+        agent_disconnect: goodbye.then(hivevm_opamp::proto::AgentDisconnect::default),
         ..Default::default()
     };
     let lease = "00000000-0000-7000-8000-00000000000a";
@@ -4631,7 +4631,7 @@ fn the_goodbye_of_an_agent_forgotten_through_another_instance_is_written_where_i
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
         capabilities: AgentCapabilities::ReportsStatus as u64,
-        agent_disconnect: goodbye.then(opamp::proto::AgentDisconnect::default),
+        agent_disconnect: goodbye.then(hivevm_opamp::proto::AgentDisconnect::default),
         ..Default::default()
     };
     let (lease_a, lease_b) = (
@@ -4916,7 +4916,7 @@ fn an_agent_whose_holder_changes_eleven_times_in_a_minute_is_logged_once_as_a_li
 
 /// A first report of `uid`, framed, its answer not awaited: what a peer sends when it connects.
 fn first_report(uid: InstanceUid, sequence_num: u64) -> tokio_tungstenite::tungstenite::Message {
-    use opamp::proto::{AgentDescription, AnyValue, KeyValue};
+    use hivevm_opamp::proto::{AgentDescription, AnyValue, KeyValue};
     let report = AgentToServer {
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
@@ -4925,7 +4925,7 @@ fn first_report(uid: InstanceUid, sequence_num: u64) -> tokio_tungstenite::tungs
             identifying_attributes: vec![KeyValue {
                 key: "service.name".to_string(),
                 value: Some(AnyValue {
-                    value: Some(opamp::proto::any_value::Value::StringValue(
+                    value: Some(hivevm_opamp::proto::any_value::Value::StringValue(
                         "otelcol".to_string(),
                     )),
                 }),
@@ -4935,7 +4935,7 @@ fn first_report(uid: InstanceUid, sequence_num: u64) -> tokio_tungstenite::tungs
         ..Default::default()
     };
     tokio_tungstenite::tungstenite::Message::Binary(
-        opamp::frame::encode_within(&report, usize::MAX)
+        hivevm_opamp::frame::encode_within(&report, usize::MAX)
             .expect("frame")
             .into(),
     )
@@ -5039,9 +5039,9 @@ async fn a_peer_whose_first_reports_wait_keeps_its_agents_identities_on_its_new_
             capabilities: AgentCapabilities::ReportsStatus as u64,
             ..Default::default()
         };
-        report.agent_disconnect = Some(opamp::proto::AgentDisconnect {});
+        report.agent_disconnect = Some(hivevm_opamp::proto::AgentDisconnect {});
         tokio_tungstenite::tungstenite::Message::Binary(
-            opamp::frame::encode_within(&report, usize::MAX)
+            hivevm_opamp::frame::encode_within(&report, usize::MAX)
                 .expect("frame")
                 .into(),
         )
@@ -5401,11 +5401,11 @@ async fn gateway_timed(
 
 /// A WebSocket to the Gateway at `downstream`, presenting `cert`.
 async fn behind(downstream: SocketAddr, pki: &Pki, cert: &str, key: &str) -> Socket {
-    let config = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let config = hivevm_tls::client_builder()
+        .with_root_certificates(hivevm_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-            fleet_tls::private_key(key.as_bytes()).expect("key"),
+            hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+            hivevm_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     tokio_tungstenite::connect_async_tls_with_config(
@@ -5426,7 +5426,7 @@ async fn reported(
     session: &mut Socket,
     uid: InstanceUid,
     sequence_num: &mut u64,
-) -> opamp::proto::ServerToAgent {
+) -> hivevm_opamp::proto::ServerToAgent {
     use futures_util::SinkExt;
     use tokio_tungstenite::tungstenite::Message as Ws;
     for _ in 0..20 {
@@ -5437,7 +5437,7 @@ async fn reported(
             capabilities: AgentCapabilities::ReportsStatus as u64,
             ..Default::default()
         };
-        let framed = opamp::frame::encode_within(&report, usize::MAX).expect("frame");
+        let framed = hivevm_opamp::frame::encode_within(&report, usize::MAX).expect("frame");
         session.send(Ws::Binary(framed.into())).await.expect("send");
         if let Some(reply) = next_message(session, Duration::from_secs(1)).await {
             return reply;

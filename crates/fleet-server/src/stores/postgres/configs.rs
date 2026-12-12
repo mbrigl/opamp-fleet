@@ -631,7 +631,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_collection_keeps_a_stored_revision_a_rollout_pins_meanwhile() {
-        use opamp::uid::InstanceUid;
+        use hivevm_opamp::uid::InstanceUid;
         use std::sync::atomic::{AtomicBool, Ordering};
         let Some(test) = TestDatabase::named() else {
             return;
@@ -750,7 +750,7 @@ mod tests {
             PgConfigBackend::new(database),
         );
         b.save("base", &revision("receivers: {}\n")).expect("save");
-        let uid = opamp::uid::InstanceUid::default();
+        let uid = hivevm_opamp::uid::InstanceUid::default();
         let mut reported = record();
         reported.assignment = None;
         agents.put(&uid, &reported).expect("report");

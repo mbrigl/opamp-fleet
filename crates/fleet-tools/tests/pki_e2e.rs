@@ -33,7 +33,7 @@ async fn until<T>(what: &str, within: Duration, mut probe: impl FnMut() -> Optio
 
 fn authority(file: &Path, role: &str) -> fleet_server::trust::revocation::Authority {
     let pem = std::fs::read(file).expect("read the CA");
-    let der = fleet_tls::certificates(&pem).expect("pem");
+    let der = hivevm_tls::certificates(&pem).expect("pem");
     let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     fleet_server::trust::revocation::Authority {
         role: role.to_string(),
@@ -45,7 +45,7 @@ fn authority(file: &Path, role: &str) -> fleet_server::trust::revocation::Author
 // Verifies: OPS-operator-program-fleetctl
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let server_dir = dir.path().join("server");
     let offline_dir = dir.path().join("offline");
@@ -164,7 +164,7 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
                     .expect("agent plane config"),
             ),
             64,
-            fleet_transport::server::listen::Handle::new(),
+            hivevm_transport::server::listen::Handle::new(),
         )
         .serve(fleet_server::agent_app(state.clone(), admission)),
     );

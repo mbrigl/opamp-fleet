@@ -8,8 +8,10 @@
 //! refused certificate request is told), which it answers with itself and which `session` uses:
 //! `approval` ranks below `session` (SRV-fleet-contexts-call-by-rank).
 
-use opamp::proto::{OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, TlsCertificate};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{
+    OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, TlsCertificate,
+};
+use hivevm_opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
 use crate::domain::agent_store::PersistedAgent;
@@ -604,7 +606,7 @@ impl Recorder for Approving<'_> {
 
 /// The `ServerToAgent` for a report the Server cannot make sense of.
 pub fn bad_request(message: &str) -> ServerToAgent {
-    opamp::server::protocol::bad_request(&[], SERVER_CAPABILITIES, message)
+    hivevm_opamp::server::protocol::bad_request(&[], SERVER_CAPABILITIES, message)
 }
 
 /// What a CSR with a bootstrap proof over a member's certificate is answered (CLT-modes-and-gateway §25).
@@ -665,7 +667,12 @@ pub const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 /// and with `retry_info` says when. It carries the `instance_uid` of the message it answers, the
 /// field a Client and a Gateway route a reply by (SEC-tls13-bounded-input-capped-waits §27).
 pub fn unavailable(instance_uid: &[u8], message: &str) -> ServerToAgent {
-    opamp::server::protocol::unavailable(instance_uid, SERVER_CAPABILITIES, message, RETRY_AFTER)
+    hivevm_opamp::server::protocol::unavailable(
+        instance_uid,
+        SERVER_CAPABILITIES,
+        message,
+        RETRY_AFTER,
+    )
 }
 
 #[cfg(test)]
@@ -761,7 +768,7 @@ mod tests {
 
     /// What a certificate, PEM, says about itself, as the Server reads it.
     fn read_certificate(pem: &str) -> Result<Facts, String> {
-        let der = fleet_tls::certificates(pem.as_bytes())?;
+        let der = hivevm_tls::certificates(pem.as_bytes())?;
         crate::trust::ca::facts(der.first().ok_or("no certificate")?.as_ref())
     }
 
@@ -997,7 +1004,7 @@ mod tests {
         use rcgen::{PublicKeyData as _, SigningKey as _};
         use sha2::{Digest, Sha256};
         let new_key = rcgen::KeyPair::generate().expect("new key");
-        let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem");
+        let old_der = hivevm_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
             .sign(&fleet_core::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),
@@ -1042,7 +1049,7 @@ mod tests {
         )
         .expect("ca key");
         let issuer = rcgen::Issuer::from_ca_cert_pem(&ca_pem, ca_key).expect("issuer");
-        let der = fleet_tls::certificates(of.pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(of.pem.as_bytes()).expect("pem");
         let (_, cert) = x509_parser::certificate::X509Certificate::from_der(
             der.first().expect("one certificate"),
         )
@@ -1343,7 +1350,7 @@ mod tests {
     /// `pem`, and the new key.
     fn moving_from(pem: &str, key: &rcgen::KeyPair) -> (String, String) {
         use rcgen::SigningKey as _;
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
         crate::test_support::ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
             key.sign(message).expect("sign")
         })
@@ -1353,7 +1360,7 @@ mod tests {
     /// certificate `pem`, and the new key.
     fn renewing_ml_dsa(pem: &str, key_pem: &str) -> (String, String) {
         use crate::test_support::ml_dsa_pki;
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
         ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
             ml_dsa_pki::ml_dsa_signs(key_pem, message)
         })
@@ -1618,7 +1625,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let ml_dsa_ca = |dir: &std::path::Path| {
             let pem = std::fs::read_to_string(dir.join("client-ca-ml-dsa.pem")).expect("read");
-            let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+            let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
             let facts = crate::trust::ca::facts(der[0].as_ref()).expect("facts");
             crate::trust::revocation::Authority {
                 role: "client".to_string(),
@@ -1740,7 +1747,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let state = moving_fleet(dir.path());
         let pem = std::fs::read_to_string(dir.path().join("client-ca-ml-dsa.pem")).expect("read");
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
         let facts = crate::trust::ca::facts(der[0].as_ref()).expect("facts");
         let store = Racing {
             files: crate::stores::fs::FsLedgerStore::open(dir.path()).expect("ledger"),
@@ -1792,7 +1799,7 @@ mod tests {
         use base64::Engine as _;
         use rcgen::{PublicKeyData as _, SigningKey as _};
         use sha2::{Digest, Sha256};
-        let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem");
+        let old_der = hivevm_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
             .sign(&fleet_core::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),

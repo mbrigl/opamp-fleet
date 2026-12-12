@@ -1533,7 +1533,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
     let ca_pem = cacert
         .map(|path| std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display())))
         .transpose()?;
-    fleet_tls::client::ClientTls {
+    hivevm_tls::client::ClientTls {
         ca_pem,
         identity: None,
         // The Operator plane serves the classical chain alone, so an ML-DSA CA in `--cacert`
@@ -1619,12 +1619,12 @@ fn passes_cap(read: u64, len: usize, max: u64, url: &str) -> Result<(), String> 
 }
 
 /// A response's body, at most `max` bytes of it (specification Q-2), read with
-/// `fleet_transport::response::read_within`: refused up front when its `Content-Length` states
+/// `hivevm_transport::response::read_within`: refused up front when its `Content-Length` states
 /// more, and as soon as it passes `max` otherwise.
 async fn body_within(response: reqwest::Response, url: &str, max: u64) -> Result<Vec<u8>, String> {
-    use fleet_transport::response::ReadError;
+    use hivevm_transport::response::ReadError;
     let limit = usize::try_from(max).unwrap_or(usize::MAX);
-    fleet_transport::response::read_within(response, limit)
+    hivevm_transport::response::read_within(response, limit)
         .await
         .map_err(|error| match error {
             ReadError::StatedPastLimit { stated, .. } => states_more(url, stated, max),
@@ -2685,7 +2685,7 @@ mod tests {
         use std::io::Write;
 
         // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = format!("http://{}", listener.local_addr().expect("addr"));
@@ -2829,7 +2829,7 @@ mod tests {
         use std::io::Write;
         use std::sync::{Arc, Mutex};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = format!("http://{}", listener.local_addr().expect("addr"));
@@ -2904,7 +2904,7 @@ mod tests {
         use std::io::Write;
         use std::sync::Arc;
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
 
         let ca_key = KeyPair::generate().expect("ca key");
         let mut ca_params = CertificateParams::new(Vec::<String>::new()).expect("ca params");
@@ -2918,7 +2918,7 @@ mod tests {
             .expect("leaf");
 
         let config = Arc::new(
-            rustls::ServerConfig::builder_with_provider(Arc::new(fleet_tls::provider()))
+            rustls::ServerConfig::builder_with_provider(Arc::new(hivevm_tls::provider()))
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .expect("versions")
                 .with_no_client_auth()
@@ -3005,7 +3005,7 @@ mod tests {
         use std::io::Write;
 
         // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}/artifact", listener.local_addr().expect("addr"));
         std::thread::spawn(move || {

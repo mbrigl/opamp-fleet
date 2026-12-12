@@ -12,8 +12,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, MutexGuard};
 
-use opamp::proto::AgentDescription;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::AgentDescription;
+use hivevm_opamp::uid::InstanceUid;
 use tracing::warn;
 
 use crate::domain::agent_store::{AgentStore, PersistedAgent};
@@ -874,7 +874,7 @@ mod tests {
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn the_agents_of_one_host_are_placed_by_their_group() {
-        use opamp::attributes::string_attr;
+        use hivevm_opamp::attributes::string_attr;
         let described = |pairs: &[(&str, &str)]| AgentDescription {
             identifying_attributes: Vec::new(),
             non_identifying_attributes: pairs.iter().map(|(k, v)| string_attr(k, v)).collect(),

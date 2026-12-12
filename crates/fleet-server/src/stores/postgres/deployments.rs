@@ -1018,7 +1018,7 @@ mod tests {
             PgDeploymentBackend::new(database),
         );
         put(&b, &deployment("stable", None, &[]));
-        let uid = opamp::uid::InstanceUid::default();
+        let uid = hivevm_opamp::uid::InstanceUid::default();
         let mut reported = record();
         reported.assignment = None;
         agents.put(&uid, &reported).expect("report");

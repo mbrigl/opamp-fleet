@@ -628,7 +628,7 @@ async fn serve() {
         .init();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
     // (SRV-peer-is-host-or-certificate §3),
@@ -643,7 +643,7 @@ async fn serve() {
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
     // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional).
-    let ml_dsa_65 = fleet_tls::ml_dsa::available();
+    let ml_dsa_65 = hivevm_tls::ml_dsa::available();
     let planes = match config
         .tls
         .as_ref()
@@ -1177,7 +1177,7 @@ async fn serve() {
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
     let read_certificate = |pem: &str| {
-        let der = fleet_tls::certificates(pem.as_bytes())?;
+        let der = hivevm_tls::certificates(pem.as_bytes())?;
         fleet_server::trust::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
     };
     match state.take_back_unregistered_approvals(&read_certificate) {

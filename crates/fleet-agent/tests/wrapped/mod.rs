@@ -20,7 +20,7 @@ use fleet_agent::supervisor::ports::{
     EventSender, InstallTarget, Plugin, ProcessCommand, ProcessEvent, SupervisorContext,
 };
 use fleet_agent::supervisor::process::Spawner;
-use opamp::proto::AgentRemoteConfig;
+use hivevm_opamp::proto::AgentRemoteConfig;
 use tokio::sync::mpsc;
 
 /// The stub that stands in for the agent, built by the same `cargo test` run. It prints a version
@@ -160,9 +160,9 @@ pub async fn wait_for_running_version(harness: &mut Harness) -> (String, u32) {
                         attribute.key
                     );
                 }
-                if let Some(reported) = opamp::attributes::string_value(
+                if let Some(reported) = hivevm_opamp::attributes::string_value(
                     &description.identifying_attributes,
-                    opamp::attributes::SERVICE_VERSION,
+                    hivevm_opamp::attributes::SERVICE_VERSION,
                 ) {
                     version = Some(reported.to_string());
                 }

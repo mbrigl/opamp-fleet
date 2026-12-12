@@ -208,7 +208,7 @@ async fn a_configuration_takes_no_selector_and_has_no_rollout_of_its_own() {
 async fn a_configuration_waits_until_it_is_rolled_out() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
     // Saved and put into the Deployment that claims the Agent: a visible candidate, assigned to
@@ -349,7 +349,7 @@ async fn a_configuration_waits_until_it_is_rolled_out() {
 async fn an_agent_that_appears_later_waits() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let early = opamp::uid::InstanceUid::default();
+    let early = hivevm_opamp::uid::InstanceUid::default();
     report(
         &client,
         server.addr,
@@ -370,7 +370,7 @@ async fn an_agent_that_appears_later_waits() {
     );
 
     // The latecomer enrols: a candidate, pending, assigned nothing.
-    let late = opamp::uid::InstanceUid::default();
+    let late = hivevm_opamp::uid::InstanceUid::default();
     report(
         &client,
         server.addr,
@@ -408,7 +408,7 @@ async fn an_agent_that_appears_later_waits() {
 async fn a_typed_configuration_reaches_only_agents_of_its_type() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
     for (name, service_name) in [
@@ -454,7 +454,7 @@ async fn a_typed_configuration_reaches_only_agents_of_its_type() {
 async fn a_pinned_configuration_or_deployment_is_not_deleted() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     save_configuration(server.rest_addr, "base", "receivers: {}", "").await;
     save_configuration(server.rest_addr, "extra", "exporters: {}", "").await;
@@ -533,7 +533,7 @@ async fn a_pinned_configuration_or_deployment_is_not_deleted() {
 async fn the_per_agent_act_without_one_claiming_deployment_is_a_conflict() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     let press = || {
         client
@@ -883,7 +883,7 @@ async fn configurations_survive_a_server_restart() {
 async fn forgetting_an_agent_that_is_still_reporting_is_refused() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "live", 1)).await;
 
     let refused = client
@@ -917,7 +917,7 @@ async fn a_silent_agent_is_forgotten_and_returns_as_a_stranger() {
     // rule under test is the comparison, not the duration.
     let server = support::spawn_with_stale_after(std::time::Duration::ZERO).await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "gone", 1)).await;
     assert_eq!(agents(&client, server.rest_addr).await.len(), 1);
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -936,7 +936,7 @@ async fn a_silent_agent_is_forgotten_and_returns_as_a_stranger() {
     // Nothing happened on the host, so the Client reports again — and is a stranger.
     let reply = report(&client, server.addr, &support::compressed_report(&uid, 2)).await;
     assert_ne!(
-        reply.flags & opamp::proto::ServerToAgentFlags::ReportFullState as u64,
+        reply.flags & hivevm_opamp::proto::ServerToAgentFlags::ReportFullState as u64,
         0,
         "an Agent the Server does not know is asked for full state"
     );
@@ -959,7 +959,10 @@ async fn forgetting_what_is_not_there_is_reported() {
     let unknown = client
         .delete(url(
             server.rest_addr,
-            &format!("/api/v1/agents/{}", opamp::uid::InstanceUid::default()),
+            &format!(
+                "/api/v1/agents/{}",
+                hivevm_opamp::uid::InstanceUid::default()
+            ),
         ))
         .send()
         .await
@@ -983,7 +986,7 @@ async fn forgetting_what_is_not_there_is_reported() {
 async fn a_cross_site_state_changing_post_is_refused() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
 
     // A browser marks a cross-site request: refused with 403, whether or not the Agent exists.
     let cross = client
@@ -1043,7 +1046,7 @@ async fn a_cross_site_state_changing_post_is_refused() {
 async fn a_post_from_a_foreign_origin_without_fetch_metadata_is_refused() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     let restart = || {
         client.post(url(
             server.rest_addr,
@@ -1478,8 +1481,8 @@ async fn agents(client: &reqwest::Client, addr: std::net::SocketAddr) -> Vec<ser
 async fn report(
     client: &reqwest::Client,
     addr: std::net::SocketAddr,
-    msg: &opamp::proto::AgentToServer,
-) -> opamp::proto::ServerToAgent {
+    msg: &hivevm_opamp::proto::AgentToServer,
+) -> hivevm_opamp::proto::ServerToAgent {
     use prost::Message;
     let response = client
         .post(url(addr, "/v1/opamp"))
@@ -1489,7 +1492,7 @@ async fn report(
         .await
         .expect("post");
     assert_eq!(response.status(), 200);
-    opamp::proto::ServerToAgent::decode(response.bytes().await.expect("body").as_ref())
+    hivevm_opamp::proto::ServerToAgent::decode(response.bytes().await.expect("body").as_ref())
         .expect("decode")
 }
 
@@ -1501,7 +1504,7 @@ async fn report(
 async fn a_label_moves_an_agent_into_a_rollout_ring() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
     // A Deployment aimed at the canary ring, holding a Configuration. Nothing reports `rollout`,
@@ -1558,7 +1561,7 @@ async fn a_label_moves_an_agent_into_a_rollout_ring() {
 async fn a_label_may_not_restate_what_the_agent_reports() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
     // `os.type` is reported by this Agent and chooses which artifact it is offered (PKG-signed-packages-and-delivery).
@@ -1605,7 +1608,7 @@ async fn a_label_may_not_restate_what_the_agent_reports() {
 async fn the_view_carries_the_reported_health_and_its_reason() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
 
     // Before any health report, the view claims nothing either way.
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
@@ -1616,8 +1619,8 @@ async fn the_view_carries_the_reported_health_and_its_reason() {
 
     // The Supervisor's process would not start: unhealthy, with the situation and the reason.
     let mut unhealthy = support::full_report(&uid, "host", 2);
-    unhealthy.capabilities |= opamp::proto::AgentCapabilities::ReportsHealth as u64;
-    unhealthy.health = Some(opamp::proto::ComponentHealth {
+    unhealthy.capabilities |= hivevm_opamp::proto::AgentCapabilities::ReportsHealth as u64;
+    unhealthy.health = Some(hivevm_opamp::proto::ComponentHealth {
         healthy: false,
         status: "no process installed".to_string(),
         last_error: "cannot spawn otelcol: No such file or directory".to_string(),
@@ -1634,8 +1637,8 @@ async fn the_view_carries_the_reported_health_and_its_reason() {
 
     // The process came up: the finding clears with the next report.
     let mut healthy = support::full_report(&uid, "host", 3);
-    healthy.capabilities |= opamp::proto::AgentCapabilities::ReportsHealth as u64;
-    healthy.health = Some(opamp::proto::ComponentHealth {
+    healthy.capabilities |= hivevm_opamp::proto::AgentCapabilities::ReportsHealth as u64;
+    healthy.health = Some(hivevm_opamp::proto::ComponentHealth {
         healthy: true,
         status: "running".to_string(),
         ..Default::default()
@@ -1652,13 +1655,13 @@ async fn the_view_carries_the_reported_health_and_its_reason() {
 /// Verifies: G-2, G-4
 #[tokio::test]
 async fn the_view_carries_the_held_configuration_and_a_refusal_with_its_reason() {
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         AgentConfigMap, AgentConfigObject, EffectiveConfig, RemoteConfigStatus,
         RemoteConfigStatuses,
     };
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
 
     let mut held = support::full_report(&uid, "host", 1);
     held.effective_config = Some(EffectiveConfig {
@@ -1703,7 +1706,7 @@ async fn the_view_carries_the_held_configuration_and_a_refusal_with_its_reason()
 async fn forgetting_an_agent_removes_its_labels() {
     let server = support::spawn_with_stale_after(std::time::Duration::ZERO).await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     assert_eq!(
         set_labels(
@@ -1743,7 +1746,7 @@ async fn forgetting_an_agent_removes_its_labels() {
 async fn a_label_in_the_fleet_space_is_refused() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     let refused = set_labels(
         &client,
@@ -1768,7 +1771,7 @@ async fn a_label_in_the_fleet_space_is_refused() {
 async fn a_label_in_the_supervisors_space_is_refused() {
     let server = spawn().await;
     let client = reqwest::Client::new();
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     for key in ["supervisor.kind.collector", "supervisor.package.version"] {
         let refused = set_labels(
@@ -1792,7 +1795,7 @@ async fn a_label_in_the_supervisors_space_is_refused() {
 async fn agent_view(
     client: &reqwest::Client,
     addr: std::net::SocketAddr,
-    uid: &opamp::uid::InstanceUid,
+    uid: &hivevm_opamp::uid::InstanceUid,
 ) -> serde_json::Value {
     agents(client, addr)
         .await
@@ -1806,7 +1809,7 @@ async fn agent_view(
 async fn matched_configurations(
     client: &reqwest::Client,
     addr: std::net::SocketAddr,
-    uid: &opamp::uid::InstanceUid,
+    uid: &hivevm_opamp::uid::InstanceUid,
 ) -> Vec<String> {
     agents(client, addr)
         .await
@@ -1823,7 +1826,7 @@ async fn matched_configurations(
 async fn set_labels(
     client: &reqwest::Client,
     addr: std::net::SocketAddr,
-    uid: &opamp::uid::InstanceUid,
+    uid: &hivevm_opamp::uid::InstanceUid,
     labels: serde_json::Value,
 ) -> reqwest::Response {
     client
@@ -2473,7 +2476,7 @@ fn fleet_of(server: &support::TestServer, count: u32) -> std::collections::BTree
             let mut bytes = [0u8; 16];
             bytes[..4].copy_from_slice(&n.to_be_bytes());
             bytes[15] = 1;
-            let uid = opamp::uid::InstanceUid(bytes);
+            let uid = hivevm_opamp::uid::InstanceUid(bytes);
             server.state.process(
                 support::full_report(&uid, &format!("agent-{n:05}"), 1),
                 fleet_server::domain::agent_store::Transport::Http,
@@ -2743,7 +2746,7 @@ async fn a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label() {
             "{path}: {body}"
         );
     }
-    let uid = opamp::uid::InstanceUid::default();
+    let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
     for labels in [
         serde_json::json!({"ring": "a\u{0}b"}),

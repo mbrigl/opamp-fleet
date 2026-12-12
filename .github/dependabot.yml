@@ -7,7 +7,7 @@
 # vulnerability.
 version: 2
 updates:
-  # The Cargo workspace (opamp, server and client share one lockfile at the root) and the fuzz
+  # The Cargo workspace (the libraries, server and client share one lockfile at the root) and the fuzz
   # targets' own lockfile (fuzz/), in one entry: a group spans both directories, so a crate both
   # lock is bumped in one PR instead of one per directory.
   - package-ecosystem: "cargo"

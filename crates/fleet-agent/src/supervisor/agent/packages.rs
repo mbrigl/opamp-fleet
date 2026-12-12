@@ -1,7 +1,7 @@
 //! The package channel (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle): an offer checked and taken or refused, the
 //! download and install in flight, and the `PackageStatuses` this Agent reports about them.
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, PackageAvailable, PackageDownloadDetails, PackageStatus, PackageStatusEnum,
     PackageStatuses, PackageType,
 };
@@ -175,7 +175,7 @@ impl AgentState {
     /// record, and a refusal records its own (CLT-supervisor-echo-outlasts-restarts §1 and §3).
     pub(super) fn take_package_offer(
         &mut self,
-        offer: &opamp::proto::PackagesAvailable,
+        offer: &hivevm_opamp::proto::PackagesAvailable,
         handled: &mut Handled,
     ) {
         if !self.local.accepts_packages {
@@ -501,7 +501,7 @@ impl Local {
     /// of its Managed Process — and ignores addons, which a Supervisor has no way to apply.
     fn handle_package_offer(
         &mut self,
-        offer: &opamp::proto::PackagesAvailable,
+        offer: &hivevm_opamp::proto::PackagesAvailable,
         handled: &mut Handled,
     ) {
         if !self.accepts_packages {
@@ -742,7 +742,7 @@ impl Local {
     /// Server stops re-offering it — a refusal is a report, not a loop.
     fn refuse_offer(
         &mut self,
-        offer: &opamp::proto::PackagesAvailable,
+        offer: &hivevm_opamp::proto::PackagesAvailable,
         check: &str,
         error: String,
         handled: &mut Handled,
@@ -768,7 +768,7 @@ impl Local {
     /// hash reported beside it, and the aggregate echoed at once so the Server stops re-offering.
     fn refuse_below_floor(
         &mut self,
-        offer: &opamp::proto::PackagesAvailable,
+        offer: &hivevm_opamp::proto::PackagesAvailable,
         name: &str,
         available: &PackageAvailable,
         reason: String,

@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentDescription, AgentIdentification, AvailableComponents, ComponentHealth,
     ConnectionSettingsOffers, ConnectionSettingsStatus, OpAmpConnectionSettings, PackageStatuses,
     RemoteConfigStatus, ServerCapabilities, ServerToAgent, TelemetryConnectionSettings,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
@@ -728,7 +728,7 @@ impl AppState {
             agent_rate: None,
             clock,
             telemetry_offer: TelemetryOffer::default(),
-            max_message_size: opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            max_message_size: hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
             max_package_size: DEFAULT_MAX_PACKAGE_SIZE,
             max_total_package_bytes: DEFAULT_MAX_TOTAL_PACKAGE_SIZE,
             uploading_bytes: AtomicU64::new(0),
@@ -746,7 +746,7 @@ impl AppState {
     }
 
     /// Sets the message size limit both transports enforce (the Baseline recommends the default
-    /// [`opamp::frame::DEFAULT_MAX_MESSAGE_SIZE`] and asks that it be configurable).
+    /// [`hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE`] and asks that it be configurable).
     #[must_use]
     pub fn with_max_message_size(mut self, limit: usize) -> Self {
         self.max_message_size = limit;
@@ -1086,7 +1086,7 @@ fn parse_hex_uid(uid: &str) -> Option<InstanceUid> {
 /// Gated on `ReportsHeartbeat`: an Agent that never promised to report periodically is not late,
 /// however long it has been quiet, and flagging it would train an operator to ignore the flag.
 fn is_stale(record: &AgentRecord, stale_after: Duration, now_ms: u64) -> bool {
-    if record.capabilities & opamp::proto::AgentCapabilities::ReportsHeartbeat as u64 == 0 {
+    if record.capabilities & hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64 == 0 {
         return false;
     }
     is_silent(record, stale_after, now_ms)
@@ -1118,7 +1118,7 @@ mod tests {
         use sha2::Digest as _;
         let (issuer, serial) = ("5f0a", "1c");
         let digest = sha2::Sha256::digest(format!("{issuer}\n{serial}"));
-        let before = opamp::uid::InstanceUid::from_wire(&digest[..16])
+        let before = hivevm_opamp::uid::InstanceUid::from_wire(&digest[..16])
             .expect("16 bytes")
             .to_string();
         assert_eq!(fleet_core::host::derived(issuer, serial), before);
@@ -1130,7 +1130,8 @@ mod tests {
     // Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_stopped_reporting_is_stale_while_its_connection_is_up() {
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
+        let mut record =
+            record_with(hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
         record.connected = true;
         record.last_seen_ms = now_ms() - 120_000;
         assert!(is_stale(&record, Duration::from_secs(90), now_ms()));
@@ -1142,7 +1143,8 @@ mod tests {
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_inside_its_budget_is_not_stale() {
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
+        let mut record =
+            record_with(hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
         record.last_seen_ms = now_ms() - 40_000;
         assert!(!is_stale(&record, Duration::from_secs(90), now_ms()));
     }
@@ -1152,7 +1154,7 @@ mod tests {
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_promised_no_heartbeat_never_goes_stale() {
-        let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
+        let mut record = record_with(hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64);
         record.last_seen_ms = now_ms() - 86_400_000;
         assert!(!is_stale(&record, Duration::from_secs(90), now_ms()));
     }
@@ -1263,7 +1265,7 @@ mod tests {
     use crate::domain::deployments;
     use crate::fleet::fixtures::*;
     use crate::trust::revocation::Presented;
-    use opamp::proto::{AgentToServer, AgentToServerFlags};
+    use hivevm_opamp::proto::{AgentToServer, AgentToServerFlags};
 
     // ---- Hosts, the effective description and label inheritance (SRV-fleet-record-agents-hosts) ----
 
@@ -1532,7 +1534,7 @@ mod tests {
         let rekey = AgentToServer {
             instance_uid: client.as_bytes().to_vec(),
             sequence_num: 2,
-            capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+            capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
             flags: AgentToServerFlags::RequestInstanceUid as u64,
             ..Default::default()
         };

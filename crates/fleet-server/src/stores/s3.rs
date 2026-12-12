@@ -651,7 +651,7 @@ impl TlsConnector {
         if let Some(path) = ca_file {
             let pem = std::fs::read(path)
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?;
-            for certificate in fleet_tls::certificates(&pem)
+            for certificate in hivevm_tls::certificates(&pem)
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?
             {
                 roots
@@ -659,7 +659,7 @@ impl TlsConnector {
                     .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?;
             }
         }
-        let tls = fleet_tls::client_builder()
+        let tls = hivevm_tls::client_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(TlsConnector { tls, limits })

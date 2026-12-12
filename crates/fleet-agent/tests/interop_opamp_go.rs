@@ -163,7 +163,7 @@ struct OurServer {
 
 impl OurServer {
     async fn start() -> OurServer {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let state = Arc::new(common::fleet_state(dir.path()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
@@ -172,7 +172,7 @@ impl OurServer {
             state.clone(),
             fleet_server::agent_plane::agent_cases::Admission::open(),
         );
-        let handle = fleet_transport::server::listen::Handle::new();
+        let handle = hivevm_transport::server::listen::Handle::new();
         tokio::spawn(fleet_server::listeners::listen::plane(listener, None, 64, handle).serve(app));
         OurServer {
             addr,
@@ -763,7 +763,7 @@ impl Party {
 /// admission by a client certificate its client CA issued, required in the handshake. What does
 /// not act at the handshake — revocation, the audit record, rate limits — is left out.
 async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let server = pki.issue(LOOPBACK);
@@ -785,7 +785,7 @@ async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     tokio::spawn(
         fleet_server::listeners::listen::plane(listener, Some(agent_tls), 64, handle).serve(app),
     );
@@ -947,7 +947,7 @@ mod ml_dsa_pki;
 async fn our_server_with_both_chains(
     pki: &TestPki,
 ) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let server = pki.issue(LOOPBACK);
@@ -983,7 +983,7 @@ async fn our_server_with_both_chains(
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
-    let handle = fleet_transport::server::listen::Handle::new();
+    let handle = hivevm_transport::server::listen::Handle::new();
     tokio::spawn(
         fleet_server::listeners::listen::plane(listener, Some(agent_tls), 64, handle).serve(app),
     );

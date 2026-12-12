@@ -30,7 +30,7 @@ pub mod supervisor;
 mod test_support;
 // The recording proxy the tests of every crate share (CLT-proxy-tunnel-in-fleet-transport).
 #[cfg(test)]
-#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+#[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
 
 /// Skips the test `test`, which needs what this host lacks — `needs` — and says so; on CI, whose

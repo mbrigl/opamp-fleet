@@ -23,7 +23,7 @@
 use std::fs::File;
 use std::io::{self, BufRead as _, Read as _, Seek as _, Write as _};
 
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 use crate::gateway::policy::{Change, End};
 use fleet_util::nofollow::HeldDir;

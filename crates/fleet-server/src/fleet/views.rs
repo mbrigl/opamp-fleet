@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use opamp::attributes;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::attributes;
+use hivevm_opamp::uid::InstanceUid;
 use serde::Serialize;
 
 use crate::domain::configs::DesiredConfig;
@@ -578,7 +578,7 @@ pub struct PackageStatusView {
 }
 
 impl PackageStatusView {
-    pub(crate) fn from_status(status: &opamp::proto::PackageStatus) -> Self {
+    pub(crate) fn from_status(status: &hivevm_opamp::proto::PackageStatus) -> Self {
         let name = crate::domain::listing::package_status_name(status.status);
         // The Baseline carries these only with `Downloading`, and a percentage of zero means the
         // source never said how big the artifact is — not that nothing has arrived.
@@ -733,7 +733,7 @@ mod tests {
     use super::*;
     use crate::fleet::fixtures::*;
     use crate::trust::revocation::Revocations;
-    use opamp::proto::{AgentDescription, KeyValue, RemoteConfigStatus};
+    use hivevm_opamp::proto::{AgentDescription, KeyValue, RemoteConfigStatus};
     use prost::Message as _;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
@@ -748,7 +748,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let (state, _, id) = delivering_fleet(dir.path());
         let described = |hybrid: bool| {
-            let attr = opamp::attributes::string_attr;
+            let attr = hivevm_opamp::attributes::string_attr;
             let mut non_identifying = vec![attr("os.type", "linux"), attr("host.arch", "amd64")];
             if hybrid {
                 non_identifying.push(attr(
@@ -794,7 +794,7 @@ mod tests {
     /// its progress are part of the view, and the progress belongs to that status alone.
     #[test]
     fn the_package_view_shows_a_download_in_progress() {
-        use opamp::proto::{PackageDownloadDetails, PackageStatus, PackageStatusEnum};
+        use hivevm_opamp::proto::{PackageDownloadDetails, PackageStatus, PackageStatusEnum};
 
         let downloading = PackageStatusView::from_status(&PackageStatus {
             name: "otelcol".to_string(),
@@ -852,9 +852,9 @@ mod tests {
     /// labelled `ring=late`, an Agent `db-1` of that machine, and an Agent of machine `m8`. `web-1`
     /// and `db-1` promise heartbeats and fall silent; `web-2` promises them and reports again.
     fn listed_fleet(state: &AppState, now: &AtomicU64) {
-        let heartbeat = opamp::proto::AgentCapabilities::ReportsStatus as u64
-            | opamp::proto::AgentCapabilities::ReportsHeartbeat as u64;
-        let status = opamp::proto::AgentCapabilities::ReportsStatus as u64;
+        let heartbeat = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64
+            | hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64;
+        let status = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64;
         let none = crate::trust::revocation::SubjectValues::default;
         let client = [("supervisor.kind.otelcol", "true")];
         report_listed(
@@ -1166,11 +1166,14 @@ mod tests {
         // As a Server of 0.8.0 leaves a row: its derived columns as they were, or none at all.
         test.sql("UPDATE agents SET derived_from = NULL, display_name = '', search_text = '', reported = '{}', machine = '', client_agent = false");
         let changed = AgentDescription {
-            identifying_attributes: vec![opamp::attributes::string_attr("service.name", "otelcol")],
+            identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
+                "service.name",
+                "otelcol",
+            )],
             non_identifying_attributes: vec![
-                opamp::attributes::string_attr("service.instance.name", "web-2"),
-                opamp::attributes::string_attr("env", "staging"),
-                opamp::attributes::string_attr("fresh", "yes"),
+                hivevm_opamp::attributes::string_attr("service.instance.name", "web-2"),
+                hivevm_opamp::attributes::string_attr("env", "staging"),
+                hivevm_opamp::attributes::string_attr("fresh", "yes"),
             ],
         };
         test.sql(&format!(
@@ -1203,14 +1206,14 @@ mod tests {
             "UPDATE agents SET description = '\\x{}'::bytea WHERE instance_uid = '{A2}'",
             hex::encode(
                 AgentDescription {
-                    identifying_attributes: vec![opamp::attributes::string_attr(
+                    identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
                         "service.name",
                         "otelcol"
                     )],
                     non_identifying_attributes: vec![
-                        opamp::attributes::string_attr("service.instance.name", "web-2"),
-                        opamp::attributes::string_attr("env", "prod"),
-                        opamp::attributes::string_attr("fresh", "yes"),
+                        hivevm_opamp::attributes::string_attr("service.instance.name", "web-2"),
+                        hivevm_opamp::attributes::string_attr("env", "prod"),
+                        hivevm_opamp::attributes::string_attr("fresh", "yes"),
                     ],
                 }
                 .encode_to_vec()
@@ -1340,7 +1343,7 @@ mod tests {
         let pairs = |pairs: &[(&str, &str)]| -> Vec<KeyValue> {
             pairs
                 .iter()
-                .map(|(key, value)| opamp::attributes::string_attr(key, value))
+                .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
                 .collect()
         };
         let described = |identifying: &[(&str, &str)], non_identifying: &[(&str, &str)]| {
@@ -1349,7 +1352,7 @@ mod tests {
                 non_identifying_attributes: pairs(non_identifying),
             })
         };
-        let status = |status: opamp::proto::RemoteConfigStatuses| {
+        let status = |status: hivevm_opamp::proto::RemoteConfigStatuses| {
             Some(RemoteConfigStatus {
                 status: status as i32,
                 ..Default::default()
@@ -1368,7 +1371,8 @@ mod tests {
                 ("host.arch", "x86_64"),
             ],
         );
-        described_os.remote_config_status = status(opamp::proto::RemoteConfigStatuses::Failed);
+        described_os.remote_config_status =
+            status(hivevm_opamp::proto::RemoteConfigStatuses::Failed);
         let mut typed_os = record_with(0);
         typed_os.description = described(
             &[
@@ -1378,7 +1382,7 @@ mod tests {
             ],
             &[("service.instance.name", "edge-2"), ("os.type", "windows")],
         );
-        typed_os.remote_config_status = status(opamp::proto::RemoteConfigStatuses::Applied);
+        typed_os.remote_config_status = status(hivevm_opamp::proto::RemoteConfigStatuses::Applied);
         let (first, second) = (InstanceUid([0xd1; 16]), InstanceUid([0xd2; 16]));
         for (uid, record) in [(first, described_os), (second, typed_os)] {
             state.fleet.lock().expect("fleet lock").insert(uid, record);
@@ -1419,7 +1423,7 @@ mod tests {
         let pairs = |pairs: &[(&str, &str)]| -> Vec<KeyValue> {
             pairs
                 .iter()
-                .map(|(key, value)| opamp::attributes::string_attr(key, value))
+                .map(|(key, value)| hivevm_opamp::attributes::string_attr(key, value))
                 .collect()
         };
         let mut placed = record_with(0);

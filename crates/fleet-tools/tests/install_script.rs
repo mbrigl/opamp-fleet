@@ -11,7 +11,7 @@
 //! behaviour of the release, not the code's structure.
 #![cfg(unix)]
 
-#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+#[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
 
 use std::os::unix::fs::PermissionsExt as _;

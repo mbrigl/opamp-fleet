@@ -15,10 +15,10 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 /// What `tunnel.rs` names as `super::ws`.
 mod ws {
-    pub(crate) use fleet_transport::client::ws::Connect;
+    pub(crate) use hivevm_transport::client::ws::Connect;
 }
 
-#[path = "../../crates/fleet-transport/src/client/tunnel.rs"]
+#[path = "../../crates/hivevm-transport/src/client/tunnel.rs"]
 mod tunnel;
 
 use tunnel::HEAD_LIMIT;

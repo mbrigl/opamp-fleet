@@ -3,7 +3,7 @@
 - **Status:** ⚪ superseded by [DEV-libraries-by-concern-named-hivevm](DEV-libraries-by-concern-named-hivevm.md)
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, `crates/opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/fleet-transport/`, `crates/fleet-tls/`, `crates/fleet-pki/`, crates/fleet-core/, crates/fleet-util/, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `opamp` in `crates/fleet-core/tests/dependency_direction.rs`, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a `fleet_util::`, `fleet_tls::`, `fleet_pki::` or `fleet_transport::` item
+- **Applies to:** Cargo.toml, `crates/hivevm-opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, crates/fleet-core/, crates/fleet-util/, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `opamp` in `crates/fleet-core/tests/dependency_direction.rs`, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a `fleet_util::`, `fleet_tls::`, `fleet_pki::` or `fleet_transport::` item
 - **Role:** toolchain
 
 ## Context
@@ -27,7 +27,7 @@ with the feature on, nothing stops a `use fleet_transport` in the wrong module.
   `fleet_transport::client::Backoff`.
 - `opamp::server::protocol` names only `opamp` and the standard library.
 - The client's `Session`, `ReportSink`, `StopSignal`, `AfterReply` and `Ended`, in
-  `crates/opamp/src/client/mod.rs`, name no runtime. `Session` and `ReportSink` declare
+  `crates/hivevm-opamp/src/client/mod.rs`, name no runtime. `Session` and `ReportSink` declare
   `async fn`s, which need none.
 - The server's `Handler` is shaped by its transport: `Rejection` is an axum response, and
   `RequestInfo` carries the request's HTTP headers.
@@ -69,43 +69,43 @@ workspace's, clauses 24 to 28 came with `fleet-tls` and `fleet-pki`, clause 29 w
 **The paths the splits moved.** Clause 28 lets a record that names an old path govern the code at
 its new one. The normalization of 2026-12-10 repointed every record in force. The splits moved:
 
-- `crates/opamp/src/tls.rs` and `opamp::tls` to `crates/fleet-tls/src/lib.rs` and the root of
-  `fleet_tls`, and `crates/opamp/src/tls/` to `crates/fleet-tls/src/`;
-- `ClientTls`, `Timeouts` and the HTTPS client builder of `crates/opamp/src/client/connection.rs` to
-  `crates/fleet-tls/src/client.rs`;
-- `crates/fleet-core/src/x509.rs` and `fleet_core::x509` to `crates/fleet-pki/src/lib.rs` and the
-  root of `fleet_pki`, and `crates/fleet-core/src/x509/` to `crates/fleet-pki/src/`; the host URI
+- `crates/hivevm-opamp/src/tls.rs` and `opamp::tls` to `crates/hivevm-tls/src/lib.rs` and the root of
+  `fleet_tls`, and `crates/hivevm-opamp/src/tls/` to `crates/hivevm-tls/src/`;
+- `ClientTls`, `Timeouts` and the HTTPS client builder of `crates/hivevm-opamp/src/client/connection.rs` to
+  `crates/hivevm-tls/src/client.rs`;
+- `crates/fleet-core/src/x509.rs` and `fleet_core::x509` to `crates/hivevm-pki/src/lib.rs` and the
+  root of `fleet_pki`, and `crates/fleet-core/src/x509/` to `crates/hivevm-pki/src/`; the host URI
   and its reading stayed in `fleet_core::host`;
 - the decode of a request and the reading of a requested URI in `crates/fleet-core/src/csr.rs` to
-  `crates/fleet-pki/src/csr.rs`;
-- `crates/opamp/src/server/listen.rs` and `crates/opamp/src/server/pace.rs` to
-  `crates/fleet-transport/src/server/`, as `fleet_transport::server::listen` and
+  `crates/hivevm-pki/src/csr.rs`;
+- `crates/hivevm-opamp/src/server/listen.rs` and `crates/hivevm-opamp/src/server/pace.rs` to
+  `crates/hivevm-transport/src/server/`, as `fleet_transport::server::listen` and
   `fleet_transport::server::pace`;
-- `crates/opamp/src/client/backoff.rs` and `opamp::client::Backoff` to
-  `crates/fleet-transport/src/client/backoff.rs` and `fleet_transport::client::Backoff`;
+- `crates/hivevm-opamp/src/client/backoff.rs` and `opamp::client::Backoff` to
+  `crates/hivevm-transport/src/client/backoff.rs` and `fleet_transport::client::Backoff`;
 - `opamp::client::retry_after_seconds` to `fleet_transport::response::retry_after_seconds`;
-- the opening of a WebSocket in `crates/opamp/src/client/ws.rs` (`open`, `open_each`, `connect`,
+- the opening of a WebSocket in `crates/hivevm-opamp/src/client/ws.rs` (`open`, `open_each`, `connect`,
   `connect_from`, `Connect`, `Socket`, `Connector`) and the bounds of `Silence` to
-  `crates/fleet-transport/src/client/ws.rs` and `fleet_transport::client::ws`;
+  `crates/hivevm-transport/src/client/ws.rs` and `fleet_transport::client::ws`;
 - `Silence::of` and `Silence::WITHOUT_HEARTBEAT` to `opamp_connect::client::ws::silence_of` and
   `opamp_connect::client::ws::WITHOUT_HEARTBEAT`;
-- the rest of `crates/opamp/src/client/ws.rs`, with `http.rs` and `connection.rs`, and
-  `opamp::client::Connection`, to `crates/opamp-connect/src/client/` and `opamp_connect::client`,
+- the rest of `crates/hivevm-opamp/src/client/ws.rs`, with `http.rs` and `connection.rs`, and
+  `opamp::client::Connection`, to `crates/hivevm-opamp-connect/src/client/` and `opamp_connect::client`,
   under the same names;
-- `crates/opamp/src/server.rs` and `opamp::server`, but for `server::protocol`, to
-  `crates/opamp-connect/src/server.rs` and `opamp_connect::server`;
-- `crates/opamp/src/websocket.rs` and `random.rs` to `crates/fleet-transport/src/`;
-- the loopback rule of `crates/opamp/src/endpoint.rs` (`check_url`, `is_plaintext`, `host_of` and
-  `is_loopback_literal`) to `crates/fleet-transport/src/loopback.rs` and
+- `crates/hivevm-opamp/src/server.rs` and `opamp::server`, but for `server::protocol`, to
+  `crates/hivevm-opamp-connect/src/server.rs` and `opamp_connect::server`;
+- `crates/hivevm-opamp/src/websocket.rs` and `random.rs` to `crates/hivevm-transport/src/`;
+- the loopback rule of `crates/hivevm-opamp/src/endpoint.rs` (`check_url`, `is_plaintext`, `host_of` and
+  `is_loopback_literal`) to `crates/hivevm-transport/src/loopback.rs` and
   `fleet_transport::loopback`;
-- the tests of `crates/opamp/tests/server_listen.rs` that need no item of `opamp` to
-  `crates/fleet-transport/tests/server_listen.rs`, and `crates/opamp/tests/server_endpoint.rs`,
+- the tests of `crates/hivevm-opamp/tests/server_listen.rs` that need no item of `opamp` to
+  `crates/hivevm-transport/tests/server_listen.rs`, and `crates/hivevm-opamp/tests/server_endpoint.rs`,
   `server_listen.rs`, `client_connection.rs` and `ml_dsa_handshake.rs` to
-  `crates/opamp-connect/tests/`, under their names;
+  `crates/hivevm-opamp-connect/tests/`, under their names;
 - the features `client`, `server` and `post-quantum` of `opamp` to `opamp-connect`.
 
 `opamp::client::protocol`, `opamp::server::protocol`, and `Session`, `ReportSink`, `StopSignal`,
-`AfterReply` and `Ended` of `crates/opamp/src/client/mod.rs` kept their paths.
+`AfterReply` and `Ended` of `crates/hivevm-opamp/src/client/mod.rs` kept their paths.
 
 ## Decision
 
@@ -306,9 +306,9 @@ Both binaries hold their configuration to a strict parse.
     - Plaintext off the loopback is refused rather than warned about (clauses 6 and 8).
 
 11. **One workspace, ten crates, one lockfile, one toolchain.** The crates are:
-    - `crates/opamp`, the publishable protocol crate, without input or output;
-    - `crates/opamp-connect`, the publishable crate of the protocol's drivers;
-    - `crates/fleet-transport`, `crates/fleet-tls` and `crates/fleet-pki`, the publishable
+    - `crates/hivevm-opamp`, the publishable protocol crate, without input or output;
+    - `crates/hivevm-opamp-connect`, the publishable crate of the protocol's drivers;
+    - `crates/hivevm-transport`, `crates/hivevm-tls` and `crates/hivevm-pki`, the publishable
       transport, TLS and certificate crates;
     - `crates/fleet-core` and `crates/fleet-util`, the two internal shared crates;
     - `crates/fleet-server`, `crates/fleet-agent` and `crates/fleet-tools`.
@@ -903,17 +903,17 @@ None.
 
 - The sources of the six-, eight- and nine-crate records, which stay valid for every clause they
   carried into this one. They stand in the history of `docs/adr/`.
-- The code read on 2026-12-09 at `88e393fc8`: `crates/opamp/Cargo.toml`, `crates/opamp/src/lib.rs`,
-  `crates/opamp/src/client/` (`mod.rs`, `protocol.rs`, `connection.rs`, `http.rs`, `ws.rs`) and
-  `crates/opamp/src/server.rs` with `server/protocol.rs`. `client::protocol` names `tracing` for
+- The code read on 2026-12-09 at `88e393fc8`: `crates/hivevm-opamp/Cargo.toml`, `crates/hivevm-opamp/src/lib.rs`,
+  `crates/hivevm-opamp/src/client/` (`mod.rs`, `protocol.rs`, `connection.rs`, `http.rs`, `ws.rs`) and
+  `crates/hivevm-opamp/src/server.rs` with `server/protocol.rs`. `client::protocol` names `tracing` for
   three lines, and one of its tests names `fleet_transport::client::Backoff`; that test moves to
   `opamp-connect` or takes a plain `Duration`. `server::protocol` names only `opamp` and the
   standard library. The client's `Session`, `ReportSink` and `StopSignal` name no runtime.
 - `crates.io`'s index, queried on 2026-12-09: no crate named `opamp-connect` or `opamp` is
   registered, so no registry user holds a version of `opamp`.
 - The human's direction of 2026-12-09, a backlog entry until this record carried it.
-- The code read on `main` at `5b45d9a6d`: `crates/opamp/src/client/` (`mod.rs`, `backoff.rs`,
-  `connection.rs`, `http.rs`, `ws.rs`), `crates/opamp/src/server.rs` and `crates/opamp/src/server/`
+- The code read on `main` at `5b45d9a6d`: `crates/hivevm-opamp/src/client/` (`mod.rs`, `backoff.rs`,
+  `connection.rs`, `http.rs`, `ws.rs`), `crates/hivevm-opamp/src/server.rs` and `crates/hivevm-opamp/src/server/`
   (`listen.rs`, `pace.rs`), `endpoint.rs`, `frame.rs`, `websocket.rs` and `random.rs`, and the
   callers of `opamp::client::Backoff` in the Client's Supervisor and package downloads.
 - [RFC 9110, section 10.2.3](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3), `Retry-After`:
@@ -922,7 +922,7 @@ None.
   floor reads are WebSocket's, not OpAMP's. OpAMP's own part is the header in front of each
   protobuf message, in `frame`. Recalled, not read for this record.
 - The OpAMP specification asks a client for *"exponential backoff strategy with jitter"*, as
-  `crates/opamp/src/client/backoff.rs` quotes it. The backoff serves that MUST from a crate below
+  `crates/hivevm-opamp/src/client/backoff.rs` quotes it. The backoff serves that MUST from a crate below
   the protocol. Taken from the quote in the code, not checked against the specification.
 - `crates.io`'s API, queried on 2026-12-07: `fleet-transport`, `fleet-net` and `fleet-conn` are
   not registered.
@@ -1006,7 +1006,7 @@ None.
 
 The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
 
-- `crates/opamp/src/lib.rs` `the_crate_version_is_the_baselines` fails when the crate's
+- `crates/hivevm-opamp/src/lib.rs` `the_crate_version_is_the_baselines` fails when the crate's
   `MAJOR.MINOR` and `opamp::BASELINE` disagree (clause 2).
 - `cargo publish --dry-run` of `fleet-pki`, `fleet-tls`, `fleet-transport`, `opamp` and
   `opamp-connect` together builds them from the packaged sources outside any checkout (clauses 1 and
@@ -1023,7 +1023,7 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   a feature has a dependency (clause 29). Its self-test
   [`scripts/test-check-rust.sh`](../../scripts/test-check-rust.sh) carries a case that shows it
   fails.
-- `crates/fleet-tls/src/lib.rs` holds clause 4:
+- `crates/hivevm-tls/src/lib.rs` holds clause 4:
   - `reads_a_certificate_and_a_key`, `a_file_holding_no_certificate_is_an_error` and
     `a_file_holding_no_key_is_an_error`, the PEM readers;
   - `reads_every_certificate_of_a_bundle_in_order` and
@@ -1031,10 +1031,10 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   - `the_key_of_an_identity_is_held_in_a_zeroizing_buffer`, which binds the field to
     `Zeroizing<Vec<u8>>` at compile time;
   - `the_provider_offers_tls_1_3_suites_alone`, the process-wide provider.
-- `crates/fleet-transport/tests/server_listen.rs` `a_client_offering_only_tls_1_2_is_refused` and
-  `crates/fleet-tls/src/client.rs` `no_tls_material_still_offers_tls_1_3_alone` hold the TLS 1.3
+- `crates/hivevm-transport/tests/server_listen.rs` `a_client_offering_only_tls_1_2_is_refused` and
+  `crates/hivevm-tls/src/client.rs` `no_tls_material_still_offers_tls_1_3_alone` hold the TLS 1.3
   floor (clauses 4 and 10).
-- `crates/opamp-connect/tests/server_endpoint.rs` drives the endpoint over both transports (clause
+- `crates/hivevm-opamp-connect/tests/server_endpoint.rs` drives the endpoint over both transports (clause
   5):
   - `a_plain_http_exchange_is_answered_by_the_handler`;
   - `plain_http_refusals_and_empty_replies_keep_their_shape`;
@@ -1044,16 +1044,16 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   - `an_oversized_websocket_message_is_closed_with_1009`;
   - `a_websocket_only_endpoint_on_any_path_serves_no_plain_http`.
 - These tests hold the reading of the frames (clause 5):
-  - `crates/opamp-connect/tests/server_listen.rs`
+  - `crates/hivevm-opamp-connect/tests/server_listen.rs`
     `a_message_kept_open_by_pings_between_its_fragments_closes_with_1008`;
-  - `crates/opamp-connect/tests/server_listen.rs` `a_websocket_that_only_pings_stays_open`;
-  - `crates/fleet-transport/src/server/pace.rs`
+  - `crates/hivevm-opamp-connect/tests/server_listen.rs` `a_websocket_that_only_pings_stays_open`;
+  - `crates/hivevm-transport/src/server/pace.rs`
     `data_frames_carry_a_message_and_control_frames_do_not` and
     `pings_alone_put_no_message_in_flight`.
 
   The first two drive a WebSocket through `opamp-connect`'s endpoint, so they are in its tests.
 - These tests prove the bounds and the client-certificate rule of the listener (clauses 6 and 10):
-  - `crates/fleet-transport/tests/server_listen.rs`
+  - `crates/hivevm-transport/tests/server_listen.rs`
     `a_connection_that_never_finishes_its_headers_is_hung_up_on`, the header-read bound;
   - `crates/fleet-server/tests/connection_setup.rs`
     `a_connection_that_never_finishes_its_headers_is_hung_up_on`, the same bound on the Server;
@@ -1062,34 +1062,34 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   - `crates/fleet-agent/src/supervisor/endpoint.rs`
     `a_half_finished_upgrade_is_dropped_and_the_endpoint_keeps_serving`, on the Supervisor
     Endpoint;
-  - `crates/fleet-transport/tests/server_listen.rs`
+  - `crates/hivevm-transport/tests/server_listen.rs`
     `a_required_client_certificate_refuses_the_handshake_without_one`, the required certificate;
-  - `crates/fleet-transport/tests/server_listen.rs`
+  - `crates/hivevm-transport/tests/server_listen.rs`
     `an_optional_client_certificate_is_carried_into_the_request`, the optional certificate;
-  - `crates/fleet-transport/tests/server_listen.rs`
+  - `crates/hivevm-transport/tests/server_listen.rs`
     `a_plaintext_listener_off_the_loopback_is_refused`, the loopback rule;
-  - `crates/opamp-connect/tests/server_listen.rs`
+  - `crates/hivevm-opamp-connect/tests/server_listen.rs`
     `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`, the bounded drain, which is in
     `opamp-connect`'s tests because it drains a WebSocket session.
-- `crates/opamp/src/client/protocol.rs`, and `crates/opamp-connect/src/client/ws.rs` and `http.rs`,
+- `crates/hivevm-opamp/src/client/protocol.rs`, and `crates/hivevm-opamp-connect/src/client/ws.rs` and `http.rs`,
   keep the client-side MUSTs under test (clause 7). The tests of `protocol.rs` run without a
   runtime.
-- `crates/fleet-transport/src/client/backoff.rs` and `crates/fleet-transport/src/client/ws.rs` hold
-  the backoff, the bounded opening and `Silence`, and `crates/fleet-transport/src/response.rs` holds
+- `crates/hivevm-transport/src/client/backoff.rs` and `crates/hivevm-transport/src/client/ws.rs` hold
+  the backoff, the bounded opening and `Silence`, and `crates/hivevm-transport/src/response.rs` holds
   the reading of a `Retry-After` (clause 29).
-- `crates/fleet-transport/tests/server_upgrade.rs` holds the paced upgrade (clauses 5 and 29):
+- `crates/hivevm-transport/tests/server_upgrade.rs` holds the paced upgrade (clauses 5 and 29):
   - `a_message_that_trickles_on_a_paced_upgrade_closes_with_1008`;
   - `a_peer_that_only_pings_on_a_paced_upgrade_stays_open`;
   - `a_drain_closes_a_session_of_a_paced_upgrade_by_its_deadline`;
   - `a_refusal_between_the_checks_and_the_answer_is_the_routes_and_starts_no_session`.
 - These tests hold the client connection and its cleartext rule (clause 8):
-  - `crates/opamp-connect/src/client/connection.rs`
+  - `crates/hivevm-opamp-connect/src/client/connection.rs`
     `the_scheme_picks_the_transport_and_anything_else_is_refused`,
     `plaintext_is_refused_off_the_loopback_literals`, `the_credential_header_is_sensitive` and
     `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound`;
-  - `crates/fleet-transport/src/loopback.rs` `only_the_loopback_literals_are_loopback` and
+  - `crates/hivevm-transport/src/loopback.rs` `only_the_loopback_literals_are_loopback` and
     `plaintext_urls_are_accepted_on_the_loopback_literals_alone`;
-  - `crates/opamp-connect/tests/client_connection.rs`
+  - `crates/hivevm-opamp-connect/tests/client_connection.rs`
     `the_probe_connects_with_the_described_material_on_both_transports`,
     `a_redirect_is_not_followed`, `an_https_client_follows_no_redirect` and
     `a_run_carries_the_session_over_the_transport_the_scheme_names`.
@@ -1111,7 +1111,7 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
     or a path into another workspace crate but each other, a path into `opamp` or
     `opamp-connect` included.
 - `crates/fleet-core/tests/dependency_direction.rs` holds clauses 1 and 30 with two tests:
-  - `the_opamp_core_depends_on_prost_uuid_and_flate2_alone` reads `crates/opamp/Cargo.toml`. It
+  - `the_opamp_core_depends_on_prost_uuid_and_flate2_alone` reads `crates/hivevm-opamp/Cargo.toml`. It
     fails when its `[dependencies]` name another crate, or when it declares a feature.
   - `the_opamp_core_reads_no_clock_and_logs_nothing` reads the shipped code of `opamp`. It fails on
     `Instant::now`, `SystemTime::now`, `tokio`, `tracing` or `std::net`.
@@ -1138,8 +1138,8 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   `every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none` fails when a token user
   restates a primitive of `fleet-core`'s `pkcs11` (clauses 16 and 18).
 - These tests hold clause 17:
-  - `crates/opamp/src/attributes.rs` `an_empty_string_is_not_a_value`;
-  - `crates/opamp/src/endpoint.rs` `a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would`,
+  - `crates/hivevm-opamp/src/attributes.rs` `an_empty_string_is_not_a_value`;
+  - `crates/hivevm-opamp/src/endpoint.rs` `a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would`,
     `what_is_not_gzip_under_a_gzip_header_is_refused` and
     `an_encoding_this_endpoint_does_not_implement_names_itself`.
 - The test

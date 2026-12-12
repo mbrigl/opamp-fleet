@@ -2524,7 +2524,7 @@ fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     )
     .expect("a key");
     let cert = std::fs::read(pki.join("bootstrap.pem")).expect("bootstrap certificate");
-    let cert = fleet_tls::certificates(&cert).expect("pem")[0].to_vec();
+    let cert = hivevm_tls::certificates(&cert).expect("pem")[0].to_vec();
     std::fs::create_dir_all(dir).expect("fleet files dir");
     std::fs::write(
         dir.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE),
@@ -2755,7 +2755,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
         "the configuration names the CA copied from the fleet's files"
     );
     // The copy holds the CA's certificates, encoded again: nothing else the file had is copied.
-    let certificates = |path: &Path| fleet_tls::certificates(&read(path)).expect("certificates");
+    let certificates = |path: &Path| hivevm_tls::certificates(&read(path)).expect("certificates");
     assert_eq!(
         certificates(&ca_copy),
         certificates(&server.dir.path().join("client-ca.pem")),
@@ -2779,7 +2779,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let (_, block) = x509_parser::pem::parse_x509_pem(&held).expect("PEM");
     let held = block.parse_x509().expect("a certificate");
     assert_eq!(
-        fleet_pki::normalize_serial(&hex::encode(held.raw_serial())),
+        hivevm_pki::normalize_serial(&hex::encode(held.raw_serial())),
         issued.facts.id.serial,
         "the state directory holds another certificate than the one issued"
     );

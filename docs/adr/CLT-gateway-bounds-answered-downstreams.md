@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/fleet-transport/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config/mod.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/observability/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
+- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/hivevm-transport/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config/mod.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/observability/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
 
 ## Context
 
@@ -198,12 +198,12 @@ These tests carry `Verifies: CLT-gateway-bounds-answered-downstreams`. Those mar
   Agents share one upstream connection. One downstream peer reads nothing. The other keeps
   receiving while the first one's queue fills, and the first one's connection ends.
 -
-  [`crates/opamp-connect/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
+  [`crates/hivevm-opamp-connect/tests/server_endpoint.rs`](../../crates/hivevm-opamp-connect/tests/server_endpoint.rs):
   `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 3; Q-2).
   The endpoint's session is blocked in a send to a peer that reads nothing. Its outbound side cuts
   it, and the session closes.
 -
-  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+  [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
   `a_plain_listener_answers_past_its_cap_over_http1_within_its_budget` (clauses 5, 6; Q-2). The
   listener the Gateway is served with answers past its cap over HTTP/1.1 alone, and at most the
   budget at once.

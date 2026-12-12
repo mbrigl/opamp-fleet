@@ -61,7 +61,7 @@ impl Keys {
 /// The real Operator plane, its package store checking both signatures against `keys`, as
 /// `[packages] verification_key` and `verification_key_ml_dsa` arm it.
 async fn spawn_checking(keys: &Keys) -> TestServer {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let ed25519 = ring::signature::KeyPair::public_key(&keys.ed25519)
         .as_ref()

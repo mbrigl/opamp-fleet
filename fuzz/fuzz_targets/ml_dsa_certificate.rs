@@ -7,8 +7,8 @@
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
-use fleet_pki::ml_dsa::{Authority, MlDsaKey, Subject};
-use fleet_pki::read;
+use hivevm_pki::ml_dsa::{Authority, MlDsaKey, Subject};
+use hivevm_pki::read;
 use libfuzzer_sys::fuzz_target;
 
 fn ca() -> &'static read::Ca {

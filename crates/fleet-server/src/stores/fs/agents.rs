@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use base64::Engine as _;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 use serde::{Deserialize, Serialize};
 

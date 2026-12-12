@@ -159,8 +159,8 @@ impl RevocationList {
 /// either: one that does not parse, or whose serial is longer than the 20 octets the list is
 /// bounded on, which the list therefore cannot judge.
 pub(crate) fn certificate_id(der: &[u8]) -> Option<(String, String)> {
-    let certificate = fleet_pki::read::certificate(der).ok()?;
-    Some(fleet_pki::read::id(&certificate))
+    let certificate = hivevm_pki::read::certificate(der).ok()?;
+    Some(hivevm_pki::read::id(&certificate))
 }
 
 /// The revoked certificates a list body from the Server names, each by issuer hash and serial.
@@ -218,9 +218,9 @@ async fn fetch_within(
     limit: usize,
 ) -> Result<Option<usize>, String> {
     let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
-    let client = fleet_transport::client::https::client(
+    let client = hivevm_transport::client::https::client(
         &crate::connection::tls::client_tls(config)?,
-        fleet_tls::client::Timeouts::Total(Duration::from_secs(30)),
+        hivevm_tls::client::Timeouts::Total(Duration::from_secs(30)),
         config.http_proxy(),
     )?;
     // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-bootstrap-ca-optional §3).
@@ -241,7 +241,7 @@ async fn fetch_within(
         .get(reqwest::header::ETAG)
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
-    let body = fleet_transport::response::read_within(response, limit)
+    let body = hivevm_transport::response::read_within(response, limit)
         .await
         .map_err(|e| format!("{url}: an unreadable list: {}", unreadable(&e)))?;
     let revoked = parse_list(&body).map_err(|e| format!("{url}: {e}"))?;
@@ -250,10 +250,10 @@ async fn fetch_within(
     Ok(Some(count))
 }
 
-/// The refusal of a body read with `fleet_transport::response::read_within`, in the Gateway's
+/// The refusal of a body read with `hivevm_transport::response::read_within`, in the Gateway's
 /// words: a list too large to be the Server's, stated or grown, is never held whole.
-pub(crate) fn unreadable(error: &fleet_transport::response::ReadError) -> String {
-    use fleet_transport::response::ReadError;
+pub(crate) fn unreadable(error: &hivevm_transport::response::ReadError) -> String {
+    use hivevm_transport::response::ReadError;
     match error {
         ReadError::StatedPastLimit { limit, .. } | ReadError::PastLimit { limit, .. } => {
             format!("it exceeds {limit} bytes")
@@ -282,7 +282,7 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
     #[tokio::test]
     async fn the_revocation_list_is_fetched_without_authorization() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let seen: Arc<std::sync::Mutex<Vec<Option<String>>>> = Arc::default();
         let recorder = seen.clone();
         let app = axum::Router::new().route(
@@ -333,7 +333,7 @@ mod tests {
     async fn the_revocation_list_is_fetched_through_the_proxy() {
         use crate::connect_proxy::{Answer, RecordingProxy};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let proxy =
             RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
         let config: ClientConfig = toml::from_str(&format!(
@@ -353,7 +353,7 @@ mod tests {
     #[tokio::test]
     async fn an_oversized_revocation_list_is_refused_like_an_unreadable_one() {
         const LIMIT: usize = 4096;
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let entry = format!(r#"{{"issuer":"{}","serial":"1"}},"#, "a".repeat(64));
         let mut chunks = vec![String::from(r#"{"certificates":["#)];
         while chunks.iter().map(String::len).sum::<usize>() <= LIMIT {

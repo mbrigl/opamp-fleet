@@ -361,7 +361,7 @@ state how Server capabilities bind the Client.
   specification rather than checked against that peer.
 - The code: `verify` in `crates/fleet-agent/src/connection/settings.rs` applies the `ca_file`
   condition to a move over TLS, `fleet_transport::loopback::check_url` in
-  `crates/fleet-transport/src/loopback.rs` admits `ws://` and `http://` on a loopback IP literal,
+  `crates/hivevm-transport/src/loopback.rs` admits `ws://` and `http://` on a loopback IP literal,
   and `apply` in `crates/fleet-agent/src/connection/settings.rs` lets a persisted endpoint outrank
   `supervisor.toml`.
 - [`HARDENING.md`](../HARDENING.md), *What already holds*: an offered move to another TLS endpoint
@@ -448,7 +448,7 @@ state how Server capabilities bind the Client.
 - [`crates/fleet-server/src/fleet.rs`](../../crates/fleet-server/src/fleet.rs):
   `an_offered_heartbeat_interval_sets_the_budget` (clause 10).
 - TLS 1.3 is the provider's: `the_provider_offers_tls_1_3_suites_alone` in
-  [`crates/fleet-tls/src/lib.rs`](../../crates/fleet-tls/src/lib.rs) (clause 5).
+  [`crates/hivevm-tls/src/lib.rs`](../../crates/hivevm-tls/src/lib.rs) (clause 5).
 
 The refusals of a credential, of offered headers and of plaintext on the loopback:
 

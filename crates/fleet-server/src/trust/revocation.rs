@@ -55,7 +55,7 @@ impl CertId {
     }
 }
 
-use fleet_pki::{name_hash, normalize_serial, MAX_SERIAL_HEX};
+use hivevm_pki::{name_hash, normalize_serial, MAX_SERIAL_HEX};
 
 /// A CA whose certificates can be revoked: the client CA or the bootstrap CA (SEC-admission-bootstrap-ca-optional §27).
 #[derive(Clone, Debug, PartialEq, Eq)]

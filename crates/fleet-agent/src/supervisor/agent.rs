@@ -13,13 +13,13 @@ mod remote_config;
 
 use std::time::Duration;
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, AgentDescription, AgentRemoteConfig, AgentToServer, AvailableComponents,
     ComponentHealth, ConnectionSettingsOffers, ConnectionSettingsStatuses, EffectiveConfig,
     PackageDownloadDetails, PackageStatuses, RemoteConfigStatuses, ServerCapabilities,
     ServerToAgent,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use tracing::{error, info, warn};
 
 use crate::supervisor::ports::{
@@ -27,7 +27,7 @@ use crate::supervisor::ports::{
 };
 
 use connection_settings::{carries_settings, settings_status};
-use opamp::client::protocol::{AgentProtocol, ReportContent};
+use hivevm_opamp::client::protocol::{AgentProtocol, ReportContent};
 pub use packages::PackageDownload;
 use remote_config::config_status;
 
@@ -549,7 +549,7 @@ impl AgentState {
         };
 
         if let Some(command) = received.command {
-            if command == opamp::proto::CommandType::Restart as i32 && self.local.managed {
+            if command == hivevm_opamp::proto::CommandType::Restart as i32 && self.local.managed {
                 info!("the server commanded a restart");
                 self.pending_restart = true;
             } else {
@@ -763,9 +763,9 @@ mod tests {
     use super::description::os_type;
     use super::*;
     use crate::platform::storage::Storage;
-    use opamp::attributes::string_attr;
-    use opamp::proto::{AgentConfigMap, AgentConfigObject, KeyValue, PackageType};
-    use opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
+    use hivevm_opamp::attributes::string_attr;
+    use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject, KeyValue, PackageType};
+    use hivevm_opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
     use std::collections::HashMap;
 
     /// SEC-connection-settings-never-plaintext §4: an offer that names a telemetry destination is actionable, whether or not
@@ -774,11 +774,11 @@ mod tests {
     #[test]
     fn an_offer_carries_settings_when_it_names_anything_this_client_applies() {
         assert!(carries_settings(&ConnectionSettingsOffers {
-            own_metrics: Some(opamp::proto::TelemetryConnectionSettings::default()),
+            own_metrics: Some(hivevm_opamp::proto::TelemetryConnectionSettings::default()),
             ..Default::default()
         }));
         assert!(carries_settings(&ConnectionSettingsOffers {
-            opamp: Some(opamp::proto::OpAmpConnectionSettings::default()),
+            opamp: Some(hivevm_opamp::proto::OpAmpConnectionSettings::default()),
             ..Default::default()
         }));
         assert!(!carries_settings(&ConnectionSettingsOffers::default()));
@@ -855,7 +855,7 @@ mod tests {
                 .and_then(|kv| kv.value.as_ref())
                 .and_then(|v| v.value.as_ref())
                 .map(|v| match v {
-                    opamp::proto::any_value::Value::StringValue(s) => s.clone(),
+                    hivevm_opamp::proto::any_value::Value::StringValue(s) => s.clone(),
                     other => format!("{other:?}"),
                 })
         };
@@ -882,7 +882,7 @@ mod tests {
             .find(|kv| kv.key == "os.description")
             .expect("an os.description on a distribution with /etc/os-release");
         let text = match &os.value.as_ref().and_then(|v| v.value.as_ref()) {
-            Some(opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
+            Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
             other => panic!("os.description must be a string, got {other:?}"),
         };
         assert!(!text.is_empty());
@@ -899,12 +899,12 @@ mod tests {
             .chain(&description.non_identifying_attributes)
             .map(|kv| {
                 let value = match kv.value.as_ref().and_then(|v| v.value.as_ref()) {
-                    Some(opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
-                    Some(opamp::proto::any_value::Value::ArrayValue(list)) => list
+                    Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
+                    Some(hivevm_opamp::proto::any_value::Value::ArrayValue(list)) => list
                         .values
                         .iter()
                         .filter_map(|v| match v.value.as_ref() {
-                            Some(opamp::proto::any_value::Value::StringValue(s)) => {
+                            Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) => {
                                 Some(s.as_str())
                             }
                             _ => None,
@@ -1202,7 +1202,7 @@ mod tests {
                 .and_then(|kv| kv.value.clone())
                 .and_then(|v| v.value)
                 .map(|v| match v {
-                    opamp::proto::any_value::Value::StringValue(s) => s,
+                    hivevm_opamp::proto::any_value::Value::StringValue(s) => s,
                     other => format!("{other:?}"),
                 })
         };
@@ -1258,7 +1258,7 @@ mod tests {
                 .filter(|kv| kv.key == "service.name")
                 .map(
                     |kv| match kv.value.as_ref().and_then(|v| v.value.as_ref()) {
-                        Some(opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
+                        Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
                         other => format!("{other:?}"),
                     },
                 )
@@ -1387,7 +1387,7 @@ mod tests {
                 .and_then(|kv| kv.value.clone())
                 .and_then(|v| v.value)
                 .map(|v| match v {
-                    opamp::proto::any_value::Value::StringValue(s) => s,
+                    hivevm_opamp::proto::any_value::Value::StringValue(s) => s,
                     other => format!("{other:?}"),
                 })
         };
@@ -1483,7 +1483,7 @@ mod tests {
                 .filter(|kv| {
                     matches!(
                         kv.value.as_ref().and_then(|v| v.value.as_ref()),
-                        Some(opamp::proto::any_value::Value::StringValue(s)) if s.ends_with("-claim")
+                        Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) if s.ends_with("-claim")
                     )
                 })
                 .map(|kv| kv.key.as_str())
@@ -1578,7 +1578,7 @@ mod tests {
                 .filter(|kv| kv.key == "service.version")
                 .map(
                     |kv| match kv.value.as_ref().and_then(|v| v.value.as_ref()) {
-                        Some(opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
+                        Some(hivevm_opamp::proto::any_value::Value::StringValue(s)) => s.clone(),
                         other => format!("{other:?}"),
                     },
                 )
@@ -1625,8 +1625,8 @@ mod tests {
         // A command message per the Baseline: every field besides identity, capabilities, and
         // the command is ignored — the piggybacked remote_config must not be applied.
         let command_with_config = ServerToAgent {
-            command: Some(opamp::proto::ServerToAgentCommand {
-                r#type: opamp::proto::CommandType::Restart as i32,
+            command: Some(hivevm_opamp::proto::ServerToAgentCommand {
+                r#type: hivevm_opamp::proto::CommandType::Restart as i32,
             }),
             remote_config: Some(remote_config(b"x: 1\n", b"sneaky")),
             ..Default::default()
@@ -1656,7 +1656,7 @@ mod tests {
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_self_agent_refuses_a_package_not_named_after_its_agent_type() {
-        use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
+        use hivevm_opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
 
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
@@ -1724,8 +1724,12 @@ mod tests {
 
     /// One offer of a package, by name and hash — the shape both restore tests below hand to the
     /// Agent to ask "would you take this again?".
-    fn package_offer(name: &str, version: &str, hash: &[u8]) -> opamp::proto::PackagesAvailable {
-        use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
+    fn package_offer(
+        name: &str,
+        version: &str,
+        hash: &[u8],
+    ) -> hivevm_opamp::proto::PackagesAvailable {
+        use hivevm_opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
         PackagesAvailable {
             packages: [(
                 name.to_string(),
@@ -1807,7 +1811,7 @@ mod tests {
     /// A Client that discarded it would reinstall the version it already runs on every start.
     #[test]
     fn a_package_record_for_the_running_version_survives_a_restart() {
-        use opamp::proto::PackageStatusEnum;
+        use hivevm_opamp::proto::PackageStatusEnum;
 
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
@@ -1924,7 +1928,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_package_offer_for_the_named_package_is_acknowledged_installing_and_handed_over() {
-        use opamp::proto::{
+        use hivevm_opamp::proto::{
             DownloadableFile, PackageAvailable, PackageStatusEnum, PackagesAvailable,
         };
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2061,7 +2065,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn an_addon_package_is_refused_instead_of_overwriting_the_binary() {
-        use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
+        use hivevm_opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
         let mut agent = AgentState::supervised(
@@ -2307,7 +2311,7 @@ mod tests {
             std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
         let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
         let installed = |description: &AgentDescription| {
-            opamp::attributes::string_value(
+            hivevm_opamp::attributes::string_value(
                 &description.non_identifying_attributes,
                 "supervisor.package.version",
             )
@@ -2328,7 +2332,10 @@ mod tests {
             .expect("the install sends the description again");
         assert_eq!(installed(&description).as_deref(), Some("2.14.4-0.r.2"));
         assert_eq!(
-            opamp::attributes::string_value(&description.identifying_attributes, "service.version"),
+            hivevm_opamp::attributes::string_value(
+                &description.identifying_attributes,
+                "service.version"
+            ),
             Some("2.14.3"),
             "the program keeps the version it reports"
         );
@@ -2473,9 +2480,9 @@ mod tests {
         agent.handle(&ServerToAgent {
             // Only the one bit every Server MUST set — no OffersConnectionSettings.
             capabilities: ServerCapabilities::AcceptsStatus as u64,
-            connection_settings: Some(opamp::proto::ConnectionSettingsOffers {
+            connection_settings: Some(hivevm_opamp::proto::ConnectionSettingsOffers {
                 hash: b"offer-1".to_vec(),
-                own_logs: Some(opamp::proto::TelemetryConnectionSettings {
+                own_logs: Some(hivevm_opamp::proto::TelemetryConnectionSettings {
                     destination_endpoint: "https://collector.example:4318/v1/logs".to_string(),
                     ..Default::default()
                 }),
@@ -2570,7 +2577,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_package_offer_hands_its_download_headers_to_the_transport() {
-        use opamp::proto::{
+        use hivevm_opamp::proto::{
             DownloadableFile, Header, Headers, PackageAvailable, PackagesAvailable,
         };
 
@@ -2712,7 +2719,7 @@ mod tests {
         let downloading = status(&mut agent);
         assert_eq!(
             downloading.status,
-            opamp::proto::PackageStatusEnum::Downloading as i32
+            hivevm_opamp::proto::PackageStatusEnum::Downloading as i32
         );
         assert!(downloading.error_message.is_empty(), "{downloading:?}");
 
@@ -2720,7 +2727,7 @@ mod tests {
         let waiting = status(&mut agent);
         assert_eq!(
             waiting.status,
-            opamp::proto::PackageStatusEnum::Installing as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32
         );
         assert_eq!(waiting.error_message, UNREACHABLE);
 
@@ -2728,7 +2735,7 @@ mod tests {
         let installed = status(&mut agent);
         assert_eq!(
             installed.status,
-            opamp::proto::PackageStatusEnum::Installed as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installed as i32
         );
         assert!(installed.error_message.is_empty(), "{installed:?}");
     }
@@ -2763,7 +2770,7 @@ mod tests {
         let status = &statuses.packages["otelcol"];
         assert_eq!(
             status.status,
-            opamp::proto::PackageStatusEnum::InstallFailed as i32
+            hivevm_opamp::proto::PackageStatusEnum::InstallFailed as i32
         );
         assert_eq!(status.error_message, "would not stay up");
         // A failure is a report, not a loop: the aggregate is echoed so the Server stops re-offering.
@@ -2817,7 +2824,7 @@ mod tests {
 
         let offer = ConnectionSettingsOffers {
             hash: b"offer-1".to_vec(),
-            opamp: Some(opamp::proto::OpAmpConnectionSettings {
+            opamp: Some(hivevm_opamp::proto::OpAmpConnectionSettings {
                 destination_endpoint: "wss://new/v1/opamp".to_string(),
                 ..Default::default()
             }),
@@ -2864,7 +2871,7 @@ mod tests {
 
         let offer = ConnectionSettingsOffers {
             hash: b"offer-2".to_vec(),
-            opamp: Some(opamp::proto::OpAmpConnectionSettings::default()),
+            opamp: Some(hivevm_opamp::proto::OpAmpConnectionSettings::default()),
             ..Default::default()
         };
         agent.handle(&ServerToAgent {
@@ -2899,7 +2906,7 @@ mod tests {
         let full = AvailableComponents {
             components: HashMap::from([(
                 "receiver/otlp".to_string(),
-                opamp::proto::ComponentDetails::default(),
+                hivevm_opamp::proto::ComponentDetails::default(),
             )]),
             hash: b"components-hash".to_vec(),
         };
@@ -3264,7 +3271,7 @@ mod tests {
         let mut agent = make_agent(dir.path());
         let new_uid = InstanceUid::default();
         agent.handle(&ServerToAgent {
-            agent_identification: Some(opamp::proto::AgentIdentification {
+            agent_identification: Some(hivevm_opamp::proto::AgentIdentification {
                 new_instance_uid: new_uid.as_bytes().to_vec(),
             }),
             ..Default::default()
@@ -3278,13 +3285,15 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut agent = make_agent(dir.path());
         let handled = agent.handle(&ServerToAgent {
-            error_response: Some(opamp::proto::ServerErrorResponse {
+            error_response: Some(hivevm_opamp::proto::ServerErrorResponse {
                 r#type: ServerErrorResponseType::Unavailable as i32,
-                details: Some(opamp::proto::server_error_response::Details::RetryInfo(
-                    opamp::proto::RetryInfo {
-                        retry_after_nanoseconds: 5_000_000_000,
-                    },
-                )),
+                details: Some(
+                    hivevm_opamp::proto::server_error_response::Details::RetryInfo(
+                        hivevm_opamp::proto::RetryInfo {
+                            retry_after_nanoseconds: 5_000_000_000,
+                        },
+                    ),
+                ),
                 ..Default::default()
             }),
             ..Default::default()
@@ -3552,7 +3561,7 @@ mod tests {
         );
     }
 
-    use opamp::proto::PackageStatusEnum;
+    use hivevm_opamp::proto::PackageStatusEnum;
 
     /// Floors held in memory, set by the test: a floor per type, or a reason they cannot be read.
     pub(crate) struct SetFloors(pub(crate) std::sync::Mutex<Result<Option<String>, String>>);
@@ -3799,8 +3808,8 @@ mod tests {
         version: &str,
         hash: &[u8],
         aggregate: &[u8],
-    ) -> opamp::proto::PackagesAvailable {
-        opamp::proto::PackagesAvailable {
+    ) -> hivevm_opamp::proto::PackagesAvailable {
+        hivevm_opamp::proto::PackagesAvailable {
             all_packages_hash: aggregate.to_vec(),
             ..package_offer("otelcol", version, hash)
         }

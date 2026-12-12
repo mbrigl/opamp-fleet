@@ -1,7 +1,7 @@
 name: Interop
 
 # Conformance against a second reading of the specification (API-protocol-checked-by-two-oracles). The Client and the Server
-# share `crates/opamp` and were written from the same sentences, so a misread MUST is symmetric and
+# share `crates/hivevm-opamp` and were written from the same sentences, so a misread MUST is symmetric and
 # the rest of the suite cannot see it. `crates/fleet-agent/tests/interop_opamp_go.rs` meets each end
 # with `opamp-go`, the reference implementation, pinned in `interop/go.mod`.
 # `crates/fleet-agent/tests/interop_collector.rs` meets the Supervisor Endpoint with a released

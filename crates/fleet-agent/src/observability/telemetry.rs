@@ -20,10 +20,12 @@ use std::collections::HashMap;
 
 use std::time::Duration;
 
-use opamp::attributes::{
+use hivevm_opamp::attributes::{
     string_value, HOST_ARCH, OS_DESCRIPTION, OS_TYPE, SERVICE_INSTANCE_NAME, SERVICE_NAME,
 };
-use opamp::proto::{AgentDescription, ConnectionSettingsOffers, TelemetryConnectionSettings};
+use hivevm_opamp::proto::{
+    AgentDescription, ConnectionSettingsOffers, TelemetryConnectionSettings,
+};
 use opentelemetry::metrics::MeterProvider as _;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry::KeyValue;
@@ -1327,7 +1329,7 @@ fn digest_of(settings: Option<&TelemetryConnectionSettings>) -> Option<[u8; 32]>
 /// settings (SEC-connection-settings-never-plaintext §8).
 fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), String> {
     let endpoint = &settings.destination_endpoint;
-    if endpoint.starts_with("http://") && fleet_transport::loopback::check_url(endpoint).is_err() {
+    if endpoint.starts_with("http://") && hivevm_transport::loopback::check_url(endpoint).is_err() {
         return Err(format!(
             "{field}: refusing to send own telemetry to {endpoint} in cleartext — a cleartext \
              destination must be 127.0.0.1 or ::1, otherwise use https://"
@@ -1433,7 +1435,7 @@ impl std::fmt::Debug for RuntimeBoundClient {
 fn exporter_tls(
     settings: &TelemetryConnectionSettings,
     config: &ClientConfig,
-) -> Result<fleet_tls::client::ClientTls, String> {
+) -> Result<hivevm_tls::client::ClientTls, String> {
     let offered = settings
         .certificate
         .as_ref()
@@ -1443,7 +1445,7 @@ fn exporter_tls(
         Some(cert) => crate::connection::tls::client_tls_for(config, Some(cert)),
         None => crate::connection::tls::exempt_trust(config),
     };
-    tls.map(|tls| fleet_tls::client::ClientTls {
+    tls.map(|tls| hivevm_tls::client::ClientTls {
         exempt: true,
         ..tls
     })
@@ -1474,9 +1476,9 @@ fn exporter_client(
     // the client it would have built, and never applies it to this one.
     let client = tls
         .and_then(|tls| {
-            fleet_transport::client::https::client(
+            hivevm_transport::client::https::client(
                 &tls,
-                fleet_tls::client::Timeouts::Total(EXPORT_TIMEOUT),
+                hivevm_tls::client::Timeouts::Total(EXPORT_TIMEOUT),
                 config.http_proxy(),
             )
         })
@@ -1495,7 +1497,7 @@ fn exporter_client(
 fn resource(description: &AgentDescription) -> Resource {
     let attributes = description.identifying_attributes.iter().filter_map(|kv| {
         let value = match kv.value.as_ref()?.value.as_ref()? {
-            opamp::proto::any_value::Value::StringValue(s) => s.clone(),
+            hivevm_opamp::proto::any_value::Value::StringValue(s) => s.clone(),
             _ => return None,
         };
         Some(KeyValue::new(kv.key.clone(), value))
@@ -1585,7 +1587,7 @@ fn log_provider(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         any_value, AnyValue, KeyValue as ProtoKeyValue, TlsCertificate, TlsConnectionSettings,
     };
 
@@ -1686,7 +1688,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_private_network_destination_is_refused_in_cleartext() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let offer = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://192.168.10.5:4318/v1/metrics")),
@@ -1704,7 +1706,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_loopback_destination_is_allowed_in_cleartext() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let offer = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://127.0.0.1:4318/v1/metrics")),
@@ -1722,7 +1724,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_empty_endpoint_stops_reporting_and_refuses_nothing() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let running = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://127.0.0.1:4318/v1/metrics")),
@@ -1775,7 +1777,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_changed_offer_on_the_same_endpoint_is_put_in_force_again() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let endpoint = "http://127.0.0.1:4318/v1/logs";
         let first = ConnectionSettingsOffers {
@@ -1811,7 +1813,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_offered_certificate_is_presented_by_the_exporter() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         // What the CSR flow leaves behind: the key the request was made for, and the certificate
         // the Server signed for it. Self-signed here — nothing verifies the chain in this test, the
@@ -1855,7 +1857,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_offered_certificate_without_its_key_is_refused_and_named() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let config = ClientConfig {
             state_dir: dir.path().to_path_buf(),
@@ -1956,7 +1958,7 @@ mod tests {
         for (key, value) in [("os.type", "linux"), ("host.arch", "amd64")] {
             description
                 .non_identifying_attributes
-                .push(opamp::attributes::string_attr(key, value));
+                .push(hivevm_opamp::attributes::string_attr(key, value));
         }
         let resource = resource(&description);
         let attribute = |key: &str| {
@@ -1980,7 +1982,7 @@ mod tests {
         for (key, value) in [("host.name", "edge-01.example"), ("team", "platform")] {
             description
                 .non_identifying_attributes
-                .push(opamp::attributes::string_attr(key, value));
+                .push(hivevm_opamp::attributes::string_attr(key, value));
         }
         let resource = resource(&description);
         for key in ["host.name", "team"] {
@@ -2010,7 +2012,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_export_to_a_destination_that_never_answers_gives_up() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/v1/metrics", listener.local_addr().unwrap());
         let _silent = tokio::spawn(async move {
@@ -2072,7 +2074,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn replacing_a_silent_destination_does_not_wait_for_its_flush() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let silent = ConnectionSettingsOffers {
             own_metrics: Some(destination(&silent_destination().await)),
@@ -2115,7 +2117,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_destination_that_refuses_the_connection_stops_nothing() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         // Port 1, where nothing listens, so every connection is refused at once on every system.
         // No test binds it: a test's port is drawn from the ephemeral range. A port bound and
         // never listened on refuses on Linux, but on macOS a connection to it waits instead.
@@ -2158,7 +2160,7 @@ mod tests {
     async fn an_offered_destination_exports_through_the_proxy_unless_the_list_names_it() {
         use crate::connect_proxy::{Answer, RecordingProxy};
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let proxy =
             RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
         let plain = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2204,7 +2206,7 @@ mod tests {
     async fn the_exporter_client_speaks_tls_1_3_alone() {
         use tokio::io::AsyncReadExt as _;
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("https://{}/v1/metrics", listener.local_addr().unwrap());
         let hello = tokio::spawn(async move {
@@ -2285,7 +2287,7 @@ mod tests {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         use tracing_subscriber::layer::SubscriberExt as _;
 
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/v1/traces", listener.local_addr().unwrap());
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -2407,7 +2409,7 @@ mod tests {
 
     /// The same, as the bytes the receiver got.
     async fn exported_bytes(record: impl FnOnce(&SdkMeterProvider)) -> Vec<u8> {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let (endpoint, rx) = receiving_one("/v1/metrics").await;
         let provider = metric_provider(
             &destination(&endpoint),
@@ -2788,16 +2790,16 @@ mod tests {
     /// Whether a client of `tls` completes a TLS handshake with a server presenting the classical
     /// `chain` for `localhost`, in memory.
     fn accepts_classical(
-        tls: &fleet_tls::client::ClientTls,
+        tls: &hivevm_tls::client::ClientTls,
         chain: (String, rcgen::KeyPair),
     ) -> bool {
         use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-        let server = rustls::ServerConfig::builder_with_provider(fleet_tls::provider().into())
+        let server = rustls::ServerConfig::builder_with_provider(hivevm_tls::provider().into())
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("TLS 1.3")
             .with_no_client_auth()
             .with_single_cert(
-                fleet_tls::certificates(chain.0.as_bytes()).expect("chain"),
+                hivevm_tls::certificates(chain.0.as_bytes()).expect("chain"),
                 PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.1.serialize_der())),
             )
             .expect("server config");
@@ -2834,7 +2836,7 @@ mod tests {
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     #[test]
     fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let ca_key = rcgen::KeyPair::generate().expect("key");
         let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
@@ -2849,15 +2851,15 @@ mod tests {
             .signed_by(&leaf_key, &issuer)
             .expect("leaf")
             .pem();
-        let mut subject = fleet_pki::ml_dsa::Subject::new();
+        let mut subject = hivevm_pki::ml_dsa::Subject::new();
         subject.push_utf8("2.5.4.3", "ML-DSA Server CA");
-        let ml_dsa = fleet_pki::ml_dsa::Authority::self_signed(
-            fleet_pki::ml_dsa::MlDsaKey::generate().expect("key"),
+        let ml_dsa = hivevm_pki::ml_dsa::Authority::self_signed(
+            hivevm_pki::ml_dsa::MlDsaKey::generate().expect("key"),
             &subject,
             std::time::SystemTime::now() + std::time::Duration::from_secs(86_400),
         )
         .expect("ML-DSA CA");
-        let ml_dsa_pem = fleet_pki::ml_dsa::certificate_pem(ml_dsa.certificate()).expect("pem");
+        let ml_dsa_pem = hivevm_pki::ml_dsa::certificate_pem(ml_dsa.certificate()).expect("pem");
         let ca_file = dir.path().join("server-ca.pem");
         std::fs::write(&ca_file, format!("{ca_pem}{ml_dsa_pem}")).expect("write");
         let config: ClientConfig = toml::from_str(&format!(

@@ -5,11 +5,11 @@ mod support;
 
 use fleet_server::config::ConnectionOfferConfig;
 use fleet_server::fleet::ConnectionOffer;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, ConnectionSettingsStatus, ConnectionSettingsStatuses, ServerCapabilities,
     ServerToAgent,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use support::{full_report, spawn_with, TestServer};
 
@@ -23,7 +23,7 @@ fn offer() -> ConnectionOffer {
     ConnectionOffer::from_config(&config)
 }
 
-async fn exchange(server: &TestServer, msg: &opamp::proto::AgentToServer) -> ServerToAgent {
+async fn exchange(server: &TestServer, msg: &hivevm_opamp::proto::AgentToServer) -> ServerToAgent {
     let response = reqwest::Client::new()
         .post(format!("http://{}/v1/opamp", server.addr))
         .header("content-type", PROTOBUF)

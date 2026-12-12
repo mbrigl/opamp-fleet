@@ -199,7 +199,7 @@ impl SigningFile {
     pub fn sign_with_both(
         &mut self,
         key: &Ed25519KeyPair,
-        ml_dsa_key: &fleet_pki::ml_dsa::MlDsaKey,
+        ml_dsa_key: &hivevm_pki::ml_dsa::MlDsaKey,
     ) -> Result<(), String> {
         let signed = self
             .statements()
@@ -374,15 +374,15 @@ mod tests {
 
     /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
     fn ml_dsa_key() -> (
-        fleet_pki::ml_dsa::MlDsaKey,
+        hivevm_pki::ml_dsa::MlDsaKey,
         fleet_core::package::pair::MlDsa65Key,
     ) {
         use ring::rand::SecureRandom as _;
-        let mut seed = [0u8; fleet_pki::ml_dsa::SEED_LEN];
+        let mut seed = [0u8; hivevm_pki::ml_dsa::SEED_LEN];
         ring::rand::SystemRandom::new()
             .fill(&mut seed)
             .expect("seed");
-        let key = fleet_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a key");
+        let key = hivevm_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a key");
         let public = fleet_core::package::pair::MlDsa65Key::from_bytes(&key.public_key())
             .expect("a public key");
         (key, public)

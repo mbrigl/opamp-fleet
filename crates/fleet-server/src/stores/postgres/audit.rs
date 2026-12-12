@@ -1080,7 +1080,7 @@ mod tests {
             }],
         )
         .expect("revocations");
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let status = runtime.block_on(async {
             let state = crate::fleet::AppState::on(&crate::Records::Postgres(database.clone()))

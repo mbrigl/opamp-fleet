@@ -3,9 +3,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use opamp::client::protocol::AgentProtocol;
-use opamp::proto::ServerToAgent;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::client::protocol::AgentProtocol;
+use hivevm_opamp::proto::ServerToAgent;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 
 fuzz_target!(|data: &[u8]| {

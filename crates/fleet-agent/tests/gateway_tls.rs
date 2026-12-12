@@ -15,8 +15,8 @@ use std::time::Duration;
 use fleet_agent::config::ClientConfig;
 use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
-use opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{AgentCapabilities, AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
@@ -159,7 +159,7 @@ async fn spawn_tls_gateway(
     spawn_bounded_gateway(
         server,
         pki,
-        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
+        hivevm_transport::server::listen::HEADER_READ_TIMEOUT,
         4,
         "",
     )
@@ -182,7 +182,7 @@ async fn spawn_bounded_gateway(
     // What the binary does first (`main.rs`): the Gateway fetches its revocation list as soon as it
     // starts, and reqwest refuses to build that client before a provider is installed — which,
     // left to the test's own `client()`, happened only when another test had got there first.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     // Bound here and handed over, so no parallel test can take the port before the Gateway uses it.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -225,7 +225,7 @@ fn report(uid: &InstanceUid) -> AgentToServer {
 /// A reqwest client that trusts `pki`'s CA and, given an identity, presents it as a client
 /// certificate.
 fn client(pki: &Pki, identity: Option<(String, String)>) -> reqwest::Client {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let mut builder = reqwest::Client::builder()
         .use_rustls_tls()
         .tls_certs_only([reqwest::Certificate::from_pem(pki.ca_pem.as_bytes()).expect("ca")]);
@@ -283,7 +283,7 @@ async fn downstream_peers_with_different_certificates_share_one_upstream_connect
     let (gateway, _stop, _dir) = spawn_bounded_gateway(
         server,
         &pki,
-        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
+        hivevm_transport::server::listen::HEADER_READ_TIMEOUT,
         1,
         "",
     )
@@ -380,13 +380,13 @@ async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarde
     let pki = Pki::new();
     let (gateway, _stop, _dir) = spawn_tls_gateway(server, &pki).await;
 
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let (cert, key) = pki.issue("edge-01");
-    let config = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let config = hivevm_tls::client_builder()
+        .with_root_certificates(hivevm_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-            fleet_tls::private_key(key.as_bytes()).expect("key"),
+            hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+            hivevm_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client config");
     let mut request = format!("wss://{gateway}/v1/opamp")
@@ -406,7 +406,7 @@ async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarde
     .expect("the header is ignored, never refused");
 
     let uid = InstanceUid::default();
-    let frame = opamp::frame::encode_within(&report(&uid), 64 << 20).expect("encode");
+    let frame = hivevm_opamp::frame::encode_within(&report(&uid), 64 << 20).expect("encode");
     socket
         .send(WsMessage::Binary(frame.into()))
         .await
@@ -419,7 +419,7 @@ async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarde
     let WsMessage::Binary(payload) = reply else {
         panic!("expected a binary reply")
     };
-    let reply = opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
+    let reply = hivevm_opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
     assert_eq!(
         InstanceUid::from_wire(&reply.instance_uid),
         Some(uid),
@@ -467,7 +467,7 @@ async fn a_downstream_peer_without_a_certificate_is_refused() {
 /// Verifies: CLT-modes-and-gateway
 #[tokio::test]
 async fn the_tls_endpoint_does_not_answer_plaintext() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let (server, _state, _server_dir) = spawn_server().await;
     let pki = Pki::new();
     let (gateway, _stop, _dir) = spawn_tls_gateway(server, &pki).await;
@@ -579,12 +579,12 @@ async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on()
     let (cert, key) = pki.issue("edge-01");
     let ca = pki.ca_pem.clone();
     let (read, elapsed) = tokio::task::spawn_blocking(move || {
-        fleet_tls::install_ring_provider();
-        let config = fleet_tls::client_builder()
-            .with_root_certificates(fleet_tls::root_store(ca.as_bytes()).expect("roots"))
+        hivevm_tls::install_ring_provider();
+        let config = hivevm_tls::client_builder()
+            .with_root_certificates(hivevm_tls::root_store(ca.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-                fleet_tls::private_key(key.as_bytes()).expect("key"),
+                hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+                hivevm_tls::private_key(key.as_bytes()).expect("key"),
             )
             .expect("client auth");
         let name = rustls::pki_types::ServerName::try_from("127.0.0.1").expect("name");
@@ -620,7 +620,7 @@ async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on()
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_gateway_serves_no_artifact_it_relayed_no_offer_for() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = fleet_server::domain::packages::PackageStore::open(dir.path().join("packages"))
         .expect("store");
@@ -691,7 +691,7 @@ async fn spawn_capped_gateway(
     let (gateway, stop, dir) = spawn_bounded_gateway(
         server,
         pki,
-        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
+        hivevm_transport::server::listen::HEADER_READ_TIMEOUT,
         4,
         "max_connections = 2",
     )
@@ -762,7 +762,7 @@ async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
     // The process's count is raised by the other tests too; the host the third peer's certificate
     // derives is its own.
     let identity = pki.issue("edge-03");
-    let der = fleet_tls::certificates(identity.0.as_bytes()).expect("cert");
+    let der = hivevm_tls::certificates(identity.0.as_bytes()).expect("cert");
     let host = fleet_agent::gateway::cache::speaker_of(der[0].as_ref()).expect("a host");
     let from = log.lock().expect("log").len();
     let third = client(&pki, Some(identity));
@@ -848,13 +848,13 @@ async fn spawn_full_gateway() -> Full {
 
 /// A rustls client configuration of a downstream peer named `name`, offering `alpn`.
 fn peer_tls(pki: &Pki, name: &str, alpn: &[&[u8]]) -> Arc<rustls::ClientConfig> {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let (cert, key) = pki.issue(name);
-    let mut config = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let mut config = hivevm_tls::client_builder()
+        .with_root_certificates(hivevm_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-            fleet_tls::private_key(key.as_bytes()).expect("key"),
+            hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+            hivevm_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     config.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
@@ -953,8 +953,8 @@ struct Filled {
 /// Fills the budget of connections the full Gateway answers past its cap. Returns once a new
 /// connection is closed before its handshake.
 async fn fill_the_answered_budget(full: &Full) -> Filled {
-    use fleet_transport::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
-    let budget = fleet_transport::server::listen::MAX_ANSWERED_PAST_THE_CAP;
+    use hivevm_transport::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
+    let budget = hivevm_transport::server::listen::MAX_ANSWERED_PAST_THE_CAP;
     let gateway = full.gateway;
     let silent_config = peer_tls(&full.pki, "edge-silent", &[]);
     let probe = peer_tls(&full.pki, "edge-probe", &[]);

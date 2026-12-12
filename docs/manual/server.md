@@ -3209,11 +3209,10 @@ honours the protocol's error and retry semantics as well, and answers malformed 
 
 Every refusal is recorded as `agent_rate.throttled`, naming the host (or the serial and the CA's
 role), the `instance_uid`, the `bucket` that was empty (`agent`, `host` or `gateway`; for an
-enrolment request through a
-Gateway `bootstrap` for its certificate's bucket, `enrolment` for the Gateway's enrolment
-aggregate, `unchecked_enrolment` for its bucket for unchecked enrolments) and the
-`route` (`opamp` with its `transport`, or `download`). Past ten a second from one address they are
-counted in `agent_rate.throttled.aggregated`.
+enrolment request through a Gateway `bootstrap` for its certificate's bucket, `enrolment` for the
+Gateway's enrolment aggregate, `unchecked_enrolment` for its bucket for unchecked enrolments) and
+the `route` (`hivevm-opamp` with its `transport`, or `download`). Past ten a second from one address
+they are counted in `agent_rate.throttled.aggregated`.
 
 The default `burst` lets one full report from each of the 256 Agents a host may speak for through
 after a reconnect. `messages_per_sec` times the offered `[connection_offer]

@@ -16,12 +16,12 @@ use std::time::Duration;
 
 use fleet_agent::config::ClientConfig;
 use fleet_agent::shutdown::shutdown_channel;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentCapabilities, AgentToServer, DownloadableFile, PackageAvailable, PackagesAvailable,
     ServerToAgent,
 };
-use opamp::uid::InstanceUid;
-use opamp_connect::server::{Handler, Rejection, Reply, RequestInfo, Settings};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_opamp_connect::server::{Handler, Rejection, Reply, RequestInfo, Settings};
 use prost::Message as _;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType};
 use sha2::Digest as _;
@@ -79,7 +79,7 @@ impl Pki {
 
 /// A downstream peer's client, trusting `ca_pem` and presenting `(cert, key)`.
 fn client(ca_pem: &str, (cert, key): (String, String)) -> reqwest::Client {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let mut pem = key.into_bytes();
     pem.extend_from_slice(cert.as_bytes());
     reqwest::Client::builder()
@@ -189,7 +189,7 @@ impl Upstream {
 /// What the upstream sends a connection unasked.
 struct Pushes(tokio::sync::mpsc::UnboundedReceiver<ServerToAgent>);
 
-impl opamp_connect::server::Outbound for Pushes {
+impl hivevm_opamp_connect::server::Outbound for Pushes {
     type Item = ServerToAgent;
 
     async fn next(&mut self) -> Option<ServerToAgent> {
@@ -204,7 +204,7 @@ impl Handler for Answering {
     type Outbound = Pushes;
 
     fn on_connecting(&self, request: &RequestInfo<'_>) -> Result<((), Option<Pushes>), Rejection> {
-        if request.transport != opamp_connect::server::Transport::WebSocket {
+        if request.transport != hivevm_opamp_connect::server::Transport::WebSocket {
             return Ok(((), None));
         }
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -346,9 +346,9 @@ async fn spawn_upstream(upstream: Arc<Upstream>) -> SocketAddr {
         .route("/mirror/{file}", axum::routing::get(artifact))
         .route("/v1/gateway/revocations", axum::routing::get(revocations))
         .with_state(upstream.clone());
-    let app = opamp_connect::server::router(
+    let app = hivevm_opamp_connect::server::router(
         Arc::new(Answering(upstream)),
-        Settings::new(opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
+        Settings::new(hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
     )
     .merge(routes);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -369,7 +369,7 @@ async fn spawn_gateway(
 ) -> (SocketAddr, tokio::sync::watch::Sender<bool>) {
     // What the binary does first (`main.rs`): the Gateway fetches its revocation list as soon as it
     // starts, before the test's own `client()` would install the provider.
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let (cert, key) = pki.issue("127.0.0.1", None);
     let write = |file: &str, content: &str| {
         let path = dir.join(file);
@@ -977,12 +977,12 @@ async fn a_websocket_downstream_receives_the_offer_and_the_artifact() {
     let (gateway, _stop) = spawn_gateway(server, &pki, dir.path(), 1 << 20).await;
     let (cert, key) = pki.issue("edge-01", Some("h1"));
 
-    fleet_tls::install_ring_provider();
-    let tls = fleet_tls::client_builder()
-        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    hivevm_tls::install_ring_provider();
+    let tls = hivevm_tls::client_builder()
+        .with_root_certificates(hivevm_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
-            fleet_tls::private_key(key.as_bytes()).expect("key"),
+            hivevm_tls::certificates(cert.as_bytes()).expect("cert"),
+            hivevm_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client config");
     let request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(
@@ -1005,9 +1005,12 @@ async fn a_websocket_downstream_receives_the_offer_and_the_artifact() {
     };
     socket
         .send(WsMessage::Binary(
-            opamp::frame::encode_within(&report, opamp::frame::DEFAULT_MAX_MESSAGE_SIZE)
-                .expect("frame")
-                .into(),
+            hivevm_opamp::frame::encode_within(
+                &report,
+                hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            )
+            .expect("frame")
+            .into(),
         ))
         .await
         .expect("send");
@@ -1015,9 +1018,9 @@ async fn a_websocket_downstream_receives_the_offer_and_the_artifact() {
         loop {
             match socket.next().await.expect("open").expect("frame") {
                 WsMessage::Binary(payload) => {
-                    break opamp::frame::decode::<ServerToAgent>(
+                    break hivevm_opamp::frame::decode::<ServerToAgent>(
                         &payload,
-                        opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+                        hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
                     )
                     .expect("decode")
                 }
@@ -1068,7 +1071,7 @@ async fn a_body_without_content_length_is_cut_at_the_limit() {
 async fn a_revoked_certificate_is_refused_on_the_download_route() {
     let pki = Pki::new();
     let (cert, key) = pki.issue("edge-01", Some("h1"));
-    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
+    let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem");
     let (_, parsed) = x509_parser::parse_x509_certificate(der[0].as_ref()).expect("parse");
     let serial = hex::encode(parsed.raw_serial());
     let serial = serial.trim_start_matches('0').to_string();
@@ -1224,7 +1227,7 @@ async fn a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_rea
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_it() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let pki = dir.path();
     let path = |file: &str| pki.join(file).display().to_string();
@@ -1252,7 +1255,7 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
 
     let clock: Arc<dyn fleet_server::domain::time::Clock> =
         Arc::new(fleet_server::clock::SystemClock);
-    let der = fleet_tls::certificates(ca.pem().as_bytes()).expect("pem");
+    let der = hivevm_tls::certificates(ca.pem().as_bytes()).expect("pem");
     let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     let revocations = Arc::new(
         fleet_server::trust::revocation::Revocations::open(
@@ -1340,9 +1343,9 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let server = listener.local_addr().expect("addr");
     tokio::spawn(
-        fleet_transport::server::listen::Listener::new(
+        hivevm_transport::server::listen::Listener::new(
             listener,
-            fleet_transport::server::listen::Handle::new(),
+            hivevm_transport::server::listen::Handle::new(),
         )
         .with_tls(planes.agent.rustls_config(true).expect("agent plane"))
         .serve(fleet_server::agent_app(state.clone(), admission)),
@@ -1385,11 +1388,11 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     let edge = client(&ca_pem, (edge_cert.pem, edge_key));
     let uid = InstanceUid::default();
     let package_report = || {
-        let attr = opamp::attributes::string_attr;
+        let attr = hivevm_opamp::attributes::string_attr;
         AgentToServer {
             instance_uid: uid.as_bytes().to_vec(),
             sequence_num: 1,
-            agent_description: Some(opamp::proto::AgentDescription {
+            agent_description: Some(hivevm_opamp::proto::AgentDescription {
                 identifying_attributes: vec![attr("service.name", "otelcol")],
                 non_identifying_attributes: vec![
                     attr("os.type", "linux"),

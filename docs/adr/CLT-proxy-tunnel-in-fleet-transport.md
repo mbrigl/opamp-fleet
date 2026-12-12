@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision and the `Proxy-Authorization` value in `crates/fleet-transport/src/proxy.rs`, the `CONNECT` exchange of a WebSocket in `crates/fleet-transport/src/client/tunnel.rs` and `client/ws.rs`, the HTTPS clients in `crates/fleet-transport/src/client/https.rs`, the proxy in the description of a connection in `crates/opamp-connect/src/client/connection.rs` and the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` that hands it on, the HTTPS client builder in `crates/fleet-tls/src/client.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy
+- **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision and the `Proxy-Authorization` value in `crates/hivevm-transport/src/proxy.rs`, the `CONNECT` exchange of a WebSocket in `crates/hivevm-transport/src/client/tunnel.rs` and `client/ws.rs`, the HTTPS clients in `crates/hivevm-transport/src/client/https.rs`, the proxy in the description of a connection in `crates/hivevm-opamp-connect/src/client/connection.rs` and the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` that hands it on, the HTTPS client builder in `crates/hivevm-tls/src/client.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy
 
 ## Context
 
@@ -18,7 +18,7 @@ nothing sent unencrypted beyond the loopback (Q-1), and with every wait a peer c
 of the locked crates:
 
 - Every HTTPS client of the Client started from one builder, `https_builder` in
-  `crates/opamp/src/client/connection.rs`. It called neither `proxy()` nor `no_proxy()`.
+  `crates/hivevm-opamp/src/client/connection.rs`. It called neither `proxy()` nor `no_proxy()`.
 - `reqwest` 0.13.5 starts a builder with `auto_sys_proxy` on. Its `build()` then adds a matcher
   from `hyper_util::client::proxy::matcher::Matcher::from_system`. That matcher reads `ALL_PROXY`,
   `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`, each in either case; `HTTP_PROXY` is skipped when
@@ -31,7 +31,7 @@ of the locked crates:
   the floors, and the Gateway's package cache, revocation list and floor fetches. Own telemetry
   did too: the OTLP exporters sent through a client from the same builder.
 - The WebSocket never did. `tokio-tungstenite` 0.30 and `tungstenite` 0.30 read no proxy
-  setting. `crates/opamp/src/client/ws.rs` resolved the endpoint's name and opened the TCP
+  setting. `crates/hivevm-opamp/src/client/ws.rs` resolved the endpoint's name and opened the TCP
   connection itself (`open`, `open_each`, `connect_from`). OpAMP over `wss://`, the default
   transport, and the Gateway's upstream pool therefore never reached a host that only a proxy can
   reach.
@@ -359,37 +359,37 @@ None.
 The tests carry `Verifies: CLT-proxy-tunnel-in-fleet-transport`.
 
 - The grammar and the decision (clauses 1, 3, 4, 7), in
-  [`proxy.rs`](../../crates/fleet-transport/src/proxy.rs):
+  [`proxy.rs`](../../crates/hivevm-transport/src/proxy.rs):
   `a_proxy_url_names_an_http_host_and_its_port`,
   `a_proxy_url_of_another_form_is_refused_naming_what_it_breaks`,
   `only_a_loopback_ip_literal_is_connected_to_directly`, the matches of each form of the no-proxy
   list, `an_entry_of_another_form_is_refused_naming_it` and
   `basic_is_built_once_for_a_loopback_proxy_alone_and_never_shown`.
 - The `CONNECT` exchange (clauses 5, 6), in
-  [`client/tunnel.rs`](../../crates/fleet-transport/src/client/tunnel.rs):
+  [`client/tunnel.rs`](../../crates/hivevm-transport/src/client/tunnel.rs):
   `a_200_opens_the_tunnel_to_the_authority_asked_for`, `a_407_says_the_proxy_demands_credentials`,
   `another_status_names_it`, `a_head_past_8_kib_is_refused` and `bytes_past_the_head_are_refused`.
 - The WebSocket through the proxy (clauses 3, 5, 6), in
-  [`client/ws.rs`](../../crates/fleet-transport/src/client/ws.rs):
+  [`client/ws.rs`](../../crates/hivevm-transport/src/client/ws.rs):
   `through_the_proxy_the_tls_and_the_upgrade_are_the_endpoints`,
   `a_proxy_address_not_reached_within_its_interval_gives_way_to_the_next`,
   `an_attempt_to_a_proxy_that_never_answers_fails_within_the_bound` and
   `the_loopback_never_goes_through_the_proxy_and_plaintext_never_reaches_it`.
 - The HTTPS clients (clauses 3, 5, 6, 8), in
-  [`client/https.rs`](../../crates/fleet-transport/src/client/https.rs):
+  [`client/https.rs`](../../crates/hivevm-transport/src/client/https.rs):
   `an_https_request_goes_through_the_proxy_with_its_credential`,
   `the_list_the_loopback_and_plaintext_never_reach_the_proxy`, `a_407_fails_the_request`,
   `a_silent_proxy_fails_within_the_bound_on_connecting` and
   `without_a_proxy_the_client_connects_directly`.
 - A connection end to end through a recording `CONNECT` proxy (clauses 2, 5, 7), in
-  [`tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
+  [`tests/client_connection.rs`](../../crates/hivevm-opamp-connect/tests/client_connection.rs):
   `through_the_proxy_the_server_admits_the_client_by_its_certificate`,
   `through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connection`,
   `over_https_the_exchange_and_the_probe_go_through_the_proxy` and
   `with_basic_each_connect_carries_the_credential`.
 - The environment (clause 8), in a test binary of its own, since the environment belongs to the
   process: `no_client_reads_a_proxy_from_the_environment` in
-  [`tests/https_environment.rs`](../../crates/fleet-transport/tests/https_environment.rs).
+  [`tests/https_environment.rs`](../../crates/hivevm-transport/tests/https_environment.rs).
 - The configuration (clauses 1, 4, 7), in
   [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_proxy_url_of_another_form_or_none_fails_the_start_naming_it`,

@@ -16,7 +16,7 @@ use std::sync::Arc;
 use common::ClientUnderTest;
 use fleet_server::fleet::AgentView;
 use futures_util::SinkExt;
-use opamp::proto::{
+use hivevm_opamp::proto::{
     any_value, AgentConfigMap, AgentConfigObject, AgentDescription, AgentToServer, AnyValue,
     ComponentHealth, EffectiveConfig, KeyValue,
 };
@@ -60,7 +60,7 @@ fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
 // Verifies: G-16, CLT-modes-and-gateway
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_agent() {
-    fleet_tls::install_ring_provider();
+    hivevm_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let app = fleet_server::agent_app(
@@ -157,7 +157,9 @@ async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_
         .await
         .expect("the extension connects to the Supervisor Endpoint");
     let report = AgentToServer {
-        instance_uid: opamp::uid::InstanceUid::default().as_bytes().to_vec(),
+        instance_uid: hivevm_opamp::uid::InstanceUid::default()
+            .as_bytes()
+            .to_vec(),
         sequence_num: 1,
         agent_description: Some(AgentDescription {
             // A real extension states its own identity too; the Supervisor's must survive it.
@@ -199,9 +201,12 @@ async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_
     };
     socket
         .send(Message::Binary(
-            opamp::frame::encode_within(&report, opamp::frame::DEFAULT_MAX_MESSAGE_SIZE)
-                .expect("within the limit")
-                .into(),
+            hivevm_opamp::frame::encode_within(
+                &report,
+                hivevm_opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
+            )
+            .expect("within the limit")
+            .into(),
         ))
         .await
         .expect("the extension reports");

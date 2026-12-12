@@ -1,9 +1,9 @@
 //! What an Agent reports about itself (CLT-agent-and-gateway-measures): its configured attributes, the host's facts,
 //! and the `service.*` attributes of a Managed Process's own description folded in (CLT-agent-and-gateway-measures).
 
-use opamp::attributes::{self, string_array_attr, string_attr};
-use opamp::proto::{AgentDescription, KeyValue};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::attributes::{self, string_array_attr, string_attr};
+use hivevm_opamp::proto::{AgentDescription, KeyValue};
+use hivevm_opamp::uid::InstanceUid;
 use tracing::warn;
 
 use super::{AgentState, Local};

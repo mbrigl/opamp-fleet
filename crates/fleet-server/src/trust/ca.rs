@@ -11,7 +11,7 @@
 //! approves it ([`crate::trust::enrolment`], SEC-admission-bootstrap-ca-optional).
 
 use fleet_core::csr::Proof;
-use fleet_pki::issue::{self, Role, CLOCK_SKEW};
+use hivevm_pki::issue::{self, Role, CLOCK_SKEW};
 use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, SanType};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
@@ -41,7 +41,7 @@ pub struct ClientCa {
     /// The ML-DSA client CA, which signs a request for an ML-DSA-65 key
     /// (SEC-agent-plane-ml-dsa-chains §4, §14).
     ml_dsa: Option<MlDsaCa>,
-    /// Whether the build signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers: without
+    /// Whether the build signs ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers: without
     /// it no request and no CA is told apart as ML-DSA by its algorithm
     /// (DEV-post-quantum-in-tls-pki §5).
     ml_dsa_65: bool,
@@ -52,7 +52,7 @@ pub struct ClientCa {
 
 /// The ML-DSA client CA and the common name its certificates carry.
 struct MlDsaCa {
-    authority: fleet_pki::ml_dsa::Authority,
+    authority: hivevm_pki::ml_dsa::Authority,
     leaf_name: String,
 }
 
@@ -61,7 +61,7 @@ impl MlDsaCa {
     /// (SEC-agent-plane-ml-dsa-chains §5, §6): refused, naming the keys, unless the key is
     /// ML-DSA-65 and the certificate's.
     fn load(cert_file: &std::path::Path, key_file: &std::path::Path) -> Result<Self, String> {
-        use fleet_pki::key::Key;
+        use hivevm_pki::key::Key;
         let der = first_certificate(cert_file)?;
         let pem = Zeroizing::new(
             std::fs::read_to_string(key_file)
@@ -78,7 +78,7 @@ impl MlDsaCa {
                 ))
             }
         };
-        let authority = fleet_pki::ml_dsa::Authority::new(&der, key).map_err(|e| {
+        let authority = hivevm_pki::ml_dsa::Authority::new(&der, key).map_err(|e| {
             format!(
                 "[client_ca] key_file_ml_dsa {} does not sign with cert_file_ml_dsa {}: {e}",
                 key_file.display(),
@@ -98,9 +98,9 @@ impl MlDsaCa {
 /// whatever its algorithm (DEV-post-quantum-in-tls-pki §5).
 fn kind_of_ca(der: &[u8], ml_dsa_65: bool) -> Option<(String, KeyKind)> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
-    let issuer = fleet_pki::name_hash(certificate.subject().as_raw());
+    let issuer = hivevm_pki::name_hash(certificate.subject().as_raw());
     if ml_dsa_65
-        && fleet_pki::ml_dsa::names_ml_dsa_65(
+        && hivevm_pki::ml_dsa::names_ml_dsa_65(
             &certificate.public_key().algorithm.algorithm.to_id_string(),
         )
     {
@@ -131,7 +131,7 @@ impl ClientCa {
     /// or from `token`, and accepting a renewal proof from any CA of `tls`'s `client_ca_file`, so
     /// a host renews across a move to new CA keys
     /// (SEC-admission-bootstrap-ca-optional §40). `ml_dsa_65` is whether the build signs
-    /// ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers.
+    /// ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers.
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on), and naming the file when `client_ca_file`
@@ -146,7 +146,7 @@ impl ClientCa {
             Some(file) => {
                 let pem = std::fs::read(file)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-                let certificates = fleet_tls::certificates(&pem)
+                let certificates = hivevm_tls::certificates(&pem)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
                 if certificates.is_empty() {
                     return Err(format!("{} holds no certificate", file.display()));
@@ -353,17 +353,17 @@ impl ClientCa {
     /// ML-DSA key is a file, so no token entry is written.
     fn sign_ml_dsa(
         &self,
-        request: fleet_pki::ml_dsa::Request,
+        request: hivevm_pki::ml_dsa::Request,
         host: &str,
         subject: &SubjectValues,
     ) -> Result<Signed, String> {
-        use fleet_pki::ml_dsa::AltName;
+        use hivevm_pki::ml_dsa::AltName;
         let ca = self.ml_dsa.as_ref().ok_or(NO_ML_DSA_CA)?;
         let (skew, not_after) = self.life()?;
         let uri = AltName::Uri(format!("{HOST_URI_PREFIX}{host}"));
         uri.encodable()
             .map_err(|e| format!("cannot name the host {host:?}: {e}"))?;
-        let der = ca.authority.issue(fleet_pki::ml_dsa::Leaf {
+        let der = ca.authority.issue(hivevm_pki::ml_dsa::Leaf {
             role: Role::Client,
             subject: ml_dsa_subject(&crate::trust::bootstrap::carried_attributes(
                 subject,
@@ -382,7 +382,7 @@ impl ClientCa {
                     .to_string(),
             );
         }
-        let pem = fleet_pki::ml_dsa::certificate_pem(&der)?;
+        let pem = hivevm_pki::ml_dsa::certificate_pem(&der)?;
         Ok(Signed { facts, pem })
     }
 
@@ -497,7 +497,7 @@ impl ClientCa {
             .own_cas()
             .into_iter()
             .chain(self.trusted.iter().map(Vec::as_slice))
-            .filter_map(|der| fleet_pki::read::Ca::of(der).ok())
+            .filter_map(|der| hivevm_pki::read::Ca::of(der).ok())
             .any(|ca| ca.issued(&old));
         if !issued {
             return Err(refused("its certificate was not issued by this CA"));
@@ -510,7 +510,7 @@ impl ClientCa {
         }
         let new_key = Sha256::digest(requested_key(&csr_der)?);
         let statement = fleet_core::renewal::statement(&new_key);
-        fleet_pki::read::verify(old.public_key(), &statement, signature)
+        hivevm_pki::read::verify(old.public_key(), &statement, signature)
             .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
         facts(old_der).map(Some)
     }
@@ -531,7 +531,7 @@ impl ClientCa {
 pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
     use sha2::{Digest, Sha256};
-    let csr_der = fleet_pki::csr::der(csr_pem.as_bytes())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -548,7 +548,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     }
     let new_key = Sha256::digest(requested_key(&csr_der)?);
     let statement = fleet_core::bootstrap_proof::statement(&new_key);
-    fleet_pki::read::verify(certificate.public_key(), &statement, signature)
+    hivevm_pki::read::verify(certificate.public_key(), &statement, signature)
         .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
     Ok(Some(der.to_vec()))
 }
@@ -561,7 +561,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
 /// parse, or a request that carries a renewal proof beside it.
 pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
-    let csr_der = fleet_pki::csr::der(csr_pem.as_bytes())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -578,7 +578,7 @@ pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, Str
 #[must_use]
 pub fn cert_id(der: &[u8]) -> Option<CertId> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
-    let (issuer, serial) = fleet_pki::read::id(&certificate);
+    let (issuer, serial) = hivevm_pki::read::id(&certificate);
     Some(CertId { issuer, serial })
 }
 
@@ -591,10 +591,10 @@ pub fn facts(der: &[u8]) -> Result<Facts, String> {
     use sha2::{Digest, Sha256};
     // A serial past RFC 5280's 20 octets is refused here: the register and every Gateway's list
     // are bounded on that length (Q-2).
-    let cert = fleet_pki::read::certificate(der)?;
+    let cert = hivevm_pki::read::certificate(der)?;
     let not_after = cert.validity().not_after.timestamp();
     let host = fleet_core::host::read::host(&cert);
-    let (issuer, serial) = fleet_pki::read::id(&cert);
+    let (issuer, serial) = hivevm_pki::read::id(&cert);
     Ok(Facts {
         id: CertId { issuer, serial },
         issuer_name: name_text(cert.issuer()),
@@ -738,7 +738,7 @@ fn distinguished_name(
 
 /// Checks a CSR's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional): every canonical
 /// UUID in the subject or in a requested SAN that carries text must be `sender`. `ml_dsa_65` is
-/// whether the build reads ML-DSA-65 requests, as [`fleet_tls::ml_dsa::available`] answers.
+/// whether the build reads ML-DSA-65 requests, as [`hivevm_tls::ml_dsa::available`] answers.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a request that does not parse or claims another identity.
@@ -754,7 +754,7 @@ pub fn check_claims(csr_pem: &str, sender: &[u8], ml_dsa_65: bool) -> Result<(),
                 return Err(format!(
                     "the certificate signing request claims the instance_uid {}, which is not \
                      the sender's",
-                    opamp::uid::InstanceUid::from_wire(&claim)
+                    hivevm_opamp::uid::InstanceUid::from_wire(&claim)
                         .map_or_else(|| hex::encode(claim), |uid| uid.to_string())
                 ));
             }
@@ -884,7 +884,7 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
     claims
 }
 
-/// A PEM certificate signing request, decoded once and strictly ([`fleet_pki::csr::der`]): its
+/// A PEM certificate signing request, decoded once and strictly ([`hivevm_pki::csr::der`]): its
 /// DER, and what rcgen reads from those bytes — the request's self-signature verified. Every proof,
 /// claim, and signed key is read from one request this way, never through a second PEM reader.
 ///
@@ -896,19 +896,19 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
 /// or whose signature does not verify.
 fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), String> {
-    let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
-    // An ML-DSA key is told by its algorithm and read by `fleet-pki`; every other request is
+    let der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
+    // An ML-DSA key is told by its algorithm and read by `hivevm-pki`; every other request is
     // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
     if ml_dsa_65 {
         if let Ok((_, request)) =
             x509_parser::certification_request::X509CertificationRequest::from_der(&der)
         {
             let algorithm = &request.certification_request_info.subject_pki.algorithm;
-            if fleet_pki::ml_dsa::is_ml_dsa_65(
+            if hivevm_pki::ml_dsa::is_ml_dsa_65(
                 &algorithm.algorithm.to_id_string(),
                 "the request's key",
             )? {
-                let request = fleet_pki::ml_dsa::request(&der)?
+                let request = hivevm_pki::ml_dsa::request(&der)?
                     .ok_or("the certificate signing request does not parse")?;
                 return Ok((der, Request::MlDsa(request)));
             }
@@ -922,18 +922,18 @@ fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), St
 /// What a request asks for, as the reader of its kind read it, its self-signature verified.
 enum Request {
     Classical(Box<CertificateSigningRequestParams>),
-    MlDsa(fleet_pki::ml_dsa::Request),
+    MlDsa(hivevm_pki::ml_dsa::Request),
 }
 
 /// A subject of `attributes` in their order, in the encodings [`distinguished_name`] gives a
-/// classical one, for a certificate `fleet-pki`'s ML-DSA client CA issues.
+/// classical one, for a certificate `hivevm-pki`'s ML-DSA client CA issues.
 ///
 /// # Errors
 /// Returns an error for a country that a `PrintableString` cannot hold.
 fn ml_dsa_subject(
     attributes: &[(crate::trust::bootstrap::Attribute, String)],
-) -> Result<fleet_pki::ml_dsa::Subject, String> {
-    let mut subject = fleet_pki::ml_dsa::Subject::new();
+) -> Result<hivevm_pki::ml_dsa::Subject, String> {
+    let mut subject = hivevm_pki::ml_dsa::Subject::new();
     for (attribute, value) in attributes {
         if attribute.printable() {
             subject
@@ -1370,7 +1370,7 @@ fn leaf_name(path: &std::path::Path, ca_der: &[u8]) -> Result<String, String> {
 /// The first certificate of the CA file at `path`, DER, by the reader the operator tool uses.
 fn first_certificate(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let pem = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    fleet_tls::first_certificate(&pem)
+    hivevm_tls::first_certificate(&pem)
         .map(|der| der.as_ref().to_vec())
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
@@ -1506,7 +1506,7 @@ mod tests {
     fn client_ca(validity_days: u32) -> ClientCa {
         let (cert_pem, key_pem) = ca();
         let key = KeyPair::from_pem(&key_pem).expect("ca key");
-        let ca_der = fleet_tls::certificates(cert_pem.as_bytes()).expect("ca")[0]
+        let ca_der = hivevm_tls::certificates(cert_pem.as_bytes()).expect("ca")[0]
             .as_ref()
             .to_vec();
         ClientCa {
@@ -1611,7 +1611,7 @@ mod tests {
             )
             .expect("issued")
             .pem;
-        let der = fleet_tls::certificates(issued.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(issued.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         assert_eq!(
             cert.subject().to_string(),
@@ -2009,7 +2009,7 @@ mod tests {
 
     /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
     /// on, and so does one signed with a P-384 key: each curve's arm of
-    /// `fleet_pki::read::verify` is pinned by name, not by rcgen's default.
+    /// `hivevm_pki::read::verify` is pinned by name, not by rcgen's default.
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {
@@ -2132,12 +2132,12 @@ mod tests {
 
     /// The DER of a PEM certificate.
     fn cert_der(pem: &str) -> Vec<u8> {
-        fleet_tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec()
+        hivevm_tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec()
     }
 
     /// `victim`'s proof, copied into a request of a key of the attacker's own.
     fn grafted(victim: &str) -> String {
-        let victim = fleet_pki::csr::der(victim.as_bytes()).expect("victim");
+        let victim = hivevm_pki::csr::der(victim.as_bytes()).expect("victim");
         let proof = CertificateSigningRequestParams::from_der(&victim.as_slice().into())
             .expect("victim")
             .params
@@ -2204,10 +2204,10 @@ mod tests {
         }
     }
 
-    /// No code of the Server, of `fleet-core`, of `fleet-pki` or of the Gateway — its tests
-    /// included — reads PEM with a reader of its own but `fleet_pki::csr::der`: a request is
+    /// No code of the Server, of `fleet-core`, of `hivevm-pki` or of the Gateway — its tests
+    /// included — reads PEM with a reader of its own but `hivevm_pki::csr::der`: a request is
     /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
-    /// is read by `fleet_tls::certificates`, which no request reaches.
+    /// is read by `hivevm_tls::certificates`, which no request reaches.
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn no_code_reads_a_request_through_another_pem_reader() {
@@ -2233,12 +2233,12 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("crates");
-        let the_reader = crates.join("fleet-pki/src/csr.rs");
+        let the_reader = crates.join("hivevm-pki/src/csr.rs");
         let mut files = Vec::new();
         for tree in [
             "fleet-server/src",
             "fleet-core/src",
-            "fleet-pki/src",
+            "hivevm-pki/src",
             "fleet-agent/src/gateway",
         ] {
             walk(&crates.join(tree), &mut files);
@@ -2341,7 +2341,7 @@ mod tests {
                 "twelve chars",
             )
             .expect("signed");
-        let der = fleet_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         assert_eq!(
             cert.subject().to_string(),
@@ -2414,7 +2414,7 @@ mod tests {
             )
             .expect("signed");
         let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
-        let der = fleet_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
         assert_eq!(
             opened.certificate_der,
             der[0].as_ref(),
@@ -2453,7 +2453,7 @@ mod tests {
 
     /// Each attribute of a subject with its OID and the tag of its string type, in order.
     fn attributes_of(pem: &str) -> Vec<(String, x509_parser::der_parser::asn1_rs::Tag, String)> {
-        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(pem.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         cert.subject()
             .iter_attributes()
@@ -2730,11 +2730,11 @@ mod tests {
         assert_eq!(signed.facts.host.as_deref(), Some("host-1"));
         assert_eq!(signed.facts.subject_values, six_values());
         let der = cert_der(&signed.pem);
-        let certificate = fleet_pki::read::certificate(&der).expect("ML-DSA-65 leaf");
+        let certificate = hivevm_pki::read::certificate(&der).expect("ML-DSA-65 leaf");
         assert!(crate::trust::ca::is_client_auth_leaf(&certificate));
         assert_eq!(
             certificate.public_key().algorithm.algorithm.to_id_string(),
-            fleet_pki::ml_dsa::ID_ML_DSA_65
+            hivevm_pki::ml_dsa::ID_ML_DSA_65
         );
         let classical = csr("edge-01");
         assert_eq!(ca.requested_kind(&classical), Ok(KeyKind::Classical));
@@ -2756,7 +2756,7 @@ mod tests {
         // of its key and of its signature, name that set. Its key is read by its identifier first.
         fn of_set(last_arc: u8) -> String {
             let (pem, _) = crate::test_support::ml_dsa_pki::request("other");
-            let mut der = fleet_pki::csr::der(pem.as_bytes()).expect("der");
+            let mut der = hivevm_pki::csr::der(pem.as_bytes()).expect("der");
             let id = [
                 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12,
             ];
@@ -2768,7 +2768,7 @@ mod tests {
                 }
             }
             assert_eq!(renamed, 2, "the key's and the signature's identifier");
-            fleet_pki::ml_dsa::request_pem(&der).expect("pem")
+            hivevm_pki::ml_dsa::request_pem(&der).expect("pem")
         }
         let dir = tempfile::tempdir().expect("tempdir");
         let (cert_pem, key_pem) = named_ca("Fleet Client CA");
@@ -2875,7 +2875,7 @@ mod tests {
             .expect("signed");
         let after = time::OffsetDateTime::now_utc();
         let der = cert_der(&signed.pem);
-        let not_after = fleet_pki::read::certificate(&der)
+        let not_after = hivevm_pki::read::certificate(&der)
             .expect("leaf")
             .validity()
             .not_after
@@ -2936,7 +2936,7 @@ mod tests {
     const ML_DSA_SAN: &str = "301d861b75726e3a6f70616d702d666c6565743a686f73743a686f73742d31";
 
     /// What an ML-DSA-65 client certificate the Server signs is made of keeps the shape it had
-    /// before its names moved into `fleet-pki`: the subject byte for byte, and the same as the
+    /// before its names moved into `hivevm-pki`: the subject byte for byte, and the same as the
     /// classical construction gives the same values; the issuer the CA's subject; the host's URI as
     /// the one name; and the extensions in `rcgen`'s order with their criticality.
     /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
@@ -3055,7 +3055,7 @@ mod tests {
         let issuer = {
             let der = cert_der(&ml_dsa.cert_pem);
             let (_, ca) = X509Certificate::from_der(&der).expect("CA");
-            fleet_pki::name_hash(ca.subject().as_raw())
+            hivevm_pki::name_hash(ca.subject().as_raw())
         };
         let (request, _) = crate::test_support::ml_dsa_pki::request(UID);
         let absent = ClientCa::for_server(&config, &tls, None, false).expect("classical CA");

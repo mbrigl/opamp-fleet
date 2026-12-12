@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** the clauses this decision hands to DEV-ten-crates-drivers-apart: the names, versions, placement and dependency rules of the library crates `crates/opamp/`, `crates/opamp-connect/`, `crates/fleet-transport/`, `crates/fleet-tls/`, `crates/fleet-pki/`, `crates/fleet-util/` and the packers of `crates/fleet-tools/src/package.rs`, the items of `crates/fleet-core/` that leave or enter it, the public interface, rustdoc and error types of every library crate, the crate rules of `crates/fleet-core/tests/dependency_direction.rs`, and every new library crate
+- **Applies to:** the clauses this decision hands to DEV-ten-crates-drivers-apart: the names, versions, placement and dependency rules of the library crates `crates/hivevm-opamp/`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/fleet-util/` and the packers of `crates/fleet-tools/src/package.rs`, the items of `crates/fleet-core/` that leave or enter it, the public interface, rustdoc and error types of every library crate, the crate rules of `crates/fleet-core/tests/dependency_direction.rs`, and every new library crate
 - **Supersedes:** [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)
 - **Role:** toolchain
 

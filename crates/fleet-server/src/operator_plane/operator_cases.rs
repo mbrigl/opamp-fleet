@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 use crate::domain::agent_store::ReportedValues;
 use crate::domain::audit::{Audit, Entry, Permit, Unavailable};

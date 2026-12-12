@@ -18,7 +18,7 @@
 //! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`]
 //! hands those hosts the floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`]
 //! counts what each downstream host sends against a bucket of its own
-//! (CLT-gateway-rate-limits-hosts). The endpoint's communication is `opamp_connect::server`'s, the
+//! (CLT-gateway-rate-limits-hosts). The endpoint's communication is `hivevm_opamp_connect::server`'s, the
 //! one the Server sits on too (DEV-ten-crates-drivers-apart); what is the Gateway's is the
 //! [`Forwarding`] handler behind it.
 
@@ -38,15 +38,15 @@ use crate::observability::telemetry::{
     CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal,
 };
 use axum::http::{header, StatusCode};
-use fleet_pki::read::Ca;
-use fleet_tls::Identity;
-use fleet_transport::server::listen::{
-    ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
-};
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::uid::InstanceUid;
-use opamp_connect::server::{
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_opamp_connect::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Unreadable,
+};
+use hivevm_pki::read::Ca;
+use hivevm_tls::Identity;
+use hivevm_transport::server::listen::{
+    ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
 };
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
@@ -125,7 +125,7 @@ impl Members {
 /// the handshake, so that a peer spends no other certificate's share at the Server. The Gateway
 /// does not check the proof's signature: the Server does.
 fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static str> {
-    use opamp::proto::{
+    use hivevm_opamp::proto::{
         CertificateRequest, ConnectionSettingsRequest, OpAmpConnectionSettingsRequest,
     };
     let Some(csr) = report
@@ -154,7 +154,7 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     }
     // Read as the Server reads it: one PEM block, nothing around it, and no renewal proof beside
     // the bootstrap proof (CLT-modes-and-gateway §21).
-    let encoded = match fleet_pki::csr::der(&csr.csr)
+    let encoded = match hivevm_pki::csr::der(&csr.csr)
         .and_then(|der| fleet_core::csr::proof(&der, fleet_core::csr::Proof::Bootstrap))
     {
         Ok(Some(encoded)) => encoded,
@@ -334,14 +334,15 @@ pub async fn run_on_timed(
     // The receive and send limits the Baseline requires, enforced per hop; beside the OpAMP
     // endpoint, the download route the Agents behind this Gateway resolve their offers against
     // (CLT-modes-and-gateway §15), and the floors they hold them to (PKG-versions-high-water-mark-floor §16).
-    let app = opamp_connect::server::router(handler, Settings::new(config.max_message_size_bytes))
-        .merge(cache::router(downloads))
-        .merge(floors::router(floors));
+    let app =
+        hivevm_opamp_connect::server::router(handler, Settings::new(config.max_message_size_bytes))
+            .merge(cache::router(downloads))
+            .merge(floors::router(floors));
 
     let upstream_cap = gateway.upstream_connections;
     let max_connections = gateway.max_connections;
     let config = server_tls
-        .rustls_config(fleet_tls::ml_dsa::available())
+        .rustls_config(hivevm_tls::ml_dsa::available())
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
     // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
@@ -478,7 +479,7 @@ fn server_tls(
 
 /// Each CA certificate of a PEM file.
 fn cas_of(path: &std::path::Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
-    fleet_tls::certificates(pem)
+    hivevm_tls::certificates(pem)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?
         .iter()
         .map(|der| {
@@ -1046,7 +1047,7 @@ mod tests {
         top: &str,
         gateway_keys: &str,
     ) -> Forwarding {
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let config: Arc<ClientConfig> = Arc::new(
             toml::from_str(&format!(
                 "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = {:?}\n{top}\
@@ -1679,9 +1680,9 @@ mod tests {
             instance_uid: uid.as_bytes().to_vec(),
             sequence_num: 1,
             capabilities: 1,
-            connection_settings_request: Some(opamp::proto::ConnectionSettingsRequest {
-                opamp: Some(opamp::proto::OpAmpConnectionSettingsRequest {
-                    certificate_request: Some(opamp::proto::CertificateRequest { csr }),
+            connection_settings_request: Some(hivevm_opamp::proto::ConnectionSettingsRequest {
+                opamp: Some(hivevm_opamp::proto::OpAmpConnectionSettingsRequest {
+                    certificate_request: Some(hivevm_opamp::proto::CertificateRequest { csr }),
                 }),
             }),
             ..Default::default()
@@ -1714,11 +1715,11 @@ mod tests {
 
         let uid = InstanceUid::default();
         let described = AgentToServer {
-            agent_description: Some(opamp::proto::AgentDescription::default()),
+            agent_description: Some(hivevm_opamp::proto::AgentDescription::default()),
             ..enrolment(uid, proof.clone())
         };
         let health = AgentToServer {
-            health: Some(opamp::proto::ComponentHealth::default()),
+            health: Some(hivevm_opamp::proto::ComponentHealth::default()),
             ..enrolment(uid, proof.clone())
         };
         let flagged = AgentToServer {
@@ -2380,11 +2381,11 @@ mod tests {
     /// A Server's offer of one artifact to `uid`.
     fn offer_for(uid: InstanceUid, path: &str) -> ServerToAgent {
         ServerToAgent {
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: std::iter::once((
                     "p".to_string(),
-                    opamp::proto::PackageAvailable {
-                        file: Some(opamp::proto::DownloadableFile {
+                    hivevm_opamp::proto::PackageAvailable {
+                        file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: path.to_string(),
                             content_hash: vec![7; 32],
                             ..Default::default()
@@ -2672,11 +2673,11 @@ mod tests {
                 .error_response
                 .as_ref()
                 .filter(|error| {
-                    error.r#type == opamp::proto::ServerErrorResponseType::Unavailable as i32
+                    error.r#type == hivevm_opamp::proto::ServerErrorResponseType::Unavailable as i32
                         && error.error_message.contains("too many messages")
                         && matches!(
                             error.details,
-                            Some(opamp::proto::server_error_response::Details::RetryInfo(_))
+                            Some(hivevm_opamp::proto::server_error_response::Details::RetryInfo(_))
                         )
                 })
                 .map(|_| reply.instance_uid.clone()),
@@ -2865,7 +2866,7 @@ mod tests {
                 tokio::spawn(async move {
                     while let Some(message) = rx.recv().await {
                         let framed =
-                            opamp::frame::encode_within(&message, 64 << 20).expect("within");
+                            hivevm_opamp::frame::encode_within(&message, 64 << 20).expect("within");
                         if sink.send(Message::Binary(framed.into())).await.is_err() {
                             return;
                         }
@@ -2878,7 +2879,7 @@ mod tests {
                             continue;
                         };
                         let report: AgentToServer =
-                            opamp::frame::decode(&data, 64 << 20).expect("a report");
+                            hivevm_opamp::frame::decode(&data, 64 << 20).expect("a report");
                         if InstanceUid::from_wire(&report.instance_uid) == Some(flooded) && !started
                         {
                             started = true;
@@ -2888,7 +2889,7 @@ mod tests {
                                 while !enough() {
                                     let message = ServerToAgent {
                                         instance_uid: uid.clone(),
-                                        custom_message: Some(opamp::proto::CustomMessage {
+                                        custom_message: Some(hivevm_opamp::proto::CustomMessage {
                                             capability: "test.flood".to_string(),
                                             r#type: "flood".to_string(),
                                             data: vec![0; size],
@@ -2924,30 +2925,31 @@ mod tests {
     /// certificate would in the `x-test-host` header, which stands for the certificate.
     async fn serving(forwarding: Forwarding) -> std::net::SocketAddr {
         let certificates: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>> = Arc::default();
-        let app = opamp_connect::server::router(Arc::new(forwarding), Settings::new(64 << 20))
-            .layer(axum::middleware::from_fn(
-                move |mut request: axum::extract::Request, next: axum::middleware::Next| {
-                    let certificates = certificates.clone();
-                    async move {
-                        let host = request
-                            .headers()
-                            .get("x-test-host")
-                            .and_then(|value| value.to_str().ok())
-                            .unwrap_or("none")
-                            .to_string();
-                        let certificate = certificates
-                            .lock()
-                            .expect("certificates")
-                            .entry(host.clone())
-                            .or_insert_with(|| certificate_naming(&host))
-                            .clone();
-                        request.extensions_mut().insert(PeerCertificate(Some(
-                            rustls::pki_types::CertificateDer::from(certificate),
-                        )));
-                        next.run(request).await
-                    }
-                },
-            ));
+        let app =
+            hivevm_opamp_connect::server::router(Arc::new(forwarding), Settings::new(64 << 20))
+                .layer(axum::middleware::from_fn(
+                    move |mut request: axum::extract::Request, next: axum::middleware::Next| {
+                        let certificates = certificates.clone();
+                        async move {
+                            let host = request
+                                .headers()
+                                .get("x-test-host")
+                                .and_then(|value| value.to_str().ok())
+                                .unwrap_or("none")
+                                .to_string();
+                            let certificate = certificates
+                                .lock()
+                                .expect("certificates")
+                                .entry(host.clone())
+                                .or_insert_with(|| certificate_naming(&host))
+                                .clone();
+                            request.extensions_mut().insert(PeerCertificate(Some(
+                                rustls::pki_types::CertificateDer::from(certificate),
+                            )));
+                            next.run(request).await
+                        }
+                    },
+                ));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");
@@ -2982,7 +2984,7 @@ mod tests {
     async fn round_trip(peer: &mut Peer, uid: InstanceUid) -> bool {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
-        let framed = opamp::frame::encode_within(&report(uid), 64 << 20).expect("within");
+        let framed = hivevm_opamp::frame::encode_within(&report(uid), 64 << 20).expect("within");
         peer.send(Message::Binary(framed.into()))
             .await
             .expect("send");
@@ -2991,7 +2993,8 @@ mod tests {
                 let Message::Binary(data) = message else {
                     continue;
                 };
-                let reply: ServerToAgent = opamp::frame::decode(&data, 64 << 20).expect("a reply");
+                let reply: ServerToAgent =
+                    hivevm_opamp::frame::decode(&data, 64 << 20).expect("a reply");
                 if InstanceUid::from_wire(&reply.instance_uid) == Some(uid)
                     && reply.custom_message.is_none()
                 {

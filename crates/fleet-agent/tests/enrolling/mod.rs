@@ -68,7 +68,7 @@ impl Ca {
     }
 
     fn authority(&self, role: &str) -> fleet_server::trust::revocation::Authority {
-        let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
+        let der = hivevm_tls::certificates(self.pem.as_bytes()).expect("pem");
         let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         fleet_server::trust::revocation::Authority {
             role: role.to_string(),
@@ -218,7 +218,7 @@ impl Served {
                         .expect("agent plane config"),
                 ),
                 64,
-                fleet_transport::server::listen::Handle::new(),
+                hivevm_transport::server::listen::Handle::new(),
             )
             .serve(fleet_server::agent_app(state.clone(), admission)),
         );
@@ -238,7 +238,7 @@ impl Served {
                                 .expect("enrolment listener config"),
                         ),
                         64,
-                        fleet_transport::server::listen::Handle::new(),
+                        hivevm_transport::server::listen::Handle::new(),
                     )
                     .serve(fleet_server::enrolment_app(
                         state.clone(),

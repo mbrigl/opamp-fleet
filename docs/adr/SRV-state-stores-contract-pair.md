@@ -1124,7 +1124,7 @@ None.
   `LedgerStore`), their adapters under `crates/fleet-server/src/stores/fs/` and
   `crates/fleet-server/src/stores/postgres/`, the S3 adapter, `server migrate` in
   `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/migrate.rs`, and the TLS 1.3
-  provider in `crates/fleet-tls/src/lib.rs`.
+  provider in `crates/hivevm-tls/src/lib.rs`.
 
 ## Consequences
 

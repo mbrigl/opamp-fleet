@@ -543,7 +543,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         )
         .with_ml_dsa_key(
             config.package_key_ml_dsa().map(<[u8]>::to_vec),
-            fleet_pki::ml_dsa::available(),
+            hivevm_pki::ml_dsa::available(),
         ),
     );
     engine.set_floors(floors.clone());
@@ -741,8 +741,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 if config.heartbeat_interval_secs > 0 {
                     // An offered interval may enable what the file had disabled; the capability
                     // follows (the reverse never happens — 0 means "not offered").
-                    engine
-                        .declare_capability_all(opamp::proto::AgentCapabilities::ReportsHeartbeat);
+                    engine.declare_capability_all(
+                        hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat,
+                    );
                 }
             }
         }
@@ -1399,7 +1400,7 @@ mod tests {
 
         let mut client = client_agent();
         client.note_panic(take_up_last_panic(&state, version, || {}).expect("reported"));
-        client.set_process_health(opamp::proto::ComponentHealth {
+        client.set_process_health(hivevm_opamp::proto::ComponentHealth {
             healthy: true,
             status: "running".to_string(),
             last_error: "another text".to_string(),

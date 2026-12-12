@@ -39,8 +39,8 @@ repo() {
   local dir="$work/$1"
   mkdir -p "$dir"
   git -C "${dir:?}" init -q -b main
-  mkdir -p "$dir/crates/opamp/src" "$dir/crates/opamp/tests" "$dir/docs" "$dir/scripts"
-  echo "start" > "$dir/crates/opamp/src/lib.rs"
+  mkdir -p "$dir/crates/hivevm-opamp/src" "$dir/crates/hivevm-opamp/tests" "$dir/docs" "$dir/scripts"
+  echo "start" > "$dir/crates/hivevm-opamp/src/lib.rs"
   echo "# Changelog" > "$dir/CHANGELOG.md"
   git_in "$dir" add .
   git_in "$dir" commit -q -m "start"
@@ -76,7 +76,7 @@ expect() {
 # --- cases -----------------------------------------------------------------------------------
 
 r="$(repo fix)"
-change "$r" crates/opamp/src/lib.rs "fix(opamp): hang up on a silent peer"
+change "$r" crates/hivevm-opamp/src/lib.rs "fix(opamp): hang up on a silent peer"
 h="$(git_in "$r" rev-parse --short HEAD)"
 expect 0 "a fix to a crate's src/ without an entry: listed" "$r" \
   "  - $h fix(opamp): hang up on a silent peer"
@@ -96,43 +96,43 @@ change "$r" Cargo.lock "fix(deps): take up a patched crate"
 expect 0 "a fix to Cargo.lock: listed" "$r" "fix(deps): take up a patched crate"
 
 r="$(repo pki)"
-change "$r" crates/fleet-pki/src/lib.rs "fix(pki): a serial is read alike"
-expect 0 "a fix to fleet-pki's src/: listed" "$r" "fix(pki): a serial is read alike"
+change "$r" crates/hivevm-pki/src/lib.rs "fix(pki): a serial is read alike"
+expect 0 "a fix to hivevm-pki's src/: listed" "$r" "fix(pki): a serial is read alike"
 
 r="$(repo tls)"
-change "$r" crates/fleet-tls/src/lib.rs "fix(tls): a bundle is read in order"
-expect 0 "a fix to fleet-tls's src/: listed" "$r" "fix(tls): a bundle is read in order"
+change "$r" crates/hivevm-tls/src/lib.rs "fix(tls): a bundle is read in order"
+expect 0 "a fix to hivevm-tls's src/: listed" "$r" "fix(tls): a bundle is read in order"
 
 r="$(repo transport)"
-change "$r" crates/fleet-transport/src/lib.rs "fix(transport): a bracketed host is read alike"
-expect 0 "a fix to fleet-transport's src/: listed" "$r" "fix(transport): a bracketed host is read alike"
+change "$r" crates/hivevm-transport/src/lib.rs "fix(transport): a bracketed host is read alike"
+expect 0 "a fix to hivevm-transport's src/: listed" "$r" "fix(transport): a bracketed host is read alike"
 
 r="$(repo ui)"
 change "$r" crates/fleet-server/static/app.js "fix(server): the page shows the version"
 expect 0 "a fix to a crate's static/: listed" "$r" "fix(server): the page shows the version"
 
 r="$(repo bang)"
-change "$r" crates/opamp/src/lib.rs "refactor(opamp)!: rename the wire field"
+change "$r" crates/hivevm-opamp/src/lib.rs "refactor(opamp)!: rename the wire field"
 expect 0 "a breaking change by '!': listed" "$r" "refactor(opamp)!: rename the wire field"
 
 r="$(repo footer)"
 fixture "$r"
-echo "more" >> "$r/crates/opamp/src/lib.rs"
+echo "more" >> "$r/crates/hivevm-opamp/src/lib.rs"
 git_in "$r" commit -q -a -m "refactor(opamp): rename the wire field" \
   -m "BREAKING CHANGE: the field is called agent_id now."
 expect 0 "a breaking change by its footer: listed" "$r" "refactor(opamp): rename the wire field"
 
 r="$(repo quiet)"
-change "$r" crates/opamp/src/lib.rs "refactor(opamp): split the codec"
-change "$r" crates/opamp/src/lib.rs "test(opamp): pin the codec"
-change "$r" crates/opamp/src/lib.rs "docs(opamp): say what the codec does"
-change "$r" crates/opamp/src/lib.rs "chore(opamp): format"
-change "$r" crates/opamp/src/lib.rs "fixup the codec"
+change "$r" crates/hivevm-opamp/src/lib.rs "refactor(opamp): split the codec"
+change "$r" crates/hivevm-opamp/src/lib.rs "test(opamp): pin the codec"
+change "$r" crates/hivevm-opamp/src/lib.rs "docs(opamp): say what the codec does"
+change "$r" crates/hivevm-opamp/src/lib.rs "chore(opamp): format"
+change "$r" crates/hivevm-opamp/src/lib.rs "fixup the codec"
 expect 0 "refactor, test, docs and chore commits: list nothing" "$r" \
   "0 commit(s) a deployment may see" "  - "
 
 r="$(repo outside)"
-change "$r" crates/opamp/tests/codec.rs "fix(opamp): the test's fixture"
+change "$r" crates/hivevm-opamp/tests/codec.rs "fix(opamp): the test's fixture"
 change "$r" docs/guide.md "fix(docs): a broken link"
 change "$r" scripts/check.sh "feat(scripts): a new check"
 change "$r" crates/fleet-other/src/lib.rs "fix(other): a crate that ships nothing"
@@ -141,7 +141,7 @@ expect 0 "fixes that touch only tests, docs/ or scripts/: list nothing" "$r" \
 
 r="$(repo merged)"
 git_in "$r" switch -q -c fix/side
-change "$r" crates/opamp/src/lib.rs "fix(opamp): on the side"
+change "$r" crates/hivevm-opamp/src/lib.rs "fix(opamp): on the side"
 git_in "$r" switch -q feat/x
 git_in "$r" merge -q --no-ff -m "Merge branch 'fix/side'" fix/side
 expect 0 "a merge that brings in a fix: the fix is listed, the merge is not" "$r" \

@@ -3,10 +3,10 @@
 //! The operator tool depends on neither end (DEV-ten-crates-drivers-apart §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
-//! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` or `opamp-connect`
-//! either: the tool speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its
+//! table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp` or `hivevm-opamp-connect`
+//! either: the tool speaks no OpAMP, and builds its HTTPS clients with `hivevm-tls`. Its
 //! `[dev-dependencies]` may name all of them: the end-to-end tests run the real Server and the
-//! real Client in-process, and a development dependency links into no artifact. It names `fleet-transport` with `response` alone,
+//! real Client in-process, and a development dependency links into no artifact. It names `hivevm-transport` with `response` alone,
 //! so it links no WebSocket and no server stack through it.
 
 use std::path::Path;
@@ -15,8 +15,13 @@ use std::path::Path;
 const ENDS: &[&str] = &["fleet-agent", "fleet-server"];
 
 /// What the tool's manifest must not name outside its development dependencies: the two ends, and
-/// `opamp` or `opamp-connect` (DEV-ten-crates-drivers-apart §22).
-const NOT_NAMED: &[&str] = &["fleet-agent", "fleet-server", "opamp", "opamp-connect"];
+/// `hivevm-opamp` or `hivevm-opamp-connect` (DEV-ten-crates-drivers-apart §22).
+const NOT_NAMED: &[&str] = &[
+    "fleet-agent",
+    "fleet-server",
+    "hivevm-opamp",
+    "hivevm-opamp-connect",
+];
 
 /// Every crate of [`NOT_NAMED`] a dependency table of `manifest` names, with the table it is named
 /// in: the top-level `[dependencies]` and each `[target.<cfg>.dependencies]`. Development and
@@ -50,7 +55,7 @@ fn ends_named(manifest: &str) -> Vec<String> {
     named
 }
 
-/// The tool's manifest names neither end, nor `opamp` or `opamp-connect`, outside its development
+/// The tool's manifest names neither end, nor `hivevm-opamp` or `hivevm-opamp-connect`, outside its development
 /// dependencies.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
@@ -83,20 +88,20 @@ fn an_end_in_any_shipped_table_is_found() {
     );
 }
 
-/// The reader finds `opamp` in a table that ships, under a rename too, and lets the development
+/// The reader finds `hivevm-opamp` in a table that ships, under a rename too, and lets the development
 /// dependencies name it.
 #[test]
 fn opamp_in_a_shipped_table_is_found() {
-    assert!(ends_named("[dev-dependencies]\nopamp = { path = \"x\" }\n").is_empty());
+    assert!(ends_named("[dev-dependencies]\nhivevm-opamp = { path = \"x\" }\n").is_empty());
     assert_eq!(
-        ends_named("[dependencies]\nopamp = { path = \"x\", features = [\"client\"] }\n"),
-        ["[dependencies] names opamp"]
+        ends_named("[dependencies]\nhivevm-opamp = { path = \"x\", features = [\"client\"] }\n"),
+        ["[dependencies] names hivevm-opamp"]
     );
     assert_eq!(
         ends_named(
-            "[target.'cfg(windows)'.dependencies]\nwire = { package = \"opamp\", path = \"x\" }\n"
+            "[target.'cfg(windows)'.dependencies]\nwire = { package = \"hivevm-opamp\", path = \"x\" }\n"
         ),
-        ["[target.cfg(windows).dependencies] names opamp"]
+        ["[target.cfg(windows).dependencies] names hivevm-opamp"]
     );
 }
 
@@ -219,14 +224,14 @@ fn a_chain_through_another_package_is_followed() {
     );
 }
 
-/// The features and the direct normal dependencies of the first `fleet-transport` in the output
+/// The features and the direct normal dependencies of the first `hivevm-transport` in the output
 /// of `cargo tree --prefix depth -f '{p} [{f}]'`, each dependency by its name.
 fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
     let mut lines = tree.lines();
     let (depth, features) = lines.by_ref().find_map(|line| {
         let depth: String = line.chars().take_while(char::is_ascii_digit).collect();
         let rest = &line[depth.len()..];
-        rest.starts_with("fleet-transport ").then(|| {
+        rest.starts_with("hivevm-transport ").then(|| {
             let features = rest
                 .rsplit_once('[')
                 .and_then(|(_, f)| f.split_once(']'))
@@ -257,7 +262,7 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
     Some((features, deps))
 }
 
-/// The tool names `fleet-transport` with its `response` feature alone, so what it links through
+/// The tool names `hivevm-transport` with its `response` feature alone, so what it links through
 /// it is `reqwest`, which it names itself: no WebSocket and no server stack, neither `axum` nor
 /// `tokio-tungstenite` (DEV-ten-crates-drivers-apart §22, §29). Read from the tool's own
 /// resolved graph, as `cargo build -p fleet-tools` resolves it, on the host's platform.
@@ -269,17 +274,17 @@ fn the_operator_tool_takes_fleet_transport_with_response_alone() {
         .expect("read the tool's manifest")
         .parse()
         .expect("the manifest parses");
-    let named = &manifest["dependencies"]["fleet-transport"];
+    let named = &manifest["dependencies"]["hivevm-transport"];
     assert_eq!(
         named.get("features").and_then(toml::Value::as_array),
         Some(&vec![toml::Value::from("response")]),
-        "{}: fleet-transport with `response` alone",
+        "{}: hivevm-transport with `response` alone",
         path.display()
     );
 
     // `cargo tree -e normal`, not `cargo metadata`: it resolves the features as `cargo build -p
     // fleet-tools` does, without the development units, where the metadata unifies them across
-    // the workspace and its tests (the dev-dependency on `fleet-transport` turns on `server`). It
+    // the workspace and its tests (the dev-dependency on `hivevm-transport` turns on `server`). It
     // reads the host's platform only, as the build does.
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
     let output = std::process::Command::new(std::env::var("CARGO").unwrap_or("cargo".into()))
@@ -295,25 +300,25 @@ fn the_operator_tool_takes_fleet_transport_with_response_alone() {
         String::from_utf8_lossy(&output.stderr)
     );
     let tree = String::from_utf8(output.stdout).expect("utf-8");
-    let (features, deps) = transport_in_tree(&tree).expect("the tool links fleet-transport");
+    let (features, deps) = transport_in_tree(&tree).expect("the tool links hivevm-transport");
     assert_eq!(
         features,
         ["response"],
-        "the features fleet-transport is built with"
+        "the features hivevm-transport is built with"
     );
     assert_eq!(
         deps,
         ["reqwest"],
-        "what the tool links through fleet-transport"
+        "what the tool links through hivevm-transport"
     );
 }
 
-/// The reader takes the features and the direct dependencies of `fleet-transport` and stops at
+/// The reader takes the features and the direct dependencies of `hivevm-transport` and stops at
 /// the next package at its depth or above.
 #[test]
 fn the_transport_is_read_out_of_a_tree() {
     let tree = "0fleet-tools v0.8.11 (/x) []\n\
-                1fleet-transport v0.1.0 (/y) [client,response]\n\
+                1hivevm-transport v0.1.0 (/y) [client,response]\n\
                 2reqwest v0.13.5 [gzip] (*)\n\
                 2tokio-tungstenite v0.30.0 []\n\
                 3tungstenite v0.30.0 []\n\

@@ -986,7 +986,7 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - `--fleet` is an unknown option;
   - a product or an organization outside its grammar, a wildcard, and an empty `--name` are
     refused.
-- In `crates/fleet-pki/src/issue.rs` (clauses 5 and 10):
+- In `crates/hivevm-pki/src/issue.rs` (clauses 5 and 10):
   - `a_leaf_is_its_role_alone`: a leaf is `CA:FALSE` with `digitalSignature` and the one extended
     key usage of its role, whatever its parameters asked for;
   - `a_serial_is_sixteen_random_positive_bytes`: a serial is 16 bytes, positive, and differs from

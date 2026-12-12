@@ -56,7 +56,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
-use fleet_pki::ml_dsa::MlDsaKey;
+use hivevm_pki::ml_dsa::MlDsaKey;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -248,7 +248,7 @@ pub(crate) fn refuse_ml_dsa(option: Option<&str>, ml_dsa_65: bool) -> Result<(),
 }
 
 /// Runs one `package` command. `ml_dsa_65` is whether the build carries ML-DSA-65, as
-/// `fleet_pki::ml_dsa::available` answers it.
+/// `hivevm_pki::ml_dsa::available` answers it.
 ///
 /// # Errors
 /// Returns the message to print when the command fails.
@@ -708,7 +708,7 @@ fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
 /// Returns the message to print when no randomness is had.
 pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
     use ring::rand::SecureRandom as _;
-    let mut seed = Zeroizing::new(vec![0u8; fleet_pki::ml_dsa::SEED_LEN]);
+    let mut seed = Zeroizing::new(vec![0u8; hivevm_pki::ml_dsa::SEED_LEN]);
     ring::rand::SystemRandom::new()
         .fill(seed.as_mut_slice())
         .map_err(|_| "cannot generate a key".to_string())?;
@@ -755,16 +755,16 @@ fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
     Ok(public_key)
 }
 
-/// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds, derived by `fleet-pki`. The seed
+/// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds, derived by `hivevm-pki`. The seed
 /// is read into a buffer wiped on drop, and the key wipes itself when it is dropped
 /// (SEC-secrets-wiped-client-copies-locked). The length is checked here, so the refusal names the
-/// file; `fleet-pki` checks it again. In a build without ML-DSA-65 the options that reach here are
+/// file; `hivevm-pki` checks it again. In a build without ML-DSA-65 the options that reach here are
 /// refused first.
 fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
     let bytes = std::fs::read(path)
         .map(Zeroizing::new)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    if bytes.len() != fleet_pki::ml_dsa::SEED_LEN {
+    if bytes.len() != hivevm_pki::ml_dsa::SEED_LEN {
         return Err(format!(
             "{} is not an ML-DSA-65 key from `opamp-fleetctl package keygen --ml-dsa`: it \
              holds {} bytes, not the 32 of a seed",

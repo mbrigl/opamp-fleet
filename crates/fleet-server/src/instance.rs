@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use fleet_transport::server::listen::{Handle, WriteCut};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
+use hivevm_transport::server::listen::{Handle, WriteCut};
 use rustls::ServerConfig;
 use tokio::sync::watch;
 use tracing::{debug, error, info, warn};
@@ -1482,7 +1482,7 @@ mod tests {
 
     use std::collections::{BTreeSet, HashSet};
 
-    use opamp::uid::InstanceUid;
+    use hivevm_opamp::uid::InstanceUid;
 
     use super::{
         gated, take_up, Agents, Due, Heard, Hearing, LoggedId, NamesInstance, Proof, NO_LEASE,
@@ -1496,7 +1496,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse() {
         use std::sync::atomic::{AtomicU64, Ordering};
-        fleet_tls::install_ring_provider();
+        hivevm_tls::install_ring_provider();
         let suspended = Arc::new(AtomicU64::new(0));
         let monotonic = crate::clock::Elapsed::monotonic();
         let clock = crate::clock::Elapsed::new({
@@ -1632,7 +1632,7 @@ mod tests {
             .expect("state"),
         );
         state.process(
-            opamp::proto::AgentToServer {
+            hivevm_opamp::proto::AgentToServer {
                 instance_uid: InstanceUid::default().as_bytes().to_vec(),
                 sequence_num: 1,
                 ..Default::default()
@@ -1679,7 +1679,7 @@ mod tests {
             .expect("state"),
         );
         state.process(
-            opamp::proto::AgentToServer {
+            hivevm_opamp::proto::AgentToServer {
                 instance_uid: InstanceUid::default().as_bytes().to_vec(),
                 sequence_num: 1,
                 ..Default::default()

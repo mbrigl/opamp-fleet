@@ -7,7 +7,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 /// How many bindings there may be: per host, and in all.
 #[derive(Clone, Copy)]

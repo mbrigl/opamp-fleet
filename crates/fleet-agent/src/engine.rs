@@ -8,8 +8,10 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use opamp::proto::{AgentRemoteConfig, AgentToServer, ConnectionSettingsOffers, ServerToAgent};
-use opamp::uid::InstanceUid;
+use hivevm_opamp::proto::{
+    AgentRemoteConfig, AgentToServer, ConnectionSettingsOffers, ServerToAgent,
+};
+use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::{mpsc, watch};
 use tracing::{info, warn};
 
@@ -429,7 +431,7 @@ impl Engine {
 
     /// Declares one more capability on every Agent — e.g. `ReportsHeartbeat` once an offered
     /// interval enables what the configuration had disabled.
-    pub fn declare_capability_all(&mut self, capability: opamp::proto::AgentCapabilities) {
+    pub fn declare_capability_all(&mut self, capability: hivevm_opamp::proto::AgentCapabilities) {
         for agent in &mut self.agents {
             agent.state.declare_capability(capability);
         }
@@ -474,7 +476,7 @@ impl Engine {
     }
 
     /// The Client's own Agent's description, for the Resource its telemetry carries (CLT-agent-and-gateway-measures).
-    pub fn self_description(&self) -> opamp::proto::AgentDescription {
+    pub fn self_description(&self) -> hivevm_opamp::proto::AgentDescription {
         self.agents
             .iter()
             .find(|agent| !agent.state.is_managed())
@@ -550,7 +552,7 @@ impl Engine {
     pub fn package_downloading(
         &mut self,
         index: usize,
-        details: opamp::proto::PackageDownloadDetails,
+        details: hivevm_opamp::proto::PackageDownloadDetails,
     ) {
         if let Some(agent) = self.agents.get_mut(index) {
             agent.state.package_downloading(details);
@@ -1083,11 +1085,11 @@ impl Engine {
         };
         agent
             .state
-            .set_process_effective_config(opamp::proto::EffectiveConfig {
-                config_map: Some(opamp::proto::AgentConfigMap {
+            .set_process_effective_config(hivevm_opamp::proto::EffectiveConfig {
+                config_map: Some(hivevm_opamp::proto::AgentConfigMap {
                     config_map: std::collections::HashMap::from([(
                         "supervisor.toml".to_string(),
-                        opamp::proto::AgentConfigObject {
+                        hivevm_opamp::proto::AgentConfigObject {
                             role: String::new(),
                             body: source.into_bytes(),
                             content_type: String::new(),
@@ -1499,12 +1501,12 @@ pub(crate) mod updating {
             };
             engine.handle(&ServerToAgent {
                 instance_uid: uid,
-                packages_available: Some(opamp::proto::PackagesAvailable {
+                packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                     packages: [(
                         name.to_string(),
-                        opamp::proto::PackageAvailable {
+                        hivevm_opamp::proto::PackageAvailable {
                             version: "2.0.0".to_string(),
-                            file: Some(opamp::proto::DownloadableFile {
+                            file: Some(hivevm_opamp::proto::DownloadableFile {
                                 download_url: "https://example.invalid/a".to_string(),
                                 content_hash: vec![1; 32],
                                 signature: vec![2; 64],
@@ -1561,11 +1563,11 @@ pub(crate) mod updating {
             let uid = self.engine.agents[index].state.uid().as_bytes().to_vec();
             self.engine.handle(&ServerToAgent {
                 instance_uid: uid,
-                remote_config: Some(opamp::proto::AgentRemoteConfig {
-                    config: Some(opamp::proto::AgentConfigMap {
+                remote_config: Some(hivevm_opamp::proto::AgentRemoteConfig {
+                    config: Some(hivevm_opamp::proto::AgentConfigMap {
                         config_map: [(
                             String::new(),
-                            opamp::proto::AgentConfigObject {
+                            hivevm_opamp::proto::AgentConfigObject {
                                 body: b"receivers: {}".to_vec(),
                                 ..Default::default()
                             },
@@ -1594,7 +1596,7 @@ pub(crate) mod updating {
         }
 
         /// What the Client's own Agent says about its self-update now.
-        pub(crate) fn own_status(&mut self) -> opamp::proto::PackageStatus {
+        pub(crate) fn own_status(&mut self) -> hivevm_opamp::proto::PackageStatus {
             self.engine
                 .poll_reports()
                 .into_iter()
@@ -1616,7 +1618,7 @@ mod tests {
     use super::updating::updating;
     use super::*;
     use crate::platform::storage::Storage;
-    use opamp::proto::ServerToAgentFlags;
+    use hivevm_opamp::proto::ServerToAgentFlags;
 
     /// A self-update verified while a Supervisor installs is not installed, and the Client's own
     /// Agent stays `Installing`, naming the Supervisor it waits for
@@ -1639,7 +1641,7 @@ mod tests {
         let status = updating.own_status();
         assert_eq!(
             status.status,
-            opamp::proto::PackageStatusEnum::Installing as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32
         );
         assert_eq!(status.error_message, "waiting for the install of otelcol-0");
     }
@@ -1723,8 +1725,8 @@ mod tests {
             .and_then(|report| report.package_statuses.clone())
             .and_then(|statuses| statuses.packages.get("otelcol").cloned())
             .is_some_and(|status| {
-                status.status == opamp::proto::PackageStatusEnum::Installed as i32
-                    || status.status == opamp::proto::PackageStatusEnum::InstallFailed as i32
+                status.status == hivevm_opamp::proto::PackageStatusEnum::Installed as i32
+                    || status.status == hivevm_opamp::proto::PackageStatusEnum::InstallFailed as i32
             });
         assert!(!terminal, "no outcome is reported for it");
     }
@@ -1771,7 +1773,7 @@ mod tests {
         let status = updating.own_status();
         assert_eq!(
             status.status,
-            opamp::proto::PackageStatusEnum::Installing as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32
         );
         assert_eq!(status.error_message, "waiting for the apply of otelcol-0");
     }
@@ -1956,7 +1958,7 @@ mod tests {
         fn health(&mut self, n: usize, healthy: bool) {
             self.engine.absorb(
                 n + 1,
-                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                ProcessEvent::Health(hivevm_opamp::proto::ComponentHealth {
                     healthy,
                     ..Default::default()
                 }),
@@ -2151,7 +2153,7 @@ mod tests {
             .event_tx
             .send((
                 1,
-                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                ProcessEvent::Health(hivevm_opamp::proto::ComponentHealth {
                     healthy: false,
                     ..Default::default()
                 }),
@@ -2181,7 +2183,7 @@ mod tests {
             .event_tx
             .send((
                 1,
-                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                ProcessEvent::Health(hivevm_opamp::proto::ComponentHealth {
                     healthy: false,
                     ..Default::default()
                 }),
@@ -2249,7 +2251,7 @@ mod tests {
         fn health(&mut self, n: usize, healthy: bool) {
             self.updating.engine.absorb(
                 n + 1,
-                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                ProcessEvent::Health(hivevm_opamp::proto::ComponentHealth {
                     healthy,
                     ..Default::default()
                 }),
@@ -2346,7 +2348,7 @@ mod tests {
         let status = held.updating.own_status();
         assert_eq!(
             status.status,
-            opamp::proto::PackageStatusEnum::Installing as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32
         );
         assert_eq!(status.error_message, probation_named());
     }
@@ -2517,12 +2519,12 @@ mod tests {
                 .to_vec();
             self.engine.handle(&ServerToAgent {
                 instance_uid: uid,
-                packages_available: Some(opamp::proto::PackagesAvailable {
+                packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                     packages: [(
                         crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
-                        opamp::proto::PackageAvailable {
+                        hivevm_opamp::proto::PackageAvailable {
                             version: fleet_core::version::current().to_string(),
-                            file: Some(opamp::proto::DownloadableFile {
+                            file: Some(hivevm_opamp::proto::DownloadableFile {
                                 download_url: "https://example.invalid/self".to_string(),
                                 content_hash: vec![1; 32],
                                 signature: vec![2; 64],
@@ -2540,7 +2542,7 @@ mod tests {
         }
 
         /// The package statuses of the Client's own Agent, as a full report states them.
-        fn own_statuses(&mut self) -> opamp::proto::PackageStatuses {
+        fn own_statuses(&mut self) -> hivevm_opamp::proto::PackageStatuses {
             self.engine.agents[SELF_AGENT_INDEX].state.force_full();
             self.engine
                 .poll_reports()
@@ -2551,7 +2553,7 @@ mod tests {
         }
 
         /// The status of the Client's own package, and the aggregate its Agent echoes.
-        fn own_package(&mut self) -> (opamp::proto::PackageStatus, Vec<u8>) {
+        fn own_package(&mut self) -> (hivevm_opamp::proto::PackageStatus, Vec<u8>) {
             let statuses = self.own_statuses();
             let package = statuses
                 .packages
@@ -2577,7 +2579,7 @@ mod tests {
         let (package, _) = probation.own_package();
         assert_eq!(
             package.status,
-            opamp::proto::PackageStatusEnum::Installing as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32,
             "the first report already says Installing: {package:?}"
         );
         assert_eq!(package.error_message, on_probation_until());
@@ -2588,7 +2590,7 @@ mod tests {
         let (package, _) = probation.own_package();
         assert_eq!(
             package.status,
-            opamp::proto::PackageStatusEnum::Installing as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32,
             "{package:?}"
         );
         assert_eq!(package.error_message, on_probation_until());
@@ -2642,7 +2644,7 @@ mod tests {
         let package = &statuses.packages[crate::supervisor::agent::CLIENT_AGENT_TYPE];
         assert_eq!(
             package.status,
-            opamp::proto::PackageStatusEnum::Installed as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installed as i32,
             "{package:?}"
         );
         assert_eq!(package.error_message, "");
@@ -2655,7 +2657,7 @@ mod tests {
         let (package, echoed) = probation.own_package();
         assert_eq!(
             package.status,
-            opamp::proto::PackageStatusEnum::Installed as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installed as i32,
             "{package:?}"
         );
         assert_eq!(echoed, b"agg-self");
@@ -2685,7 +2687,7 @@ mod tests {
         let (package, echoed) = probation.own_package();
         assert_eq!(
             package.status,
-            opamp::proto::PackageStatusEnum::Installing as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32,
             "{package:?}"
         );
         assert_eq!(package.error_message, on_probation_until());
@@ -2716,12 +2718,12 @@ mod tests {
             .to_vec();
         held.updating.engine.handle(&ServerToAgent {
             instance_uid: uid,
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: [(
                     crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
-                    opamp::proto::PackageAvailable {
+                    hivevm_opamp::proto::PackageAvailable {
                         version: fleet_core::version::current().to_string(),
-                        file: Some(opamp::proto::DownloadableFile {
+                        file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: "https://example.invalid/self".to_string(),
                             content_hash: vec![1; 32],
                             signature: vec![2; 64],
@@ -2740,7 +2742,7 @@ mod tests {
         let status = held.updating.own_status();
         assert_eq!(
             status.status,
-            opamp::proto::PackageStatusEnum::Installing as i32,
+            hivevm_opamp::proto::PackageStatusEnum::Installing as i32,
             "{status:?}"
         );
         assert_eq!(status.error_message, on_probation_until());
@@ -2756,7 +2758,7 @@ mod tests {
         assert!(!held.updating.engine.restart_for_update());
         assert_eq!(
             held.updating.own_status().status,
-            opamp::proto::PackageStatusEnum::Installed as i32
+            hivevm_opamp::proto::PackageStatusEnum::Installed as i32
         );
 
         // Offered again, the dropped version is an offer like any other, and installs.
@@ -2767,12 +2769,12 @@ mod tests {
             .to_vec();
         held.updating.engine.handle(&ServerToAgent {
             instance_uid: uid,
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: [(
                     crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
-                    opamp::proto::PackageAvailable {
+                    hivevm_opamp::proto::PackageAvailable {
                         version: "2.0.0".to_string(),
-                        file: Some(opamp::proto::DownloadableFile {
+                        file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: "https://example.invalid/a".to_string(),
                             content_hash: vec![1; 32],
                             signature: vec![2; 64],
@@ -2851,7 +2853,8 @@ mod tests {
         let reports = engine.poll_reports();
         let _ = engine.handle(&ServerToAgent {
             instance_uid: reports[0].instance_uid.clone(),
-            capabilities: opamp::proto::ServerCapabilities::AcceptsConnectionSettingsRequest as u64,
+            capabilities: hivevm_opamp::proto::ServerCapabilities::AcceptsConnectionSettingsRequest
+                as u64,
             ..Default::default()
         });
         let _ = engine.owed_reports();
@@ -3080,7 +3083,7 @@ mod tests {
 
         engine.handle(&ServerToAgent {
             instance_uid: reports[0].instance_uid.clone(),
-            agent_identification: Some(opamp::proto::AgentIdentification {
+            agent_identification: Some(hivevm_opamp::proto::AgentIdentification {
                 new_instance_uid: new_uid.as_bytes().to_vec(),
             }),
             ..Default::default()
@@ -3164,7 +3167,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor, Q-6, SEC-client-audit-record-chained
     #[test]
     fn a_queued_download_below_a_floor_raised_since_is_refused() {
-        use opamp::proto::{
+        use hivevm_opamp::proto::{
             DownloadableFile, PackageAvailable, PackageStatusEnum, PackagesAvailable,
         };
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3317,12 +3320,12 @@ mod tests {
     fn offer_of(uid: &[u8], aggregate: &[u8]) -> ServerToAgent {
         ServerToAgent {
             instance_uid: uid.to_vec(),
-            packages_available: Some(opamp::proto::PackagesAvailable {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
                 packages: [(
                     crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
-                    opamp::proto::PackageAvailable {
+                    hivevm_opamp::proto::PackageAvailable {
                         version: "2.0.0".to_string(),
-                        file: Some(opamp::proto::DownloadableFile {
+                        file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: "https://example.invalid/a".to_string(),
                             content_hash: vec![1; 32],
                             signature: vec![2; 64],

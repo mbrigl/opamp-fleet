@@ -17,9 +17,9 @@
 //! crate of this project.
 //!
 //! The `post-quantum` feature of DEV-post-quantum-in-tls-pki: no product names it in code, only
-//! the programs declare it, as a forwarding to `fleet-pki` and `fleet-tls`, no product takes the
+//! the programs declare it, as a forwarding to `hivevm-pki` and `hivevm-tls`, no product takes the
 //! crates behind it as a normal or build dependency or requires it of a test target, and production
-//! code passes each capability check the run-time answer of `fleet-pki` or `fleet-tls`.
+//! code passes each capability check the run-time answer of `hivevm-pki` or `hivevm-tls`.
 //!
 //! The driver of DEV-ui-tests-drive-headless-chromium §1: chromiumoxide is a dev-dependency of
 //! `fleet-server` alone, without its default features and without `fetcher`.
@@ -53,7 +53,7 @@ use Role::*;
 /// file's path under `src` without `.rs`, `mod.rs`, or `lib.rs`; `""` is the crate root.
 const ROLES: &[(&str, &[(&str, Role)])] = &[
     (
-        "opamp",
+        "hivevm-opamp",
         &[
             ("", Root),
             // Inline in lib.rs: the generated protobuf types.
@@ -72,11 +72,11 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
-        "opamp-connect",
+        "hivevm-opamp-connect",
         &[
             ("", Root),
             // The drivers of the protocol, on `tokio`, `reqwest`, `tokio-tungstenite`, `axum` and
-            // `fleet-transport` (DEV-ten-crates-drivers-apart §30).
+            // `hivevm-transport` (DEV-ten-crates-drivers-apart §30).
             ("client", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
@@ -85,7 +85,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
-        "fleet-pki",
+        "hivevm-pki",
         &[
             // The rule of a certificate's name and serial, with `sha2` and `hex` alone.
             ("", Core),
@@ -109,7 +109,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
-        "fleet-tls",
+        "hivevm-tls",
         &[
             // The provider, the TLS 1.3 builders and the PEM readers, with `rustls` and `ring`.
             ("", Adapter),
@@ -119,7 +119,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Whether the provider verifies and loads ML-DSA-65, and the issuer of a certificate
             // read from DER, in every build (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
-            // ML-DSA-65 in the TLS provider, with rustls' traits and `fleet-pki`'s key, only with
+            // ML-DSA-65 in the TLS provider, with rustls' traits and `hivevm-pki`'s key, only with
             // `post-quantum` (SEC-agent-plane-ml-dsa-chains).
             ("ml_dsa::linked", Adapter),
             // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
@@ -128,7 +128,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
-        "fleet-transport",
+        "hivevm-transport",
         &[
             ("", Root),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
@@ -140,7 +140,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The recording `CONNECT` proxy the tests of every crate share, on `tokio`; built for
             // the crate's tests alone, and included by `#[path]` from other crates' tests.
             ("client::connect_proxy", Adapter),
-            // Every HTTPS client of a client, `fleet-tls`'s `reqwest` builder with the one proxy
+            // Every HTTPS client of a client, `hivevm-tls`'s `reqwest` builder with the one proxy
             // decision set on it (CLT-proxy-tunnel-in-fleet-transport §8, §9).
             ("client::https", Adapter),
             // The `CONNECT` exchange a WebSocket opens its tunnel through the proxy with, on
@@ -160,7 +160,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // behind `response` (DEV-ten-crates-drivers-apart §29).
             ("response", Adapter),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
-            // `rustls` and `fleet-tls`, behind `server` (DEV-ten-crates-drivers-apart §6, §29).
+            // `rustls` and `hivevm-tls`, behind `server` (DEV-ten-crates-drivers-apart §6, §29).
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
@@ -180,7 +180,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("bootstrap_proof", Core),
-            // The proofs a CSR carries, read through `fleet_pki::csr`.
+            // The proofs a CSR carries, read through `hivevm_pki::csr`.
             ("csr", Adapter),
             ("ending", Core),
             // A certificate's end read with `x509-parser` and `time`.
@@ -191,7 +191,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host::read", Adapter),
             ("naming", Core),
             ("package", Core),
-            // The check of a package signature pair, with `ring` and `fleet-pki`
+            // The check of a package signature pair, with `ring` and `hivevm-pki`
             // (PKG-signatures-hybrid-ml-dsa).
             ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.
@@ -453,7 +453,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("package", Adapter),
             ("pki", Adapter),
             // The ML-DSA-65 CAs and server certificates, with `x509-cert` through
-            // `fleet_pki::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // `hivevm_pki::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
             ("pki::ml_dsa", Adapter),
             ("signing", Adapter),
             ("token", Adapter),
@@ -496,11 +496,11 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
-    ("opamp", "opamp"),
-    ("opamp_connect", "opamp-connect"),
-    ("fleet_pki", "fleet-pki"),
-    ("fleet_tls", "fleet-tls"),
-    ("fleet_transport", "fleet-transport"),
+    ("hivevm_opamp", "hivevm-opamp"),
+    ("hivevm_opamp_connect", "hivevm-opamp-connect"),
+    ("hivevm_pki", "hivevm-pki"),
+    ("hivevm_tls", "hivevm-tls"),
+    ("hivevm_transport", "hivevm-transport"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];
@@ -527,7 +527,7 @@ const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "platform::loc
 /// that is not core — an adapter, or a composition root — is outside it, unless
 /// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
 /// root, which is the crate's own vocabulary, unless the root is itself an adapter, as the root of
-/// `fleet-tls` is (DEV-ten-crates-drivers-apart §25).
+/// `hivevm-tls` is (DEV-ten-crates-drivers-apart §25).
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
     if module.is_empty() {
@@ -560,7 +560,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The names of the external crates in the lockfile, as code spells them. The workspace's own
-/// members are not technology: a path into opamp or fleet-core is judged by their roles.
+/// members are not technology: a path into hivevm-opamp or fleet-core is judged by their roles.
 fn locked_crates() -> BTreeSet<String> {
     let lock = fs::read_to_string(crates_dir().join("../Cargo.lock")).unwrap();
     let members: Vec<String> = ROLES.iter().map(|(k, _)| k.replace('-', "_")).collect();
@@ -1196,7 +1196,7 @@ fn the_plugin_implementation_is_found_by_any_path() {
 }
 
 /// The modules a file declares with a body of their own (`mod name { … }`), as module paths
-/// under the file's own module. `opamp::proto` is one: it has a role and no file of its own.
+/// under the file's own module. `hivevm_opamp::proto` is one: it has a role and no file of its own.
 fn inline_modules(module: &str, tokens: &[(Token, usize)]) -> Vec<String> {
     tokens
         .windows(3)
@@ -1244,7 +1244,7 @@ fn a_role_without_a_source_file_is_reported() {
 /// module reaches the overview in the change that adds it (NUC-documents-are-fixed §4).
 const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
     (
-        "fleet-transport",
+        "hivevm-transport",
         "client::connect_proxy",
         "the recording CONNECT proxy the tests of every crate share; built for tests alone",
     ),
@@ -1430,7 +1430,7 @@ fn the_rule_tells_a_value_from_a_technology() {
         "std::time::Duration",
         "crate::shutdown::Shutdown",
         "super::agent::PackageDownload",
-        "opamp::client::protocol::AgentProtocol",
+        "hivevm_opamp::client::protocol::AgentProtocol",
     ] {
         assert!(!judged(value), "{value} is a value the core may name");
     }
@@ -1444,7 +1444,7 @@ fn the_rule_tells_a_value_from_a_technology() {
         "std::time::SystemTime::now",
         "crate::service::runtime::run",
         "super::process::Runner",
-        "opamp_connect::client::ws::run",
+        "hivevm_opamp_connect::client::ws::run",
     ] {
         assert!(
             judged(technology),
@@ -1463,20 +1463,20 @@ fn a_reexport_is_judged_by_where_the_item_is() {
         let segments: Vec<String> = path.split("::").map(String::from).collect();
         violation(krate, module, &segments, &locked, &reexports)
     };
-    // `opamp_connect::client` re-exports the connection description, which builds TLS and an
+    // `hivevm_opamp_connect::client` re-exports the connection description, which builds TLS and an
     // HTTP client.
     assert!(judged(
         "fleet-agent",
         "supervisor::restart",
-        "opamp_connect::client::Connection"
+        "hivevm_opamp_connect::client::Connection"
     )
     .is_some());
-    assert!(judged("opamp-connect", "client", "connection::Connection").is_some());
-    // What `opamp::client` defines itself is core.
+    assert!(judged("hivevm-opamp-connect", "client", "connection::Connection").is_some());
+    // What `hivevm_opamp::client` defines itself is core.
     assert!(judged(
         "fleet-agent",
         "supervisor::restart",
-        "opamp::client::Session"
+        "hivevm_opamp::client::Session"
     )
     .is_none());
 }
@@ -1485,21 +1485,24 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 /// (DEV-ten-crates-drivers-apart §26). The Server, the Client and the operator tool are not held
 /// here: `who_shares.rs` and `depends_on_neither_end.rs` hold what they may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
-    ("fleet-pki", &[]),
-    ("fleet-tls", &["fleet-pki"]),
-    ("fleet-transport", &["fleet-tls"]),
-    ("opamp", &[]),
-    ("opamp-connect", &["opamp", "fleet-tls", "fleet-transport"]),
-    ("fleet-core", &["fleet-pki"]),
+    ("hivevm-pki", &[]),
+    ("hivevm-tls", &["hivevm-pki"]),
+    ("hivevm-transport", &["hivevm-tls"]),
+    ("hivevm-opamp", &[]),
+    (
+        "hivevm-opamp-connect",
+        &["hivevm-opamp", "hivevm-tls", "hivevm-transport"],
+    ),
+    ("fleet-core", &["hivevm-pki"]),
     ("fleet-util", &["fleet-core"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
 /// their shipped code names nothing of this project (DEV-ten-crates-drivers-apart §26, §27).
 const NEUTRAL_CRATES: &[(&str, &str)] = &[
-    ("fleet_pki", "fleet-pki"),
-    ("fleet_tls", "fleet-tls"),
-    ("fleet_transport", "fleet-transport"),
+    ("hivevm_pki", "hivevm-pki"),
+    ("hivevm_tls", "hivevm-tls"),
+    ("hivevm_transport", "hivevm-transport"),
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
@@ -1656,17 +1659,17 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
 /// and a `pub type` alias of one, and not a private `use` or `type` of one or one in test code.
 #[test]
 fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
-    let workspace: BTreeSet<String> = ["fleet-pki", "fleet-core", "opamp", "fleet-agent"]
+    let workspace: BTreeSet<String> = ["hivevm-pki", "fleet-core", "hivevm-opamp", "fleet-agent"]
         .map(String::from)
         .into();
-    let manifest = "[dependencies]\nfleet-pki = { path = \"a\" }\nring = \"0.17\"\n\
+    let manifest = "[dependencies]\nhivevm-pki = { path = \"a\" }\nring = \"0.17\"\n\
          [dev-dependencies]\nfleet-core = { path = \"b\" }\n\
          [target.'cfg(unix)'.build-dependencies]\nend = { package = \"fleet-agent\", path = \"c\" }\n";
     assert_eq!(
-        edges_breaking("fleet-pki", manifest, &workspace, &toml::Table::new(), &[]),
+        edges_breaking("hivevm-pki", manifest, &workspace, &toml::Table::new(), &[]),
         [
-            "crates/fleet-pki/Cargo.toml: [dev-dependencies] names fleet-core",
-            "crates/fleet-pki/Cargo.toml: [target.cfg(unix).build-dependencies] names fleet-agent",
+            "crates/hivevm-pki/Cargo.toml: [dev-dependencies] names fleet-core",
+            "crates/hivevm-pki/Cargo.toml: [target.cfg(unix).build-dependencies] names fleet-agent",
         ]
     );
     assert_eq!(
@@ -1675,15 +1678,15 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
             manifest,
             &workspace,
             &toml::Table::new(),
-            &["fleet-pki"]
+            &["hivevm-pki"]
         ),
         ["crates/fleet-core/Cargo.toml: [target.cfg(unix).build-dependencies] names fleet-agent",]
     );
     let inherited: toml::Table = "end = { path = \"c\", package = \"fleet-agent\" }\n\
-                                  fleet-pki = { path = \"a\" }\nring = \"0.17\"\n"
+                                  hivevm-pki = { path = \"a\" }\nring = \"0.17\"\n"
         .parse()
         .expect("the table parses");
-    let inheriting = "[dependencies]\nend.workspace = true\nfleet-pki.workspace = true\n\
+    let inheriting = "[dependencies]\nend.workspace = true\nhivevm-pki.workspace = true\n\
                       ring.workspace = true\n";
     assert_eq!(
         edges_breaking(
@@ -1691,24 +1694,24 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
             inheriting,
             &workspace,
             &inherited,
-            &["fleet-pki"]
+            &["hivevm-pki"]
         ),
         ["crates/fleet-core/Cargo.toml: [dependencies] names fleet-agent"]
     );
-    let src = "use fleet_pki::read::Ca;\npub use fleet_pki::name_hash;\n\
-               pub(crate) use fleet_pki::{key::Key, read as reader};\n\
+    let src = "use hivevm_pki::read::Ca;\npub use hivevm_pki::name_hash;\n\
+               pub(crate) use hivevm_pki::{key::Key, read as reader};\n\
                pub use fleet_core::host::HOST_URI_PREFIX;\n\
-               #[cfg(test)]\nmod tests { pub use fleet_pki::csr; }\n\
-               pub type Ca = fleet_pki::read::Ca;\ntype Own = fleet_pki::read::Ca;\n\
-               pub(crate) type Read<T> = Result<T, fleet_pki::read::Error>;\n";
+               #[cfg(test)]\nmod tests { pub use hivevm_pki::csr; }\n\
+               pub type Ca = hivevm_pki::read::Ca;\ntype Own = hivevm_pki::read::Ca;\n\
+               pub(crate) type Read<T> = Result<T, hivevm_pki::read::Error>;\n";
     assert_eq!(
         neutral_reexports(src),
         [
-            "2: re-exports fleet_pki::name_hash",
-            "3: re-exports fleet_pki::key::Key",
-            "3: re-exports fleet_pki::read",
-            "7: re-exports fleet_pki::read::Ca",
-            "9: re-exports fleet_pki::read::Error",
+            "2: re-exports hivevm_pki::name_hash",
+            "3: re-exports hivevm_pki::key::Key",
+            "3: re-exports hivevm_pki::read",
+            "7: re-exports hivevm_pki::read::Ca",
+            "9: re-exports hivevm_pki::read::Error",
         ]
     );
 }
@@ -1898,86 +1901,92 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
     );
 }
 
-/// The rules take `fleet-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
-/// is a re-export, and its code may name `fleet-pki` and no other workspace crate
+/// The rules take `hivevm-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
+/// is a re-export, and its code may name `hivevm-pki` and no other workspace crate
 /// (DEV-ten-crates-drivers-apart §25, §26). A path into its root leaves the core, since that
 /// root is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names
-/// the adapter `client` and left the core before it. `opamp::BASELINE` and `fleet_pki::name_hash`
+/// the adapter `client` and left the core before it. `hivevm_opamp::BASELINE` and `hivevm_pki::name_hash`
 /// show that a root of role Root or Core still does not.
 #[test]
 fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
-    let src = "pub use fleet_tls::client::ClientTls;\nuse fleet_tls::Identity;\n\
-               pub type Tls = fleet_tls::client::ClientTls;\n";
+    let src = "pub use hivevm_tls::client::ClientTls;\nuse hivevm_tls::Identity;\n\
+               pub type Tls = hivevm_tls::client::ClientTls;\n";
     assert_eq!(
         neutral_reexports(src),
         [
-            "1: re-exports fleet_tls::client::ClientTls",
-            "3: re-exports fleet_tls::client::ClientTls",
+            "1: re-exports hivevm_tls::client::ClientTls",
+            "3: re-exports hivevm_tls::client::ClientTls",
         ]
     );
-    let shipped = "pub fn f() { fleet_pki::ml_dsa::verify(); fleet_core::host::read(); }\n";
+    let shipped = "pub fn f() { hivevm_pki::ml_dsa::verify(); fleet_core::host::read(); }\n";
     assert_eq!(
-        names_of_this_project(shipped, &["fleet_pki"]),
+        names_of_this_project(shipped, &["hivevm_pki"]),
         ["1: names fleet_core::host::read"]
     );
     let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
-    assert!(leaves_the_core("fleet-tls", &path("provider")));
-    assert!(leaves_the_core("fleet-tls", &path("client::ClientTls")));
-    assert!(!leaves_the_core("opamp", &path("BASELINE")));
-    assert!(!leaves_the_core("fleet-pki", &path("name_hash")));
+    assert!(leaves_the_core("hivevm-tls", &path("provider")));
+    assert!(leaves_the_core("hivevm-tls", &path("client::ClientTls")));
+    assert!(!leaves_the_core("hivevm-opamp", &path("BASELINE")));
+    assert!(!leaves_the_core("hivevm-pki", &path("name_hash")));
 }
 
-/// The rules take `fleet-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27):
+/// The rules take `hivevm-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27):
 /// a `pub use` or a `pub type` of one of its items is a re-export; its manifest may name
-/// `fleet-tls` and no other workspace crate, `opamp` the two and no other; and its shipped code
-/// may name no workspace crate but the other neutral ones, so a path into `opamp` is found. A path
-/// into its module `loopback` stays in the core, as a path into `opamp::endpoint` did.
+/// `hivevm-tls` and no other workspace crate, `hivevm-opamp` the two and no other; and its shipped code
+/// may name no workspace crate but the other neutral ones, so a path into `hivevm-opamp` is found. A path
+/// into its module `loopback` stays in the core, as a path into `hivevm_opamp::endpoint` did.
 #[test]
 fn fleet_transport_is_held_as_a_neutral_crate() {
-    let src = "pub use fleet_transport::loopback::check_url;\n\
-               use fleet_transport::loopback::is_plaintext;\n\
-               pub type Rule = fleet_transport::loopback::Rule;\n";
+    let src = "pub use hivevm_transport::loopback::check_url;\n\
+               use hivevm_transport::loopback::is_plaintext;\n\
+               pub type Rule = hivevm_transport::loopback::Rule;\n";
     assert_eq!(
         neutral_reexports(src),
         [
-            "1: re-exports fleet_transport::loopback::check_url",
-            "3: re-exports fleet_transport::loopback::Rule",
+            "1: re-exports hivevm_transport::loopback::check_url",
+            "3: re-exports hivevm_transport::loopback::Rule",
         ]
     );
-    let workspace: BTreeSet<String> = ["fleet-tls", "fleet-transport", "opamp", "fleet-core"]
-        .map(String::from)
-        .into();
-    let manifest = "[dependencies]\nfleet-tls = { path = \"a\" }\nopamp = { path = \"b\" }\n";
+    let workspace: BTreeSet<String> = [
+        "hivevm-tls",
+        "hivevm-transport",
+        "hivevm-opamp",
+        "fleet-core",
+    ]
+    .map(String::from)
+    .into();
+    let manifest =
+        "[dependencies]\nhivevm-tls = { path = \"a\" }\nhivevm-opamp = { path = \"b\" }\n";
     assert_eq!(
         edges_breaking(
-            "fleet-transport",
+            "hivevm-transport",
             manifest,
             &workspace,
             &toml::Table::new(),
-            &["fleet-tls"]
+            &["hivevm-tls"]
         ),
-        ["crates/fleet-transport/Cargo.toml: [dependencies] names opamp"]
+        ["crates/hivevm-transport/Cargo.toml: [dependencies] names hivevm-opamp"]
     );
-    let manifest = "[dependencies]\nfleet-tls = { path = \"a\" }\n\
-                    fleet-transport = { path = \"b\" }\nfleet-core = { path = \"c\" }\n";
+    let manifest = "[dependencies]\nhivevm-tls = { path = \"a\" }\n\
+                    hivevm-transport = { path = \"b\" }\nfleet-core = { path = \"c\" }\n";
     assert_eq!(
         edges_breaking(
-            "opamp",
+            "hivevm-opamp",
             manifest,
             &workspace,
             &toml::Table::new(),
-            &["fleet-tls", "fleet-transport"]
+            &["hivevm-tls", "hivevm-transport"]
         ),
-        ["crates/opamp/Cargo.toml: [dependencies] names fleet-core"]
+        ["crates/hivevm-opamp/Cargo.toml: [dependencies] names fleet-core"]
     );
-    let shipped = "pub fn f() { fleet_tls::provider(); opamp::endpoint::OPAMP_PATH; }\n";
+    let shipped = "pub fn f() { hivevm_tls::provider(); hivevm_opamp::endpoint::OPAMP_PATH; }\n";
     assert_eq!(
-        names_of_this_project(shipped, &["fleet_pki", "fleet_tls"]),
-        ["1: names opamp::endpoint::OPAMP_PATH"]
+        names_of_this_project(shipped, &["hivevm_pki", "hivevm_tls"]),
+        ["1: names hivevm_opamp::endpoint::OPAMP_PATH"]
     );
     let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
     assert!(!leaves_the_core(
-        "fleet-transport",
+        "hivevm-transport",
         &path("loopback::check_url")
     ));
 }
@@ -2070,31 +2079,31 @@ fn the_neutrality_check_finds_a_uri_a_name_and_a_path() {
 use fleet_core::host;
 pub const PREFIX: &str = "urn:opamp-fleet:host:";
 /// Made for Opamp-Fleet.
-pub fn f() { opamp::tls::provider(); fleet_tls::provider(); }
+pub fn f() { hivevm_opamp::tls::provider(); hivevm_tls::provider(); }
 #[cfg(test)]
 mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
 "#;
     assert_eq!(
-        names_of_this_project(src, &["fleet_tls"]),
+        names_of_this_project(src, &["hivevm_tls"]),
         [
             "2: names fleet_core::host",
             "3: names urn:opamp-fleet:",
             "4: names opamp-fleet",
-            "5: names opamp::tls::provider",
+            "5: names hivevm_opamp::tls::provider",
         ]
     );
 }
 
-/// The crates the core of `opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart §1).
+/// The crates the core of `hivevm-opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart §1).
 const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
 
-/// The core of `opamp` depends on `prost`, `uuid` and `flate2` alone and declares no feature: the
-/// drivers and every dependency they bring are `opamp-connect`'s
+/// The core of `hivevm-opamp` depends on `prost`, `uuid` and `flate2` alone and declares no feature: the
+/// drivers and every dependency they bring are `hivevm-opamp-connect`'s
 /// (DEV-ten-crates-drivers-apart §1, §3, §30).
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
-    let manifest = read_manifest(crates_dir().join("opamp/Cargo.toml"));
+    let manifest = read_manifest(crates_dir().join("hivevm-opamp/Cargo.toml"));
     let named: Vec<&str> = manifest
         .get("dependencies")
         .and_then(toml::Value::as_table)
@@ -2102,11 +2111,11 @@ fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
         .unwrap_or_default();
     assert_eq!(
         named, OPAMP_CORE_DEPENDENCIES,
-        "crates/opamp/Cargo.toml: [dependencies] names other crates than prost, uuid and flate2"
+        "crates/hivevm-opamp/Cargo.toml: [dependencies] names other crates than prost, uuid and flate2"
     );
     assert!(
         manifest.get("target").is_none(),
-        "crates/opamp/Cargo.toml: a target-specific table adds dependencies to the core"
+        "crates/hivevm-opamp/Cargo.toml: a target-specific table adds dependencies to the core"
     );
     let features = manifest
         .get("features")
@@ -2115,7 +2124,7 @@ fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
         .unwrap_or_default();
     assert!(
         features.is_empty(),
-        "crates/opamp/Cargo.toml declares features, which are opamp-connect's: {features:?}"
+        "crates/hivevm-opamp/Cargo.toml declares features, which are hivevm-opamp-connect's: {features:?}"
     );
 }
 
@@ -2139,18 +2148,18 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// The shipped code of `opamp` reads no clock, sets no timer, logs nothing and opens no socket: it
+/// The shipped code of `hivevm-opamp` reads no clock, sets no timer, logs nothing and opens no socket: it
 /// names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`, `std::thread` or
 /// `std::net`
 /// (DEV-ten-crates-drivers-apart §30).
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_opamp_core_reads_no_clock_and_logs_nothing() {
-    let src = crates_dir().join("opamp/src");
+    let src = crates_dir().join("hivevm-opamp/src");
     let mut files = Vec::new();
     rust_files(&src, &mut files);
     files.sort();
-    assert!(!files.is_empty(), "opamp has shipped code");
+    assert!(!files.is_empty(), "hivevm-opamp has shipped code");
     let mut found = Vec::new();
     for file in files {
         let shown = file
@@ -2166,7 +2175,7 @@ fn the_opamp_core_reads_no_clock_and_logs_nothing() {
     }
     assert!(
         found.is_empty(),
-        "the core of opamp reads a clock, logs, or does input or output: {found:#?}"
+        "the core of hivevm-opamp reads a clock, logs, or does input or output: {found:#?}"
     );
 }
 
@@ -3021,14 +3030,14 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
     assert!(found[2].contains("names Placement of fleet::placement, through the root"));
 }
 
-// --- The post-quantum feature in fleet-pki and fleet-tls alone ----------------------------------
+// --- The post-quantum feature in hivevm-pki and hivevm-tls alone ----------------------------------
 
-/// The products: every workspace crate but `fleet-pki` and `fleet-tls`, the two whose code changes
+/// The products: every workspace crate but `hivevm-pki` and `hivevm-tls`, the two whose code changes
 /// with `post-quantum` (DEV-post-quantum-in-tls-pki §1, §2).
 const PRODUCTS: &[&str] = &[
-    "opamp",
-    "opamp-connect",
-    "fleet-transport",
+    "hivevm-opamp",
+    "hivevm-opamp-connect",
+    "hivevm-transport",
     "fleet-core",
     "fleet-util",
     "fleet-server",
@@ -3042,9 +3051,9 @@ const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
 
 /// What a program's `post-quantum` feature names, and nothing else
 /// (DEV-post-quantum-in-tls-pki §3).
-const FORWARDING: &[&str] = &["fleet-pki/post-quantum", "fleet-tls/post-quantum"];
+const FORWARDING: &[&str] = &["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"];
 
-/// The crates only `fleet-pki` and `fleet-tls` take, behind the feature: no product names one as a
+/// The crates only `hivevm-pki` and `hivevm-tls` take, behind the feature: no product names one as a
 /// normal or build dependency (DEV-post-quantum-in-tls-pki §2).
 const POST_QUANTUM_CRATES: &[&str] = &["ml-dsa", "x509-cert", "libcrux-ml-kem"];
 
@@ -3188,12 +3197,12 @@ fn no_product_names_the_post_quantum_feature_in_code() {
     }
     assert!(
         found.is_empty(),
-        "a product names the post-quantum feature, which only fleet-pki and fleet-tls may \
+        "a product names the post-quantum feature, which only hivevm-pki and hivevm-tls may \
          (DEV-post-quantum-in-tls-pki §2): {found:#?}"
     );
 }
 
-/// The feature lives in `fleet-pki` and `fleet-tls`: every other workspace crate is a product; only
+/// The feature lives in `hivevm-pki` and `hivevm-tls`: every other workspace crate is a product; only
 /// the programs declare the feature, as the forwarding alone; no product takes `ml-dsa`,
 /// `x509-cert` or `libcrux-ml-kem` as a normal or build dependency; and no test target of one
 /// requires the feature (DEV-post-quantum-in-tls-pki §2, §3).
@@ -3201,11 +3210,11 @@ fn no_product_names_the_post_quantum_feature_in_code() {
 #[test]
 fn the_products_declare_no_post_quantum_code_and_the_programs_only_forward() {
     let mut classified: BTreeSet<String> = PRODUCTS.iter().map(|p| p.to_string()).collect();
-    classified.extend(["fleet-pki".to_string(), "fleet-tls".to_string()]);
+    classified.extend(["hivevm-pki".to_string(), "hivevm-tls".to_string()]);
     assert_eq!(
         workspace_packages(),
         classified,
-        "each workspace crate is a product or one of fleet-pki and fleet-tls"
+        "each workspace crate is a product or one of hivevm-pki and hivevm-tls"
     );
     let inherited = workspace_dependencies();
     let mut found = Vec::new();
@@ -3218,8 +3227,8 @@ fn the_products_declare_no_post_quantum_code_and_the_programs_only_forward() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-/// Whose run-time answer a capability check is given: `fleet-pki`'s, whether the build carries
-/// ML-DSA-65, or `fleet-tls`'s, whether it verifies and loads ML-DSA-65 in TLS.
+/// Whose run-time answer a capability check is given: `hivevm-pki`'s, whether the build carries
+/// ML-DSA-65, or `hivevm-tls`'s, whether it verifies and loads ML-DSA-65 in TLS.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Answer {
     Pki,
@@ -3229,8 +3238,8 @@ enum Answer {
 impl Answer {
     fn call(self) -> &'static str {
         match self {
-            Answer::Pki => "fleet_pki::ml_dsa::available()",
-            Answer::Tls => "fleet_tls::ml_dsa::available()",
+            Answer::Pki => "hivevm_pki::ml_dsa::available()",
+            Answer::Tls => "hivevm_tls::ml_dsa::available()",
         }
     }
 }
@@ -3242,10 +3251,10 @@ const CAPABILITY: &str = "ml_dsa_65";
 /// code must pass it (DEV-post-quantum-in-tls-pki §5). A check is a function of shipped code with
 /// the parameter `ml_dsa_65: bool`; a new one fails until it is given its answer here, and an entry
 /// whose function is gone fails until it is removed. The checks of a package or floor signature
-/// and of `opamp-fleetctl`'s options take `fleet-pki`'s answer; those of the TLS material, the
-/// client CA and the requests it signs take `fleet-tls`'s, which the Server's start passes them.
+/// and of `opamp-fleetctl`'s options take `hivevm-pki`'s answer; those of the TLS material, the
+/// client CA and the requests it signs take `hivevm-tls`'s, which the Server's start passes them.
 const CAPABILITY_CHECKS: &[(&str, &str, Answer)] = &[
-    ("fleet-transport", "rustls_config", Answer::Tls),
+    ("hivevm-transport", "rustls_config", Answer::Tls),
     ("fleet-server", "check_ml_dsa_key", Answer::Pki),
     ("fleet-server", "check", Answer::Tls),
     ("fleet-server", "check_secure", Answer::Tls),
@@ -3318,8 +3327,8 @@ fn binds(pat: &syn::Pat, name: &str) -> bool {
     }
 }
 
-/// The answer `expr` is, if it is the call of one: `fleet_pki::ml_dsa::available()` or
-/// `fleet_tls::ml_dsa::available()`, by its whole path.
+/// The answer `expr` is, if it is the call of one: `hivevm_pki::ml_dsa::available()` or
+/// `hivevm_tls::ml_dsa::available()`, by its whole path.
 fn answer_called(expr: &syn::Expr) -> Option<Answer> {
     let syn::Expr::Call(call) = unparen(expr) else {
         return None;
@@ -3337,8 +3346,8 @@ fn answer_called(expr: &syn::Expr) -> Option<Answer> {
         return None;
     }
     match segments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["fleet_pki", "ml_dsa", "available"] => Some(Answer::Pki),
-        ["fleet_tls", "ml_dsa", "available"] => Some(Answer::Tls),
+        ["hivevm_pki", "ml_dsa", "available"] => Some(Answer::Pki),
+        ["hivevm_tls", "ml_dsa", "available"] => Some(Answer::Tls),
         _ => None,
     }
 }
@@ -3596,7 +3605,7 @@ fn workspace_dependencies_of(krate: &str, inherited: &toml::Table) -> Vec<String
     found
 }
 
-/// Production code passes each capability check the run-time answer of `fleet-pki` or `fleet-tls`
+/// Production code passes each capability check the run-time answer of `hivevm-pki` or `hivevm-tls`
 /// the check is due, never a literal, so a build without the feature refuses as today and one
 /// with it does not (DEV-post-quantum-in-tls-pki §5). Every check the products' shipped code
 /// defines has its answer in [`CAPABILITY_CHECKS`], and every entry there names a check.
@@ -3680,7 +3689,7 @@ fn the_manifest_reader_finds_a_feature_a_dependency_and_a_test_target() {
         .unwrap();
     let product = r#"
 [features]
-post-quantum = ["fleet-pki/post-quantum"]
+post-quantum = ["hivevm-pki/post-quantum"]
 
 [dependencies]
 ml-dsa = "0.1"
@@ -3695,7 +3704,7 @@ x509-cert = "0.3"
 
 [[test]]
 name = "pq_e2e"
-required-features = ["fleet-tls/post-quantum"]
+required-features = ["hivevm-tls/post-quantum"]
 
 [[test]]
 name = "plain"
@@ -3708,8 +3717,8 @@ required-features = ["server"]
     assert!(found[2].contains("[dependencies] names ml-dsa"));
     assert!(found[3].contains("[target.cfg(unix).build-dependencies] names libcrux-ml-kem"));
     assert!(found[4].contains("[[test]] pq_e2e requires post-quantum"));
-    let third = "[features]\npost-quantum = [\"fleet-pki/post-quantum\", \
-                 \"fleet-tls/post-quantum\", \"fleet-core/post-quantum\"]\n";
+    let third = "[features]\npost-quantum = [\"hivevm-pki/post-quantum\", \
+                 \"hivevm-tls/post-quantum\", \"fleet-core/post-quantum\"]\n";
     let found = manifest_breaks("fleet-server", third, &inherited);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
@@ -3719,13 +3728,13 @@ required-features = ["server"]
     let found = manifest_breaks("fleet-agent", "[features]\ndefault = []\n", &inherited);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("declares no post-quantum feature, which a program must"));
-    let forwarding = "[features]\npost-quantum = [\"fleet-tls/post-quantum\", \
-                      \"fleet-pki/post-quantum\"]\n";
+    let forwarding = "[features]\npost-quantum = [\"hivevm-tls/post-quantum\", \
+                      \"hivevm-pki/post-quantum\"]\n";
     assert!(manifest_breaks("fleet-tools", forwarding, &inherited).is_empty());
 }
 
 /// The capability reader finds a literal `true` passed to each of the Client's and the Server's
-/// signature checks, a literal passed to a TLS check, and `fleet-tls`'s answer where `fleet-pki`'s
+/// signature checks, a literal passed to a TLS check, and `hivevm-tls`'s answer where `hivevm-pki`'s
 /// is due; it lets pass the answer due, a check forwarding its own parameter, a `let` bound to the
 /// answer, a value the type holds, a call with another count of arguments, and test code. It finds
 /// a struct literal that sets the field `ml_dsa_65` to `true`, not to `false` or the parameter.
@@ -3737,10 +3746,10 @@ fn main() {
     let config = config.checked(path, true);
     let packages = PackagesConfig::check_ml_dsa_key(&packages, true);
     let beside = Beside::in_dir(dir, true);
-    let floors = floors.with_ml_dsa_key(key, fleet_tls::ml_dsa::available());
+    let floors = floors.with_ml_dsa_key(key, hivevm_tls::ml_dsa::available());
     let tls = planes.agent.rustls_config(false);
-    let fine = config.checked(path, fleet_pki::ml_dsa::available());
-    let ml_dsa_65 = fleet_tls::ml_dsa::available();
+    let fine = config.checked(path, hivevm_pki::ml_dsa::available());
+    let ml_dsa_65 = hivevm_tls::ml_dsa::available();
     let tls = planes.agent.rustls_config(ml_dsa_65);
     let other = client.rustls_config();
     let named = attribute.check(value);
@@ -3794,8 +3803,8 @@ mod tests {
     assert!(found[0].starts_with("f.rs:3: `checked` is passed `true`"));
     assert!(found[1].starts_with("f.rs:4: `check_ml_dsa_key` is passed `true`"));
     assert!(found[2].starts_with("f.rs:5: `in_dir` is passed `true`"));
-    assert!(found[3].contains("`with_ml_dsa_key` is passed `fleet_tls :: ml_dsa :: available ()`"));
-    assert!(found[3].ends_with("not fleet_pki::ml_dsa::available()"));
+    assert!(found[3].contains("`with_ml_dsa_key` is passed `hivevm_tls :: ml_dsa :: available ()`"));
+    assert!(found[3].ends_with("not hivevm_pki::ml_dsa::available()"));
     assert!(found[4].starts_with("f.rs:7: `rustls_config` is passed `false`"));
     assert!(found[5].starts_with("f.rs:13: `check` is passed `true`"));
     assert!(found[6].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));

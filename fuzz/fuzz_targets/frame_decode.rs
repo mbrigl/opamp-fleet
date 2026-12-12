@@ -3,11 +3,11 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use opamp::proto::{AgentToServer, ServerToAgent};
+use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
 
 const LIMIT: usize = 64 * 1024;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = opamp::frame::decode::<AgentToServer>(data, LIMIT);
-    let _ = opamp::frame::decode::<ServerToAgent>(data, LIMIT);
+    let _ = hivevm_opamp::frame::decode::<AgentToServer>(data, LIMIT);
+    let _ = hivevm_opamp::frame::decode::<ServerToAgent>(data, LIMIT);
 });

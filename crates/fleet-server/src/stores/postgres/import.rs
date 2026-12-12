@@ -17,7 +17,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 
 use super::{client, schema, sql, Database, Exclusive, Opening, IMPORT_TIMEOUT};
 use crate::domain::agent_store::{AgentStore as _, PersistedAgent};

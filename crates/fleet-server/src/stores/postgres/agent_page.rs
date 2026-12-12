@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use super::Cached as GenericClient;
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use tokio_postgres::types::ToSql;
 
 use super::{client, signed, snapshot, sql, unsigned, Database};
@@ -275,7 +275,7 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
         let before = c.bind(signed(query.seen_before_ms));
         format!(
             "((v.capabilities & {}) <> 0 AND v.last_seen_ms < {before})",
-            opamp::proto::AgentCapabilities::ReportsHeartbeat as i64
+            hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as i64
         )
     } else {
         String::new()

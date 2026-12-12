@@ -28,8 +28,8 @@ impl AuditExportConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => Ok(()),
             Some("http")
-                if fleet_transport::loopback::is_loopback_literal(
-                    fleet_transport::loopback::host_of(endpoint),
+                if hivevm_transport::loopback::is_loopback_literal(
+                    hivevm_transport::loopback::host_of(endpoint),
                 ) =>
             {
                 Ok(())
@@ -96,7 +96,7 @@ impl PostgresConfig {
             ));
         }
         // Q-1: a credential never crosses a network unencrypted, the database password neither.
-        if !self.tls && !fleet_transport::loopback::is_loopback_literal(&self.host) {
+        if !self.tls && !hivevm_transport::loopback::is_loopback_literal(&self.host) {
             return Err(format!(
                 "[database.postgres] tls = false is for a host that is a loopback IP literal \
                  (127.0.0.1 or ::1) alone, and host is {:?} — remove tls = false",
@@ -161,7 +161,7 @@ impl S3BlobsConfig {
     /// alone.
     #[must_use]
     pub fn allows_http(&self) -> bool {
-        fleet_transport::loopback::is_plaintext(&self.endpoint)
+        hivevm_transport::loopback::is_plaintext(&self.endpoint)
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
@@ -170,8 +170,8 @@ impl S3BlobsConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => {}
             Some("http")
-                if fleet_transport::loopback::is_loopback_literal(
-                    fleet_transport::loopback::host_of(endpoint),
+                if hivevm_transport::loopback::is_loopback_literal(
+                    hivevm_transport::loopback::host_of(endpoint),
                 ) => {}
             Some("http") => {
                 return Err(format!(

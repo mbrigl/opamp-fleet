@@ -22,11 +22,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use opamp::proto::{
+use hivevm_opamp::proto::{
     AgentDescription, AvailableComponents, ComponentHealth, ConnectionSettingsStatus,
     PackageStatuses, RemoteConfigStatus,
 };
-use opamp::uid::InstanceUid;
+use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 use sha2::{Digest, Sha256};
 
@@ -764,9 +764,9 @@ pub(crate) mod tests {
     pub(crate) fn record() -> PersistedAgent {
         PersistedAgent {
             sequence_num: 7,
-            capabilities: opamp::proto::AgentCapabilities::ReportsStatus as u64,
+            capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
             description: Some(AgentDescription {
-                identifying_attributes: vec![opamp::attributes::string_attr(
+                identifying_attributes: vec![hivevm_opamp::attributes::string_attr(
                     "service.name",
                     "otelcol",
                 )],
