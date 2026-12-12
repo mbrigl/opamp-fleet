@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-11-22
 - **Deciders:** Markus Brigl
-- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, `ui-carbon.css` and `ui-quiet.css`, the script that builds the vendored file under `scripts/`, `NOTICE`, and the grammar an ADR of a Supervisor kind names for its Agent type
+- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/operator_plane/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, the script that builds the vendored file under `scripts/`, `NOTICE`, and the grammar an ADR of a Supervisor kind names for its Agent type
 - **Supersedes:** [SRV-ui-colours-with-shiki](SRV-ui-colours-with-shiki.md)
 
 ## Context
@@ -67,7 +67,7 @@ of Shiki, by the grammar its kind's ADR names.
    - CI and the Dev Container need no `node`. The bundled UI keeps no frontend toolchain
      ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)).
    - The Server embeds the file and serves it from its own origin as `/shiki.js`, like the
-     stylesheets.
+     stylesheet.
    - The CSP does not change. `script-src 'self'` covers the file, and nothing needs WebAssembly
      or `eval`.
 
@@ -96,9 +96,9 @@ of Shiki, by the grammar its kind's ADR names.
    - A grammar joins the bundle only when a kind's ADR needs one the bundle lacks. That ADR then
      changes the bundle under clauses 1 and 2.
 
-4. **The colours are the look's.** The theme emits `var(--shiki-…)` colours. Each of `ui.css`,
-   `ui-carbon.css` and `ui-quiet.css` defines them for its light and dark theme. A coloured
-   configuration therefore follows the look and the theme the operator chose.
+4. **The colours are the look's.** The theme emits `var(--shiki-…)` colours. `ui.css`, the
+   stylesheet of the UI's one look, defines them for its light and dark theme. A coloured
+   configuration therefore follows the theme the operator chose.
    - The theme is Shiki's CSS-variables theme with token rules of this project's on top.
    - The CSS-variables theme alone leaves some text in the foreground colour: TOML table headers
      and keys, and everything in INI but its comments.
@@ -155,8 +155,8 @@ of Shiki, by the grammar its kind's ADR names.
 - Shiki documentation: the JavaScript regex engine and the CSS-variables theme.
 - [DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md) on the bundled UI
   without a frontend toolchain, and that record's alternative "A frontend framework and bundler for
-  the UI"; `NOTICE` (Redoc
-  vendored as a pre-built file); the Operator plane's CSP in `crates/fleet-server/src/api.rs`.
+  the UI"; `NOTICE` (Redoc vendored as a pre-built file); the Operator plane's CSP in
+  `crates/fleet-server/src/operator_plane/api.rs`.
 - [SRV-ui-colours-with-shiki](SRV-ui-colours-with-shiki.md), whose clauses this ADR carries.
 
 ## Consequences
@@ -188,7 +188,7 @@ Tests that carry `Verifies: SRV-kinds-name-their-ui-grammar`, in
 - `the_ui_colours_an_effective_configuration_by_the_agents_type` holds clauses 3 to 5.
   - The UI loads `/shiki.js`.
   - The map holds the grammars of clause 3 and the grammar each kind's ADR names.
-  - Each of the three stylesheets defines the CSS-variables theme's colours for light and dark.
+  - `ui.css` defines the CSS-variables theme's colours for light and dark.
 
 The two tests also carry `Verifies: SRV-ui-colours-with-shiki` until a human accepts this ADR.
 That citation keeps the accepted ADR verified while it binds.
