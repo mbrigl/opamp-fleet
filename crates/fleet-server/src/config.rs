@@ -21,53 +21,6 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
-/// The certificates the configuration depends on, as `server pki status` and the running Server
-/// read them (OPS-operator-program-fleetctl §21).
-impl ServerConfig {
-    /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
-    /// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
-    /// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
-    #[must_use]
-    pub fn certificate_files(&self) -> Vec<PathBuf> {
-        let config = self;
-        let mut files = Vec::new();
-        if let Some(tls) = &config.tls {
-            files.push(tls.cert_file.clone());
-            files.extend(tls.cert_file_ml_dsa.clone());
-            files.extend(tls.client_ca_file.clone());
-        }
-        if let Some(operator) = &config.rest.tls {
-            files.push(operator.cert_file.clone());
-        }
-        if let Some(ca) = &config.client_ca {
-            files.push(ca.cert_file.clone());
-            files.extend(ca.cert_file_ml_dsa.clone());
-        }
-        if let Some(enrolment) = &config.enrolment {
-            files.extend(enrolment.bootstrap_ca_file.clone());
-        }
-        let mut seen = std::collections::HashSet::new();
-        files.retain(|file| seen.insert(file.clone()));
-        files
-    }
-
-    /// The CA bundles among [`certificate_files`](Self::certificate_files): `[tls] client_ca_file`,
-    /// which holds every client CA, and `[enrolment] bootstrap_ca_file`. Each CA of a bundle is
-    /// read and judged; of every other file, a certificate chain, the first certificate alone, as
-    /// before (SEC-agent-plane-ml-dsa-chains §4).
-    pub fn ca_bundles(&self) -> Vec<PathBuf> {
-        let config = self;
-        let mut files: Vec<PathBuf> = Vec::new();
-        if let Some(tls) = &config.tls {
-            files.extend(tls.client_ca_file.clone());
-        }
-        if let Some(enrolment) = &config.enrolment {
-            files.extend(enrolment.bootstrap_ca_file.clone());
-        }
-        files
-    }
-}
-
 // The sections each group reads live in that group (SRV-server-grouped-by-concern §3); the
 // configuration composes them.
 pub use crate::domain::lease::OpenPlanes;
@@ -1028,6 +981,48 @@ fn listeners_collide(a: SocketAddr, b: SocketAddr) -> bool {
 }
 
 impl ServerConfig {
+    /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
+    /// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
+    /// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
+    #[must_use]
+    pub fn certificate_files(&self) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        if let Some(tls) = &self.tls {
+            files.push(tls.cert_file.clone());
+            files.extend(tls.cert_file_ml_dsa.clone());
+            files.extend(tls.client_ca_file.clone());
+        }
+        if let Some(operator) = &self.rest.tls {
+            files.push(operator.cert_file.clone());
+        }
+        if let Some(ca) = &self.client_ca {
+            files.push(ca.cert_file.clone());
+            files.extend(ca.cert_file_ml_dsa.clone());
+        }
+        if let Some(enrolment) = &self.enrolment {
+            files.extend(enrolment.bootstrap_ca_file.clone());
+        }
+        let mut seen = std::collections::HashSet::new();
+        files.retain(|file| seen.insert(file.clone()));
+        files
+    }
+
+    /// The CA bundles among [`certificate_files`](Self::certificate_files): `[tls] client_ca_file`,
+    /// which holds every client CA, and `[enrolment] bootstrap_ca_file`. Each CA of a bundle is
+    /// read and judged; of every other file, a certificate chain, the first certificate alone, as
+    /// before (SEC-agent-plane-ml-dsa-chains §4).
+    #[must_use]
+    pub fn ca_bundles(&self) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = Vec::new();
+        if let Some(tls) = &self.tls {
+            files.extend(tls.client_ca_file.clone());
+        }
+        if let Some(enrolment) = &self.enrolment {
+            files.extend(enrolment.bootstrap_ca_file.clone());
+        }
+        files
+    }
+
     /// Where the Server keeps what it keeps on its own disk: `data_dir`, `fleet-data` where it is
     /// not named, and `None` with PostgreSQL and S3, which keep nothing there
     /// (SRV-state-stores-contract-pair §1).
