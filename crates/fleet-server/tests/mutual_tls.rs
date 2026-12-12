@@ -7771,7 +7771,7 @@ fn captured_log() -> Arc<std::sync::Mutex<Vec<u8>>> {
         let writer = log.clone();
         tracing_subscriber::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::new(
-                "fleet_server=trace,opamp=trace,hivevm_transport=trace",
+                "fleet_server=trace,hivevm_opamp=trace,hivevm_transport=trace",
             ))
             .with_writer(move || Line(writer.clone()))
             .try_init()

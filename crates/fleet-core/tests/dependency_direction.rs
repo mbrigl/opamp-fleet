@@ -1908,7 +1908,7 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
 /// the adapter `client` and left the core before it. `hivevm_opamp::BASELINE` and `hivevm_pki::name_hash`
 /// show that a root of role Root or Core still does not.
 #[test]
-fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
+fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     let src = "pub use hivevm_tls::client::ClientTls;\nuse hivevm_tls::Identity;\n\
                pub type Tls = hivevm_tls::client::ClientTls;\n";
     assert_eq!(
@@ -1936,7 +1936,7 @@ fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
 /// may name no workspace crate but the other neutral ones, so a path into `hivevm-opamp` is found. A path
 /// into its module `loopback` stays in the core, as a path into `hivevm_opamp::endpoint` did.
 #[test]
-fn fleet_transport_is_held_as_a_neutral_crate() {
+fn hivevm_transport_is_held_as_a_neutral_crate() {
     let src = "pub use hivevm_transport::loopback::check_url;\n\
                use hivevm_transport::loopback::is_plaintext;\n\
                pub type Rule = hivevm_transport::loopback::Rule;\n";

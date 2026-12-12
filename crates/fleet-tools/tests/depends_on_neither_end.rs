@@ -268,7 +268,7 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
 /// resolved graph, as `cargo build -p fleet-tools` resolves it, on the host's platform.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
-fn the_operator_tool_takes_fleet_transport_with_response_alone() {
+fn the_operator_tool_takes_hivevm_transport_with_response_alone() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let manifest: toml::Table = std::fs::read_to_string(&path)
         .expect("read the tool's manifest")

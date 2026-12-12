@@ -1361,7 +1361,7 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
 /// so every release artifact offers X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §7).
 /// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
 #[test]
-fn the_post_quantum_feature_of_each_shipped_program_forwards_to_fleet_pki_and_fleet_tls_alone() {
+fn the_post_quantum_feature_of_each_shipped_program_forwards_to_hivevm_pki_and_hivevm_tls_alone() {
     for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/Cargo.toml"));
         let manifest =
