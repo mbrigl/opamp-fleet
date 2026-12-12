@@ -220,6 +220,9 @@ None.
   dependencies, so the check compiled the same code a second time. The check unified the
   features of the three programs alone, the plain build those of the whole selection; neither
   turns on `post-quantum`.
+- **Keep the check and drop the plain build.** The plain build compiles every affected crate, not
+  only the programs, and its absence would leave the default code of the other crates to the
+  tests, which carry the feature.
 - **The `post-quantum` pass or the feature matrix in CI only.** The human discarded it on
   2026-12-09. The local gate stays full.
 - **No decision.** The 209 places and the second pass stay, and so does the disk the second
