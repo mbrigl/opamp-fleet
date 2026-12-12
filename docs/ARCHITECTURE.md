@@ -631,7 +631,8 @@ nowhere and the test does not exempt it.
   real Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the
   helper `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
   [DEV-ui-tests-drive-headless-chromium](adr/DEV-ui-tests-drive-headless-chromium.md). A new test
-  of the UI copies `ui_agents.rs`.
+  of the UI copies `ui_agents.rs`. The unit tests of `api::ui_contrast` read the colours of
+  `ui.css`, light and dark, and compute the contrast of each text on the surface it is written on.
 - **Client supervision** — `supervisor::port` is the Plugin port, plain data and asynchronous
   calls: a Plugin states its manifest and makes an instance per Supervisor, an event handler that
   acts only through the host functions it is handed
