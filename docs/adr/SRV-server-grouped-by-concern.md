@@ -98,6 +98,8 @@ only through the modules its root declares, and let a group name only the groups
      `AgentRate`, the ports `Audit` and `CertificateSigner`, and every such type added later.
    - The endpoints may name the values of the groups below to map them to JSON or protobuf. A use
      case does not copy them into types of its own.
+   - A plane's use cases name neither the other plane's use cases nor an endpoint, their own
+     plane's included.
    - An operation both planes need is a method of a group below that each plane's use cases call.
      Audit, the throttle, the rate limits and the revocation check stay below the planes.
    - The crate root builds the state once and hands each router its own plane's use cases alone.
