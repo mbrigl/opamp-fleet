@@ -61,14 +61,6 @@ its evidence and the date of the revision that found it.
   stopped before its code for the human's decision. A spec could run each query its criteria quote
   and read each call site it moves while it is written.
   Drafted: 2026-12-10
-- 2026-12-10, check cost: the `cargo check` of the three programs without `post-quantum`
-  ([DEV-post-quantum-in-tls-pki §6](../adr/DEV-post-quantum-in-tls-pki.md)) nearly repeats
-  `scripts/check-rust.sh`'s `cargo build` of the selection, which takes no development dependency
-  and so builds the programs without the feature. In a scoped run the two name the same programs;
-  in a whole run the build unifies the features of every member, the check those of the three
-  alone. The ADR's alternative "Nothing would then compile the default binaries" does not hold.
-  Evidence: the doubts of ticket 05 of `pq-one-place`; the cost of the check was not measured.
-  Dropping it waits for a successor of the ADR.
 - 2026-12-10, plan writing: `pq-one-place` shrank the `post-quantum` pass ticket by ticket to stay
   green, so each of its five tickets rewrote `scripts/test-check-rust.sh` (+31/-16, +80/-49,
   +31/-31, +55/-77, +152/-111). Ticket 05 deleted the cases the first four wrote, and ticket 04 met
