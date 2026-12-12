@@ -20,6 +20,7 @@ pub struct AuditExportConfig {
     /// One PEM root for a receiver whose certificate no public root signs.
     pub ca_file: Option<PathBuf>,
 }
+
 impl AuditExportConfig {
     pub(crate) fn check(&self) -> Result<(), String> {
         // Q-1: the record is never sent unencrypted beyond the loopback.
@@ -72,6 +73,7 @@ pub struct PostgresConfig {
     #[serde(skip, default = "default_pool_size")]
     pub pool_size: usize,
 }
+
 impl PostgresConfig {
     pub(crate) fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -136,6 +138,7 @@ pub struct S3BlobsConfig {
     /// The file holding the secret of that key pair, readable by its owner and group alone.
     pub secret_access_key_file: Option<PathBuf>,
 }
+
 impl std::fmt::Debug for S3BlobsConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("S3BlobsConfig")
@@ -152,6 +155,7 @@ impl std::fmt::Debug for S3BlobsConfig {
             .finish()
     }
 }
+
 impl S3BlobsConfig {
     /// Whether the endpoint is plaintext, which [`check`](Self::check) allows on the loopback
     /// alone.

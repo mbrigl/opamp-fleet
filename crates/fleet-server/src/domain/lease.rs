@@ -66,11 +66,13 @@ pub struct OpenPlanes {
     /// The Operator plane: the REST API, its docs and the UI, on `[rest] listen`.
     pub operator: bool,
 }
+
 impl Default for OpenPlanes {
     fn default() -> Self {
         Self::BOTH
     }
 }
+
 impl OpenPlanes {
     /// Both planes: what an instance opens where `planes` is not set, and what a lease written by
     /// a release that records no planes counts as (SRV-peer-is-host-or-certificate §26).

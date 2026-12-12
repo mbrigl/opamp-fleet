@@ -31,6 +31,7 @@ pub struct TlsConfig {
     #[serde(default)]
     pub key_file_ml_dsa: Option<PathBuf>,
 }
+
 impl TlsConfig {
     /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
     ///
@@ -107,6 +108,7 @@ pub struct ClientCaConfig {
     #[serde(default)]
     pub key_file_ml_dsa: Option<PathBuf>,
 }
+
 impl ClientCaConfig {
     /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
     ///

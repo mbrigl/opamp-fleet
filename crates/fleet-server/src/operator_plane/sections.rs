@@ -20,6 +20,7 @@ pub struct RestAuthConfig {
     /// beside it, and the one way the environment names credentials (SRV-configuration-toml-and-environment §5).
     pub basic_users_file: Option<PathBuf>,
 }
+
 impl std::fmt::Debug for RestAuthConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RestAuthConfig")
@@ -28,6 +29,7 @@ impl std::fmt::Debug for RestAuthConfig {
             .finish()
     }
 }
+
 impl RestAuthConfig {
     /// The check the Operator plane runs on every request (SEC-admission-bootstrap-ca-optional §2).
     ///
