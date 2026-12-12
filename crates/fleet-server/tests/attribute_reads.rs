@@ -38,7 +38,7 @@ const READS_THE_SETS_ITSELF: [(&str, &str); 7] = [
     ("domain/listing.rs", "display_values"),
     ("domain/listing.rs", "derive"),
     // The API's copy of the view's map of attributes, not a description's set.
-    ("operator_plane/api.rs", "from"),
+    ("operator_plane/api/agents.rs", "from"),
 ];
 
 /// What `file` reads past the shared lookups, one line per finding.

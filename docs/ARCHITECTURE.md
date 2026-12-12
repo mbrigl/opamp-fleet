@@ -626,6 +626,11 @@ nowhere and the test does not exempt it.
 - **REST views** — what the REST API reads and returns is shaped in `api`, which derives its OpenAPI
   schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md)); the
   core's types — among them the fleet view `AgentView` — carry no schema, and `api` converts them.
+  `api` holds the router, the OpenAPI document and the guard, and one module per resource holds
+  its routes and their bodies: `operator_plane::api::agents`, `operator_plane::api::configurations`,
+  `operator_plane::api::packages` with the floors, `operator_plane::api::deployments`,
+  `operator_plane::api::enrolment` with the bootstrap certificates and tokens, and
+  `operator_plane::api::hosts` with the certificates and revocations.
   `operator_plane::api::paging` reads `limit` and `cursor`, encodes the opaque cursor, and writes
   `X-Total-Count` and the `Link` of the four lists that page. The bundled UI is one page,
   `static/index.html`, with one stylesheet, `static/ui.css`, and the vendored Shiki that colours an

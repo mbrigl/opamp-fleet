@@ -284,6 +284,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("trust::signing", Core),
             ("trust::throttle", Core),
             ("operator_plane::api", Adapter),
+            ("operator_plane::api::agents", Adapter),
+            ("operator_plane::api::configurations", Adapter),
+            ("operator_plane::api::deployments", Adapter),
+            ("operator_plane::api::enrolment", Adapter),
+            ("operator_plane::api::hosts", Adapter),
+            ("operator_plane::api::packages", Adapter),
             ("operator_plane::api::paging", Adapter),
             // Test-only: reads the colours of the stylesheet `api` serves.
             ("operator_plane::api::ui_contrast", Adapter),
