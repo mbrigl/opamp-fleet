@@ -44,7 +44,7 @@ The heartbeat interval is the operator's measure of how often an Agent is heard 
 stated in it. A bound that follows it keeps the failover inside G-20 whatever the operator sets. It
 costs one ping per connection per interval at most, since anything that arrives counts.
 
-The driver's crate, `hivevm-opamp-connect`, carries its own version below 1.0
+The driver's crate, `hivevm-opamp-connect`, carries the application's version, below 1.0
 ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A new field on its public
 settings would break its interface. The heartbeat is already a field of the driver's settings.
 

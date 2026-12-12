@@ -46,8 +46,8 @@ re-exports neither.
 
 ## Versions
 
-The crate carries its own version, below 1.0. It is not the specification's: the `hivevm-opamp` it
-depends on states the Baseline.
+The crate carries the version of the application it is developed in, below 1.0. It is not the
+specification's: the `hivevm-opamp` it depends on states the Baseline.
 
 This crate is developed as part of [OpAMP Fleet](https://github.com/mbrigl/opamp-fleet), whose
 Server and Client are built on it.

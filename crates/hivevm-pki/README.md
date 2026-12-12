@@ -39,7 +39,7 @@ Two features add to it, and neither is on by default:
 
 ## Versions
 
-The crate carries a version of its own, below 1.0, apart from the product it is built in.
+The crate carries the version of the application it is developed in, below 1.0.
 
 ## Licence
 

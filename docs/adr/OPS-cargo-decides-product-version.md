@@ -51,9 +51,10 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 - the build metadata is provenance that is recorded everywhere and compared nowhere.
 
 1. **`Cargo.toml` decides the number.**
-   - The base is `[workspace.package] version`, the product's release number. No publishable crate
-     carries it: `hivevm-opamp` carries the Baseline's `MAJOR.MINOR`, and the others carry their own
-     versions ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
+   - The base is `[workspace.package] version`, the product's release number. Every library carries
+     it but `hivevm-opamp`, which carries the Baseline's `MAJOR.MINOR`
+     ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A bump of its `MAJOR` or
+     `MINOR` raises the `version` of each library under `[workspace.dependencies]` with it.
    - Cargo hands it to the build script as `CARGO_PKG_VERSION`.
    - Bumping it is an ordinary reviewed commit.
    - The grammar is strict semantic versioning: exactly three non-negative integers without leading
