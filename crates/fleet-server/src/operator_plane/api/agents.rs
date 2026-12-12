@@ -317,14 +317,6 @@ impl From<fleet::PackageStatusView> for PackageStatusResponse {
     }
 }
 
-/// The parameters a list that pages takes, besides its filters
-/// (API-lists-paged-by-cursor §3 and §4).
-pub(super) const LIMIT_DOC: &str =
-    "How many entries a page holds, 1 to 1000; a larger value is answered as \
-                         1000. Without limit and cursor the whole list is answered while it holds \
-                         at most 10000 entries after its filters, and a longer one is a 400 \
-                         naming limit.";
-
 /// The fleet, a page at a time where `limit` asks for one: every Agent the Server knows that
 /// matches the filters, in the order of `sort`, its reported attributes, and the Configurations
 /// currently matching it.
@@ -700,5 +692,30 @@ pub(super) async fn forget_agent(
             format!("agent {uid} is still reporting; stop it or wait for it to go stale"),
         ),
         Err(ForgetError::Storage(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// The Instance UID an Agent route names, or the `400` that says it is not one.
+fn parse_instance_uid(text: &str) -> Result<InstanceUid, Refusal> {
+    InstanceUid::parse(text).ok_or_else(|| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("{text:?} is not an Instance UID"),
+        )
+    })
+}
+
+/// One Agent as the fleet view now shows it — what a write to that Agent answers with. `204` when
+/// it was forgotten between the write and the read: the write stands, and the Agent is simply no
+/// longer in the view to return. `500` when the view cannot be read: the write stands then too,
+/// and the answer says so, so that a client does not repeat the act.
+fn agent_response(state: &OperatorCases, uid: &InstanceUid) -> Response {
+    match state.agent_view(uid) {
+        Ok(Some(view)) => Json(AgentResponse::from(view)).into_response(),
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("the change was written, but the Agent's view cannot be read: {e}"),
+        ),
     }
 }

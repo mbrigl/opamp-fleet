@@ -155,16 +155,6 @@ impl RevocationView {
     }
 }
 
-/// Writes what an act did into the place [`OperatorCases::hold_place`] held for it.
-pub(super) fn fill_place(
-    place: Option<crate::domain::audit::Permit>,
-    entry: crate::domain::audit::Entry,
-) {
-    if let Some(place) = place {
-        place.write(entry);
-    }
-}
-
 fn revocation_entry(
     event: &str,
     outcome: &str,

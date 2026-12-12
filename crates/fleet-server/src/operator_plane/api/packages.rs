@@ -174,18 +174,6 @@ fn set_response(state: &OperatorCases, id: &PackageId) -> Response {
     }
 }
 
-/// Maps a store refusal onto the status the REST contract names: immutability and emptiness are
-/// conflicts with the Package's current state (`409`), absence is `404`, bad input `400`.
-pub(super) fn package_error(e: PackageError) -> Response {
-    let status = match e.refusal {
-        Some(crate::domain::packages::Refusal::NotFound) => StatusCode::NOT_FOUND,
-        Some(crate::domain::packages::Refusal::Conflict) => StatusCode::CONFLICT,
-        Some(crate::domain::packages::Refusal::Invalid) => StatusCode::BAD_REQUEST,
-        None => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    error(status, e.message)
-}
-
 /// All stored Packages, in identity order — Agent type, then version — and never the artifact
 /// bytes.
 #[utoipa::path(

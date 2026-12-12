@@ -373,29 +373,40 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
         .into_response()
 }
 
-/// The Instance UID an Agent route names, or the `400` that says it is not one.
-fn parse_instance_uid(text: &str) -> Result<InstanceUid, Refusal> {
-    InstanceUid::parse(text).ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            format!("{text:?} is not an Instance UID"),
-        )
-    })
+/// The parameters a list that pages takes, besides its filters
+/// (API-lists-paged-by-cursor §3 and §4).
+const LIMIT_DOC: &str = "How many entries a page holds, 1 to 1000; a larger value is answered as \
+                         1000. Without limit and cursor the whole list is answered while it holds \
+                         at most 10000 entries after its filters, and a longer one is a 400 \
+                         naming limit.";
+
+/// Writes what an act did into the place [`OperatorCases::hold_place`] held for it.
+fn fill_place(place: Option<crate::domain::audit::Permit>, entry: crate::domain::audit::Entry) {
+    if let Some(place) = place {
+        place.write(entry);
+    }
 }
 
-/// One Agent as the fleet view now shows it — what a write to that Agent answers with. `204` when
-/// it was forgotten between the write and the read: the write stands, and the Agent is simply no
-/// longer in the view to return. `500` when the view cannot be read: the write stands then too,
-/// and the answer says so, so that a client does not repeat the act.
-fn agent_response(state: &OperatorCases, uid: &InstanceUid) -> Response {
-    match state.agent_view(uid) {
-        Ok(Some(view)) => Json(AgentResponse::from(view)).into_response(),
-        Ok(None) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("the change was written, but the Agent's view cannot be read: {e}"),
-        ),
+/// Maps a rollout refusal onto the REST contract (SRV-deployments-and-pinned-rollouts §9).
+fn rollout_error(e: RolloutError) -> Response {
+    match e {
+        RolloutError::UnknownAgent => error(StatusCode::NOT_FOUND, "no such agent"),
+        RolloutError::UnknownResource(e) => error(StatusCode::NOT_FOUND, e),
+        RolloutError::NotApplicable(e) => error(StatusCode::CONFLICT, e),
+        RolloutError::Storage(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+/// Maps a store refusal onto the status the REST contract names: immutability and emptiness are
+/// conflicts with the Package's current state (`409`), absence is `404`, bad input `400`.
+fn package_error(e: PackageError) -> Response {
+    let status = match e.refusal {
+        Some(crate::domain::packages::Refusal::NotFound) => StatusCode::NOT_FOUND,
+        Some(crate::domain::packages::Refusal::Conflict) => StatusCode::CONFLICT,
+        Some(crate::domain::packages::Refusal::Invalid) => StatusCode::BAD_REQUEST,
+        None => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error(status, e.message)
 }
 
 /// A CSRF guard for the body-less `POST` routes (`restart`, the rollout acts). Those are CORS

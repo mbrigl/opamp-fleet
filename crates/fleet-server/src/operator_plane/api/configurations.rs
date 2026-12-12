@@ -184,16 +184,6 @@ pub(super) async fn put_configuration(
     }
 }
 
-/// Maps a rollout refusal onto the REST contract (SRV-deployments-and-pinned-rollouts §9).
-pub(super) fn rollout_error(e: RolloutError) -> Response {
-    match e {
-        RolloutError::UnknownAgent => error(StatusCode::NOT_FOUND, "no such agent"),
-        RolloutError::UnknownResource(e) => error(StatusCode::NOT_FOUND, e),
-        RolloutError::NotApplicable(e) => error(StatusCode::CONFLICT, e),
-        RolloutError::Storage(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
 /// Deletes a Configuration — refused with `409` while an Agent's assignment pins it, saying how
 /// many (SRV-deployments-and-pinned-rollouts §12). Rolling those Agents out through a Deployment without it, or
 /// forgetting them, comes first. A deleted Configuration leaves every Deployment that held it.
