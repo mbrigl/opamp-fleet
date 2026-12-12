@@ -243,7 +243,7 @@ impl AgentRateLimitConfig {
         }
     }
 
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         for (key, value) in [
             ("messages_per_sec", self.messages_per_sec),
             ("burst", self.burst),
@@ -314,7 +314,7 @@ impl AuditConfig {
 
     /// Each key against the store `store` names: one set for the other store fails naming it, and
     /// none bounds the record to nothing — the record is never switched off.
-    pub(crate) fn check(&self, store: &str) -> Result<(), String> {
+    fn check(&self, store: &str) -> Result<(), String> {
         let postgres = store == "postgres";
         let (wrong, right) = if postgres {
             ("\"postgres\"", "retain_days")
@@ -472,7 +472,7 @@ impl BlobsConfig {
     /// Loud validation (SRV-state-stores-contract-pair §14, §17 and §18): a known store, the bucket's section exactly
     /// when the store is S3, and an S3 connection that stays off plaintext and holds no half of a
     /// key pair.
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         match (self.store.as_str(), &self.s3) {
             ("fs", None) => Ok(()),
             ("fs", Some(_)) => Err(
@@ -666,7 +666,7 @@ impl DatabaseConfig {
 
     /// Loud validation (SRV-state-stores-contract-pair §1 and §24): a known store, the database's section exactly
     /// when the store is PostgreSQL, and a connection that stays off plaintext beyond the loopback.
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         self.check_lease()?;
         match (self.store.as_str(), &self.postgres) {
             ("fs", None) => Ok(()),
@@ -816,7 +816,7 @@ pub struct ConnectionOfferConfig {
 impl ConnectionOfferConfig {
     /// Loud validation (DEV-ten-crates-drivers-apart): no credential key, at least one offered
     /// field, and an endpoint that keeps the fleet on TLS off the loopback.
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         for (key, value) in [
             ("bearer_token_file", &self.bearer_token_file),
             ("username", &self.username),
@@ -887,7 +887,7 @@ impl TelemetryOfferConfig {
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
     /// (CLT-agent-and-gateway-measures), which is a thing to be said rather than a URL to be
     /// checked.
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         let endpoints = [
             ("metrics_endpoint", &self.metrics_endpoint),
             ("traces_endpoint", &self.traces_endpoint),
@@ -1158,7 +1158,7 @@ impl ServerConfig {
     /// whether the build serves and signs ML-DSA-65, as [`fleet_tls::ml_dsa::available`] answers;
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
     /// (DEV-post-quantum-in-tls-pki §5).
-    pub(crate) fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
+    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
         // that silently did nothing would tell them the fleet still needs it.
