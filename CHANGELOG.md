@@ -20,7 +20,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **The libraries' log targets carry their new names**
-  ([DEV-libraries-by-concern-named-hivevm](docs/adr/DEV-libraries-by-concern-named-hivevm.md)).
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
   The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to
   `hivevm-opamp`, `opamp-connect` to `hivevm-opamp-connect`, `fleet-transport` to
   `hivevm-transport`, `fleet-tls` to `hivevm-tls` and `fleet-pki` to `hivevm-pki`. A line they

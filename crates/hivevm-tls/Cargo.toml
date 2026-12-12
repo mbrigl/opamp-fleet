@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-tls"
 description = "TLS 1.3 on rustls and ring for both ends of a connection, and the HTTPS clients built on it: the provider, PEM readers, client trust and identity, with ML-DSA-65 and the hybrid key exchange X25519MLKEM768 behind a feature, and the answer at run time whether a build carries them"
-# The application's version (DEV-libraries-by-concern-named-hivevm §7).
+# The application's version (DEV-ten-crates-drivers-apart §2).
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

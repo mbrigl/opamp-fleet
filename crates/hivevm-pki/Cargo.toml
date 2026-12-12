@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-pki"
 description = "Keys, certificate signing requests and X.509 certificates: reading and verifying them, ML-DSA-65 behind a feature and asked for at run time, and issuing behind another"
-# The application's version (DEV-libraries-by-concern-named-hivevm §7).
+# The application's version (DEV-ten-crates-drivers-apart §2).
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
