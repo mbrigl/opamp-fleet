@@ -487,7 +487,7 @@ async fn serve_socket<H: Handler, S>(
     // that reconnects on the answer finds its Agents no longer carried here
     // (SRV-peer-is-host-or-certificate §8).
     if closed {
-        socket.answer_close().await;
+        socket.answer_close(next_cut(&mut outbound)).await;
     }
 }
 
