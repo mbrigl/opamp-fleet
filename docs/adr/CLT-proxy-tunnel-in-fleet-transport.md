@@ -18,7 +18,7 @@ nothing sent unencrypted beyond the loopback (Q-1), and with every wait a peer c
 of the locked crates:
 
 - Every HTTPS client of the Client started from one builder, `https_builder` in
-  `crates/hivevm-opamp/src/client/connection.rs`. It called neither `proxy()` nor `no_proxy()`.
+  `crates/opamp/src/client/connection.rs`. It called neither `proxy()` nor `no_proxy()`.
 - `reqwest` 0.13.5 starts a builder with `auto_sys_proxy` on. Its `build()` then adds a matcher
   from `hyper_util::client::proxy::matcher::Matcher::from_system`. That matcher reads `ALL_PROXY`,
   `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`, each in either case; `HTTP_PROXY` is skipped when
@@ -31,7 +31,7 @@ of the locked crates:
   the floors, and the Gateway's package cache, revocation list and floor fetches. Own telemetry
   did too: the OTLP exporters sent through a client from the same builder.
 - The WebSocket never did. `tokio-tungstenite` 0.30 and `tungstenite` 0.30 read no proxy
-  setting. `crates/hivevm-opamp/src/client/ws.rs` resolved the endpoint's name and opened the TCP
+  setting. `crates/opamp/src/client/ws.rs` resolved the endpoint's name and opened the TCP
   connection itself (`open`, `open_each`, `connect_from`). OpAMP over `wss://`, the default
   transport, and the Gateway's upstream pool therefore never reached a host that only a proxy can
   reach.

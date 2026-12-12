@@ -25,10 +25,10 @@ This decision extends no `NUC-` clause either: it is the decision that
 
 A report that fails nothing reaches review unread:
 
-- A bound of 200 ms in a test of the listener, then `crates/hivevm-opamp/src/server/listen.rs` and
-  now `crates/hivevm-transport/src/server/listen.rs`, reached review without its reason. The
-  reviewer found it by running the sensor by hand (review of ticket 18 of 2026-11-30, finding 1).
-- Two polls of the endpoint's tests, then `crates/hivevm-opamp/tests/server_endpoint.rs` and now
+- A bound of 200 ms in a test of the listener, then `crates/opamp/src/server/listen.rs` and now
+  `crates/hivevm-transport/src/server/listen.rs`, reached review without its reason. The reviewer
+  found it by running the sensor by hand (review of ticket 18 of 2026-11-30, finding 1).
+- Two polls of the endpoint's tests, then `crates/opamp/tests/server_endpoint.rs` and now
   `crates/hivevm-opamp-connect/tests/server_endpoint.rs`, needed a review note too (review of ticket
   07 of 2026-11-30, note 7).
 
