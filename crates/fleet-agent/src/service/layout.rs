@@ -1121,7 +1121,9 @@ mod tests {
         let mut running = std::process::Command::new(&program)
             .args([
                 "--exact",
-                "service::layout::tests::a_purge_moves_the_running_program_out_of_the_layout_root",
+                &crate::test_support::test_path!(
+                    a_purge_moves_the_running_program_out_of_the_layout_root
+                ),
             ])
             .env(WAIT_AS_THE_RUNNING_PROGRAM, "1")
             .stdout(std::process::Stdio::null())

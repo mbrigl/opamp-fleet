@@ -53,6 +53,13 @@ carries a date once its tag exists.
 
 ### Fixed
 
+- **The Server answers a Client's close with a close frame.** It ended the connection without
+  one, so a Client leaving a connection, as after a renewal or new connection settings, read the
+  connection's end instead, which a TLS stack reports as an end without `close_notify`. The
+  Server now sends the close frame RFC 6455 asks for, once it has let go of the Agents the
+  connection carried. A Gateway's downstream endpoint and the Supervisor Endpoint answer the same
+  way. A session whose peer does not read the answer lingers up to two seconds before it ends,
+  unless the connection is cut first. **What to do:** nothing.
 - **The heads of the Agents table no longer run into each other.** Twelve columns shared a page
   of at most 1280 px, so heads such as "Operating System" and "Effective config" were wider than
   their columns and wrote across the next, and Rollout, Effective config and Health had about

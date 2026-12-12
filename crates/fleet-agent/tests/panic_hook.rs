@@ -46,7 +46,11 @@ fn run_child_with(
     command
         .args([
             "--exact",
-            "panicking_client",
+            // Named from the function, so a rename does not compile rather than run nothing.
+            {
+                let _ = panicking_client;
+                stringify!(panicking_client)
+            },
             "--nocapture",
             "--test-threads=1",
         ])

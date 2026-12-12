@@ -987,8 +987,6 @@ mod tests {
     /// What [`a_second_service_listens_only_once_closed_to_the_process_account`] runs its helper
     /// with: the pipe it may listen on.
     const CLOSING_PIPE: &str = "FLEET_CLOSING_PIPE";
-    const CLOSING_HELPER: &str =
-        "supervisor::channel::windows::tests::close_and_listen_as_the_second_service_would";
     /// The Client's account the helper closes its process to: one that is not its own.
     const CLIENT: &str = "S-1-5-80-1-2-3-4-5";
 
@@ -1107,7 +1105,12 @@ mod tests {
     fn a_second_service_listens_only_once_closed_to_the_process_account() {
         let exe = std::env::current_exe().expect("the test binary");
         let out = std::process::Command::new(exe)
-            .args([CLOSING_HELPER, "--exact", "--ignored", "--nocapture"])
+            .args([
+                &crate::test_support::test_path!(close_and_listen_as_the_second_service_would),
+                "--exact",
+                "--ignored",
+                "--nocapture",
+            ])
             .env(CLOSING_PIPE, unique_pipe())
             .output()
             .expect("run the helper");

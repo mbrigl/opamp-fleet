@@ -272,6 +272,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("throttle", Core),
             ("api", Adapter),
             ("api::paging", Adapter),
+            // Test-only: reads the colours of the stylesheet `api` serves.
+            ("api::ui_contrast", Adapter),
             ("audit_export", Adapter),
             ("audit_log", Adapter),
             ("bridge", Adapter),

@@ -1586,7 +1586,11 @@ pub(crate) mod tests {
         assert_eq!(asked.into_inner(), identity);
 
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .args(["s3::tests::aws_variables_child", "--exact", "--nocapture"])
+            .args([
+                &crate::test_support::test_path!(aws_variables_child),
+                "--exact",
+                "--nocapture",
+            ])
             .env(CHILD, "1")
             .env("AWS_ENDPOINT", "http://203.0.113.9:9000")
             .env("AWS_ENDPOINT_URL", "http://203.0.113.9:9000")

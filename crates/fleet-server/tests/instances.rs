@@ -5135,6 +5135,67 @@ async fn an_agent_on_a_new_connection_of_its_certificate_without_a_host_is_carri
     assert_eq!(schema.query("SELECT count(*) FROM agents"), ["2"]);
 }
 
+/// An Agent whose certificate names no host renews it and reconnects as the Client does after a
+/// renewal: it proves the new certificate, which names a host, by a connection it closes with no
+/// report on it, then closes its old connection, waits for the Server's answer to that close, and
+/// reports on a connection of the new certificate. The renewed certificate is a new peer, so only
+/// the Server's having ended the old connection by then keeps the Agent from being taken for a
+/// duplicate of itself: it keeps its identity and its labels, one record.
+/// Verifies: SRV-peer-is-host-or-certificate
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_agent_whose_certificate_without_a_host_is_renewed_keeps_its_identity_on_reconnect() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    let pki = Pki::new();
+    let a = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
+    let (cert, key) = pki.issue("provisioned");
+    let uid = InstanceUid([0x39; 16]);
+    let mut old = websocket(&a, &pki, &cert, &key).await;
+    old.send(first_report(uid, 1)).await.expect("send");
+    assert_eq!(assigned(&mut old, 1).await, vec![None]);
+    let labels = std::collections::BTreeMap::from([("site".to_string(), "berlin".to_string())]);
+    let state = a.state.clone();
+    let set = labels.clone();
+    assert!(
+        tokio::task::spawn_blocking(move || state.set_labels(&uid, set).is_ok())
+            .await
+            .expect("join"),
+        "the labels are set"
+    );
+
+    let (renewed, renewed_key) = pki.issue_to_host("renewed-host");
+    let mut probe = websocket(&a, &pki, &renewed, &renewed_key).await;
+    probe.close(None).await.expect("close the probe");
+    while let Ok(Some(Ok(_))) = tokio::time::timeout(Duration::from_secs(5), probe.next()).await {}
+    // As the Client waits after a renewal: for the Server's close frame or the connection's end.
+    old.close(None).await.expect("close");
+    let answered = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(Ok(message)) = old.next().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(answered.is_ok(), "the Server answers the close");
+
+    let mut new = websocket(&a, &pki, &renewed, &renewed_key).await;
+    new.send(first_report(uid, 2)).await.expect("send");
+    assert_eq!(
+        assigned(&mut new, 1).await,
+        vec![None],
+        "not re-keyed as a duplicate of itself"
+    );
+    let view = view_of(&a, uid).expect("held");
+    assert!(view.connected, "carried by the new connection");
+    assert_eq!(view.labels, labels, "it keeps its labels");
+    assert_eq!(a.state.snapshot().len(), 1, "one record");
+    assert_eq!(schema.query("SELECT count(*) FROM agents"), ["1"]);
+}
+
 /// A log line sink for a test's own subscriber.
 #[derive(Clone)]
 struct Collect(Arc<std::sync::Mutex<Vec<u8>>>);

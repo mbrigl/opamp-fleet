@@ -483,6 +483,12 @@ async fn serve_socket<H: Handler, S>(
     if let Some(connection) = connection {
         handler.on_closed(connection);
     }
+    // The peer's close is answered only once the handler has seen the connection end, so a Client
+    // that reconnects on the answer finds its Agents no longer carried here
+    // (SRV-peer-is-host-or-certificate §8).
+    if closed {
+        socket.answer_close(next_cut(&mut outbound)).await;
+    }
 }
 
 /// The reply of the message being handled, once it is; never, while none is.
@@ -1335,6 +1341,32 @@ mod tests {
                 Ok(format!("m{n}").into_bytes())
             );
         }
+    }
+
+    /// The peer's close is answered with a close frame, and only once the handler has seen the
+    /// connection end, here after the message in hand.
+    #[tokio::test]
+    async fn the_peers_close_is_answered_after_the_handler_saw_the_end() {
+        let (handler, mut client, _read, served) = gated().await;
+        send_report(&mut client, b"held").await;
+        entered(&handler).await;
+        client.close(None).await.expect("close");
+        handler.gate.add_permits(1);
+        // The reply of the message in hand may come first, as the close is read after it.
+        let mut answer = next_frame(&mut client).await;
+        if answer == Ok(b"held".to_vec()) {
+            answer = next_frame(&mut client).await;
+        }
+        assert!(
+            matches!(answer, Err(Message::Close(_))),
+            "the close is answered: {answer:?}"
+        );
+        assert_eq!(
+            *handler.closed.lock().expect("closed"),
+            Some(1),
+            "the handler saw the end first"
+        );
+        ended(served).await;
     }
 
     /// A message that trickles while another is handled is cut off by the floor all the same; the

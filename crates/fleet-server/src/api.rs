@@ -32,6 +32,8 @@ use crate::operator_cases::{OperatorCases, SignIn};
 use crate::packages::{PackageError, PackageId, PackageSummary, Platform, SignatureState};
 
 mod paging;
+#[cfg(test)]
+mod ui_contrast;
 
 use paging::Asked;
 

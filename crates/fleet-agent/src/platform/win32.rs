@@ -2294,7 +2294,6 @@ mod lock_tests {
     use std::time::{Duration, Instant};
 
     const SDDL: &str = "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)";
-    const HELPER: &str = "platform::win32::lock_tests::hold_the_install_lock_as_asked";
     const ALIAS: &str = "FLEET_HOLD_LOCK_ALIAS";
     const SECONDS: &str = "FLEET_HOLD_LOCK_SECONDS";
     const MARKER: &str = "FLEET_HOLD_LOCK_MARKER";
@@ -2391,11 +2390,12 @@ mod lock_tests {
         let log = dir.path().join("helper.log");
         let script = dir.path().join("hold.cmd");
         let exe = std::env::current_exe().expect("the test binary");
+        let helper = crate::test_support::test_path!(hold_the_install_lock_as_asked);
         std::fs::write(
             &script,
             format!(
                 "@echo off\r\nset {ALIAS}={alias}\r\nset {SECONDS}=20\r\nset {MARKER}={}\r\n\
-                 \"{}\" {HELPER} --exact --ignored --nocapture > \"{}\" 2>&1\r\n",
+                 \"{}\" {helper} --exact --ignored --nocapture > \"{}\" 2>&1\r\n",
                 marker.display(),
                 exe.display(),
                 log.display()

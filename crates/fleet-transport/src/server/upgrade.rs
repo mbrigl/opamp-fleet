@@ -362,6 +362,27 @@ where
         self.drain_after_close().await;
     }
 
+    /// Answers the peer's close frame, which the library queued when it read it and sends only on
+    /// a write, then ends this side as [`close`](Self::close) does. RFC 6455 §5.5.1 has an
+    /// endpoint that receives a close send one in response, and a peer waiting for it then reads
+    /// the answer rather than the connection's end. Like [`close`](Self::close), the send gives
+    /// way to `cut` (SEC-writes-held-to-pace-floor §4), and it is bound by [`CLOSE_DRAIN_TIME`]
+    /// besides, so a peer that does not read holds the session for at most that and the drain's
+    /// own bound. On a connection that ended without a close frame the send fails, and nothing
+    /// follows it.
+    pub async fn answer_close(&mut self, cut: impl Future<Output = ()>) {
+        tokio::select! {
+            biased;
+            flushed = tokio::time::timeout(CLOSE_DRAIN_TIME, self.inner.flush()) => {
+                if !matches!(flushed, Ok(Ok(()))) {
+                    return;
+                }
+            }
+            () = cut => return,
+        }
+        self.drain_after_close().await;
+    }
+
     /// Ends this side after its close frame, then reads and discards what the peer still sends,
     /// until the peer ends its side, [`CLOSE_DRAIN_BYTES`] have arrived, or [`CLOSE_DRAIN_TIME`]
     /// has passed.

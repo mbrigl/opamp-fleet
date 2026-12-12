@@ -36,8 +36,8 @@
   --chip-fg: #3d3d3a;
   /* Attribute namespaces: hues no state uses, tinted, their text at 7:1. */
   --hue-blue-bg: #c4d9f7;  --hue-blue-fg: #123a6e;
-  --hue-teal-bg: #b9e6de;  --hue-teal-fg: #0a4f46;
-  --hue-pink-bg: #f4c8de;  --hue-pink-fg: #7c1449;
+  --hue-teal-bg: #b9e6de;  --hue-teal-fg: #09493f;
+  --hue-pink-bg: #f4c8de;  --hue-pink-fg: #751245;
   --hue-slate-bg: #cdd5e2; --hue-slate-fg: #273449;
   --ok-bg: #1e7a3f;
   --ok-fg: #ffffff;
@@ -60,11 +60,11 @@
   --shiki-foreground: #141413;
   --shiki-background: #faf9f5;
   --shiki-token-keyword: #141413;
-  --shiki-token-string: #0a4f46;
-  --shiki-token-string-expression: #0a4f46;
+  --shiki-token-string: #09493f;
+  --shiki-token-string-expression: #09493f;
   --shiki-token-constant: #123a6e;
   --shiki-token-comment: #6b6a65;
-  --shiki-token-parameter: #7c1449;
+  --shiki-token-parameter: #751245;
   --shiki-token-function: #273449;
   --shiki-token-punctuation: #6b6a65;
   --shiki-token-link: #141413;
@@ -95,10 +95,10 @@
   --chip-bg: #3a3a37;
   --chip-fg: #e5e3dc;
   /* Attribute namespaces: hues no state uses, tinted, their text at 7:1. */
-  --hue-blue-bg: #24456f;  --hue-blue-fg: #c3dcfb;
+  --hue-blue-bg: #24456f;  --hue-blue-fg: #c9e0fb;
   --hue-teal-bg: #1b4d47;  --hue-teal-fg: #a5ebe0;
   --hue-pink-bg: #5c2443;  --hue-pink-fg: #f9c8e1;
-  --hue-slate-bg: #3b465b; --hue-slate-fg: #d3dbe9;
+  --hue-slate-bg: #3b465b; --hue-slate-fg: #d9e0ec;
   --ok-bg: #4cc77a;
   --ok-fg: #073318;
   --soft-green-bg: #2a3a2e;
@@ -118,10 +118,10 @@
   --shiki-token-keyword: #faf9f5;
   --shiki-token-string: #a5ebe0;
   --shiki-token-string-expression: #a5ebe0;
-  --shiki-token-constant: #c3dcfb;
+  --shiki-token-constant: #c9e0fb;
   --shiki-token-comment: #a6a39b;
   --shiki-token-parameter: #f9c8e1;
-  --shiki-token-function: #d3dbe9;
+  --shiki-token-function: #d9e0ec;
   --shiki-token-punctuation: #a6a39b;
   --shiki-token-link: #faf9f5;
 }

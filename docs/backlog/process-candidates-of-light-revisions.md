@@ -102,6 +102,17 @@ its evidence and the date of the revision that found it.
 - 2026-12-10, record: DEV-timed-waits-need-reasons §4 says a line a rename carries over is not
   added; since f1127ed06 `scripts/sensor-timed-waits.sh` reads a line a move carries into another
   file as not added too. A normalization could state the move in the clause.
+- 2026-12-12, check: what fails only on Windows or macOS is first seen in CI. An import unused
+  only on Windows failed the Windows lint (34754a206); the refusal of a peer without a certificate
+  took two red CI runs of #296, on Windows and then macOS (4c6ac2767, 50ef89b04); the move of
+  `win32` under `platform/` left a helper's typed test path matching nothing (#294, b1b0f63af),
+  which `test_support::test_path!` now builds from the code (f7cf37402). A move of a module could
+  also search its old path in strings.
+- 2026-12-12, check: a dependency's default timeout is a timed wait that
+  `scripts/sensor-timed-waits.sh` does not see. The browser helper took chromiumoxide's launch
+  timeout of 20 seconds, which a working Chromium passed beside the rest of the suite, and CI was
+  red on all four browser tests (f9257a1e6, #299). A convention could have a test helper name
+  each bound a dependency waits on, as its own waits name theirs.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
