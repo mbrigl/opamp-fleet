@@ -949,7 +949,7 @@ None.
   stays compiling, and `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides
   something.
 - `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` and
-  `post-quantum` alone, so the script lints no wrapped kind alone. The default pass builds, lints
+  `post-quantum` alone, so the script lints no wrapped kind alone. The one pass builds, lints
   and tests the build without a kind.
 - Windows and macOS lint the default build only. Whoever builds a smaller build there checks it.
 - A wrapped kind's own ADR names the tests that show, with that kind:

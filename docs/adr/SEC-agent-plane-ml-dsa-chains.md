@@ -153,8 +153,9 @@ ones, and let the operator retire the classical client CA.
    - So every configuration built from `provider()` verifies and signs ML-DSA-65. That includes
      every reqwest client of a process that installed it.
    - The `post-quantum` feature of `fleet-pki` adds `ml-dsa` and `x509-cert`. That of `fleet-tls`
-     turns on `fleet-pki`'s, and so links `ml-dsa`. That of `fleet-core` adds `ml-dsa` and turns on
-     `fleet-pki`'s. `opamp-connect` takes `x509-cert` and `ml-dsa` for its tests alone.
+     turns on `fleet-pki`'s, and so links `ml-dsa`. No other crate carries ML-DSA code
+     ([DEV-post-quantum-in-tls-pki §1 and §2](DEV-post-quantum-in-tls-pki.md)). `opamp-connect`
+     takes `x509-cert` and `ml-dsa` for its tests alone.
    - `x509-cert` builds every ML-DSA certificate and reads every ML-DSA CSR. `rcgen` keeps the
      classical ones.
    - An ML-DSA private key, its seed and its PEM are held in buffers wiped on drop

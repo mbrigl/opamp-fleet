@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages/mod.rs`, the floors' fetch and check in `crates/fleet-agent/src/packages/floors.rs`, the self-update's check in `crates/fleet-agent/src/packages/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and its stores, the floors in `crates/fleet-server/src/domain/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
+- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages/mod.rs`, the floors' fetch and check in `crates/fleet-agent/src/packages/floors.rs`, the self-update's check in `crates/fleet-agent/src/packages/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and its stores, the floors in `crates/fleet-server/src/domain/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
 
 ## Context
 
@@ -163,8 +163,10 @@ only when both signatures verify.
 
 14. **The build decides whether ML-DSA is in it.**
     - `fleet-agent`, `fleet-server` and `fleet-tools` have a Cargo feature `post-quantum`, off by
-      default, which turns on the same feature of `fleet-core`. Only with it does `ml-dsa` enter
-      the dependency graph; a default build is classical and carries no ML-DSA code.
+      default, which turns on the same feature of `fleet-pki` and `fleet-tls`
+      ([DEV-post-quantum-in-tls-pki §3](DEV-post-quantum-in-tls-pki.md)). Only with it does
+      `ml-dsa` enter the dependency graph; a default build is classical and carries no ML-DSA
+      code.
     - A Client built without it refuses `verification_key_ml_dsa` at the start, naming the
       feature. It never reports the attribute and fetches `GET /v1/package-floors` alone.
     - A Server built without it refuses `verification_key_ml_dsa` at the start, naming the feature.
@@ -178,8 +180,9 @@ only when both signatures verify.
     - `opamp-fleetctl` built without it refuses every ML-DSA option, naming the feature.
     - With the feature, clauses 1 to 13 hold as written: the build makes ML-DSA possible, and the
       host's key decides whether it is required.
-    - The published release artifacts are built with the feature. The checks build and test both
-      the default build and the build with the feature.
+    - The published release artifacts are built with the feature. The checks test as
+      [DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md) says: one test build with
+      the feature, each refusal of a default build tested by passing the capability as absent.
 
 **Out of scope:** the TLS key exchange and the certificates, the first and third steps of H20; a
 fleet-wide rule that refuses an Agent without the attribute, or a Server that stops sending
@@ -279,8 +282,8 @@ None.
   file that holds an ML-DSA-65 signature. The operator removes those signatures first. On
   PostgreSQL, such a Server ignores the new columns.
 - Positive: a default build carries no ML-DSA code; whoever builds it themselves decides.
-- Negative: two builds to check, with and without the feature, and the release workflows must
-  pass the feature.
+- Negative: the release workflows must pass the feature, and a default build learns at run time
+  that it lacks ML-DSA-65.
 - Follow-ups: the TLS key exchange in Rust alone, and what has to be true before it; a rule that
   makes the ML-DSA key required fleet-wide once every host has it; rotating either key; the
   certificates; the H20 entry to be updated to say this step is taken; the manual's pages on
@@ -308,11 +311,11 @@ Tests that cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
   the first;
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
   and a v1 file is read and written as today;
-- in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-server/src/config.rs`, compiled
-  without the feature, that `verification_key_ml_dsa` fails the start naming it;
+- in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-server/src/config.rs`, with the
+  capability passed as absent, that `verification_key_ml_dsa` fails the start naming the feature;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the release builds the Client, the
   operator tool and the Server with `post-quantum`, and that both SBOM runs name the feature.
 
-The checks run the tests of the default build and of the build with `post-quantum`, and
-`cargo tree` of the default build names no `ml-dsa`. `deny.toml` keeps refusing `aws-lc-rs` and
-`aws-lc-sys`.
+The checks run the tests once, with `post-quantum` turned on through the development
+dependencies, and `cargo tree` of the default build names no `ml-dsa`. `deny.toml` keeps refusing
+`aws-lc-rs` and `aws-lc-sys`.

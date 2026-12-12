@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the key exchange groups of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/fleet-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-tls`, `fleet-transport`, `opamp-connect`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
+- **Applies to:** the key exchange groups of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs` and the group X25519MLKEM768 in `crates/fleet-tls/src/x25519_mlkem768.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-tls`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
 
 ## Context
 
@@ -131,8 +131,9 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 7. **The build decides whether ML-KEM is in it.**
    - The `fleet-tls` crate has a Cargo feature, `post-quantum`, off by default and linted alone
      and with `client`. Only with it does `libcrux-ml-kem` enter the dependency graph.
-   - The `post-quantum` feature of `fleet-transport` and of `opamp-connect` turns on that of
-     `fleet-tls` ([DEV-ten-crates-drivers-apart §3](DEV-ten-crates-drivers-apart.md)).
+   - `fleet-transport` and `opamp-connect` have no such feature; they ask `fleet-tls` at run time
+     whether its provider offers the group
+     ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)).
    - The `post-quantum` feature of `fleet-agent`, `fleet-server` and `fleet-tools` turns it on,
      beside the ML-DSA of [PKG-signatures-hybrid-ml-dsa §14](PKG-signatures-hybrid-ml-dsa.md).
    - A default build offers the groups of today and carries no ML-KEM code.
