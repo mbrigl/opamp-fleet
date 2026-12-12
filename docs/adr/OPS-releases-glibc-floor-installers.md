@@ -57,10 +57,10 @@ The Server runs in a container:
   `[rest.auth]`
   ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
 - A Server instance opens the Agent plane, the Operator plane or both
-  ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). An instance that opens
+  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). An instance that opens
   the Operator plane alone never listens on `4320`, so an orchestrator that probes `4320` reads it
   as dead however well it serves.
-  [SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md) decides the probe of
+  [SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md) decides the probe of
   such an instance; this ADR states it for the image (clause 17).
 - The release workflow builds Linux binaries on GitHub-hosted runners. It uses the pinned
   toolchain (`rust-toolchain.toml`) and the committed lockfile, without a cache.
@@ -400,7 +400,7 @@ release nothing that does not verify. The run ships:
     - The image has no shell and the Server has no health endpoint. So the image declares no
       `HEALTHCHECK`.
     - The documented probe is a TCP connection for liveness and readiness
-      ([SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)). It goes to the
+      ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). It goes to the
       Agent plane's port, `4320`, when the instance opens the Agent plane. It goes to the Operator
       plane's port, `4321`, otherwise.
     - A health endpoint is a later decision.
@@ -808,5 +808,5 @@ the judgement of a review, which no test makes.
   `CHANGELOG.md` and its notes (clause 3). Review holds it.
 - That the documentation names the probe of clause 17 by the planes an instance opens. The probe
   is the operator's orchestrator's, and no test reads the documentation. Review holds it. The
-  instance tests of [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) hold
+  instance tests of [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) hold
   that an instance listens on the port of each plane it opens and on no other.

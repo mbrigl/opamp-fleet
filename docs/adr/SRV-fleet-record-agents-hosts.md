@@ -27,7 +27,7 @@ is narrow:
 Its report-derived fields are prost-generated protobuf messages without serde. Write frequency is
 the known scale trap: Elastic Fleet persists every check-in and documents the load as a problem.
 Several Server instances may share one PostgreSQL database
-([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). Each then carries
+([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). Each then carries
 only some Agents, and an act through one instance must survive the writes of another.
 
 **What the Server knows about liveness.** `connected` is a fact about a connection, and behind a
@@ -139,7 +139,7 @@ We will hold the fleet record by these rules:
        count of takes is still the one it comes with. It therefore never undoes a take made since,
        by this instance or another.
    - `take(uid, holder, last_seen_ms)`: the take at a connecting report of
-     [SRV-instance-opens-chosen-planes §8](SRV-instance-opens-chosen-planes.md).
+     [SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md).
      - It names `holder`, raises the record's count of takes by one, and answers that count.
      - It answers the holder it replaced, and whether this change of holder is the eleventh within
        a minute, counted on the database's clock.
@@ -194,7 +194,7 @@ We will hold the fleet record by these rules:
      `last_seen_ms` and the holding instance. A heartbeat therefore reaches the database at most
      once per interval and Agent.
    - A change of the holding instance and a disconnect are written in the next batch, except as
-     [SRV-instance-opens-chosen-planes §8](SRV-instance-opens-chosen-planes.md) says.
+     [SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md) says.
    - On graceful shutdown every record and every presence is flushed, so an ordinary restart
      restores current values. On PostgreSQL the flush writes:
      - of the Agents this instance heard report, the records whose stored holder is this instance;
@@ -454,7 +454,7 @@ We will hold the fleet record by these rules:
 - **Every record loaded at startup and answered from memory with any store, connectedness never
   persisted, and the port's writes whole records.** It holds while one Server is the store's only
   writer. Where several instances serve one fleet
-  ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)), an instance would
+  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), an instance would
   answer from a copy another instance has changed and would not know which instance carries an
   Agent. A whole-record write would undo an act committed through another instance. Clauses 2, 3,
   4, 6 and 8 therefore read and write per call on PostgreSQL and persist an Agent's presence there.

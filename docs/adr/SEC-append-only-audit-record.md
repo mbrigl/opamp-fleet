@@ -58,13 +58,13 @@ first. Size is the wrong bound for a database. A table has no file to close, and
 how long the record goes back answers in time, not in megabytes.
 
 On PostgreSQL several Server instances write to one database
-([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). Two writers cannot
+([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). Two writers cannot
 extend one chain without serialising every security decision of the fleet on one lock across
 processes. A chain that one process takes up from another's tail mixes two processes' orders into
 one sequence that neither wrote. Every Server on PostgreSQL holds a lease, and takes a new one,
 under a new instance id, after it could not renew the old
-([SRV-instance-opens-chosen-planes §1](SRV-instance-opens-chosen-planes.md),
-[SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)). A chain
+([SRV-peer-is-host-or-certificate §1](SRV-peer-is-host-or-certificate.md),
+[SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). A chain
 drawn with each lease therefore ends where the lease ends. An instance that takes a new lease does
 not chain on from entries it wrote under a lease another instance may already have closed. A chain
 of a lease opens and ends with the lease. An instance that took a lease without its chain open, or
@@ -197,8 +197,8 @@ token.
      - A run closed by an `audit.chain_broken` that names no `last_whole` fails, and so does a run
        nothing closes.
    - On the PostgreSQL store each lease
-     ([SRV-instance-opens-chosen-planes §1](SRV-instance-opens-chosen-planes.md),
-     [SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)) opens a chain of
+     ([SRV-peer-is-host-or-certificate §1](SRV-peer-is-host-or-certificate.md),
+     [SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)) opens a chain of
      its own, which ends with the lease.
      - A Server instance draws a random chain identifier with each lease it takes and opens its
        chain. Opening writes a chain record with the identifier, the host name and the time it was
@@ -268,10 +268,10 @@ token.
      - At an orderly shutdown the instance writes it into its own chain, with `reason` `shutdown`.
      - For a lease that lapsed, the instance that takes it over writes it into the chain the lease
        names. It writes `reason` `lease_lapsed` and `closed_by`, the identifier of its own chain
-       ([SRV-instance-opens-chosen-planes §18](SRV-instance-opens-chosen-planes.md)).
+       ([SRV-peer-is-host-or-certificate §18](SRV-peer-is-host-or-certificate.md)).
      - An instance that had to be alone and whose process is gone holds a lease the next instance
        takes over before it lapses
-       ([SRV-instance-opens-chosen-planes §2](SRV-instance-opens-chosen-planes.md)). For that
+       ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)). For that
        lease the instance taking over writes `reason` `holder_gone` and `closed_by`, the
        identifier of its own chain.
      - No instance writes any other entry into a chain it did not open.
@@ -292,7 +292,7 @@ token.
    - An entry whose decision was taken while the instance held no lease carries `taken_under`
      `none`, in whichever chain it is written into, that of the lease that just lapsed included.
      - The instance holds no lease from the moment its lease is lapsed by the clock it measures it
-       on ([SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)). It
+       on ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). It
        also holds none after it released its lease. Either lasts until it holds a new one.
      - The entries the writer adds of its own carry no `taken_under`. They are the aggregates,
        `audit.resumed`, `audit.chain_broken` and the closing `audit.chain_closed`.
@@ -520,7 +520,7 @@ token.
     - An instance checks the label again whenever it takes a new lease after its own lapsed. One
       that finds a differing label stops as at a failed start, as it does on a schema it does not
       understand
-      ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
+      ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
     - The audit key has no file form (clause 14).
 
 17. **The plain-HTTP peers remembered as recorded are bounded.**
@@ -539,7 +539,7 @@ token.
 - A REST route to read the record or its checkpoints.
 - Retention by age on the filesystem store.
 - The leases themselves, and how an instance finds one that lapsed
-  ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
 - Copying the archived filesystem record into the database, which clause 9 links instead.
 - Where a saved checkpoint is kept and who compares it, which is the operator's.
 - A transparency log or a witness that cosigns checkpoints.

@@ -4,25 +4,22 @@
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
 - **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
-- **Supersedes:** [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)
 
 ## Context
 
-[SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) lets several Server
-instances serve one fleet. Its reasons still hold, and this record restates every clause of it
-under the same number. It changes only the bullets of clause 8 on duplicates and the newest
-connection, and the Decision's sentence. It adds to the Alternatives, the Sources, the
-Consequences and the Enforcement. A citation of the old record therefore moves to this one by its
-identifier alone.
+Several Server instances serve one fleet, each opening the planes its configuration names. Until
+2026-12-11 a record of its own decided that, in the clauses this record carries under the same
+numbers. This record changed the bullets of clause 8 on duplicates and the newest connection, for
+the reasons below.
 
-**An Agent whose certificate names no host loses its identity when it reconnects early.** The old
-clause 8 takes one host for one peer: an Agent that comes back on a new connection of its host is
-carried by the newest connection. It adds "A connection that presented no host has no such peer."
-`Carried::of` in `crates/fleet-server/src/fleet/ownership.rs` therefore takes an Agent still
+**An Agent whose certificate named no host lost its identity when it reconnected early.** The old
+clause 8 took one host for one peer: an Agent that came back on a new connection of its host was
+carried by the newest connection. It added "A connection that presented no host has no such
+peer." `Carried::of` in `crates/fleet-server/src/fleet/ownership.rs` therefore took an Agent still
 connected on another connection for a duplicate whenever either connection presented no host. The
-Server answers the newcomer a new `instance_uid`, and the Client adopts it. Under it the Agent has
-no labels and no assignment. Its old record keeps both and stays connected on the dead connection,
-an orphan that counts toward `max_agents` until an operator forgets it.
+Server answered the newcomer a new `instance_uid`, and the Client adopted it. Under it the Agent
+had no labels and no assignment. Its old record kept both and stayed connected on the dead
+connection, an orphan that counted toward `max_agents` until an operator forgot it.
 
 - **Who is affected.** A connection presents no host where its client certificate names no
   `urn:opamp-fleet:host:<id>`. That is a certificate an operator provisioned in `supervisor.toml`
@@ -34,7 +31,7 @@ an orphan that counts toward `max_agents` until an operator forgets it.
   [API-silent-websocket-is-ended §5](API-silent-websocket-is-ended.md) sets no TCP keepalive. After
   a network loss without a FIN, the old connection stays connected on the Server until a write on
   it fails. That can take minutes. The defect is therefore not limited to a quick reconnect.
-- **The old rule is stricter than its own principle.** It already lets two clones with one host's
+- **The old rule was stricter than its own principle.** It already let two clones with one host's
   certificate share one record. Within admission the host is the only bound between Agents
   ([SEC-admission-bootstrap-ca-optional §12](SEC-admission-bootstrap-ca-optional.md)). A
   certificate without a host binds no `instance_uid`, so any admitted peer may report under the
@@ -123,8 +120,8 @@ This decision stands on four others:
   own audit chain;
 - [API-lists-paged-by-cursor](API-lists-paged-by-cursor.md) lets the Operator plane read the fleet a
   page at a time from the database;
-- [SRV-two-use-case-layers](SRV-two-use-case-layers.md) has each plane reach state through its own
-  module, so an instance can leave the other module unbuilt.
+- [SRV-server-grouped-by-concern §4](SRV-server-grouped-by-concern.md) has each plane reach state
+  through its own use cases, so an instance can leave the other plane's unbuilt.
 
 A CA key the Server holds is a file, which one instance alone can hold (clause 2). CA keys every
 instance can reach are a decision of their own.
@@ -916,8 +913,8 @@ None.
   identifier, and what changed is read.
 - **Separate programs per plane.** An OpAMP server and a control server isolate the planes as a
   role per instance does, but add a second artifact, image and release path, for no isolation one
-  program cannot give. Rejected, as [SRV-two-use-case-layers](SRV-two-use-case-layers.md) rejects
-  it.
+  program cannot give. Rejected, as
+  [SRV-server-grouped-by-concern](SRV-server-grouped-by-concern.md) rejects it.
 - **A command-line flag**, such as `serve --plane agent`. The role would stand in the start
   command rather than in the configuration, against
   [SRV-configuration-toml-and-environment §1](SRV-configuration-toml-and-environment.md), which
