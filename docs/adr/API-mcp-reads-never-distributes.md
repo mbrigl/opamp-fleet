@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-10-22
 - **Deciders:** Markus Brigl
-- **Applies to:** the `/mcp` route and its protected resource metadata on the Operator plane in `crates/fleet-server/src/`, its tool list and the `operator_cases` methods it calls, the `[mcp]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `rmcp` dependency in `Cargo.toml` and `deny.toml`, the audit entries of an MCP call, and every document that tells an operator how to connect an MCP client
+- **Applies to:** the `/mcp` route and its protected resource metadata on the Operator plane in `crates/fleet-server/src/`, its tool list and the `operator_cases` methods it calls, the `[mcp]` section of `server.toml` and its parsing in `crates/fleet-server/src/operator_plane/sections.rs`, `config/server.toml`, the `rmcp` dependency in `Cargo.toml` and `deny.toml`, the audit entries of an MCP call, and every document that tells an operator how to connect an MCP client
 
 ## Context
 
