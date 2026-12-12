@@ -453,7 +453,7 @@ nowhere and the test does not exempt it.
      announced of the Agents a notice names, the catch-up after a missed notification (`catch_up`:
      one read of the records and one of the holders of every Agent held, from which each kind of
      kept state and every group is taken up), and the per-Agent locks — is the core module
-     `fleet::held`, behind the same `AppState` entry points. It also takes labels into a held
+     `fleet::ownership`, behind the same `AppState` entry points. It also takes labels into a held
      record, notes the end of a forgotten Agent's session, and keeps the persist path that writes a
      record when its durable content changed, which `approval` and `session` call.
   4. Packages in the fleet — the Package Sets, their entries and signatures, the upload limit, the

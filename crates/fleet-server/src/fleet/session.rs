@@ -4,7 +4,7 @@
 //!
 //! `approval`, which issues a certificate within the round, ranks below `session` and shares some of
 //! the round's parts (SRV-fleet-contexts-call-by-rank): the persist path that writes what changed
-//! stands in `held`, the answers every refused report gets in `approval`, and the end a report
+//! stands in `ownership`, the answers every refused report gets in `approval`, and the end a report
 //! answers with (`Ending`) and `compose_settings_offer`, which composes one offer message with its
 //! hash, in the module root. `settings_offer`, which builds the offer, stays here.
 
@@ -25,7 +25,7 @@ use crate::domain::audit::Entry;
 use crate::trust::revocation::Presented;
 
 use super::approval::{bad_request, unavailable};
-use super::held::{Carried, Settled, Taking, Took, UnsureRekey};
+use super::ownership::{Carried, Settled, Taking, Took, UnsureRekey};
 use super::placement::Elsewhere;
 use super::rollout::{offer, restart_command};
 use super::{

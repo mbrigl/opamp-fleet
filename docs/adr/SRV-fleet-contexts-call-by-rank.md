@@ -15,7 +15,7 @@ core, not how the core is cut inside.
 The Server's core module `fleet` has seven submodules, its contexts:
 
 - `placement`: the Agents of a Client under its Client Agent;
-- `held`: what one instance holds of the Agents it carries;
+- `ownership`: what one instance holds of the Agents it carries;
 - `delivery`: Packages in the fleet;
 - `rollout`: Configurations, Deployments and rollouts;
 - `views`: the views of the fleet;
@@ -44,7 +44,7 @@ ADRs that bind a file by their *Applies to* still bind it:
   [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) binds every
   `Unavailable` reply in `fleet/session.rs` and `fleet/approval.rs`. CLT-modes-and-gateway binds
   the two constants by `fleet/approval.rs`.
-- `fleet/held.rs` holds the persist path `persist_if_dirty`, `end_session` and `take_labels`.
+- `fleet/ownership.rs` holds the persist path `persist_if_dirty`, `end_session` and `take_labels`.
   [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) binds the persist path by
   that file.
 - The module root `fleet.rs` holds `compose_settings_offer`.
@@ -57,8 +57,9 @@ split into services would cut along them. It does not fit where every use case c
 the boundary is then drawn in the wrong place or not yet known. Both hold here in part:
 
 - The areas differ, and the glossary keeps their terms apart.
-- The round of an Agent's report crosses `held`, `placement`, `rollout`, `delivery` and `approval`
-  under one lock. State of its own per context would cut through the atomicity that lock gives.
+- The round of an Agent's report crosses `ownership`, `placement`, `rollout`, `delivery` and
+  `approval` under one lock. State of its own per context would cut through the atomicity that lock
+  gives.
 
 No current goal or quality goal of the specification asks for the boundaries. No split into
 services or parallel work on `fleet` is planned. The decision serves evolvability
@@ -68,14 +69,14 @@ can affect, and a later decision on state per context finds boundaries without c
 It is recorded because it binds every later change to `fleet`. A reader would take some of its
 results for a mistake: a method moved down into a context that does not seem to own it, a type of
 a view kept in `rollout`, the helpers of the round's answers in `approval`, and its persist path in
-`held`.
+`ownership`.
 
 ## Decision
 
 We will rank the contexts of `fleet` in one order and let each name only the contexts ranked below
 it, while they keep sharing one state.
 
-1. **The ranks.** From the bottom: the module root `fleet.rs`, `placement`, `held`, `delivery`,
+1. **The ranks.** From the bottom: the module root `fleet.rs`, `placement`, `ownership`, `delivery`,
    `rollout`, `views`, `approval`, `session`. `docs/ARCHITECTURE.md` names the contexts in this
    order.
 
@@ -132,8 +133,8 @@ decides; the structure of the other crates.
   reading of a CSR, until a normalization moved their paths. The helpers move down instead, each
   to a file that already binds it.
 - **The helpers of the round's answers in the module root.** One place for what `approval` and
-  `session` share, but the persist path calls `held`, which the root must not name, and the replies
-  would leave the files through which their ADRs bind them.
+  `session` share, but the persist path calls `ownership`, which the root must not name, and the
+  replies would leave the files through which their ADRs bind them.
 - **`views` below `rollout`.** `rollout` names three view types, but `views` reads what waits for an
   Agent through `rollout`; the view types are values `rollout` computes and move more easily.
 - **The split recorded as files alone, with no rule.** It needs no ADR, but nothing holds the

@@ -268,7 +268,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Test-only: it wires the filesystem adapters the tests of the core run on, as
             // `test_support` does.
             ("fleet::fixtures", Adapter),
-            ("fleet::held", Core),
+            ("fleet::ownership", Core),
             ("fleet::placement", Core),
             ("fleet::rollout", Core),
             ("fleet::session", Core),
@@ -2651,7 +2651,7 @@ fn the_plane_check_finds_what_a_plane_may_not_name() {
 const FLEET_RANKS: &[&str] = &[
     "fleet",
     "fleet::placement",
-    "fleet::held",
+    "fleet::ownership",
     "fleet::delivery",
     "fleet::rollout",
     "fleet::views",
@@ -2981,7 +2981,7 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
     let methods: BTreeMap<String, String> = [
         ("issue", "fleet::approval"),
         ("place_all", "fleet::placement"),
-        ("take_row", "fleet::held"),
+        ("take_row", "fleet::ownership"),
     ]
     .into_iter()
     .map(|(m, c)| (m.to_owned(), c.to_owned()))
@@ -2990,7 +2990,7 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
         .into_iter()
         .map(|(m, c)| (m.to_owned(), c.to_owned()))
         .collect();
-    let held = r##"
+    let ownership = r##"
         impl AppState {
             fn f(&self) { self.take_row(); Self::issue(); AppState::place_all(); }
             fn g(&self) { let _ = super::session::bad_request(); let _ = "self.issue()"; }
@@ -3000,7 +3000,13 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
         #[cfg(test)]
         mod tests { fn t(s: &AppState) { s.issue(); super::session::bad_request(); } }
     "##;
-    let found = rank_breaches("fleet::held", held, &methods, &imports, &reexports);
+    let found = rank_breaches(
+        "fleet::ownership",
+        ownership,
+        &methods,
+        &imports,
+        &reexports,
+    );
     assert_eq!(found.len(), 4, "{found:#?}");
     assert!(found[0].contains("calls issue of fleet::approval"));
     assert!(found[1].contains("calls issue of fleet::approval"));
