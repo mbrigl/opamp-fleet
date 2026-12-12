@@ -13,6 +13,7 @@
 //! a new instance id and binds the same addresses again. On the filesystem
 //! store there is one Server, no lease, and the planes are served until the Server stops.
 
+use crate::domain::lease::{Held, Proof};
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
 use std::net::{SocketAddr, TcpListener};
@@ -27,14 +28,14 @@ use rustls::ServerConfig;
 use tokio::sync::watch;
 use tracing::{debug, error, info, warn};
 
-use crate::changed::Changed;
 use crate::clock::Elapsed;
 use crate::config::{LeaseTimes, OpenPlanes};
+use crate::domain::changed::Changed;
 use crate::fleet::AppState;
 use crate::fleet::PlaneName;
-use crate::postgres::lease::Terms;
-use crate::postgres::notify::{Heard, Notice};
-use crate::postgres::Database;
+use crate::stores::postgres::lease::Terms;
+use crate::stores::postgres::notify::{Heard, Notice};
+use crate::stores::postgres::Database;
 
 /// How long an instance waits before it tries again to take a lease, or to bind a listener, after
 /// it could not.
@@ -43,54 +44,6 @@ const RETRY: Duration = Duration::from_secs(1);
 /// How often the lease's clock is read while the instance waits: after a suspend, the longest it
 /// takes the instance to close its listeners, besides the check before each answer.
 const CHECKED_EVERY: Duration = Duration::from_millis(100);
-
-/// The lease an instance holds, as the planes see it: its instance id while it can prove one,
-/// `None` while it cannot.
-pub type Held = watch::Receiver<Option<String>>;
-
-/// Whether the lease is still held by the clock it is measured on, read at the moment of asking:
-/// what each request on either plane and each message of an Agent checks before it is answered
-/// (SRV-peer-is-host-or-certificate §3).
-/// The lease thread reads the clock only every [`CHECKED_EVERY`], and after a suspend
-/// this answers at once.
-#[derive(Clone)]
-pub struct Proof {
-    clock: Elapsed,
-    /// When the lease lapses, in nanoseconds on `clock`; 0 while none is held.
-    deadline: Arc<AtomicU64>,
-}
-
-impl Proof {
-    /// A lease that lapses at `deadline` on `clock`.
-    #[must_use]
-    pub fn until(clock: Elapsed, deadline: Duration) -> Self {
-        let proof = Proof {
-            clock,
-            deadline: Arc::new(AtomicU64::new(0)),
-        };
-        proof.lapses_at(deadline);
-        proof
-    }
-
-    /// Whether the lease is held now.
-    #[must_use]
-    pub fn holds(&self) -> bool {
-        nanos(self.clock.now()) < self.deadline.load(Ordering::SeqCst)
-    }
-
-    fn lapses_at(&self, deadline: Duration) {
-        self.deadline.store(nanos(deadline), Ordering::SeqCst);
-    }
-
-    fn lost(&self) {
-        self.deadline.store(0, Ordering::SeqCst);
-    }
-}
-
-/// `time` in whole nanoseconds, as far as they fit.
-fn nanos(time: Duration) -> u64 {
-    u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)
-}
 
 /// What either plane answers while the lease is not held by its clock.
 const NO_LEASE: &str = "this instance holds no lease it can prove; connect again";
@@ -147,7 +100,7 @@ impl Lease {
         host: &str,
         terms: Terms,
     ) -> Result<Self, String> {
-        let instance_id = crate::postgres::lease::new_instance_id()?;
+        let instance_id = crate::stores::postgres::lease::new_instance_id()?;
         Self::take_as(
             database,
             times,
@@ -527,7 +480,7 @@ async fn renew(lease: &Renewing, taken: Taken) {
                 terms.clone(),
             );
             match tokio::task::spawn_blocking(move || {
-                let fresh = crate::postgres::lease::new_instance_id()?;
+                let fresh = crate::stores::postgres::lease::new_instance_id()?;
                 take_in_time(&db, &clock, times, &host, fresh, Some(&lost), &terms)
             })
             .await
@@ -1243,7 +1196,7 @@ struct Opened {
 impl Opened {
     /// Serves this plane on `listener` until `handle` shuts it down.
     async fn serve(&self, listener: TcpListener, handle: Handle) -> Result<(), String> {
-        let mut plane = crate::listen::plane(
+        let mut plane = crate::listeners::listen::plane(
             listener,
             Some(self.tls.clone()),
             self.max_connections,
@@ -1302,7 +1255,10 @@ pub async fn serve(
             max_connections: plane.max_connections,
             max_new_connections_per_sec: plane.max_new_connections_per_sec,
             pace: planes.pace,
-            stalled: Arc::new(crate::listen::stalled_writes(planes.state.clone(), name)),
+            stalled: Arc::new(crate::listeners::listen::stalled_writes(
+                planes.state.clone(),
+                name,
+            )),
         });
         bound.push(plane.listener);
     }
@@ -1353,7 +1309,7 @@ pub async fn serve(
                 loop {
                     if *stopped.borrow() {
                         info!(drain = ?drain, "shutting down");
-                        crate::listen::shut_down(&handle, drain);
+                        crate::listeners::listen::shut_down(&handle, drain);
                         return;
                     }
                     if held
@@ -1531,8 +1487,8 @@ mod tests {
     use super::{
         gated, take_up, Agents, Due, Heard, Hearing, LoggedId, NamesInstance, Proof, NO_LEASE,
     };
-    use crate::changed::Changed;
-    use crate::postgres::notify::Notice;
+    use crate::domain::changed::Changed;
+    use crate::stores::postgres::notify::Notice;
 
     /// A request is served while the lease is held by its clock, and answered `503` once the clock
     /// has jumped past its lapse, as after a suspend, though nothing else has noticed yet.
@@ -1584,16 +1540,16 @@ mod tests {
     /// A filesystem store whose presence batch waits at a gate: it says when one has begun, and
     /// ends it once the gate opens.
     struct Gated {
-        inner: crate::fs::FsAgentStore,
+        inner: crate::stores::fs::FsAgentStore,
         begun: tokio::sync::mpsc::UnboundedSender<()>,
         gate: Mutex<std::sync::mpsc::Receiver<()>>,
     }
 
-    impl crate::agent_store::AgentStore for Gated {
+    impl crate::domain::agent_store::AgentStore for Gated {
         fn load(
             &self,
         ) -> Result<
-            std::collections::HashMap<InstanceUid, crate::agent_store::PersistedAgent>,
+            std::collections::HashMap<InstanceUid, crate::domain::agent_store::PersistedAgent>,
             String,
         > {
             self.inner.load()
@@ -1601,7 +1557,7 @@ mod tests {
         fn put(
             &self,
             uid: &InstanceUid,
-            record: &crate::agent_store::PersistedAgent,
+            record: &crate::domain::agent_store::PersistedAgent,
         ) -> Result<(), String> {
             self.inner.put(uid, record)
         }
@@ -1625,7 +1581,11 @@ mod tests {
         fn write_presence(
             &self,
             _holder: &str,
-            _presence: &[(InstanceUid, crate::agent_store::Presence, Option<u64>)],
+            _presence: &[(
+                InstanceUid,
+                crate::domain::agent_store::Presence,
+                Option<u64>,
+            )],
         ) -> Result<std::collections::HashMap<InstanceUid, u64>, String> {
             let _ = self.begun.send(());
             self.gate
@@ -1637,12 +1597,12 @@ mod tests {
         }
         fn release(
             &self,
-            revisions: &[crate::configs::Pinned],
-            agents: &[(InstanceUid, crate::agent_store::PersistedAgent)],
+            revisions: &[crate::domain::configs::Pinned],
+            agents: &[(InstanceUid, crate::domain::agent_store::PersistedAgent)],
         ) -> Result<Vec<InstanceUid>, String> {
             self.inner.release(revisions, agents)
         }
-        fn pinning(&self, pin: crate::agent_store::Pin<'_>) -> usize {
+        fn pinning(&self, pin: crate::domain::agent_store::Pin<'_>) -> usize {
             self.inner.pinning(pin)
         }
         fn referenced_revisions(&self, name: &str) -> std::collections::BTreeSet<String> {
@@ -1662,11 +1622,11 @@ mod tests {
         let state = Arc::new(
             crate::fleet::AppState::with_stores(
                 Box::new(Gated {
-                    inner: crate::fs::FsAgentStore::open(dir.path()).expect("agents"),
+                    inner: crate::stores::fs::FsAgentStore::open(dir.path()).expect("agents"),
                     begun,
                     gate: Mutex::new(gate),
                 }),
-                Box::new(crate::fs::FsConfigBackend::open(dir.path()).expect("configs")),
+                Box::new(crate::stores::fs::FsConfigBackend::open(dir.path()).expect("configs")),
                 Box::new(crate::clock::SystemClock),
             )
             .expect("state"),
@@ -1677,7 +1637,7 @@ mod tests {
                 sequence_num: 1,
                 ..Default::default()
             },
-            crate::fleet::Transport::WebSocket,
+            crate::domain::agent_store::Transport::WebSocket,
             Some(1),
         );
         let (_lease, held) = tokio::sync::watch::channel(Some("holder".to_string()));
@@ -1709,11 +1669,11 @@ mod tests {
         let state = Arc::new(
             crate::fleet::AppState::with_stores(
                 Box::new(Gated {
-                    inner: crate::fs::FsAgentStore::open(dir).expect("agents"),
+                    inner: crate::stores::fs::FsAgentStore::open(dir).expect("agents"),
                     begun,
                     gate: Mutex::new(gate),
                 }),
-                Box::new(crate::fs::FsConfigBackend::open(dir).expect("configs")),
+                Box::new(crate::stores::fs::FsConfigBackend::open(dir).expect("configs")),
                 Box::new(crate::clock::SystemClock),
             )
             .expect("state"),
@@ -1724,7 +1684,7 @@ mod tests {
                 sequence_num: 1,
                 ..Default::default()
             },
-            crate::fleet::Transport::WebSocket,
+            crate::domain::agent_store::Transport::WebSocket,
             Some(1),
         );
         (state, begins, open)

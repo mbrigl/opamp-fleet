@@ -9,10 +9,10 @@ use opamp::attributes;
 use opamp::uid::InstanceUid;
 use serde::Serialize;
 
-use crate::configs::DesiredConfig;
-use crate::deployments::{deployment_for, Deployment, DeploymentStore};
-use crate::listing::capability_names;
-use crate::packages::PackageId;
+use crate::domain::configs::DesiredConfig;
+use crate::domain::deployments::{deployment_for, Deployment, DeploymentStore};
+use crate::domain::listing::capability_names;
+use crate::domain::packages::PackageId;
 
 use super::rollout::{waiting, PendingConfigurationView, PendingPackageView, Waiting};
 use super::{is_stale, AgentRecord, AppState, Group, Placement};
@@ -44,7 +44,7 @@ impl AppState {
             // The names as the list derives them (CLT-agent-and-gateway-measures §1 and §2), so the two cannot
             // differ.
             let (service_name, service_instance_name) =
-                crate::listing::names(record.description.as_ref());
+                crate::domain::listing::names(record.description.as_ref());
             let entry = hosts.entry(host.clone()).or_default();
             let is_client_agent = record.placement.client_agent == Some(*uid);
             if is_client_agent && record.placement.group == Some(Group::Host(host.clone())) {
@@ -55,7 +55,7 @@ impl AppState {
                 service_name,
                 service_instance_name,
                 host_name: reported(attributes::HOST_NAME),
-                client: crate::labels::is_client_agent(record.description.as_ref()),
+                client: crate::domain::labels::is_client_agent(record.description.as_ref()),
                 client_agent: record
                     .placement
                     .client_agent
@@ -120,13 +120,11 @@ impl AppState {
         self.agent_store.is_shared()
     }
 
-    /// One page of the list of Agents
-    /// (API-lists-paged-by-cursor §3–§6 and §8):
-    /// on a store this Server alone writes, cut from what it holds; on a
-    /// shared store read through
-    /// [`AgentStore::query_page`](crate::agent_store::AgentStore::query_page), each Agent placed
-    /// under the Client Agent the store found for it and with the values of the Host it arrived
-    /// over.
+    /// One page of the list of Agents (API-lists-paged-by-cursor §3–§6 and §8): on a store this
+    /// Server alone writes, cut from what it holds; on a shared store read through
+    /// [`AgentStore::query_page`](crate::domain::agent_store::AgentStore::query_page), each Agent
+    /// placed under the Client Agent the store found for it and with the values of the Host it
+    /// arrived over.
     ///
     /// # Errors
     /// Returns an error when the shared store cannot be read.
@@ -137,9 +135,9 @@ impl AppState {
             .now_ms()
             .saturating_sub(self.stale_after().as_millis() as u64);
         let position =
-            |uid: &InstanceUid, record: &AgentRecord, derived: &crate::listing::Derived| {
-                crate::listing::Position {
-                    key: crate::listing::agent_key(
+            |uid: &InstanceUid, record: &AgentRecord, derived: &crate::domain::listing::Derived| {
+                crate::domain::listing::Position {
+                    key: crate::domain::listing::agent_key(
                         query.sort,
                         derived,
                         record.connected,
@@ -153,12 +151,12 @@ impl AppState {
             let fleet = self.fleet.lock().expect("fleet lock");
             let mut matching = Vec::new();
             for (uid, record) in fleet.iter() {
-                let derived = crate::listing::derive(&record.source(uid));
+                let derived = crate::domain::listing::derive(&record.source(uid));
                 let effective = record.effective_description();
-                let candidate = crate::listing::Candidate {
+                let candidate = crate::domain::listing::Candidate {
                     derived: &derived,
                     connected: record.connected,
-                    stale: crate::listing::is_stale(
+                    stale: crate::domain::listing::is_stale(
                         record.capabilities,
                         record.last_seen_ms,
                         seen_before_ms,
@@ -174,7 +172,7 @@ impl AppState {
                     matching.push((position(uid, record, &derived), *uid));
                 }
             }
-            let page = crate::listing::page(
+            let page = crate::domain::listing::page(
                 matching,
                 query.descending,
                 query.after.as_ref(),
@@ -197,7 +195,7 @@ impl AppState {
         }
         let page = self
             .agent_store
-            .query_page(&crate::agent_store::PageQuery {
+            .query_page(&crate::domain::agent_store::PageQuery {
                 filter: &query.filter,
                 sort: query.sort,
                 descending: query.descending,
@@ -233,22 +231,24 @@ impl AppState {
     ///
     /// # Errors
     /// Returns an error when the shared store cannot be read.
-    pub fn reported_values(&self) -> Result<crate::agent_store::ReportedValues, String> {
-        let limit = crate::listing::MAX_LIMIT;
+    pub fn reported_values(&self) -> Result<crate::domain::agent_store::ReportedValues, String> {
+        let limit = crate::domain::listing::MAX_LIMIT;
         if self.agent_store.is_shared() {
             return self.agent_store.reported_values(limit);
         }
         let fleet = self.fleet.lock().expect("fleet lock");
-        let derived: Vec<crate::listing::Derived> = fleet
+        let derived: Vec<crate::domain::listing::Derived> = fleet
             .iter()
-            .map(|(uid, record)| crate::listing::derive(&record.source(uid)))
+            .map(|(uid, record)| crate::domain::listing::derive(&record.source(uid)))
             .collect();
-        Ok(crate::agent_store::ReportedValues::of(&derived, limit))
+        Ok(crate::domain::agent_store::ReportedValues::of(
+            &derived, limit,
+        ))
     }
 
     /// A record a page read, placed as the store found it: under the Client Agent it named, and
     /// with the values of the Host it arrived over, from this instance's register.
-    fn placed_as_found(&self, found: crate::agent_store::PagedAgent) -> AgentRecord {
+    fn placed_as_found(&self, found: crate::domain::agent_store::PagedAgent) -> AgentRecord {
         let mut record = AgentRecord::from_persisted(found.stored.record);
         record.connected = found.stored.connected;
         record.holder = found.stored.holder;
@@ -340,11 +340,11 @@ impl AppState {
 /// (API-lists-paged-by-cursor §3–§6).
 #[derive(Clone, Debug, Default)]
 pub struct AgentQuery {
-    pub filter: crate::listing::AgentFilter,
-    pub sort: crate::listing::AgentSort,
+    pub filter: crate::domain::listing::AgentFilter,
+    pub sort: crate::domain::listing::AgentSort,
     pub descending: bool,
     /// The position the page starts after; `None` for the first page.
-    pub after: Option<crate::listing::Position>,
+    pub after: Option<crate::domain::listing::Position>,
     pub limit: usize,
 }
 
@@ -354,7 +354,7 @@ pub struct AgentListing {
     /// How many Agents match the filters.
     pub total: usize,
     /// Where the next page starts, when another follows.
-    pub next: Option<crate::listing::Position>,
+    pub next: Option<crate::domain::listing::Position>,
 }
 
 /// The Agents one Host carries, and the name it is shown by (SRV-fleet-record-agents-hosts §24).
@@ -579,7 +579,7 @@ pub struct PackageStatusView {
 
 impl PackageStatusView {
     pub(crate) fn from_status(status: &opamp::proto::PackageStatus) -> Self {
-        let name = crate::listing::package_status_name(status.status);
+        let name = crate::domain::listing::package_status_name(status.status);
         // The Baseline carries these only with `Downloading`, and a percentage of zero means the
         // source never said how big the artifact is — not that nothing has arrived.
         let details = status.download_details.filter(|_| name == "Downloading");
@@ -608,7 +608,7 @@ impl AgentView {
         waits: Waiting,
         stale: bool,
     ) -> Self {
-        let shown = crate::listing::display_values(
+        let shown = crate::domain::listing::display_values(
             record.description.as_ref(),
             record.remote_config_status.as_ref(),
         );
@@ -698,8 +698,11 @@ impl AgentView {
             sequence_num: record.sequence_num,
             last_seen_ms: record.last_seen_ms,
             stale,
-            shadowed_labels: crate::labels::shadowed(record.description.as_ref(), &record.labels),
-            ignored_labels: crate::labels::ignored_labels(&record.labels),
+            shadowed_labels: crate::domain::labels::shadowed(
+                record.description.as_ref(),
+                &record.labels,
+            ),
+            ignored_labels: crate::domain::labels::ignored_labels(&record.labels),
             labels: record.labels.clone(),
             inherited_labels: record.placement.inherited.clone(),
             client_agent: record
@@ -720,7 +723,7 @@ impl AgentView {
                 .map(|holder| holder.host.clone())
                 .unwrap_or_default(),
             host_attributes: record.placement.host_values.clone(),
-            ignored_attributes: crate::labels::ignored(record.description.as_ref()),
+            ignored_attributes: crate::domain::labels::ignored(record.description.as_ref()),
         }
     }
 }
@@ -729,7 +732,7 @@ impl AgentView {
 mod tests {
     use super::*;
     use crate::fleet::fixtures::*;
-    use crate::revocation::Revocations;
+    use crate::trust::revocation::Revocations;
     use opamp::proto::{AgentDescription, KeyValue, RemoteConfigStatus};
     use prost::Message as _;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -852,7 +855,7 @@ mod tests {
         let heartbeat = opamp::proto::AgentCapabilities::ReportsStatus as u64
             | opamp::proto::AgentCapabilities::ReportsHeartbeat as u64;
         let status = opamp::proto::AgentCapabilities::ReportsStatus as u64;
-        let none = crate::revocation::SubjectValues::default;
+        let none = crate::trust::revocation::SubjectValues::default;
         let client = [("supervisor.kind.otelcol", "true")];
         report_listed(
             state,
@@ -940,7 +943,7 @@ mod tests {
     /// Agent, behind a Gateway too, on staleness, the type and the Host an Agent arrived over, and
     /// ordered by each key with ties broken by Instance UID, a page at a time.
     fn the_list_answers(state: &AppState) {
-        use crate::listing::{AgentFilter, AgentSort, HolderFilter};
+        use crate::domain::listing::{AgentFilter, AgentSort, HolderFilter};
         let only = |filter: AgentFilter| {
             let mut found = listed(state, filter, AgentSort::Name, false);
             found.sort_by_key(|uid| uid.0);
@@ -1095,14 +1098,14 @@ mod tests {
     /// A fleet whose clock is `now`, its host register and its records on files in `dir`.
     fn listed_on_files(dir: &std::path::Path, now: &Arc<AtomicU64>) -> AppState {
         let revocations = Revocations::open(
-            Box::new(crate::fs::FsLedgerStore::open(dir).expect("ledger")),
+            Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
             Arc::new(crate::clock::SystemClock),
             Vec::new(),
         )
         .expect("revocations");
         AppState::with_stores(
-            Box::new(crate::fs::FsAgentStore::open(dir).expect("agents")),
-            Box::new(crate::fs::FsConfigBackend::open(dir).expect("configs")),
+            Box::new(crate::stores::fs::FsAgentStore::open(dir).expect("agents")),
+            Box::new(crate::stores::fs::FsConfigBackend::open(dir).expect("configs")),
             Box::new(Manual(now.clone())),
         )
         .expect("state")
@@ -1127,13 +1130,13 @@ mod tests {
     /// Verifies: API-lists-paged-by-cursor
     #[test]
     fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let database = test.open();
         let now = Arc::new(AtomicU64::new(1_000_000_000));
         let revocations = Revocations::open(
-            Box::new(crate::postgres::ledger::PgLedgerStore::new(
+            Box::new(crate::stores::postgres::ledger::PgLedgerStore::new(
                 database.clone(),
             )),
             Arc::new(crate::clock::SystemClock),
@@ -1141,8 +1144,11 @@ mod tests {
         )
         .expect("revocations");
         let state = AppState::with_stores(
-            Box::new(crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open")),
-            Box::new(crate::postgres::configs::PgConfigBackend::new(
+            Box::new(
+                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
+                    .expect("open"),
+            ),
+            Box::new(crate::stores::postgres::configs::PgConfigBackend::new(
                 database.clone(),
             )),
             Box::new(Manual(now.clone())),
@@ -1153,7 +1159,7 @@ mod tests {
         assert_eq!(
             test.once(&format!(
                 "SELECT count(*)::text FROM agents WHERE derived_from IS DISTINCT FROM {}",
-                crate::postgres::schema::stamp!()
+                crate::stores::postgres::schema::stamp!()
             )),
             "0",
             "every write wrote the derived columns with the record"
@@ -1182,12 +1188,17 @@ mod tests {
                 .contains(&"env=staging".to_string()),
             "the values the release before wrote are derived before they are read"
         );
-        let staging = crate::listing::AgentFilter {
+        let staging = crate::domain::listing::AgentFilter {
             selector: BTreeMap::from([("env".to_string(), "staging".to_string())]),
-            ..crate::listing::AgentFilter::default()
+            ..crate::domain::listing::AgentFilter::default()
         };
         assert_eq!(
-            listed(&state, staging, crate::listing::AgentSort::Name, false),
+            listed(
+                &state,
+                staging,
+                crate::domain::listing::AgentSort::Name,
+                false
+            ),
             [A2],
             "what the release before wrote is read as its record says"
         );
@@ -1260,11 +1271,11 @@ mod tests {
         };
         let before = written(&A1);
         label(&state, &C1, &[("ring", "mid")]);
-        let mid = crate::listing::AgentFilter {
+        let mid = crate::domain::listing::AgentFilter {
             selector: BTreeMap::from([("ring".to_string(), "mid".to_string())]),
-            ..crate::listing::AgentFilter::default()
+            ..crate::domain::listing::AgentFilter::default()
         };
-        let mut found = listed(&state, mid, crate::listing::AgentSort::Name, false);
+        let mut found = listed(&state, mid, crate::domain::listing::AgentSort::Name, false);
         found.sort_by_key(|uid| uid.0);
         assert_eq!(found, [C1, A1]);
         assert_eq!(
@@ -1282,7 +1293,7 @@ mod tests {
     fn the_view_names_the_platform_the_offer_reads() {
         let dir = tempfile::tempdir().expect("tempdir");
         let state = hosted_fleet(dir.path());
-        let none = crate::revocation::SubjectValues::default;
+        let none = crate::trust::revocation::SubjectValues::default;
         let (raw, identifying, silent) = (
             InstanceUid([0xc1; 16]),
             InstanceUid([0xc2; 16]),
@@ -1378,7 +1389,7 @@ mod tests {
         for uid in [first, second] {
             let derived = {
                 let fleet = state.fleet.lock().expect("fleet lock");
-                crate::listing::derive(&fleet[&uid].source(&uid))
+                crate::domain::listing::derive(&fleet[&uid].source(&uid))
             };
             let shown = view(&state, &uid);
             let searched: Vec<&str> = derived.search.lines().collect();
@@ -1445,7 +1456,7 @@ mod tests {
         for uid in [first, second] {
             let derived = {
                 let fleet = state.fleet.lock().expect("fleet lock");
-                crate::listing::derive(&fleet[&uid].source(&uid))
+                crate::domain::listing::derive(&fleet[&uid].source(&uid))
             };
             assert_eq!(shown(uid).0, derived.service_name);
         }
@@ -1459,20 +1470,23 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let database = test.open();
         let a = on_postgres(
             &database,
-            Box::new(crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open")),
+            Box::new(
+                crate::stores::postgres::agents::PgAgentStore::open(database.clone())
+                    .expect("open"),
+            ),
         );
         let (client, agent, other) = (
             InstanceUid([0x91; 16]),
             InstanceUid([0x92; 16]),
             InstanceUid([0x93; 16]),
         );
-        let subject = crate::revocation::SubjectValues::default;
+        let subject = crate::trust::revocation::SubjectValues::default;
         report_over(
             &a,
             "h1",
@@ -1485,7 +1499,7 @@ mod tests {
         label(&a, &client, &[("ring", "early")]);
 
         let hooked = Hooked::new(Box::new(
-            crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+            crate::stores::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
         ));
         let whole = hooked.whole_queries.clone();
         let dir = tempfile::tempdir().expect("blobs");

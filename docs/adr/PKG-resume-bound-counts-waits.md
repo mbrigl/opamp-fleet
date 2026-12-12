@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the package download in `crates/fleet-agent/src/packages/mod.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
+- **Applies to:** the package download in `crates/fleet-agent/src/packages/mod.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/agent_plane/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
 
 ## Context
 
@@ -196,10 +196,11 @@ These tests carry `Verifies: PKG-resume-bound-counts-waits`:
   - `a_200_to_a_resume_restarts_the_fetch` (clause 6);
   - `a_restart_longer_than_the_first_answer_fails_the_fetch` (clause 6);
   - `a_refused_fetch_resume_ends_the_fetch_with_its_reason` (clause 6).
-- [`crates/fleet-server/src/transport.rs`](../../crates/fleet-server/src/transport.rs):
-  `a_range_from_an_offset_is_answered_206_with_the_rest` and `a_range_past_the_end_is_416`
-  (clause 5).
-- [`crates/fleet-server/src/s3.rs`](../../crates/fleet-server/src/s3.rs):
+-
+  [`crates/fleet-server/src/agent_plane/transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs):
+  `a_range_from_an_offset_is_answered_206_with_the_rest` and `a_range_past_the_end_is_416` (clause
+  5).
+- [`crates/fleet-server/src/stores/s3.rs`](../../crates/fleet-server/src/stores/s3.rs):
   `a_blob_reads_from_an_offset_on_the_filesystem` and `a_blob_reads_from_an_offset_on_s3`
   (clause 5, the blob read at an offset). The S3 test runs in the `s3-store` job of CI, where a
   bucket is named.

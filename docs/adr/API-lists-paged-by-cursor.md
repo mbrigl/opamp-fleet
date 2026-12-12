@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-07
 - **Deciders:** Markus Brigl
-- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/api.rs` and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
+- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/operator_plane/api.rs` and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/trust/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/domain/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
 
 ## Context
 
@@ -241,10 +241,11 @@ None.
   pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api):
   the next page carried in a `Link` header with `rel="next"`, absent on the last page, and a
   `per_page` above the maximum reduced without an error.
-- The code: the list routes in `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/api/`;
-  the order and cursor in `crates/fleet-server/src/listing.rs`; `render`, `renderSelectorOptions`
-  and the refresh intervals in `crates/fleet-server/static/index.html`; `matches` in
-  `crates/fleet-server/src/deployments.rs`.
+- The code: the list routes in `crates/fleet-server/src/operator_plane/api.rs` and
+  `crates/fleet-server/src/operator_plane/api/`; the order and cursor in
+  `crates/fleet-server/src/domain/listing.rs`; `render`, `renderSelectorOptions` and the refresh
+  intervals in `crates/fleet-server/static/index.html`; `matches` in
+  `crates/fleet-server/src/domain/deployments.rs`.
 
 ## Consequences
 
@@ -281,9 +282,10 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
 - `a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label` refuses a NUL in a list parameter or
   cursor, and holds a cursor made by hand to a position (clause 4).
 - `a_cursor_names_its_position_for_its_own_sort_and_filters_alone` in
-  `crates/fleet-server/src/api/paging.rs` holds a cursor to its sort and filters (clause 4).
-- `pages_follow_each_other_in_a_stable_order` in `crates/fleet-server/src/listing.rs` pages without
-  a gap or a repeat in either direction, ties broken by the tiebreak (clause 5).
+  `crates/fleet-server/src/operator_plane/api/paging.rs` holds a cursor to its sort and filters
+  (clause 4).
+- `pages_follow_each_other_in_a_stable_order` in `crates/fleet-server/src/domain/listing.rs` pages
+  without a gap or a repeat in either direction, ties broken by the tiebreak (clause 5).
 - `the_list_of_agents_filters_sorts_and_pages_on_the_filesystem` and
   `the_list_of_agents_filters_sorts_and_pages_alike_on_postgres` in
   `crates/fleet-server/src/fleet/views.rs` hold `q`, `selector`, `connected`, `stale`,
@@ -302,8 +304,8 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
 - `the_attributes_the_fleet_reports_are_answered_for_the_forms` answers the distinct pairs and
   types (clause 7).
 - `the_agent_port_contract_holds_on_the_filesystem` and `the_agent_port_contract_holds_on_postgres`
-  in `crates/fleet-server/src/postgres/agents.rs` hold `query_page` and `reported_values` to the
-  same answer on every store adapter, at most `limit` of each (clauses 8, 9).
+  in `crates/fleet-server/src/stores/postgres/agents.rs` hold `query_page` and `reported_values` to
+  the same answer on every store adapter, at most `limit` of each (clauses 8, 9).
 - `every_write_of_a_record_writes_its_derived_columns_with_it` holds the derived columns and their
   digest to the statement that writes the record (clause 8).
 - `a_page_names_a_holder_only_while_its_lease_is_live` holds `holder` and `connected` to the lease

@@ -60,8 +60,8 @@ pub async fn spawn_with(offer: Option<fleet_server::fleet::ConnectionOffer>) -> 
 /// release Configurations and Packages alike (SRV-deployments-and-pinned-rollouts).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub fn state_on(dir: &std::path::Path) -> AppState {
-    let packages =
-        fleet_server::packages::PackageStore::open(dir.join("packages")).expect("package store");
+    let packages = fleet_server::domain::packages::PackageStore::open(dir.join("packages"))
+        .expect("package store");
     AppState::new(dir.join("fleet-configs"))
         .expect("open the configuration store")
         .with_packages(Some(
@@ -84,8 +84,11 @@ async fn spawn_full(
             .with_max_message_size(limit)
             .with_stale_after(stale_after),
     );
-    let (addr, rest_addr) =
-        serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     TestServer {
         addr,
         rest_addr,
@@ -99,7 +102,7 @@ async fn spawn_full(
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn serve(
     state: Arc<AppState>,
-    admission: fleet_server::agent_cases::Admission,
+    admission: fleet_server::agent_plane::agent_cases::Admission,
 ) -> (SocketAddr, SocketAddr) {
     serve_guarded(state, admission, None).await
 }
@@ -108,8 +111,8 @@ pub async fn serve(
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn serve_guarded(
     state: Arc<AppState>,
-    admission: fleet_server::agent_cases::Admission,
-    operator_auth: Option<fleet_server::operator_cases::OperatorAuth>,
+    admission: fleet_server::agent_plane::agent_cases::Admission,
+    operator_auth: Option<fleet_server::operator_plane::operator_cases::OperatorAuth>,
 ) -> (SocketAddr, SocketAddr) {
     let agents = fleet_server::agent_app(state.clone(), admission);
     let operators = fleet_server::operator_app(state, operator_auth);
@@ -122,10 +125,12 @@ pub async fn serve_guarded(
     // against a Server whose connection setup is bounded the way a real one's is.
     let handle = fleet_transport::server::listen::Handle::new();
     tokio::spawn(
-        fleet_server::listen::plane(agent_listener, None, 1024, handle.clone()).serve(agents),
+        fleet_server::listeners::listen::plane(agent_listener, None, 1024, handle.clone())
+            .serve(agents),
     );
     tokio::spawn(
-        fleet_server::listen::plane(operator_listener, None, 1024, handle).serve(operators),
+        fleet_server::listeners::listen::plane(operator_listener, None, 1024, handle)
+            .serve(operators),
     );
     (addr, rest_addr)
 }
@@ -293,7 +298,7 @@ pub async fn deploy(
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub struct ManualClock(pub std::sync::atomic::AtomicU64);
 
-impl fleet_server::fleet::Clock for ManualClock {
+impl fleet_server::domain::time::Clock for ManualClock {
     fn now_ms(&self) -> u64 {
         self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -317,16 +322,19 @@ impl ManualClock {
 /// the test moves.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_agent_rate(
-    limits: fleet_server::agent_rate::Limits,
+    limits: fleet_server::trust::agent_rate::Limits,
 ) -> (TestServer, Arc<ManualClock>) {
     fleet_tls::install_ring_provider();
     let clock = ManualClock::new();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_agent_rate(Some(Arc::new(
-        fleet_server::agent_rate::AgentRate::new(limits, 100, clock.clone()),
+        fleet_server::trust::agent_rate::AgentRate::new(limits, 100, clock.clone()),
     ))));
-    let (addr, rest_addr) =
-        serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     (
         TestServer {
             addr,
@@ -344,8 +352,11 @@ pub async fn spawn_with_telemetry(offer: fleet_server::fleet::TelemetryOffer) ->
     fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_telemetry_offer(offer));
-    let (addr, rest_addr) =
-        serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     TestServer {
         addr,
         rest_addr,

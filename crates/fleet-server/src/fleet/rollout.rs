@@ -14,16 +14,17 @@ use opamp::uid::InstanceUid;
 use serde::Serialize;
 use tracing::{info, warn};
 
-use crate::agent_store::{PersistedAgent, Pin};
-use crate::configs::{ConfigStore, Configuration, DesiredConfig, Removal, Revision};
-use crate::deployments::{self, deployment_for, Deployment, DeploymentError};
-use crate::labels::LabelError;
-use crate::packages::PackageStore;
+use crate::domain::agent_store::{PersistedAgent, Pin};
+use crate::domain::configs::{ConfigStore, Configuration, DesiredConfig, Removal, Revision};
+use crate::domain::deployments::{self, deployment_for, Deployment, DeploymentError};
+use crate::domain::labels::LabelError;
+use crate::domain::packages::PackageStore;
 
 use super::{
-    AgentRecord, AppState, Assignment, ConnId, DeleteError, PackageOffering, RestartError,
-    RolloutError, NO_CONFIGURATIONS,
+    AgentRecord, AppState, ConnId, DeleteError, PackageOffering, RestartError, RolloutError,
+    NO_CONFIGURATIONS,
 };
+use crate::domain::agent_store::Assignment;
 
 impl AppState {
     /// Reads the Configurations and, where package delivery is armed, the Deployments and the
@@ -105,7 +106,7 @@ impl AppState {
         let configurations = self
             .configs
             .candidates_in(&deployment.configurations, description);
-        let agent_type = crate::packages::reported_agent_type(description);
+        let agent_type = crate::domain::packages::reported_agent_type(description);
         let held = agent_type.and_then(|agent_type| deployment.package_for(agent_type));
         let package = store
             .candidate(
@@ -406,7 +407,7 @@ impl AppState {
         uid: &InstanceUid,
         set: BTreeMap<String, String>,
     ) -> Result<(), LabelError> {
-        crate::labels::check_pairs(&set).map_err(LabelError::Invalid)?;
+        crate::domain::labels::check_pairs(&set).map_err(LabelError::Invalid)?;
         // Not between a report's read of the record and its taking it into memory.
         let _agent = self.agent_lock(uid);
         let mut fleet = self.fleet.lock().expect("fleet lock");
@@ -423,7 +424,7 @@ impl AppState {
                 .description
                 .clone()
         };
-        let reported = crate::labels::reported_keys(description.as_ref());
+        let reported = crate::domain::labels::reported_keys(description.as_ref());
         if let Some(clash) = set.keys().find(|key| reported.iter().any(|r| r == *key)) {
             return Err(LabelError::RestatesReported(clash.clone()));
         }
@@ -916,14 +917,14 @@ pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64) -> ServerToA
 /// naming the version it compared against (SRV-deployments-and-pinned-rollouts §19). A press that moves nothing for any
 /// other reason is not refused: it is the same request arriving twice.
 fn refuse_a_package_left_out(
-    store: &crate::packages::PackageStore,
+    store: &crate::domain::packages::PackageStore,
     deployment: &Deployment,
     record: &AgentRecord,
     release: Option<&Assignment>,
 ) -> Result<(), RolloutError> {
     let effective = record.effective_description();
     let description = effective.as_deref();
-    let Some(held) = crate::packages::reported_agent_type(description)
+    let Some(held) = crate::domain::packages::reported_agent_type(description)
         .and_then(|agent_type| deployment.package_for(agent_type))
     else {
         return Ok(());
@@ -939,7 +940,7 @@ fn refuse_a_package_left_out(
 /// Refuses a rollout of a Deployment that holds nothing, or a Package with an unsigned entry —
 /// naming each such Package and its platforms; nothing is released (SRV-deployments-and-pinned-rollouts §9, PKG-signed-packages-and-delivery).
 fn refuse_unreleasable(
-    store: &crate::packages::PackageStore,
+    store: &crate::domain::packages::PackageStore,
     deployment: &Deployment,
 ) -> Result<(), RolloutError> {
     if deployment.holds_nothing() {
@@ -964,13 +965,13 @@ fn refuse_unreleasable(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_store::AgentStore;
+    use crate::domain::agent_store::AgentStore;
+    use crate::domain::agent_store::Transport;
+    use crate::domain::packages::PackageId;
     use crate::fleet::fixtures::*;
     use crate::fleet::views::AgentView;
     use crate::fleet::Processed;
-    use crate::fleet::Transport;
-    use crate::packages::PackageId;
-    use crate::revocation::{CertId, Presented};
+    use crate::trust::revocation::{CertId, Presented};
     use opamp::proto::{AgentDescription, AgentToServer, PackageStatuses, RemoteConfigStatus};
     use std::sync::Arc;
 
@@ -1182,7 +1183,7 @@ mod tests {
         let mut msg = report(&uid, 1);
         msg.capabilities |= opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
         state.process(msg, Transport::WebSocket, Some(1));
-        let other = crate::fs::FsAgentStore::open(dir.path()).expect("open");
+        let other = crate::stores::fs::FsAgentStore::open(dir.path()).expect("open");
 
         assert!(state.request_restart(&uid).is_ok(), "queued");
         assert_eq!(
@@ -1248,7 +1249,7 @@ mod tests {
             Some(&Presented {
                 id: CertId::new(b"CA", "h1"),
                 host: Some("h1".to_string()),
-                subject_values: crate::revocation::SubjectValues::default(),
+                subject_values: crate::trust::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
                 key_fingerprint: String::new(),
             }),
@@ -1742,14 +1743,15 @@ mod tests {
     /// an empty Deployment `stable`, and a Deployment `canary` that holds both, which B reads
     /// when it opens. What B deletes after, A holds in memory until it takes it up.
     fn holding_base_on_two_instances(
-        database: &Arc<crate::postgres::Database>,
+        database: &Arc<crate::stores::postgres::Database>,
         dir: &std::path::Path,
     ) -> (AppState, AppState, PackageId) {
         let on = || {
             delivering_on(
                 database,
                 Box::new(
-                    crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+                    crate::stores::postgres::agents::PgAgentStore::open(database.clone())
+                        .expect("open"),
                 ),
                 dir,
             )
@@ -1776,7 +1778,9 @@ mod tests {
     }
 
     /// The member rows the database stores, as `deployment member` lines.
-    fn stored_members(test: &crate::postgres::testing::TestDatabase) -> Vec<Vec<Option<String>>> {
+    fn stored_members(
+        test: &crate::stores::postgres::testing::TestDatabase,
+    ) -> Vec<Vec<Option<String>>> {
         test.rows(
             "SELECT deployment || ' ' || configuration FROM deployment_configurations UNION ALL \
              SELECT deployment || ' ' || agent_type || '@' || version FROM deployment_packages",
@@ -1790,7 +1794,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_taken_it_up() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let database = test.open();
@@ -1845,7 +1849,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let database = test.open();

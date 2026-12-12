@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/config.rs`, the life `crates/fleet-server/src/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
+- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/config.rs`, the life `crates/fleet-server/src/trust/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
@@ -23,7 +23,7 @@ Four facts shape the decision:
 - **The bound adds to the record and contradicts none of it.** The default of 30 stays, and so
   does the refusal of `0`. Only the values above 90 change from accepted to refused.
 - **A bootstrap certificate is bounded already.** `MAX_VALIDITY_DAYS = 90` in
-  `crates/fleet-server/src/bootstrap.rs` caps the life an operator may ask for
+  `crates/fleet-server/src/trust/bootstrap.rs` caps the life an operator may ask for
   ([OPS-operator-program-fleetctl §14](OPS-operator-program-fleetctl.md)). That cap answers a
   request on the Operator plane with `400`. The bound here is on a file read at startup. The two
   numbers agree, but each follows its own reason.
@@ -88,8 +88,8 @@ None.
 ## Sources / Prior art
 
 None external. The number is Q-7's. The facts are read in the code: the check of `[client_ca]` in
-`crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/ca.rs`, the cap in
-`crates/fleet-server/src/bootstrap.rs`, and `RENEW_AFTER` in
+`crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/trust/ca.rs`, the
+cap in `crates/fleet-server/src/trust/bootstrap.rs`, and `RENEW_AFTER` in
 `crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
@@ -113,8 +113,8 @@ Tests that cite this record with `Verifies: SEC-client-certificate-life-bounded,
   fails the load, naming `[client_ca] validity_days` and 90, and that one with 90 loads (clause 1);
 - in `crates/fleet-server/src/config.rs`, in a build with `post-quantum`, that the same holds for a
   `[client_ca]` that names its ML-DSA pair (clauses 1, 2);
-- in `crates/fleet-server/src/ca.rs`, that a client CA built from a `[client_ca]` with
+- in `crates/fleet-server/src/trust/ca.rs`, that a client CA built from a `[client_ca]` with
   `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued
   (clauses 1, 3);
-- in `crates/fleet-server/src/ca.rs`, in a build with `post-quantum`, that the same holds for an
-  ML-DSA-65 client certificate (clauses 2, 3).
+- in `crates/fleet-server/src/trust/ca.rs`, in a build with `post-quantum`, that the same holds for
+  an ML-DSA-65 client certificate (clauses 2, 3).

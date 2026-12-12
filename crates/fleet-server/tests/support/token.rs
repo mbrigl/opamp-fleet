@@ -13,9 +13,9 @@ use cryptoki::object::{Attribute, ObjectClass};
 use cryptoki::session::UserType;
 use cryptoki::types::AuthPin;
 use fleet_core::pkcs11;
-use fleet_server::audit::{Audit, Entry, Permit, Unavailable};
 use fleet_server::config::Pkcs11Config;
-use fleet_server::pkcs11::{Token, TokenKey};
+use fleet_server::domain::audit::{Audit, Entry, Permit, Unavailable};
+use fleet_server::trust::pkcs11::{Token, TokenKey};
 
 /// What a test that needs a token says when none is named; `scripts/check-rust.sh` fails a run
 /// that names one and still finds it.
@@ -317,7 +317,7 @@ impl Recorded {
                     .iter()
                     .map(|(key, field)| {
                         let text = match field {
-                            fleet_server::audit::Field::Text(text) => text.clone(),
+                            fleet_server::domain::audit::Field::Text(text) => text.clone(),
                             other => format!("{other:?}"),
                         };
                         (key.clone(), text)

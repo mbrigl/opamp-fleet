@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 
 /// The sections of `server.toml.fragment`, read as the Server reads them.
 #[derive(serde::Deserialize)]
@@ -31,11 +31,11 @@ async fn until<T>(what: &str, within: Duration, mut probe: impl FnMut() -> Optio
     }
 }
 
-fn authority(file: &Path, role: &str) -> fleet_server::revocation::Authority {
+fn authority(file: &Path, role: &str) -> fleet_server::trust::revocation::Authority {
     let pem = std::fs::read(file).expect("read the CA");
     let der = fleet_tls::certificates(&pem).expect("pem");
-    let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-    fleet_server::revocation::Authority {
+    let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+    fleet_server::trust::revocation::Authority {
         role: role.to_string(),
         subject: facts.id.issuer,
         name: facts.issuer_name,
@@ -67,12 +67,15 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
         &std::fs::read_to_string(server_dir.join("server.toml.fragment")).expect("fragment"),
     )
     .expect("the server fragment parses as server.toml sections");
-    let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
-    let enrolment = Arc::new(fleet_server::enrolment::Enrolment::new(clock.clone()));
+    let clock: Arc<dyn fleet_server::domain::time::Clock> =
+        Arc::new(fleet_server::clock::SystemClock);
+    let enrolment = Arc::new(fleet_server::trust::enrolment::Enrolment::new(
+        clock.clone(),
+    ));
     let revocations = Arc::new(
         Revocations::open(
             Box::new(
-                fleet_server::fs::FsLedgerStore::open(&dir.path().join("fleet-configs"))
+                fleet_server::stores::fs::FsLedgerStore::open(&dir.path().join("fleet-configs"))
                     .expect("ledger"),
             ),
             clock,
@@ -90,22 +93,24 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
         )
         .expect("revocations"),
     );
-    let signer = fleet_server::ca::ClientCa::from_config(&fragment.client_ca, true)
+    let signer = fleet_server::trust::ca::ClientCa::from_config(&fragment.client_ca, true)
         .expect("the client CA pki init made loads");
     // The Server issues the host's bootstrap certificate from the bootstrap CA key pki init gave
     // it, as a PKCS#12 file only (SEC-bootstrap-certificates-and-enrolment §3), and the operator extracts its pair where
     // supervisor.toml.fragment names it (OPS-operator-program-fleetctl).
-    let bootstrap_ca =
-        fleet_server::ca::BootstrapCa::from_config(&fragment.enrolment, Some(&fragment.client_ca))
-            .expect("the bootstrap CA pki init made loads")
-            .expect("pki init gives the Server the bootstrap CA's key");
-    let bootstrap = fleet_server::bootstrap::BootstrapCertificates::on_disk(
+    let bootstrap_ca = fleet_server::trust::ca::BootstrapCa::from_config(
+        &fragment.enrolment,
+        Some(&fragment.client_ca),
+    )
+    .expect("the bootstrap CA pki init made loads")
+    .expect("pki init gives the Server the bootstrap CA's key");
+    let bootstrap = fleet_server::trust::bootstrap::BootstrapCertificates::on_disk(
         Some(Box::new(bootstrap_ca)),
         &dir.path().join("fleet-configs"),
         Arc::new(fleet_server::clock::SystemClock),
     )
     .expect("bootstrap record");
-    let request: fleet_server::bootstrap::IssueRequest =
+    let request: fleet_server::trust::bootstrap::IssueRequest =
         serde_json::from_value(serde_json::json!({
             "subject": { "organization": "Kunde GmbH", "organizational_unit": "Werk Nord" },
             "password": "a password of the operator"
@@ -137,16 +142,20 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
             .with_enrolment(Some(enrolment.clone()))
             .with_revocations(Some(revocations.clone())),
     );
-    let planes =
-        fleet_server::tls::server_tls(&fragment.tls, None, Some(&fragment.enrolment), true)
-            .expect("the Server accepts the material pki init made");
-    let admission = fleet_server::agent_cases::Admission::new(true)
+    let planes = fleet_server::listeners::tls::server_tls(
+        &fragment.tls,
+        None,
+        Some(&fragment.enrolment),
+        true,
+    )
+    .expect("the Server accepts the material pki init made");
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, Some(enrolment.clone()))
         .with_revocations(Some(revocations.clone()));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     tokio::spawn(
-        fleet_server::listen::plane(
+        fleet_server::listeners::listen::plane(
             listener,
             Some(
                 planes

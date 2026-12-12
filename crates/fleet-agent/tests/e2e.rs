@@ -41,8 +41,10 @@ fn spawn_server() -> (
         let _entered = runtime.handle().enter();
         let dir = tempfile::tempdir().expect("tempdir");
         let state = Arc::new(common::fleet_state(dir.path()));
-        let app =
-            fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+        let app = fleet_server::agent_app(
+            state.clone(),
+            fleet_server::agent_plane::agent_cases::Admission::open(),
+        );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the server");
         listener
             .set_nonblocking(true)

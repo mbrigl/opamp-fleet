@@ -17,9 +17,10 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fleet_server::audit::Audit as _;
-use fleet_server::audit_log::{AuditLog, Limits, Signing};
-use fleet_server::checkpoint::{AuditKey, Check, CheckpointSigner as _, OneChain};
+use fleet_server::domain::audit::Audit as _;
+use fleet_server::stores::audit_log::{AuditLog, Limits, Signing};
+use fleet_server::stores::checkpoint::{AuditKey, Check, OneChain};
+use fleet_server::trust::signing::CheckpointSigner as _;
 use token::TestToken;
 
 /// Kills the server on drop, so a failing assertion never leaks the process.
@@ -43,11 +44,13 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
 
 /// Every line of the record in `dir`.
 fn lines(dir: &Path) -> Vec<String> {
-    fleet_server::fs::audit_lines(&fleet_server::fs::audit_files(dir).expect("files"))
-        .expect("lines")
-        .into_iter()
-        .map(|(_, line)| line)
-        .collect()
+    fleet_server::stores::fs::audit_lines(
+        &fleet_server::stores::fs::audit_files(dir).expect("files"),
+    )
+    .expect("lines")
+    .into_iter()
+    .map(|(_, line)| line)
+    .collect()
 }
 
 fn checkpoints(dir: &Path) -> Vec<String> {
@@ -74,7 +77,7 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
     let spki = key.public_key_der();
     let dir = tempfile::tempdir().expect("dir");
     let audit = AuditLog::start_signing(
-        Box::new(fleet_server::fs::FsAuditStore::open(dir.path()).expect("store")),
+        Box::new(fleet_server::stores::fs::FsAuditStore::open(dir.path()).expect("store")),
         Limits::default(),
         Arc::new(fleet_server::clock::SystemClock),
         None,
@@ -85,15 +88,21 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
         }),
     )
     .expect("start");
-    let record = dir.path().join(fleet_server::fs::AUDIT);
+    let record = dir.path().join(fleet_server::stores::fs::AUDIT);
     audit
-        .record(fleet_server::audit::Entry::new("host.admitted", "admitted"))
+        .record(fleet_server::domain::audit::Entry::new(
+            "host.admitted",
+            "admitted",
+        ))
         .expect("record");
     until("a checkpoint within an interval", || {
         checkpoints(&record).len() == 1
     });
     audit
-        .record(fleet_server::audit::Entry::new("host.admitted", "admitted"))
+        .record(fleet_server::domain::audit::Entry::new(
+            "host.admitted",
+            "admitted",
+        ))
         .expect("record");
     assert!(audit.close(Duration::from_secs(5)));
     drop(audit);
@@ -103,16 +112,16 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
         last.contains("\"event\":\"audit.checkpoint\""),
         "the close's: {last}"
     );
-    let parsed = fleet_server::checkpoint::parse(last).expect("checkpoint");
+    let parsed = fleet_server::stores::checkpoint::parse(last).expect("checkpoint");
     assert_eq!(parsed.heads.len(), 1);
     assert_eq!(parsed.heads[0].chain, "fs");
     assert_eq!(
         parsed.heads[0].hash,
-        fleet_server::audit_log::line_hash(&all[all.len() - 2])
+        fleet_server::stores::audit_log::line_hash(&all[all.len() - 2])
     );
     assert_eq!(
         parsed.key_sha256,
-        fleet_server::checkpoint::key_sha256(&spki)
+        fleet_server::trust::signing::key_sha256(&spki)
     );
     assert!(
         all.iter().all(|line| !line.contains("pkcs11.signed")),
@@ -120,7 +129,8 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
     );
 
     let check = || Check::new(AuditKey::from_der(&spki).expect("key"), None);
-    let report = fleet_server::fs::check_audit_checkpoints(&record, check()).expect("check");
+    let report =
+        fleet_server::stores::fs::check_audit_checkpoints(&record, check()).expect("check");
     assert!(!report.failed, "{:?}", report.lines);
     assert_eq!(report.newest.as_deref(), Some(last.as_str()));
 
@@ -128,7 +138,8 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
     let other =
         AuditKey::from_der(&rcgen::PublicKeyData::subject_public_key_info(&other)).expect("key");
     let report =
-        fleet_server::fs::check_audit_checkpoints(&record, Check::new(other, None)).expect("check");
+        fleet_server::stores::fs::check_audit_checkpoints(&record, Check::new(other, None))
+            .expect("check");
     assert!(report.failed);
     assert!(
         report
@@ -140,7 +151,7 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
     );
 
     // The head the newest checkpoint names, changed.
-    let file = fleet_server::fs::audit_files(&record)
+    let file = fleet_server::stores::fs::audit_files(&record)
         .expect("files")
         .pop()
         .expect("a file");
@@ -151,7 +162,8 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
         text.replace(head, &head.replace("\"seq\"", "\"seq\" ")),
     )
     .expect("write");
-    let report = fleet_server::fs::check_audit_checkpoints(&record, check()).expect("check");
+    let report =
+        fleet_server::stores::fs::check_audit_checkpoints(&record, check()).expect("check");
     assert!(report.failed);
     assert!(
         report
@@ -254,7 +266,10 @@ fn the_server_signs_its_heads_and_audit_verify_checks_them_against_pki_status() 
         !log.iter().any(|line| line.contains("are not signed")),
         "{log:?}"
     );
-    let record = dir.path().join("data").join(fleet_server::fs::AUDIT);
+    let record = dir
+        .path()
+        .join("data")
+        .join(fleet_server::stores::fs::AUDIT);
     // One at the start; the shutdown's is skipped where nothing grew since.
     let all = lines(&record);
     assert!(
@@ -322,7 +337,10 @@ fn without_an_audit_key_no_checkpoint_is_written_and_the_server_says_so() {
             .any(|line| line.contains("the heads of the audit record are not signed")),
         "{log:?}"
     );
-    let record = dir.path().join("data").join(fleet_server::fs::AUDIT);
+    let record = dir
+        .path()
+        .join("data")
+        .join(fleet_server::stores::fs::AUDIT);
     assert!(checkpoints(&record).is_empty());
     let unchecked = server(&["audit-verify".as_ref(), record.as_os_str()]);
     assert!(unchecked.status.success());
@@ -360,7 +378,7 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
     let spki = key.public_key_der();
     let dir = tempfile::tempdir().expect("dir");
     let audit = AuditLog::start_signing(
-        Box::new(fleet_server::fs::FsAuditStore::open(dir.path()).expect("store")),
+        Box::new(fleet_server::stores::fs::FsAuditStore::open(dir.path()).expect("store")),
         Limits {
             max_file_bytes: 4096,
             keep_files: 3,
@@ -374,7 +392,7 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
         }),
     )
     .expect("start");
-    let record = dir.path().join(fleet_server::fs::AUDIT);
+    let record = dir.path().join(fleet_server::stores::fs::AUDIT);
     let rotated_then_signed = || {
         let all = lines(&record);
         all.iter()
@@ -389,7 +407,9 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
     until("a rotation a checkpoint covers", || {
         n += 1;
         audit
-            .record(fleet_server::audit::Entry::new("host.admitted", "admitted").with("n", n))
+            .record(
+                fleet_server::domain::audit::Entry::new("host.admitted", "admitted").with("n", n),
+            )
             .expect("record");
         std::thread::sleep(Duration::from_millis(10));
         rotated_then_signed()
@@ -397,18 +417,19 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
     assert!(audit.close(Duration::from_secs(5)));
     drop(audit);
     let check = || Check::new(AuditKey::from_der(&spki).expect("key"), None);
-    let report = fleet_server::fs::check_audit_checkpoints(&record, check()).expect("check");
+    let report =
+        fleet_server::stores::fs::check_audit_checkpoints(&record, check()).expect("check");
     assert!(!report.failed, "{:?}", report.lines);
 
     // The oldest file deleted, and an audit.rotated naming the first line left's prev appended.
-    let files = fleet_server::fs::audit_files(&record).expect("files");
+    let files = fleet_server::stores::fs::audit_files(&record).expect("files");
     std::fs::remove_file(&files[0]).expect("delete");
     let first_left = std::fs::read_to_string(&files[1]).expect("read");
     let first_left: serde_json::Value =
         serde_json::from_str(first_left.lines().next().expect("a line")).expect("json");
     let last = lines(&record).pop().expect("a line");
     let last_value: serde_json::Value = serde_json::from_str(&last).expect("json");
-    let entry = fleet_server::audit::Entry::new("audit.rotated", "recorded")
+    let entry = fleet_server::domain::audit::Entry::new("audit.rotated", "recorded")
         .with("deleted", "audit-1.jsonl")
         .with(
             "deleted_last_hash",
@@ -421,18 +442,19 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::audit_log::render(
+    let forged = fleet_server::stores::audit_log::render(
         last_value["seq"].as_u64().expect("seq") + 1,
         now,
         &entry,
-        &fleet_server::audit_log::line_hash(&last),
+        &fleet_server::stores::audit_log::line_hash(&last),
     );
     let newest = files.last().expect("a file");
     let mut text = std::fs::read_to_string(newest).expect("read");
     text.push_str(&forged);
     text.push('\n');
     std::fs::write(newest, text).expect("write");
-    let report = fleet_server::fs::check_audit_checkpoints(&record, check()).expect("check");
+    let report =
+        fleet_server::stores::fs::check_audit_checkpoints(&record, check()).expect("check");
     assert!(report.failed, "{:?}", report.lines);
     assert!(
         report

@@ -161,7 +161,7 @@ pub struct AgentRateLimitConfig {
 
 impl Default for AgentRateLimitConfig {
     fn default() -> Self {
-        let limits = crate::agent_rate::Limits::default();
+        let limits = crate::trust::agent_rate::Limits::default();
         AgentRateLimitConfig {
             messages_per_sec: limits.messages_per_sec,
             burst: limits.burst,
@@ -174,8 +174,8 @@ impl Default for AgentRateLimitConfig {
 impl AgentRateLimitConfig {
     /// The limits the buckets count by.
     #[must_use]
-    pub fn limits(&self) -> crate::agent_rate::Limits {
-        crate::agent_rate::Limits {
+    pub fn limits(&self) -> crate::trust::agent_rate::Limits {
+        crate::trust::agent_rate::Limits {
             messages_per_sec: self.messages_per_sec,
             burst: self.burst,
             gateway_messages_per_sec: self.gateway_messages_per_sec,
@@ -293,9 +293,9 @@ pub const MAX_RETAIN_DAYS: u64 = 36_500;
 impl AuditConfig {
     /// The filesystem store's bounds, the defaults where a key is not set.
     #[must_use]
-    pub fn limits(&self) -> crate::audit_log::Limits {
-        let defaults = crate::audit_log::Limits::default();
-        crate::audit_log::Limits {
+    pub fn limits(&self) -> crate::stores::audit_log::Limits {
+        let defaults = crate::stores::audit_log::Limits::default();
+        crate::stores::audit_log::Limits {
             max_file_bytes: self.max_file_bytes.unwrap_or(defaults.max_file_bytes),
             keep_files: self.keep_files.unwrap_or(defaults.keep_files),
         }
@@ -927,9 +927,9 @@ pub fn read_secret_file(key: &str, file: &Path) -> Result<zeroize::Zeroizing<Str
     Ok(zeroize::Zeroizing::new(secret.to_string()))
 }
 
-/// The Ed25519 adapter behind [`SignatureVerifier`](crate::packages::SignatureVerifier): the
-/// operator's public key from `[packages] verification_key`, checked with `ring`, the provider the
-/// Client verifies with (PKG-signed-packages-and-delivery).
+/// The Ed25519 adapter behind [`SignatureVerifier`](crate::domain::packages::SignatureVerifier):
+/// the operator's public key from `[packages] verification_key`, checked with `ring`, the provider
+/// the Client verifies with (PKG-signed-packages-and-delivery).
 pub struct Ed25519Verifier(Vec<u8>);
 
 impl Ed25519Verifier {
@@ -940,7 +940,7 @@ impl Ed25519Verifier {
     }
 }
 
-impl crate::packages::SignatureVerifier for Ed25519Verifier {
+impl crate::domain::packages::SignatureVerifier for Ed25519Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &self.0)
             .verify(statement, signature)
@@ -948,10 +948,10 @@ impl crate::packages::SignatureVerifier for Ed25519Verifier {
     }
 }
 
-/// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::packages::SignatureVerifier): the
-/// operator's second public key from `[packages] verification_key_ml_dsa`, checked with the core's
-/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). A build
-/// without the `post-quantum` feature reads no key, so it makes none
+/// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::domain::packages::SignatureVerifier):
+/// the operator's second public key from `[packages] verification_key_ml_dsa`, checked with the
+/// core's pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). A
+/// build without the `post-quantum` feature reads no key, so it makes none
 /// (PKG-signatures-hybrid-ml-dsa §14).
 pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
 
@@ -963,7 +963,7 @@ impl MlDsa65Verifier {
     }
 }
 
-impl crate::packages::SignatureVerifier for MlDsa65Verifier {
+impl crate::domain::packages::SignatureVerifier for MlDsa65Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         self.0.verifies(statement, signature)
     }
@@ -989,7 +989,8 @@ pub struct EnrolmentConfig {
     #[serde(default)]
     pub bootstrap_ca_key_label: Option<String>,
     /// The most requests of one bootstrap certificate the pending queue holds at once, 1 to
-    /// [`MAX_PENDING`](crate::enrolment::MAX_PENDING) (SEC-bootstrap-certificates-and-enrolment).
+    /// [`MAX_PENDING`](crate::trust::enrolment::MAX_PENDING)
+    /// (SEC-bootstrap-certificates-and-enrolment).
     #[serde(default = "default_max_pending_per_bootstrap")]
     pub max_pending_per_bootstrap: usize,
     /// The address of the enrolment listener, where a host asks for enrolment with an enrolment
@@ -1000,7 +1001,7 @@ pub struct EnrolmentConfig {
 }
 
 fn default_max_pending_per_bootstrap() -> usize {
-    crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP
+    crate::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP
 }
 
 /// The `[admission_throttle]` section (SEC-admission-bootstrap-ca-optional §19).
@@ -1016,7 +1017,7 @@ pub struct AdmissionThrottleConfig {
 
 impl Default for AdmissionThrottleConfig {
     fn default() -> Self {
-        let limits = crate::throttle::Limits::default();
+        let limits = crate::trust::throttle::Limits::default();
         AdmissionThrottleConfig {
             max_failures: limits.max_failures,
             window_secs: limits.window_secs,
@@ -1028,8 +1029,8 @@ impl Default for AdmissionThrottleConfig {
 impl AdmissionThrottleConfig {
     /// The limits the throttle counts by.
     #[must_use]
-    pub fn limits(&self) -> crate::throttle::Limits {
-        crate::throttle::Limits {
+    pub fn limits(&self) -> crate::trust::throttle::Limits {
+        crate::trust::throttle::Limits {
             max_failures: self.max_failures,
             window_secs: self.window_secs,
             backoff_secs: self.backoff_secs,
@@ -1106,8 +1107,8 @@ impl RestAuthConfig {
     ///
     /// # Errors
     /// Returns an error naming an entry that is not a hash this Server keeps.
-    pub fn credentials(&self) -> Result<crate::credentials::Credentials, String> {
-        crate::credentials::Credentials::new(&self.basic_users, self.challenge())
+    pub fn credentials(&self) -> Result<crate::operator_plane::credentials::Credentials, String> {
+        crate::operator_plane::credentials::Credentials::new(&self.basic_users, self.challenge())
             .map_err(|e| format!("[rest.auth.basic_users] {e}"))
     }
 
@@ -1905,14 +1906,14 @@ impl ServerConfig {
         }
         if self.blobs.s3().is_some()
             && u64::try_from(self.max_package_size_bytes).unwrap_or(u64::MAX)
-                > crate::s3::LARGEST_COPY
+                > crate::stores::s3::LARGEST_COPY
         {
             return Err(format!(
                 "max_package_size_bytes is {} with [blobs] store = \"s3\", past the {} bytes \
                  (5 GiB) one copy in the bucket moves, which an upload is placed with — lower it \
                  to at most that",
                 self.max_package_size_bytes,
-                crate::s3::LARGEST_COPY
+                crate::stores::s3::LARGEST_COPY
             ));
         }
         if self.max_total_package_bytes == 0 {
@@ -1975,8 +1976,8 @@ impl ServerConfig {
             Some("[database] store = \"fs\"".to_string())
         } else {
             match crate::exclusive(self) {
-                crate::postgres::Exclusive::Alone(because) => Some(because),
-                crate::postgres::Exclusive::Shared => None,
+                crate::stores::postgres::Exclusive::Alone(because) => Some(because),
+                crate::stores::postgres::Exclusive::Shared => None,
             }
         };
         match alone {
@@ -2145,7 +2146,7 @@ impl ServerConfig {
                         .to_string(),
                 );
             }
-            let max = crate::enrolment::MAX_PENDING;
+            let max = crate::trust::enrolment::MAX_PENDING;
             if !(1..=max).contains(&enrolment.max_pending_per_bootstrap) {
                 return Err(format!(
                     "[enrolment] max_pending_per_bootstrap must be between 1 and {max}, not {}",
@@ -2874,7 +2875,7 @@ mod tests {
     fn rest_auth_verifies_its_hashes_and_carries_the_basic_challenge() {
         let cfg: ServerConfig = toml::from_str(&format!(
             "[rest]\nlisten = \"127.0.0.1:4321\"\n[rest.auth.basic_users]\nfleet = {:?}\n",
-            crate::credentials::hash_basic("secret").expect("hash"),
+            crate::operator_plane::credentials::hash_basic("secret").expect("hash"),
         ))
         .expect("parse");
         let auth = cfg.rest.auth.expect("rest auth");
@@ -3225,7 +3226,7 @@ mod tests {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
         assert_eq!(
             cfg.agent_rate_limit.limits(),
-            crate::agent_rate::Limits {
+            crate::trust::agent_rate::Limits {
                 messages_per_sec: 10,
                 burst: 300,
                 gateway_messages_per_sec: 500,
@@ -3319,7 +3320,7 @@ mod tests {
 
         let guarded = format!(
             "[rest]\nlisten = \"0.0.0.0:4321\"\n[rest.auth.basic_users]\nops = {:?}\n",
-            crate::credentials::hash_basic("s3cret").expect("hash")
+            crate::operator_plane::credentials::hash_basic("s3cret").expect("hash")
         );
         std::fs::write(&path, format!("{guarded}{tls}")).expect("write");
         ServerConfig::load(&path).expect("guarded plane loads");
@@ -3671,7 +3672,7 @@ mod tests {
             &users,
             format!(
                 "fleet = {:?}\n",
-                crate::credentials::hash_basic("secret").expect("hash")
+                crate::operator_plane::credentials::hash_basic("secret").expect("hash")
             ),
         )
         .expect("write");
@@ -3954,7 +3955,7 @@ mod tests {
         let config = toml::from_str::<ServerConfig>(&format!("{TLS}{toml}")).expect("parse");
         assert_eq!(
             crate::exclusive(&config),
-            crate::postgres::Exclusive::Shared
+            crate::stores::postgres::Exclusive::Shared
         );
     }
 
@@ -4053,7 +4054,7 @@ mod tests {
         let exclusive = |toml: &str| {
             crate::exclusive(&toml::from_str::<ServerConfig>(&format!("{TLS}{toml}")).expect(toml))
         };
-        use crate::postgres::Exclusive;
+        use crate::stores::postgres::Exclusive;
         assert_eq!(
             exclusive(""),
             Exclusive::Alone("[blobs] store = \"fs\"".to_string())
@@ -4274,7 +4275,7 @@ mod tests {
         let start = |planes: Option<&str>, sections: &str| {
             std::fs::write(&path, format!("{}{sections}", planes_line(planes))).expect("write");
             let config = ServerConfig::load(&path)?;
-            crate::tls::server_tls(
+            crate::listeners::tls::server_tls(
                 config.tls.as_ref().ok_or("[tls] is required")?,
                 config.rest.tls.as_ref(),
                 config.enrolment.as_ref(),
@@ -4480,7 +4481,7 @@ mod tests {
         assert_eq!((limits.max_file_bytes, limits.keep_files), (1000, 3));
         assert_eq!(
             load(files).expect("defaults").audit.limits(),
-            crate::audit_log::Limits::default()
+            crate::stores::audit_log::Limits::default()
         );
 
         for (text, named) in [

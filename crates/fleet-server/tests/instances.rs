@@ -15,11 +15,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fleet_server::config::{LeaseTimes, OpenPlanes, PostgresConfig};
-use fleet_server::enrolment::Enrolment;
-use fleet_server::floors::PackageFloors;
-use fleet_server::postgres::schema::{Migration, MIGRATIONS, UP_TO_0_8_10};
-use fleet_server::postgres::{Database, Opening};
-use fleet_server::revocation::{CertId, Revocations};
+use fleet_server::domain::floors::PackageFloors;
+use fleet_server::stores::postgres::schema::{Migration, MIGRATIONS, UP_TO_0_8_10};
+use fleet_server::stores::postgres::{Database, Opening};
+use fleet_server::trust::enrolment::Enrolment;
+use fleet_server::trust::revocation::{CertId, Revocations};
 use fleet_server::Records;
 use opamp::proto::{AgentCapabilities, AgentToServer};
 use opamp::uid::InstanceUid;
@@ -346,10 +346,10 @@ impl Pki {
         (cert.pem(), key.serialize_pem())
     }
 
-    fn authorities(&self) -> Vec<fleet_server::revocation::Authority> {
+    fn authorities(&self) -> Vec<fleet_server::trust::revocation::Authority> {
         let der = fleet_tls::certificates(self.ca_pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-        vec![fleet_server::revocation::Authority {
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+        vec![fleet_server::trust::revocation::Authority {
             role: "client".to_string(),
             subject: facts.id.issuer,
             name: facts.issuer_name,
@@ -384,9 +384,9 @@ struct Instance {
     enrolment: Arc<Enrolment>,
     following: fleet_server::instance::Following,
     /// The admission throttle of the Agent plane, where it was started with one.
-    throttle: Option<Arc<fleet_server::throttle::Throttle>>,
+    throttle: Option<Arc<fleet_server::trust::throttle::Throttle>>,
     database: Arc<Database>,
-    held: fleet_server::instance::Held,
+    held: fleet_server::domain::lease::Held,
     /// The time, in nanoseconds, the lease's clock counts beyond what passed: a suspend of the
     /// host, which the clock counts though the process did not run.
     suspended: Arc<AtomicU64>,
@@ -456,7 +456,7 @@ impl Instance {
         pki: &Pki,
         schema: &Schema,
         config: PostgresConfig,
-        limits: fleet_server::throttle::Limits,
+        limits: fleet_server::trust::throttle::Limits,
     ) -> Self {
         Self::start_with(
             pki,
@@ -622,7 +622,7 @@ impl Instance {
         config: PostgresConfig,
         renewals: bool,
         follows: bool,
-        throttle: Option<fleet_server::throttle::Limits>,
+        throttle: Option<fleet_server::trust::throttle::Limits>,
         blobs: Option<&std::path::Path>,
         version: Option<(&'static str, &'static [Migration])>,
         signing: Option<&Signing<'_>>,
@@ -657,7 +657,8 @@ impl Instance {
         .expect("open")
         .expect("open the database");
         let records = Records::Postgres(database.clone());
-        let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+        let clock: Arc<dyn fleet_server::domain::time::Clock> =
+            Arc::new(fleet_server::clock::SystemClock);
         let revocations = Arc::new(
             Revocations::open(
                 records.ledger().expect("ledger"),
@@ -685,7 +686,7 @@ impl Instance {
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
-                    fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                    fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
                 token_listen: None,
             }
         });
@@ -703,7 +704,7 @@ impl Instance {
                 dir.path().join("ca.pem").display().to_string(),
             ))
             .expect("tls config");
-            fleet_server::ca::ClientCa::for_server(
+            fleet_server::trust::ca::ClientCa::for_server(
                 &fleet_server::config::ClientCaConfig {
                     cert_file_ml_dsa: None,
                     key_file_ml_dsa: None,
@@ -718,7 +719,7 @@ impl Instance {
             )
             .expect("the client CA on the token")
         });
-        let (packages, _) = fleet_server::packages::PackageStore::open_on(
+        let (packages, _) = fleet_server::domain::packages::PackageStore::open_on(
             &records,
             Some(blobs.unwrap_or(dir.path())),
             &toml::from_str::<fleet_server::config::BlobsConfig>("").expect("blobs"),
@@ -735,9 +736,9 @@ impl Instance {
             .with_enrolment(Some(enrolment.clone()))
             .with_enrolment_tokens(tokens_table.then(|| {
                 Arc::new(
-                    fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                    fleet_server::trust::enrolment_token::EnrolmentTokens::open_on(
                         clock.clone(),
-                        Arc::new(fleet_server::token_secrets::SystemSecrets),
+                        Arc::new(fleet_server::trust::token_secrets::SystemSecrets),
                         records.enrolment_tokens(),
                     )
                     .expect("tokens"),
@@ -746,7 +747,7 @@ impl Instance {
             .with_audit(
                 audit
                     .clone()
-                    .map(|audit| audit as Arc<dyn fleet_server::audit::Audit>),
+                    .map(|audit| audit as Arc<dyn fleet_server::domain::audit::Audit>),
             );
         let state = Arc::new(match gated {
             Some(gated) => state.with_client_ca(Some(gated)),
@@ -766,11 +767,16 @@ impl Instance {
             dir.path().join("ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let material = fleet_server::tls::server_tls(&tls, None, enrolment_config.as_ref(), true)
-            .expect("server material");
-        let throttle = throttle
-            .map(|limits| Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone())));
-        let mut admission = fleet_server::agent_cases::Admission::new(true)
+        let material =
+            fleet_server::listeners::tls::server_tls(&tls, None, enrolment_config.as_ref(), true)
+                .expect("server material");
+        let throttle = throttle.map(|limits| {
+            Arc::new(fleet_server::trust::throttle::Throttle::new(
+                limits,
+                clock.clone(),
+            ))
+        });
+        let mut admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
             .with_revocations(Some(revocations.clone()));
         if signing.is_some() {
             admission = admission.with_enrolment(material.issuers, Some(enrolment.clone()));
@@ -779,10 +785,11 @@ impl Instance {
             admission = admission.with_throttle(throttle.clone());
         }
         // The enrolment listener shares the Agent plane's throttle, as the binary wires it.
-        let mut token_admission = fleet_server::agent_cases::Admission::new(false).with_enrolment(
-            fleet_server::tls::Issuers::default(),
-            Some(enrolment.clone()),
-        );
+        let mut token_admission = fleet_server::agent_plane::agent_cases::Admission::new(false)
+            .with_enrolment(
+                fleet_server::listeners::tls::Issuers::default(),
+                Some(enrolment.clone()),
+            );
         if let Some(throttle) = &throttle {
             token_admission = token_admission.with_throttle(throttle.clone());
         }
@@ -807,11 +814,11 @@ impl Instance {
                 database,
                 TIMES,
                 "test-host",
-                fleet_server::postgres::lease::new_instance_id().expect("id"),
+                fleet_server::stores::postgres::lease::new_instance_id().expect("id"),
                 clock,
-                fleet_server::postgres::lease::Terms {
+                fleet_server::stores::postgres::lease::Terms {
                     planes,
-                    ..fleet_server::postgres::lease::Terms::default()
+                    ..fleet_server::stores::postgres::lease::Terms::default()
                 },
             )
             .expect("lease")
@@ -1035,7 +1042,9 @@ async fn closed_within(socket: &mut Socket, within: Duration) -> Option<(u16, St
 
 fn cert_id(pem: &str) -> CertId {
     let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-    fleet_server::ca::facts(der[0].as_ref()).expect("facts").id
+    fleet_server::trust::ca::facts(der[0].as_ref())
+        .expect("facts")
+        .id
 }
 
 /// A client of an instance's Operator plane, which this harness serves without authentication.
@@ -1470,7 +1479,10 @@ async fn an_instance_whose_clock_jumps_past_its_lapse_serves_nothing_until_it_ho
     let mut session = websocket(&instance, &pki, &cert, &key).await;
     exchange(&mut session).await;
     let client = agent_client(&pki, &cert, &key);
-    let url = agent_url(&instance, fleet_server::transport::PACKAGE_FLOORS_PATH);
+    let url = agent_url(
+        &instance,
+        fleet_server::agent_plane::transport::PACKAGE_FLOORS_PATH,
+    );
     let answered = tokio::time::timeout(Duration::from_secs(5), client.get(&url).send())
         .await
         .expect("an answer in time")
@@ -1568,7 +1580,8 @@ fn two_revocations_committed_at_once_on_two_instances_are_both_kept() {
         return;
     };
     let pki = Pki::new();
-    let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+    let clock: Arc<dyn fleet_server::domain::time::Clock> =
+        Arc::new(fleet_server::clock::SystemClock);
     let instances: Vec<Arc<Revocations>> = (0..2)
         .map(|_| {
             Arc::new(
@@ -1619,7 +1632,7 @@ fn two_revocations_committed_at_once_on_two_instances_are_both_kept() {
 /// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn an_instance_with_an_older_floor_in_memory_cannot_lower_the_stored_one() {
-    use fleet_server::floors::FloorError;
+    use fleet_server::domain::floors::FloorError;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -1666,8 +1679,8 @@ fn store_stable(schema: &Schema) {
 }
 
 /// An Agent's record as a rollout leaves it, its assignment pinning `hash` of `configuration`.
-fn released(configuration: &str, hash: &str) -> fleet_server::agent_store::PersistedAgent {
-    fleet_server::agent_store::PersistedAgent {
+fn released(configuration: &str, hash: &str) -> fleet_server::domain::agent_store::PersistedAgent {
+    fleet_server::domain::agent_store::PersistedAgent {
         sequence_num: 1,
         capabilities: AgentCapabilities::ReportsStatus as u64,
         description: None,
@@ -1677,10 +1690,10 @@ fn released(configuration: &str, hash: &str) -> fleet_server::agent_store::Persi
         connection_settings_status: None,
         package_statuses: None,
         available_components: None,
-        transport: fleet_server::fleet::Transport::WebSocket,
+        transport: fleet_server::domain::agent_store::Transport::WebSocket,
         last_seen_ms: 0,
         restart_pending: false,
-        assignment: Some(fleet_server::fleet::Assignment {
+        assignment: Some(fleet_server::domain::agent_store::Assignment {
             deployment: "stable".to_string(),
             package: None,
             configurations: std::collections::BTreeMap::from([(
@@ -1701,7 +1714,7 @@ fn released(configuration: &str, hash: &str) -> fleet_server::agent_store::Persi
 /// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_revisions_rolled_out_at_once_on_two_instances_are_both_kept() {
-    use fleet_server::configs::{revision_hash, ConfigStore, Revision};
+    use fleet_server::domain::configs::{revision_hash, ConfigStore, Revision};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -1742,7 +1755,7 @@ fn two_revisions_rolled_out_at_once_on_two_instances_are_both_kept() {
                     // The Agent reported before it is released to: a release writes the
                     // assignment of a record that is stored.
                     let uid = InstanceUid::default();
-                    let reported = fleet_server::agent_store::PersistedAgent {
+                    let reported = fleet_server::domain::agent_store::PersistedAgent {
                         assignment: None,
                         ..released("base", "")
                     };
@@ -1781,7 +1794,7 @@ fn two_revisions_rolled_out_at_once_on_two_instances_are_both_kept() {
 /// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_entries_added_at_once_on_two_instances_are_both_kept() {
-    use fleet_server::packages::{PackageId, PackageStore, Platform};
+    use fleet_server::domain::packages::{PackageId, PackageStore, Platform};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -1793,7 +1806,7 @@ fn two_entries_added_at_once_on_two_instances_are_both_kept() {
             Arc::new(
                 PackageStore::with_backend(
                     records(&schema).packages().expect("packages"),
-                    Box::new(fleet_server::fs::FsBlobStore::open(&root).expect("blobs")),
+                    Box::new(fleet_server::stores::fs::FsBlobStore::open(&root).expect("blobs")),
                     fleet_server::clock::Elapsed::monotonic(),
                 )
                 .expect("open"),
@@ -1840,8 +1853,8 @@ fn two_entries_added_at_once_on_two_instances_are_both_kept() {
 /// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_members_added_at_once_on_two_instances_are_both_kept() {
-    use fleet_server::deployments::{DeploymentError, DeploymentStore};
-    use fleet_server::packages::PackageId;
+    use fleet_server::domain::deployments::{DeploymentError, DeploymentStore};
+    use fleet_server::domain::packages::PackageId;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -1964,7 +1977,7 @@ impl Pki {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -2158,7 +2171,7 @@ async fn an_assignment_committed_while_the_listening_connection_was_cut_is_held_
     let assigned = while_cut(&network, &a, |a| {
         a.save_configuration(
             "collector",
-            fleet_server::configs::Revision {
+            fleet_server::domain::configs::Revision {
                 body: "receivers: {}".to_string(),
                 role: String::new(),
                 service_name: "otelcol".to_string(),
@@ -2392,7 +2405,7 @@ async fn an_etag_one_instance_answered_is_answered_304_by_another() {
     let (cert, key) = pki.issue_to_host("gw-1");
     let gateway = agent_client(&pki, &cert, &key);
     let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
-    let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
+    let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     let on_a = a.revocations.clone();
     let marked = tokio::task::spawn_blocking(move || {
         on_a.record(facts, b"gw", None)?;
@@ -2503,28 +2516,28 @@ struct Issuing {
     ca_key_pem: String,
 }
 
-impl fleet_server::fleet::CertificateSigner for Issuing {
+impl fleet_server::trust::signing::CertificateSigner for Issuing {
     fn sign(
         &self,
         _csr_pem: &str,
         host: &str,
-        _subject: &fleet_server::revocation::SubjectValues,
-        _use_case: fleet_server::pkcs11::UseCase,
-    ) -> Result<fleet_server::revocation::Signed, String> {
+        _subject: &fleet_server::trust::revocation::SubjectValues,
+        _use_case: fleet_server::trust::pkcs11::UseCase,
+    ) -> Result<fleet_server::trust::revocation::Signed, String> {
         let pki = Pki {
             ca_pem: self.ca_pem.clone(),
             ca_key_pem: self.ca_key_pem.clone(),
         };
         let (pem, _) = pki.issue_to_host(host);
         let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-        Ok(fleet_server::revocation::Signed { pem, facts })
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+        Ok(fleet_server::trust::revocation::Signed { pem, facts })
     }
 
     fn renewal_proof(
         &self,
         _csr_pem: &str,
-    ) -> Result<Option<fleet_server::revocation::Facts>, String> {
+    ) -> Result<Option<fleet_server::trust::revocation::Facts>, String> {
         Ok(None)
     }
 
@@ -2535,11 +2548,14 @@ impl fleet_server::fleet::CertificateSigner for Issuing {
     fn check_claims(&self, _csr_pem: &str, _sender: &[u8]) -> Result<(), String> {
         Ok(())
     }
-    fn requested_kind(&self, _csr_pem: &str) -> Result<fleet_server::fleet::KeyKind, String> {
-        Ok(fleet_server::fleet::KeyKind::Classical)
+    fn requested_kind(
+        &self,
+        _csr_pem: &str,
+    ) -> Result<fleet_server::trust::signing::KeyKind, String> {
+        Ok(fleet_server::trust::signing::KeyKind::Classical)
     }
-    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::fleet::KeyKind> {
-        Some(fleet_server::fleet::KeyKind::Classical)
+    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::trust::signing::KeyKind> {
+        Some(fleet_server::trust::signing::KeyKind::Classical)
     }
 }
 
@@ -2579,14 +2595,14 @@ impl Gated {
     }
 }
 
-impl fleet_server::fleet::CertificateSigner for Gated {
+impl fleet_server::trust::signing::CertificateSigner for Gated {
     fn sign(
         &self,
         csr_pem: &str,
         host: &str,
-        subject: &fleet_server::revocation::SubjectValues,
-        use_case: fleet_server::pkcs11::UseCase,
-    ) -> Result<fleet_server::revocation::Signed, String> {
+        subject: &fleet_server::trust::revocation::SubjectValues,
+        use_case: fleet_server::trust::pkcs11::UseCase,
+    ) -> Result<fleet_server::trust::revocation::Signed, String> {
         let (gate, turned) = &*self.gate;
         let mut held = gate.lock().expect("gate");
         held.0 = true;
@@ -2594,7 +2610,7 @@ impl fleet_server::fleet::CertificateSigner for Gated {
             held = turned.wait(held).expect("gate");
         }
         drop(held);
-        fleet_server::fleet::CertificateSigner::sign(
+        fleet_server::trust::signing::CertificateSigner::sign(
             &*self.issuing,
             csr_pem,
             host,
@@ -2606,22 +2622,29 @@ impl fleet_server::fleet::CertificateSigner for Gated {
     fn renewal_proof(
         &self,
         csr_pem: &str,
-    ) -> Result<Option<fleet_server::revocation::Facts>, String> {
-        fleet_server::fleet::CertificateSigner::renewal_proof(&*self.issuing, csr_pem)
+    ) -> Result<Option<fleet_server::trust::revocation::Facts>, String> {
+        fleet_server::trust::signing::CertificateSigner::renewal_proof(&*self.issuing, csr_pem)
     }
 
     fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String> {
-        fleet_server::fleet::CertificateSigner::bootstrap_proof_id(&*self.issuing, csr_pem)
+        fleet_server::trust::signing::CertificateSigner::bootstrap_proof_id(&*self.issuing, csr_pem)
     }
 
     fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String> {
-        fleet_server::fleet::CertificateSigner::check_claims(&*self.issuing, csr_pem, sender)
+        fleet_server::trust::signing::CertificateSigner::check_claims(
+            &*self.issuing,
+            csr_pem,
+            sender,
+        )
     }
-    fn requested_kind(&self, _csr_pem: &str) -> Result<fleet_server::fleet::KeyKind, String> {
-        Ok(fleet_server::fleet::KeyKind::Classical)
+    fn requested_kind(
+        &self,
+        _csr_pem: &str,
+    ) -> Result<fleet_server::trust::signing::KeyKind, String> {
+        Ok(fleet_server::trust::signing::KeyKind::Classical)
     }
-    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::fleet::KeyKind> {
-        Some(fleet_server::fleet::KeyKind::Classical)
+    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::trust::signing::KeyKind> {
+        Some(fleet_server::trust::signing::KeyKind::Classical)
     }
 }
 
@@ -2629,19 +2652,19 @@ impl fleet_server::fleet::CertificateSigner for Gated {
 fn enrolment_request(
     key: &str,
 ) -> (
-    fleet_server::enrolment::Request,
-    fleet_server::enrolment::BootstrapRequester,
+    fleet_server::trust::enrolment::Request,
+    fleet_server::trust::enrolment::BootstrapRequester,
 ) {
     (
-        fleet_server::enrolment::Request {
+        fleet_server::trust::enrolment::Request {
             csr_pem: format!("csr-{key}"),
             subject: String::new(),
             key_fingerprint: key.to_string(),
             instance_uid: key.as_bytes().to_vec(),
         },
-        fleet_server::enrolment::BootstrapRequester {
+        fleet_server::trust::enrolment::BootstrapRequester {
             bootstrap_subject: "CN=bootstrap".to_string(),
-            carried: Ok(fleet_server::revocation::SubjectValues::default()),
+            carried: Ok(fleet_server::trust::revocation::SubjectValues::default()),
             bootstrap_fingerprint: "bootstrap".to_string(),
             bootstrap: CertId::new(b"bootstrap CA", "01"),
             peer: None,
@@ -2672,41 +2695,47 @@ fn approve(instance: &Instance, pki: &Pki, key: &str) {
 /// writes with the decision, and takes them up once it is written, as the Server does.
 struct Registering<'a>(&'a Revocations);
 
-impl fleet_server::enrolment::Registrar for Registering<'_> {
+impl fleet_server::trust::enrolment::Registrar for Registering<'_> {
     fn register(
         &self,
-        approved: &fleet_server::revocation::Approved,
-    ) -> Result<(), fleet_server::enrolment::DecisionError> {
+        approved: &fleet_server::trust::revocation::Approved,
+    ) -> Result<(), fleet_server::trust::enrolment::DecisionError> {
         self.0
             .register_approved(approved)
-            .map_err(fleet_server::enrolment::DecisionError::Store)
+            .map_err(fleet_server::trust::enrolment::DecisionError::Store)
     }
 
-    fn committed(&self, approved: &fleet_server::revocation::Approved, written: Option<u64>) {
+    fn committed(
+        &self,
+        approved: &fleet_server::trust::revocation::Approved,
+        written: Option<u64>,
+    ) {
         self.0.took_up_approved(approved, written);
     }
 }
 
-impl fleet_server::enrolment::Recorder for Registering<'_> {
+impl fleet_server::trust::enrolment::Recorder for Registering<'_> {
     fn signed(
         &self,
-        signed: &fleet_server::revocation::Signed,
+        signed: &fleet_server::trust::revocation::Signed,
         _: &str,
         instance_uid: &[u8],
         bootstrap: Option<&CertId>,
-    ) -> Result<Option<fleet_server::revocation::Approved>, fleet_server::enrolment::DecisionError>
-    {
+    ) -> Result<
+        Option<fleet_server::trust::revocation::Approved>,
+        fleet_server::trust::enrolment::DecisionError,
+    > {
         self.0
             .prepare_approved(signed.facts.clone(), instance_uid, bootstrap)
             .map(Some)
-            .map_err(fleet_server::enrolment::DecisionError::Store)
+            .map_err(fleet_server::trust::enrolment::DecisionError::Store)
     }
 
     fn undecided(
         &self,
-        _: &fleet_server::revocation::Signed,
+        _: &fleet_server::trust::revocation::Signed,
         _: &str,
-        _: fleet_server::enrolment::Undecided,
+        _: fleet_server::trust::enrolment::Undecided,
     ) {
     }
 }
@@ -2998,13 +3027,13 @@ async fn a_decision_asked_through_one_instance_while_another_decides_is_answered
     a.enrolment.open(600).expect("A opens the window");
     let id = "ab".repeat(32);
     let (request, requester) = enrolment_request(&id);
-    let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
+    let requester = fleet_server::trust::enrolment::Requester::Bootstrap(requester);
     let on_a = a.enrolment.clone();
     assert_eq!(
         tokio::task::spawn_blocking(move || on_a.submit(request, requester))
             .await
             .expect("submit"),
-        fleet_server::enrolment::Submitted::Waiting
+        fleet_server::trust::enrolment::Submitted::Waiting
     );
     assert!(
         eventually(Duration::from_secs(10), || b
@@ -3074,7 +3103,7 @@ async fn enrol(instance: &Instance, pki: &Pki, bootstrap: &Pki) -> Option<String
 /// Verifies: SRV-peer-is-host-or-certificate, SEC-bootstrap-certificates-and-enrolment
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance() {
-    use fleet_server::enrolment::{Submitted, MAX_PENDING};
+    use fleet_server::trust::enrolment::{Submitted, MAX_PENDING};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -3125,7 +3154,7 @@ async fn the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance(
                 assert_eq!(
                     enrolment.submit(
                         request,
-                        fleet_server::enrolment::Requester::Bootstrap(requester)
+                        fleet_server::trust::enrolment::Requester::Bootstrap(requester)
                     ),
                     Submitted::Waiting,
                     "{key}"
@@ -3181,13 +3210,13 @@ async fn an_instance_reads_nothing_again_for_its_own_notifications() {
     let keys: Vec<String> = (0..10).map(|n| format!("wave-{n}")).collect();
     for key in &keys {
         let (request, requester) = enrolment_request(key);
-        let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
+        let requester = fleet_server::trust::enrolment::Requester::Bootstrap(requester);
         let on_a = a.enrolment.clone();
         assert_eq!(
             tokio::task::spawn_blocking(move || on_a.submit(request, requester))
                 .await
                 .expect("submit"),
-            fleet_server::enrolment::Submitted::Waiting
+            fleet_server::trust::enrolment::Submitted::Waiting
         );
         approve(&a, &pki, key);
     }
@@ -3317,7 +3346,7 @@ async fn a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_a
     let assigned = tokio::task::spawn_blocking(move || {
         on_a.save_configuration(
             "collector",
-            fleet_server::configs::Revision {
+            fleet_server::domain::configs::Revision {
                 body: "receivers: {}".to_string(),
                 role: String::new(),
                 service_name: "otelcol".to_string(),
@@ -3359,7 +3388,7 @@ async fn a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_a
 /// Verifies: SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_package_published_on_one_instance_is_listed_by_the_other() {
-    use fleet_server::packages::PackageId;
+    use fleet_server::domain::packages::PackageId;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -3406,7 +3435,7 @@ async fn a_package_published_on_one_instance_is_listed_by_the_other() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_member_deleted_through_one_instance_leaves_the_deployments_the_other_holds() {
-    use fleet_server::packages::PackageId;
+    use fleet_server::domain::packages::PackageId;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -3421,7 +3450,7 @@ async fn a_member_deleted_through_one_instance_leaves_the_deployments_the_other_
     tokio::task::spawn_blocking(move || {
         on_a.save_configuration(
             "base",
-            fleet_server::configs::Revision {
+            fleet_server::domain::configs::Revision {
                 body: "receivers: {}\n".to_string(),
                 role: String::new(),
                 service_name: "otelcol".to_string(),
@@ -3566,7 +3595,7 @@ async fn a_binding_whose_notice_after_its_commit_is_lost_is_taken_up_at_the_next
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_is_revoked() {
-    use fleet_server::revocation::{Issued, LedgerStore, RegisterBounds, Registered};
+    use fleet_server::trust::revocation::{Issued, LedgerStore, RegisterBounds, Registered};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -3578,13 +3607,13 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
     let old = cert_id(&old);
     let renewed = {
         let der = fleet_tls::certificates(renewed.as_bytes()).expect("pem");
-        fleet_server::ca::facts(der[0].as_ref()).expect("facts")
+        fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts")
     };
     let renewed_id = renewed.id.clone();
 
     // Registered as an instance registers it, through a writer whose notification B takes for its
     // own and so never takes up: a notification missed.
-    let writer = fleet_server::postgres::ledger::PgLedgerStore::new(b.database.clone());
+    let writer = fleet_server::stores::postgres::ledger::PgLedgerStore::new(b.database.clone());
     let predecessor = old.clone();
     let registered = tokio::task::spawn_blocking(move || {
         writer.register_issued(
@@ -3649,7 +3678,7 @@ async fn a_running_instance_closes_the_chain_of_one_killed_at_its_renewal() {
             .take_lease(
                 "killed-host",
                 TIMES.lapse,
-                &fleet_server::postgres::lease::Terms::default(),
+                &fleet_server::stores::postgres::lease::Terms::default(),
             )
             .expect("lease")
             .instance_id
@@ -3885,7 +3914,8 @@ async fn a_restart_requested_through_one_instance_stays_until_the_carrying_insta
 /// Verifies: SRV-peer-is-host-or-certificate, SEC-admission-bootstrap-ca-optional
 #[test]
 fn the_ceiling_on_agent_records_holds_across_instances() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -3927,7 +3957,8 @@ fn the_ceiling_on_agent_records_holds_across_instances() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn many_creations_at_once_on_many_instances_never_pass_the_ceiling() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4033,7 +4064,8 @@ async fn an_agent_forgotten_through_one_instance_has_its_session_ended_by_the_on
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn an_agent_forgotten_through_one_instance_is_not_written_again_by_another() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4085,7 +4117,8 @@ fn an_agent_forgotten_through_one_instance_is_not_written_again_by_another() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn an_agent_rekeyed_at_its_request_keeps_its_stored_record() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4138,7 +4171,8 @@ fn an_agent_rekeyed_at_its_request_keeps_its_stored_record() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_rekeyed_through_one_instance_is_dropped_under_its_old_identity_by_another() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4193,7 +4227,8 @@ async fn an_agent_rekeyed_through_one_instance_is_dropped_under_its_old_identity
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-deployments-and-pinned-rollouts
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_rollout_counts_only_the_agents_it_released_to() {
-    use fleet_server::fleet::{AppState, RolloutError, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::{AppState, RolloutError};
     use opamp::proto::{AgentDescription, AnyValue, KeyValue};
     let Some(schema) = Schema::named() else {
         return;
@@ -4231,7 +4266,7 @@ async fn a_rollout_counts_only_the_agents_it_released_to() {
         }
         on_a.save_configuration(
             "collector",
-            fleet_server::configs::Revision {
+            fleet_server::domain::configs::Revision {
                 body: "receivers: {}".to_string(),
                 role: String::new(),
                 service_name: "otelcol".to_string(),
@@ -4278,7 +4313,8 @@ async fn a_rollout_counts_only_the_agents_it_released_to() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_shutdown_flush_writes_only_the_agents_this_instance_heard_from() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4332,7 +4368,8 @@ fn the_shutdown_flush_writes_only_the_agents_this_instance_heard_from() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_shutdown_flush_leaves_an_agent_that_moved_to_another_instance_as_that_one_wrote_it() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4381,7 +4418,8 @@ fn the_shutdown_flush_leaves_an_agent_that_moved_to_another_instance_as_that_one
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_shutdown_flush_leaves_an_agent_that_moved_away_and_disconnected_as_last_written() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4434,7 +4472,8 @@ fn the_shutdown_flush_leaves_an_agent_that_moved_away_and_disconnected_as_last_w
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_disconnect_is_written_after_an_instance_whose_clock_runs_ahead_held_the_agent() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4482,7 +4521,8 @@ fn a_disconnect_is_written_after_an_instance_whose_clock_runs_ahead_held_the_age
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_batch_that_names_its_instance_anew_counts_as_a_take() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4539,7 +4579,8 @@ fn a_batch_that_names_its_instance_anew_counts_as_a_take() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_goodbye_of_an_agent_forgotten_and_connected_again_is_written() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4581,7 +4622,8 @@ fn the_goodbye_of_an_agent_forgotten_and_connected_again_is_written() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_goodbye_of_an_agent_forgotten_through_another_instance_is_written_where_it_connects_again() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4636,7 +4678,8 @@ fn the_goodbye_of_an_agent_forgotten_through_another_instance_is_written_where_i
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_instance_displaced_by_a_take_that_commits_later_takes_the_agent_back_at_its_next_report() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4776,7 +4819,8 @@ async fn an_agent_whose_connection_moves_is_held_by_the_new_instance_and_no_long
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn of_two_instances_that_take_one_agent_at_once_only_the_one_the_row_names_carries_it() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -4817,7 +4861,8 @@ fn of_two_instances_that_take_one_agent_at_once_only_the_one_the_row_names_carri
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_agent_whose_holder_changes_eleven_times_in_a_minute_is_logged_once_as_a_likely_duplicate() {
-    use fleet_server::fleet::{AppState, Transport};
+    use fleet_server::domain::agent_store::Transport;
+    use fleet_server::fleet::AppState;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -5256,7 +5301,7 @@ fn mark_gateway(instance: &Instance, pki: &Pki, dir: &std::path::Path) {
     let path = |file: &str| dir.join(file).display().to_string();
     std::fs::write(dir.join("ca.pem"), &pki.ca_pem).expect("write");
     std::fs::write(dir.join("ca-key.pem"), &pki.ca_key_pem).expect("write");
-    let signer = fleet_server::ca::ClientCa::from_config(
+    let signer = fleet_server::trust::ca::ClientCa::from_config(
         &toml::from_str::<fleet_server::config::ClientCaConfig>(&format!(
             "cert_file = {:?}\nkey_file = {:?}\n",
             path("ca.pem"),
@@ -5277,8 +5322,8 @@ fn mark_gateway(instance: &Instance, pki: &Pki, dir: &std::path::Path) {
         .sign(
             &csr,
             "gateway-host",
-            &fleet_server::revocation::SubjectValues::default(),
-            fleet_server::pkcs11::UseCase::MemberCsr,
+            &fleet_server::trust::revocation::SubjectValues::default(),
+            fleet_server::trust::pkcs11::UseCase::MemberCsr,
         )
         .expect("sign");
     let host = signed.facts.host.clone().expect("a host");
@@ -5423,9 +5468,9 @@ async fn a_gateway_keeps_its_agents_on_one_instance_and_moves_those_of_a_stopped
         &pki,
         &schema,
         schema.config_on(schema.config.port),
-        fleet_server::throttle::Limits {
+        fleet_server::trust::throttle::Limits {
             max_failures: 1,
-            ..fleet_server::throttle::Limits::default()
+            ..fleet_server::trust::throttle::Limits::default()
         },
     )
     .await;
@@ -5663,8 +5708,8 @@ async fn a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_oth
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[test]
 fn a_configuration_pinned_through_one_instance_is_not_deleted_through_another() {
-    use fleet_server::agent_store::Pin;
-    use fleet_server::configs::{ConfigStore, Removal, Revision};
+    use fleet_server::domain::agent_store::Pin;
+    use fleet_server::domain::configs::{ConfigStore, Removal, Revision};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -5693,7 +5738,7 @@ fn a_configuration_pinned_through_one_instance_is_not_deleted_through_another() 
     a_agents
         .put(
             &uid,
-            &fleet_server::agent_store::PersistedAgent {
+            &fleet_server::domain::agent_store::PersistedAgent {
                 assignment: None,
                 ..released("base", "")
             },
@@ -5731,8 +5776,8 @@ fn a_configuration_pinned_through_one_instance_is_not_deleted_through_another() 
 /// Whether `answer` is the refusal `refusal`, as a database adapter answers it: the database named
 /// before it.
 fn refused_with<T: std::fmt::Debug>(
-    answer: Result<T, fleet_server::packages::PackageError>,
-    refusal: &fleet_server::packages::PackageError,
+    answer: Result<T, fleet_server::domain::packages::PackageError>,
+    refusal: &fleet_server::domain::packages::PackageError,
 ) -> bool {
     let refused = answer.expect_err("refused");
     refused.refusal == refusal.refusal && refused.message.ends_with(&refusal.message)
@@ -5744,7 +5789,7 @@ fn refused_with<T: std::fmt::Debug>(
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[test]
 fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
-    use fleet_server::packages::{PackageId, PackageStore, Platform};
+    use fleet_server::domain::packages::{PackageId, PackageStore, Platform};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -5754,7 +5799,7 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
     let open = || {
         PackageStore::with_backend(
             records(&schema).packages().expect("packages"),
-            Box::new(fleet_server::fs::FsBlobStore::open(blobs.path()).expect("blobs")),
+            Box::new(fleet_server::stores::fs::FsBlobStore::open(blobs.path()).expect("blobs")),
             fleet_server::clock::Elapsed::monotonic(),
         )
         .expect("open")
@@ -5775,14 +5820,14 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
     a_agents
         .put(
             &uid,
-            &fleet_server::agent_store::PersistedAgent {
+            &fleet_server::domain::agent_store::PersistedAgent {
                 assignment: None,
                 ..released("base", "")
             },
         )
         .expect("report");
     let mut record = released("base", "");
-    record.assignment = Some(fleet_server::fleet::Assignment {
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
         deployment: "stable".to_string(),
         package: Some(id.clone()),
         configurations: std::collections::BTreeMap::new(),
@@ -5790,7 +5835,7 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
     a_agents
         .release(&[], &[(uid, record)])
         .expect("roll out through A");
-    let refused = fleet_server::packages::assigned(&id);
+    let refused = fleet_server::domain::packages::assigned(&id);
     assert!(
         refused_with(
             b.put_entry(&id, &windows, b"windows artifact".to_vec()),
@@ -5815,7 +5860,10 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
         "B deletes no entry"
     );
     assert!(
-        refused_with(b.delete_set(&id), &fleet_server::packages::pinned(&id, 1)),
+        refused_with(
+            b.delete_set(&id),
+            &fleet_server::domain::packages::pinned(&id, 1)
+        ),
         "B deletes no Package"
     );
     assert_eq!(
@@ -5834,8 +5882,8 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[test]
 fn a_deployment_released_through_on_one_instance_is_not_deleted_through_another() {
-    use fleet_server::agent_store::Pin;
-    use fleet_server::deployments::{DeploymentError, DeploymentStore};
+    use fleet_server::domain::agent_store::Pin;
+    use fleet_server::domain::deployments::{DeploymentError, DeploymentStore};
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -5854,7 +5902,7 @@ fn a_deployment_released_through_on_one_instance_is_not_deleted_through_another(
     a_agents
         .put(
             &uid,
-            &fleet_server::agent_store::PersistedAgent {
+            &fleet_server::domain::agent_store::PersistedAgent {
                 assignment: None,
                 ..released("base", "")
             },
@@ -5874,7 +5922,7 @@ fn a_deployment_released_through_on_one_instance_is_not_deleted_through_another(
     );
     match b.delete("stable") {
         Err(DeploymentError::Conflict(refusal)) => assert!(
-            refusal.ends_with(&fleet_server::deployments::pinned("stable", 1)),
+            refusal.ends_with(&fleet_server::domain::deployments::pinned("stable", 1)),
             "{refusal}"
         ),
         other => panic!("B deleted it: {other:?}"),
@@ -5898,8 +5946,8 @@ const TAKES_PACKAGES: u64 =
 async fn release_a_package(instance: &Instance) -> usize {
     let state = instance.state.clone();
     tokio::task::spawn_blocking(move || {
-        let id = fleet_server::packages::PackageId::new("otelcol", "1.0.0")?;
-        let linux = fleet_server::packages::Platform::new("linux", "amd64")?;
+        let id = fleet_server::domain::packages::PackageId::new("otelcol", "1.0.0")?;
+        let linux = fleet_server::domain::packages::Platform::new("linux", "amd64")?;
         state.create_package_set(&id)?;
         state.put_package_entry(&id, &linux, &mut &b"v1"[..])?;
         state.put_package_entry_signature(&id, &linux, vec![1; 64])?;
@@ -5959,8 +6007,8 @@ async fn a_package_released_away_through_one_instance_is_deleted_through_another
 
     let on_a = a.state.clone();
     tokio::task::spawn_blocking(move || {
-        let next = fleet_server::packages::PackageId::new("otelcol", "2.0.0")?;
-        let linux = fleet_server::packages::Platform::new("linux", "amd64")?;
+        let next = fleet_server::domain::packages::PackageId::new("otelcol", "2.0.0")?;
+        let linux = fleet_server::domain::packages::Platform::new("linux", "amd64")?;
         on_a.create_package_set(&next)?;
         on_a.put_package_entry(&next, &linux, &mut &b"v2"[..])?;
         on_a.put_package_entry_signature(&next, &linux, vec![2; 64])?;
@@ -5975,8 +6023,10 @@ async fn a_package_released_away_through_one_instance_is_deleted_through_another
 
     let on_b = b.state.clone();
     let deleted = tokio::task::spawn_blocking(move || {
-        on_b.delete_package_set(&fleet_server::packages::PackageId::new("otelcol", "1.0.0")?)
-            .map_err(String::from)
+        on_b.delete_package_set(&fleet_server::domain::packages::PackageId::new(
+            "otelcol", "1.0.0",
+        )?)
+        .map_err(String::from)
     })
     .await
     .expect("delete");
@@ -6064,8 +6114,9 @@ async fn an_agent_carried_by_one_instance_is_read_through_another_that_holds_non
 
     let on_b = b.state.clone();
     let offered = move || {
-        let id = fleet_server::packages::PackageId::new("otelcol", "1.0.0").expect("id");
-        let linux = fleet_server::packages::Platform::new("linux", "amd64").expect("platform");
+        let id = fleet_server::domain::packages::PackageId::new("otelcol", "1.0.0").expect("id");
+        let linux =
+            fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform");
         on_b.offers_artifact("h1", &id, &linux)
     };
     assert!(
@@ -6217,7 +6268,7 @@ async fn a_stored_label_in_the_supervisors_space_matches_nothing_in_the_list() {
         async move {
             tokio::task::spawn_blocking(move || {
                 on_a.list_agents(&fleet_server::fleet::AgentQuery {
-                    filter: fleet_server::listing::AgentFilter {
+                    filter: fleet_server::domain::listing::AgentFilter {
                         selector: std::collections::BTreeMap::from([(
                             key.to_string(),
                             value.to_string(),
@@ -6256,8 +6307,8 @@ async fn a_stored_label_in_the_supervisors_space_matches_nothing_in_the_list() {
 /// after `after`.
 fn page_on(
     instance: &Instance,
-    filter: fleet_server::listing::AgentFilter,
-    after: Option<fleet_server::listing::Position>,
+    filter: fleet_server::domain::listing::AgentFilter,
+    after: Option<fleet_server::domain::listing::Position>,
     limit: usize,
 ) -> fleet_server::fleet::AgentListing {
     instance
@@ -6272,10 +6323,13 @@ fn page_on(
 }
 
 /// The Instance UIDs a filter admits on `instance`.
-fn holding(instance: &Instance, holder: fleet_server::listing::HolderFilter) -> Vec<String> {
+fn holding(
+    instance: &Instance,
+    holder: fleet_server::domain::listing::HolderFilter,
+) -> Vec<String> {
     page_on(
         instance,
-        fleet_server::listing::AgentFilter {
+        fleet_server::domain::listing::AgentFilter {
             holder: Some(holder),
             ..Default::default()
         },
@@ -6295,7 +6349,7 @@ fn holding(instance: &Instance, holder: fleet_server::listing::HolderFilter) -> 
 /// Verifies: API-lists-paged-by-cursor, SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agents_view_names_its_holder_and_the_list_filters_by_it() {
-    use fleet_server::listing::HolderFilter;
+    use fleet_server::domain::listing::HolderFilter;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -6833,14 +6887,14 @@ async fn an_instance_whose_lease_lapsed_while_a_newer_server_migrated_stops_at_i
 /// through `source`; answers the record and its lease.
 async fn signing_record(
     schema: &Schema,
-    key: &fleet_server::pkcs11::TokenKey,
+    key: &fleet_server::trust::pkcs11::TokenKey,
     interval: Duration,
     source: impl FnOnce(
         Arc<Database>,
-        fleet_server::instance::Held,
-    ) -> Box<dyn fleet_server::checkpoint::CheckpointSource>,
+        fleet_server::domain::lease::Held,
+    ) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource>,
 ) -> (
-    Arc<fleet_server::audit_log::AuditLog>,
+    Arc<fleet_server::stores::audit_log::AuditLog>,
     fleet_server::instance::Lease,
     Arc<Database>,
 ) {
@@ -6866,19 +6920,19 @@ async fn signing_record(
         .expect("take")
         .expect("a lease")
     };
-    let signing = fleet_server::audit_log::Signing {
+    let signing = fleet_server::stores::audit_log::Signing {
         interval,
-        ..fleet_server::audit_log::Signing::new(
+        ..fleet_server::stores::audit_log::Signing::new(
             Arc::new(key.clone()),
             source(database.clone(), lease.held()),
         )
     };
-    let audit = fleet_server::audit_log::AuditLog::start_signing(
-        Box::new(fleet_server::postgres::audit::PgAuditStore::new(
+    let audit = fleet_server::stores::audit_log::AuditLog::start_signing(
+        Box::new(fleet_server::stores::postgres::audit::PgAuditStore::new(
             database.clone(),
             lease.held(),
         )),
-        fleet_server::audit_log::Limits::default(),
+        fleet_server::stores::audit_log::Limits::default(),
         Arc::new(fleet_server::clock::SystemClock),
         Some((lease.held(), Some(lease.proof()))),
         None,
@@ -6889,7 +6943,7 @@ async fn signing_record(
 }
 
 /// The checkpoints the schema holds, by their number: the chain each is in and its line.
-fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::checkpoint::Parsed)> {
+fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::stores::checkpoint::Parsed)> {
     schema
         .query(
             "SELECT chain::text || ' ' || line FROM audit_entries \
@@ -6900,7 +6954,7 @@ fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::checkpoint::Par
             let (chain, line) = row.split_once(' ').expect("chain and line");
             (
                 chain.to_string(),
-                fleet_server::checkpoint::parse(line).expect("a checkpoint"),
+                fleet_server::stores::checkpoint::parse(line).expect("a checkpoint"),
             )
         })
         .collect()
@@ -6911,7 +6965,7 @@ fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::checkpoint::Par
 /// Verifies: SEC-append-only-audit-record
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over() {
-    use fleet_server::audit::Audit as _;
+    use fleet_server::domain::audit::Audit as _;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -6922,9 +6976,8 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     let key = test.open().key("[audit] key_label", "audit").expect("key");
     let interval = Duration::from_millis(300);
     let checkpoints = |database: Arc<Database>, held| {
-        Box::new(fleet_server::postgres::checkpoint::Checkpoints::new(
-            database, held,
-        )) as Box<dyn fleet_server::checkpoint::CheckpointSource>
+        Box::new(fleet_server::stores::postgres::checkpoint::Checkpoints::new(database, held))
+            as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
     };
     let (first, first_lease, _) = signing_record(&schema, &key, interval, checkpoints).await;
     let (second, second_lease, _) = signing_record(&schema, &key, interval, checkpoints).await;
@@ -6935,7 +6988,10 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     for _ in 0..3 {
         for audit in [&first, &second] {
             audit
-                .record(fleet_server::audit::Entry::new("host.admitted", "admitted"))
+                .record(fleet_server::domain::audit::Entry::new(
+                    "host.admitted",
+                    "admitted",
+                ))
                 .expect("record");
         }
         tokio::time::sleep(interval).await;
@@ -6985,7 +7041,10 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
         .clone();
     assert!(
         eventually(Duration::from_secs(15), || {
-            let _ = going_on.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
+            let _ = going_on.record(fleet_server::domain::audit::Entry::new(
+                "host.admitted",
+                "admitted",
+            ));
             checkpoints_in(&schema)
                 .iter()
                 .any(|(chain, _)| *chain == other)
@@ -7010,10 +7069,10 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     );
     assert!(going_on.close(Duration::from_secs(5)));
 
-    let spki = fleet_server::checkpoint::CheckpointSigner::public_key_der(&key);
+    let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit::verify(
+        fleet_server::stores::postgres::audit::verify(
             &Database::open(
                 &config,
                 Opening {
@@ -7024,8 +7083,8 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::checkpoint::Check::new(
-                fleet_server::checkpoint::AuditKey::from_der(&spki).expect("key"),
+            Some(fleet_server::stores::checkpoint::Check::new(
+                fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
         )
@@ -7040,10 +7099,10 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
         "DELETE FROM audit_entries WHERE chain = '{signer}'::uuid; \
          DELETE FROM audit_chains WHERE id = '{signer}'::uuid"
     ));
-    let spki = fleet_server::checkpoint::CheckpointSigner::public_key_der(&key);
+    let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit::verify(
+        fleet_server::stores::postgres::audit::verify(
             &Database::open(
                 &config,
                 Opening {
@@ -7054,8 +7113,8 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::checkpoint::Check::new(
-                fleet_server::checkpoint::AuditKey::from_der(&spki).expect("key"),
+            Some(fleet_server::stores::checkpoint::Check::new(
+                fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
         )
@@ -7083,8 +7142,8 @@ struct Racing {
     raced: bool,
 }
 
-impl fleet_server::checkpoint::CheckpointSource for Racing {
-    fn prepare(&mut self) -> Result<Option<fleet_server::checkpoint::Prepared>, String> {
+impl fleet_server::stores::checkpoint::CheckpointSource for Racing {
+    fn prepare(&mut self) -> Result<Option<fleet_server::stores::checkpoint::Prepared>, String> {
         let newest = self
             .schema
             .query("SELECT seq::text || ' ' || hash FROM audit_checkpoint_head");
@@ -7094,8 +7153,8 @@ impl fleet_server::checkpoint::CheckpointSource for Racing {
             self.raced = true;
             self.barrier.wait();
         }
-        Ok(Some(fleet_server::checkpoint::Prepared {
-            tip: (seq > 0).then(|| fleet_server::checkpoint::Tip {
+        Ok(Some(fleet_server::stores::checkpoint::Prepared {
+            tip: (seq > 0).then(|| fleet_server::stores::checkpoint::Tip {
                 checkpoint_seq: seq,
                 hash: hash.to_string(),
                 line: None,
@@ -7126,7 +7185,7 @@ async fn two_signers_racing_leave_one_checkpoint_per_number() {
                 schema,
                 barrier,
                 raced: false,
-            }) as Box<dyn fleet_server::checkpoint::CheckpointSource>
+            }) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
         }
     };
     let interval = Duration::from_secs(60);
@@ -7173,7 +7232,7 @@ async fn two_signers_racing_leave_one_checkpoint_per_number() {
 /// Verifies: SEC-append-only-audit-record
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_after() {
-    use fleet_server::audit::Audit as _;
+    use fleet_server::domain::audit::Audit as _;
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -7184,15 +7243,17 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     let key = test.open().key("[audit] key_label", "audit").expect("key");
     let interval = Duration::from_millis(200);
     let (audit, lease, database) = signing_record(&schema, &key, interval, |database, held| {
-        Box::new(fleet_server::postgres::checkpoint::Checkpoints::new(
-            database, held,
-        )) as Box<dyn fleet_server::checkpoint::CheckpointSource>
+        Box::new(fleet_server::stores::postgres::checkpoint::Checkpoints::new(database, held))
+            as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
     })
     .await;
     let own = lease.held().borrow().clone().expect("held");
     assert!(
         eventually(Duration::from_secs(15), || {
-            let _ = audit.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
+            let _ = audit.record(fleet_server::domain::audit::Entry::new(
+                "host.admitted",
+                "admitted",
+            ));
             checkpoints_in(&schema).len() >= 3
         })
         .await,
@@ -7209,7 +7270,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     ));
     let (pruning, own_chain) = (audit.clone(), own.clone());
     tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit_prune::prune(&database, pruning, Some(own_chain), 365)
+        fleet_server::stores::postgres::audit_prune::prune(&database, pruning, Some(own_chain), 365)
     })
     .await
     .expect("prune")
@@ -7226,10 +7287,10 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
         .iter()
         .all(|(_, parsed)| parsed.checkpoint_seq > 2));
     assert!(audit.close(Duration::from_secs(5)));
-    let spki = fleet_server::checkpoint::CheckpointSigner::public_key_der(&key);
+    let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit::verify(
+        fleet_server::stores::postgres::audit::verify(
             &Database::open(
                 &config,
                 Opening {
@@ -7240,8 +7301,8 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
             )
             .expect("open"),
             None,
-            Some(fleet_server::checkpoint::Check::new(
-                fleet_server::checkpoint::AuditKey::from_der(&spki).expect("key"),
+            Some(fleet_server::stores::checkpoint::Check::new(
+                fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
         )
@@ -7257,16 +7318,16 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
 /// lock. How a test hands the signing from one instance to another while both run.
 struct Turn {
     database: Arc<Database>,
-    held: fleet_server::instance::Held,
-    inner: Option<fleet_server::postgres::checkpoint::Checkpoints>,
+    held: fleet_server::domain::lease::Held,
+    inner: Option<fleet_server::stores::postgres::checkpoint::Checkpoints>,
     signs: Arc<std::sync::Mutex<&'static str>>,
     me: &'static str,
     /// Counts the rounds this source passed since it was not its turn, where a test names it.
     passed: Option<Arc<std::sync::atomic::AtomicU64>>,
 }
 
-impl fleet_server::checkpoint::CheckpointSource for Turn {
-    fn prepare(&mut self) -> Result<Option<fleet_server::checkpoint::Prepared>, String> {
+impl fleet_server::stores::checkpoint::CheckpointSource for Turn {
+    fn prepare(&mut self) -> Result<Option<fleet_server::stores::checkpoint::Prepared>, String> {
         if *self.signs.lock().expect("turn") != self.me {
             self.inner = None;
             if let Some(passed) = &self.passed {
@@ -7277,7 +7338,7 @@ impl fleet_server::checkpoint::CheckpointSource for Turn {
         let (database, held) = (self.database.clone(), self.held.clone());
         self.inner
             .get_or_insert_with(|| {
-                fleet_server::postgres::checkpoint::Checkpoints::new(database, held)
+                fleet_server::stores::postgres::checkpoint::Checkpoints::new(database, held)
             })
             .prepare()
     }
@@ -7289,8 +7350,8 @@ fn turn(
     me: &'static str,
 ) -> impl FnOnce(
     Arc<Database>,
-    fleet_server::instance::Held,
-) -> Box<dyn fleet_server::checkpoint::CheckpointSource> {
+    fleet_server::domain::lease::Held,
+) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource> {
     counted_turn(signs, me, None)
 }
 
@@ -7301,8 +7362,8 @@ fn counted_turn(
     passed: Option<Arc<std::sync::atomic::AtomicU64>>,
 ) -> impl FnOnce(
     Arc<Database>,
-    fleet_server::instance::Held,
-) -> Box<dyn fleet_server::checkpoint::CheckpointSource> {
+    fleet_server::domain::lease::Held,
+) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource> {
     let signs = signs.clone();
     move |database, held| {
         Box::new(Turn {
@@ -7312,7 +7373,7 @@ fn counted_turn(
             signs,
             me,
             passed,
-        }) as Box<dyn fleet_server::checkpoint::CheckpointSource>
+        }) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
     }
 }
 
@@ -7338,12 +7399,12 @@ async fn nobody_signs(
 /// The record in `schema` checked against the checkpoints `key` signed.
 async fn verified_against(
     schema: &Schema,
-    key: &fleet_server::pkcs11::TokenKey,
-) -> fleet_server::postgres::audit::Verified {
-    let spki = fleet_server::checkpoint::CheckpointSigner::public_key_der(key);
+    key: &fleet_server::trust::pkcs11::TokenKey,
+) -> fleet_server::stores::postgres::audit::Verified {
+    let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit::verify(
+        fleet_server::stores::postgres::audit::verify(
             &Database::open(
                 &config,
                 Opening {
@@ -7354,8 +7415,8 @@ async fn verified_against(
             )
             .expect("open"),
             None,
-            Some(fleet_server::checkpoint::Check::new(
-                fleet_server::checkpoint::AuditKey::from_der(&spki).expect("key"),
+            Some(fleet_server::stores::checkpoint::Check::new(
+                fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
         )
@@ -7367,8 +7428,11 @@ async fn verified_against(
 
 /// Waits until two more checkpoints are signed than now, the instances deciding meanwhile: what
 /// was written before is then covered.
-async fn two_more_checkpoints(schema: &Schema, deciding: &[&fleet_server::audit_log::AuditLog]) {
-    use fleet_server::audit::Audit as _;
+async fn two_more_checkpoints(
+    schema: &Schema,
+    deciding: &[&fleet_server::stores::audit_log::AuditLog],
+) {
+    use fleet_server::domain::audit::Audit as _;
     let newest = |schema: &Schema| {
         checkpoints_in(schema)
             .last()
@@ -7378,7 +7442,10 @@ async fn two_more_checkpoints(schema: &Schema, deciding: &[&fleet_server::audit_
     assert!(
         eventually(Duration::from_secs(15), || {
             for audit in deciding {
-                let _ = audit.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
+                let _ = audit.record(fleet_server::domain::audit::Entry::new(
+                    "host.admitted",
+                    "admitted",
+                ));
             }
             newest(schema) >= from + 2
         })
@@ -7390,11 +7457,11 @@ async fn two_more_checkpoints(schema: &Schema, deciding: &[&fleet_server::audit_
 /// Prunes the record on `database` for the chain `own` to 365 days.
 async fn prune_now(
     database: Arc<Database>,
-    audit: Arc<fleet_server::audit_log::AuditLog>,
+    audit: Arc<fleet_server::stores::audit_log::AuditLog>,
     own: String,
-) -> Vec<fleet_server::postgres::audit_prune::Pruned> {
+) -> Vec<fleet_server::stores::postgres::audit_prune::Pruned> {
     tokio::task::spawn_blocking(move || {
-        fleet_server::postgres::audit_prune::prune(&database, audit, Some(own), 365)
+        fleet_server::stores::postgres::audit_prune::prune(&database, audit, Some(own), 365)
     })
     .await
     .expect("prune")
@@ -7518,9 +7585,15 @@ async fn one_prune_frees_checkpoints_after_several_signer_changes() {
             .count();
         assert!(
             eventually(Duration::from_secs(15), || {
-                use fleet_server::audit::Audit as _;
-                let _ = a.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
-                let _ = b.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
+                use fleet_server::domain::audit::Audit as _;
+                let _ = a.record(fleet_server::domain::audit::Entry::new(
+                    "host.admitted",
+                    "admitted",
+                ));
+                let _ = b.record(fleet_server::domain::audit::Entry::new(
+                    "host.admitted",
+                    "admitted",
+                ));
                 checkpoints_in(&schema)
                     .iter()
                     .filter(|(signer, _)| signer == chain)
@@ -7635,7 +7708,7 @@ fn last_entry(schema: &Schema, chain: &str, below: Option<u64>) -> (u64, String)
 /// entry of `into` as whoever can write the database can: its `prev` right, no checkpoint after.
 fn forge_pruned(schema: &Schema, into: &str, pruned_chain: &str, last_seq: u64, last_hash: &str) {
     let (seq, line) = last_entry(schema, into, None);
-    let entry = fleet_server::audit::Entry::new("audit.pruned", "recorded")
+    let entry = fleet_server::domain::audit::Entry::new("audit.pruned", "recorded")
         .with("pruned_chain", pruned_chain.to_string())
         .with("last_seq", last_seq)
         .with("last_hash", last_hash.to_string())
@@ -7647,11 +7720,11 @@ fn forge_pruned(schema: &Schema, into: &str, pruned_chain: &str, last_seq: u64, 
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::audit_log::render(
+    let forged = fleet_server::stores::audit_log::render(
         seq + 1,
         now,
         &entry,
-        &fleet_server::audit_log::line_hash(&line),
+        &fleet_server::stores::audit_log::line_hash(&line),
     );
     schema.sql(&format!(
         "INSERT INTO audit_entries (chain, seq, line) VALUES ('{into}'::uuid, {}, $q${forged}$q$)",
@@ -7662,10 +7735,10 @@ fn forge_pruned(schema: &Schema, into: &str, pruned_chain: &str, last_seq: u64, 
 /// A signs, naming B's chain; then the signing stops, so what follows is the unsigned tail.
 async fn signed_then_still(
     schema: &Schema,
-    key: &fleet_server::pkcs11::TokenKey,
+    key: &fleet_server::trust::pkcs11::TokenKey,
 ) -> (
-    Arc<fleet_server::audit_log::AuditLog>,
-    Arc<fleet_server::audit_log::AuditLog>,
+    Arc<fleet_server::stores::audit_log::AuditLog>,
+    Arc<fleet_server::stores::audit_log::AuditLog>,
     String,
     String,
     [fleet_server::instance::Lease; 2],
@@ -7712,7 +7785,7 @@ async fn a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails() {
         &a_chain,
         &b_chain,
         b_seq,
-        &fleet_server::audit_log::line_hash(&b_line),
+        &fleet_server::stores::audit_log::line_hash(&b_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -7757,7 +7830,7 @@ async fn a_young_cut_with_a_forged_prune_in_the_unsigned_tail_fails() {
         &a_chain,
         &b_chain,
         cut,
-        &fleet_server::audit_log::line_hash(&cut_line),
+        &fleet_server::stores::audit_log::line_hash(&cut_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -7801,7 +7874,7 @@ fn forge_pruned_at(
     last_seq: u64,
     last_hash: &str,
 ) {
-    let entry = fleet_server::audit::Entry::new("audit.pruned", "recorded")
+    let entry = fleet_server::domain::audit::Entry::new("audit.pruned", "recorded")
         .with("pruned_chain", pruned_chain.to_string())
         .with("last_seq", last_seq)
         .with("last_hash", last_hash.to_string())
@@ -7813,11 +7886,11 @@ fn forge_pruned_at(
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::audit_log::render(
+    let forged = fleet_server::stores::audit_log::render(
         seq,
         now,
         &entry,
-        &fleet_server::audit_log::line_hash(prev_line),
+        &fleet_server::stores::audit_log::line_hash(prev_line),
     );
     schema.sql(&format!(
         "INSERT INTO audit_entries (chain, seq, line) VALUES ('{into}'::uuid, {seq}, $q${forged}$q$)"
@@ -7857,7 +7930,7 @@ async fn a_young_cut_excused_by_a_prune_inside_it_fails() {
         &prev_line,
         &b_chain,
         head,
-        &fleet_server::audit_log::line_hash(&head_line),
+        &fleet_server::stores::audit_log::line_hash(&head_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -7910,10 +7983,13 @@ async fn chains_cut_with_prunes_that_excuse_each_other_fail() {
     let newest_seq = |chain: &str| last_entry(&schema, chain, None).0;
     let (b_from, c_from) = (newest_seq(&b_chain), newest_seq(&c_chain));
     {
-        use fleet_server::audit::Audit as _;
+        use fleet_server::domain::audit::Audit as _;
         for audit in [&b, &c] {
             for _ in 0..3 {
-                let _ = audit.record(fleet_server::audit::Entry::new("host.admitted", "admitted"));
+                let _ = audit.record(fleet_server::domain::audit::Entry::new(
+                    "host.admitted",
+                    "admitted",
+                ));
             }
         }
     }
@@ -7954,7 +8030,7 @@ async fn chains_cut_with_prunes_that_excuse_each_other_fail() {
         let (_, prev_line) = last_entry(&schema, chain, Some(cut - 1));
         (
             head,
-            fleet_server::audit_log::line_hash(&head_line),
+            fleet_server::stores::audit_log::line_hash(&head_line),
             cut,
             prev_line,
         )
@@ -8059,9 +8135,13 @@ fn hold_the_prune_lock(schema: &Schema) -> impl Drop {
 /// was open. Answers A's record, A's chain and C's chain.
 async fn closed_chain_named_once_then_old(
     schema: &Schema,
-    key: &fleet_server::pkcs11::TokenKey,
+    key: &fleet_server::trust::pkcs11::TokenKey,
     c_pruned_first: bool,
-) -> (Arc<fleet_server::audit_log::AuditLog>, String, String) {
+) -> (
+    Arc<fleet_server::stores::audit_log::AuditLog>,
+    String,
+    String,
+) {
     let signs = Arc::new(std::sync::Mutex::new("a"));
     let interval = Duration::from_millis(200);
     let (a, a_lease, a_database) = signing_record(schema, key, interval, turn(&signs, "a")).await;

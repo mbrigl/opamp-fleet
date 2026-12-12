@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/api.rs`, the floors' store in `crates/fleet-server/src/fs/` and `crates/fleet-server/src/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
+- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/domain/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/operator_plane/api.rs`, the floors' store in `crates/fleet-server/src/stores/fs/` and `crates/fleet-server/src/stores/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/stores/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/agent_plane/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
 
 ## Context
 
@@ -459,8 +459,8 @@ None.
     (`crates/fleet-agent/src/platform/storage.rs`; `crates/fleet-agent/src/supervisor/mod.rs`).
   - `crates/fleet-core/src/version.rs` (`precedence`), which returns `None` when either side does
     not parse.
-  - `crates/fleet-server/src/packages.rs` (`validate_identity_token`, `PackageId::new`), the one
-    gate every write and every load goes through.
+  - `crates/fleet-server/src/domain/packages.rs` (`validate_identity_token`, `PackageId::new`), the
+    one gate every write and every load goes through.
   - `crates/fleet-agent/src/reconfigure.rs` (`purge_removed`), which deletes the whole Supervisor
     directory.
   - `crates/fleet-agent/src/packages/update/installer.rs`, the self-update's refusal of a value that
@@ -546,19 +546,19 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
   `a_package_is_created_only_under_a_semver_version` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs), and
   `a_write_takes_a_semver_version_and_a_load_any_token` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs).
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs).
 - **Server store** (clause 3):
   - A store holding a Package `otelcol@1.19` opens and warns, naming the Package. That Package is
     no candidate for an Agent that reports nothing
     (`a_stored_package_whose_version_is_not_semver_loads_and_is_no_candidate` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
+    [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs)).
   - An entry write, a signature write and adding it to a Deployment are each answered `400`. Its
     `DELETE` succeeds while nothing pins it
     (`a_stored_package_whose_version_is_not_semver_takes_no_write_and_can_be_deleted` in
     [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
   - An Agent record whose assignment pins it loads, and that Agent is still offered the Package
     (`an_assignment_pinning_a_non_semver_package_loads` in
-    [`fs/agents.rs`](../../crates/fleet-server/src/fs/agents.rs)).
+    [`fs/agents.rs`](../../crates/fleet-server/src/stores/fs/agents.rs)).
 - **Server floors** (clauses 15, 23). These tests show the following:
   - `PUT`, `GET` and `DELETE` of `/api/v1/package-floors` work in both stores. A `PUT` below the
     stored floor is answered `409`.
@@ -570,15 +570,15 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
 
   The tests:
   - `a_floor_is_raised_and_never_lowered` and `a_floor_signature_is_checked_and_never_refused`
-    in [`floors.rs`](../../crates/fleet-server/src/floors.rs);
+    in [`floors.rs`](../../crates/fleet-server/src/domain/floors.rs);
   - `the_floor_port_contract_holds_on_postgres` and
     `the_floor_port_contract_holds_on_the_filesystem` in
-    [`postgres/floors.rs`](../../crates/fleet-server/src/postgres/floors.rs);
+    [`postgres/floors.rs`](../../crates/fleet-server/src/stores/postgres/floors.rs);
   - `a_floor_is_put_listed_raised_never_lowered_and_deleted` and
     `every_change_of_a_floor_is_audited` in
     [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
   - `the_floors_file_is_part_of_the_layout` in
-    [`fs/mod.rs`](../../crates/fleet-server/src/fs/mod.rs);
+    [`fs/mod.rs`](../../crates/fleet-server/src/stores/fs/mod.rs);
   - `the_floors_are_handed_to_a_member_and_refused_to_a_revoked_certificate` and
     `the_floors_are_refused_to_an_enrolling_host` in
     [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs);
@@ -592,7 +592,7 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
   with `store = "postgres"` fails startup naming `server migrate-to-postgres`. An old `audit/` is
   kept as the archive, and the Server creates none
   (`a_data_dir_beside_the_database_holds_the_blobs_alone` in
-  [`fs/mod.rs`](../../crates/fleet-server/src/fs/mod.rs)).
+  [`fs/mod.rs`](../../crates/fleet-server/src/stores/fs/mod.rs)).
 - **opamp-fleetctl** (clauses 4, 6, 14, 22):
   - `package sign --version 1.19` fails naming the version, without reading the key file. So does
     a signing file with an entry at `1.19`

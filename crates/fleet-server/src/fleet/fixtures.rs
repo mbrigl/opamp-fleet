@@ -7,10 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use opamp::proto::AgentToServer;
 
-use crate::agent_store::{Creation, Pin};
-use crate::configs::Revision;
-use crate::packages::Platform;
-use crate::revocation::Presented;
+use crate::domain::agent_store::{Creation, Pin};
+use crate::domain::configs::Revision;
+use crate::domain::packages::Platform;
+use crate::trust::revocation::Presented;
 
 use super::*;
 
@@ -34,8 +34,8 @@ pub(super) fn report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     }
 }
 
-pub(super) fn organization(name: &str) -> crate::revocation::SubjectValues {
-    crate::revocation::SubjectValues {
+pub(super) fn organization(name: &str) -> crate::trust::revocation::SubjectValues {
+    crate::trust::revocation::SubjectValues {
         organization: name.to_string(),
         ..Default::default()
     }
@@ -85,7 +85,7 @@ impl Clock for Manual {
 pub(super) fn report_listed(
     state: &AppState,
     host: &str,
-    subject: crate::revocation::SubjectValues,
+    subject: crate::trust::revocation::SubjectValues,
     uid: InstanceUid,
     seq: u64,
     capabilities: u64,
@@ -126,8 +126,8 @@ pub(super) fn report_listed(
 /// count every page names.
 pub(super) fn listed(
     state: &AppState,
-    filter: crate::listing::AgentFilter,
-    sort: crate::listing::AgentSort,
+    filter: crate::domain::listing::AgentFilter,
+    sort: crate::domain::listing::AgentSort,
     descending: bool,
 ) -> Vec<InstanceUid> {
     let mut query = AgentQuery {
@@ -172,7 +172,7 @@ pub(super) fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocati
         .expect("entry");
     let revocations = Arc::new(
         Revocations::open(
-            Box::new(crate::fs::FsLedgerStore::open(dir).expect("ledger")),
+            Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
             Arc::new(crate::clock::SystemClock),
             Vec::new(),
         )
@@ -223,7 +223,7 @@ pub(super) fn body(text: &str) -> Revision {
 pub(super) fn hosted_fleet(dir: &std::path::Path) -> AppState {
     let revocations = Arc::new(
         Revocations::open(
-            Box::new(crate::fs::FsLedgerStore::open(dir).expect("ledger")),
+            Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
             Arc::new(crate::clock::SystemClock),
             Vec::new(),
         )
@@ -282,7 +282,7 @@ pub(super) fn queued(stored: &dyn AgentStore, uid: &InstanceUid) -> Option<bool>
 pub(super) fn report_over(
     state: &AppState,
     host: &str,
-    subject: crate::revocation::SubjectValues,
+    subject: crate::trust::revocation::SubjectValues,
     uid: InstanceUid,
     pairs: &[(&str, &str)],
 ) -> Processed {
@@ -439,7 +439,7 @@ impl AgentStore for Hooked {
     fn query(
         &self,
         only: Option<&[InstanceUid]>,
-    ) -> Result<Vec<(InstanceUid, crate::agent_store::StoredAgent)>, String> {
+    ) -> Result<Vec<(InstanceUid, crate::domain::agent_store::StoredAgent)>, String> {
         if only.is_none() {
             self.whole_queries.fetch_add(1, Ordering::SeqCst);
         }
@@ -447,12 +447,15 @@ impl AgentStore for Hooked {
     }
     fn query_page(
         &self,
-        query: &crate::agent_store::PageQuery<'_>,
-    ) -> Result<crate::agent_store::AgentPage, String> {
+        query: &crate::domain::agent_store::PageQuery<'_>,
+    ) -> Result<crate::domain::agent_store::AgentPage, String> {
         probed(&self.probe, "query_page", None);
         self.inner.query_page(query)
     }
-    fn reported_values(&self, limit: usize) -> Result<crate::agent_store::ReportedValues, String> {
+    fn reported_values(
+        &self,
+        limit: usize,
+    ) -> Result<crate::domain::agent_store::ReportedValues, String> {
         self.inner.reported_values(limit)
     }
     fn is_shared(&self) -> bool {
@@ -547,7 +550,7 @@ impl AgentStore for Hooked {
         &self,
         uid: &InstanceUid,
         silent_before_ms: u64,
-    ) -> Result<Option<crate::agent_store::Silenced>, String> {
+    ) -> Result<Option<crate::domain::agent_store::Silenced>, String> {
         self.inner.remove_if_silent(uid, silent_before_ms)
     }
     fn take(
@@ -555,7 +558,7 @@ impl AgentStore for Hooked {
         uid: &InstanceUid,
         holder: &str,
         last_seen_ms: u64,
-    ) -> Result<Option<crate::agent_store::Taken>, String> {
+    ) -> Result<Option<crate::domain::agent_store::Taken>, String> {
         probed(&self.probe, "take", Some(uid));
         if self.failing_takes.load(Ordering::SeqCst) {
             return Err("the take is not written".to_string());
@@ -612,7 +615,7 @@ impl AgentStore for Hooked {
     }
     fn release(
         &self,
-        revisions: &[crate::configs::Pinned],
+        revisions: &[crate::domain::configs::Pinned],
         agents: &[(InstanceUid, PersistedAgent)],
     ) -> Result<Vec<InstanceUid>, String> {
         self.inner.release(revisions, agents)
@@ -628,11 +631,11 @@ impl AgentStore for Hooked {
 /// An instance on `database`, its Agent records in `agents`, and the host register on the
 /// database read at once: what another instance binds after this is not known to it.
 pub(super) fn on_postgres(
-    database: &Arc<crate::postgres::Database>,
+    database: &Arc<crate::stores::postgres::Database>,
     agents: Box<dyn AgentStore>,
 ) -> AppState {
     let revocations = Revocations::open(
-        Box::new(crate::postgres::ledger::PgLedgerStore::new(
+        Box::new(crate::stores::postgres::ledger::PgLedgerStore::new(
             database.clone(),
         )),
         Arc::new(crate::clock::SystemClock),
@@ -641,7 +644,7 @@ pub(super) fn on_postgres(
     .expect("revocations");
     AppState::with_stores(
         agents,
-        Box::new(crate::postgres::configs::PgConfigBackend::new(
+        Box::new(crate::stores::postgres::configs::PgConfigBackend::new(
             database.clone(),
         )),
         Box::new(crate::clock::SystemClock),
@@ -652,7 +655,7 @@ pub(super) fn on_postgres(
 
 /// An instance on PostgreSQL with package delivery, its blobs under `dir`.
 pub(super) fn delivering_on(
-    database: &Arc<crate::postgres::Database>,
+    database: &Arc<crate::stores::postgres::Database>,
     agents: Box<dyn AgentStore>,
     dir: &std::path::Path,
 ) -> AppState {
@@ -699,7 +702,7 @@ pub(super) fn of_host(host: &str) -> Presented {
     Presented {
         id: CertId::new(b"CA", host),
         host: Some(host.to_string()),
-        subject_values: crate::revocation::SubjectValues::default(),
+        subject_values: crate::trust::revocation::SubjectValues::default(),
         not_after_ms: u64::MAX,
         key_fingerprint: String::new(),
     }
@@ -715,7 +718,7 @@ pub(super) fn with_probed_register(
     let revocations = Arc::new(
         Revocations::open(
             Box::new(ProbedLedger {
-                inner: Box::new(crate::fs::FsLedgerStore::open(dir).expect("ledger")),
+                inner: Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
                 probe,
             }),
             Arc::new(crate::clock::SystemClock),
@@ -748,25 +751,25 @@ pub(super) fn until(what: &str, done: impl Fn() -> bool) {
 /// A ledger store that runs a probe before each write a report makes of the host register:
 /// binding an `instance_uid`, writing a Host and moving a binding.
 pub(super) struct ProbedLedger {
-    pub(super) inner: Box<dyn crate::revocation::LedgerStore>,
+    pub(super) inner: Box<dyn crate::trust::revocation::LedgerStore>,
     pub(super) probe: Probe,
 }
 
-impl crate::revocation::LedgerStore for ProbedLedger {
+impl crate::trust::revocation::LedgerStore for ProbedLedger {
     fn read_issued(
         &self,
-        id: &crate::revocation::CertId,
-    ) -> Result<Option<crate::revocation::Issued>, String> {
+        id: &crate::trust::revocation::CertId,
+    ) -> Result<Option<crate::trust::revocation::Issued>, String> {
         self.inner.read_issued(id)
     }
     fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
         self.inner.host_holds(host, issuers)
     }
 
-    fn load(&self) -> Result<crate::revocation::Ledger, String> {
+    fn load(&self) -> Result<crate::trust::revocation::Ledger, String> {
         self.inner.load()
     }
-    fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+    fn put_issued(&self, issued: &crate::trust::revocation::Issued) -> Result<(), String> {
         self.inner.put_issued(issued)
     }
     fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
@@ -774,25 +777,25 @@ impl crate::revocation::LedgerStore for ProbedLedger {
     }
     fn register_issued(
         &self,
-        issued: &crate::revocation::Issued,
-        bounds: &crate::revocation::RegisterBounds,
-    ) -> Result<crate::revocation::Registered, String> {
+        issued: &crate::trust::revocation::Issued,
+        bounds: &crate::trust::revocation::RegisterBounds,
+    ) -> Result<crate::trust::revocation::Registered, String> {
         self.inner.register_issued(issued, bounds)
     }
     fn register_minting(
         &self,
-        issued: &crate::revocation::Issued,
-        bounds: &crate::revocation::RegisterBounds,
-        mint: Option<(&str, &crate::revocation::Host)>,
+        issued: &crate::trust::revocation::Issued,
+        bounds: &crate::trust::revocation::RegisterBounds,
+        mint: Option<(&str, &crate::trust::revocation::Host)>,
         bootstrap: Option<&CertId>,
-    ) -> Result<crate::revocation::Registered, String> {
+    ) -> Result<crate::trust::revocation::Registered, String> {
         self.inner.register_minting(issued, bounds, mint, bootstrap)
     }
     fn add_revocation(
         &self,
-        entry: &crate::revocation::Revocation,
+        entry: &crate::trust::revocation::Revocation,
         bound: usize,
-    ) -> Result<crate::revocation::Added, String> {
+    ) -> Result<crate::trust::revocation::Added, String> {
         self.inner.add_revocation(entry, bound)
     }
     fn list_version(&self) -> Option<u64> {
@@ -801,7 +804,11 @@ impl crate::revocation::LedgerStore for ProbedLedger {
     fn remove_revocation(&self, id: &str) -> Result<bool, String> {
         self.inner.remove_revocation(id)
     }
-    fn bind(&self, instance_uid: &str, host: &str) -> Result<crate::revocation::Bound, String> {
+    fn bind(
+        &self,
+        instance_uid: &str,
+        host: &str,
+    ) -> Result<crate::trust::revocation::Bound, String> {
         (self.probe)("bind", None);
         self.inner.bind(instance_uid, host)
     }
@@ -809,8 +816,8 @@ impl crate::revocation::LedgerStore for ProbedLedger {
         &self,
         instance_uid: &str,
         host: &str,
-        row: &crate::revocation::Host,
-    ) -> Result<crate::revocation::Bound, String> {
+        row: &crate::trust::revocation::Host,
+    ) -> Result<crate::trust::revocation::Bound, String> {
         (self.probe)("bind_seen", None);
         self.inner.bind_seen(instance_uid, host, row)
     }
@@ -821,7 +828,7 @@ impl crate::revocation::LedgerStore for ProbedLedger {
         &self,
         old: &str,
         new: &str,
-    ) -> Result<Option<(String, crate::revocation::Bound)>, String> {
+    ) -> Result<Option<(String, crate::trust::revocation::Bound)>, String> {
         (self.probe)("rebind", None);
         self.inner.rebind(old, new)
     }
@@ -831,11 +838,14 @@ impl crate::revocation::LedgerStore for ProbedLedger {
     fn writes_hosts_by_act(&self) -> bool {
         self.inner.writes_hosts_by_act()
     }
-    fn write_host_act(&self, act: &crate::revocation::HostAct) -> Result<bool, String> {
+    fn write_host_act(&self, act: &crate::trust::revocation::HostAct) -> Result<bool, String> {
         (self.probe)("write_host_act", None);
         self.inner.write_host_act(act)
     }
-    fn save_hosts(&self, hosts: &BTreeMap<String, crate::revocation::Host>) -> Result<(), String> {
+    fn save_hosts(
+        &self,
+        hosts: &BTreeMap<String, crate::trust::revocation::Host>,
+    ) -> Result<(), String> {
         (self.probe)("save_hosts", None);
         self.inner.save_hosts(hosts)
     }
@@ -843,10 +853,10 @@ impl crate::revocation::LedgerStore for ProbedLedger {
 
 /// The Deployment the stored assignment of `uid` was released through.
 pub(super) fn released_through(
-    database: &Arc<crate::postgres::Database>,
+    database: &Arc<crate::stores::postgres::Database>,
     uid: &InstanceUid,
 ) -> Option<String> {
-    crate::postgres::agents::PgAgentStore::new(database.clone())
+    crate::stores::postgres::agents::PgAgentStore::new(database.clone())
         .get(uid)
         .expect("read")
         .and_then(|stored| stored.assignment)

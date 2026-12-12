@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// The files that reach a token, by their path from the workspace's `crates` directory.
 const USERS: &[&str] = &[
-    "fleet-server/src/pkcs11.rs",
+    "fleet-server/src/trust/pkcs11.rs",
     "fleet-tools/src/token.rs",
     "fleet-tools/src/pki.rs",
 ];

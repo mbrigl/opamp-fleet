@@ -35,12 +35,12 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
-use crate::configs::Configuration;
-use crate::deployments::Deployment;
-use crate::fs;
-use crate::packages::{Entry, Package, PackageId, Platform};
-use crate::revocation::{Host, Issued, LedgerStore as _};
+use crate::domain::configs::Configuration;
+use crate::domain::deployments::Deployment;
+use crate::domain::packages::{Entry, Package, PackageId, Platform};
+use crate::stores::fs;
+use crate::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
+use crate::trust::revocation::{Host, Issued, LedgerStore as _};
 
 /// What a migration did, line by line, and whether all of the trust data made it.
 #[derive(Debug, Default)]
@@ -414,7 +414,7 @@ fn carry_packages(
     signatures: &Signatures,
     report: &mut Report,
 ) -> Result<BTreeSet<PackageId>, String> {
-    use crate::blobs::BlobStore as _;
+    use crate::domain::blobs::BlobStore as _;
     let mut carried = BTreeSet::new();
     if !packages_dir.exists() {
         report.line(format!(
@@ -596,11 +596,11 @@ fn carry_configurations(
                 continue;
             }
         };
-        if let Err(e) = crate::configs::validate_name(&config.name) {
+        if let Err(e) = crate::domain::configs::validate_name(&config.name) {
             report.line(format!("dropped: {} — {e}", path.display()));
             continue;
         }
-        if crate::configs::check_type(&config.saved).is_err() {
+        if crate::domain::configs::check_type(&config.saved).is_err() {
             report.line(format!(
                 "listed: Configuration {} was not carried — it has no Agent type (service_name), \
                  which every Configuration needs (SRV-deployments-and-pinned-rollouts); save it \
@@ -769,7 +769,7 @@ fn assignment(
 /// migration has just reported as carried (SRV-state-stores-contract-pair §26).
 struct Beginning;
 
-impl crate::fleet::Clock for Beginning {
+impl crate::domain::time::Clock for Beginning {
     fn now_ms(&self) -> u64 {
         0
     }
@@ -789,15 +789,15 @@ fn check_opens(data_dir: &Path, report: &mut Report) {
 /// `[enrolment]` and without its `bootstrap_ca`, with the artifacts under `blobs/` and without the
 /// revocation list's authorities, which the list reads only after it opened.
 fn open_every_store(data_dir: &Path) -> Result<(), String> {
-    use crate::audit_log::AuditStore as _;
+    use crate::stores::audit_log::AuditStore as _;
     fs::open_data_dir(data_dir, true)?;
     let records = crate::Records::Files(data_dir.to_path_buf());
-    let clock: std::sync::Arc<dyn crate::fleet::Clock> = std::sync::Arc::new(Beginning);
-    crate::enrolment::Enrolment::open_on(clock.clone(), records.enrolment())?;
-    crate::bootstrap::BootstrapCertificates::on(None, &records, clock.clone())?;
-    crate::revocation::Revocations::open(records.ledger()?, clock, Vec::new())?;
-    crate::floors::PackageFloors::open(records.floors())?;
-    let (packages, _) = crate::packages::PackageStore::open_on(
+    let clock: std::sync::Arc<dyn crate::domain::time::Clock> = std::sync::Arc::new(Beginning);
+    crate::trust::enrolment::Enrolment::open_on(clock.clone(), records.enrolment())?;
+    crate::trust::bootstrap::BootstrapCertificates::on(None, &records, clock.clone())?;
+    crate::trust::revocation::Revocations::open(records.ledger()?, clock, Vec::new())?;
+    crate::domain::floors::PackageFloors::open(records.floors())?;
+    let (packages, _) = crate::domain::packages::PackageStore::open_on(
         &records,
         Some(data_dir),
         &crate::config::BlobsConfig::default(),
@@ -823,10 +823,10 @@ fn copy_owner_only(from: &Path, to: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_store::AgentStore as _;
-    use crate::configs::{revision_hash, Revision};
-    use crate::deployments::DeploymentBackend as _;
-    use crate::revocation::{CertId, Facts};
+    use crate::domain::agent_store::AgentStore as _;
+    use crate::domain::configs::{revision_hash, Revision};
+    use crate::domain::deployments::DeploymentBackend as _;
+    use crate::trust::revocation::{CertId, Facts};
     use sha2::{Digest, Sha256};
 
     fn write(path: &Path, contents: impl AsRef<[u8]>) {
@@ -925,11 +925,11 @@ mod tests {
 
         let first = format!(
             r#"{{"seq":1,"prev":"{}","event":"server.started"}}"#,
-            crate::audit_log::GENESIS
+            crate::stores::audit_log::GENESIS
         );
         let second = format!(
             r#"{{"seq":2,"prev":"{}","event":"enrolment.window"}}"#,
-            crate::audit_log::line_hash(&first)
+            crate::stores::audit_log::line_hash(&first)
         );
         let audit = format!("{first}\n{second}\n");
         write(&config_dir.join("audit/audit-1.jsonl"), &audit);
@@ -1089,7 +1089,8 @@ mod tests {
 
         // Packages: the artifact is a blob, signed as its Deployments held it; the referenced
         // entry is dropped with a line.
-        let packages = crate::packages::PackageStore::open(data_dir.clone()).expect("packages");
+        let packages =
+            crate::domain::packages::PackageStore::open(data_dir.clone()).expect("packages");
         let id = PackageId::new("otelcol", "1.0.0").expect("id");
         let summary = packages.summary(&id).expect("carried");
         assert_eq!(summary.entries.len(), 1);
@@ -1202,7 +1203,7 @@ mod tests {
             text.contains("unsigned — Deployments canary, stable held different signatures"),
             "{text}"
         );
-        let packages = crate::packages::PackageStore::open(data_dir).expect("packages");
+        let packages = crate::domain::packages::PackageStore::open(data_dir).expect("packages");
         let id = PackageId::new("otelcol", "1.0.0").expect("id");
         assert_eq!(
             packages.summary(&id).expect("carried").entries[0].signature,
@@ -1315,7 +1316,7 @@ mod tests {
             .join("blobs")
             .join(hex::encode(Sha256::digest(&old.uploaded)));
         assert!(blob.is_file(), "otelcol@1.0.0's artifact is still there");
-        let packages = crate::packages::PackageStore::open(data_dir).expect("packages");
+        let packages = crate::domain::packages::PackageStore::open(data_dir).expect("packages");
         let id = PackageId::new("otelcol", "1.0.0").expect("id");
         assert_eq!(packages.summary(&id).expect("carried").entries.len(), 1);
     }

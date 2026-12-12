@@ -137,7 +137,10 @@ async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {
     let collector = otelcol_contrib();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the server");

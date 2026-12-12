@@ -11,10 +11,10 @@ mod token;
 
 use std::sync::Arc;
 
-use fleet_server::bootstrap::BootstrapSigner as _;
-use fleet_server::ca::{BootstrapCa, ClientCa, UseCase};
 use fleet_server::config::{ClientCaConfig, EnrolmentConfig};
-use fleet_server::revocation::SubjectValues;
+use fleet_server::trust::bootstrap::BootstrapSigner as _;
+use fleet_server::trust::ca::{BootstrapCa, ClientCa, UseCase};
+use fleet_server::trust::revocation::SubjectValues;
 use rcgen::{KeyPair, PublicKeyData as _, SanType, SigningKey as _};
 use token::{Recorded, TestToken};
 use x509_parser::prelude::{FromDer, X509Certificate};
@@ -145,7 +145,7 @@ fn the_token_signs_and_every_signature_is_audited() {
             last.fields.get(key).map(|field| format!("{field:?}")),
             Some(format!(
                 "{:?}",
-                fleet_server::audit::Field::Text(value.to_string())
+                fleet_server::domain::audit::Field::Text(value.to_string())
             )),
             "{key}: {last:?}"
         );
@@ -166,7 +166,7 @@ fn the_token_signs_and_every_signature_is_audited() {
     let pair = bootstrap
         .sign(
             &[(
-                fleet_server::bootstrap::Attribute::Organization,
+                fleet_server::trust::bootstrap::Attribute::Organization,
                 "Acme".to_string(),
             )],
             now,
@@ -183,7 +183,7 @@ fn the_token_signs_and_every_signature_is_audited() {
             .map(|field| format!("{field:?}")),
         Some(format!(
             "{:?}",
-            fleet_server::audit::Field::Text("bootstrap_issue".to_string())
+            fleet_server::domain::audit::Field::Text("bootstrap_issue".to_string())
         ))
     );
     assert_eq!(
@@ -192,7 +192,7 @@ fn the_token_signs_and_every_signature_is_audited() {
             .map(|field| format!("{field:?}")),
         Some(format!(
             "{:?}",
-            fleet_server::audit::Field::Text("bootstrap-ca".to_string())
+            fleet_server::domain::audit::Field::Text("bootstrap-ca".to_string())
         ))
     );
 }
@@ -344,7 +344,8 @@ fn what_is_not_there_fails_startup_naming_it() {
         std::fs::Permissions::from_mode(0o644),
     )
     .expect("mode");
-    let err = fleet_server::pkcs11::Token::open(&test.config).expect_err("a PIN file others read");
+    let err =
+        fleet_server::trust::pkcs11::Token::open(&test.config).expect_err("a PIN file others read");
     assert!(err.contains("[pkcs11] pin_file"), "{err}");
     std::fs::set_permissions(
         &test.config.pin_file,
@@ -364,7 +365,7 @@ fn what_is_not_there_fails_startup_naming_it() {
         token_label: "no-such-token".to_string(),
         pin_file: test.config.pin_file.clone(),
     };
-    let err = fleet_server::pkcs11::Token::open(&missing).expect_err("no token");
+    let err = fleet_server::trust::pkcs11::Token::open(&missing).expect_err("no token");
     assert!(err.contains("token_label \"no-such-token\""), "{err}");
     let wrong = test.config.pin_file.with_file_name("wrong-pin");
     std::fs::write(&wrong, "not-the-pin").expect("wrong PIN");
@@ -372,7 +373,7 @@ fn what_is_not_there_fails_startup_naming_it() {
     // The user is logged in already through the open token, so a wrong PIN is tried on a token
     // with no session of this process: one made for it.
     drop(token);
-    let err = fleet_server::pkcs11::Token::open(&fleet_server::config::Pkcs11Config {
+    let err = fleet_server::trust::pkcs11::Token::open(&fleet_server::config::Pkcs11Config {
         pin_file: wrong,
         ..missing_with(&test)
     })
@@ -414,8 +415,8 @@ fn a_label_two_tokens_carry_fails_startup() {
             &test.config.token_label,
         )
         .expect("a second token with the label");
-    let err =
-        fleet_server::pkcs11::Token::open(&test.config).expect_err("two tokens carry the label");
+    let err = fleet_server::trust::pkcs11::Token::open(&test.config)
+        .expect_err("two tokens carry the label");
     assert!(err.contains("2 tokens carry this label"), "{err}");
 }
 
@@ -657,7 +658,7 @@ fn more_signers_than_sessions_take_turns_on_the_pool() {
     assert_eq!(entries.lock().expect("entries").len(), THREADS * EACH);
     let open = token.open_sessions();
     assert!(
-        (1..=fleet_server::pkcs11::SESSIONS).contains(&open),
+        (1..=fleet_server::trust::pkcs11::SESSIONS).contains(&open),
         "{open} sessions open"
     );
 }

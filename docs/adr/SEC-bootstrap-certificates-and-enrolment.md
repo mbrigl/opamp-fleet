@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
+- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/operator_plane/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/stores/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/stores/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
 
 ## Context
 
@@ -703,10 +703,11 @@ find the bootstrap identity beside its program and enrol with it.
 - ETSI EN 319 412-1, section 5.1.4: the structured semantics of `organizationIdentifier` for eIDAS
   certificates, which this decision does not adopt.
 - ISO 3166-1 alpha-2 for the country codes.
-- The code: `crates/fleet-server/src/ca.rs` (the host certificate's subject is set, the CSR's
-  discarded), `crates/fleet-server/src/bootstrap.rs` (`Subject`), `MAX_PENDING` and `submit` in
-  `crates/fleet-server/src/enrolment.rs`, where the bootstrap certificate's `CertId` is part of
-  every request's `Requester`, and `enrol` in `crates/fleet-server/src/agent_cases.rs`.
+- The code: `crates/fleet-server/src/trust/ca.rs` (the host certificate's subject is set, the CSR's
+  discarded), `crates/fleet-server/src/trust/bootstrap.rs` (`Subject`), `MAX_PENDING` and `submit`
+  in `crates/fleet-server/src/trust/enrolment.rs`, where the bootstrap certificate's `CertId` is
+  part of every request's `Requester`, and `enrol` in
+  `crates/fleet-server/src/agent_plane/agent_cases.rs`.
 
 ## Consequences
 
@@ -760,11 +761,11 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   naming the field. The answer to an issue never carries `private_key_pem` (clauses 1 and 3):
   `crates/fleet-server/tests/mutual_tls.rs`
   `issuing_without_a_customer_a_site_or_a_password_is_refused_naming_it`;
-  `crates/fleet-server/src/bootstrap.rs`
+  `crates/fleet-server/src/trust/bootstrap.rs`
   `an_issue_without_a_customer_a_site_or_a_password_is_refused_naming_it`.
 - Issuing writes the PKCS#12 file with no access for group or others. The download route returns
   a file that opens under the password and holds exactly the certificate and its key (clauses 3
-  and 4): `crates/fleet-server/src/fs/bootstrap.rs`
+  and 4): `crates/fleet-server/src/stores/fs/bootstrap.rs`
   `a_pkcs12_file_is_kept_owner_only_and_removed_with_its_entry`;
   `crates/fleet-server/tests/mutual_tls.rs`
   `a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_revoked`;
@@ -775,7 +776,7 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   character with its `400` text. The Server's issuing route answers `400` for a password of 7
   characters and issues one of 8 (clause 5): `crates/fleet-core/src/pkcs12.rs`
   `a_password_is_eight_to_128_characters_without_control_characters`;
-  `crates/fleet-server/src/bootstrap.rs`
+  `crates/fleet-server/src/trust/bootstrap.rs`
   `a_password_of_eight_characters_issues_a_file_and_one_of_seven_nothing`;
   `crates/fleet-server/tests/mutual_tls.rs` `a_bootstrap_password_is_at_least_eight_characters`.
 - Issuance and download write their audit entries
@@ -785,9 +786,9 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - Issuing with all six attributes yields a bootstrap certificate whose subject holds them in the
   order of clause 1, with `country` as a `PrintableString`. A lower-case or three-letter country,
   an empty or 65-character value, a control character and an unknown key are each `400`
-  (clause 1): `crates/fleet-server/src/ca.rs`
+  (clause 1): `crates/fleet-server/src/trust/ca.rs`
   `a_bootstrap_certificate_holds_the_six_attributes_in_order_and_encoding`;
-  `crates/fleet-server/src/bootstrap.rs` `a_subject_takes_six_attributes_within_bounds`;
+  `crates/fleet-server/src/trust/bootstrap.rs` `a_subject_takes_six_attributes_within_bounds`;
   `crates/fleet-server/tests/mutual_tls.rs` `a_subject_value_outside_the_rules_is_refused_400`.
 - A foreign bootstrap certificate without OU is refused at approval with `409` naming
   `organizational_unit`. One from another CA with OU twice is refused at approval with `409`
@@ -796,7 +797,7 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `a_foreign_bootstrap_certificate_without_ou_is_refused_at_approval` and
   `a_foreign_bootstrap_certificate_with_ou_twice_is_refused_at_approval`.
 - Approving a request copies the bootstrap certificate's values into the host certificate and
-  ignores the CSR's subject (clause 11): `crates/fleet-server/src/ca.rs`
+  ignores the CSR's subject (clause 11): `crates/fleet-server/src/trust/ca.rs`
   `a_host_certificate_carries_the_values_and_ignores_the_requests_subject`;
   `crates/fleet-server/tests/mutual_tls.rs`
   `an_enrolment_carries_the_bootstrap_subject_into_the_host_and_its_agents`.
@@ -811,22 +812,23 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   re-sent request of the first certificate still joins its entry. `max_pending_per_bootstrap = 0`
   and `= 1025` fail startup naming the key (clause 9): `crates/fleet-server/tests/mutual_tls.rs`
   `one_bootstrap_certificate_holds_at_most_its_share_of_the_queue`;
-  `crates/fleet-server/src/enrolment.rs` `one_bootstrap_certificate_holds_at_most_its_share`;
+  `crates/fleet-server/src/trust/enrolment.rs` `one_bootstrap_certificate_holds_at_most_its_share`;
   `crates/fleet-server/src/config.rs` `max_pending_per_bootstrap_runs_from_1_to_1024`.
 - Every `Unavailable`, the full enrolment queue's included, carries a `retry_info` (clause 9):
   `crates/fleet-server/src/fleet/session.rs` `unavailable_tells_the_agent_when_to_retry`.
 - A host speaks for at most 256 `instance_uid`s, counted in the database across instances
-  (clause 11): `crates/fleet-server/src/postgres/ledger.rs`
+  (clause 11): `crates/fleet-server/src/stores/postgres/ledger.rs`
   `a_hosts_bound_of_agents_is_counted_in_the_database` and
   `two_instances_binding_to_one_host_at_once_stop_at_the_bound`.
 - Deleting a revoked entry answers `204`, removes the entry and its PKCS#12 file, writes
   `enrolment.bootstrap_deleted`, and leaves the revocation on the list: the certificate is still
-  refused at the handshake. Deleting a valid entry answers `409` and an unknown serial `404`
-  (clause 7). A refused audit answers `503` with the entry kept
-  ([SRV-state-stores-contract-pair §11](SRV-state-stores-contract-pair.md)):
+  refused at the handshake. Deleting a valid entry answers `409` and an unknown serial `404` (clause
+  7). A refused audit answers `503` with the entry kept (
+  [SRV-state-stores-contract-pair §11](SRV-state-stores-contract-pair.md)):
   `crates/fleet-server/tests/mutual_tls.rs`
   `a_revoked_bootstrap_certificate_is_deleted_from_the_list_and_stays_refused`;
-  `crates/fleet-server/src/bootstrap.rs` `a_revoked_entry_is_deleted_with_its_pkcs12_file_once`.
+  `crates/fleet-server/src/trust/bootstrap.rs`
+  `a_revoked_entry_is_deleted_with_its_pkcs12_file_once`.
 - `bootstrap.p12` is found beside the program; lying beside a file of the pair, neither is taken.
   With `--fleet-files <dir>` the files are found in `<dir>` and not beside the program, and
   `--endpoint` copies `server-ca.pem` from it. A `<dir>` that is no readable directory fails the
@@ -858,17 +860,17 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   - An approval of a rejected key signs nothing, where its request still waits.
   - A rejection of a request an approval holds answers at once that it is being decided.
 
-  The tests: [`enrolment.rs`](../../crates/fleet-server/src/enrolment.rs)
+  The tests: [`enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs)
   `a_rejected_key_stays_refused_on_one_store_in_memory`,
   `a_rejected_key_stays_refused_on_the_filesystem`, `a_rejected_key_stays_refused_without_a_store`,
   `an_approval_signs_no_rejected_key`;
-  [`postgres/enrolment.rs`](../../crates/fleet-server/src/postgres/enrolment.rs)
+  [`postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs)
   `a_rejected_key_stays_refused_on_postgres`,
   `the_rejected_keys_hold_at_the_store_on_the_filesystem`,
   `the_rejected_keys_hold_at_the_store_on_postgres`,
   `an_approval_signs_no_rejected_key_on_postgres`,
   `a_rejection_of_a_request_held_by_an_approval_does_not_wait_for_it`;
-  [`api.rs`](../../crates/fleet-server/src/api.rs)
+  [`api.rs`](../../crates/fleet-server/src/operator_plane/api.rs)
   `an_id_not_queued_is_rejected_and_a_malformed_one_is_refused`;
   [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   `an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives`.
@@ -904,16 +906,16 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
 - [`crates/fleet-core/src/host/read.rs`](../../crates/fleet-core/src/host/read.rs):
   `a_certificate_is_known_by_its_host_issuer_and_serial`.
-- [`crates/fleet-server/src/bootstrap.rs`](../../crates/fleet-server/src/bootstrap.rs):
+- [`crates/fleet-server/src/trust/bootstrap.rs`](../../crates/fleet-server/src/trust/bootstrap.rs):
   `a_failed_entry_keeps_no_pkcs12_file`,
   `every_certificate_keeps_a_pkcs12_file_until_it_ends_or_is_forgotten`,
   `no_debug_shows_a_password_or_a_key` and `without_the_key_nothing_is_issued`.
-- [`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs):
+- [`crates/fleet-server/src/trust/ca.rs`](../../crates/fleet-server/src/trust/ca.rs):
   `a_bootstrap_ca_key_must_be_its_own_and_its_certificates`,
   `a_bootstrap_certificate_is_a_client_leaf_of_the_named_subject`,
   `a_bootstrap_subject_is_carried_only_when_well_formed` and
   `a_password_seals_the_key_with_its_certificate`.
-- [`crates/fleet-server/src/enrolment.rs`](../../crates/fleet-server/src/enrolment.rs):
+- [`crates/fleet-server/src/trust/enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs):
   `an_approval_carries_the_bootstrap_values_or_signs_nothing` and
   `the_default_share_is_a_quarter_of_the_queue`.
 - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
@@ -932,7 +934,7 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `a_password_file_gives_its_first_line_and_refuses_the_rest`.
 
 `one_bootstrap_certificate_holds_at_most_its_share` in
-[`enrolment.rs`](../../crates/fleet-server/src/enrolment.rs) also carries `Verifies: Q-2`. It
+[`enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs) also carries `Verifies: Q-2`. It
 bounds the share of the queue one bootstrap certificate holds (clause 9).
 
 **Not mechanically decidable:** review holds the following (clauses 6, 7 and 8):

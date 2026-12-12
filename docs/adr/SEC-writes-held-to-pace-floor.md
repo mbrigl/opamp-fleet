@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** every write a listener of `fleet-transport`'s server makes to a peer: the response bodies and the listener's settings in `crates/fleet-transport/src/server/`, and the WebSocket sends and close frames of `serve_socket` in `crates/opamp-connect/src/server.rs`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`; the listeners `crates/fleet-server/src/listen.rs` builds; and the `write.stalled` audit event
+- **Applies to:** every write a listener of `fleet-transport`'s server makes to a peer: the response bodies and the listener's settings in `crates/fleet-transport/src/server/`, and the WebSocket sends and close frames of `serve_socket` in `crates/opamp-connect/src/server.rs`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`; the listeners `crates/fleet-server/src/listeners/listen.rs` builds; and the `write.stalled` audit event
 
 ## Context
 
@@ -349,13 +349,16 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4);
   - `a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut`
     (clause 4), for each of `1001`, `1008` and `1009`.
-- [`crates/fleet-server/src/transport.rs`](../../crates/fleet-server/src/transport.rs):
+-
+  [`crates/fleet-server/src/agent_plane/transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs):
   - `a_download_its_peer_does_not_read_holds_no_blocking_thread` (clause 3). The runtime has one
     blocking thread, and a `spawn_blocking` still runs while the download waits.
   - `a_download_reads_one_chunk_ahead_of_its_peer_at_most` (clause 3).
-- [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
+-
+  [`crates/fleet-server/src/agent_plane/agent_cases.rs`](../../crates/fleet-server/src/agent_plane/agent_cases.rs):
   - `a_session_its_guard_ended_is_cut_at_once_and_its_end_recorded_once` (clause 4).
-- [`crates/fleet-server/src/audit_log.rs`](../../crates/fleet-server/src/audit_log.rs):
+-
+  [`crates/fleet-server/src/stores/audit_log.rs`](../../crates/fleet-server/src/stores/audit_log.rs):
   - `cuts_below_the_write_floor_are_aggregated_as_refusals` (clause 5).
 - [`crates/fleet-server/src/fleet.rs`](../../crates/fleet-server/src/fleet.rs):
   - `a_stalled_write_names_the_serial_and_the_cas_role_where_no_host_is_named` (clause 5).

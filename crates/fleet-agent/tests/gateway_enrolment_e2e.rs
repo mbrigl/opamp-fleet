@@ -14,7 +14,7 @@ use fleet_agent::config::ClientConfig;
 use fleet_agent::gateway::Timings;
 use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::uid::InstanceUid;
 use prost::Message as _;
@@ -78,10 +78,10 @@ impl Ca {
         (cert.pem(), key.serialize_pem())
     }
 
-    fn authority(&self, role: &str) -> fleet_server::revocation::Authority {
+    fn authority(&self, role: &str) -> fleet_server::trust::revocation::Authority {
         let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-        fleet_server::revocation::Authority {
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+        fleet_server::trust::revocation::Authority {
             role: role.to_string(),
             subject: facts.id.issuer,
             name: facts.issuer_name,
@@ -96,7 +96,7 @@ struct Fleet {
     client_ca: Ca,
     bootstrap_ca: Ca,
     state: Arc<AppState>,
-    enrolment: Arc<fleet_server::enrolment::Enrolment>,
+    enrolment: Arc<fleet_server::trust::enrolment::Enrolment>,
     gateway_host: String,
     gateway: std::net::SocketAddr,
     _stop: tokio::sync::watch::Sender<bool>,
@@ -113,11 +113,12 @@ impl Fleet {
         client_ca.issue(pki, "server", "127.0.0.1");
         client_ca.issue(pki, "gateway-listener", "127.0.0.1");
 
-        let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+        let clock: Arc<dyn fleet_server::domain::time::Clock> =
+            Arc::new(fleet_server::clock::SystemClock);
         let revocations = Arc::new(
             Revocations::open(
                 Box::new(
-                    fleet_server::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
+                    fleet_server::stores::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
                         .expect("ledger"),
                 ),
                 clock.clone(),
@@ -128,7 +129,7 @@ impl Fleet {
             )
             .expect("revocations"),
         );
-        let signer = fleet_server::ca::ClientCa::from_config(
+        let signer = fleet_server::trust::ca::ClientCa::from_config(
             &toml::from_str::<fleet_server::config::ClientCaConfig>(&format!(
                 "cert_file = {:?}\nkey_file = {:?}\n",
                 pki.join("client-ca.pem").display().to_string(),
@@ -151,8 +152,8 @@ impl Fleet {
             .sign(
                 &csr,
                 "gateway-host",
-                &fleet_server::revocation::SubjectValues::default(),
-                fleet_server::pkcs11::UseCase::MemberCsr,
+                &fleet_server::trust::revocation::SubjectValues::default(),
+                fleet_server::trust::pkcs11::UseCase::MemberCsr,
             )
             .expect("sign");
         std::fs::write(pki.join("gateway-cert.pem"), &signed.pem).expect("write");
@@ -163,7 +164,7 @@ impl Fleet {
             .expect("register");
         assert!(revocations.set_gateway(&gateway_host, true).expect("mark"));
 
-        let enrolment = Arc::new(fleet_server::enrolment::Enrolment::new(clock));
+        let enrolment = Arc::new(fleet_server::trust::enrolment::Enrolment::new(clock));
         let state = Arc::new(
             AppState::new(pki.join("fleet-configs"))
                 .expect("state")
@@ -178,7 +179,7 @@ impl Fleet {
             pki.join("client-ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let planes = fleet_server::tls::server_tls(
+        let planes = fleet_server::listeners::tls::server_tls(
             &tls,
             None,
             Some(&fleet_server::config::EnrolmentConfig {
@@ -186,13 +187,13 @@ impl Fleet {
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
-                    fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                    fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
                 token_listen: None,
             }),
             true,
         )
         .expect("server material");
-        let admission = fleet_server::agent_cases::Admission::new(true)
+        let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
             .with_enrolment(planes.issuers, Some(enrolment.clone()))
             .with_revocations(Some(revocations.clone()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -540,10 +541,11 @@ async fn the_client_enrols_through_a_gateway_and_then_reports_through_it() {
             std::fs::read(state_dir.join("client-cert.pem")).ok()
         })
         .await;
-    let host = fleet_server::ca::facts(fleet_tls::certificates(&issued).expect("pem")[0].as_ref())
-        .expect("facts")
-        .host
-        .expect("a host");
+    let host =
+        fleet_server::trust::ca::facts(fleet_tls::certificates(&issued).expect("pem")[0].as_ref())
+            .expect("facts")
+            .host
+            .expect("a host");
     assert_ne!(host, fleet.gateway_host, "a host of its own");
 
     let uid = std::fs::read_to_string(state_dir.join("instance-uid")).expect("uid");

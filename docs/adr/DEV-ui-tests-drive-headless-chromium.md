@@ -7,10 +7,10 @@
 
 ## Context
 
-**The gap.** The bundled UI is one file, `crates/fleet-server/static/index.html`, about 2 900
-lines with its JavaScript inline. `crates/fleet-server/src/api.rs` serves it on the Operator plane
-and names each inline script by its SHA-256 in the page's `Content-Security-Policy`. Its tests
-fetch the page and search its text for strings ("needle tests"). No test has ever run its
+**The gap.** The bundled UI is one file, `crates/fleet-server/static/index.html`, about 2 900 lines
+with its JavaScript inline. `crates/fleet-server/src/operator_plane/api.rs` serves it on the
+Operator plane and names each inline script by its SHA-256 in the page's `Content-Security-Policy`.
+Its tests fetch the page and search its text for strings ("needle tests"). No test has ever run its
 JavaScript. The light design revision of 2026-12-06 recorded the gap in
 `docs/backlog/process-candidates-of-light-revisions.md`. Its evidence is the hand-off of
 `hybrid-package-signatures` in #266: "The Packages tab's JavaScript was never executed (no browser
@@ -230,7 +230,7 @@ None.
   body of #266, "Could not confirm".
 - The Packages tab: `crates/fleet-server/static/index.html`, commits 15dc101e3 and 05a642fcd; the
   needle test in `crates/fleet-server/tests/rest_api.rs`; the page's policy in
-  `crates/fleet-server/src/api.rs`.
+  `crates/fleet-server/src/operator_plane/api.rs`.
 - crates.io API, read 2026-12-11: versions, dates, licences and dependencies of chromiumoxide,
   headless_chrome, fantoccini and thirtyfour. <https://crates.io/api/v1/crates/chromiumoxide>
 - The dependency counts and build times: probe crates resolved and built in a temporary directory

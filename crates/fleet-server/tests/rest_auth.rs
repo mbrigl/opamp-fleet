@@ -5,9 +5,9 @@ mod support;
 
 use base64::Engine as _;
 use fleet_server::config::RestAuthConfig;
+use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
-use fleet_server::operator_cases::OperatorAuth;
-use fleet_server::packages::PackageStore;
+use fleet_server::operator_plane::operator_cases::OperatorAuth;
 use opamp::uid::InstanceUid;
 use prost::Message as _;
 use std::sync::Arc;
@@ -30,12 +30,12 @@ async fn spawn_guarded() -> TestServer {
     );
     let auth: RestAuthConfig = toml::from_str(&format!(
         "[basic_users]\nfleet-admin = {:?}\n",
-        fleet_server::credentials::hash_basic("secret").expect("hash"),
+        fleet_server::operator_plane::credentials::hash_basic("secret").expect("hash"),
     ))
     .expect("parse");
     let (addr, rest_addr) = support::serve_guarded(
         state.clone(),
-        fleet_server::agent_cases::Admission::open(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
         Some(OperatorAuth::from_config(&auth).expect("auth")),
     )
     .await;

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use fleet_server::config::ServerConfig;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 use fleet_tls::client::{ClientTls, Timeouts};
 use fleet_tls::Identity;
 
@@ -62,17 +62,20 @@ fn load(dir: &Path, fragments: &[PathBuf]) -> ServerConfig {
 }
 
 /// A Server serving the Agent plane from `config`, as `main` builds it; its port.
-fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
+fn serve(config: &ServerConfig) -> (u16, fleet_server::trust::ca::ClientCa) {
     let tls = config.tls.as_ref().expect("[tls]");
     let client_ca = config.client_ca.as_ref().expect("[client_ca]");
-    let ca =
-        || fleet_server::ca::ClientCa::for_server(client_ca, tls, None, true).expect("client CA");
-    let planes = fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
-        .expect("the Server accepts the material");
+    let ca = || {
+        fleet_server::trust::ca::ClientCa::for_server(client_ca, tls, None, true)
+            .expect("client CA")
+    };
+    let planes =
+        fleet_server::listeners::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
+            .expect("the Server accepts the material");
     let data_dir = config.data_dir.clone().expect("data_dir");
     let revocations = Arc::new(
         Revocations::open(
-            Box::new(fleet_server::fs::FsLedgerStore::open(&data_dir).expect("ledger")),
+            Box::new(fleet_server::stores::fs::FsLedgerStore::open(&data_dir).expect("ledger")),
             Arc::new(fleet_server::clock::SystemClock),
             planes.authorities.clone(),
         )
@@ -84,13 +87,13 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
             .with_client_ca(Some(ca()))
             .with_revocations(Some(revocations.clone())),
     );
-    let admission = fleet_server::agent_cases::Admission::new(true)
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, None)
         .with_revocations(Some(revocations));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     tokio::spawn(
-        fleet_server::listen::plane(
+        fleet_server::listeners::listen::plane(
             listener,
             Some(
                 planes
@@ -107,7 +110,7 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
 }
 
 /// A classical member certificate the client CA signed, and its key.
-fn member(ca: &fleet_server::ca::ClientCa) -> (String, String) {
+fn member(ca: &fleet_server::trust::ca::ClientCa) -> (String, String) {
     let key = rcgen::KeyPair::generate().expect("key");
     let csr = rcgen::CertificateParams::new(Vec::<String>::new())
         .expect("params")
@@ -119,8 +122,8 @@ fn member(ca: &fleet_server::ca::ClientCa) -> (String, String) {
         .sign(
             &csr,
             "host-1",
-            &fleet_server::revocation::SubjectValues::default(),
-            fleet_server::ca::UseCase::MemberCsr,
+            &fleet_server::trust::revocation::SubjectValues::default(),
+            fleet_server::trust::ca::UseCase::MemberCsr,
         )
         .expect("signed");
     (signed.pem, key.serialize_pem())

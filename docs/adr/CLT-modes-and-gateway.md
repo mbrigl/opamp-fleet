@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/gateway/ (endpoint, upstream pool and its release, downstream admission, the enrolling peer, forwarding and routing, bindings in `policy.rs` and `cache.rs`, their store under `<state_dir>/gateway-packages/bindings`), crates/fleet-agent/src/supervisor/endpoint.rs, the token threaded through `SupervisorContext` and `Runner` in crates/fleet-agent/src/supervisor/, the environment every Managed Process is started with, the `[gateway]` and `[gateway.tls]` sections of `supervisor.toml` and their parsing in crates/fleet-agent/src/config/mod.rs, every place either end keeps per-Agent state, the renewal and enrolment CSR in crates/fleet-agent/src/connection/csr.rs and crates/fleet-agent/src/service/enrol.rs, the reading of a CSR and its renewal and bootstrap proofs in crates/fleet-core/ and crates/fleet-server/src/ca.rs, the host and predecessor a CSR is issued to in crates/fleet-server/src/fleet/approval.rs, the requester an enrolment request is filed under in crates/fleet-server/src/enrolment.rs and `crates/fleet-server/src/agent_cases.rs`, the admission throttle's buckets in `crates/fleet-server/src/agent_cases.rs` and crates/fleet-server/src/agent_rate.rs, the revocation list a Gateway reads in `crates/fleet-core/src/revocation_list.rs`, the host derived for a certificate that names none in crates/fleet-core/src/host.rs, the `opampextension` configuration the documentation shows, and every document that tells an operator what a Gateway passes on or keeps on disk, how an Agent behind one is bound to its host or renews its certificate, or how a host behind one enrols
+- **Applies to:** crates/fleet-agent/src/gateway/ (endpoint, upstream pool and its release, downstream admission, the enrolling peer, forwarding and routing, bindings in `policy.rs` and `cache.rs`, their store under `<state_dir>/gateway-packages/bindings`), crates/fleet-agent/src/supervisor/endpoint.rs, the token threaded through `SupervisorContext` and `Runner` in crates/fleet-agent/src/supervisor/, the environment every Managed Process is started with, the `[gateway]` and `[gateway.tls]` sections of `supervisor.toml` and their parsing in crates/fleet-agent/src/config/mod.rs, every place either end keeps per-Agent state, the renewal and enrolment CSR in crates/fleet-agent/src/connection/csr.rs and crates/fleet-agent/src/service/enrol.rs, the reading of a CSR and its renewal and bootstrap proofs in crates/fleet-core/ and crates/fleet-server/src/trust/ca.rs, the host and predecessor a CSR is issued to in crates/fleet-server/src/fleet/approval.rs, the requester an enrolment request is filed under in crates/fleet-server/src/trust/enrolment.rs and `crates/fleet-server/src/agent_plane/agent_cases.rs`, the admission throttle's buckets in `crates/fleet-server/src/agent_plane/agent_cases.rs` and crates/fleet-server/src/trust/agent_rate.rs, the revocation list a Gateway reads in `crates/fleet-core/src/revocation_list.rs`, the host derived for a certificate that names none in crates/fleet-core/src/host.rs, the `opampextension` configuration the documentation shows, and every document that tells an operator what a Gateway passes on or keeps on disk, how an Agent behind one is bound to its host or renews its certificate, or how a host behind one enrols
 
 ## Context
 
@@ -549,7 +549,8 @@ Gateway as a hop applying the Server's admission.
       proof (clause 18).
 
 26. **Which bucket a message or a download is counted in.** The key comes from the certificate
-    admission proved (`Proofs` in [`transport.rs`](../../crates/fleet-server/src/transport.rs)):
+    admission proved (`Proofs` in
+    [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs)):
     - **A certificate that names a host:** that host.
     - **A member's certificate that names no host** (one an operator provisioned that has not
       been renewed yet): its issuer and serial.
@@ -1106,7 +1107,7 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     `a_gateway_without_a_bootstrap_ca_refuses_a_bootstrap_certificate` (clause 11);
     `the_client_enrols_through_a_gateway_and_then_reports_through_it` (clauses 24, 25). The
     enrolment waits in the queue naming the Gateway's host, and its approval mints a new host.
-  - [`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs):
+  - [`crates/fleet-server/src/trust/ca.rs`](../../crates/fleet-server/src/trust/ca.rs):
     `a_request_with_both_proofs_is_refused_by_every_reader` and
     `a_proof_and_the_key_it_signs_come_from_one_pem_block` (clause 21).
   - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
@@ -1124,7 +1125,8 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
       `enrolments_through_a_gateway_cannot_starve_its_members` and
       `a_proof_copying_the_gateways_issuer_and_serial_spends_no_members_tokens` (clause 26).
 - The buckets of clause 26:
-  - [`crates/fleet-server/src/agent_rate.rs`](../../crates/fleet-server/src/agent_rate.rs):
+  -
+    [`crates/fleet-server/src/trust/agent_rate.rs`](../../crates/fleet-server/src/trust/agent_rate.rs):
     `a_host_is_one_bucket_whatever_its_agents_report`,
     `a_member_certificate_without_a_host_is_counted_by_issuer_and_serial`,
     `an_enrolment_connection_is_counted_by_its_peer_address`,
@@ -1132,12 +1134,12 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     `behind_a_gateway_a_message_passes_its_agents_bucket_and_the_aggregate`,
     `a_message_naming_no_agent_behind_a_gateway_counts_in_the_aggregate_alone` and
     `enrolments_through_a_gateway_are_counted_in_an_aggregate_of_their_own`.
-  - [`crates/fleet-server/src/tls.rs`](../../crates/fleet-server/src/tls.rs):
+  - [`crates/fleet-server/src/listeners/tls.rs`](../../crates/fleet-server/src/listeners/tls.rs):
     `a_proven_bootstrap_certificate_is_checked_as_the_handshake_checks_it`.
 
 Clause 23 is decided by `a_bootstrap_subject_is_carried_only_when_well_formed` in
-[`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs). It carries this record's
-marker and that of
+[`crates/fleet-server/src/trust/ca.rs`](../../crates/fleet-server/src/trust/ca.rs). It carries this
+record's marker and that of
 [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md).
 
 **Not mechanically decidable:** that no message is synthesised on an Agent's behalf (clauses 9,

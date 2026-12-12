@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
-use fleet_server::packages::{PackageId, Platform};
+use fleet_server::domain::packages::{PackageId, Platform};
 
 /// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) — the Server offers only
 /// the artifact that fits the machine, so a self-update test has to store one for this one.

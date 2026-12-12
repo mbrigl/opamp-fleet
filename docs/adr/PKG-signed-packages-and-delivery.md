@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/packages/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
+- **Applies to:** `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs`, `crates/fleet-server/src/domain/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/operator_plane/api.rs`, the download route of `crates/fleet-server/src/agent_plane/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/domain/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/packages/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
 
 ## Context
 
@@ -1404,12 +1404,12 @@ None.
   fetch and the LRU bound of clauses 41 and 45 follow that shape, with offers deciding what is
   evicted first.
 - The code read for the download route: `offer_for_assigned`, `assigned_entry` and `to_available`
-  in `crates/fleet-server/src/packages.rs`; `packages_offer` in
+  in `crates/fleet-server/src/domain/packages.rs`; `packages_offer` in
   `crates/fleet-server/src/fleet/delivery.rs` and `AgentRecord` in
   `crates/fleet-server/src/fleet.rs`; `check_report` and `Host` in
-  `crates/fleet-server/src/revocation.rs`; `download_package` in
-  `crates/fleet-server/src/transport.rs`; `admit_download`, `artifact` and `Proofs` in
-  `crates/fleet-server/src/agent_cases.rs`; `resolve_url` and `send_download` in
+  `crates/fleet-server/src/trust/revocation.rs`; `download_package` in
+  `crates/fleet-server/src/agent_plane/transport.rs`; `admit_download`, `artifact` and `Proofs` in
+  `crates/fleet-server/src/agent_plane/agent_cases.rs`; `resolve_url` and `send_download` in
   `crates/fleet-agent/src/packages/mod.rs`; the Gateway's router in
   `crates/fleet-agent/src/gateway/mod.rs`.
 - The code read for the Gateway clauses: `Forwarding`, `run_on_timed` and `server_tls` in
@@ -1418,7 +1418,7 @@ None.
   `crates/fleet-agent/src/gateway/pool.rs`; `RevocationList::verdict` in
   `crates/fleet-agent/src/gateway/revocations.rs`; `download_and_verify`, `write_stream` and
   `download_client` in `crates/fleet-agent/src/packages/mod.rs`; `HOST_URI_PREFIX` and `facts` in
-  `crates/fleet-server/src/ca.rs`.
+  `crates/fleet-server/src/trust/ca.rs`.
 - `crates/fleet-core/src/package.rs`, `statement`: the signed bytes name type, version and hash,
   not a Deployment. `crates/fleet-util/src/archive.rs`: the Client detects raw, `.tar.gz`, `.7z`
   and `.zip` by their leading bytes; the Server never inspects an artifact, so no format field is
@@ -1592,13 +1592,13 @@ Each test below carries a `Verifies:` marker citing this decision
   download whose peer stops reading holds no thread of the blocking pool. The Gateway reads each
   chunk from the held file only when the response asks for it.
 - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
-  [`transport.rs`](../../crates/fleet-server/src/transport.rs) (clause 33, with its thread bound in
-  [SEC-writes-held-to-pace-floor §3](SEC-writes-held-to-pace-floor.md)). The Server's download
-  route holds no thread of the blocking pool for a peer that reads nothing.
+  [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs) (clause 33, with its
+  thread bound in [SEC-writes-held-to-pace-floor §3](SEC-writes-held-to-pace-floor.md)). The
+  Server's download route holds no thread of the blocking pool for a peer that reads nothing.
 
 **The package store** (clauses 1 to 13):
 
-- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+- [`crates/fleet-server/src/domain/packages.rs`](../../crates/fleet-server/src/domain/packages.rs):
   `a_set_survives_a_reopen`, `deletion_frees_entries_and_sets`,
   `a_corrupt_artifact_fails_reopen`, `the_store_and_its_metadata_are_owner_only`,
   `identity_tokens_are_bounded` and
@@ -1606,10 +1606,11 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_referenced_entry_from_an_older_server_fails_the_open_naming_it` (clauses 3, 8);
   `a_stored_signature_of_the_wrong_length_fails_the_open_naming_it` (clauses 8, 18);
   `an_entry_stored_under_an_older_spelling_is_named` (clause 6).
-- [`crates/fleet-server/src/fs/packages.rs`](../../crates/fleet-server/src/fs/packages.rs):
+-
+  [`crates/fleet-server/src/stores/fs/packages.rs`](../../crates/fleet-server/src/stores/fs/packages.rs):
   `entries_stored_under_an_older_spelling_open_folded` (clauses 6, 8).
 - The PostgreSQL store,
-  [`crates/fleet-server/src/postgres/packages.rs`](../../crates/fleet-server/src/postgres/packages.rs):
+  [`crates/fleet-server/src/stores/postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
   `rows_stored_under_an_older_spelling_load_folded` (clause 6) and
   `an_entry_refused_on_postgres_keeps_its_kind` (clauses 3, 12).
 - [`crates/fleet-core/src/platform.rs`](../../crates/fleet-core/src/platform.rs) (clause 6):
@@ -1621,7 +1622,7 @@ Each test below carries a `Verifies:` marker citing this decision
 - [`crates/fleet-tools/src/fetch.rs`](../../crates/fleet-tools/src/fetch.rs):
   `a_platform_asked_for_folds_through_the_core_table` and
   `an_asset_platform_folds_through_the_core_table` (clause 6).
-- [`crates/fleet-server/src/listing.rs`](../../crates/fleet-server/src/listing.rs):
+- [`crates/fleet-server/src/domain/listing.rs`](../../crates/fleet-server/src/domain/listing.rs):
   `the_search_finds_an_agent_under_its_canonical_platform` (clauses 6, 14).
 - [`crates/fleet-server/src/fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
   `the_view_names_the_platform_the_offer_reads` (clauses 6, 14). An Agent's view names its
@@ -1636,7 +1637,8 @@ Each test below carries a `Verifies:` marker citing this decision
   `two_uploads_of_one_entry_at_once_do_not_share_a_staging_file` (clauses 3, 33).
 - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
   `two_entries_added_at_once_on_two_instances_are_both_kept` (clause 2).
-- [`crates/fleet-server/src/api.rs`](../../crates/fleet-server/src/api.rs):
+-
+  [`crates/fleet-server/src/operator_plane/api.rs`](../../crates/fleet-server/src/operator_plane/api.rs):
   `a_package_refusal_is_answered_with_its_status` (clause 12).
 - [`crates/fleet-server/src/fleet/delivery.rs`](../../crates/fleet-server/src/fleet/delivery.rs):
   `without_package_delivery_every_package_write_is_not_found` (clause 12).
@@ -1646,11 +1648,11 @@ Each test below carries a `Verifies:` marker citing this decision
 
 **Fit** (clauses 14 to 17):
 
-- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+- [`crates/fleet-server/src/domain/packages.rs`](../../crates/fleet-server/src/domain/packages.rs):
   `fit_is_mandatory_platform_and_type` and `both_sides_of_the_comparison_are_canonicalised`.
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `a_set_reaches_only_agents_of_its_type`.
-- [`crates/fleet-server/src/labels.rs`](../../crates/fleet-server/src/labels.rs):
+- [`crates/fleet-server/src/domain/labels.rs`](../../crates/fleet-server/src/domain/labels.rs):
   `a_label_never_overrides_what_the_agent_reports`.
 - [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_retired_package_keys_are_refused` (clause 16).
@@ -1667,7 +1669,7 @@ Each test below carries a `Verifies:` marker citing this decision
   to the entry remove it. The tests: `a_signature_lives_on_its_entry_and_new_bytes_remove_it`,
   `an_entry_without_a_signature_is_offered_to_nobody` and
   `an_unsigned_entry_is_not_offered_though_another_is_signed` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs);
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs);
   `new_bytes_on_an_entry_remove_its_signature` and
   `an_entry_carries_its_signature_and_says_its_state` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs).
@@ -1675,10 +1677,10 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_released_package_freezes_its_entries_and_not_the_ring` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
   `a_signature_needs_an_entry_and_the_shape_of_one` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs).
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs).
 - A signature written through an instance whose entry another instance replaced is refused
   (`a_signature_on_bytes_another_instance_replaced_is_refused_and_signed_anew` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs)).
 - One Package held by two Deployments is offered with the same signature through both
   (`one_package_in_two_deployments_is_offered_with_the_same_signature` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
@@ -1686,13 +1688,13 @@ Each test below carries a `Verifies:` marker citing this decision
   (`a_deleted_package_leaves_every_deployment_with_its_signatures` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
   `removing_a_package_takes_it_out_of_the_channel` in
-  [`deployments.rs`](../../crates/fleet-server/src/deployments.rs)).
+  [`deployments.rs`](../../crates/fleet-server/src/domain/deployments.rs)).
 - With `[packages] verification_key` set on the Server, a valid signature reports `valid` and a
   wrong one `invalid`. Both are stored. Without the key the state is `unchecked`. The tests:
   `with_a_verification_key_the_server_reports_valid_and_invalid_and_stores_both` in
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
   `the_server_checks_a_signature_against_its_key_and_only_reports` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs).
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs).
 - A malformed `verification_key` in `server.toml` fails startup
   (`a_malformed_verification_key_fails_startup` in
   [`config.rs`](../../crates/fleet-server/src/config.rs)).
@@ -1701,7 +1703,7 @@ Each test below carries a `Verifies:` marker citing this decision
   [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
 - The offered `download_url` is always a path
   (`the_offer_carries_a_download_url_naming_the_identity` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs)). A `server.toml` naming
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs)). A `server.toml` naming
   `advertised_url` fails startup naming the key
   (`a_leftover_advertised_url_fails_startup_naming_it` in
   [`config.rs`](../../crates/fleet-server/src/config.rs)).
@@ -1716,7 +1718,7 @@ Each test below carries a `Verifies:` marker citing this decision
   [`tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs)).
 - The offer and the download agree on every combination of capability, assignment, type,
   Platform and signature (`the_download_and_the_offer_test_one_predicate` in
-  [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
+  [`packages.rs`](../../crates/fleet-server/src/domain/packages.rs)).
 
 **The signing file** (clauses 20 to 24). These tests show the following:
 
@@ -1738,17 +1740,18 @@ Each test below carries a `Verifies:` marker citing this decision
 
 **Deployments and Packages** (clauses 25 to 32):
 
-- [`crates/fleet-server/src/deployments.rs`](../../crates/fleet-server/src/deployments.rs):
+-
+  [`crates/fleet-server/src/domain/deployments.rs`](../../crates/fleet-server/src/domain/deployments.rs):
   `two_deployments_matching_one_agent_are_a_conflict_that_names_them`,
-  `a_narrower_selector_does_not_win_over_a_wider_one`,
-  `an_agent_no_ring_claims_is_not_a_conflict`, `a_deployment_must_name_the_ring_it_aims_at`,
-  `a_deployment_holds_one_package_per_agent_type` and
+  `a_narrower_selector_does_not_win_over_a_wider_one`, `an_agent_no_ring_claims_is_not_a_conflict`,
+  `a_deployment_must_name_the_ring_it_aims_at`, `a_deployment_holds_one_package_per_agent_type` and
   `the_selector_stays_editable_and_keeps_what_the_ring_holds`.
-- [`crates/fleet-server/src/fs/deployments.rs`](../../crates/fleet-server/src/fs/deployments.rs):
+-
+  [`crates/fleet-server/src/stores/fs/deployments.rs`](../../crates/fleet-server/src/stores/fs/deployments.rs):
   `a_deployment_survives_a_reopen`, `an_unreadable_file_fails_the_open_and_names_it` and
   `the_store_and_its_files_are_owner_only`.
 - The PostgreSQL store,
-  [`crates/fleet-server/src/postgres/deployments.rs`](../../crates/fleet-server/src/postgres/deployments.rs):
+  [`crates/fleet-server/src/stores/postgres/deployments.rs`](../../crates/fleet-server/src/stores/postgres/deployments.rs):
   `two_packages_of_one_type_added_at_once_add_one` (clause 25).
 - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
   `two_members_added_at_once_on_two_instances_are_both_kept` (clause 25).
@@ -1786,13 +1789,14 @@ Each test below carries a `Verifies:` marker citing this decision
     checks that the throttle did not count the refusal.
   - `a_malformed_token_is_answered_400_before_the_offer_is_tested` (clause 38).
   - `a_download_costs_a_token_of_the_hosts_bucket` (clause 39).
-- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+- [`crates/fleet-server/src/domain/packages.rs`](../../crates/fleet-server/src/domain/packages.rs):
   - `the_download_and_the_offer_test_one_predicate` (clause 35). For every combination, the offer
     and the download agree on what is offered.
   - `an_agent_reporting_another_type_is_offered_nothing` (clause 35).
   - `only_the_package_its_ring_holds_is_a_candidate` and
     `the_offer_carries_a_download_url_naming_the_identity` (clauses 33, 35).
-- [`crates/fleet-server/src/revocation.rs`](../../crates/fleet-server/src/revocation.rs):
+-
+  [`crates/fleet-server/src/trust/revocation.rs`](../../crates/fleet-server/src/trust/revocation.rs):
   `a_host_speaks_for_the_agents_bound_to_it_and_a_gateway_for_any` (clause 37).
 - [`crates/fleet-server/src/fleet/delivery.rs`](../../crates/fleet-server/src/fleet/delivery.rs):
   - `an_artifact_is_offered_to_a_host_only_through_an_agent_it_speaks_for` (clauses 35, 37).
@@ -2006,8 +2010,8 @@ Each test below carries a `Verifies:` marker citing this decision
 which no test can observe.
 
 - That the Server never opens an artifact (clause 5) is an absence. No test can show a code path
-  that does not exist. Review of every change touching `crates/fleet-server/src/packages.rs` and
-  `crates/fleet-server/src/api.rs` keeps it.
+  that does not exist. Review of every change touching `crates/fleet-server/src/domain/packages.rs`
+  and `crates/fleet-server/src/operator_plane/api.rs` keeps it.
 - That every download on the Agent is TLS 1.3 is settled by construction in
   `download_and_verify`. No test stands up a TLS source that inspects the protocol version.
 - `the_client_certificate_goes_to_the_servers_origin_alone` decides half of the client

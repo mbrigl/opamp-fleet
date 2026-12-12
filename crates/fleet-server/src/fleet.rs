@@ -22,14 +22,17 @@ use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 use tracing::info;
 
-use crate::agent_store::{AgentStore, PersistedAgent, Presence};
-use crate::audit::{Audit, Entry};
-use crate::configs::{ConfigBackend, ConfigStore};
-use crate::deployments::DeploymentStore;
-use crate::enrolment::Enrolment;
-use crate::labels::Sources;
-use crate::packages::{InstalledVersions, PackageId, PackageStore};
-use crate::revocation::{CertId, Facts, Revocations, Signed, SubjectValues};
+use crate::domain::agent_store::{AgentStore, PersistedAgent, Presence};
+use crate::domain::agent_store::{Assignment, Transport};
+use crate::domain::audit::{Audit, Entry};
+use crate::domain::configs::{ConfigBackend, ConfigStore};
+use crate::domain::deployments::DeploymentStore;
+use crate::domain::labels::Sources;
+use crate::domain::packages::{InstalledVersions, PackageId, PackageStore};
+use crate::domain::time::Clock;
+use crate::trust::enrolment::Enrolment;
+use crate::trust::revocation::{CertId, Facts, Revocations};
+use crate::trust::signing::CertificateSigner;
 
 mod approval;
 mod delivery;
@@ -126,32 +129,6 @@ fn compose_settings_offer(
     offer
 }
 
-/// Which transport a report arrived on. Recorded for the operator; it never keys any state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Transport {
-    Http,
-    WebSocket,
-}
-
-impl Transport {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Transport::Http => "http",
-            Transport::WebSocket => "websocket",
-        }
-    }
-
-    /// The inverse of [`as_str`](Self::as_str). Anything but `websocket` reads as HTTP: the
-    /// transport is recorded for the operator and keys nothing, so an unknown spelling is not
-    /// worth refusing a stored record over.
-    pub(crate) fn parse(text: &str) -> Self {
-        match text {
-            "websocket" => Transport::WebSocket,
-            _ => Transport::Http,
-        }
-    }
-}
-
 /// Everything the Server knows about one Agent.
 pub struct AgentRecord {
     pub sequence_num: u64,
@@ -206,60 +183,12 @@ pub struct AgentRecord {
     /// The instance that holds it, as a shared store read it
     /// (SRV-peer-is-host-or-certificate §13);
     /// `None` for what this Server holds in memory.
-    pub holder: Option<crate::agent_store::Holder>,
+    pub holder: Option<crate::domain::agent_store::Holder>,
     /// What the operator's last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6). **Every offer
     /// is composed from this**; matching only proposes. Written by the rollout acts, persisted like
     /// `restart_pending` — operator intent that survives a restart (SRV-fleet-record-agents-hosts). `None` is what it
     /// says: nothing has been rolled out.
     pub assignment: Option<Assignment>,
-}
-
-/// One Agent's assignment (SRV-deployments-and-pinned-rollouts §6): one release, pinned as of the press that wrote it
-/// and replaced whole by the next.
-///
-/// The Deployment is carried alongside the release rather than derived from it, because a
-/// Deployment re-aimed or edited after the act must not change what an Agent was given, nor what
-/// the fleet view says it was given through. The signature a package offer travels with is the
-/// entry's own (PKG-signed-packages-and-delivery).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Assignment {
-    /// The Deployment the release went through.
-    pub deployment: String,
-    /// The Package pinned, if any — at most one, because an Agent belongs to at most one
-    /// Deployment and a Deployment holds one Package per Agent type. The Baseline's "one top-level
-    /// package" is structural here rather than enforced by a rule at the write.
-    pub package: Option<PackageId>,
-    /// Every Configuration released: its name → the content hash of the revision released, one
-    /// of the `ConfigStore`'s retained revisions.
-    pub configurations: BTreeMap<String, String>,
-}
-
-impl Assignment {
-    /// Whether a stored assignment keeps the rules its write met, which both stores ask on load
-    /// (SRV-state-stores-contract-pair §4): the Deployment's and each Configuration's name keep the name grammar
-    /// of [`validate_name`](crate::configs::validate_name), and each pinned revision is named by
-    /// a content hash, the form [`revision_hash`](crate::configs::revision_hash) gives. Whether
-    /// the revision is still retained is not asked. Each store names the record before the
-    /// message.
-    ///
-    /// # Errors
-    /// Returns the rule the assignment breaks.
-    pub fn check(&self) -> Result<(), String> {
-        let deployment = &self.deployment;
-        crate::configs::validate_name(deployment)
-            .map_err(|e| format!("the assignment's deployment {deployment:?}: {e}"))?;
-        for (name, revision) in &self.configurations {
-            crate::configs::validate_name(name)
-                .map_err(|e| format!("the assignment's configuration {name:?}: {e}"))?;
-            if !crate::blobs::is_hash(revision) {
-                return Err(format!(
-                    "the assignment's configuration {name:?}: revision {revision:?} is no content \
-                     hash, 64 lowercase hexadecimal digits"
-                ));
-            }
-        }
-        Ok(())
-    }
 }
 
 /// The configuration map of an Agent nothing was rolled out to.
@@ -276,7 +205,7 @@ impl AgentRecord {
         if sources.adds_nothing() {
             return self.description.as_ref().map(Cow::Borrowed);
         }
-        crate::labels::effective_description(&sources).map(Cow::Owned)
+        crate::domain::labels::effective_description(&sources).map(Cow::Owned)
     }
 
     fn sources(&self) -> Sources<'_> {
@@ -319,8 +248,8 @@ impl AgentRecord {
     /// Where it is connected, as a presence batch writes it.
     /// What its derived values come from
     /// (API-lists-paged-by-cursor §8).
-    fn source<'a>(&'a self, uid: &'a InstanceUid) -> crate::listing::Source<'a> {
-        crate::listing::Source {
+    fn source<'a>(&'a self, uid: &'a InstanceUid) -> crate::domain::listing::Source<'a> {
+        crate::domain::listing::Source {
             uid,
             description: self.description.as_ref(),
             health: self.health.as_ref(),
@@ -474,126 +403,6 @@ impl ConnectionOffer {
     }
 }
 
-/// The wall clock's port (DEV-ports-and-adapters): when an Agent was last heard from, and how long ago that
-/// is (SRV-fleet-record-agents-hosts). The system clock ([`SystemClock`](crate::clock::SystemClock)) is what the
-/// composition root wires.
-pub trait Clock: Send + Sync {
-    /// Milliseconds since the Unix epoch.
-    fn now_ms(&self) -> u64;
-}
-
-/// The port of the time that has passed, as a lease and a sweep measure it
-/// (SRV-peer-is-host-or-certificate §3,
-/// SRV-state-stores-contract-pair §14): a clock that counts the time the host was suspended, which the
-/// binary hands the lease and the package store (on Linux `CLOCK_BOOTTIME`). A reading is the time since an origin of the
-/// clock's own: two readings of one clock compare, readings of two clocks do not. The adapters'
-/// constructors are in [`crate::clock`].
-#[derive(Clone)]
-pub struct Elapsed(Arc<dyn Fn() -> Duration + Send + Sync>);
-
-impl Elapsed {
-    /// A clock that reads `read`.
-    pub fn new(read: impl Fn() -> Duration + Send + Sync + 'static) -> Self {
-        Elapsed(Arc::new(read))
-    }
-
-    /// The time since this clock's origin.
-    #[must_use]
-    pub fn now(&self) -> Duration {
-        (self.0)()
-    }
-}
-
-/// What asked for a signature with a token key, as its audit entry names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UseCase {
-    /// A host certificate for a valid renewal proof.
-    Renewal,
-    /// A host certificate for an approved enrolment request.
-    EnrolmentApproval,
-    /// A host certificate for a member's CSR on its own connection.
-    MemberCsr,
-    /// A bootstrap certificate for an operator's request.
-    BootstrapIssue,
-}
-
-impl UseCase {
-    /// The name the audit entry gives it.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            UseCase::Renewal => "renewal",
-            UseCase::EnrolmentApproval => "enrolment_approval",
-            UseCase::MemberCsr => "member_csr",
-            UseCase::BootstrapIssue => "bootstrap_issue",
-        }
-    }
-}
-
-/// The kind of a key a request asks to be certified, or a CA signs with
-/// (SEC-agent-plane-ml-dsa-chains §14).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyKind {
-    /// ECDSA, Ed25519 or RSA.
-    Classical,
-    /// ML-DSA-65, only where the build carries it, as `fleet_tls::ml_dsa::available` answers.
-    MlDsa65,
-}
-
-/// The CSR flow's port (SEC-admission-bootstrap-ca-optional): what signs an Agent's certificate signing request. The local
-/// CA ([`ClientCa`](crate::ca::ClientCa)) is the adapter the composition root wires when
-/// `[client_ca]` is configured.
-pub trait CertificateSigner: Send + Sync {
-    /// The signed certificate, PEM, for a CSR in PEM, and what it says about itself. Its subject
-    /// carries `subject` — the values copied from the bootstrap certificate or the predecessor
-    /// (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and never the request's. `use_case` is what
-    /// asked for it, which the audit entry of a signature with a token key names
-    /// (SEC-admission-bootstrap-ca-optional §38).
-    ///
-    /// # Errors
-    /// Returns an error when the request does not parse or cannot be signed.
-    fn sign(
-        &self,
-        csr_pem: &str,
-        host: &str,
-        subject: &SubjectValues,
-        use_case: UseCase,
-    ) -> Result<Signed, String>;
-
-    /// The certificate a CSR proves it renews, when it carries a renewal proof (CLT-modes-and-gateway §18);
-    /// `Ok(None)` when it carries none.
-    ///
-    /// # Errors
-    /// Returns the `BadRequest` text for a proof that does not hold.
-    fn renewal_proof(&self, csr_pem: &str) -> Result<Option<Facts>, String>;
-
-    /// The issuer and serial of the bootstrap certificate a CSR's bootstrap proof names (CLT-modes-and-gateway §18),
-    /// read without checking the proof; `Ok(None)` when it carries none.
-    ///
-    /// # Errors
-    /// Returns the `BadRequest` text for a proof that does not parse.
-    fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String>;
-
-    /// Checks the request's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional).
-    ///
-    /// # Errors
-    /// Returns the `BadRequest` text for a request that claims another identity.
-    fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String>;
-
-    /// The kind of the key a CSR asks to be certified, which the rules of signing turn on
-    /// (SEC-agent-plane-ml-dsa-chains §14). A signer that holds no CA of that kind refuses it,
-    /// and so is a request for an ML-DSA-44 or ML-DSA-87 key refused. Every signer answers it, so
-    /// none takes an ML-DSA request for a classical one by default.
-    ///
-    /// # Errors
-    /// Returns the `BadRequest` text, naming the missing CA or the parameter set.
-    fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String>;
-
-    /// The kind of the CA whose subject hashes to `issuer` ([`CertId::issuer`]), when it is one
-    /// of the client CAs this signer knows: its own, or another of `[tls] client_ca_file`.
-    fn issuer_kind(&self, issuer: &str) -> Option<KeyKind>;
-}
-
 // The types of the state the contexts keep in `AppState` and its records: the module root names
 // no context (SRV-fleet-contexts-call-by-rank), so each stands here, and its methods stay with the
 // context that owns it.
@@ -604,7 +413,7 @@ pub enum Group {
     /// On a direct connection: the Agents arriving over the same Host.
     Host(String),
     /// Behind a Gateway: the Agents arriving over the same Gateway Host that report the same
-    /// machine — `host.id`, else `host.name` ([`crate::labels::machine`]).
+    /// machine — `host.id`, else `host.name` ([`crate::domain::labels::machine`]).
     Behind { gateway: String, machine: String },
 }
 
@@ -780,19 +589,19 @@ pub struct AppState {
     enrolment: Option<Arc<Enrolment>>,
     /// The bootstrap certificates the Server issued (SEC-bootstrap-certificates-and-enrolment); `None` while `[enrolment]` is not
     /// set.
-    bootstrap: Option<Arc<crate::bootstrap::BootstrapCertificates>>,
+    bootstrap: Option<Arc<crate::trust::bootstrap::BootstrapCertificates>>,
     /// The enrolment tokens (SEC-enrolment-by-token); `None` while `[enrolment] token_listen` is
     /// not set.
-    enrolment_tokens: Option<Arc<crate::enrolment_token::EnrolmentTokens>>,
+    enrolment_tokens: Option<Arc<crate::trust::enrolment_token::EnrolmentTokens>>,
     /// What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional); `None` only where a test serves
     /// without it.
     revocations: Option<Arc<Revocations>>,
     /// The floor of each Agent type (PKG-versions-high-water-mark-floor); `None` only where a test serves without it.
-    floors: Option<Arc<crate::floors::PackageFloors>>,
+    floors: Option<Arc<crate::domain::floors::PackageFloors>>,
     /// The audit record every security decision goes to (SEC-append-only-audit-record); `None` only in tests.
     audit: Option<Arc<dyn Audit>>,
     /// How often an admitted peer may be heard (SEC-tls13-bounded-input-capped-waits); `None` only in tests.
-    agent_rate: Option<Arc<crate::agent_rate::AgentRate>>,
+    agent_rate: Option<Arc<crate::trust::agent_rate::AgentRate>>,
     /// When an Agent is heard from, and how long ago that was.
     clock: Box<dyn Clock>,
     /// Where Agents send their own telemetry (CLT-agent-and-gateway-measures); empty offers no destination.
@@ -1089,7 +898,7 @@ impl AppState {
     #[must_use]
     pub fn with_bootstrap(
         mut self,
-        bootstrap: Option<Arc<crate::bootstrap::BootstrapCertificates>>,
+        bootstrap: Option<Arc<crate::trust::bootstrap::BootstrapCertificates>>,
     ) -> Self {
         self.bootstrap = bootstrap;
         self
@@ -1100,19 +909,19 @@ impl AppState {
     #[must_use]
     pub fn with_enrolment_tokens(
         mut self,
-        tokens: Option<Arc<crate::enrolment_token::EnrolmentTokens>>,
+        tokens: Option<Arc<crate::trust::enrolment_token::EnrolmentTokens>>,
     ) -> Self {
         self.enrolment_tokens = tokens;
         self
     }
 
     /// The enrolment tokens, while `[enrolment] token_listen` is set.
-    pub fn enrolment_tokens(&self) -> Option<&Arc<crate::enrolment_token::EnrolmentTokens>> {
+    pub fn enrolment_tokens(&self) -> Option<&Arc<crate::trust::enrolment_token::EnrolmentTokens>> {
         self.enrolment_tokens.as_ref()
     }
 
     /// The bootstrap certificates the Server issued, while `[enrolment]` is set.
-    pub fn bootstrap(&self) -> Option<&Arc<crate::bootstrap::BootstrapCertificates>> {
+    pub fn bootstrap(&self) -> Option<&Arc<crate::trust::bootstrap::BootstrapCertificates>> {
         self.bootstrap.as_ref()
     }
 
@@ -1123,13 +932,16 @@ impl AppState {
 
     /// Arms the floors (PKG-versions-high-water-mark-floor).
     #[must_use]
-    pub fn with_floors(mut self, floors: Option<Arc<crate::floors::PackageFloors>>) -> Self {
+    pub fn with_floors(
+        mut self,
+        floors: Option<Arc<crate::domain::floors::PackageFloors>>,
+    ) -> Self {
         self.floors = floors;
         self
     }
 
     /// The floor of each Agent type.
-    pub fn floors(&self) -> Option<&Arc<crate::floors::PackageFloors>> {
+    pub fn floors(&self) -> Option<&Arc<crate::domain::floors::PackageFloors>> {
         self.floors.as_ref()
     }
 
@@ -1149,14 +961,14 @@ impl AppState {
     #[must_use]
     pub fn with_agent_rate(
         mut self,
-        agent_rate: Option<Arc<crate::agent_rate::AgentRate>>,
+        agent_rate: Option<Arc<crate::trust::agent_rate::AgentRate>>,
     ) -> Self {
         self.agent_rate = agent_rate;
         self
     }
 
     /// The rate limit on the Agent plane.
-    pub fn agent_rate(&self) -> Option<&Arc<crate::agent_rate::AgentRate>> {
+    pub fn agent_rate(&self) -> Option<&Arc<crate::trust::agent_rate::AgentRate>> {
         self.agent_rate.as_ref()
     }
 
@@ -1350,13 +1162,15 @@ mod tests {
     struct Kept(Mutex<Vec<Entry>>);
 
     impl Audit for Kept {
-        fn record(&self, entry: Entry) -> Result<(), crate::audit::Unavailable> {
+        fn record(&self, entry: Entry) -> Result<(), crate::domain::audit::Unavailable> {
             self.0.lock().expect("kept lock").push(entry);
             Ok(())
         }
 
-        fn reserve(&self) -> Result<crate::audit::Permit, crate::audit::Unavailable> {
-            Err(crate::audit::Unavailable)
+        fn reserve(
+            &self,
+        ) -> Result<crate::domain::audit::Permit, crate::domain::audit::Unavailable> {
+            Err(crate::domain::audit::Unavailable)
         }
     }
 
@@ -1369,9 +1183,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let revocations = Arc::new(
             Revocations::open(
-                Box::new(crate::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
+                Box::new(crate::stores::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
                 Arc::new(crate::clock::SystemClock),
-                vec![crate::revocation::Authority {
+                vec![crate::trust::revocation::Authority {
                     role: "bootstrap".to_string(),
                     subject: "ab".to_string(),
                     name: "CN=Bootstrap".to_string(),
@@ -1394,14 +1208,14 @@ mod tests {
             key_fingerprint: String::new(),
             not_after_ms: 0,
             host: host.map(str::to_string),
-            subject_values: SubjectValues::default(),
+            subject_values: crate::trust::revocation::SubjectValues::default(),
         };
         let peer = Some("192.0.2.1".parse().expect("ip"));
         state.write_stalled(PlaneName::Agent, peer, Some(&facts(None)), "websocket");
         state.write_stalled(PlaneName::Agent, peer, Some(&facts(Some("h1"))), "response");
 
         let kept = audit.0.lock().expect("kept lock");
-        let text = |value: &str| Some(crate::audit::Field::Text(value.to_string()));
+        let text = |value: &str| Some(crate::domain::audit::Field::Text(value.to_string()));
         let [unnamed, named] = kept.as_slice() else {
             panic!("two entries: {kept:?}")
         };
@@ -1446,9 +1260,9 @@ mod tests {
     }
 
     use super::*;
-    use crate::deployments;
+    use crate::domain::deployments;
     use crate::fleet::fixtures::*;
-    use crate::revocation::Presented;
+    use crate::trust::revocation::Presented;
     use opamp::proto::{AgentToServer, AgentToServerFlags};
 
     // ---- Hosts, the effective description and label inheritance (SRV-fleet-record-agents-hosts) ----
@@ -1490,7 +1304,7 @@ mod tests {
         report_over(
             &state,
             "h2",
-            crate::revocation::SubjectValues::default(),
+            crate::trust::revocation::SubjectValues::default(),
             claimant,
             &[("fleet.host.organization", "Kunde GmbH")],
         );
@@ -1604,7 +1418,8 @@ mod tests {
             );
             report_over(&state, "h1", organization("Kunde GmbH"), supervisor, &[]);
         }
-        let store = crate::fs::FsAgentStore::open(&dir.path().join("configs")).expect("open");
+        let store =
+            crate::stores::fs::FsAgentStore::open(&dir.path().join("configs")).expect("open");
         let stored = BTreeMap::from([
             ("supervisor.kind.x".to_string(), "true".to_string()),
             ("ring".to_string(), "early".to_string()),
@@ -1619,7 +1434,8 @@ mod tests {
             let fleet = state.fleet.lock().expect("fleet lock");
             let effective = fleet[&uid].effective_description();
             assert!(
-                !crate::labels::reported_keys(effective.as_deref()).contains(&"supervisor.kind.x"),
+                !crate::domain::labels::reported_keys(effective.as_deref())
+                    .contains(&"supervisor.kind.x"),
                 "it never reaches the effective description"
             );
             drop(fleet);

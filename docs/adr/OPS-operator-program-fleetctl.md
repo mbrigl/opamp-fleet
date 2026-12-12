@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/fleet-util/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
+- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/fleet-util/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
 
 ## Context
 
@@ -1034,11 +1034,11 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   `a_certificate_lives_ten_days_by_default_at_most_ninety_and_never_past_its_ca`: an issuing
   request with `validity_days` of 0 or 91 is answered `400`. A certificate asked to outlive the
   bootstrap CA ends with it (clause 14).
-- `an_ended_ca_issues_nothing` in `crates/fleet-server/src/bootstrap.rs`: a bootstrap CA that has
-  ended issues no bootstrap certificate (clause 14).
+- `an_ended_ca_issues_nothing` in `crates/fleet-server/src/trust/bootstrap.rs`: a bootstrap CA that
+  has ended issues no bootstrap certificate (clause 14).
 - `bootstrap_ca_makes_a_new_ca_for_the_server`: `pki bootstrap-ca` writes a CA the Server starts on
   (clause 12).
-- `what_a_replaced_ca_issued_is_forgotten` in `crates/fleet-server/src/bootstrap.rs`: once the
+- `what_a_replaced_ca_issued_is_forgotten` in `crates/fleet-server/src/trust/bootstrap.rs`: once the
   bootstrap CA is replaced, the Server no longer lists or stores what the old one issued
   (clause 12).
 - `a_host_certificate_is_named_by_its_ca_not_by_its_request`,

@@ -14,7 +14,7 @@ use common::ClientUnderTest;
 use fleet_server::fleet::AppState;
 
 /// A CA of its own, written where `[client_ca]` would name it.
-fn client_ca(dir: &Path) -> fleet_server::ca::ClientCa {
+fn client_ca(dir: &Path) -> fleet_server::trust::ca::ClientCa {
     let key = rcgen::KeyPair::generate().expect("ca key");
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("ca params");
     params
@@ -30,7 +30,7 @@ fn client_ca(dir: &Path) -> fleet_server::ca::ClientCa {
         dir.join("ca-key.pem").display().to_string(),
     ))
     .expect("client_ca config");
-    fleet_server::ca::ClientCa::from_config(&config, true).expect("client ca")
+    fleet_server::trust::ca::ClientCa::from_config(&config, true).expect("client ca")
 }
 
 /// The Client as a command whose main thread has no more stack than Windows gives one (1 MiB, of
@@ -62,7 +62,7 @@ fn issued(state_dir: &Path) -> Option<(Vec<u8>, time::OffsetDateTime, Option<Str
         .and_then(|san| {
             san.value.general_names.iter().find_map(|name| match name {
                 x509_parser::extensions::GeneralName::URI(uri) => uri
-                    .strip_prefix(fleet_server::ca::HOST_URI_PREFIX)
+                    .strip_prefix(fleet_server::trust::ca::HOST_URI_PREFIX)
                     .map(str::to_string),
                 _ => None,
             })
@@ -90,7 +90,10 @@ async fn a_client_renews_each_certificate_before_it_expires() {
                 client_ca(dir.path()).with_validity(time::Duration::seconds(LIFE as i64)),
             )),
     );
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");

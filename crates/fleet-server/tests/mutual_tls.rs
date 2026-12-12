@@ -2,14 +2,14 @@
 //!
 //! What these cover is the part that cannot be unit-tested: the handshake actually carrying a
 //! client certificate into the OpAMP route, and the admission rule that the certificate is the
-//! whole of it. The signing itself is covered where it lives, in `fleet_server::ca`.
+//! whole of it. The signing itself is covered where it lives, in `fleet_server::trust::ca`.
 
 use std::sync::Arc;
 
-use fleet_server::agent_cases::Admission;
-use fleet_server::ca::ClientCa;
+use fleet_server::agent_plane::agent_cases::Admission;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::{CertId, Revocations};
+use fleet_server::trust::ca::ClientCa;
+use fleet_server::trust::revocation::{CertId, Revocations};
 use opamp::proto::{
     AgentCapabilities, AgentToServer, CertificateRequest, ConnectionSettingsRequest,
     OpAmpConnectionSettingsRequest, ServerErrorResponseType, ServerToAgent,
@@ -78,7 +78,7 @@ impl Pki {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -100,7 +100,7 @@ impl Pki {
             params.distinguished_name.push(kind.clone(), *value);
         }
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -161,22 +161,22 @@ struct Setup<'a> {
     client_ca: Option<ClientCa>,
     /// The bootstrap CA of `[enrolment]`.
     bootstrap: Option<&'a Pki>,
-    throttle: Option<fleet_server::throttle::Limits>,
+    throttle: Option<fleet_server::trust::throttle::Limits>,
     /// `[connection_offer]`.
     offer: Option<fleet_server::fleet::ConnectionOffer>,
     /// `[rest.auth]`, guarding the Operator plane.
-    operator_auth: Option<fleet_server::operator_cases::OperatorAuth>,
+    operator_auth: Option<fleet_server::operator_plane::operator_cases::OperatorAuth>,
     /// The register and the revocation list (SEC-admission-bootstrap-ca-optional).
     revocations: bool,
     /// The audit record (SEC-append-only-audit-record).
-    audit: Option<Arc<dyn fleet_server::audit::Audit>>,
+    audit: Option<Arc<dyn fleet_server::domain::audit::Audit>>,
     /// `[agent_rate_limit]` (SEC-tls13-bounded-input-capped-waits).
-    agent_rate: Option<fleet_server::agent_rate::Limits>,
+    agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
     /// `max_agents`.
     max_agents: Option<usize>,
     /// The clock the enrolment window, the enrolment tokens and the rate limit run on; the
     /// system's by default.
-    clock: Option<Arc<dyn fleet_server::fleet::Clock>>,
+    clock: Option<Arc<dyn fleet_server::domain::time::Clock>>,
     /// Package delivery over an empty store (PKG-signed-packages-and-delivery).
     packages: bool,
     /// The bootstrap CA's key on the Server, which then issues bootstrap certificates (SEC-bootstrap-certificates-and-enrolment).
@@ -206,14 +206,17 @@ struct Setup<'a> {
 
 /// Opens an Agent records' store on a data directory.
 type OpenAgents =
-    Box<dyn FnOnce(&std::path::Path) -> Box<dyn fleet_server::agent_store::AgentStore>>;
+    Box<dyn FnOnce(&std::path::Path) -> Box<dyn fleet_server::domain::agent_store::AgentStore>>;
 
 /// The CAs a revocation can name, as `main` takes them from `[tls]` and `[enrolment]`.
-fn authorities(pki: &Pki, bootstrap: Option<&Pki>) -> Vec<fleet_server::revocation::Authority> {
+fn authorities(
+    pki: &Pki,
+    bootstrap: Option<&Pki>,
+) -> Vec<fleet_server::trust::revocation::Authority> {
     let of = |role: &str, ca: &Pki| {
         let der = fleet_tls::certificates(ca.ca_pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-        fleet_server::revocation::Authority {
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+        fleet_server::trust::revocation::Authority {
             role: role.to_string(),
             subject: facts.id.issuer,
             name: facts.issuer_name,
@@ -231,7 +234,7 @@ struct Served {
     ca_pem: String,
     state: Arc<AppState>,
     revocations: Option<Arc<Revocations>>,
-    enrolment: Option<Arc<fleet_server::enrolment::Enrolment>>,
+    enrolment: Option<Arc<fleet_server::trust::enrolment::Enrolment>>,
     /// The enrolment listener's `/v1/opamp`, where `tokens` is set.
     enrolment_endpoint: Option<String>,
     /// The directory the Server keeps what it persists in: its data directory is `fleet-configs`
@@ -247,25 +250,27 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     // panics, and which test reaches that first depends on the order the tests run in.
     fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
-    let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+    let clock: Arc<dyn fleet_server::domain::time::Clock> =
+        Arc::new(fleet_server::clock::SystemClock);
     let test_clock = setup.clock.clone().unwrap_or_else(|| clock.clone());
     let enrols = setup.bootstrap.is_some() || setup.tokens_alone;
-    let enrolment = enrols.then(|| {
-        Arc::new(
-            fleet_server::enrolment::Enrolment::new(test_clock.clone())
-                .with_max_pending_per_bootstrap(
-                    setup
-                        .max_pending_per_bootstrap
-                        .unwrap_or(fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP),
-                ),
-        )
-    });
+    let enrolment =
+        enrols.then(|| {
+            Arc::new(
+                fleet_server::trust::enrolment::Enrolment::new(test_clock.clone())
+                    .with_max_pending_per_bootstrap(setup.max_pending_per_bootstrap.unwrap_or(
+                        fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                    )),
+            )
+        });
     let revocations = setup.revocations.then(|| {
         Arc::new(
             Revocations::open(
                 Box::new(
-                    fleet_server::fs::FsLedgerStore::open(&dir.path().join("fleet-configs"))
-                        .expect("ledger"),
+                    fleet_server::stores::fs::FsLedgerStore::open(
+                        &dir.path().join("fleet-configs"),
+                    )
+                    .expect("ledger"),
                 ),
                 clock.clone(),
                 authorities(pki, setup.bootstrap),
@@ -285,7 +290,8 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             bootstrap_ca_file: Some(file),
             bootstrap_ca_key_file: key_file,
             bootstrap_ca_key_label: None,
-            max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            max_pending_per_bootstrap:
+                fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
             token_listen: None,
         }
     });
@@ -297,15 +303,15 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
-                    fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                    fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
                 token_listen: Some("127.0.0.1:0".parse().expect("address")),
             })
     });
     let bootstrap = enrolment_config.as_ref().map(|config| {
-        let signer = fleet_server::ca::BootstrapCa::from_config(config, None)
+        let signer = fleet_server::trust::ca::BootstrapCa::from_config(config, None)
             .expect("bootstrap CA")
-            .map(|ca| Box::new(ca) as Box<dyn fleet_server::bootstrap::BootstrapSigner>);
-        let record = fleet_server::bootstrap::BootstrapCertificates::on_disk(
+            .map(|ca| Box::new(ca) as Box<dyn fleet_server::trust::bootstrap::BootstrapSigner>);
+        let record = fleet_server::trust::bootstrap::BootstrapCertificates::on_disk(
             signer,
             &dir.path().join("fleet-configs"),
             clock.clone(),
@@ -325,7 +331,9 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             std::fs::create_dir_all(&data_dir).expect("data directory");
             AppState::with_stores(
                 open(&data_dir),
-                Box::new(fleet_server::fs::FsConfigBackend::open(&data_dir).expect("configs")),
+                Box::new(
+                    fleet_server::stores::fs::FsConfigBackend::open(&data_dir).expect("configs"),
+                ),
                 Box::new(fleet_server::clock::SystemClock),
             )
         }
@@ -333,10 +341,12 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     let tokens = (setup.tokens || setup.tokens_alone).then(|| {
         std::fs::create_dir_all(&data_dir).expect("data directory");
         Arc::new(
-            fleet_server::enrolment_token::EnrolmentTokens::open_on(
+            fleet_server::trust::enrolment_token::EnrolmentTokens::open_on(
                 test_clock.clone(),
-                Arc::new(fleet_server::token_secrets::SystemSecrets),
-                Box::new(fleet_server::fs::FsEnrolmentTokenStore::open(&data_dir)),
+                Arc::new(fleet_server::trust::token_secrets::SystemSecrets),
+                Box::new(fleet_server::stores::fs::FsEnrolmentTokenStore::open(
+                    &data_dir,
+                )),
             )
             .expect("tokens"),
         )
@@ -352,8 +362,10 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             .with_revocations(revocations.clone())
             .with_floors(setup.floors.then(|| {
                 Arc::new(
-                    fleet_server::floors::PackageFloors::open(Box::new(
-                        fleet_server::fs::FsFloorStore::open(&dir.path().join("fleet-configs")),
+                    fleet_server::domain::floors::PackageFloors::open(Box::new(
+                        fleet_server::stores::fs::FsFloorStore::open(
+                            &dir.path().join("fleet-configs"),
+                        ),
                     ))
                     .expect("floors"),
                 )
@@ -362,7 +374,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             .with_packages(setup.packages.then(|| {
                 fleet_server::fleet::PackageOffering::new(
                     &dir.path().join("packages"),
-                    fleet_server::packages::PackageStore::open(dir.path().join("packages"))
+                    fleet_server::domain::packages::PackageStore::open(dir.path().join("packages"))
                         .expect("package store"),
                 )
                 .expect("deployments")
@@ -373,7 +385,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
                     .unwrap_or(fleet_server::fleet::DEFAULT_MAX_AGENTS),
             )
             .with_agent_rate(setup.agent_rate.map(|limits| {
-                Arc::new(fleet_server::agent_rate::AgentRate::new(
+                Arc::new(fleet_server::trust::agent_rate::AgentRate::new(
                     limits,
                     100,
                     test_clock.clone(),
@@ -414,9 +426,13 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             key_file,
         }
     });
-    let planes =
-        fleet_server::tls::server_tls(&tls, rest_tls.as_ref(), enrolment_config.as_ref(), true)
-            .expect("server material");
+    let planes = fleet_server::listeners::tls::server_tls(
+        &tls,
+        rest_tls.as_ref(),
+        enrolment_config.as_ref(),
+        true,
+    )
+    .expect("server material");
     let agent_tls = planes
         .agent
         .rustls_config(true)
@@ -435,9 +451,12 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
         .with_revocations(revocations.clone())
         .with_audit(setup.audit.clone());
     // One throttle for the Agent plane and the enrolment listener, as the binary shares it.
-    let throttle = setup
-        .throttle
-        .map(|limits| Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone())));
+    let throttle = setup.throttle.map(|limits| {
+        Arc::new(fleet_server::trust::throttle::Throttle::new(
+            limits,
+            clock.clone(),
+        ))
+    });
     if let Some(throttle) = &throttle {
         admission = admission.with_throttle(throttle.clone());
     }
@@ -458,7 +477,10 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     let enrolment_plane = enrolment_listener.map(|listener| fleet_server::instance::Plane {
         router: fleet_server::enrolment_app(state.clone(), {
             let admission = Admission::new(false)
-                .with_enrolment(fleet_server::tls::Issuers::default(), enrolment.clone())
+                .with_enrolment(
+                    fleet_server::listeners::tls::Issuers::default(),
+                    enrolment.clone(),
+                )
                 .with_audit(setup.audit.clone());
             match &throttle {
                 Some(throttle) => admission.with_throttle(throttle.clone()),
@@ -668,7 +690,7 @@ async fn a_member_is_admitted_on_its_certificate_alone() {
     let served = serve(
         &pki,
         Setup {
-            throttle: Some(fleet_server::throttle::Limits::default()),
+            throttle: Some(fleet_server::trust::throttle::Limits::default()),
             ..revocations_setup(&pki)
         },
     )
@@ -735,7 +757,7 @@ async fn an_authorization_header_is_ignored() {
     let served = serve(
         &pki,
         Setup {
-            throttle: Some(fleet_server::throttle::Limits {
+            throttle: Some(fleet_server::trust::throttle::Limits {
                 max_failures: 2,
                 window_secs: 60,
                 backoff_secs: 300,
@@ -1147,7 +1169,7 @@ async fn repeated_failures_from_one_address_are_throttled() {
     let served = serve(
         &pki,
         Setup {
-            throttle: Some(fleet_server::throttle::Limits {
+            throttle: Some(fleet_server::trust::throttle::Limits {
                 max_failures: 3,
                 window_secs: 60,
                 backoff_secs: 300,
@@ -1205,10 +1227,12 @@ fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
         bootstrap_ca_file: Some(file("bootstrap-ca.pem", &twin.ca_pem).into()),
         bootstrap_ca_key_file: None,
         bootstrap_ca_key_label: None,
-        max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+        max_pending_per_bootstrap:
+            fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
         token_listen: None,
     };
-    let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment), true) else {
+    let Err(err) = fleet_server::listeners::tls::server_tls(&tls, None, Some(&enrolment), true)
+    else {
         panic!("a bootstrap CA indistinguishable from the client CA was accepted");
     };
     assert!(
@@ -1389,22 +1413,23 @@ async fn an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives() 
 #[tokio::test]
 async fn the_operator_plane_counts_its_failures_in_a_table_of_its_own() {
     let pki = Pki::new();
-    let limits = || fleet_server::throttle::Limits {
+    let limits = || fleet_server::trust::throttle::Limits {
         max_failures: 3,
         window_secs: 60,
         backoff_secs: 300,
     };
     let rest_auth = toml::from_str::<fleet_server::config::RestAuthConfig>(&format!(
         "[basic_users]\nops = {:?}\n",
-        fleet_server::credentials::hash_basic("s3cret").expect("hash")
+        fleet_server::operator_plane::credentials::hash_basic("s3cret").expect("hash")
     ))
     .expect("rest auth config");
-    let operator_auth = fleet_server::operator_cases::OperatorAuth::from_config(&rest_auth)
-        .expect("operator auth")
-        .with_throttle(Arc::new(fleet_server::throttle::Throttle::new(
-            limits(),
-            Arc::new(fleet_server::clock::SystemClock),
-        )));
+    let operator_auth =
+        fleet_server::operator_plane::operator_cases::OperatorAuth::from_config(&rest_auth)
+            .expect("operator auth")
+            .with_throttle(Arc::new(fleet_server::trust::throttle::Throttle::new(
+                limits(),
+                Arc::new(fleet_server::clock::SystemClock),
+            )));
     let served = serve(
         &pki,
         Setup {
@@ -1442,7 +1467,9 @@ async fn the_operator_plane_counts_its_failures_in_a_table_of_its_own() {
 /// The issuer and serial of a certificate in PEM.
 fn cert_id(pem: &str) -> CertId {
     let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-    fleet_server::ca::facts(der[0].as_ref()).expect("facts").id
+    fleet_server::trust::ca::facts(der[0].as_ref())
+        .expect("facts")
+        .id
 }
 
 type Socket =
@@ -2455,7 +2482,7 @@ async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
         "the proven certificate is the predecessor"
     );
     assert_eq!(
-        fleet_server::ca::facts(
+        fleet_server::trust::ca::facts(
             fleet_tls::certificates(renewed.as_bytes()).expect("pem")[0].as_ref()
         )
         .expect("facts")
@@ -2908,11 +2935,11 @@ async fn a_csr_for_another_agent_still_descends_from_the_presented_certificate()
 // ---- The audit record (SEC-append-only-audit-record) ----
 
 /// An audit record on the filesystem, in `dir`.
-fn audit_in(dir: &std::path::Path) -> Arc<dyn fleet_server::audit::Audit> {
+fn audit_in(dir: &std::path::Path) -> Arc<dyn fleet_server::domain::audit::Audit> {
     Arc::new(
-        fleet_server::audit_log::AuditLog::start(
-            Box::new(fleet_server::fs::FsAuditStore::open(dir).expect("store")),
-            fleet_server::audit_log::Limits::default(),
+        fleet_server::stores::audit_log::AuditLog::start(
+            Box::new(fleet_server::stores::fs::FsAuditStore::open(dir).expect("store")),
+            fleet_server::stores::audit_log::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -2935,7 +2962,7 @@ async fn entries_after(
     // The writer keeps the order the entries were queued in, so once `count` entries named `until`
     // are on disk, everything queued before the last of them is too.
     let read = || -> Vec<serde_json::Value> {
-        fleet_server::fs::audit_files(&dir.join("audit"))
+        fleet_server::stores::fs::audit_files(&dir.join("audit"))
             .expect("files")
             .iter()
             .flat_map(|file| {
@@ -3136,24 +3163,26 @@ async fn a_revocation_records_the_sessions_it_ended() {
 /// An audit record that, once set to, takes an operator's act and refuses everything after it: the
 /// queue filled, or a write failed, between `operator.act` and the act's own entry.
 struct FullAfterTheAct {
-    inner: Arc<dyn fleet_server::audit::Audit>,
+    inner: Arc<dyn fleet_server::domain::audit::Audit>,
     full: std::sync::atomic::AtomicBool,
 }
 
-impl fleet_server::audit::Audit for FullAfterTheAct {
+impl fleet_server::domain::audit::Audit for FullAfterTheAct {
     fn record(
         &self,
-        entry: fleet_server::audit::Entry,
-    ) -> Result<(), fleet_server::audit::Unavailable> {
+        entry: fleet_server::domain::audit::Entry,
+    ) -> Result<(), fleet_server::domain::audit::Unavailable> {
         if self.full.load(std::sync::atomic::Ordering::SeqCst) && entry.event != "operator.act" {
-            return Err(fleet_server::audit::Unavailable);
+            return Err(fleet_server::domain::audit::Unavailable);
         }
         self.inner.record(entry)
     }
 
-    fn reserve(&self) -> Result<fleet_server::audit::Permit, fleet_server::audit::Unavailable> {
+    fn reserve(
+        &self,
+    ) -> Result<fleet_server::domain::audit::Permit, fleet_server::domain::audit::Unavailable> {
         if self.full.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(fleet_server::audit::Unavailable);
+            return Err(fleet_server::domain::audit::Unavailable);
         }
         self.inner.reserve()
     }
@@ -3246,7 +3275,7 @@ async fn a_revocation_is_recorded_with_its_certificate() {
 async fn trust_to_withdraw(
     pki: &Pki,
     bootstrap: &Pki,
-    audit: Arc<dyn fleet_server::audit::Audit>,
+    audit: Arc<dyn fleet_server::domain::audit::Audit>,
 ) -> (Served, String) {
     let served = serve(
         pki,
@@ -3485,7 +3514,7 @@ async fn an_operator_act_names_the_operator() {
     let audit = audit_in(dir.path());
     let rest_auth = toml::from_str::<fleet_server::config::RestAuthConfig>(&format!(
         "[basic_users]\nops = {:?}\n",
-        fleet_server::credentials::hash_basic("s3cret").expect("hash")
+        fleet_server::operator_plane::credentials::hash_basic("s3cret").expect("hash")
     ))
     .expect("rest auth config");
     let served = serve(
@@ -3493,7 +3522,7 @@ async fn an_operator_act_names_the_operator() {
         Setup {
             audit: Some(audit.clone()),
             operator_auth: Some(
-                fleet_server::operator_cases::OperatorAuth::from_config(&rest_auth)
+                fleet_server::operator_plane::operator_cases::OperatorAuth::from_config(&rest_auth)
                     .expect("operator auth")
                     .with_audit(Some(audit)),
             ),
@@ -3540,10 +3569,13 @@ async fn an_operator_act_names_the_operator() {
 /// Waits, within seconds, until `audit` refuses what it is asked to record. The probe is a record
 /// of its own, so its failed write may be what makes the audit refuse: what follows decides that a
 /// refusing audit stops what needs a record, not which write failed first.
-async fn audit_refuses(audit: &Arc<dyn fleet_server::audit::Audit>) {
+async fn audit_refuses(audit: &Arc<dyn fleet_server::domain::audit::Audit>) {
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while audit
-            .record(fleet_server::audit::Entry::new("test.probe", "probe"))
+            .record(fleet_server::domain::audit::Entry::new(
+                "test.probe",
+                "probe",
+            ))
             .is_ok()
         {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -3558,8 +3590,8 @@ async fn audit_refuses(audit: &Arc<dyn fleet_server::audit::Audit>) {
 #[tokio::test]
 async fn an_audit_that_cannot_write_refuses_admission() {
     struct Broken;
-    impl fleet_server::audit_log::AuditStore for Broken {
-        fn tail(&mut self) -> Result<Option<fleet_server::audit_log::Tail>, String> {
+    impl fleet_server::stores::audit_log::AuditStore for Broken {
+        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -3573,10 +3605,10 @@ async fn an_audit_that_cannot_write_refuses_admission() {
         }
     }
     let pki = Pki::new();
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Broken),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -3611,8 +3643,8 @@ async fn an_audit_that_cannot_write_refuses_admission() {
 async fn an_audit_that_cannot_write_issues_no_certificate() {
     use std::sync::atomic::{AtomicBool, Ordering};
     struct Failing(Arc<AtomicBool>);
-    impl fleet_server::audit_log::AuditStore for Failing {
-        fn tail(&mut self) -> Result<Option<fleet_server::audit_log::Tail>, String> {
+    impl fleet_server::stores::audit_log::AuditStore for Failing {
+        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -3631,10 +3663,10 @@ async fn an_audit_that_cannot_write_issues_no_certificate() {
     }
     let pki = Pki::new();
     let failing = Arc::new(AtomicBool::new(false));
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Failing(failing.clone())),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -3779,11 +3811,12 @@ async fn an_unmarked_member_asking_for_the_list_leaves_a_refusal() {
         fetch_list(&served, &member, None).await.status(),
         reqwest::StatusCode::FORBIDDEN
     );
-    let host =
-        fleet_server::ca::facts(fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref())
-            .expect("facts")
-            .host
-            .expect("a host");
+    let host = fleet_server::trust::ca::facts(
+        fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref(),
+    )
+    .expect("facts")
+    .host
+    .expect("a host");
 
     let all = entries(dir.path(), "gateway_list.refused", 1).await;
     let refused = named(&all, "gateway_list.refused");
@@ -3816,7 +3849,7 @@ async fn a_marked_gateway_is_handed_the_revoked_certificates_with_their_renewals
         reqwest::StatusCode::FORBIDDEN,
         "an unmarked member is handed the list"
     );
-    let host = fleet_server::ca::facts(
+    let host = fleet_server::trust::ca::facts(
         fleet_tls::certificates(gateway_cert.as_bytes()).expect("pem")[0].as_ref(),
     )
     .expect("facts")
@@ -3909,7 +3942,7 @@ async fn a_bootstrap_certificate_is_not_handed_the_list() {
 /// A clock a test moves by hand, started at the real time so certificates and entries read true.
 struct Manual(std::sync::atomic::AtomicU64);
 
-impl fleet_server::fleet::Clock for Manual {
+impl fleet_server::domain::time::Clock for Manual {
     fn now_ms(&self) -> u64 {
         self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -3917,7 +3950,7 @@ impl fleet_server::fleet::Clock for Manual {
 
 impl Manual {
     fn now() -> Arc<Self> {
-        use fleet_server::fleet::Clock as _;
+        use fleet_server::domain::time::Clock as _;
         Arc::new(Manual(std::sync::atomic::AtomicU64::new(
             fleet_server::clock::SystemClock.now_ms(),
         )))
@@ -3930,8 +3963,8 @@ impl Manual {
 }
 
 /// A bucket of `burst` messages that refills one a second.
-fn burst(burst: u32) -> fleet_server::agent_rate::Limits {
-    fleet_server::agent_rate::Limits {
+fn burst(burst: u32) -> fleet_server::trust::agent_rate::Limits {
+    fleet_server::trust::agent_rate::Limits {
         messages_per_sec: 1,
         burst,
         gateway_messages_per_sec: 1,
@@ -3950,7 +3983,7 @@ fn is_unavailable(reply: &ServerToAgent) -> bool {
 /// The host a certificate in PEM names.
 fn host_of(pem: &str) -> String {
     let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-    fleet_server::ca::facts(der[0].as_ref())
+    fleet_server::trust::ca::facts(der[0].as_ref())
         .expect("facts")
         .host
         .expect("a host")
@@ -4062,8 +4095,8 @@ async fn a_bootstrap_certificate_shared_by_two_addresses_is_two_buckets() {
 #[derive(Clone, Default)]
 struct Lines(Arc<std::sync::Mutex<Vec<String>>>);
 
-impl fleet_server::audit_log::AuditStore for Lines {
-    fn tail(&mut self) -> Result<Option<fleet_server::audit_log::Tail>, String> {
+impl fleet_server::stores::audit_log::AuditStore for Lines {
+    fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
         Ok(None)
     }
     fn append(&mut self, _: u64, lines: &[&str]) -> Result<(), String> {
@@ -4091,10 +4124,10 @@ async fn a_throttled_message_leaves_an_aggregated_refusal_naming_the_host() {
     let lines = Lines::default();
     // Frozen, so the bucket stays empty and every refusal is recorded in the same second.
     let clock = Manual::now();
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             clock.clone(),
         )
         .expect("audit"),
@@ -4179,10 +4212,10 @@ async fn one_bootstrap_certificate_holds_at_most_its_share_of_the_queue() {
     let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
     let lines = Lines::default();
     let clock = Manual::now();
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             clock.clone(),
         )
         .expect("audit"),
@@ -4318,8 +4351,8 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     // hour, so the member is still admitted after the record fails; its CSR is not signed.
     let failing = Arc::new(std::sync::atomic::AtomicBool::new(false));
     struct Failing(Arc<std::sync::atomic::AtomicBool>);
-    impl fleet_server::audit_log::AuditStore for Failing {
-        fn tail(&mut self) -> Result<Option<fleet_server::audit_log::Tail>, String> {
+    impl fleet_server::stores::audit_log::AuditStore for Failing {
+        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -4336,10 +4369,10 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
             Ok(Vec::new())
         }
     }
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Failing(failing.clone())),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -4359,7 +4392,7 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     // a fixed time.
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
     while audit
-        .record(fleet_server::audit::Entry::new("probe", "probe"))
+        .record(fleet_server::domain::audit::Entry::new("probe", "probe"))
         .is_ok()
     {
         assert!(
@@ -4388,21 +4421,21 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     .await;
     let enrolment = served.enrolment.clone().expect("enrolment");
     enrolment.open(60).expect("open the window");
-    for n in 0..fleet_server::enrolment::MAX_PENDING {
-        let request = fleet_server::enrolment::Request {
+    for n in 0..fleet_server::trust::enrolment::MAX_PENDING {
+        let request = fleet_server::trust::enrolment::Request {
             csr_pem: String::new(),
             subject: format!("CN=filler-{n}"),
             key_fingerprint: format!("{n:064x}"),
             instance_uid: vec![0; 16],
         };
-        let requester = fleet_server::enrolment::Requester::Bootstrap(
-            fleet_server::enrolment::BootstrapRequester {
+        let requester = fleet_server::trust::enrolment::Requester::Bootstrap(
+            fleet_server::trust::enrolment::BootstrapRequester {
                 bootstrap_subject: String::new(),
-                carried: Ok(fleet_server::revocation::SubjectValues::default()),
+                carried: Ok(fleet_server::trust::revocation::SubjectValues::default()),
                 bootstrap_fingerprint: String::new(),
                 // One bootstrap certificate holds a quarter of the queue at most (SEC-bootstrap-certificates-and-enrolment): the
                 // fillers come with one each, so they fill it all.
-                bootstrap: fleet_server::revocation::CertId {
+                bootstrap: fleet_server::trust::revocation::CertId {
                     issuer: String::new(),
                     serial: format!("{n:x}"),
                 },
@@ -4412,7 +4445,7 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
         );
         assert_eq!(
             enrolment.submit(request, requester),
-            fleet_server::enrolment::Submitted::Waiting
+            fleet_server::trust::enrolment::Submitted::Waiting
         );
     }
     let (bootstrap_cert, bootstrap_key) = bootstrap.issue_bootstrap("bootstrap");
@@ -4482,14 +4515,14 @@ fn package_report(uid: &InstanceUid) -> AgentToServer {
     }
 }
 
-fn linux() -> fleet_server::packages::Platform {
-    fleet_server::packages::Platform::new("linux", "amd64").expect("platform")
+fn linux() -> fleet_server::domain::packages::Platform {
+    fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform")
 }
 
 /// Uploads `artifact` as `otelcol@<version>` for linux/amd64, signs it, and puts it into the
 /// `stable` channel that claims every `otelcol` — saved, released to nobody.
 fn save(served: &Served, version: &str, artifact: &[u8]) {
-    let id = fleet_server::packages::PackageId::new(OTELCOL, version).expect("id");
+    let id = fleet_server::domain::packages::PackageId::new(OTELCOL, version).expect("id");
     let store = served.state.packages().expect("package delivery");
     store.create(&id).expect("create");
     store
@@ -4614,7 +4647,7 @@ async fn an_artifact_not_offered_and_one_not_held_are_answered_alike() {
     let not_held = answer(fetch(&served, &other, &artifact_path("1.0.0")).await).await;
     assert_eq!(not_held.0, 404);
 
-    let unsigned = fleet_server::packages::PackageId::new(OTELCOL, "1.0.0").expect("id");
+    let unsigned = fleet_server::domain::packages::PackageId::new(OTELCOL, "1.0.0").expect("id");
     let store = served.state.packages().expect("package delivery");
     store.create(&unsigned).expect("create");
     store
@@ -4721,7 +4754,7 @@ async fn a_refused_fetch_leaves_one_download_refused_entry_naming_its_check() {
         &pki,
         Setup {
             audit: Some(audit_in(dir.path())),
-            throttle: Some(fleet_server::throttle::Limits {
+            throttle: Some(fleet_server::trust::throttle::Limits {
                 max_failures: 1,
                 window_secs: 60,
                 backoff_secs: 300,
@@ -5426,25 +5459,27 @@ async fn a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_r
 
 /// An audit record that can be made to refuse, to see what a route does without one.
 struct Refusable {
-    inner: Arc<dyn fleet_server::audit::Audit>,
+    inner: Arc<dyn fleet_server::domain::audit::Audit>,
     refuse: std::sync::atomic::AtomicBool,
 }
 
-impl fleet_server::audit::Audit for Refusable {
+impl fleet_server::domain::audit::Audit for Refusable {
     fn record(
         &self,
-        entry: fleet_server::audit::Entry,
-    ) -> Result<(), fleet_server::audit::Unavailable> {
+        entry: fleet_server::domain::audit::Entry,
+    ) -> Result<(), fleet_server::domain::audit::Unavailable> {
         // Only the deletion, so the operator's act passes and the route's own refusal is seen.
         if self.refuse.load(std::sync::atomic::Ordering::SeqCst)
             && entry.event == "enrolment.bootstrap_deleted"
         {
-            return Err(fleet_server::audit::Unavailable);
+            return Err(fleet_server::domain::audit::Unavailable);
         }
         self.inner.record(entry)
     }
 
-    fn reserve(&self) -> Result<fleet_server::audit::Permit, fleet_server::audit::Unavailable> {
+    fn reserve(
+        &self,
+    ) -> Result<fleet_server::domain::audit::Permit, fleet_server::domain::audit::Unavailable> {
         self.inner.reserve()
     }
 }
@@ -5920,9 +5955,9 @@ async fn a_renewal_by_its_proof_carries_the_proven_certificates_values() {
 }
 
 /// The six subject values of a certificate in PEM.
-fn values_of(pem: &str) -> fleet_server::revocation::SubjectValues {
+fn values_of(pem: &str) -> fleet_server::trust::revocation::SubjectValues {
     let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-    fleet_server::ca::facts(der[0].as_ref())
+    fleet_server::trust::ca::facts(der[0].as_ref())
         .expect("facts")
         .subject_values
 }
@@ -6430,15 +6465,18 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
             Ok("Werk Nord".to_string())
         );
     }
-    let proven_id =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
-            .expect("request")
-            .key_fingerprint;
+    let proven_id = fleet_server::trust::ca::enrolment_request(
+        std::str::from_utf8(&csr).expect("utf-8"),
+        &[],
+        true,
+    )
+    .expect("request")
+    .key_fingerprint;
     assert!(pending.iter().any(|request| request.id == proven_id));
     served.state.approve_enrolment(&proven_id).expect("approve");
     let issued = issued(send(csr).await).expect("the issued certificate");
     let der = fleet_tls::certificates(issued.as_bytes()).expect("pem");
-    let values = fleet_server::ca::facts(der[0].as_ref())
+    let values = fleet_server::trust::ca::facts(der[0].as_ref())
         .expect("facts")
         .subject_values;
     assert_eq!(
@@ -6495,8 +6533,8 @@ async fn a_revoked_bootstrap_certificates_request_is_refused() {
 async fn behind_a_gateway(
     pki: &Pki,
     bootstrap: &Pki,
-    audit: Option<Arc<dyn fleet_server::audit::Audit>>,
-    agent_rate: Option<fleet_server::agent_rate::Limits>,
+    audit: Option<Arc<dyn fleet_server::domain::audit::Audit>>,
+    agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
 ) -> (Served, reqwest::Client) {
     let (served, gateway, _) = gateway_presenting(pki, bootstrap, audit, agent_rate).await;
     (served, gateway)
@@ -6506,8 +6544,8 @@ async fn behind_a_gateway(
 async fn gateway_presenting(
     pki: &Pki,
     bootstrap: &Pki,
-    audit: Option<Arc<dyn fleet_server::audit::Audit>>,
-    agent_rate: Option<fleet_server::agent_rate::Limits>,
+    audit: Option<Arc<dyn fleet_server::domain::audit::Audit>>,
+    agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
 ) -> (Served, reqwest::Client, String) {
     let served = serve(
         pki,
@@ -6605,7 +6643,7 @@ async fn an_enrolment_through_a_gateway_is_decided_as_any_enrolment() {
     let reply = decode(post(&gateway, &served.endpoint, with_csr(&uid, csr)).await).await;
     assert_eq!(reply.instance_uid, uid.as_bytes());
     let certificate = issued(reply).expect("the issued certificate");
-    let facts = fleet_server::ca::facts(
+    let facts = fleet_server::trust::ca::facts(
         fleet_tls::certificates(certificate.as_bytes()).expect("pem")[0].as_ref(),
     )
     .expect("facts");
@@ -6750,10 +6788,10 @@ async fn a_gateways_own_request_with_both_proofs_stays_on_its_route() {
     let pki = Pki::new();
     let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
     let lines = Lines::default();
-    let audit: Arc<dyn fleet_server::audit::Audit> = Arc::new(
-        fleet_server::audit_log::AuditLog::start(
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
+        fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::audit_log::Limits::default(),
+            fleet_server::stores::audit_log::Limits::default(),
             Manual::now(),
         )
         .expect("audit"),
@@ -6846,7 +6884,7 @@ async fn enrolments_through_a_gateway_cannot_starve_its_members() {
         &pki,
         &bootstrap,
         None,
-        Some(fleet_server::agent_rate::Limits {
+        Some(fleet_server::trust::agent_rate::Limits {
             messages_per_sec: 1,
             burst: 3,
             gateway_messages_per_sec: 1,
@@ -6940,7 +6978,7 @@ async fn a_proof_copying_the_gateways_issuer_and_serial_spends_no_members_tokens
         &pki,
         &bootstrap,
         None,
-        Some(fleet_server::agent_rate::Limits {
+        Some(fleet_server::trust::agent_rate::Limits {
             messages_per_sec: 1,
             burst: 3,
             gateway_messages_per_sec: 1,
@@ -7031,7 +7069,7 @@ fn handed_out(reply: &ServerToAgent, attacker: &KeyPair) -> String {
         return format!("no certificate, {:?}", reply.error_response);
     };
     let der = fleet_tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec();
-    let facts = fleet_server::ca::facts(&der).expect("facts");
+    let facts = fleet_server::trust::ca::facts(&der).expect("facts");
     let attackers = {
         use sha2::{Digest as _, Sha256};
         hex::encode(Sha256::digest(attacker.der_bytes()))
@@ -7317,17 +7355,17 @@ async fn the_hosts_the_certificates_and_the_revocations_page_in_their_fixed_orde
 
 /// The filesystem's Agent store, whose write of one Agent's record waits until it is let go.
 struct HeldWrite {
-    inner: fleet_server::fs::FsAgentStore,
+    inner: fleet_server::stores::fs::FsAgentStore,
     held: InstanceUid,
     entered: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
     released: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 
-impl fleet_server::agent_store::AgentStore for HeldWrite {
+impl fleet_server::domain::agent_store::AgentStore for HeldWrite {
     fn load(
         &self,
     ) -> Result<
-        std::collections::HashMap<InstanceUid, fleet_server::agent_store::PersistedAgent>,
+        std::collections::HashMap<InstanceUid, fleet_server::domain::agent_store::PersistedAgent>,
         String,
     > {
         self.inner.load()
@@ -7335,20 +7373,20 @@ impl fleet_server::agent_store::AgentStore for HeldWrite {
     fn get(
         &self,
         uid: &InstanceUid,
-    ) -> Result<Option<fleet_server::agent_store::PersistedAgent>, String> {
+    ) -> Result<Option<fleet_server::domain::agent_store::PersistedAgent>, String> {
         self.inner.get(uid)
     }
     fn put(
         &self,
         uid: &InstanceUid,
-        record: &fleet_server::agent_store::PersistedAgent,
+        record: &fleet_server::domain::agent_store::PersistedAgent,
     ) -> Result<(), String> {
         self.inner.put(uid, record)
     }
     fn write_report(
         &self,
         uid: &InstanceUid,
-        record: &fleet_server::agent_store::PersistedAgent,
+        record: &fleet_server::domain::agent_store::PersistedAgent,
     ) -> Result<bool, String> {
         if *uid == self.held {
             let _ = self.entered.lock().expect("hook lock").send(());
@@ -7381,18 +7419,21 @@ impl fleet_server::agent_store::AgentStore for HeldWrite {
         &self,
         old: &InstanceUid,
         new: &InstanceUid,
-        record: &fleet_server::agent_store::PersistedAgent,
+        record: &fleet_server::domain::agent_store::PersistedAgent,
     ) -> Result<(), String> {
         self.inner.rekey(old, new, record)
     }
     fn release(
         &self,
-        revisions: &[fleet_server::configs::Pinned],
-        agents: &[(InstanceUid, fleet_server::agent_store::PersistedAgent)],
+        revisions: &[fleet_server::domain::configs::Pinned],
+        agents: &[(
+            InstanceUid,
+            fleet_server::domain::agent_store::PersistedAgent,
+        )],
     ) -> Result<Vec<InstanceUid>, String> {
         self.inner.release(revisions, agents)
     }
-    fn pinning(&self, pin: fleet_server::agent_store::Pin<'_>) -> usize {
+    fn pinning(&self, pin: fleet_server::domain::agent_store::Pin<'_>) -> usize {
         self.inner.pinning(pin)
     }
     fn referenced_revisions(&self, name: &str) -> std::collections::BTreeSet<String> {
@@ -7414,11 +7455,11 @@ fn a_handshake_completes_and_a_report_is_answered_while_another_reports_store_ca
     let setup = Setup {
         agents: Some(Box::new(move |data_dir: &std::path::Path| {
             Box::new(HeldWrite {
-                inner: fleet_server::fs::FsAgentStore::open(data_dir).expect("agents"),
+                inner: fleet_server::stores::fs::FsAgentStore::open(data_dir).expect("agents"),
                 held,
                 entered: std::sync::Mutex::new(entered),
                 released: std::sync::Mutex::new(released),
-            }) as Box<dyn fleet_server::agent_store::AgentStore>
+            }) as Box<dyn fleet_server::domain::agent_store::AgentStore>
         })),
         ..Setup::default()
     };
@@ -7488,11 +7529,11 @@ fn a_ping_is_answered_on_a_connection_whose_report_waits_for_its_store_call() {
     let setup = Setup {
         agents: Some(Box::new(move |data_dir: &std::path::Path| {
             Box::new(HeldWrite {
-                inner: fleet_server::fs::FsAgentStore::open(data_dir).expect("agents"),
+                inner: fleet_server::stores::fs::FsAgentStore::open(data_dir).expect("agents"),
                 held,
                 entered: std::sync::Mutex::new(entered),
                 released: std::sync::Mutex::new(released),
-            }) as Box<dyn fleet_server::agent_store::AgentStore>
+            }) as Box<dyn fleet_server::domain::agent_store::AgentStore>
         })),
         ..Setup::default()
     };
@@ -7790,10 +7831,13 @@ async fn a_token_files_its_request_and_the_approval_is_offered_on_that_connectio
         .pem()
         .expect("csr pem")
         .into_bytes();
-    let fingerprint =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
-            .expect("request")
-            .key_fingerprint;
+    let fingerprint = fleet_server::trust::ca::enrolment_request(
+        std::str::from_utf8(&csr).expect("utf-8"),
+        &[],
+        true,
+    )
+    .expect("request")
+    .key_fingerprint;
     send(&mut socket, &csr_report(csr)).await;
     let waiting = next_message(&mut socket).await;
     assert!(
@@ -7837,7 +7881,7 @@ async fn a_token_files_its_request_and_the_approval_is_offered_on_that_connectio
         .and_then(|opamp| opamp.certificate)
         .expect("the issued certificate, offered on that connection");
     let der = fleet_tls::certificates(&certificate.cert).expect("pem");
-    let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
+    let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     assert_eq!(facts.subject_values.country, "AT");
     assert_eq!(facts.subject_values.organization, "Kunde GmbH");
     assert_eq!(facts.subject_values.organizational_unit, "Werk Nord");
@@ -8214,7 +8258,7 @@ async fn issue_token_for(
 
 /// The key fingerprint of a CSR, as the queue names its request.
 fn fingerprint_of(csr: &[u8]) -> String {
-    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[], true)
+    fleet_server::trust::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[], true)
         .expect("request")
         .key_fingerprint
 }
@@ -8511,7 +8555,7 @@ async fn refused_tokens_throttle_the_address_as_failed_handshakes_do() {
         &pki,
         &bootstrap,
         Setup {
-            throttle: Some(fleet_server::throttle::Limits {
+            throttle: Some(fleet_server::trust::throttle::Limits {
                 max_failures: 3,
                 window_secs: 60,
                 backoff_secs: 300,

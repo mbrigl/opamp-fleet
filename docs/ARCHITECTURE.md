@@ -348,46 +348,45 @@ core module names an adapter or a technology, when a Plugin names more than its 
 module has no role, when a role names no module, and when this overview names a module with a role
 nowhere and the test does not exempt it.
 
-- **Server stores** — one port per domain in the core module it serves, shaped so a database or
-  an object store could implement it, and speaking in domain types, never paths
-  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)):
-  `AgentStore` in `agent_store`, which holds each Agent's labels in its record, writes a rollout's
-  revisions and assignments as one operation, answers what an assignment pins, and answers a page
-  of the list of Agents (`query_page`) and the values the fleet reports (`reported_values`), with
-  the filter, the order and what is derived from each record defined in the core module `listing`
-  ([API-lists-paged-by-cursor](adr/API-lists-paged-by-cursor.md));
-  `ConfigBackend` under the `ConfigStore` in `configs`; `DeploymentBackend` under the
-  `DeploymentStore` in `deployments`; `PackageBackend` and `BlobStore` (`blobs`, artifact bytes by
-  SHA-256) under the `PackageStore` in `packages`, the bytes in `data_dir` or, with
-  `[blobs] store = "s3"`, in one bucket of an S3-compatible store through the adapter in `s3`, which
-  bridges the synchronous port onto a runtime of its own (`bridge`)
-  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
-  `BootstrapStore` under the
-  `BootstrapCertificates` in `bootstrap`; `EnrolmentStore` under the `Enrolment` in `enrolment`;
-  `EnrolmentTokenStore` under the `EnrolmentTokens` in `enrolment_token`, which draws and
-  compares its secrets through `TokenSecrets`, whose adapter is `token_secrets::SystemSecrets`;
-  `FloorStore` under the `PackageFloors` in `floors`, the floor the operator signed per Agent type
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md));
-  `LedgerStore` in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`,
-  which also opens the data directory and refuses anything its layout does not name; the Agent
-  records' is `fs::agents`. With `[database] store = "postgres"` every port but the blob port has
-  its PostgreSQL adapter in
-  `postgres` instead (`postgres::agents`, with the query of a page in `postgres::agent_page`,
-  `configs`, `deployments`, `packages`, `ledger`, `bootstrap`, `enrolment`, `floors`, `audit`),
-  each write one transaction; every read of several statements that must agree — the load of the
-  Configurations, the Packages, the Deployments, the enrolment queue and the ledger, a page, the
-  Agents' `query`, a checkpoint and `server audit-verify` — reads one read-only snapshot, which
-  `postgres::snapshot` alone builds. `postgres` holds the
+- **Server stores** — one port per domain in the core module it serves, shaped so a database or an
+  object store could implement it, and speaking in domain types, never paths
+  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)): `AgentStore` in
+  `agent_store`, which holds each Agent's labels in its record, writes a rollout's revisions and
+  assignments as one operation, answers what an assignment pins, and answers a page of the list of
+  Agents (`query_page`) and the values the fleet reports (`reported_values`), with the filter, the
+  order and what is derived from each record defined in the core module `listing`
+  ([API-lists-paged-by-cursor](adr/API-lists-paged-by-cursor.md)); `ConfigBackend` under the
+  `ConfigStore` in `configs`; `DeploymentBackend` under the `DeploymentStore` in `deployments`;
+  `PackageBackend` and `BlobStore` (`blobs`, artifact bytes by SHA-256) under the `PackageStore` in
+  `packages`, the bytes in `data_dir` or, with `[blobs] store = "s3"`, in one bucket of an
+  S3-compatible store through the adapter in `s3`, which bridges the synchronous port onto a runtime
+  of its own (`bridge`) ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
+  `BootstrapStore` under the `BootstrapCertificates` in `bootstrap`; `EnrolmentStore` under the
+  `Enrolment` in `enrolment`; `EnrolmentTokenStore` under the `EnrolmentTokens` in
+  `enrolment_token`, which draws and compares its secrets through `TokenSecrets`, whose adapter is
+  `trust::token_secrets::SystemSecrets`; `FloorStore` under the `PackageFloors` in `floors`, the
+  floor the operator signed per Agent type
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); `LedgerStore`
+  in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`, which also
+  opens the data directory and refuses anything its layout does not name; the Agent records' is
+  `stores::fs::agents`. With `[database] store = "postgres"` every port but the blob port has its
+  PostgreSQL adapter in `postgres` instead (`stores::postgres::agents`, with the query of a page in
+  `stores::postgres::agent_page`, `configs`, `deployments`, `packages`, `ledger`, `bootstrap`,
+  `enrolment`, `floors`, `audit`), each write one transaction; every read of several statements that
+  must agree — the load of the Configurations, the Packages, the Deployments, the enrolment queue
+  and the ledger, a page, the Agents' `query`, a checkpoint and `server audit-verify` — reads one
+  read-only snapshot, which `stores::postgres::snapshot` alone builds. `postgres` holds the
   connection they share — TLS 1.3 on *ring*, a pool on a `bridge` runtime of its own, each call
   bounded in time by `Database::run` and `run_within`, the exclusive lock of an instance that must
   be alone on the database, the blob lock a sweep, the staging cleanup and `server blobs-to-s3` hold
-  alone and an upload holds shared (`hold_blobs`), the leases of `postgres::lease` and the
-  notifications of `postgres::notify` — and applies the schema embedded in `postgres::schema` as
-  numbered migrations. Every session-level advisory lock is a `postgres::SessionLock`: a session of
-  its own, a try and a wait, the unlock on drop, and the watch that says the session and the lock
-  are gone, which the exclusive lock, the blob lock, the prune lock and the signer's lock take.
-  `postgres::import` is `server migrate-to-postgres`, which copies a `data_dir` into the database
-  offline, and `server blobs-to-s3`, which copies the blob files into the bucket
+  alone and an upload holds shared (`hold_blobs`), the leases of `stores::postgres::lease` and the
+  notifications of `stores::postgres::notify` — and applies the schema embedded in
+  `stores::postgres::schema` as numbered migrations. Every session-level advisory lock is a
+  `stores::postgres::SessionLock`: a session of its own, a try and a wait, the unlock on drop, and
+  the watch that says the session and the lock are gone, which the exclusive lock, the blob lock,
+  the prune lock and the signer's lock take. `stores::postgres::import` is `server
+  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server
+  blobs-to-s3`, which copies the blob files into the bucket
   ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
   `config::read_secret_file` is the one reader of the password, PIN and secret files the PostgreSQL,
   S3 and PKCS#11 adapters name. The core's constructors take the ports — `AppState::with_stores`,
@@ -399,41 +398,39 @@ nowhere and the test does not exempt it.
   reads the layout of an older Server, for `server migrate`, and nothing in the running Server calls
   it.
 - **The golden path** — a Server store: the port `FloorStore` in the core module `floors`, its
-  filesystem adapter in `fs::floors`, its PostgreSQL adapter in `postgres::floors`, and the one
-  `contract` test there that runs on both stores. A new store copies its shape and its test
-  ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md),
+  filesystem adapter in `stores::fs::floors`, its PostgreSQL adapter in `stores::postgres::floors`,
+  and the one `contract` test there that runs on both stores. A new store copies its shape and its
+  test ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md),
   [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
-- **Server instances** — on PostgreSQL every Server is an instance, and several share one
-  database and one bucket
-  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). Each opens
-  the planes `planes` names, both by default and always both where it must be alone; every
+- **Server instances** — on PostgreSQL every Server is an instance, and several share one database
+  and one bucket ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). Each
+  opens the planes `planes` names, both by default and always both where it must be alone; every
   instance reads and checks the whole configuration
-  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)).
-  `instance` takes a lease, a row of `postgres::lease`, before any listener it opens, renews it,
-  proves it before every answer, and closes the planes it opens while it cannot. The lease records
-  those planes, and each take and renewal warns once of a plane no live lease serves. Each lease it
-  takes checks the schema under the migrations' lock and records the instance's release and its
-  `[audit] key_label`, refused while a live lease names another label, and a migration refuses
-  while a live lease is of a release older than the schema it leaves needs, so two consecutive
-  versions run side by side. A change that concerns a live session is one `NOTIFY` of
-  `postgres::notify`, sent in the transaction that commits it, or right after the commit for a
-  binding and a Host row that widen trust and for a Client Agent first arrived over a Gateway's
-  Host, which the write of its record finds against the row it replaces; each instance listens on a
-  connection of its own, reads its caches again rather than patching them, and counts a missed
-  notification, or one of a kind it does not know, as every notification. The kinds are one type of
-  the core, `changed::Changed`: `postgres::notify` names the one the wire carries, and
+  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). `instance` takes a
+  lease, a row of `stores::postgres::lease`, before any listener it opens, renews it, proves it
+  before every answer, and closes the planes it opens while it cannot. The lease records those
+  planes, and each take and renewal warns once of a plane no live lease serves. Each lease it takes
+  checks the schema under the migrations' lock and records the instance's release and its `[audit]
+  key_label`, refused while a live lease names another label, and a migration refuses while a live
+  lease is of a release older than the schema it leaves needs, so two consecutive versions run side
+  by side. A change that concerns a live session is one `NOTIFY` of `stores::postgres::notify`, sent
+  in the transaction that commits it, or right after the commit for a binding and a Host row that
+  widen trust and for a Client Agent first arrived over a Gateway's Host, which the write of its
+  record finds against the row it replaces; each instance listens on a connection of its own, reads
+  its caches again rather than patching them, and counts a missed notification, or one of a kind it
+  does not know, as every notification. The kinds are one type of the core,
+  `domain::changed::Changed`: `stores::postgres::notify` names the one the wire carries, and
   `instance::follow` maps each to what it reads again (`Due`), both by a `match` that does not
   compile without every kind. `follow` folds each notification into one `Due` as it is heard,
-  bounded by the fleet. It answers what it heard meanwhile with one read, tries a failed read
-  again with back-off, and at every renewal reads the ledger again where the revocation list's
-  version moved. A call whose answer was lost has its notifications heard once more
-  (`postgres::notify::Unsure`). `instance` also runs the
-  presence batches, the retry of the restarts kept for it and the retry of the unmarks. `fleet`
-  holds only the Agents whose connections the instance carries: the holder of an Agent is its
-  row's instance, the newest connection takes it in one transaction on its row, which raises the
-  row's count of takes and announces the take where it replaced another holder, and an instance
-  writes the presence of what it carries in batches. The contexts of `fleet` are ranked, and each
-  names only those below it, while all share the one state
+  bounded by the fleet. It answers what it heard meanwhile with one read, tries a failed read again
+  with back-off, and at every renewal reads the ledger again where the revocation list's version
+  moved. A call whose answer was lost has its notifications heard once more
+  (`stores::postgres::notify::Unsure`). `instance` also runs the presence batches, the retry of the
+  restarts kept for it and the retry of the unmarks. `fleet` holds only the Agents whose connections
+  the instance carries: the holder of an Agent is its row's instance, the newest connection takes it
+  in one transaction on its row, which raises the row's count of takes and announces the take where
+  it replaced another holder, and an instance writes the presence of what it carries in batches. The
+  contexts of `fleet` are ranked, and each names only those below it, while all share the one state
   ([SRV-fleet-contexts-call-by-rank](adr/SRV-fleet-contexts-call-by-rank.md)). From the bottom:
   1. The module root of `fleet` keeps the state and the types of its parts (among them `Kept`, what
      an instance keeps of each Agent beside its record, which a forget drops and a re-key moves as
@@ -446,11 +443,11 @@ nowhere and the test does not exempt it.
   2. How the Agents of one Client are placed under its Client Agent
      ([SRV-fleet-record-agents-hosts §19](adr/SRV-fleet-record-agents-hosts.md)) is the core module
      `fleet::placement`, behind the same `AppState` entry points: the rule for one group, which the
-     fleet in memory and a page `postgres::agent_page` reads share; the index of the groups this
-     instance holds members of; whether the Client Agents of a group another instance carries are
-     read under the fleet lock or before it (`Elsewhere`); and the placing again after a notice or a
-     catch-up. Since each ends by placing the Agents, the construction of the state, the arming of
-     the host register and the reads of the fleet from a shared store stand here too.
+     fleet in memory and a page `stores::postgres::agent_page` reads share; the index of the groups
+     this instance holds members of; whether the Client Agents of a group another instance carries
+     are read under the fleet lock or before it (`Elsewhere`); and the placing again after a notice
+     or a catch-up. Since each ends by placing the Agents, the construction of the state, the arming
+     of the host register and the reads of the fleet from a shared store stand here too.
   3. What one instance holds of the Agents — the take and the release, the presence it writes, the
      re-keys whose answer was lost, the restarts kept for retry, the take-up of what other instances
      announced of the Agents a notice names, the catch-up after a missed notification (`catch_up`:
@@ -486,114 +483,119 @@ nowhere and the test does not exempt it.
   The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
   context imports by name what it takes from the root, from its siblings and from the crate;
   `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its production code.
+- **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
+  the modules its root declares, and each naming only the groups ranked below it
+  ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). From the bottom:
+  `domain`, the values and ports without a plane, among them the ports of time in `domain::time` and
+  the lease's proof in `domain::lease`; `trust`, admission, certificates and revocation, with the
+  signing ports in `trust::signing`; `fleet`, the OpAMP delivery with its ranked contexts; `stores`,
+  the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
+  `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
+  each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,
+  `migrate` and `clock`. The configuration's sections are still read from `config` by the groups
+  below it, an exception the group test lists until each section moves to the group that reads it.
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). `transport`, the Agent
-  plane's endpoints, carries the protocol and calls `agent_cases::AgentCases`, whose methods are the
-  plane's operations: admission, a report, a certificate request, an enrolment, a download, and the
-  Gateways' read of the revocation list. `api`, the REST API and the bundled UI, calls
-  `operator_cases::OperatorCases`, whose methods are every read and change of the Operator plane,
-  with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act. Neither endpoint
-  module names the other plane's modules or a type of the core that holds state; the core's values
-  cross unchanged, and the plain answers and the peer's address both endpoints use are `answers`.
-  `lib.rs` builds each module over one core, and `main.rs` builds only those of the planes the
-  instance opens, so an instance without the Agent plane carries no Agent and writes no presence
-  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are adapters
-  in the table, since they read certificates and credentials through adapters, and
+  plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
+  methods are the plane's operations: admission, a report, a certificate request, an enrolment, a
+  download, and the Gateways' read of the revocation list. `api`, the REST API and the bundled UI,
+  calls `operator_plane::operator_cases::OperatorCases`, whose methods are every read and change of
+  the Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
+  Neither endpoint module names the other plane's modules or a type of the core that holds state;
+  the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
+  are `answers`. `lib.rs` builds each module over one core, and `main.rs` builds only those of the
+  planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
+  presence ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are
+  adapters in the table, since they read certificates and credentials through adapters, and
   [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
   each plane's modules name of the other.
 - **Server listeners** — `tls` reads the `[tls]`, `[rest.tls]` and `[enrolment]` files into the
-  material each plane serves with — the Agent plane requiring a client certificate in the
-  handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
-  section is present
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and the
-  enrolment listener serving the Agent plane's certificate and asking for no client certificate
-  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and
-  tells a member's certificate, one a CA of `client_ca_file` issued directly, from a bootstrap
-  one; without `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails
-  admission ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
-  The enrolment listener is a third listener of an instance that opens the Agent plane, at
-  `[enrolment] token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it
-  loads ML-DSA-65, the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside
-  the classical one, and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start
-  take that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no
-  CA apart; so does `ca`, which then reads no request as ML-DSA by its OID
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
-  `tls` reads the files of both planes on every instance, whichever it opens. An instance
-  binds and serves the planes it opens and no other, and `listen` serves them on one handle with
-  one drain and a connection cap each
+  material each plane serves with — the Agent plane requiring a client certificate in the handshake,
+  the Operator plane asking for none and serving `[rest.tls]`'s certificate when the section is
+  present ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and
+  the enrolment listener serving the Agent plane's certificate and asking for no client certificate
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and tells a member's certificate, one
+  a CA of `client_ca_file` issued directly, from a bootstrap one; without `[enrolment]
+  bootstrap_ca_file` there is no bootstrap one, and any other fails admission
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). The enrolment
+  listener is a third listener of an instance that opens the Agent plane, at `[enrolment]
+  token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it loads ML-DSA-65,
+  the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside the classical one,
+  and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start take
+  that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no CA
+  apart; so does `ca`, which then reads no request as ML-DSA by its OID
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `tls` reads the files of both
+  planes on every instance, whichever it opens. An instance binds and serves the planes it opens and
+  no other, and `listen` serves them on one handle with one drain and a connection cap each
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
-  `listen::stalled_writes` records each connection a plane's listener cuts below the write floor
-  as `write.stalled` in the audit record
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
-  wires it to each plane under that plane's own name. `pki` is
-  `server pki status` and the running Server's warnings before a certificate it depends on ends,
-  every CA of a CA bundle read (OPS-operator-program-fleetctl).
-- **Server admission** — `agent_cases::Admission` requires the client certificate on every request
-  to `/v1/opamp` and reads no `Authorization` header, admits a bootstrap certificate only while the
-  enrolment window is open, and guards the package download with the same certificate. Behind
-  the same admission it serves a Gateway its revocation list on `/v1/gateway/revocations` and
-  every member the floors on `/v1/package-floors`
+  `listeners::listen::stalled_writes` records each connection a plane's listener cuts below the
+  write floor as `write.stalled` in the audit record
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve` wires
+  it to each plane under that plane's own name. `pki` is `server pki status` and the running
+  Server's warnings before a certificate it depends on ends, every CA of a CA bundle read
+  (OPS-operator-program-fleetctl).
+- **Server admission** — `agent_plane::agent_cases::Admission` requires the client certificate on
+  every request to `/v1/opamp` and reads no `Authorization` header, admits a bootstrap certificate
+  only while the enrolment window is open, and guards the package download with the same
+  certificate. Behind the same admission it serves a Gateway its revocation list on
+  `/v1/gateway/revocations` and every member the floors on `/v1/package-floors`
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and those
   signed with both keys on `/v1/package-floors/ml-dsa-65`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). On the enrolment
-  listener, `transport::enrolment_router` serves `/v1/opamp` alone, and `AgentCases::admit_token`
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). On the enrolment listener,
+  `agent_plane::transport::enrolment_router` serves `/v1/opamp` alone, and `AgentCases::admit_token`
   reads the `Authorization: Bearer` token before any body, then the window; the CSR of an admitted
   request is filed as an enrolment connection's is, under the token as its requester, and counts
   toward the token's `max_hosts` in the same step
-  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)). Three core
-  modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
-  an operator approves or rejects through `operator_cases`, each requested by a bootstrap
-  certificate or a token, and the rejected keys, refused beyond the window; `enrolment_token`,
-  the tokens the operator issues, lists and deletes; and `throttle`, the per-address back-off
-  after repeated failures, which both planes and the enrolment listener use
-  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
-  `revocation` holds the register of issued certificates, the revocation list and the Hosts —
-  each with the subject values of its certificate, its Gateway mark and the Agents bound to it —
-  behind the `LedgerStore` port
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)). Three core modules hold the state
+  behind it: `enrolment`, the operator-opened window, the queue of requests an operator approves or
+  rejects through `operator_cases`, each requested by a bootstrap certificate or a token, and the
+  rejected keys, refused beyond the window; `enrolment_token`, the tokens the operator issues, lists
+  and deletes; and `throttle`, the per-address back-off after repeated failures, which both planes
+  and the enrolment listener use
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). `revocation`
+  holds the register of issued certificates, the revocation list and the Hosts — each with the
+  subject values of its certificate, its Gateway mark and the Agents bound to it — behind the
+  `LedgerStore` port
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md),
-  [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)).
-  `agent_rate` holds the token buckets that bound how often an admitted host, an Agent behind a
-  marked Gateway, and the Gateway as a whole are heard, in the bounded tables of
-  `fleet_core::rate`; `agent_cases` takes a token for each
-  message before anything else is done with it and for each download in its guard
+  [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)). `agent_rate` holds the
+  token buckets that bound how often an admitted host, an Agent behind a marked Gateway, and the
+  Gateway as a whole are heard, in the bounded tables of `fleet_core::rate`; `agent_cases` takes a
+  token for each message before anything else is done with it and for each download in its guard
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
-- **Audit record** — `audit` is the port every security decision is recorded through;
-  `audit_log` chains the entries by hash and `fs::FsAuditStore` keeps them under `data_dir/audit/`
+- **Audit record** — `audit` is the port every security decision is recorded through; `audit_log`
+  chains the entries by hash and `stores::fs::FsAuditStore` keeps them under `data_dir/audit/`
+  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)). An act a restore repeats by
+  its entry — a revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a
+  place in the writer's channel first, an `domain::audit::Permit`, and writes the entry into it once
+  it has run. On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the
+  lease's take opens it and closes the chains of the lapsed leases it removes, as each renewal does,
+  and an orderly shutdown closes the instance's own
+  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)). Each entry names the lease
+  its decision was taken under (`taken_under`), and on PostgreSQL the writer keeps a batch whose
+  write failed and tries it again first
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
-  An act a restore
-  repeats by its entry — a revocation, a Gateway mark, a floor set, a rejection, the window
-  closed — holds a place in the writer's channel first, an `audit::Permit`, and writes the entry
-  into it once it has run. On PostgreSQL
-  `postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take opens it and closes
-  the chains of the lapsed leases it removes, as each renewal does, and an orderly shutdown closes
-  the instance's own
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
-  Each entry names the lease its decision was taken under (`taken_under`), and on PostgreSQL the
-  writer keeps a batch whose write failed and tries it again first
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
-  `postgres::audit_prune` bounds it by `[audit] retain_days`: the task `main` starts with its
-  `prune_daily` prunes at startup and once a day, the instance's own chain always and the closed
+  `stores::postgres::audit_prune` bounds it by `[audit] retain_days`: the task `main` starts with
+  its `prune_daily` prunes at startup and once a day, the instance's own chain always and the closed
   chains while it holds the prune's advisory lock, recording each `audit.pruned` through the
   instance's writer and waiting for it before it deletes, in rounds of a bounded number of entries,
-  every chain of one round in one transaction
-  ([SRV-state-stores-contract-pair §12](adr/SRV-state-stores-contract-pair.md)).
-  With `[audit.export]`, `audit_export` sends every line a store has accepted, the writer's and
-  those a lease's transaction writes, as an OTLP log record to the receiver it names: a queue of
-  its own, a thread that sends through `opentelemetry-otlp` over the TLS 1.3 *ring* client and
-  tries again until the receiver takes a batch, and the count of what the full queue dropped
-  written back as `audit.export_dropped`
-  ([SEC-append-only-audit-record §15](adr/SEC-append-only-audit-record.md)).
-  With `[audit] key_label`, the writer signs a checkpoint of every chain's head at its start,
-  each minute and at the shutdown's close. `checkpoint` owns the signer port `CheckpointSigner`,
-  which the token key of `pkcs11` implements, and the port `CheckpointSource`, which answers the
-  newest checkpoint and the heads to name: `checkpoint::OneChain` on the filesystem store, and
-  `postgres::checkpoint::Checkpoints` on PostgreSQL, which elects the signer by a session-level
-  advisory lock on a connection of its own. A thread `audit-sign` reads the heads and asks the
-  token, while the writer places the checkpoint and waits up to 2 seconds for its signature.
-  `AuditStore::append_checkpoint` writes it alone; on PostgreSQL it is written under a unique
-  index and the compare-and-set of the head row of migration 17. `checkpoint::Check` is what
-  `server audit-verify --audit-key` runs over either store
+  every chain of one round in one transaction (
+  [SRV-state-stores-contract-pair §12](adr/SRV-state-stores-contract-pair.md)). With
+  `[audit.export]`, `audit_export` sends every line a store has accepted, the writer's and those a
+  lease's transaction writes, as an OTLP log record to the receiver it names: a queue of its own, a
+  thread that sends through `opentelemetry-otlp` over the TLS 1.3 *ring* client and tries again
+  until the receiver takes a batch, and the count of what the full queue dropped written back as
+  `audit.export_dropped` ([SEC-append-only-audit-record §15](adr/SEC-append-only-audit-record.md)).
+  With `[audit] key_label`, the writer signs a checkpoint of every chain's head at its start, each
+  minute and at the shutdown's close. `checkpoint` owns the signer port `CheckpointSigner`, which
+  the token key of `pkcs11` implements, and the port `CheckpointSource`, which answers the newest
+  checkpoint and the heads to name: `stores::checkpoint::OneChain` on the filesystem store, and
+  `stores::postgres::checkpoint::Checkpoints` on PostgreSQL, which elects the signer by a
+  session-level advisory lock on a connection of its own. A thread `audit-sign` reads the heads and
+  asks the token, while the writer places the checkpoint and waits up to 2 seconds for its
+  signature. `AuditStore::append_checkpoint` writes it alone; on PostgreSQL it is written under a
+  unique index and the compare-and-set of the head row of migration 17. `stores::checkpoint::Check`
+  is what `server audit-verify --audit-key` runs over either store
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
@@ -619,20 +621,21 @@ nowhere and the test does not exempt it.
   environment is checked as strictly as the file; `config::server_variables` reads the
   `FLEET_SERVER__…` variables of the process, and `main.rs` hands them in
   ([SRV-configuration-toml-and-environment](adr/SRV-configuration-toml-and-environment.md)).
-- **REST views** — what the REST API reads and returns is shaped in `api`, which derives its
-  OpenAPI schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md));
-  the core's types — among them the fleet view `AgentView` — carry no schema, and `api` converts
-  them. `api::paging` reads `limit` and `cursor`, encodes the opaque cursor, and writes
-  `X-Total-Count` and the `Link` of the four lists that page.
-  The bundled UI is one page, `static/index.html`, with one stylesheet, `static/ui.css`, and the
-  vendored Shiki that colours an Agent's effective configuration, `static/shiki.js`
-  ([SRV-ui-colours-with-shiki](adr/SRV-ui-colours-with-shiki.md)); `api` embeds and serves them
-  from the Operator plane's own origin. Its JavaScript is tested in headless Chromium against the
-  real Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the
-  helper `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
-  [DEV-ui-tests-drive-headless-chromium](adr/DEV-ui-tests-drive-headless-chromium.md). A new test
-  of the UI copies `ui_agents.rs`. The unit tests of `api::ui_contrast` read the colours of
-  `ui.css`, light and dark, and compute the contrast of each text on the surface it is written on.
+- **REST views** — what the REST API reads and returns is shaped in `api`, which derives its OpenAPI
+  schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md)); the
+  core's types — among them the fleet view `AgentView` — carry no schema, and `api` converts them.
+  `operator_plane::api::paging` reads `limit` and `cursor`, encodes the opaque cursor, and writes
+  `X-Total-Count` and the `Link` of the four lists that page. The bundled UI is one page,
+  `static/index.html`, with one stylesheet, `static/ui.css`, and the vendored Shiki that colours an
+  Agent's effective configuration, `static/shiki.js`
+  ([SRV-ui-colours-with-shiki](adr/SRV-ui-colours-with-shiki.md)); `api` embeds and serves them from
+  the Operator plane's own origin. Its JavaScript is tested in headless Chromium against the real
+  Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the helper
+  `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
+  [DEV-ui-tests-drive-headless-chromium](adr/DEV-ui-tests-drive-headless-chromium.md). A new test of
+  the UI copies `ui_agents.rs`. The unit tests of `operator_plane::api::ui_contrast` read the
+  colours of `ui.css`, light and dark, and compute the contrast of each text on the surface it is
+  written on.
 - **Client supervision** — `supervisor::port` is the Plugin port, plain data and asynchronous
   calls: a Plugin states its manifest and makes an instance per Supervisor, an event handler that
   acts only through the host functions it is handed

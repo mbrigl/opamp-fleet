@@ -448,7 +448,7 @@ async fn an_oversized_frame_closes_the_connection_with_1009() {
 }
 
 /// The limits the rate-limit tests serve with: three messages, then one a second.
-const SMALL: fleet_server::agent_rate::Limits = fleet_server::agent_rate::Limits {
+const SMALL: fleet_server::trust::agent_rate::Limits = fleet_server::trust::agent_rate::Limits {
     messages_per_sec: 1,
     burst: 3,
     gateway_messages_per_sec: 1,
@@ -520,12 +520,16 @@ async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
         fleet_server::fleet::AppState::new(dir.path().join("fleet-configs"))
             .expect("open the configuration store"),
     );
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("local addr");
     let handle = fleet_transport::server::listen::Handle::new();
-    let serving =
-        tokio::spawn(fleet_server::listen::plane(listener, None, 64, handle.clone()).serve(app));
+    let serving = tokio::spawn(
+        fleet_server::listeners::listen::plane(listener, None, 64, handle.clone()).serve(app),
+    );
 
     let mut socket = connect(addr).await;
     let uid = InstanceUid::default();
@@ -533,7 +537,7 @@ async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
     recv(&mut socket).await;
     assert!(state.snapshot()[0].connected);
 
-    fleet_server::listen::shut_down(&handle, Duration::from_secs(1));
+    fleet_server::listeners::listen::shut_down(&handle, Duration::from_secs(1));
     tokio::time::timeout(Duration::from_secs(15), serving)
         .await
         .expect("serve returns within the drain")
@@ -631,7 +635,7 @@ async fn a_message_is_not_answered_while_the_lease_is_lapsed_by_its_clock() {
         move || monotonic.now() + Duration::from_nanos(suspended.load(Ordering::SeqCst))
     });
     let lapse = Duration::from_secs(30);
-    let proof = fleet_server::instance::Proof::until(clock.clone(), clock.now() + lapse);
+    let proof = fleet_server::domain::lease::Proof::until(clock.clone(), clock.now() + lapse);
     server.state.answer_while(move || proof.holds());
     let mut socket = connect(server.addr).await;
     let uid = InstanceUid::default();
@@ -670,7 +674,7 @@ async fn nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock() {
         move || monotonic.now() + Duration::from_nanos(suspended.load(Ordering::SeqCst))
     });
     let lapse = Duration::from_secs(30);
-    let proof = fleet_server::instance::Proof::until(clock.clone(), clock.now() + lapse);
+    let proof = fleet_server::domain::lease::Proof::until(clock.clone(), clock.now() + lapse);
     server.state.answer_while(move || proof.holds());
     let mut socket = connect(server.addr).await;
     let uid = InstanceUid::default();

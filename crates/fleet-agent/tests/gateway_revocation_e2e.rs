@@ -11,7 +11,7 @@ use fleet_agent::config::ClientConfig;
 use fleet_agent::gateway::Timings;
 use fleet_agent::shutdown::shutdown_channel;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 use futures_util::StreamExt as _;
 use opamp::proto::AgentToServer;
 use opamp::uid::InstanceUid;
@@ -79,7 +79,10 @@ impl Fleet {
     }
 
     /// The same, with the Server's rate limit on the Agent plane armed (SEC-tls13-bounded-input-capped-waits).
-    async fn start_with(mark: bool, agent_rate: Option<fleet_server::agent_rate::Limits>) -> Self {
+    async fn start_with(
+        mark: bool,
+        agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
+    ) -> Self {
         fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
@@ -87,17 +90,18 @@ impl Fleet {
         ca.issue(pki, "server", "127.0.0.1");
         ca.issue(pki, "gateway-listener", "127.0.0.1");
 
-        let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+        let clock: Arc<dyn fleet_server::domain::time::Clock> =
+            Arc::new(fleet_server::clock::SystemClock);
         let der = fleet_tls::certificates(ca.pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
         let revocations = Arc::new(
             Revocations::open(
                 Box::new(
-                    fleet_server::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
+                    fleet_server::stores::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
                         .expect("ledger"),
                 ),
                 clock.clone(),
-                vec![fleet_server::revocation::Authority {
+                vec![fleet_server::trust::revocation::Authority {
                     role: "client".to_string(),
                     subject: facts.id.issuer,
                     name: facts.issuer_name,
@@ -105,7 +109,7 @@ impl Fleet {
             )
             .expect("revocations"),
         );
-        let signer = fleet_server::ca::ClientCa::from_config(
+        let signer = fleet_server::trust::ca::ClientCa::from_config(
             &toml::from_str::<fleet_server::config::ClientCaConfig>(&format!(
                 "cert_file = {:?}\nkey_file = {:?}\n",
                 pki.join("ca.pem").display().to_string(),
@@ -128,8 +132,8 @@ impl Fleet {
             .sign(
                 &csr,
                 "gateway-host",
-                &fleet_server::revocation::SubjectValues::default(),
-                fleet_server::pkcs11::UseCase::MemberCsr,
+                &fleet_server::trust::revocation::SubjectValues::default(),
+                fleet_server::trust::pkcs11::UseCase::MemberCsr,
             )
             .expect("sign");
         std::fs::write(pki.join("gateway-cert.pem"), &signed.pem).expect("write");
@@ -143,8 +147,8 @@ impl Fleet {
         }
 
         // One floor stored before the Gateway starts, which fetches it at once (PKG-versions-high-water-mark-floor).
-        let floors = fleet_server::floors::PackageFloors::open(Box::new(
-            fleet_server::fs::FsFloorStore::open(&pki.join("fleet-configs")),
+        let floors = fleet_server::domain::floors::PackageFloors::open(Box::new(
+            fleet_server::stores::fs::FsFloorStore::open(&pki.join("fleet-configs")),
         ))
         .expect("floors");
         floors.put("otelcol", "2.0.0", vec![7; 64]).expect("floor");
@@ -155,7 +159,9 @@ impl Fleet {
                 .with_revocations(Some(revocations.clone()))
                 .with_floors(Some(Arc::new(floors)))
                 .with_agent_rate(agent_rate.map(|limits| {
-                    Arc::new(fleet_server::agent_rate::AgentRate::new(limits, 100, clock))
+                    Arc::new(fleet_server::trust::agent_rate::AgentRate::new(
+                        limits, 100, clock,
+                    ))
                 })),
         );
         let tls = toml::from_str::<fleet_server::config::TlsConfig>(&format!(
@@ -165,9 +171,9 @@ impl Fleet {
             pki.join("ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let planes =
-            fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
-        let admission = fleet_server::agent_cases::Admission::new(true)
+        let planes = fleet_server::listeners::tls::server_tls(&tls, None, None, true)
+            .expect("server material");
+        let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
             .with_enrolment(planes.issuers, None)
             .with_revocations(Some(revocations.clone()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -241,7 +247,7 @@ impl Fleet {
         let key =
             std::fs::read_to_string(self.dir.path().join(format!("{name}-key.pem"))).expect("key");
         let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
-        let serial = fleet_server::ca::facts(der[0].as_ref())
+        let serial = fleet_server::trust::ca::facts(der[0].as_ref())
             .expect("facts")
             .id
             .serial;
@@ -529,7 +535,7 @@ async fn a_throttled_agent_behind_a_gateway_hears_unavailable_and_its_neighbour_
     };
     let fleet = Fleet::start_with(
         true,
-        Some(fleet_server::agent_rate::Limits {
+        Some(fleet_server::trust::agent_rate::Limits {
             messages_per_sec: 1,
             burst: 3,
             gateway_messages_per_sec: 1_000,
