@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/operator_plane/api.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/trust/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/trust/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_plane/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
+- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/api/packages.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/listeners/sections.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/trust/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/trust/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_plane/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
 
 ## Context
 
@@ -14,11 +14,11 @@ Client cannot tell such a value from a deliberate one, and a host that stays awa
 fleet. Clause 4 therefore caps a named wait, so a Client comes back within a bounded time.
 
 A Server instance opens the Agent plane, the Operator plane or both, as its `planes` key names
-([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). The listeners
+([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). The listeners
 (clause 14), the one place that builds them (clause 15), the drain (clause 17), the two planes of
 clause 7 and the handshake deadline of clause 16 therefore concern the planes the instance opens.
 Every instance still reads and checks the whole configuration, `[tls]` and `[rest.tls]` included
-([SRV-instance-opens-chosen-planes §25](SRV-instance-opens-chosen-planes.md)), so the clauses on
+([SRV-peer-is-host-or-certificate §25](SRV-peer-is-host-or-certificate.md)), so the clauses on
 them hold on every instance.
 
 The Baseline defines two transports: *"Server implementations SHOULD accept both plain HTTP
@@ -364,7 +364,7 @@ bound the inputs and the named waits the clauses list.
 14. **The listeners of the planes an instance opens; colliding addresses and a failed bind fail
     at startup.** There is no single-port mode.
     - An instance opens one listener for each plane it opens, and no other
-      ([SRV-instance-opens-chosen-planes §22](SRV-instance-opens-chosen-planes.md)). An instance
+      ([SRV-peer-is-host-or-certificate §22](SRV-peer-is-host-or-certificate.md)). An instance
       that opens both planes opens two listeners.
     - The Server refuses at load the same port on the same address, or on an address that covers
       every interface (`0.0.0.0:4320` and `127.0.0.1:4320`). Its message names both keys.
@@ -395,7 +395,7 @@ bound the inputs and the named waits the clauses list.
 17. **Shutdown is one bounded drain for the planes an instance opens.** Their listeners share one
     `Handle`. A stop closes every listener the instance opens at once. It tells each WebSocket
     session to close at an instant drawn uniformly over `drain_secs`
-    ([SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)). Whatever has
+    ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). Whatever has
     not ended 2 seconds after that window is cut. The Agent-record flush of
     [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md) runs afterwards.
 
@@ -424,7 +424,7 @@ bound the inputs and the named waits the clauses list.
     - A fleet larger than the default raises the key together with the process's file-descriptor
       limit.
     - Where several instances serve one fleet
-      ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)), each
+      ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), each
       connection cap counts the connections of one instance. `max_agents` counts the Agent records
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
@@ -764,7 +764,7 @@ None.
   both on `listen::plane` and drain them together. An instance could then not serve one audience
   alone, and the Operator plane could not stay usable while the Agents of a lost Agent-plane
   instance reconnect (G-20). The planes an instance opens are its own
-  ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
 
 ## Sources / Prior art
 

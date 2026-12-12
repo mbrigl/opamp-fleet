@@ -105,7 +105,7 @@ silent once nothing has arrived on it for one heartbeat interval:
      so that the Gateway's pool derives the same bounds.
    - `opamp_connect::client::ws::run_from` is public. It is `run` with every connection opened from
      a local address the caller names
-     ([SRV-instance-opens-chosen-planes §20](SRV-instance-opens-chosen-planes.md)).
+     ([SRV-peer-is-host-or-certificate §20](SRV-peer-is-host-or-certificate.md)).
    - Both are additions, not breaks under
      [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
    - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 3 have

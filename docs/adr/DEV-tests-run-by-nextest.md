@@ -3,12 +3,14 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-08
 - **Deciders:** Markus Brigl
-- **Applies to:** the test runs of the default and the `post-quantum` pass of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the cargo-nextest install of `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, and the test commands of `README.md` (*Build, Test & Run*)
+- **Applies to:** the test runs of `scripts/check-rust.sh`, the one pass and the runs of `fleet-pki` and `fleet-tls` without `post-quantum`, and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the cargo-nextest install of `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, and the test commands of `README.md` (*Build, Test & Run*)
 
 ## Context
 
-`scripts/check-rust.sh` runs the workspace's tests with `cargo test`, in two passes: once as the
-workspace stands, and once with the `post-quantum` feature of each crate that has it. The local run
+`scripts/check-rust.sh` ran the workspace's tests with `cargo test`, in two passes: once as the
+workspace stood, and once with the `post-quantum` feature of each crate that had it; since
+2026-12-10 one pass runs them
+([DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md)). The local run
 was scoped to the affected crates on 2026-12-07
 ([DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md)). That scope left the test
 runner out, as a later decision after a measurement. Ticket 01 of the plan for fast local checks
@@ -52,17 +54,19 @@ The maintainer decided for cargo-nextest on these numbers on 2026-12-07 and 2026
 
 ## Decision
 
-We will run the workspace's tests in both passes of `scripts/check-rust.sh` under cargo-nextest at
-one pinned version, the doctests under `cargo test --doc`.
+We will run the workspace's tests in every test run of `scripts/check-rust.sh` under cargo-nextest
+at one pinned version, the doctests under `cargo test --doc`.
 
 1. **Runner.**
-   - The default pass and the `post-quantum` pass must run their tests with `cargo nextest run`.
+   - The one pass, and the runs of `fleet-pki` and `fleet-tls` without `post-quantum`
+     ([DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md)), must run their tests with
+     `cargo nextest run`.
    - This holds in both modes: the whole workspace, and the affected crates under `--changed`.
-   - Each pass must select the same crates and features for cargo-nextest as for its build.
+   - Each run must select the same crates and features for cargo-nextest as for its build.
    - The variables that name a store or the G-20 stack must stay unset for these runs, as for the
      runs they replace.
 2. **Doctests.**
-   - Each pass must run the doctests of its selection with `cargo test --doc`.
+   - Each run must run the doctests of its selection with `cargo test --doc`.
    - cargo-nextest runs no doctests, so no doctest is left out.
 3. **No retries.**
    - Every run of cargo-nextest must pass `--retries 0`.
@@ -149,7 +153,7 @@ None.
   declaration of clause 4 still stands, and retiring it is open.
 - Negative: the toolchain gains a tool to keep current. Its version has to move in two places at
   once, and a container created before a bump keeps its old binary.
-- Negative: each pass runs the tests in two steps, cargo-nextest and `cargo test --doc`.
+- Negative: each run takes the tests in two steps, cargo-nextest and `cargo test --doc`.
 - Relation to the record:
   - This ADR takes up the runner that
     [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md) leaves out of scope. It
@@ -173,8 +177,8 @@ None.
 The self-test `scripts/test-check-rust.sh` cites this ADR with a `Verifies:` marker. It runs
 `scripts/check-rust.sh` with its stub `cargo` and asserts:
 
-- that both passes run `cargo nextest run` with `--retries 0`, in both modes (clause 1, clause 3);
-- that both passes run `cargo test --doc` on the same selection (clause 2);
+- that each run takes `cargo nextest run` with `--retries 0`, in both modes (clause 1, clause 3);
+- that each run takes `cargo test --doc` on the same selection (clause 2);
 - that the store and G-20 variables are unset for the cargo-nextest runs (clause 1);
 - that a failing cargo-nextest run fails the check (clause 3);
 - that a missing cargo-nextest fails the check and names the install command (clause 6);

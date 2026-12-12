@@ -234,7 +234,6 @@ whole=(
   "test -p fleet-pki --locked --no-default-features --features issue --doc"
   "nextest run -p fleet-tls --locked --no-default-features --features client --retries 0"
   "test -p fleet-tls --locked --no-default-features --features client --doc"
-  "check -p fleet-agent -p fleet-server -p fleet-tools --lib --bins --locked"
   "test -p fleet-server --test pkcs11 --locked -- --nocapture"
   "test -p fleet-tools --locked -- --nocapture token"
   "fmt --all --check"
@@ -470,7 +469,7 @@ for header in '//! Reads the source.\n' '//! Reads the source.\n//!\n//! Not str
   check "$name ends the run before any cargo run" test "$CALLS" = "nextest --version"
 done
 
-# --- one pass, the programs without the feature, the matrices, the token tests and the fuzz check
+# --- one pass, the plain build of the programs, the matrices, the token tests and the fuzz check
 
 # second_pass — how many builds, checks, tests and lints of the run turn the feature on, by name
 # or with --all-features: a second pass of the workspace or of crates with it. Only the lints of
@@ -486,19 +485,24 @@ name="the whole run"
 check "$name: no second pass with the feature" test "$(second_pass)" -eq 0
 ran "$name" "nextest run -p fleet-pki --locked --no-default-features --features issue --retries 0"
 ran "$name" "nextest run -p fleet-tls --locked --no-default-features --features client --retries 0"
-ran "$name" "check -p fleet-agent -p fleet-server -p fleet-tools --lib --bins --locked"
-# In a scope, the same: one pass, and the check of each affected program without the feature.
+# The programs' default build is the plain build of the selection, which takes no development
+# dependency (DEV-post-quantum-in-tls-pki §6): no check of the programs of their own.
+ran "$name" "build --workspace --locked"
+check "$name: no check of the programs" test "$(grep -c '^check -p ' <<< "$CALLS")" -eq 0
+# In a scope, the same: one pass, and each affected program in the plain build.
 while IFS='|' read -r crate programs; do
   branch "crates/$crate/src/lib.rs"
   rust --changed
   name="a change to $crate"
   check "$name: the check passes" test "$RC" -eq 0
   check "$name: no second pass with the feature" test "$(second_pass)" -eq 0
-  if [[ -n "$programs" ]]; then
-    # shellcheck disable=SC2086 # one crate per word
-    ran "$name" "check $(packs $programs) --lib --bins --locked"
-  fi
-  check "$name: one check of the programs at most" test "$(grep -c '^check -p ' <<< "$CALLS")" -le 1
+  build="$(grep -m1 '^build ' <<< "$CALLS" || true)"
+  for program in $programs; do
+    check "$name: the plain build compiles $program" grep -qE -- "(^| )-p $program( |$)" <<< "$build"
+  done
+  dev_flags="$(grep -cE -- '--(all-targets|tests|benches|examples)( |$)' <<< "$build" || true)"
+  check "$name: the plain build takes no development dependency" test "$dev_flags" -eq 0
+  check "$name: no check of the programs" test "$(grep -c '^check -p ' <<< "$CALLS")" -eq 0
 done <<'TABLE'
 fleet-pki|fleet-agent fleet-server fleet-tools
 fleet-tls|fleet-agent fleet-server fleet-tools
@@ -508,8 +512,8 @@ fleet-tools|fleet-tools
 TABLE
 branch docs/a.md
 rust --changed
-check "a change to a document alone: no check of a program" \
-  test "$(grep -c '^check -p ' <<< "$CALLS")" -eq 0
+check "a change to a document alone: no build of a program" \
+  test "$(grep -c '^build ' <<< "$CALLS")" -eq 0
 
 # A test that reads the tree runs on its own only where its crate is not affected: the default
 # pass runs it where it is. Every crate's change affects fleet-tools in this repository's graph,

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/operator_plane/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/stores/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/stores/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
+- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/stores/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/stores/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/trust/sections.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
 
 ## Context
 
@@ -332,9 +332,11 @@ find the bootstrap identity beside its program and enrol with it.
       `rc2` and `des` is not linked. It writes the PKCS#12 file in the Server and reads it in the
       Client. It is pure Rust on the RustCrypto crates. It handles the password-based encryption
       only, and the TLS handshake stays on `ring`.
-    - For ML-DSA, `x509-cert` and `ml-dsa` join them behind the `post-quantum` feature
-      ([SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md)). `x509-cert` builds
-      every ML-DSA certificate and reads every ML-DSA CSR.
+    - For ML-DSA, the Server reaches `x509-cert` and `ml-dsa` through `fleet-pki`, which takes
+      them behind its `post-quantum` feature
+      ([SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md),
+      [DEV-post-quantum-in-tls-pki §1](DEV-post-quantum-in-tls-pki.md)). `x509-cert` builds every
+      ML-DSA certificate and reads every ML-DSA CSR.
     - `dialoguer` gains its `password` feature for the hidden question. Its one dependency,
       `zeroize`, is already in the tree.
 

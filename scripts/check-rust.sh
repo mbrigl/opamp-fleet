@@ -52,8 +52,8 @@
 # every test build of the workspace carries the feature, and the workspace is built, tested and
 # linted once (DEV-post-quantum-in-tls-pki §6). Where fleet-pki is in scope, its tests and
 # doctests run once more without the feature, with `issue`, and where fleet-tls is, its own with
-# `client`, so their default code is tested too. Where a program is in scope, a `cargo check` of
-# its library and binaries without the feature shows that a default build of it compiles.
+# `client`, so their default code is tested too. The plain build of the selection takes no
+# development dependency, so it compiles each program in scope without `post-quantum`.
 #
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
@@ -420,13 +420,6 @@ if in_scope fleet-tls; then
     --retries 0
   env "${unnamed[@]}" cargo test -p fleet-tls --locked --no-default-features --features client --doc
 fi
-# Each program in scope without `post-quantum`, as a default build compiles it: its library and
-# binaries, which no development dependency reaches (DEV-post-quantum-in-tls-pki §6).
-program_packs=()
-for c in "${programs[@]}"; do
-  if in_scope "$c"; then program_packs+=(-p "$c"); fi
-done
-if ((${#program_packs[@]})); then cargo check "${program_packs[@]}" --lib --bins --locked; fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, the enrolment tokens in a new `crates/fleet-server/src/trust/enrolment_token.rs` with their filesystem and PostgreSQL adapters, the requester of a pending request in `crates/fleet-server/src/trust/enrolment.rs`, the `/api/v1/enrolment-tokens` routes in `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, `service install` and its questionnaire in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, and every document that tells an operator how to issue, hand out or delete an enrolment token or how a host enrols with one
+- **Applies to:** the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, the enrolment tokens in a new `crates/fleet-server/src/trust/enrolment_token.rs` with their filesystem and PostgreSQL adapters, the requester of a pending request in `crates/fleet-server/src/trust/enrolment.rs`, the `/api/v1/enrolment-tokens` routes in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/trust/sections.rs`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, `service install` and its questionnaire in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config/init.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, and every document that tells an operator how to issue, hand out or delete an enrolment token or how a host enrols with one
 
 ## Context
 
@@ -57,7 +57,7 @@ client certificate, and sign its CSR only on an operator's approval.
    - An `[enrolment]` with `token_listen` needs no `bootstrap_ca_file`
      ([SEC-admission-bootstrap-ca-optional §17](SEC-admission-bootstrap-ca-optional.md)).
    - An instance opens the listener exactly when it opens the Agent plane
-     ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). It opens no plane
+     ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). It opens no plane
      of its own.
    - The listener serves TLS 1.3 with the Agent plane's server certificate and key (`[tls]`). Its
      handshake asks for no client certificate.

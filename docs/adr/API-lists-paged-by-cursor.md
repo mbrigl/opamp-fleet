@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-07
 - **Deciders:** Markus Brigl
-- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/operator_plane/api.rs` and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/trust/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/domain/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
+- **Applies to:** the list routes `GET /api/v1/agents`, `GET /api/v1/hosts`, `GET /api/v1/certificates` and `GET /api/v1/revocations` in `crates/fleet-server/src/operator_plane/api/agents.rs` and `crates/fleet-server/src/operator_plane/api/hosts.rs`, their paging in `crates/fleet-server/src/operator_plane/api/paging.rs`, and the OpenAPI document generated from them, the queries the fleet and the revocation register answer for them in `crates/fleet-server/src/fleet/views.rs`, `crates/fleet-server/src/trust/revocation.rs` and every store adapter behind them, the Agents and Hosts tabs of the bundled UI in `crates/fleet-server/static/index.html`, and the reads `query_page` and `reported_values` of the `AgentStore` port in `crates/fleet-server/src/domain/agent_store.rs` and its PostgreSQL adapter with the columns it reads, and every document or script that reads one of these lists
 
 ## Context
 
@@ -118,7 +118,7 @@ We will let the four lists that grow with the fleet be read a page at a time:
      - `service_name`.
      - On PostgreSQL, `holder`: an instance id, or `none` for the Agents that no instance with a
        live lease holds
-       ([SRV-instance-opens-chosen-planes §13](SRV-instance-opens-chosen-planes.md)). The
+       ([SRV-peer-is-host-or-certificate §13](SRV-peer-is-host-or-certificate.md)). The
        filesystem store has no holder, and there the Server answers `holder` with `400`.
    - Hosts take `q` over the host id and its subject values, and `gateway`, `true` or `false`.
    - Certificates and revocations take `q` over subject, serial and host.
@@ -155,7 +155,7 @@ We will let the four lists that grow with the fleet be read a page at a time:
      - A row whose digest does not match them was written without its derived columns. It was
        written before those columns existed, or by the release before. That release serves on the
        same schema
-       ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)) and does
+       ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)) and does
        not write them.
      - Before `query_page` reads, the instance derives such rows again from their records, in
        batches, and writes them. So the answer is the same while two releases share the database,
@@ -183,7 +183,7 @@ We will let the four lists that grow with the fleet be read a page at a time:
      ([SRV-fleet-record-agents-hosts §1](SRV-fleet-record-agents-hosts.md)).
      - Through it an instance reads the Agents behind a Gateway. Among them is the Client Agent
        whose Labels an Agent behind it inherits
-       ([SRV-instance-opens-chosen-planes §8](SRV-instance-opens-chosen-planes.md)).
+       ([SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md)).
      - The check of a Gateway's package download reads through it the Agents that arrived over the
        Gateway's Host, not the whole fleet.
    - On PostgreSQL, `query_page` is a read beside `get` and `query`. Those are the reads
@@ -241,8 +241,10 @@ None.
   pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api):
   the next page carried in a `Link` header with `rel="next"`, absent on the last page, and a
   `per_page` above the maximum reduced without an error.
-- The code: the list routes in `crates/fleet-server/src/operator_plane/api.rs` and
-  `crates/fleet-server/src/operator_plane/api/`; the order and cursor in
+- The code: the list routes in
+  `crates/fleet-server/src/operator_plane/api/agents.rs` and
+  `crates/fleet-server/src/operator_plane/api/hosts.rs`, and their paging in
+  `crates/fleet-server/src/operator_plane/api/paging.rs`; the order and cursor in
   `crates/fleet-server/src/domain/listing.rs`; `render`, `renderSelectorOptions` and the refresh
   intervals in `crates/fleet-server/static/index.html`; `matches` in
   `crates/fleet-server/src/domain/deployments.rs`.

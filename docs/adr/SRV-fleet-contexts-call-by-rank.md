@@ -9,8 +9,8 @@
 
 [DEV-ports-and-adapters](DEV-ports-and-adapters.md) leaves the internal structure of the core open,
 and with it whether the system has one core or several bounded contexts.
-[SRV-two-use-case-layers](SRV-two-use-case-layers.md) decides what each plane may reach of the
-core, not how the core is cut inside.
+[SRV-server-grouped-by-concern](SRV-server-grouped-by-concern.md) decides what each plane may
+reach of the core, not how the core is cut inside.
 
 The Server's core module `fleet` has seven submodules, its contexts:
 
@@ -45,7 +45,7 @@ ADRs that bind a file by their *Applies to* still bind it:
   `Unavailable` reply in `fleet/session.rs` and `fleet/approval.rs`. CLT-modes-and-gateway binds
   the two constants by `fleet/approval.rs`.
 - `fleet/ownership.rs` holds the persist path `persist_if_dirty`, `end_session` and `take_labels`.
-  [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) binds the persist path by
+  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) binds the persist path by
   that file.
 - The module root `fleet.rs` holds `compose_settings_offer`.
   [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md) binds the
@@ -112,8 +112,9 @@ it, while they keep sharing one state.
 
 **Out of scope:** state owned by one context, service types per context, and any change to the
 lock, the persist path or the wake-up of the connections; the modules of `fleet-server` outside
-`fleet`; the use-case modules, which [SRV-two-use-case-layers](SRV-two-use-case-layers.md)
-decides; the structure of the other crates.
+`fleet`; the use-case modules, which
+[SRV-server-grouped-by-concern](SRV-server-grouped-by-concern.md) decides; the structure of the
+other crates.
 
 ## Alternatives considered
 
@@ -167,7 +168,7 @@ decides; the structure of the other crates.
 - Positive: a change to one context can affect only the contexts above it, which a reviewer reads
   from the order, and a cycle between contexts cannot form.
 - Positive: a later decision on state per context, or a split along the planes beyond
-  [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md), starts from boundaries
+  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md), starts from boundaries
   that hold.
 - Negative / trade-offs: a linear order ranks contexts that never meet, so a dependency between
   them can point the wrong way for no domain reason and need a move or a new order.

@@ -4,7 +4,6 @@
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the wiring in `lib.rs` and `main.rs`, the group table and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
-- **Supersedes:** [SRV-two-use-case-layers](SRV-two-use-case-layers.md)
 
 ## Context
 
@@ -12,35 +11,37 @@ The Server must run as one process on one host and as several instances on Kuber
 PostgreSQL and an object store (G-19, G-20). It serves two planes: the Agent plane speaks OpAMP,
 enrols hosts and delivers configurations and packages (G-1, G-10, G-17, G-18). The Operator plane
 serves the REST API and the bundled UI, which any other UI can replace (G-5). An instance may open
-one plane alone ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)).
+one plane alone ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
 
-Each of these concerns is already apart in the code:
+Each of these concerns was apart in the code before the groups:
 
 - one storage port per domain, with adapters for the filesystem, PostgreSQL and S3
   ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
 - the protocol in a crate of its own without state
   ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md));
-- one use-case module per plane, between its endpoints and the core
-  ([SRV-two-use-case-layers](SRV-two-use-case-layers.md));
+- one use-case module per plane, between its endpoints and the core, which clause 4 keeps;
 - the contexts of `fleet` ranked
   ([SRV-fleet-contexts-call-by-rank](SRV-fleet-contexts-call-by-rank.md)).
 
-The crate does not show them. Its `src/` holds about 45 top-level modules side by side: the
+The crate did not show them. Its `src/` held about 45 top-level modules side by side: the
 endpoints of both planes, the use cases, the certificate authority, the stores and their adapters,
-the audit record and the instance's lease. A reader who asks what the Operator plane consists of,
-or what belongs to admission, finds no directory that answers. Only the table in
-`dependency_direction.rs` and the prose of `docs/ARCHITECTURE.md` answer it.
+the audit record and the instance's lease. A reader who asked what the Operator plane consists of,
+or what belongs to admission, found no directory that answered. Only the table in
+`dependency_direction.rs` and the prose of `docs/ARCHITECTURE.md` answered it.
 
-Every module can name every other. Today's edges show where that has led:
+Every module could name every other. The edges at `main` ec93524cc showed where that had led:
 
-- shared values and ports live in the root of `fleet` (`Clock`, `Elapsed`, `CertificateSigner`,
+- shared values and ports lived in the root of `fleet` (`Clock`, `Elapsed`, `CertificateSigner`,
   `Transport`, `Assignment`, `KeyKind`, `UseCase`). The revocation list, the throttle, the
-  package store and the bootstrap certificates name `fleet` for them, below which they belong;
-- the audit record on disk and the S3 adapter name the instance's lease (`instance::Held`,
+  package store and the bootstrap certificates named `fleet` for them, below which they belong;
+- the audit record on disk and the S3 adapter named the instance's lease (`instance::Held`,
   `instance::Proof`), which the composition root holds;
-- the PKCS#11 adapter and the `pki` module name `checkpoint` for the checkpoint signer's port;
-- the certificate authority, the listeners' TLS and the PKCS#11 adapter name `config` for their
-  sections, while `config` names them for their defaults.
+- the PKCS#11 adapter and the `pki` module named `checkpoint` for the checkpoint signer's port;
+- the certificate authority, the listeners' TLS and the PKCS#11 adapter named `config` for their
+  sections, while `config` named them for their defaults.
+
+The move of #302 cut the first three. Moving each configuration section into the group that
+reads it cut the fourth, and the group test lists no exception since.
 
 The catalogue entry
 [modular monolith](../../.agents/skills/propose-adr/concepts/modular-monolith.md)
@@ -61,21 +62,22 @@ only through the modules its root declares, and let a group name only the groups
 
 1. **The groups.** From the bottom:
 
-   | Rank | Group | Concern | Holds today's |
+   | Rank | Group | Concern | Holds |
    |---|---|---|---|
-   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, and from the root of `fleet` the ports of time (`Clock`, `Elapsed`) and the Agent record's values (`Transport`, `Assignment`), and the lease's proof |
-   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, and the signing ports: `CertificateSigner` with `KeyKind` and `UseCase` from the root of `fleet`, the checkpoint signer's port |
-   | 3 | `fleet` | OpAMP delivery: sessions, placement, rollout, approval | `fleet` and its contexts |
-   | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `postgres`, `s3`, `bridge`, `audit_log`, `audit_export`, `checkpoint` |
-   | 5 | `listeners` | how a plane is served: TLS, sockets, shared answers | `tls`, `listen`, `answers` |
+   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, `time` with the ports of time (`Clock`, `Elapsed`), the Agent record's values (`Transport`, `Assignment`), and `lease` with the lease's proof and the planes an instance opens |
+   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, `signing` with the signing ports (`CertificateSigner` with `KeyKind` and `UseCase`, the checkpoint signer's port), and `sections` |
+   | 3 | `fleet` | OpAMP delivery: sessions, placement, rollout, approval | `fleet` and its contexts, among them `ownership`, what one instance holds of the Agents it carries |
+   | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `postgres`, `s3`, `bridge`, `audit_log`, `audit_export`, `checkpoint`, `sections` |
+   | 5 | `listeners` | how a plane is served: TLS, sockets, shared answers | `tls`, `listen`, `answers`, `sections` |
    | 6 | `agent_plane` | the Agent plane's endpoints and use cases | `transport`, `agent_cases` |
-   | 6 | `operator_plane` | the Operator plane's endpoints and use cases | `api` and its submodules, `operator_cases`, `credentials` |
+   | 6 | `operator_plane` | the Operator plane's endpoints and use cases | `api` with one submodule per resource, `operator_cases`, `credentials`, `sections` |
    | 7 | the crate root | composition and the program | `lib`, `main`, `instance`, `config`, `migrate`, `clock`, `test_support` |
 
-   `docs/ARCHITECTURE.md` names the groups in this order and what each holds.
+   `docs/ARCHITECTURE.md` names the groups in this order and what each holds. A group's `sections`
+   holds the sections of `server.toml` that the group reads; `config` composes them.
 
 2. **A group is reached through the modules its root declares.** The root module (`<group>.rs` or
-   `<group>/mod.rs`) declares the group's modules, today's modules of the table above, as the
+   `<group>/mod.rs`) declares the group's modules, the modules of the table above, as the
    group's interface. Outside a group, code names the root, those modules, and what they declare
    public, and nothing below them: a module that one of them declares in turn, such as a file of
    the PostgreSQL or the filesystem adapter, is private to the group. A group's modules may name
@@ -84,8 +86,7 @@ only through the modules its root declares, and let a group name only the groups
 3. **A group names only the groups below it.** The two planes share rank 6 and never name each
    other. The crate root may name every group. A test of a group may name what the test needs.
 
-4. **Each plane is reached through its use cases** (carried from
-   [SRV-two-use-case-layers §1–§5](SRV-two-use-case-layers.md)):
+4. **Each plane is reached through its use cases:**
    - The root of `agent_plane` offers `AgentCases`, every operation the Agent plane performs:
      admission, a report, a certificate request, an enrolment, a download, and the Gateways' read
      of the revocation list. The root of `operator_plane` offers `OperatorCases`, every operation
@@ -97,6 +98,8 @@ only through the modules its root declares, and let a group name only the groups
      `AgentRate`, the ports `Audit` and `CertificateSigner`, and every such type added later.
    - The endpoints may name the values of the groups below to map them to JSON or protobuf. A use
      case does not copy them into types of its own.
+   - A plane's use cases name neither the other plane's use cases nor an endpoint, their own
+     plane's included.
    - An operation both planes need is a method of a group below that each plane's use cases call.
      Audit, the throttle, the rate limits and the revocation check stay below the planes.
    - The crate root builds the state once and hands each router its own plane's use cases alone.
@@ -109,21 +112,22 @@ only through the modules its root declares, and let a group name only the groups
 6. **The roles stand.** Each module keeps its role in the dependency direction: a module of the
    core does not become an adapter because it moved, nor the reverse. A group may hold both.
 
-7. **The move changes nothing an Agent or an operator sees** (carried from
-   [SRV-two-use-case-layers §6](SRV-two-use-case-layers.md)): not the REST API and its OpenAPI
+7. **A move changes nothing an Agent or an operator sees:** not the REST API and its OpenAPI
    document, the OpAMP exchange and the capabilities, the audit entries, the files under
-   `data_dir`, nor the database schema. A change of behaviour does not ride on the move.
+   `data_dir`, nor the database schema. A change of behaviour does not ride on a move.
 
-8. **The edges a move cannot cut stay listed.** A move that cannot cut an edge the Context names
-   without changing code lists it in the test as a known exception. Each exception names the
-   follow-up that cuts it. No exception is added after the move.
+8. **No edge is excepted.** The group test lists no known exception. A change that needs an edge
+   the rule refuses moves the code it needs, rather than listing the edge.
 
 **Out of scope:**
 
 - a crate of its own for any group;
-- splitting `AppState`, or `api.rs` into routes, views and the OpenAPI document; the follow-ups
-  do;
-- a third plane, which a later ADR adds as a group of rank 6;
+- splitting `AppState`;
+- a third plane, which a later ADR adds as a group of rank 6, and an MCP endpoint;
+- host telemetry in the UI: logs, traces and metrics per host, read from ClickHouse and drawn with
+  uPlot. It conflicts with the specification's Non-Goal "Being a telemetry backend" and needs a
+  specification change first. If it is taken up, its first check is whether an Agent's own
+  telemetry carries its Instance UID. Only then can it be filtered per host;
 - the configuration's file format and its keys
   ([SRV-configuration-toml-and-environment](SRV-configuration-toml-and-environment.md)).
 
@@ -147,9 +151,27 @@ only through the modules its root declares, and let a group name only the groups
   noticing. The modular monolith's rule is what makes a group's root its interface.
 - **Directories only, without a rule.** It reads better and keeps nothing: the drift the Context
   names happened while every module was side by side, and it would happen again inside folders.
-- **Extend SRV-two-use-case-layers instead of superseding it.** Its rule would stand beside this
-  one: a list of modules per plane next to a rank of groups, two tables a reviewer keeps in step.
-  Carried into one ADR, a plane's use cases are its group's root, one rule.
+- **Two use-case layers beside the groups,** the record before this one, which put one
+  use-case module per plane between its endpoints and the core, with a list of modules per plane.
+  Kept beside a rank of groups, it would be two tables a reviewer keeps in step. In one ADR, a
+  plane's use cases are its group's root, one rule; its clauses are clauses 4 and 7.
+- **Two façades per domain** (fleet, packages, enrolment, revocation, and so on, each with an Agent
+  and an Operator façade). It is finer, but it multiplies modules and wiring, and the question a
+  reviewer asks — what can this plane do — is answered in a dozen places instead of one.
+- **Use-case modules that hand out types of their own.** Endpoints would not see the core at all.
+  Most such types would copy a core value field by field, and the copies drift. Values cross,
+  operations do not.
+- **Admission, throttle and rate limits as the transport's own business.** They are what the Agent
+  plane does before anything else, and keeping them outside the use cases would leave the endpoint
+  naming `Revocations`, `Throttle` and `AgentRate` directly — the reach clause 4 removes.
+- **Separate programs per plane**, an OpAMP server and a control server built and released
+  apart. It isolates the planes as well as a role per instance does
+  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), but adds a second
+  artifact, image and release path, and a separate signing or admission service would add a
+  network boundary for no current requirement.
+- **`api.rs` split into routes, views and the OpenAPI document,** as this record first named the
+  follow-up. A resource's handler and its bodies would sit in two files; the human chose one module
+  per resource instead (2026-12-12).
 - **A crate per plane, or per group.** It would make the boundary a crate boundary that the
   compiler holds. It adds manifests, a public API per crate, and builds, for no release or
   operation need ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). The groups
@@ -173,8 +195,6 @@ only through the modules its root declares, and let a group name only the groups
   re-exports.
 - The edges in the Context, read from `crates/fleet-server/src/` at `main` ec93524cc outside
   comments and `#[cfg(test)]`.
-- [SRV-two-use-case-layers](SRV-two-use-case-layers.md), whose decision this ADR
-  carries in its clauses 4 and 7.
 
 ## Consequences
 
@@ -187,11 +207,7 @@ only through the modules its root declares, and let a group name only the groups
 - Negative / trade-offs: a group's interface is its modules, not a list of items: a `pub` item
   of one of them is reachable from every group above, and narrowing it is the module's own
   visibility.
-- Negative / trade-offs: the known exceptions of clause 8 stay until their follow-ups land.
-- Follow-ups: moving each configuration section to the group that reads it, so that `config`
-  composes them and no group below names `config`; the ownership of a held Agent out of
-  `fleet::held` into a context of its own; `api.rs` split into routes, views and the OpenAPI
-  document inside `operator_plane`; the glossary entry for a group.
+- Follow-up: the glossary entry for a group.
 
 ## Enforcement
 
@@ -202,9 +218,8 @@ carries `Verifies: SRV-server-grouped-by-concern`. It reads every module of `fle
 
 - every module belongs to exactly one group of a group table in clause 1's order;
 - a path into another group names its root or a module its root declares, nothing below (clause 2);
-- a path names only a group of a lower rank, and neither plane names the other (clause 3), except
-  the listed exceptions of clause 8, each with its follow-up; an exception that no longer occurs
-  fails the test, so the list only shrinks.
+- a path names only a group of a lower rank, and neither plane names the other (clause 3), with
+  no exception listed (clause 8).
 
 `each_plane_reaches_the_core_through_its_own_use_cases` stays, citing this ADR for clause 4, with
 its table of state-holding types kept by hand. The ranks of `fleet` keep their own test

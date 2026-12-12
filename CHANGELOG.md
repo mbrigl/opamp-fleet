@@ -881,7 +881,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **An instance opens the planes `planes` names**
-  ([SRV-instance-opens-chosen-planes §22–§26](docs/adr/SRV-instance-opens-chosen-planes.md),
+  ([SRV-peer-is-host-or-certificate §22–§26](docs/adr/SRV-peer-is-host-or-certificate.md),
   [SEC-tls13-bounded-input-capped-waits §14](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   The new key `planes` in `server.toml`, `["agent", "operator"]` by default, lets an instance on
   PostgreSQL with its blobs in S3 and no CA key in a file open the Agent plane or the Operator
@@ -1042,7 +1042,7 @@ a test dependency updated. **What to do:** nothing.
   size, rejects an entry that ends short of it and checks the block's CRC where 0.24 skipped it, so
   a malformed `.7z` artifact is refused rather than unpacked short. **What to do:** nothing.
 - **An instance on PostgreSQL takes up the Agents a notice names in one read**
-  ([SRV-instance-opens-chosen-planes §8 and §9](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8 and §9](docs/adr/SRV-peer-is-host-or-certificate.md)).
   When another instance changes the records of Agents this instance holds, it
   read them one database round trip per Agent before it took them up; a rollout over many Agents
   cost as many round trips. It now reads them in one, then reads again under its lock only those
@@ -1151,7 +1151,7 @@ a test dependency updated. **What to do:** nothing.
   menu.
 
 - **An Agent inherits the labels of a Client Agent that another instance binds or takes at once**
-  ([SRV-instance-opens-chosen-planes §8 and §9](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8 and §9](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL, an instance that placed an Agent before another instance bound
   the Client Agent of its Host, or before the Client Agent first arrived behind the same Gateway on
   another instance, held the Agent without the Client Agent's labels in its memory until the group
@@ -1162,23 +1162,23 @@ a test dependency updated. **What to do:** nothing.
   everything again at each such arrival, as for any notice it does not know.
   **What to do:** nothing.
 - **A Host's bound of 256 Agents holds across instances**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   Two instances binding new Agents of one Host at once could pass it; the binding's own
   transaction now counts it.
   **What to do:** nothing.
 - **A restart requested through one instance while another delivers one is sent**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   A request that landed between the delivery's clear and its end stayed queued in the database
   until a later take-up; the carrying instance now holds it when its announcement arrives, and
   when it takes up every Agent after a missed notification.
   **What to do:** nothing.
 - **The blob and prune locks are let go when their holder ends**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   A dropped blob hold, or a prune round cut off by its bound, kept its lock until its database
   session ended.
   **What to do:** nothing.
 - **A deletion on a shared store is decided by the database, not by an instance's pin cache**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   A Configuration, a Deployment or a Package an instance's stale cache held pinned was refused
   although no assignment pinned it any more.
   **What to do:** nothing.
@@ -1335,7 +1335,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **Several Server instances serve the fleet on when one of them is lost**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md),
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md),
   [API-silent-websocket-is-ended](docs/adr/API-silent-websocket-is-ended.md),
   G-20 in [the specification](docs/SPECIFICATION.md)). Two or more instances on one PostgreSQL
   database and one bucket, with no CA key in a file, serve a fleet of up to about 100 000 Agents:
@@ -1416,7 +1416,7 @@ a test dependency updated. **What to do:** nothing.
   name gets `400` now.
 
 - **Two consecutive releases serve one PostgreSQL database side by side**
-  ([SRV-instance-opens-chosen-planes §16](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §16](docs/adr/SRV-peer-is-host-or-certificate.md)).
   The instances of 0.8.0 keep serving beside those of this release, so a rolling
   update may replace them one at a time. Migration 12 records the release of each lease; a lease
   of 0.8.0 counts as 0.8.0. An instance refuses its start, naming both releases and changing
@@ -1428,14 +1428,14 @@ a test dependency updated. **What to do:** nothing.
 
 - **The `opamp` crate's WebSocket driver may connect from a named address, and logs the delay it
   drew after a lost connection**
-  ([SRV-instance-opens-chosen-planes §20](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §20](docs/adr/SRV-peer-is-host-or-certificate.md)).
   `ws::run_from` and `ws::connect_from` take a local address; `ws::run` and
   `ws::connect` are unchanged and name none. The line *connection lost; reconnecting* carries
   `delay_ms`, the wait before the first attempt.
   **What to do:** nothing.
 
 - **A presence batch written late is logged**
-  ([SRV-instance-opens-chosen-planes §5](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §5](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL an instance warns, with `late_ms`, when a batch is written later than
   `presence_interval_secs` after it was due.
   **What to do:** nothing; the warning says the database is not keeping up with the fleet.
@@ -1478,7 +1478,7 @@ a test dependency updated. **What to do:** nothing.
   Agent labelled. `MALLOC_ARENA_MAX` sets another count.
   **What to do:** nothing.
 - **A connecting fleet's new Agents no longer commit one at a time across the database**
-  ([SRV-instance-opens-chosen-planes §9 and §10](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §9 and §10](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL each new Agent's binding to its Host announced itself in its
   commit, and PostgreSQL lets such commits through one at a time, each waiting for the flush of the
   one ahead: a fleet of 10 000 connected at about 120 to 210 new Agents a second, and other calls
@@ -1491,7 +1491,7 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** nothing.
 
 - **A Gateway's mark finds a Host another instance wrote**
-  ([SRV-instance-opens-chosen-planes §19](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §19](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL `PUT /api/v1/hosts/{host}/gateway` decided whether the host is known
   from the instance's copy of the Hosts and the register, so a Host whose first report reached
   another instance was answered `404` until this instance had heard of it, and a Host the database
@@ -1523,7 +1523,7 @@ a test dependency updated. **What to do:** nothing.
   nothing.
 
 - **An Agent that comes back on a new connection of its host keeps its identity**
-  ([SRV-instance-opens-chosen-planes §8](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)).
   A peer whose reports waited for the database longer than one heartbeat interval
   ended its connection for silence and came back while the Server still handled the old one's
   reports; its Agents were taken for duplicates of themselves and re-keyed, each into a record of
@@ -1569,7 +1569,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **An instance on PostgreSQL takes up its Agents without waiting one database round trip at a
   time**
-  ([SRV-instance-opens-chosen-planes §8](docs/adr/SRV-instance-opens-chosen-planes.md),
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md),
   [SRV-state-stores-contract-pair §22](docs/adr/SRV-state-stores-contract-pair.md)).
   Each Agent's report held one lock of the whole instance across its calls to the
   database, on a worker of the runtime, so an instance served one round trip at a time: TLS
@@ -1642,7 +1642,7 @@ a test dependency updated. **What to do:** nothing.
   neither names, or one named `unknown`, `GET /api/v1/certificates` answers while the
   certificate is valid.
 - **A presence row ends with its connection**
-  ([SRV-instance-opens-chosen-planes §8](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL an Agent's row could keep naming an instance as connected after the
   connection ended, until the silence bound, so the fleet list and the holder named an instance
   that no longer carried the Agent. That happened when a connect's take was written but its
@@ -1654,7 +1654,7 @@ a test dependency updated. **What to do:** nothing.
   and no instance took it since.
   **What to do:** nothing.
 - **A shutdown flush keeps what a newer carrier wrote**
-  ([SRV-instance-opens-chosen-planes §8](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL an instance stopping could write its older record of an Agent over the
   report of the instance that carried the Agent next, when that instance's take was not written:
   the Operator plane then showed the older sequence number, description and health. A shutdown
@@ -1666,7 +1666,7 @@ a test dependency updated. **What to do:** nothing.
   Agent's next report.
   **What to do:** nothing.
 - **A Deployment keeps no deleted member**
-  ([SRV-instance-opens-chosen-planes §19](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §19](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL a Deployment could keep naming a Configuration or a Package that was
   deleted: when an instance that had not yet heard of the deletion added it, when an add met the
   deletion, or when a crash cut the deletion off before it took the member out of the
@@ -1695,7 +1695,7 @@ a test dependency updated. **What to do:** nothing.
   seconds while a sweep's call to the bucket was in flight, or a failover to an asynchronous
   replica the marks had not reached can leave one.
 - **A suspended instance serves nothing on a lease that lapsed meanwhile**
-  ([SRV-instance-opens-chosen-planes §3](docs/adr/SRV-instance-opens-chosen-planes.md),
+  ([SRV-peer-is-host-or-certificate §3](docs/adr/SRV-peer-is-host-or-certificate.md),
   [SRV-state-stores-contract-pair §14](docs/adr/SRV-state-stores-contract-pair.md)).
   On PostgreSQL an instance measured its lease on a clock that does not count the time
   its host was suspended. After a suspend it served on until its next renewal, up to
@@ -1718,7 +1718,7 @@ a test dependency updated. **What to do:** nothing.
   read. Each of these reads is now one statement, which reads one committed state.
   **What to do:** nothing.
 - **An act whose answer is lost is taken up once it commits**
-  ([SRV-instance-opens-chosen-planes §8 and §10](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8 and §10](docs/adr/SRV-peer-is-host-or-certificate.md)).
   On PostgreSQL an act whose commit landed while its answer was lost, on a
   dropped connection or the bound of a call, was taken as failed, and the instance that made it
   passed its own notification over. Its memory kept what was there before until its listening
@@ -1740,7 +1740,7 @@ a test dependency updated. **What to do:** nothing.
   instance that re-keyed it has stopped and its lease lapsed, and is forgotten by the silence
   bound, or at once through `DELETE /api/v1/agents/{uid}`.
 - **A queued restart survives a failed send**
-  ([SRV-instance-opens-chosen-planes §8](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)).
   The Server cleared an Agent's queued restart before it sent the command, so a send
   that failed lost a restart the Operator plane had accepted, on files and on PostgreSQL alike. A
   command whose WebSocket frame the connection does not take, or whose plain-HTTP answer is past
@@ -1788,7 +1788,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **Several Server instances serve one fleet on one PostgreSQL database and one bucket**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   Every Server on PostgreSQL is an instance:
   - **The lease.** Before it opens either listener, an instance takes a lease in the database
     under an instance id of its own. It renews the lease every `[database] lease_renew_secs`
@@ -1948,7 +1948,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **With PostgreSQL, a Configuration's revisions, a Package's entries and a Deployment's members are
   written one row at a time**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   Every act writes the rows it names and decides from what is stored, so two Server instances on
   one database that edit one Configuration, Package or Deployment at once keep both changes, and a
   revision another instance's rollout pins is never collected. At its first start the Server adds
@@ -1975,7 +1975,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **With PostgreSQL the newest connection takes an Agent, and an Agent two instances take in turn
   is logged as a likely duplicate**
-  ([SRV-instance-opens-chosen-planes](docs/adr/SRV-instance-opens-chosen-planes.md)).
+  ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md)).
   The instance an Agent connects to names itself as the Agent's holder at once, and the instance
   that held it before stops carrying it; a presence batch of that instance written afterwards no
   longer names it again. Whether a disconnect is written depends no more on the instances' clocks

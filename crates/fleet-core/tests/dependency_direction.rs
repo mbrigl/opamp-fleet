@@ -2457,11 +2457,6 @@ const SERVER_ROOT: &[&str] = &[
     "test_support",
 ];
 
-/// The edges the move could not cut without changing code (SRV-server-grouped-by-concern §8): the
-/// module that names, the module it reaches, and the follow-up that cuts the edge. No entry is
-/// added; one that no longer occurs fails the test, so the list only shrinks.
-const GROUP_EXCEPTIONS: &[(&str, &str, &str)] = &[];
-
 /// The Server's modules built for its tests alone, which the group rule does not read: they wire
 /// what a test needs from any group.
 const SERVER_TEST_ONLY: &[&str] = &["fleet::fixtures", "operator_plane::api::ui_contrast"];
@@ -2532,7 +2527,6 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
     files.sort();
     let mut homeless = Vec::new();
     let mut found = Vec::new();
-    let mut excused = BTreeSet::new();
     for file in files {
         let module = module_path(&src, &file);
         if SERVER_TEST_ONLY.contains(&module.as_str()) {
@@ -2541,29 +2535,14 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
         if server_group(&module).is_none() && !SERVER_ROOT.contains(&module.as_str()) {
             homeless.push(module.clone());
         }
-        for (reached, finding) in group_reach(&module, &fs::read_to_string(&file).unwrap()) {
-            match GROUP_EXCEPTIONS
-                .iter()
-                .position(|&(from, to, _)| from == module && to == reached)
-            {
-                Some(i) => {
-                    excused.insert(i);
-                }
-                None => found.push(finding),
-            }
+        // No edge is excepted (SRV-server-grouped-by-concern §8).
+        for (_, finding) in group_reach(&module, &fs::read_to_string(&file).unwrap()) {
+            found.push(finding);
         }
     }
     assert!(
         homeless.is_empty(),
         "modules of the Server in no group and not of the crate root: {homeless:#?}"
-    );
-    let stale: Vec<_> = (0..GROUP_EXCEPTIONS.len())
-        .filter(|i| !excused.contains(i))
-        .map(|i| GROUP_EXCEPTIONS[i])
-        .collect();
-    assert!(
-        stale.is_empty(),
-        "exceptions that no longer occur; delete them: {stale:#?}"
     );
     assert!(
         found.is_empty(),

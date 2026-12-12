@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/config.rs`, the life `crates/fleet-server/src/trust/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
+- **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/trust/sections.rs`, the life `crates/fleet-server/src/trust/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
@@ -88,9 +88,9 @@ None.
 ## Sources / Prior art
 
 None external. The number is Q-7's. The facts are read in the code: the check of `[client_ca]` in
-`crates/fleet-server/src/config.rs`, the life given in `crates/fleet-server/src/trust/ca.rs`, the
-cap in `crates/fleet-server/src/trust/bootstrap.rs`, and `RENEW_AFTER` in
-`crates/fleet-agent/src/connection/csr.rs`.
+`crates/fleet-server/src/trust/sections.rs`, the life given in
+`crates/fleet-server/src/trust/ca.rs`, the cap in `crates/fleet-server/src/trust/bootstrap.rs`, and
+`RENEW_AFTER` in `crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
 
@@ -111,10 +111,11 @@ Tests that cite this record with `Verifies: SEC-client-certificate-life-bounded,
 
 - in `crates/fleet-server/src/config.rs`, that a `server.toml` with `[client_ca] validity_days = 91`
   fails the load, naming `[client_ca] validity_days` and 90, and that one with 90 loads (clause 1);
-- in `crates/fleet-server/src/config.rs`, in a build with `post-quantum`, that the same holds for a
+- in `crates/fleet-server/src/config.rs`, in the test build, which carries `post-quantum`, that the
+  same holds for a
   `[client_ca]` that names its ML-DSA pair (clauses 1, 2);
 - in `crates/fleet-server/src/trust/ca.rs`, that a client CA built from a `[client_ca]` with
   `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued
   (clauses 1, 3);
-- in `crates/fleet-server/src/trust/ca.rs`, in a build with `post-quantum`, that the same holds for
-  an ML-DSA-65 client certificate (clauses 2, 3).
+- in `crates/fleet-server/src/trust/ca.rs`, in the test build, which carries `post-quantum`, that
+  the same holds for an ML-DSA-65 client certificate (clauses 2, 3).

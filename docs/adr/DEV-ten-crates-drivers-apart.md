@@ -164,16 +164,15 @@ Both binaries hold their configuration to a strict parse.
      `fleet-transport` with its `server` feature. The upgrade that takes a connection through
      `hyper` is `fleet-transport`'s paced upgrade, so `opamp-connect` names neither `hyper` nor
      `hyper-util`.
-   - `post-quantum` turns on `post-quantum` of `fleet-transport` in every build. It turns on
-     `post-quantum` of `fleet-tls` where `client` brings `fleet-tls`. `opamp-connect` itself names
-     neither `ml-dsa` nor `libcrux-ml-kem`.
+   - `opamp-connect` and `fleet-transport` have no `post-quantum` feature, and name neither
+     `ml-dsa` nor `libcrux-ml-kem`; that feature lives in `fleet-tls` and `fleet-pki` alone
+     ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)).
    - Its tests take `flate2` as a dev-dependency, to send a body under gzip as an Agent would.
    - `tokio-tungstenite` is the client's own WebSocket library, so both sides frame alike.
    - The lint runs `opamp` with no feature.
-   - The lint runs `opamp-connect` with no feature, with `client`, with `server`, and with each of
-     them and `post-quantum`.
-   - The lint runs `fleet-transport` with no feature, with `response`, with `client`, with
-     `server`, and with each of `client` and `server` and `post-quantum`.
+   - The lint runs `opamp-connect` with no feature, with `client` and with `server`.
+   - The lint runs `fleet-transport` with no feature, with `response`, with `client` and with
+     `server`.
    - The lint runs `fleet-tls` with no feature, with `client`, with `post-quantum` and with both.
    - The lint runs `fleet-pki` with no feature, with `issue`, with `post-quantum` and with both.
    - docs.rs builds each crate with all features.
@@ -515,12 +514,16 @@ Both binaries hold their configuration to a strict parse.
       - `key`, a host or CA key of either kind, with its PEM, public key, fingerprint and
         signature;
       - `csr`, the strict decode of a request and the reading of a URI it requests.
-    - Behind `post-quantum`, `ml_dsa` holds the ML-DSA-65 key, its system-random adapter, the
-      reading and building of a request, and `verify`. It brings `ml-dsa` and `x509-cert`.
+    - In every build, `ml_dsa` holds the ML-DSA-65 key, its system-random adapter, the reading
+      and building of a request, `verify`, and the subject and SAN types its `Authority` and
+      `Leaf` take, and answers whether the build carries ML-DSA-65. Only the code that links
+      `ml-dsa` and `x509-cert` stands behind `post-quantum`; without it each ML-DSA-65 operation
+      fails ([DEV-post-quantum-in-tls-pki §4](DEV-post-quantum-in-tls-pki.md)).
     - Behind `issue`, it holds what signs a certificate:
       - `issue`, with the random serial, the clock skew, the leaf by its role and the authority
         loaded from a CA's certificate and key file;
-      - the ML-DSA-65 `Authority` and `Leaf`, when `post-quantum` is on as well.
+      - the ML-DSA-65 `Authority` and `Leaf`, which sign only where `post-quantum` is on as
+        well.
     - The Server and the operator tool turn on `issue`.
     - The Client must not turn on `issue` in a normal dependency table. Its tests may.
     - A default build of `fleet-pki` carries no ML-DSA code.
@@ -529,9 +532,12 @@ Both binaries hold their configuration to a strict parse.
     half of `opamp::client::connection`.
     - Without a feature, it holds the provider, the TLS 1.3 builders, the PEM readers, the root
       store and `Identity` (clause 4).
-    - Behind `post-quantum`, it holds:
+    - In every build, `ml_dsa` and its public items stand, and `fleet-tls` answers whether its
+      provider offers X25519MLKEM768 and whether it verifies and loads ML-DSA-65
+      ([DEV-post-quantum-in-tls-pki §4](DEV-post-quantum-in-tls-pki.md)). Behind `post-quantum`,
+      it holds:
       - `x25519_mlkem768`, the hybrid group, with `libcrux-ml-kem`;
-      - `ml_dsa`, ML-DSA-65 in the provider: the verification algorithm and the key provider;
+      - ML-DSA-65 in the provider: the verification algorithm and the key provider;
       - the strict ML-DSA anchor rule
         ([SEC-agent-plane-ml-dsa-chains §11](SEC-agent-plane-ml-dsa-chains.md)).
     - Its `ml_dsa` loads and signs with the ML-DSA-65 key of `fleet-pki`. It restates no key code.
@@ -642,8 +648,10 @@ Both binaries hold their configuration to a strict parse.
       `zeroize` holds the `Proxy-Authorization` value.
     - `server` adds `tokio`, `tracing`, `ring`, `axum`, `axum-server`, `hyper`, `hyper-util`,
       `socket2`, `tokio-tungstenite`, `futures-util`, `rustls` and `fleet-tls`.
-    - `post-quantum` turns on `post-quantum` of `fleet-tls`, so a listener serves a second,
-      ML-DSA identity ([SEC-agent-plane-ml-dsa-chains §9](SEC-agent-plane-ml-dsa-chains.md)).
+    - A listener serves a second, ML-DSA identity
+      ([SEC-agent-plane-ml-dsa-chains §9](SEC-agent-plane-ml-dsa-chains.md)) where `fleet-tls`
+      answers that ML-DSA-65 is in the build, and refuses it otherwise, naming the feature.
+      `fleet-transport` has no `post-quantum` feature of its own.
     - Every public item of `fleet-transport` is stable API. No item carries `#[doc(hidden)]`, and no
       OpAMP type stands in a signature.
     - `opamp` keeps:
@@ -971,8 +979,6 @@ None.
   holds them through the OpAMP endpoint.
 - Negative / trade-offs: *transport* names two things in this workspace: OpAMP's two transports
   and this crate below them. A reader tells them apart by the crate.
-- Negative / trade-offs: with `post-quantum`, `opamp-connect` links `fleet-pki` and its `rcgen`,
-  `x509-parser` and `x509-cert`, as the eight-crate record measured.
 - Negative / trade-offs: `tokio-tungstenite`'s socket and its `Connector` are part of the API of
   `fleet-transport` and, through `connect_websocket`, of `opamp-connect`. `axum-server` is not: the
   listener's `Handle` holds `axum_server::Handle` in a private field.
@@ -1011,8 +1017,7 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
 - [`scripts/check-rust.sh`](../../scripts/check-rust.sh) holds the links of clauses 24 and 25:
   - It fails when the normal dependency graph of `fleet-agent` alone turns on `issue` of
     `fleet-pki`.
-  - It fails when `opamp-connect` with `client,server` and without `post-quantum` links
-    `fleet-pki`.
+  - It fails when `opamp-connect` with `client,server` links `fleet-pki`.
   - It still fails when the default build links `ml-dsa` or `libcrux-ml-kem`.
 - [`scripts/check-rust.sh`](../../scripts/check-rust.sh) fails when `fleet-transport` built without
   a feature has a dependency (clause 29). Its self-test
