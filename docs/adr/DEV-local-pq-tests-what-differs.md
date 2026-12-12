@@ -39,9 +39,9 @@ carries the feature, and the tests of `fleet-pki` and `fleet-tls` run once more 
 2026-12-09 the `pre-push` hook took 683 s and 692 s on a branch whose code change was two lockfiles,
 1012 s from an empty target directory, and 816 s and 870 s on pushes that changed documents only. In
 the full run, `scripts/check-rust.sh` took 555 s: about 129 s for the tests of the default pass,
-about 127 s for those of the `post-quantum` pass, and the rest for builds and lints. The human keeps
-the local gate full: the `post-quantum` pass and the lints per feature set stay local. This decision
-removes runs that repeat work.
+about 127 s for those of the `post-quantum` pass, and the rest for builds and lints. The human kept
+the local gate full: the `post-quantum` pass, while it ran, and the lints per feature set stayed
+local. This decision removes runs that repeat work.
 
 Three runs repeat work.
 
