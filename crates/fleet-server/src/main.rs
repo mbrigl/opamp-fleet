@@ -1505,7 +1505,7 @@ mod tests {
         let name = format!(
             "{}::{}",
             module_path!().split_once("::").map_or("", |(_, path)| path),
-            "the_process_allocates_from_a_capped_number_of_arenas"
+            stringify!(the_process_allocates_from_a_capped_number_of_arenas)
         );
         if std::env::var_os(CHILD).is_some() {
             cap_malloc_arenas();

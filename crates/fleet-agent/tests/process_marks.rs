@@ -108,7 +108,15 @@ const CHILD: &str = "FLEET_PROCESS_MARKS_CHILD";
 fn the_client_has_no_core_limit() {
     let own = core_limit();
     let output = std::process::Command::new(std::env::current_exe().expect("this test"))
-        .args(["--exact", "marking_child", "--nocapture"])
+        .args([
+            "--exact",
+            // Named from the function, so a rename does not compile rather than run nothing.
+            {
+                let _ = marking_child;
+                stringify!(marking_child)
+            },
+            "--nocapture",
+        ])
         .env(CHILD, "1")
         .output()
         .expect("run the child");
