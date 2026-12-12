@@ -63,8 +63,8 @@ only through the modules its root declares, and let a group name only the groups
 
    | Rank | Group | Concern | Holds today's |
    |---|---|---|---|
-   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, and the values and ports from the root of `fleet` named in the Context, the checkpoint signer's port, the lease's proof |
-   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets` |
+   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, and from the root of `fleet` the ports of time (`Clock`, `Elapsed`) and the Agent record's values (`Transport`, `Assignment`), and the lease's proof |
+   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, and the signing ports: `CertificateSigner` with `KeyKind` and `UseCase` from the root of `fleet`, the checkpoint signer's port |
    | 3 | `fleet` | OpAMP delivery: sessions, placement, rollout, approval | `fleet` and its contexts |
    | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `postgres`, `s3`, `bridge`, `audit_log`, `audit_export`, `checkpoint` |
    | 5 | `listeners` | how a plane is served: TLS, sockets, shared answers | `tls`, `listen`, `answers` |
