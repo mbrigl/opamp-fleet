@@ -64,3 +64,22 @@ pub(crate) fn captured_so_far() -> String {
             .unwrap_or_default()
     })
 }
+
+/// The path libtest knows the test `$name` of the calling module by, for a test that runs its own
+/// binary again with `--exact`: the module's path without the crate's name, and the function's
+/// name. Both follow the code, so a moved module or a renamed function cannot leave a filter that
+/// matches no test, which a child then passes by running nothing; a renamed function does not
+/// compile. Only Windows tests run their binary again here.
+#[cfg(windows)]
+macro_rules! test_path {
+    ($name:ident) => {{
+        let _ = $name;
+        format!(
+            "{}::{}",
+            module_path!().split_once("::").map_or("", |(_, path)| path),
+            stringify!($name)
+        )
+    }};
+}
+#[cfg(windows)]
+pub(crate) use test_path;

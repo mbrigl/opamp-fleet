@@ -1856,7 +1856,7 @@ mod tests {
     fn pg_variables_change_neither_the_database_nor_plaintext() {
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([
-                "postgres::tests::pg_variables_child",
+                &crate::test_support::test_path!(pg_variables_child),
                 "--exact",
                 "--nocapture",
             ])

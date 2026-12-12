@@ -1499,7 +1499,14 @@ mod tests {
     #[test]
     fn the_process_allocates_from_a_capped_number_of_arenas() {
         const CHILD: &str = "FLEET_TEST_MALLOC_ARENAS_CHILD";
-        const NAME: &str = "tests::the_process_allocates_from_a_capped_number_of_arenas";
+        // The path libtest knows this test by, from the code, so a move cannot leave a filter
+        // that matches no test.
+        let _ = the_process_allocates_from_a_capped_number_of_arenas;
+        let name = format!(
+            "{}::{}",
+            module_path!().split_once("::").map_or("", |(_, path)| path),
+            "the_process_allocates_from_a_capped_number_of_arenas"
+        );
         if std::env::var_os(CHILD).is_some() {
             cap_malloc_arenas();
             let start = Arc::new(std::sync::Barrier::new(16));
@@ -1523,7 +1530,7 @@ mod tests {
             return;
         }
         let child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
-            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .args(["--exact", &name, "--nocapture", "--test-threads=1"])
             .env(CHILD, "1")
             .env_remove("MALLOC_ARENA_MAX")
             .output()

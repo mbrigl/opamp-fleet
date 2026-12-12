@@ -52,3 +52,20 @@ impl std::io::Write for LogBuffer {
 /// (DEV-post-quantum-in-tls-pki §6).
 #[path = "../tests/support/ml_dsa.rs"]
 pub(crate) mod ml_dsa_pki;
+
+/// The path libtest knows the test `$name` of the calling module by, for a test that runs its own
+/// binary again with `--exact`: the module's path without the crate's name, and the function's
+/// name. Both follow the code, so a moved module or a renamed function cannot leave a filter that
+/// matches no test, which a child then passes by running nothing; a renamed function does not
+/// compile.
+macro_rules! test_path {
+    ($name:ident) => {{
+        let _ = $name;
+        format!(
+            "{}::{}",
+            module_path!().split_once("::").map_or("", |(_, path)| path),
+            stringify!($name)
+        )
+    }};
+}
+pub(crate) use test_path;
