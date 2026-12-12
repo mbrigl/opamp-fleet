@@ -32,7 +32,7 @@ such as `editor` would need levels in the identity provider (see *Alternatives c
 Without levels the ceiling can only be the set of tools the endpoint offers.
 
 Since
-[SRV-two-use-case-layers](SRV-two-use-case-layers.md)
+[SRV-server-grouped-by-concern §4](SRV-server-grouped-by-concern.md)
 every Operator-plane endpoint reaches state through `operator_cases` alone, so an MCP tool can be
 one call of the same method the REST route calls.
 
@@ -167,8 +167,8 @@ rights model allows; MCP resources, prompts and subscriptions; the protocol revi
   the features `server`, `macros` and `transport-streamable-http-server` resolved 84 crates with no
   TLS stack, no `reqwest`, no `aws-lc-rs` and no OpenSSL; its `auth` feature, which would pull
   `oauth2` and `reqwest`, stays off.
-- The REST routes in `crates/fleet-server/src/api.rs`, and the rule that saving only saves in
-  SRV-deployments-and-pinned-rollouts §1 and §24.
+- The REST routes in `crates/fleet-server/src/operator_plane/api.rs`, and the rule that saving only
+  saves in SRV-deployments-and-pinned-rollouts §1 and §24.
 
 ## Consequences
 
