@@ -233,13 +233,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // What the binary runs as an instance: its lease, its planes and the revocations of
             // the other instances, wired together.
             ("instance", Root),
-            // The Agent plane's use cases (SRV-two-use-case-layers §1). It reads certificates and
-            // CSRs through `ca` and `tls` and waits on timers, as the code it took from `transport`
-            // did, so it is no core module; what it may not name is `PLANE_REACH`'s.
+            // The Agent plane's use cases (SRV-server-grouped-by-concern §4). It reads certificates
+            // and CSRs through `ca` and `tls` and waits on timers, as the code it took from
+            // `transport` did, so it is no core module; what it may not name is `PLANE_REACH`'s.
             ("agent_cases", Adapter),
-            // The Operator plane's use cases (SRV-two-use-case-layers §1). It checks the plane's
-            // credential through `credentials` and reads the request's headers, as the guard it took
-            // from `api` did, so it is no core module either.
+            // The Operator plane's use cases (SRV-server-grouped-by-concern §4). It checks the
+            // plane's credential through `credentials` and reads the request's headers, as the
+            // guard it took from `api` did, so it is no core module either.
             ("operator_cases", Adapter),
             ("agent_rate", Core),
             ("agent_store", Core),
@@ -2241,7 +2241,7 @@ fn no_adapter_names_the_composition_roots_kept_from_adapters() {
     );
 }
 
-/// What each module of a plane may not name in the Server (SRV-two-use-case-layers §2 and §4), by
+/// What each module of a plane may not name in the Server (SRV-server-grouped-by-concern §4), by
 /// module, with its submodules: an endpoint module names neither the other plane's use cases nor the
 /// other plane's endpoints, a use-case module names neither the other plane's use cases nor an
 /// endpoint, and `answers`, which both endpoints use, names neither plane.
@@ -2257,13 +2257,13 @@ const PLANE_REACH: &[(&str, &[&str])] = &[
 ];
 
 /// The modules that reach no state, with their submodules: the endpoint modules, which reach it
-/// only through their own plane's use-case module (SRV-two-use-case-layers §2), and `answers`,
-/// which both endpoints use.
+/// only through their own plane's use-case module (SRV-server-grouped-by-concern §4), and
+/// `answers`, which both endpoints use.
 const STATELESS: &[&str] = &["transport", "api", "answers"];
 
 /// The Server's types that hold state, and its ports, which no endpoint module names
-/// (SRV-two-use-case-layers §2). The list is kept by hand: a new type that holds state, or a new
-/// port, is added here when it is written.
+/// (SRV-server-grouped-by-concern §4). The list is kept by hand: a new type that holds state, or a
+/// new port, is added here when it is written.
 const STATE_HOLDERS: &[&str] = &[
     "AppState",
     "ConfigStore",
@@ -2341,7 +2341,7 @@ fn plane_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
 /// `agent_cases`, `api` through `operator_cases`, neither names the other plane's modules nor a
 /// type that holds state, and the use-case modules do not name each other.
 ///
-/// Verifies: SRV-two-use-case-layers
+/// Verifies: SRV-server-grouped-by-concern
 #[test]
 fn each_plane_reaches_the_core_through_its_own_use_cases() {
     let reexports = reexports();

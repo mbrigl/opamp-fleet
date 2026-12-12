@@ -1,6 +1,6 @@
 //! What both planes' endpoints answer alike, and how they read the peer's address: plain HTTP
 //! helpers that hold no state, so that `transport` and `api` share them without naming each other
-//! (SRV-two-use-case-layers §4).
+//! (SRV-server-grouped-by-concern §4).
 
 use std::net::SocketAddr;
 

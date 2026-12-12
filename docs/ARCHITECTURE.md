@@ -487,9 +487,9 @@ nowhere and the test does not exempt it.
   context imports by name what it takes from the root, from its siblings and from the crate;
   `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its production code.
 - **Server use cases** — each plane reaches the core through one use-case module
-  ([SRV-two-use-case-layers](adr/SRV-two-use-case-layers.md)). `transport`, the Agent plane's
-  endpoints, carries the protocol and calls `agent_cases::AgentCases`, whose methods are the plane's
-  operations: admission, a report, a certificate request, an enrolment, a download, and the
+  ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). `transport`, the Agent
+  plane's endpoints, carries the protocol and calls `agent_cases::AgentCases`, whose methods are the
+  plane's operations: admission, a report, a certificate request, an enrolment, a download, and the
   Gateways' read of the revocation list. `api`, the REST API and the bundled UI, calls
   `operator_cases::OperatorCases`, whose methods are every read and change of the Operator plane,
   with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act. Neither endpoint
