@@ -29,10 +29,17 @@ const PAIRS: &[(&str, &str, f64)] = &[
     ("link", "row-current", 4.5),
     ("link", "row-hover", 4.5),
     ("primary-fg", "primary", 4.5),
+    ("primary-fg", "primary-hover", 4.5),
     ("accent-fg", "accent", 4.5),
     ("accent-text", "accent-tint", 4.5),
     ("accent-text", "panel", 4.5),
     ("accent-text", "bg", 4.5),
+    // A name or a configuration under the pointer, in a row.
+    ("accent-text", "row-current", 4.5),
+    ("accent-text", "row-hover", 4.5),
+    // A refusal and a required field's caption, on the panel.
+    ("soft-red-fg", "panel", 4.5),
+    ("soft-amber-fg", "panel", 4.5),
     ("chip-fg", "chip-bg", 4.5),
     ("ok-fg", "ok-bg", 4.5),
     ("soft-green-fg", "soft-green-bg", 4.5),
