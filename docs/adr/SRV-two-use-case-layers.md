@@ -138,7 +138,7 @@ and let an endpoint reach state only through its own plane's module.
 - Alistair Cockburn, [Hexagonal architecture](https://alistair.cockburn.us/hexagonal-architecture/):
   application services as the boundary every driving adapter calls.
 - `AppState` in `crates/fleet-server/src/fleet.rs`; the endpoints in
-  `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`; the roles in
+  `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/agent_plane/transport.rs`; the roles in
   `crates/fleet-core/tests/dependency_direction.rs`.
 
 ## Consequences

@@ -137,7 +137,7 @@ past it as the Server does.
     names, and the total of bindings;
   - [CLT-modes-and-gateway §20](CLT-modes-and-gateway.md) to
     [CLT-modes-and-gateway §25](CLT-modes-and-gateway.md): enrolment through a Gateway;
-  - `crates/fleet-server/src/agent_rate.rs` and `docs/HARDENING.md`.
+  - `crates/fleet-server/src/trust/agent_rate.rs` and `docs/HARDENING.md`.
 - The OpAMP specification, *Throttling*: a Server answers `UNAVAILABLE` with `RetryInfo`, and an
   Agent retries no sooner than it says. Recalled, not re-read for this record. The answer the
   Gateway gives is the one
@@ -178,8 +178,9 @@ These tests carry `Verifies: CLT-gateway-rate-limits-hosts`:
   - `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst`;
   - `a_full_table_forgets_the_bucket_used_least_recently`;
   - `an_ipv6_peer_is_counted_by_its_64_and_a_mapped_one_as_ipv4`.
-- [`crates/fleet-server/src/agent_rate.rs`](../../crates/fleet-server/src/agent_rate.rs), the
-  Server's table built on the same buckets: `a_full_table_evicts_the_bucket_used_least_recently`
+-
+  [`crates/fleet-server/src/trust/agent_rate.rs`](../../crates/fleet-server/src/trust/agent_rate.rs),
+  the Server's table built on the same buckets: `a_full_table_evicts_the_bucket_used_least_recently`
   (clause 5). It also carries `Verifies: Q-2`.
 - [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_gateway_rate_limit_defaults_and_refuses_zero_and_unknown_keys` (clause 3).

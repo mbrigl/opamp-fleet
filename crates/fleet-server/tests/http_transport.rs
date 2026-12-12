@@ -584,13 +584,14 @@ async fn an_unknown_compressed_agent_is_asked_for_full_state_and_can_request_ide
 /// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_poller_past_its_burst_is_answered_unavailable_in_the_body() {
-    let (server, _clock) = support::spawn_with_agent_rate(fleet_server::agent_rate::Limits {
-        messages_per_sec: 1,
-        burst: 2,
-        gateway_messages_per_sec: 1,
-        gateway_burst: 2,
-    })
-    .await;
+    let (server, _clock) =
+        support::spawn_with_agent_rate(fleet_server::trust::agent_rate::Limits {
+            messages_per_sec: 1,
+            burst: 2,
+            gateway_messages_per_sec: 1,
+            gateway_burst: 2,
+        })
+        .await;
     let url = format!("http://{}/v1/opamp", server.addr);
     let client = reqwest::Client::new();
     let uid = InstanceUid::default();

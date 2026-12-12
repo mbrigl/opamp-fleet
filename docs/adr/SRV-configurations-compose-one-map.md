@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-08-12
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-server/src/configs.rs, crates/fleet-server/src/api.rs, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/platform/storage.rs and the Supervisor plugins
+- **Applies to:** crates/fleet-server/src/domain/configs.rs, crates/fleet-server/src/operator_plane/api.rs, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/platform/storage.rs and the Supervisor plugins
 
 ## Context
 
@@ -177,13 +177,13 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
 
 Tests that carry `Verifies: SRV-configurations-compose-one-map`:
 
-- [`configs.rs`](../../crates/fleet-server/src/configs.rs) unit tests:
+- [`configs.rs`](../../crates/fleet-server/src/domain/configs.rs) unit tests:
   - `composition_is_name_sorted_and_hash_stable`;
   - `a_role_travels_into_the_composed_entry_and_into_the_hash`;
   - `an_empty_role_leaves_the_hash_where_it_was`;
   - `the_store_round_trips_and_survives_a_reopen`;
   - `the_store_rejects_bad_names_and_empty_bodies`.
-- [`fs/configs.rs`](../../crates/fleet-server/src/fs/configs.rs): `a_role_survives_a_reopen`.
+- [`fs/configs.rs`](../../crates/fleet-server/src/stores/fs/configs.rs): `a_role_survives_a_reopen`.
 - [`rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
   - `configurations_crud_round_trips`;
   - `a_configuration_carries_an_optional_role`;

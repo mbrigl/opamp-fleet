@@ -11,8 +11,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use common::ClientUnderTest;
+use fleet_server::domain::packages::{PackageStore, Platform};
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
-use fleet_server::packages::{PackageStore, Platform};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 /// Puts a Package into a ring aimed at the Agent type it is built for, with the artifact's signature
@@ -21,8 +21,8 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 /// in, and a Client installs nothing unsigned (PKG-signed-packages-and-delivery).
 fn ring_holding_signed(
     state: &fleet_server::fleet::AppState,
-    id: &fleet_server::packages::PackageId,
-    signature: Option<(&fleet_server::packages::Platform, Vec<u8>)>,
+    id: &fleet_server::domain::packages::PackageId,
+    signature: Option<(&fleet_server::domain::packages::Platform, Vec<u8>)>,
 ) -> String {
     let deployments = state.deployment_store().expect("deployments are armed");
     let selector =
@@ -60,7 +60,7 @@ async fn spawn_server(
 /// [`spawn_server`], serving `floors` to the fleet (PKG-versions-high-water-mark-floor).
 async fn spawn_server_with(
     store: PackageStore,
-    floors: Option<fleet_server::floors::PackageFloors>,
+    floors: Option<fleet_server::domain::floors::PackageFloors>,
 ) -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(
@@ -71,7 +71,10 @@ async fn spawn_server_with(
             ))
             .with_floors(floors.map(Arc::new)),
     );
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -122,7 +125,8 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
     // The Set's identity states the Agent type it is built for (PKG-signed-packages-and-delivery): the
     // Supervisor below names its program `managed-agent` and sets no `service_name`, so that file
     // name is the type it reports.
-    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact.clone())
@@ -242,7 +246,8 @@ async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both()
 
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact.clone())
@@ -351,7 +356,8 @@ async fn a_package_that_fails_the_configured_version_check_is_refused() {
 
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -468,14 +474,15 @@ async fn a_signed_package_below_the_floor_the_server_serves_is_refused() {
 
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
         .expect("put entry");
     let floors_dir = tempfile::tempdir().expect("floors dir");
-    let floors = fleet_server::floors::PackageFloors::open(Box::new(
-        fleet_server::fs::FsFloorStore::open(floors_dir.path()),
+    let floors = fleet_server::domain::floors::PackageFloors::open(Box::new(
+        fleet_server::stores::fs::FsFloorStore::open(floors_dir.path()),
     ))
     .expect("floors");
     floors

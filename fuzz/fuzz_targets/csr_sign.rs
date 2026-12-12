@@ -4,9 +4,9 @@
 
 use std::sync::OnceLock;
 
-use fleet_server::ca::ClientCa;
+use fleet_server::trust::ca::ClientCa;
 use fleet_server::config::ClientCaConfig;
-use fleet_server::fleet::UseCase;
+use fleet_server::trust::signing::UseCase;
 use libfuzzer_sys::fuzz_target;
 
 fn ca() -> &'static ClientCa {
@@ -44,10 +44,10 @@ fuzz_target!(|data: &[u8]| {
     };
     // The subject values an approval carries (SEC-bootstrap-certificates-and-enrolment), so the fuzzed request is signed with
     // a subject of the shape every host certificate has.
-    let subject = fleet_server::revocation::SubjectValues {
+    let subject = fleet_server::trust::revocation::SubjectValues {
         organization: "Fuzz Customer".to_string(),
         organizational_unit: "Fuzz Site".to_string(),
-        ..fleet_server::revocation::SubjectValues::default()
+        ..fleet_server::trust::revocation::SubjectValues::default()
     };
     if let Ok(issued) = ca().sign(csr, "fuzz-host", &subject, UseCase::MemberCsr) {
         let (_, pem) = x509_parser::pem::parse_x509_pem(issued.pem.as_bytes()).expect("issued PEM");

@@ -1,8 +1,8 @@
-//! The system clock: the adapter behind [`Clock`](crate::fleet::Clock).
+//! The system clock: the adapter behind [`Clock`](crate::domain::time::Clock).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::fleet::Clock;
+use crate::domain::time::Clock;
 
 /// The host's wall clock.
 pub struct SystemClock;
@@ -16,7 +16,7 @@ impl Clock for SystemClock {
     }
 }
 
-pub use crate::fleet::Elapsed;
+pub use crate::domain::time::Elapsed;
 
 impl Elapsed {
     /// `std::time::Instant` since its first reading: a suspend counts on some systems and not on

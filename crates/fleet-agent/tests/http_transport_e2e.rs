@@ -20,8 +20,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use common::ClientUnderTest;
+use fleet_server::domain::packages::{PackageStore, Platform};
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
-use fleet_server::packages::{PackageStore, Platform};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 /// Puts a Package into a ring aimed at the Agent type it is built for, and hands back the ring's
@@ -32,8 +32,8 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 /// ring is what has to carry it.
 fn ring_holding_signed(
     state: &fleet_server::fleet::AppState,
-    id: &fleet_server::packages::PackageId,
-    signature: Option<(&fleet_server::packages::Platform, Vec<u8>)>,
+    id: &fleet_server::domain::packages::PackageId,
+    signature: Option<(&fleet_server::domain::packages::Platform, Vec<u8>)>,
 ) -> String {
     let deployments = state.deployment_store().expect("deployments are armed");
     let selector =
@@ -103,7 +103,10 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
 async fn a_configuration_rollout_reaches_a_polling_client() {
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -182,7 +185,8 @@ async fn a_package_rollout_reaches_a_polling_client() {
 
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact.clone())
@@ -196,7 +200,10 @@ async fn a_package_rollout_reaches_a_polling_client() {
                 PackageOffering::new(store_dir.path(), store).expect("deployments"),
             )),
     );
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");

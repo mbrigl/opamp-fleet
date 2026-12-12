@@ -66,15 +66,16 @@ fn audit_verify(mut args: impl Iterator<Item = String>) -> ! {
         })
     };
     let check = key.map(|key| {
-        let key = fleet_server::checkpoint::AuditKey::from_pem(&read("the audit key", &key))
-            .unwrap_or_else(|e| {
-                eprintln!("{e}");
-                std::process::exit(1);
-            });
+        let key =
+            fleet_server::stores::checkpoint::AuditKey::from_pem(&read("the audit key", &key))
+                .unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                });
         let since = since.map(|since| {
             String::from_utf8_lossy(&read("the saved checkpoint", &since)).into_owned()
         });
-        fleet_server::checkpoint::Check::new(key, since)
+        fleet_server::stores::checkpoint::Check::new(key, since)
     });
     let verified = match (dir, config) {
         (Some(dir), None) if archive.is_none() => audit_verify_files(&dir, check),
@@ -91,7 +92,7 @@ fn audit_verify(mut args: impl Iterator<Item = String>) -> ! {
 }
 
 /// Prints what the check against the checkpoints found, or that none was made.
-fn print_checked(report: Option<&fleet_server::checkpoint::Report>) {
+fn print_checked(report: Option<&fleet_server::stores::checkpoint::Report>) {
     match report {
         None => {
             println!("no signature was checked: without --audit-key the chains alone were checked")
@@ -111,7 +112,7 @@ fn print_checked(report: Option<&fleet_server::checkpoint::Report>) {
 fn audit_verify_database(
     config: &std::path::Path,
     archive: Option<&std::path::Path>,
-    check: Option<fleet_server::checkpoint::Check>,
+    check: Option<fleet_server::stores::checkpoint::Check>,
 ) -> Result<std::convert::Infallible, String> {
     let checked = check.is_some();
     let config = load_config(Some(config.to_path_buf())).config;
@@ -123,14 +124,14 @@ fn audit_verify_database(
         );
     };
     // With the Server's own credentials, touching nothing.
-    let database = fleet_server::postgres::Database::open(
+    let database = fleet_server::stores::postgres::Database::open(
         database,
-        fleet_server::postgres::Opening {
+        fleet_server::stores::postgres::Opening {
             migrations: None,
-            ..fleet_server::postgres::Opening::default()
+            ..fleet_server::stores::postgres::Opening::default()
         },
     )?;
-    let verified = fleet_server::postgres::audit::verify(&database, archive, check)?;
+    let verified = fleet_server::stores::postgres::verify_audit(&database, archive, check)?;
     for line in &verified.lines {
         println!("{line}");
     }
@@ -148,9 +149,9 @@ fn audit_verify_database(
 /// a link is named, and the chain still holds.
 fn audit_verify_files(
     dir: &std::path::Path,
-    check: Option<fleet_server::checkpoint::Check>,
+    check: Option<fleet_server::stores::checkpoint::Check>,
 ) -> Result<std::convert::Infallible, String> {
-    let (files, verified) = fleet_server::fs::verify_audit(dir)?;
+    let (files, verified) = fleet_server::stores::fs::verify_audit(dir)?;
     let mut failed = false;
     match verified {
         Ok(held) => {
@@ -165,7 +166,7 @@ fn audit_verify_files(
         }
     }
     let report = check
-        .map(|check| fleet_server::fs::check_audit_checkpoints(dir, check))
+        .map(|check| fleet_server::stores::fs::check_audit_checkpoints(dir, check))
         .transpose()?;
     print_checked(report.as_ref());
     failed |= report.as_ref().is_some_and(|report| report.failed);
@@ -201,7 +202,7 @@ fn load_config(named: Option<PathBuf>) -> Layered {
 /// Server host depends on ends. The commands that make certificates are the operator tool's
 /// (OPS-operator-program-fleetctl); the Server binary makes none.
 fn pki(mut args: impl Iterator<Item = String>) -> ! {
-    use fleet_server::pki;
+    use fleet_server::trust::pki;
     let named = match (
         args.next().as_deref(),
         args.next().as_deref(),
@@ -331,7 +332,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
             std::process::exit(1);
         }
         (Some(bucket), None) => (
-            fleet_server::postgres::import::Blobs::Bucket(bucket),
+            fleet_server::stores::postgres::Blobs::Bucket(bucket),
             format!(
                 "copied into the database {} and the bucket {} — keep [database] store = \
                  \"postgres\" and [blobs] store = \"s3\", and start the Server; {} stays as the \
@@ -342,7 +343,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
             ),
         ),
         (None, Some(data_dir)) => (
-            fleet_server::postgres::import::Blobs::Files(data_dir),
+            fleet_server::stores::postgres::Blobs::Files(data_dir),
             format!(
                 "copied into the database {} and into {} — set data_dir to it in server.toml, \
                  keep [database] store = \"postgres\", and start the Server; {} stays as the \
@@ -354,7 +355,7 @@ fn migrate_to_postgres(mut args: impl Iterator<Item = String>) -> ! {
         ),
         (None, None) => usage(),
     };
-    match fleet_server::postgres::import::run(&from, blobs, database) {
+    match fleet_server::stores::postgres::import_state(&from, blobs, database) {
         Ok(report) => {
             for line in &report.lines {
                 println!("{line}");
@@ -397,7 +398,7 @@ fn blobs_to_s3(mut args: impl Iterator<Item = String>) -> ! {
         );
         std::process::exit(1);
     };
-    match fleet_server::postgres::import::blobs_to_s3(&data_dir, database, bucket) {
+    match fleet_server::stores::postgres::blobs_to_s3(&data_dir, database, bucket) {
         Ok(report) => {
             for line in &report.lines {
                 println!("{line}");
@@ -425,7 +426,7 @@ type Hasher = fn(&str) -> Result<String, String>;
 /// `[rest.auth]`, and nothing else — the Agent plane has no credential (SEC-admission-bootstrap-ca-optional §21).
 fn hasher(scheme: Option<&str>) -> Option<Hasher> {
     match scheme {
-        Some("--basic") => Some(fleet_server::credentials::hash_basic),
+        Some("--basic") => Some(fleet_server::operator_plane::credentials::hash_basic),
         _ => None,
     }
 }
@@ -647,7 +648,7 @@ async fn serve() {
         .as_ref()
         .ok_or_else(|| "[tls] is required".to_string())
         .and_then(|tls| {
-            fleet_server::tls::server_tls(
+            fleet_server::listeners::tls::server_tls(
                 tls,
                 config.rest.tls.as_ref(),
                 config.enrolment.as_ref(),
@@ -675,7 +676,7 @@ async fn serve() {
     // On PostgreSQL the instance id is made as soon as the store is known, so that every line
     // from here on names it, and the first lease is taken under it (SRV-peer-is-host-or-certificate §1).
     let instance_id = if config.database.postgres().is_some() {
-        match fleet_server::postgres::lease::new_instance_id() {
+        match fleet_server::stores::postgres::new_instance_id() {
             Ok(id) => {
                 logged.name(id.clone());
                 Some(id)
@@ -702,12 +703,13 @@ async fn serve() {
     if let fleet_server::Records::Postgres(database) = &records {
         info!(database = %database.name(), "keeping the records in PostgreSQL");
     }
-    let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+    let clock: Arc<dyn fleet_server::domain::time::Clock> =
+        Arc::new(fleet_server::clock::SystemClock);
     // SEC-admission-bootstrap-ca-optional: closed until an operator opens it; the window and its queue survive a restart
     // (SRV-state-stores-contract-pair §8).
     let enrolment = match config.enrolment.as_ref().map(|section| {
         info!("hosts with a bootstrap certificate may enrol while an operator opens the window");
-        fleet_server::enrolment::Enrolment::open_on(clock.clone(), records.enrolment()).map(
+        fleet_server::trust::enrolment::Enrolment::open_on(clock.clone(), records.enrolment()).map(
             |enrolment| enrolment.with_max_pending_per_bootstrap(section.max_pending_per_bootstrap),
         )
     }) {
@@ -725,9 +727,9 @@ async fn serve() {
         .as_ref()
         .and_then(|enrolment| enrolment.token_listen);
     let enrolment_tokens = match token_listen.map(|_| {
-        fleet_server::enrolment_token::EnrolmentTokens::open_on(
+        fleet_server::trust::enrolment_token::EnrolmentTokens::open_on(
             clock.clone(),
-            Arc::new(fleet_server::token_secrets::SystemSecrets),
+            Arc::new(fleet_server::trust::token_secrets::SystemSecrets),
             records.enrolment_tokens(),
         )
     }) {
@@ -753,7 +755,7 @@ async fn serve() {
     let (token, audit_key) = match config
         .pkcs11
         .as_ref()
-        .map(fleet_server::pkcs11::Token::open)
+        .map(fleet_server::trust::pkcs11::Token::open)
         .transpose()
         .and_then(|token| {
             let audit_key = match (&token, &config.audit.key_label) {
@@ -775,7 +777,7 @@ async fn serve() {
         .as_ref()
         .zip(config.tls.as_ref())
         .map(|(section, tls)| {
-            fleet_server::ca::ClientCa::for_server(section, tls, token.as_ref(), ml_dsa_65)
+            fleet_server::trust::ca::ClientCa::for_server(section, tls, token.as_ref(), ml_dsa_65)
         })
         .transpose()
     {
@@ -796,7 +798,7 @@ async fn serve() {
     };
     // The bootstrap CA's key, when the Server issues bootstrap certificates (SEC-bootstrap-certificates-and-enrolment).
     let bootstrap = match config.enrolment.as_ref().map(|enrolment| {
-        fleet_server::ca::BootstrapCa::from_config_on(
+        fleet_server::trust::ca::BootstrapCa::from_config_on(
             enrolment,
             config.client_ca.as_ref(),
             token.as_ref(),
@@ -805,8 +807,10 @@ async fn serve() {
             if signer.is_some() {
                 info!("issuing bootstrap certificates on an operator's request");
             }
-            fleet_server::bootstrap::BootstrapCertificates::on(
-                signer.map(|ca| Box::new(ca) as Box<dyn fleet_server::bootstrap::BootstrapSigner>),
+            fleet_server::trust::bootstrap::BootstrapCertificates::on(
+                signer.map(|ca| {
+                    Box::new(ca) as Box<dyn fleet_server::trust::bootstrap::BootstrapSigner>
+                }),
                 &records,
                 clock.clone(),
             )
@@ -831,7 +835,7 @@ async fn serve() {
     // What the Server serves, trusts and signs with until it restarts, read right after the files
     // above were: the warnings below judge these, not whatever the files hold later
     // (OPS-operator-program-fleetctl §21).
-    let watched = fleet_server::pki::loaded_of(&config);
+    let watched = fleet_server::trust::pki::loaded_of(&config);
     if let Some(notice) = uploaded_artifacts_notice(client_ca.is_some()) {
         // SRV-fleet-record-agents-hosts §16.
         info!("{notice}");
@@ -847,7 +851,7 @@ async fn serve() {
     }
     // What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional), kept beside the fleet's records.
     let revocations = match records.ledger().and_then(|store| {
-        fleet_server::revocation::Revocations::open(store, clock.clone(), planes.3.clone())
+        fleet_server::trust::revocation::Revocations::open(store, clock.clone(), planes.3.clone())
     }) {
         Ok(revocations) => Arc::new(revocations),
         Err(e) => {
@@ -871,18 +875,19 @@ async fn serve() {
     if ml_dsa_key.is_some() {
         info!("checking ML-DSA-65 package signatures against [packages] verification_key_ml_dsa");
     }
-    let ml_dsa_verifier = || -> Option<Box<dyn fleet_server::packages::SignatureVerifier>> {
-        ml_dsa_key.clone().map(|key| {
-            Box::new(fleet_server::config::MlDsa65Verifier::new(key))
-                as Box<dyn fleet_server::packages::SignatureVerifier>
-        })
-    };
+    let ml_dsa_verifier =
+        || -> Option<Box<dyn fleet_server::domain::packages::SignatureVerifier>> {
+            ml_dsa_key.clone().map(|key| {
+                Box::new(fleet_server::config::MlDsa65Verifier::new(key))
+                    as Box<dyn fleet_server::domain::packages::SignatureVerifier>
+            })
+        };
     let floors = match config.packages.verification_key().and_then(|key| {
-        fleet_server::floors::PackageFloors::open(records.floors()).map(|floors| {
+        fleet_server::domain::floors::PackageFloors::open(records.floors()).map(|floors| {
             floors
                 .with_verifier(key.map(|key| {
                     Box::new(fleet_server::config::Ed25519Verifier::new(key))
-                        as Box<dyn fleet_server::packages::SignatureVerifier>
+                        as Box<dyn fleet_server::domain::packages::SignatureVerifier>
                 }))
                 .with_ml_dsa_verifier(ml_dsa_verifier())
         })
@@ -905,7 +910,7 @@ async fn serve() {
                 // PKG-signed-packages-and-delivery.
                 info!("checking package signatures against [packages] verification_key");
             }
-            fleet_server::packages::PackageStore::open_on(
+            fleet_server::domain::packages::PackageStore::open_on(
                 &records,
                 config.data_dir(),
                 &config.blobs,
@@ -916,7 +921,7 @@ async fn serve() {
                     store
                         .with_verifier(key.map(|key| {
                             Box::new(fleet_server::config::Ed25519Verifier::new(key))
-                                as Box<dyn fleet_server::packages::SignatureVerifier>
+                                as Box<dyn fleet_server::domain::packages::SignatureVerifier>
                         }))
                         .with_ml_dsa_verifier(ml_dsa_verifier()),
                     staging,
@@ -942,7 +947,10 @@ async fn serve() {
     // lease, whose first entry it carries too (SEC-append-only-audit-record §15). Without the section
     // the Server opens no such connection.
     let export = match config.audit.export.as_ref().map(|export| {
-        fleet_server::audit_export::AuditExport::start(export, tokio::runtime::Handle::current())
+        fleet_server::stores::audit_export::AuditExport::start(
+            export,
+            tokio::runtime::Handle::current(),
+        )
     }) {
         None => None,
         Some(Ok(export)) => Some(Arc::new(export)),
@@ -961,9 +969,9 @@ async fn serve() {
             // Only while the database holds no chain: a later start never reads them.
             // With S3 too there is no data directory, and no archive to offer.
             let archive = match config.data_dir().map(|data_dir| {
-                fleet_server::postgres::audit::archive_in(
+                fleet_server::stores::postgres::archive_in(
                     database,
-                    &data_dir.join(fleet_server::fs::AUDIT),
+                    &data_dir.join(fleet_server::stores::fs::AUDIT),
                 )
             }) {
                 None => None,
@@ -974,14 +982,14 @@ async fn serve() {
                 }
             };
             // What every lease of this instance records, and where the lines its takes write go.
-            let terms = fleet_server::postgres::lease::Terms {
+            let terms = fleet_server::stores::postgres::Terms {
                 audit_key_label: config.audit.key_label.clone(),
                 archive,
                 export: export.as_ref().map(|export| export.sink()),
                 planes: opens,
             };
             let made = instance_id.clone().map_or_else(
-                fleet_server::postgres::lease::new_instance_id,
+                fleet_server::stores::postgres::new_instance_id,
                 Ok::<String, String>,
             );
             match made.and_then(|id| {
@@ -1026,18 +1034,18 @@ async fn serve() {
              on a token, so the chains alone are the record"
         );
     }
-    let signing = |source: Box<dyn fleet_server::checkpoint::CheckpointSource>| {
+    let signing = |source: Box<dyn fleet_server::stores::checkpoint::CheckpointSource>| {
         audit_key.clone().map(|key| {
-            fleet_server::audit_log::Signing::new(
-                Arc::new(key) as Arc<dyn fleet_server::checkpoint::CheckpointSigner>,
+            fleet_server::stores::audit_log::Signing::new(
+                Arc::new(key) as Arc<dyn fleet_server::trust::signing::CheckpointSigner>,
                 source,
             )
         })
     };
     let started = match (&records, &lease) {
         (fleet_server::Records::Postgres(database), Some(lease)) => {
-            fleet_server::audit_log::AuditLog::start_signing(
-                Box::new(fleet_server::postgres::audit::PgAuditStore::new(
+            fleet_server::stores::audit_log::AuditLog::start_signing(
+                Box::new(fleet_server::stores::postgres::PgAuditStore::new(
                     database.clone(),
                     lease.held(),
                 )),
@@ -1045,31 +1053,33 @@ async fn serve() {
                 clock.clone(),
                 Some((lease.held(), Some(lease.proof()))),
                 sink,
-                signing(Box::new(
-                    fleet_server::postgres::checkpoint::Checkpoints::new(
-                        database.clone(),
-                        lease.held(),
-                    ),
-                )),
+                signing(Box::new(fleet_server::stores::postgres::Checkpoints::new(
+                    database.clone(),
+                    lease.held(),
+                ))),
             )
         }
         _ => config
             .data_dir()
             .ok_or_else(|| "the audit record in files needs data_dir".to_string())
             .and_then(|root| {
-                let store = fleet_server::fs::FsAuditStore::open(root)?;
+                let store = fleet_server::stores::fs::FsAuditStore::open(root)?;
                 let tip = if audit_key.is_some() {
-                    fleet_server::fs::last_audit_checkpoint(&root.join(fleet_server::fs::AUDIT))?
+                    fleet_server::stores::fs::last_audit_checkpoint(
+                        &root.join(fleet_server::stores::fs::AUDIT),
+                    )?
                 } else {
                     None
                 };
-                fleet_server::audit_log::AuditLog::start_signing(
+                fleet_server::stores::audit_log::AuditLog::start_signing(
                     Box::new(store),
                     config.audit.limits(),
                     clock.clone(),
                     None,
                     sink,
-                    signing(Box::new(fleet_server::checkpoint::OneChain::new(tip))),
+                    signing(Box::new(fleet_server::stores::checkpoint::OneChain::new(
+                        tip,
+                    ))),
                 )
             }),
     };
@@ -1080,7 +1090,7 @@ async fn serve() {
             std::process::exit(1);
         }
     };
-    let audit: Arc<dyn fleet_server::audit::Audit> = audit_log.clone();
+    let audit: Arc<dyn fleet_server::domain::audit::Audit> = audit_log.clone();
     // What the export's queue dropped is written into the record about once a minute.
     if let Some(export) = &export {
         export.report_every(audit.clone());
@@ -1095,7 +1105,7 @@ async fn serve() {
     // after (SRV-state-stores-contract-pair §12).
     if let (fleet_server::Records::Postgres(database), Some(lease)) = (&records, &lease) {
         let (database, audit, held) = (database.clone(), audit_log.clone(), lease.held());
-        fleet_server::postgres::audit_prune::prune_daily(
+        fleet_server::stores::postgres::prune_daily(
             database,
             audit,
             held,
@@ -1107,7 +1117,7 @@ async fn serve() {
     }
     // Before a certificate the Server depends on ends, say so: at startup and once a day
     // (OPS-operator-program-fleetctl §21). Nothing stops; the hosts decide for themselves.
-    fleet_server::pki::warn_endings(
+    fleet_server::trust::pki::warn_endings(
         &watched,
         Some(audit.as_ref()),
         time::OffsetDateTime::now_utc(),
@@ -1119,7 +1129,7 @@ async fn serve() {
             daily.tick().await;
             loop {
                 daily.tick().await;
-                fleet_server::pki::warn_endings(
+                fleet_server::trust::pki::warn_endings(
                     &watched,
                     Some(audit.as_ref()),
                     time::OffsetDateTime::now_utc(),
@@ -1131,7 +1141,7 @@ async fn serve() {
         // SEC-tls13-bounded-input-capped-waits §23.
         warn!("{warning}");
     }
-    let agent_rate = Arc::new(fleet_server::agent_rate::AgentRate::new(
+    let agent_rate = Arc::new(fleet_server::trust::agent_rate::AgentRate::new(
         config.agent_rate_limit.limits(),
         config.max_agents,
         clock.clone(),
@@ -1166,7 +1176,7 @@ async fn serve() {
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
     let read_certificate = |pem: &str| {
         let der = fleet_tls::certificates(pem.as_bytes())?;
-        fleet_server::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
+        fleet_server::trust::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
     };
     match state.take_back_unregistered_approvals(&read_certificate) {
         Ok(0) => {}
@@ -1186,7 +1196,10 @@ async fn serve() {
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
     // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
     // counts as a failed handshake of its address (SEC-enrolment-by-token §4).
-    let agent_throttle = Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone()));
+    let agent_throttle = Arc::new(fleet_server::trust::throttle::Throttle::new(
+        limits,
+        clock.clone(),
+    ));
     // The enrolment listener opens exactly where the Agent plane does (SEC-enrolment-by-token §1).
     let enrolling = token_listen.filter(|_| opens.agent).map(|address| {
         info!("the enrolment listener admits a certificate request by enrolment token");
@@ -1194,8 +1207,11 @@ async fn serve() {
             address,
             fleet_server::enrolment_app(
                 state.clone(),
-                fleet_server::agent_cases::Admission::new(false)
-                    .with_enrolment(fleet_server::tls::Issuers::default(), enrolment.clone())
+                fleet_server::agent_plane::agent_cases::Admission::new(false)
+                    .with_enrolment(
+                        fleet_server::listeners::tls::Issuers::default(),
+                        enrolment.clone(),
+                    )
                     .with_audit(Some(audit.clone()))
                     .with_throttle(agent_throttle.clone()),
             ),
@@ -1207,7 +1223,7 @@ async fn serve() {
         info!("the OpAMP endpoint admits by client certificate");
         fleet_server::agent_app(
             state.clone(),
-            fleet_server::agent_cases::Admission::new(true)
+            fleet_server::agent_plane::agent_cases::Admission::new(true)
                 .with_enrolment(issuers, enrolment)
                 .with_revocations(Some(revocations.clone()))
                 .with_audit(Some(audit.clone()))
@@ -1218,12 +1234,12 @@ async fn serve() {
         .rest
         .auth
         .as_ref()
-        .map(fleet_server::operator_cases::OperatorAuth::from_config)
+        .map(fleet_server::operator_plane::operator_cases::OperatorAuth::from_config)
         .transpose()
     {
         Ok(auth) => auth.map(|auth| {
             auth.with_audit(Some(audit.clone())).with_throttle(Arc::new(
-                fleet_server::throttle::Throttle::new(limits, clock.clone()),
+                fleet_server::trust::throttle::Throttle::new(limits, clock.clone()),
             ))
         }),
         Err(e) => {
@@ -1483,7 +1499,7 @@ fn uploaded_artifacts_notice(signs_csrs: bool) -> Option<String> {
         format!(
             "without [client_ca], uploaded artifacts reach only hosts whose certificate names a \
              host ({}<id>)",
-            fleet_server::ca::HOST_URI_PREFIX
+            fleet_server::trust::ca::HOST_URI_PREFIX
         )
     })
 }
@@ -1611,7 +1627,8 @@ mod tests {
     fn hash_credential_hashes_a_basic_password_alone() {
         let basic = hasher(Some("--basic")).expect("--basic is a scheme");
         let entry = basic("s3cret").expect("hash");
-        fleet_server::credentials::check_basic(&entry).expect("an entry server.toml keeps");
+        fleet_server::operator_plane::credentials::check_basic(&entry)
+            .expect("an entry server.toml keeps");
         assert!(!entry.contains("s3cret"));
         assert!(hasher(Some("--bearer")).is_none(), "--bearer is gone");
         assert!(hasher(None).is_none());

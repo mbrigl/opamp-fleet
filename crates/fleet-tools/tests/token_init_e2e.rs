@@ -11,7 +11,7 @@ mod token;
 use std::process::Command;
 use std::sync::Arc;
 
-use fleet_server::ca::{BootstrapCa, ClientCa, UseCase};
+use fleet_server::trust::ca::{BootstrapCa, ClientCa, UseCase};
 
 /// The sections of `token.toml.fragment`, read as the Server reads them.
 #[derive(serde::Deserialize)]
@@ -53,7 +53,7 @@ fn the_server_signs_with_what_token_init_made() {
     assert!(fragment.client_ca.key_file.is_none());
     let audit_label = fragment.audit.key_label.clone().expect("an audit key");
 
-    let token = fleet_server::pkcs11::Token::open(&fragment.pkcs11).expect("open the token");
+    let token = fleet_server::trust::pkcs11::Token::open(&fragment.pkcs11).expect("open the token");
     token
         .key("[audit] key_label", &audit_label)
         .expect("the audit key");
@@ -77,7 +77,7 @@ fn the_server_signs_with_what_token_init_made() {
         .sign(
             &csr,
             "host-1",
-            &fleet_server::revocation::SubjectValues::default(),
+            &fleet_server::trust::revocation::SubjectValues::default(),
             UseCase::MemberCsr,
         )
         .expect("signed through the token");
@@ -171,7 +171,7 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
     let file = dir.path().join("server.toml");
     std::fs::write(&file, merged).expect("write");
     let config = fleet_server::config::ServerConfig::load(&file).expect("the Server takes it");
-    let token = fleet_server::pkcs11::Token::open(config.pkcs11.as_ref().expect("[pkcs11]"))
+    let token = fleet_server::trust::pkcs11::Token::open(config.pkcs11.as_ref().expect("[pkcs11]"))
         .expect("open the token");
     let tls = config.tls.as_ref().expect("[tls]");
     ClientCa::for_server(
@@ -181,6 +181,6 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
         true,
     )
     .expect("the Server signs with both client CAs");
-    fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
+    fleet_server::listeners::tls::server_tls(tls, None, config.enrolment.as_ref(), true)
         .expect("the Server serves both chains");
 }

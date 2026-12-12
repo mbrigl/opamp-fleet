@@ -861,7 +861,7 @@ async fn configurations_survive_a_server_restart() {
         state
             .save_configuration(
                 "keeper",
-                fleet_server::configs::Revision {
+                fleet_server::domain::configs::Revision {
                     body: "receivers: {}\n".to_string(),
                     role: String::new(),
                     service_name: AGENT_TYPE.to_string(),
@@ -2476,7 +2476,7 @@ fn fleet_of(server: &support::TestServer, count: u32) -> std::collections::BTree
             let uid = opamp::uid::InstanceUid(bytes);
             server.state.process(
                 support::full_report(&uid, &format!("agent-{n:05}"), 1),
-                fleet_server::fleet::Transport::Http,
+                fleet_server::domain::agent_store::Transport::Http,
                 None,
             );
             uid.to_string()

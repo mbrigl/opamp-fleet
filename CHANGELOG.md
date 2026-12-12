@@ -15,7 +15,33 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
-## [0.8.12]
+## [0.8.13]
+
+### Changed
+
+- **The Server's log targets name its modules by their new places**
+  ([SRV-server-grouped-by-concern](docs/adr/SRV-server-grouped-by-concern.md)). The Server's
+  modules are grouped by concern, so a line logged under `fleet_server::postgres::lease` is now
+  logged under `fleet_server::stores::postgres::lease`. The groups: `configs`, `deployments`,
+  `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store` and `audit` under
+  `domain::`; `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`,
+  `throttle`, `agent_rate` and `token_secrets` under `trust::`; `fs`, `postgres`, `s3`, `bridge`,
+  `audit_log`, `audit_export` and `checkpoint` under `stores::`; `tls`, `listen` and `answers`
+  under `listeners::`; `transport` and `agent_cases` under `agent_plane::`; `api`,
+  `operator_cases` and `credentials` under `operator_plane::`. **What to do:** a `RUST_LOG` or a
+  log filter that names one of these modules by its path names the new path.
+
+### Fixed
+
+- **The Server answers a Client's close with a close frame.** It ended the connection without
+  one, so a Client leaving a connection, as after a renewal or new connection settings, read the
+  connection's end instead, which a TLS stack reports as an end without `close_notify`. The
+  Server now sends the close frame RFC 6455 asks for, once it has let go of the Agents the
+  connection carried. A Gateway's downstream endpoint and the Supervisor Endpoint answer the same
+  way. A session whose peer does not read the answer lingers up to two seconds before it ends,
+  unless the connection is cut first. **What to do:** nothing.
+
+## [0.8.12] - 2026-12-12
 
 ### Changed
 
@@ -53,13 +79,6 @@ carries a date once its tag exists.
 
 ### Fixed
 
-- **The Server answers a Client's close with a close frame.** It ended the connection without
-  one, so a Client leaving a connection, as after a renewal or new connection settings, read the
-  connection's end instead, which a TLS stack reports as an end without `close_notify`. The
-  Server now sends the close frame RFC 6455 asks for, once it has let go of the Agents the
-  connection carried. A Gateway's downstream endpoint and the Supervisor Endpoint answer the same
-  way. A session whose peer does not read the answer lingers up to two seconds before it ends,
-  unless the connection is cut first. **What to do:** nothing.
 - **The heads of the Agents table no longer run into each other.** Twelve columns shared a page
   of at most 1280 px, so heads such as "Operating System" and "Effective config" were wider than
   their columns and wrote across the next, and Rollout, Effective config and Health had about

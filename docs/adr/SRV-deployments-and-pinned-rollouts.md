@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-29
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-server/src/configs.rs`, `crates/fleet-server/src/deployments.rs`, the assignments in `crates/fleet-server/src/fleet.rs`, the rollout acts and deletions in `crates/fleet-server/src/fleet/rollout.rs` and `crates/fleet-server/src/fleet/delivery.rs`, the matching and offer functions of `crates/fleet-server/src/packages.rs`, the persisted assignment in `crates/fleet-server/src/agent_store.rs` and its adapters, the Configuration, Deployment, Package-deletion and rollout routes of `crates/fleet-server/src/api.rs` and the OpenAPI document, the Configurations, Deployments and Agents tabs of the bundled UI in `crates/fleet-server/static/index.html`, the Client's check of an offer for its own package, the version of the installed Package a Supervisor reports in `crates/fleet-agent/src/supervisor/agent/description.rs` under its key in `crates/fleet-core/src/attributes.rs`, and every document that tells an operator how to aim or roll out a Configuration or a Package
+- **Applies to:** `crates/fleet-server/src/domain/configs.rs`, `crates/fleet-server/src/domain/deployments.rs`, the assignments in `crates/fleet-server/src/fleet.rs`, the rollout acts and deletions in `crates/fleet-server/src/fleet/rollout.rs` and `crates/fleet-server/src/fleet/delivery.rs`, the matching and offer functions of `crates/fleet-server/src/domain/packages.rs`, the persisted assignment in `crates/fleet-server/src/domain/agent_store.rs` and its adapters, the Configuration, Deployment, Package-deletion and rollout routes of `crates/fleet-server/src/operator_plane/api.rs` and the OpenAPI document, the Configurations, Deployments and Agents tabs of the bundled UI in `crates/fleet-server/static/index.html`, the Client's check of an offer for its own package, the version of the installed Package a Supervisor reports in `crates/fleet-agent/src/supervisor/agent/description.rs` under its key in `crates/fleet-core/src/attributes.rs`, and every document that tells an operator how to aim or roll out a Configuration or a Package
 
 ## Context
 
@@ -569,20 +569,22 @@ We will release to Agents by these rules:
 
 Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
 
-- [`crates/fleet-server/src/configs.rs`](../../crates/fleet-server/src/configs.rs):
+- [`crates/fleet-server/src/domain/configs.rs`](../../crates/fleet-server/src/domain/configs.rs):
   `a_saved_configuration_reaches_nobody_without_an_assignment`,
   `an_assignment_pins_a_snapshot_and_later_edits_wait`,
   `retain_only_collects_unreferenced_revisions`, `a_revision_reaches_only_agents_of_its_type`,
   `an_agent_without_a_type_receives_no_configuration`,
   `candidates_are_the_held_configurations_that_fit`, `the_store_refuses_a_revision_without_a_type`.
-- [`crates/fleet-server/src/deployments.rs`](../../crates/fleet-server/src/deployments.rs):
+-
+  [`crates/fleet-server/src/domain/deployments.rs`](../../crates/fleet-server/src/domain/deployments.rs):
   `a_deployment_holds_configurations_beside_its_packages`,
   `every_selector_pair_must_equal_a_reported_attribute`, `non_identifying_attributes_match_too`;
-  [`fs/deployments.rs`](../../crates/fleet-server/src/fs/deployments.rs):
-  `a_deployment_survives_a_reopen`; [`fs/configs.rs`](../../crates/fleet-server/src/fs/configs.rs):
+  [`fs/deployments.rs`](../../crates/fleet-server/src/stores/fs/deployments.rs):
+  `a_deployment_survives_a_reopen`;
+  [`fs/configs.rs`](../../crates/fleet-server/src/stores/fs/configs.rs):
   `a_file_in_a_retired_shape_refuses_to_open_and_names_it`,
   `a_stored_configuration_without_a_type_refuses_to_open_and_names_it`;
-  [`fs/agents.rs`](../../crates/fleet-server/src/fs/agents.rs):
+  [`fs/agents.rs`](../../crates/fleet-server/src/stores/fs/agents.rs):
   `a_record_with_the_old_assignment_shape_fails_the_load_by_name`,
   `a_record_without_an_assignment_restores_with_none`.
 - [`crates/fleet-server/src/fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
@@ -600,18 +602,19 @@ Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
   `an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it`;
   [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
   `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`.
-- [`crates/fleet-server/src/postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+-
+  [`crates/fleet-server/src/stores/postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
   `a_forget_answers_what_the_stored_assignment_named`,
   `stored_assignments_are_held_to_the_write_rules_on_the_filesystem`,
   `stored_assignments_are_held_to_the_write_rules_on_postgres`,
   `a_read_that_began_before_a_release_does_not_undo_what_it_pins`,
   `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`,
   `two_reads_on_their_own_threads_under_a_commit_keep_what_it_pins`;
-  [`postgres/configs.rs`](../../crates/fleet-server/src/postgres/configs.rs):
+  [`postgres/configs.rs`](../../crates/fleet-server/src/stores/postgres/configs.rs):
   `a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused`;
-  [`postgres/packages.rs`](../../crates/fleet-server/src/postgres/packages.rs):
+  [`postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
   `a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused`;
-  [`postgres/deployments.rs`](../../crates/fleet-server/src/postgres/deployments.rs):
+  [`postgres/deployments.rs`](../../crates/fleet-server/src/stores/postgres/deployments.rs):
   `a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it`,
   `a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused`.
 - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), across
@@ -625,7 +628,7 @@ Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
   `a_package_pinned_through_one_instance_is_not_changed_through_another`,
   `a_deployment_released_through_on_one_instance_is_not_deleted_through_another`,
   `a_package_released_away_through_one_instance_is_deleted_through_another`.
-- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+- [`crates/fleet-server/src/domain/packages.rs`](../../crates/fleet-server/src/domain/packages.rs):
   `a_saved_set_reaches_nobody_without_an_assignment`,
   `fits_agent_checks_fit_but_neither_aim_nor_the_ranking`,
   `fits_agent_refuses_what_is_not_an_upgrade`, `a_set_that_is_no_upgrade_is_no_candidate`,

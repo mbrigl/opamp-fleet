@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/api.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
+- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/operator_plane/api.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/trust/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/trust/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_plane/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/agent_plane/transport.rs` and `crates/fleet-server/src/agent_plane/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
 
 ## Context
 
@@ -142,7 +142,7 @@ Forces that shape the rate limit:
   keyed on it alone binds nothing: a peer chooses a new uid for each message. A certificate an
   operator provisioned outside the CSR flow names no host until it is first renewed. It is still
   one certificate, told apart by its issuer and serial (`CertId` in
-  [`revocation.rs`](../../crates/fleet-server/src/revocation.rs)).
+  [`revocation.rs`](../../crates/fleet-server/src/trust/revocation.rs)).
 - **A Gateway carries other hosts' Agents.** Behind a marked Gateway every Agent arrives under the
   Gateway's certificate
   ([SEC-admission-bootstrap-ca-optional §11](SEC-admission-bootstrap-ca-optional.md),
@@ -850,16 +850,17 @@ None.
   `ServerErrorResponseType`, `RetryInfo`.
 - [RFC 6585 section 4](https://datatracker.ietf.org/doc/html/rfc6585#section-4) (`429`).
 - The code the rate limit builds on:
-  - [`transport.rs`](../../crates/fleet-server/src/transport.rs): the routes' `admit` and
-    `admit_download`;
-  - [`agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs): the use cases' `admit`,
-    `admit_download`, `Proofs` and `enrol`;
-  - [`throttle.rs`](../../crates/fleet-server/src/throttle.rs): the per-address throttle and its
-    bounded table;
+  - [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs): the routes' `admit`
+    and `admit_download`;
+  - [`agent_cases.rs`](../../crates/fleet-server/src/agent_plane/agent_cases.rs): the use cases'
+    `admit`, `admit_download`, `Proofs` and `enrol`;
+  - [`throttle.rs`](../../crates/fleet-server/src/trust/throttle.rs): the per-address throttle and
+    its bounded table;
   - [`fleet/approval.rs`](../../crates/fleet-server/src/fleet/approval.rs): `unavailable` and
     `RETRY_AFTER`;
   - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs): the `sequence_num` gap;
-  - [`audit_log.rs`](../../crates/fleet-server/src/audit_log.rs): the `unrecorded_before` count;
+  - [`audit_log.rs`](../../crates/fleet-server/src/stores/audit_log.rs): the `unrecorded_before`
+    count;
   - [`server.rs`](../../crates/opamp-connect/src/server.rs): the `Handler` dispatch;
   - the Client's handling of `Unavailable` in
     [`protocol.rs`](../../crates/opamp/src/client/protocol.rs),
@@ -1103,11 +1104,11 @@ The Operator plane's own certificate (clauses 9 to 13):
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `rest_tls_takes_a_certificate_and_its_key_and_nothing_else`. A `[rest.tls]` missing `key_file`
   and one carrying `client_ca_file` are refused at startup, naming the key (clause 10).
-- [`crates/fleet-server/src/tls.rs`](../../crates/fleet-server/src/tls.rs):
+- [`crates/fleet-server/src/listeners/tls.rs`](../../crates/fleet-server/src/listeners/tls.rs):
   `a_rest_tls_pair_is_checked_at_startup_and_served_on_the_operator_plane_alone`. A key that does
   not match its certificate, or a file that cannot be read, refuses the start, naming the file
   (clause 11).
-- [`crates/fleet-server/src/pki.rs`](../../crates/fleet-server/src/pki.rs):
+- [`crates/fleet-server/src/trust/pki.rs`](../../crates/fleet-server/src/trust/pki.rs):
   `the_operator_planes_certificate_is_watched_once`. `pki::depended_on` lists
   `[rest.tls] cert_file`, and lists a file named in both sections once (clause 13).
 
@@ -1169,7 +1170,7 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
 
 Tests of the rate limit (clauses 22 to 29):
 
-- `crates/fleet-server/src/agent_rate.rs`:
+- `crates/fleet-server/src/trust/agent_rate.rs`:
   - `a_bucket_starts_full_and_refills_at_the_configured_rate` (clause 22);
   - `a_full_table_evicts_the_bucket_used_least_recently` and `both_tables_are_bounded`
     (clause 28).
@@ -1213,7 +1214,7 @@ Tests of the rate limit (clauses 22 to 29):
     - a CSR held back for its audit record;
     - the full enrolment queue;
     - the closed enrolment window.
-- `crates/fleet-server/src/audit_log.rs`:
+- `crates/fleet-server/src/stores/audit_log.rs`:
   `a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded` (clause 29).
 - `crates/fleet-agent/tests/gateway_revocation_e2e.rs`:
   `a_throttled_agent_behind_a_gateway_hears_unavailable_and_its_neighbour_does_not`. Two Agents
@@ -1226,7 +1227,8 @@ These tests verify the bucket a message is counted in, which
 [CLT-modes-and-gateway §26](CLT-modes-and-gateway.md) decides, and so carry
 `Verifies: CLT-modes-and-gateway`. They pin what clause 24 counts as well:
 
-- in `crates/fleet-server/src/agent_rate.rs`: `a_host_is_one_bucket_whatever_its_agents_report`,
+- in `crates/fleet-server/src/trust/agent_rate.rs`:
+  `a_host_is_one_bucket_whatever_its_agents_report`,
   `a_member_certificate_without_a_host_is_counted_by_issuer_and_serial`,
   `an_enrolment_connection_is_counted_by_its_peer_address`,
   `marking_a_gateway_takes_effect_at_the_next_message`,

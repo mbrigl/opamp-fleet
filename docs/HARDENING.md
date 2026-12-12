@@ -57,10 +57,10 @@ has:
 - Client certificates the Server issues itself through the Baseline's CSR flow, with the Agent
   keeping its private key — and with the request's `basicConstraints`, `keyUsage`,
   `extendedKeyUsage`, and SANs **overwritten** rather than carried over, so a CSR cannot ask for the
-  powers of a CA ([`ca.rs`](../crates/fleet-server/src/ca.rs)). Through a Gateway a CSR is signed
-  only with a renewal proof, so a member behind it cannot obtain a certificate for the Gateway's
-  host and its powers; one with a bootstrap proof is an enrolment, which the Server checks and an
-  operator approves for a host of its own (CLT-modes-and-gateway).
+  powers of a CA ([`ca.rs`](../crates/fleet-server/src/trust/ca.rs)). Through a Gateway a CSR is
+  signed only with a renewal proof, so a member behind it cannot obtain a certificate for the
+  Gateway's host and its powers; one with a bootstrap proof is an enrolment, which the Server checks
+  and an operator approves for a host of its own (CLT-modes-and-gateway).
 - Message size limits enforced in both directions on both transports, and at the Supervisor
   Endpoint.
 - **TLS 1.3 alone, on every connection of both ends**

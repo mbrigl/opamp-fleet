@@ -319,7 +319,7 @@ None.
   - `the_probe_refuses_a_development_build_offered_as_a_release`;
   - `the_probe_refuses_a_client_of_the_wrong_version`;
   - `the_probe_refuses_an_offer_that_is_not_a_version`.
-- `crates/fleet-server/src/listing.rs`:
+- `crates/fleet-server/src/domain/listing.rs`:
   `the_displayed_version_drops_the_commit_and_keeps_the_pre_release` (clause 13).
 - `crates/fleet-server/src/fleet/views.rs`:
   `an_agents_listed_record_and_its_view_show_the_same_values` holds the listed version and the

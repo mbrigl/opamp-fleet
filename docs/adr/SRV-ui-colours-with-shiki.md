@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-17
 - **Deciders:** Markus Brigl
-- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, `ui-carbon.css` and `ui-quiet.css`, the script that builds the vendored file under `scripts/`, and `NOTICE`
+- **Applies to:** the effective-configuration cell and dialog of the Agents tab in `crates/fleet-server/static/index.html`, the vendored `crates/fleet-server/static/shiki.js` and the route that serves it in `crates/fleet-server/src/operator_plane/api.rs`, the token colours in `crates/fleet-server/static/ui.css`, `ui-carbon.css` and `ui-quiet.css`, the script that builds the vendored file under `scripts/`, and `NOTICE`
 
 ## Context
 
@@ -125,7 +125,7 @@ and SHA-256. Its colours come from each look's stylesheet.
 - [DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md) on the bundled UI without a
   frontend toolchain, and that record's alternative "A frontend framework and bundler for the UI";
   `NOTICE` (Redoc vendored as a pre-built file); the Operator plane's CSP in
-  `crates/fleet-server/src/api.rs`.
+  `crates/fleet-server/src/operator_plane/api.rs`.
 
 ## Consequences
 

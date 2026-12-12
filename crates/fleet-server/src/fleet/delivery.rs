@@ -10,10 +10,12 @@ use opamp::proto::PackagesAvailable;
 use opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
-use crate::agent_store::Pin;
-use crate::deployments::{Deployment, DeploymentError};
-use crate::packages::{PackageError, PackageId, PackageStore, Platform, Refusal, SignatureState};
-use crate::revocation::SpeaksFor;
+use crate::domain::agent_store::Pin;
+use crate::domain::deployments::{Deployment, DeploymentError};
+use crate::domain::packages::{
+    PackageError, PackageId, PackageStore, Platform, Refusal, SignatureState,
+};
+use crate::trust::revocation::SpeaksFor;
 
 use super::{parse_hex_uid, AgentRecord, AppState, PackageOffering};
 
@@ -157,8 +159,9 @@ impl AppState {
     /// rolled out to keeps its offer, because nothing distributes or un-distributes by itself
     /// (SRV-deployments-and-pinned-rollouts). Creating an overlapping channel must not withdraw anything from a running host.
     ///
-    /// `claim` is what [`deployment_for`](crate::deployments::deployment_for) answered for this
-    /// Agent — `Ok(None)` when package delivery, which arms the Deployments, is not configured.
+    /// `claim` is what [`deployment_for`](crate::domain::deployments::deployment_for) answered for
+    /// this Agent — `Ok(None)` when package delivery, which arms the Deployments, is not
+    /// configured.
     pub(super) fn package_conflict(claim: &Result<Option<&Deployment>, String>) -> Option<String> {
         claim.as_ref().err().cloned()
     }
@@ -237,7 +240,7 @@ impl AppState {
     /// The refusal every write to an assigned Package answers with (SRV-deployments-and-pinned-rollouts §13).
     fn refuse_if_assigned(&self, id: &PackageId) -> Result<(), PackageError> {
         if self.package_set_assigned(id) {
-            return Err(crate::packages::assigned(id));
+            return Err(crate::domain::packages::assigned(id));
         }
         Ok(())
     }
@@ -367,7 +370,7 @@ impl AppState {
         let fleet = self.fleet.lock().expect("fleet lock");
         let pinning = self.pinning(Pin::Package(id));
         if pinning > 0 {
-            return Err(crate::packages::pinned(id, pinning));
+            return Err(crate::domain::packages::pinned(id, pinning));
         }
         let packages = self.packages_for_a_route()?;
         let sweep = packages.remove_set(id)?;
@@ -490,10 +493,10 @@ fn accepts_packages(record: &AgentRecord) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::agent_store::Transport;
     use crate::fleet::fixtures::*;
     use crate::fleet::Processed;
-    use crate::fleet::Transport;
-    use crate::revocation::{CertId, Presented};
+    use crate::trust::revocation::{CertId, Presented};
     use opamp::proto::{AgentDescription, AgentToServer, PackageStatuses};
     use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
@@ -599,7 +602,7 @@ mod tests {
             Some(&Presented {
                 id: CertId::new(b"CA", host),
                 host: Some(host.to_string()),
-                subject_values: crate::revocation::SubjectValues::default(),
+                subject_values: crate::trust::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
                 key_fingerprint: String::new(),
             }),
@@ -628,7 +631,7 @@ mod tests {
             Some(&Presented {
                 id: CertId::new(b"CA", "h2"),
                 host: Some("h2".to_string()),
-                subject_values: crate::revocation::SubjectValues::default(),
+                subject_values: crate::trust::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
                 key_fingerprint: String::new(),
             }),
@@ -681,7 +684,7 @@ mod tests {
             Some(&Presented {
                 id: CertId::new(b"CA", "h1"),
                 host: Some("h1".to_string()),
-                subject_values: crate::revocation::SubjectValues::default(),
+                subject_values: crate::trust::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
                 key_fingerprint: String::new(),
             }),
@@ -739,25 +742,25 @@ mod tests {
     /// A Package backend on files whose sweeps, once armed, wait at a gate for the blob store's
     /// lock, as a sweep on PostgreSQL waits for another instance's.
     struct HeldSweeps {
-        inner: crate::fs::FsPackageBackend,
+        inner: crate::stores::fs::FsPackageBackend,
         armed: Arc<std::sync::atomic::AtomicBool>,
         reached: Mutex<Option<std::sync::mpsc::Sender<()>>>,
         go: Mutex<std::sync::mpsc::Receiver<()>>,
     }
 
-    impl crate::packages::PackageBackend for HeldSweeps {
-        fn load(&self) -> Result<Vec<crate::packages::Package>, String> {
+    impl crate::domain::packages::PackageBackend for HeldSweeps {
+        fn load(&self) -> Result<Vec<crate::domain::packages::Package>, String> {
             self.inner.load()
         }
-        fn create(&self, id: &PackageId) -> Result<(), crate::packages::PackageError> {
+        fn create(&self, id: &PackageId) -> Result<(), crate::domain::packages::PackageError> {
             self.inner.create(id)
         }
         fn put_entry(
             &self,
             id: &PackageId,
-            entry: &crate::packages::Entry,
-            stored: crate::packages::Stored,
-        ) -> Result<(), crate::packages::PackageError> {
+            entry: &crate::domain::packages::Entry,
+            stored: crate::domain::packages::Stored,
+        ) -> Result<(), crate::domain::packages::PackageError> {
             self.inner.put_entry(id, entry, stored)
         }
         fn sign(
@@ -767,7 +770,8 @@ mod tests {
             content_hash: &[u8],
             signature: Option<&[u8]>,
             signature_ml_dsa: Option<&[u8]>,
-        ) -> Result<crate::packages::Signed, crate::packages::PackageError> {
+        ) -> Result<crate::domain::packages::Signed, crate::domain::packages::PackageError>
+        {
             self.inner
                 .sign(id, platform, content_hash, signature, signature_ml_dsa)
         }
@@ -775,13 +779,13 @@ mod tests {
             &self,
             id: &PackageId,
             platform: &Platform,
-        ) -> Result<(), crate::packages::PackageError> {
+        ) -> Result<(), crate::domain::packages::PackageError> {
             self.inner.remove_entry(id, platform)
         }
-        fn remove(&self, id: &PackageId) -> Result<(), crate::packages::PackageError> {
+        fn remove(&self, id: &PackageId) -> Result<(), crate::domain::packages::PackageError> {
             self.inner.remove(id)
         }
-        fn hold_blobs(&self) -> Result<crate::blobs::BlobHold, String> {
+        fn hold_blobs(&self) -> Result<crate::domain::blobs::BlobHold, String> {
             if self.armed.load(std::sync::atomic::Ordering::SeqCst) {
                 // Taken out first: the guard of `reached` is not held through the wait, so a
                 // second sweep passes the gate.
@@ -791,7 +795,7 @@ mod tests {
                     self.go.lock().expect("go").recv().expect("go");
                 }
             }
-            Ok(crate::blobs::BlobHold::none())
+            Ok(crate::domain::blobs::BlobHold::none())
         }
     }
 
@@ -807,12 +811,12 @@ mod tests {
         let (go, goes) = std::sync::mpsc::channel();
         let store = PackageStore::with_backend(
             Box::new(HeldSweeps {
-                inner: crate::fs::FsPackageBackend::open(&packages).expect("backend"),
+                inner: crate::stores::fs::FsPackageBackend::open(&packages).expect("backend"),
                 armed: armed.clone(),
                 reached: Mutex::new(Some(reached)),
                 go: Mutex::new(goes),
             }),
-            Box::new(crate::fs::FsBlobStore::open(&packages).expect("blobs")),
+            Box::new(crate::stores::fs::FsBlobStore::open(&packages).expect("blobs")),
             crate::clock::Elapsed::monotonic(),
         )
         .expect("store");
@@ -865,12 +869,12 @@ mod tests {
         let (go, goes) = std::sync::mpsc::channel();
         let store = PackageStore::with_backend(
             Box::new(HeldSweeps {
-                inner: crate::fs::FsPackageBackend::open(&packages).expect("backend"),
+                inner: crate::stores::fs::FsPackageBackend::open(&packages).expect("backend"),
                 armed: armed.clone(),
                 reached: Mutex::new(Some(reached)),
                 go: Mutex::new(goes),
             }),
-            Box::new(crate::fs::FsBlobStore::open(&packages).expect("blobs")),
+            Box::new(crate::stores::fs::FsBlobStore::open(&packages).expect("blobs")),
             crate::clock::Elapsed::monotonic(),
         )
         .expect("store");
@@ -925,14 +929,14 @@ mod tests {
     /// Verifies: API-lists-paged-by-cursor, PKG-signed-packages-and-delivery
     #[test]
     fn a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let database = test.open();
         let dir = tempfile::tempdir().expect("blobs");
         let a = delivering_on(
             &database,
-            Box::new(crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open")),
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
             dir.path(),
         );
         let (client, agent, other) = (
@@ -940,7 +944,7 @@ mod tests {
             InstanceUid([0xb2; 16]),
             InstanceUid([0xb3; 16]),
         );
-        let none = crate::revocation::SubjectValues::default;
+        let none = crate::trust::revocation::SubjectValues::default;
         let takes = opamp::proto::AgentCapabilities::ReportsStatus as u64
             | opamp::proto::AgentCapabilities::AcceptsPackages as u64
             | opamp::proto::AgentCapabilities::ReportsPackageStatuses as u64;
@@ -1003,7 +1007,7 @@ mod tests {
         );
 
         let hooked = Hooked::new(Box::new(
-            crate::postgres::agents::PgAgentStore::open(database.clone()).expect("open"),
+            crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
         ));
         let whole = hooked.whole_queries.clone();
         let b = delivering_on(&database, Box::new(hooked), dir.path());

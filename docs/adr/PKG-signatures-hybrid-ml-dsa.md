@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages/mod.rs`, the floors' fetch and check in `crates/fleet-agent/src/packages/floors.rs`, the self-update's check in `crates/fleet-agent/src/packages/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
+- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages/mod.rs`, the floors' fetch and check in `crates/fleet-agent/src/packages/floors.rs`, the self-update's check in `crates/fleet-agent/src/packages/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and its stores, the floors in `crates/fleet-server/src/domain/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
 
 ## Context
 
@@ -299,7 +299,7 @@ Tests that cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
 - in `crates/fleet-agent/src/config/mod.rs`, that an ML-DSA key without an Ed25519 key, or a
   malformed one, fails the start;
 - in the Client's description, that the attribute is reported with both keys and absent without;
-- in `crates/fleet-server/src/packages.rs`, that an Agent with the attribute is offered both
+- in `crates/fleet-server/src/domain/packages.rs`, that an Agent with the attribute is offered both
   signatures, an entry without an ML-DSA signature is no candidate for it, and any other Agent is
   offered the Ed25519 signature alone;
 - in `crates/fleet-server/tests/packages.rs`, that `GET /v1/package-floors` answers exactly the

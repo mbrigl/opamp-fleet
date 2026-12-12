@@ -6,56 +6,29 @@
 
 #![forbid(unsafe_code)]
 
-pub mod agent_cases;
-pub mod agent_rate;
-pub mod agent_store;
-pub mod answers;
-pub mod api;
-pub mod audit;
-pub mod audit_export;
-pub mod audit_log;
-pub mod blobs;
-pub mod bootstrap;
-pub mod bridge;
-pub mod ca;
-pub mod changed;
-pub mod checkpoint;
+pub mod agent_plane;
 pub mod clock;
 pub mod config;
-pub mod configs;
-pub mod credentials;
-pub mod deployments;
-pub mod enrolment;
-pub mod enrolment_token;
+pub mod domain;
 pub mod fleet;
-pub mod floors;
-pub mod fs;
 pub mod instance;
-pub mod labels;
-pub mod listen;
-pub mod listing;
+pub mod listeners;
 pub mod migrate;
-pub mod operator_cases;
-pub mod packages;
-pub mod pkcs11;
-pub mod pki;
-pub mod postgres;
-pub mod revocation;
-pub mod s3;
+pub mod operator_plane;
+pub mod stores;
 #[cfg(test)]
 mod test_support;
-pub mod throttle;
-pub mod tls;
-pub mod token_secrets;
-pub mod transport;
+pub mod trust;
 
 use std::sync::Arc;
 
 use axum::Router;
 
-use deployments::DeploymentStore;
+use domain::deployments::DeploymentStore;
 use fleet::{AppState, PackageOffering};
-use fs::{FsAgentStore, FsBlobStore, FsConfigBackend, FsDeploymentBackend, FsPackageBackend};
+use stores::fs::{
+    FsAgentStore, FsBlobStore, FsConfigBackend, FsDeploymentBackend, FsPackageBackend,
+};
 
 /// Whether an instance on PostgreSQL must be alone on its database, and the key that makes it so:
 /// blobs kept as files, or a CA key in a file. A CA key named by its label on a token makes it
@@ -63,23 +36,23 @@ use fs::{FsAgentStore, FsBlobStore, FsConfigBackend, FsDeploymentBackend, FsPack
 /// (SRV-peer-is-host-or-certificate §2,
 /// SEC-admission-bootstrap-ca-optional §41).
 #[must_use]
-pub fn exclusive(config: &config::ServerConfig) -> postgres::Exclusive {
+pub fn exclusive(config: &config::ServerConfig) -> stores::postgres::Exclusive {
     if config.blobs.s3().is_none() {
-        postgres::Exclusive::Alone("[blobs] store = \"fs\"".to_string())
+        stores::postgres::Exclusive::Alone("[blobs] store = \"fs\"".to_string())
     } else if config
         .client_ca
         .as_ref()
         .is_some_and(|client_ca| client_ca.key_file.is_some())
     {
-        postgres::Exclusive::Alone("[client_ca] key_file".to_string())
+        stores::postgres::Exclusive::Alone("[client_ca] key_file".to_string())
     } else if config
         .enrolment
         .as_ref()
         .is_some_and(|enrolment| enrolment.bootstrap_ca_key_file.is_some())
     {
-        postgres::Exclusive::Alone("[enrolment] bootstrap_ca_key_file".to_string())
+        stores::postgres::Exclusive::Alone("[enrolment] bootstrap_ca_key_file".to_string())
     } else {
-        postgres::Exclusive::Shared
+        stores::postgres::Exclusive::Shared
     }
 }
 
@@ -96,7 +69,7 @@ pub enum Records {
     /// One file per record under this `data_dir` (SRV-state-stores-contract-pair).
     Files(std::path::PathBuf),
     /// One PostgreSQL database, shared by the instances on it (SRV-state-stores-contract-pair).
-    Postgres(Arc<postgres::Database>),
+    Postgres(Arc<stores::postgres::Database>),
 }
 
 impl Records {
@@ -113,7 +86,7 @@ impl Records {
     ) -> Result<Self, String> {
         match (config.database.postgres(), config.data_dir()) {
             (None, Some(data_dir)) => {
-                fs::open_data_dir(data_dir, config.blobs.s3().is_none()).map_err(named)?;
+                stores::fs::open_data_dir(data_dir, config.blobs.s3().is_none()).map_err(named)?;
                 Ok(Records::Files(data_dir.to_path_buf()))
             }
             (None, None) => Err("the filesystem record store needs data_dir".to_string()),
@@ -121,14 +94,14 @@ impl Records {
                 // With S3 too the Server keeps nothing on its disk and has no data directory
                 // (SRV-state-stores-contract-pair §1).
                 if let Some(data_dir) = data_dir {
-                    fs::open_data_dir_beside_database(data_dir).map_err(named)?;
+                    stores::fs::open_data_dir_beside_database(data_dir).map_err(named)?;
                 }
-                let opened = postgres::Database::open(
+                let opened = stores::postgres::Database::open(
                     database,
-                    postgres::Opening {
+                    stores::postgres::Opening {
                         exclusive: exclusive(config),
                         instance_id,
-                        ..postgres::Opening::default()
+                        ..stores::postgres::Opening::default()
                     },
                 )?;
                 Ok(Records::Postgres(opened))
@@ -140,10 +113,10 @@ impl Records {
     ///
     /// # Errors
     /// Returns an error when the filesystem adapter's directory cannot be created.
-    pub fn agents(&self) -> Result<Box<dyn agent_store::AgentStore>, String> {
+    pub fn agents(&self) -> Result<Box<dyn domain::agent_store::AgentStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsAgentStore::open(dir)?),
-            Records::Postgres(db) => Box::new(postgres::agents::PgAgentStore::open(db.clone())?),
+            Records::Postgres(db) => Box::new(stores::postgres::PgAgentStore::open(db.clone())?),
         })
     }
 
@@ -151,10 +124,10 @@ impl Records {
     ///
     /// # Errors
     /// As [`agents`](Self::agents).
-    pub fn configs(&self) -> Result<Box<dyn configs::ConfigBackend>, String> {
+    pub fn configs(&self) -> Result<Box<dyn domain::configs::ConfigBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsConfigBackend::open(dir)?),
-            Records::Postgres(db) => Box::new(postgres::configs::PgConfigBackend::new(db.clone())),
+            Records::Postgres(db) => Box::new(stores::postgres::PgConfigBackend::new(db.clone())),
         })
     }
 
@@ -162,11 +135,11 @@ impl Records {
     ///
     /// # Errors
     /// As [`agents`](Self::agents).
-    pub fn deployments(&self) -> Result<Box<dyn deployments::DeploymentBackend>, String> {
+    pub fn deployments(&self) -> Result<Box<dyn domain::deployments::DeploymentBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsDeploymentBackend::open(dir)?),
             Records::Postgres(db) => {
-                Box::new(postgres::deployments::PgDeploymentBackend::new(db.clone()))
+                Box::new(stores::postgres::PgDeploymentBackend::new(db.clone()))
             }
         })
     }
@@ -175,12 +148,10 @@ impl Records {
     ///
     /// # Errors
     /// As [`agents`](Self::agents).
-    pub fn packages(&self) -> Result<Box<dyn packages::PackageBackend>, String> {
+    pub fn packages(&self) -> Result<Box<dyn domain::packages::PackageBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsPackageBackend::open(dir)?),
-            Records::Postgres(db) => {
-                Box::new(postgres::packages::PgPackageBackend::new(db.clone()))
-            }
+            Records::Postgres(db) => Box::new(stores::postgres::PgPackageBackend::new(db.clone())),
         })
     }
 
@@ -188,43 +159,39 @@ impl Records {
     ///
     /// # Errors
     /// As [`agents`](Self::agents).
-    pub fn bootstrap(&self) -> Result<Box<dyn bootstrap::BootstrapStore>, String> {
+    pub fn bootstrap(&self) -> Result<Box<dyn trust::bootstrap::BootstrapStore>, String> {
         Ok(match self {
-            Records::Files(dir) => Box::new(fs::FsBootstrapStore::open(dir)?),
-            Records::Postgres(db) => {
-                Box::new(postgres::bootstrap::PgBootstrapStore::new(db.clone()))
-            }
+            Records::Files(dir) => Box::new(stores::fs::FsBootstrapStore::open(dir)?),
+            Records::Postgres(db) => Box::new(stores::postgres::PgBootstrapStore::new(db.clone())),
         })
     }
 
     /// The enrolment window and its queue.
     #[must_use]
-    pub fn enrolment(&self) -> Box<dyn enrolment::EnrolmentStore> {
+    pub fn enrolment(&self) -> Box<dyn trust::enrolment::EnrolmentStore> {
         match self {
-            Records::Files(dir) => Box::new(fs::FsEnrolmentStore::open(dir)),
-            Records::Postgres(db) => {
-                Box::new(postgres::enrolment::PgEnrolmentStore::new(db.clone()))
-            }
+            Records::Files(dir) => Box::new(stores::fs::FsEnrolmentStore::open(dir)),
+            Records::Postgres(db) => Box::new(stores::postgres::PgEnrolmentStore::new(db.clone())),
         }
     }
 
     /// The enrolment tokens (SEC-enrolment-by-token §7).
     #[must_use]
-    pub fn enrolment_tokens(&self) -> Box<dyn enrolment_token::EnrolmentTokenStore> {
+    pub fn enrolment_tokens(&self) -> Box<dyn trust::enrolment_token::EnrolmentTokenStore> {
         match self {
-            Records::Files(dir) => Box::new(fs::FsEnrolmentTokenStore::open(dir)),
-            Records::Postgres(db) => Box::new(
-                postgres::enrolment_token::PgEnrolmentTokenStore::new(db.clone()),
-            ),
+            Records::Files(dir) => Box::new(stores::fs::FsEnrolmentTokenStore::open(dir)),
+            Records::Postgres(db) => {
+                Box::new(stores::postgres::PgEnrolmentTokenStore::new(db.clone()))
+            }
         }
     }
 
     /// The floor of each Agent type (PKG-versions-high-water-mark-floor §15).
     #[must_use]
-    pub fn floors(&self) -> Box<dyn floors::FloorStore> {
+    pub fn floors(&self) -> Box<dyn domain::floors::FloorStore> {
         match self {
-            Records::Files(dir) => Box::new(fs::FsFloorStore::open(dir)),
-            Records::Postgres(db) => Box::new(postgres::floors::PgFloorStore::new(db.clone())),
+            Records::Files(dir) => Box::new(stores::fs::FsFloorStore::open(dir)),
+            Records::Postgres(db) => Box::new(stores::postgres::PgFloorStore::new(db.clone())),
         }
     }
 
@@ -232,17 +199,17 @@ impl Records {
     ///
     /// # Errors
     /// As [`agents`](Self::agents).
-    pub fn ledger(&self) -> Result<Box<dyn revocation::LedgerStore>, String> {
+    pub fn ledger(&self) -> Result<Box<dyn trust::revocation::LedgerStore>, String> {
         Ok(match self {
-            Records::Files(dir) => Box::new(fs::FsLedgerStore::open(dir)?),
-            Records::Postgres(db) => Box::new(postgres::ledger::PgLedgerStore::new(db.clone())),
+            Records::Files(dir) => Box::new(stores::fs::FsLedgerStore::open(dir)?),
+            Records::Postgres(db) => Box::new(stores::postgres::PgLedgerStore::new(db.clone())),
         })
     }
 }
 
-/// The default wiring of the fleet's state to its storage adapters (DEV-ports-and-adapters): it lives here, in
-/// the composition root, so the fleet logic names the port — [`AgentStore`](agent_store::AgentStore)
-/// — and never the filesystem behind it.
+/// The default wiring of the fleet's state to its storage adapters (DEV-ports-and-adapters): it
+/// lives here, in the composition root, so the fleet logic names the port —
+/// [`AgentStore`](domain::agent_store::AgentStore) — and never the filesystem behind it.
 impl AppState {
     /// Builds the state on the default storage adapters in the data directory `data_dir`
     /// (SRV-state-stores-contract-pair) — one JSON file per Agent, its labels inside, under `agents/`, and one per
@@ -276,7 +243,7 @@ impl AppState {
 }
 
 /// The default wiring of the package store to its filesystem adapter (DEV-ports-and-adapters).
-impl packages::PackageStore {
+impl domain::packages::PackageStore {
     /// Opens the store in the data directory `data_dir`, loading every persisted Package
     /// (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair).
     ///
@@ -319,11 +286,11 @@ impl packages::PackageStore {
     /// On the bucket the staging objects of every lease that is not live are deleted (clause 16),
     /// with PostgreSQL under the blob store's lock (clause 14) and by every sweep, and the cleanup
     /// comes back for the instance to run again whenever it takes over a lapsed lease. With the
-    /// filesystem record store an upload is staged under `fs`, and everything staged is deleted
-    /// at startup alone. On PostgreSQL the store is opened before the instance takes its lease, so
+    /// filesystem record store an upload is staged under `fs`, and everything staged is deleted at
+    /// startup alone. On PostgreSQL the store is opened before the instance takes its lease, so
     /// that a bucket that fails leaves no lease behind, and it takes no upload until
-    /// [`StagingCleanup::stage_under`](s3::StagingCleanup::stage_under) names that lease. A sweep
-    /// measures the time between the renewal of a mark and its deletion on `elapsed`
+    /// [`StagingCleanup::stage_under`](stores::s3::StagingCleanup::stage_under) names that lease. A
+    /// sweep measures the time between the renewal of a mark and its deletion on `elapsed`
     /// (SRV-state-stores-contract-pair §14).
     ///
     /// # Errors
@@ -333,7 +300,7 @@ impl packages::PackageStore {
         data_dir: Option<&std::path::Path>,
         blobs: &config::BlobsConfig,
         elapsed: clock::Elapsed,
-    ) -> Result<(Self, Option<s3::StagingCleanup>), String> {
+    ) -> Result<(Self, Option<stores::s3::StagingCleanup>), String> {
         let backend = records.packages()?;
         let Some(bucket) = blobs.s3() else {
             let data_dir =
@@ -341,24 +308,25 @@ impl packages::PackageStore {
             return Self::with_backend(backend, Box::new(FsBlobStore::open(data_dir)?), elapsed)
                 .map(|store| (store, None));
         };
-        let (store, live, hold): (_, s3::LiveLeases, s3::HoldBlobs) = match records {
+        let (store, live, hold): (_, stores::s3::LiveLeases, stores::s3::HoldBlobs) = match records
+        {
             // One Server and no lease: every staging object is a leftover, and nobody else
             // sweeps.
             Records::Files(_) => {
-                let store = s3::S3BlobStore::open(bucket)?;
+                let store = stores::s3::S3BlobStore::open(bucket)?;
                 store.clean_staging_with(&|| Ok(std::collections::HashSet::new()))?;
                 (
                     store,
                     Arc::new(|| Ok(std::collections::HashSet::new())),
-                    Arc::new(|| Ok(blobs::BlobHold::none())),
+                    Arc::new(|| Ok(domain::blobs::BlobHold::none())),
                 )
             }
             // The startup cleanup runs in the sweep of `with_backend`, under the lock.
             Records::Postgres(database) => {
                 let (live, hold) = (database.clone(), database.clone());
-                let live: s3::LiveLeases = Arc::new(move || live.live_leases());
+                let live: stores::s3::LiveLeases = Arc::new(move || live.live_leases());
                 (
-                    s3::S3BlobStore::open(bucket)?
+                    stores::s3::S3BlobStore::open(bucket)?
                         .awaiting_a_lease()
                         .with_live(live.clone()),
                     live,
@@ -366,7 +334,7 @@ impl packages::PackageStore {
                 )
             }
         };
-        let cleanup = s3::StagingCleanup::new(store.clone(), live, hold);
+        let cleanup = stores::s3::StagingCleanup::new(store.clone(), live, hold);
         if let Some(data_dir) = data_dir {
             let referenced: Vec<String> = backend
                 .load()?
@@ -374,8 +342,8 @@ impl packages::PackageStore {
                 .flat_map(|package| package.entries.values())
                 .map(|entry| hex::encode(&entry.content_hash))
                 .collect();
-            s3::copy_from_filesystem(
-                &data_dir.join(fs::BLOBS),
+            stores::s3::copy_from_filesystem(
+                &data_dir.join(stores::fs::BLOBS),
                 referenced.iter().map(String::as_str),
                 &store,
             )?;
@@ -391,7 +359,10 @@ impl PackageOffering {
     ///
     /// # Errors
     /// Returns an error when the Deployments cannot be opened or one of them cannot be read.
-    pub fn new(data_dir: &std::path::Path, store: packages::PackageStore) -> Result<Self, String> {
+    pub fn new(
+        data_dir: &std::path::Path,
+        store: domain::packages::PackageStore,
+    ) -> Result<Self, String> {
         let backend = FsDeploymentBackend::open(data_dir)?;
         let deployments = DeploymentStore::open(Box::new(backend))?;
         Ok(Self::with_deployments(store, deployments))
@@ -401,27 +372,27 @@ impl PackageOffering {
     ///
     /// # Errors
     /// Returns an error when the Deployments cannot be opened or one of them does not decode.
-    pub fn on(records: &Records, store: packages::PackageStore) -> Result<Self, String> {
+    pub fn on(records: &Records, store: domain::packages::PackageStore) -> Result<Self, String> {
         let deployments = DeploymentStore::open(records.deployments()?)?;
         Ok(Self::with_deployments(store, deployments))
     }
 }
 
 /// The default wiring of the bootstrap record to its filesystem adapter (DEV-ports-and-adapters, SRV-state-stores-contract-pair).
-impl bootstrap::BootstrapCertificates {
+impl trust::bootstrap::BootstrapCertificates {
     /// Opens the record in the data directory `data_dir`, one file per certificate under
     /// `bootstrap/` (SRV-state-stores-contract-pair), forgetting what has ended.
     ///
     /// # Errors
     /// Returns an error when the directory cannot be opened or a file in it cannot be read.
     pub fn on_disk(
-        signer: Option<Box<dyn bootstrap::BootstrapSigner>>,
+        signer: Option<Box<dyn trust::bootstrap::BootstrapSigner>>,
         data_dir: &std::path::Path,
-        clock: Arc<dyn fleet::Clock>,
+        clock: Arc<dyn domain::time::Clock>,
     ) -> Result<Self, String> {
         Self::open(
             signer,
-            Box::new(fs::FsBootstrapStore::open(data_dir)?),
+            Box::new(stores::fs::FsBootstrapStore::open(data_dir)?),
             clock,
         )
     }
@@ -431,9 +402,9 @@ impl bootstrap::BootstrapCertificates {
     /// # Errors
     /// Returns an error when the store cannot be opened or read.
     pub fn on(
-        signer: Option<Box<dyn bootstrap::BootstrapSigner>>,
+        signer: Option<Box<dyn trust::bootstrap::BootstrapSigner>>,
         records: &Records,
-        clock: Arc<dyn fleet::Clock>,
+        clock: Arc<dyn domain::time::Clock>,
     ) -> Result<Self, String> {
         Self::open(signer, records.bootstrap()?, clock)
     }
@@ -446,25 +417,35 @@ impl bootstrap::BootstrapCertificates {
 /// The download lives here rather than with the rest of `/api/v1` because the split between the
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
 /// `download_url` is resolved against the Agent's own endpoint.
-pub fn agent_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Router {
+pub fn agent_app(state: Arc<AppState>, admission: agent_plane::agent_cases::Admission) -> Router {
     // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
-    let cases = Arc::new(agent_cases::AgentCases::new(state, admission));
-    transport::router(cases.clone()).merge(transport::guard_download(
-        transport::download_router(cases.clone()),
+    let cases = Arc::new(agent_plane::agent_cases::AgentCases::new(state, admission));
+    agent_plane::transport::router(cases.clone()).merge(agent_plane::transport::guard_download(
+        agent_plane::transport::download_router(cases.clone()),
         cases,
     ))
 }
 
 /// The **enrolment listener** (SEC-enrolment-by-token §1): `/v1/opamp` alone, admitted by an
 /// enrolment token instead of a client certificate, for an enrolment request and nothing else.
-pub fn enrolment_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Router {
-    transport::enrolment_router(Arc::new(agent_cases::AgentCases::new(state, admission)))
+pub fn enrolment_app(
+    state: Arc<AppState>,
+    admission: agent_plane::agent_cases::Admission,
+) -> Router {
+    agent_plane::transport::enrolment_router(Arc::new(agent_plane::agent_cases::AgentCases::new(
+        state, admission,
+    )))
 }
 
 /// The **Operator plane** (SEC-tls13-bounded-input-capped-waits): the REST API, its OpenAPI document and docs page, and the
 /// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
 /// (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is what its loopback default is for.
-pub fn operator_app(state: Arc<AppState>, auth: Option<operator_cases::OperatorAuth>) -> Router {
+pub fn operator_app(
+    state: Arc<AppState>,
+    auth: Option<operator_plane::operator_cases::OperatorAuth>,
+) -> Router {
     // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
-    api::router(Arc::new(operator_cases::OperatorCases::new(state, auth)))
+    operator_plane::api::router(Arc::new(
+        operator_plane::operator_cases::OperatorCases::new(state, auth),
+    ))
 }

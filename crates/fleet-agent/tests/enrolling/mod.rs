@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::common::ClientUnderTest;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
 /// A throwaway CA, written into `dir` as `<name>.pem` and `<name>-key.pem`.
@@ -67,10 +67,10 @@ impl Ca {
         std::fs::write(dir.join(format!("{name}-key.pem")), key.serialize_pem()).expect("write");
     }
 
-    fn authority(&self, role: &str) -> fleet_server::revocation::Authority {
+    fn authority(&self, role: &str) -> fleet_server::trust::revocation::Authority {
         let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
-        let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
-        fleet_server::revocation::Authority {
+        let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
+        fleet_server::trust::revocation::Authority {
             role: role.to_string(),
             subject: facts.id.issuer,
             name: facts.issuer_name,
@@ -85,12 +85,15 @@ pub struct Served {
     pub dir: tempfile::TempDir,
     pub port: u16,
     pub state: Arc<AppState>,
-    pub enrolment: Arc<fleet_server::enrolment::Enrolment>,
+    pub enrolment: Arc<fleet_server::trust::enrolment::Enrolment>,
     pub revocations: Arc<Revocations>,
     pub state_dir: PathBuf,
     /// The enrolment tokens and the port of the enrolment listener, where the Server serves one
     /// ([`start_with_tokens`](Self::start_with_tokens)).
-    pub tokens: Option<(Arc<fleet_server::enrolment_token::EnrolmentTokens>, u16)>,
+    pub tokens: Option<(
+        Arc<fleet_server::trust::enrolment_token::EnrolmentTokens>,
+        u16,
+    )>,
     /// The runtime it is served on, when it owns one ([`start_on_its_own`](Self::start_on_its_own)).
     _runtime: Option<tokio::runtime::Runtime>,
 }
@@ -127,12 +130,15 @@ impl Served {
             bootstrap_ca
         });
 
-        let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
-        let enrolment = Arc::new(fleet_server::enrolment::Enrolment::new(clock.clone()));
+        let clock: Arc<dyn fleet_server::domain::time::Clock> =
+            Arc::new(fleet_server::clock::SystemClock);
+        let enrolment = Arc::new(fleet_server::trust::enrolment::Enrolment::new(
+            clock.clone(),
+        ));
         let revocations = Arc::new(
             Revocations::open(
                 Box::new(
-                    fleet_server::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
+                    fleet_server::stores::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
                         .expect("ledger"),
                 ),
                 clock,
@@ -142,7 +148,7 @@ impl Served {
             )
             .expect("revocations"),
         );
-        let signer = fleet_server::ca::ClientCa::from_config(
+        let signer = fleet_server::trust::ca::ClientCa::from_config(
             &toml::from_str::<fleet_server::config::ClientCaConfig>(&format!(
                 "cert_file = {:?}\nkey_file = {:?}\n",
                 pki.join("client-ca.pem").display().to_string(),
@@ -156,10 +162,10 @@ impl Served {
         let tokens = with_tokens.then(|| {
             std::fs::create_dir_all(pki.join("fleet-configs")).expect("data directory");
             Arc::new(
-                fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                fleet_server::trust::enrolment_token::EnrolmentTokens::open_on(
                     Arc::new(fleet_server::clock::SystemClock),
-                    Arc::new(fleet_server::token_secrets::SystemSecrets),
-                    Box::new(fleet_server::fs::FsEnrolmentTokenStore::open(
+                    Arc::new(fleet_server::trust::token_secrets::SystemSecrets),
+                    Box::new(fleet_server::stores::fs::FsEnrolmentTokenStore::open(
                         &pki.join("fleet-configs"),
                     )),
                 )
@@ -182,7 +188,7 @@ impl Served {
             pki.join("client-ca.pem").display().to_string(),
         ))
         .expect("tls config");
-        let planes = fleet_server::tls::server_tls(
+        let planes = fleet_server::listeners::tls::server_tls(
             &tls,
             None,
             Some(&fleet_server::config::EnrolmentConfig {
@@ -190,20 +196,20 @@ impl Served {
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
-                    fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                    fleet_server::trust::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
                 // The listener below is bound here; `server_tls` reads no address.
                 token_listen: with_tokens.then(|| "127.0.0.1:0".parse().expect("address")),
             }),
             true,
         )
         .expect("server material");
-        let admission = fleet_server::agent_cases::Admission::new(true)
+        let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
             .with_enrolment(planes.issuers, Some(enrolment.clone()))
             .with_revocations(Some(revocations.clone()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
         tokio::spawn(
-            fleet_server::listen::plane(
+            fleet_server::listeners::listen::plane(
                 listener,
                 Some(
                     planes
@@ -223,7 +229,7 @@ impl Served {
                 let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
                 let port = listener.local_addr().expect("addr").port();
                 tokio::spawn(
-                    fleet_server::listen::plane(
+                    fleet_server::listeners::listen::plane(
                         listener,
                         Some(
                             planes
@@ -236,10 +242,11 @@ impl Served {
                     )
                     .serve(fleet_server::enrolment_app(
                         state.clone(),
-                        fleet_server::agent_cases::Admission::new(false).with_enrolment(
-                            fleet_server::tls::Issuers::default(),
-                            Some(enrolment.clone()),
-                        ),
+                        fleet_server::agent_plane::agent_cases::Admission::new(false)
+                            .with_enrolment(
+                                fleet_server::listeners::tls::Issuers::default(),
+                                Some(enrolment.clone()),
+                            ),
                     )),
                 );
                 Some((tokens, port))
@@ -265,10 +272,10 @@ impl Served {
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
     pub fn issue_token(&self, max_hosts: u32) -> String {
         let (tokens, _) = self.tokens.as_ref().expect("a Server with tokens");
-        let subject = fleet_server::bootstrap::Subject {
+        let subject = fleet_server::trust::bootstrap::Subject {
             organization: Some("Kunde GmbH".to_string()),
             organizational_unit: Some("Werk Nord".to_string()),
-            ..fleet_server::bootstrap::Subject::default()
+            ..fleet_server::trust::bootstrap::Subject::default()
         };
         tokens
             .issue(&subject, None, Some(max_hosts))

@@ -75,25 +75,28 @@ async fn spawn_watched_server() -> (SocketAddr, Arc<AppState>, Arc<Seen>, tempfi
     let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("state"));
     let seen = Arc::new(Seen::default());
     let recorder = seen.clone();
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open())
-        .layer(axum::middleware::from_fn(
-            move |request: axum::extract::Request, next: axum::middleware::Next| {
-                let seen = recorder.clone();
-                async move {
-                    let headers = request.headers();
-                    if let Some(value) = headers.get(axum::http::header::AUTHORIZATION) {
-                        seen.authorization
-                            .lock()
-                            .expect("seen lock")
-                            .push(String::from_utf8_lossy(value.as_bytes()).into_owned());
-                    }
-                    if headers.contains_key(axum::http::header::UPGRADE) {
-                        seen.upgrades.fetch_add(1, Ordering::SeqCst);
-                    }
-                    next.run(request).await
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let seen = recorder.clone();
+            async move {
+                let headers = request.headers();
+                if let Some(value) = headers.get(axum::http::header::AUTHORIZATION) {
+                    seen.authorization
+                        .lock()
+                        .expect("seen lock")
+                        .push(String::from_utf8_lossy(value.as_bytes()).into_owned());
                 }
-            },
-        ));
+                if headers.contains_key(axum::http::header::UPGRADE) {
+                    seen.upgrades.fetch_add(1, Ordering::SeqCst);
+                }
+                next.run(request).await
+            }
+        },
+    ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -619,14 +622,14 @@ async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on()
 async fn the_gateway_serves_no_artifact_it_relayed_no_offer_for() {
     fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
-    let store =
-        fleet_server::packages::PackageStore::open(dir.path().join("packages")).expect("store");
-    let id = fleet_server::packages::PackageId::new("otelcol", "1.0.0").expect("id");
+    let store = fleet_server::domain::packages::PackageStore::open(dir.path().join("packages"))
+        .expect("store");
+    let id = fleet_server::domain::packages::PackageId::new("otelcol", "1.0.0").expect("id");
     store.create(&id).expect("create");
     store
         .put_entry(
             &id,
-            &fleet_server::packages::Platform::new("linux", "amd64").expect("platform"),
+            &fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform"),
             b"the-binary".to_vec(),
         )
         .expect("entry");
@@ -638,7 +641,10 @@ async fn the_gateway_serves_no_artifact_it_relayed_no_offer_for() {
                     .expect("deployments"),
             )),
     );
-    let app = fleet_server::agent_app(state, fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state,
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");

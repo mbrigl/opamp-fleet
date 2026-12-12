@@ -9,9 +9,9 @@ mod ml_dsa;
 
 use std::sync::Arc;
 
-use fleet_server::agent_cases::Admission;
+use fleet_server::agent_plane::agent_cases::Admission;
 use fleet_server::fleet::AppState;
-use fleet_server::revocation::Revocations;
+use fleet_server::trust::revocation::Revocations;
 use fleet_tls::client::ClientTls;
 use fleet_tls::Identity;
 use ml_dsa::MlDsaCa;
@@ -74,7 +74,7 @@ struct Served {
     ml_dsa: MlDsaCa,
     state: Arc<AppState>,
     revocations: Arc<Revocations>,
-    client_ca: fleet_server::ca::ClientCa,
+    client_ca: fleet_server::trust::ca::ClientCa,
     /// The directory the Server's files and data live in, removed when the test ends.
     _dir: tempfile::TempDir,
 }
@@ -113,14 +113,15 @@ async fn serve() -> Served {
     ))
     .expect("[client_ca]");
     let client_ca = || {
-        fleet_server::ca::ClientCa::for_server(&client_ca_config, &tls, None, true)
+        fleet_server::trust::ca::ClientCa::for_server(&client_ca_config, &tls, None, true)
             .expect("client CA")
     };
-    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let planes =
+        fleet_server::listeners::tls::server_tls(&tls, None, None, true).expect("server material");
     let data_dir = dir.path().join("fleet-configs");
     let revocations = Arc::new(
         Revocations::open(
-            Box::new(fleet_server::fs::FsLedgerStore::open(&data_dir).expect("ledger")),
+            Box::new(fleet_server::stores::fs::FsLedgerStore::open(&data_dir).expect("ledger")),
             Arc::new(fleet_server::clock::SystemClock),
             planes.authorities.clone(),
         )
@@ -298,7 +299,7 @@ async fn a_revoked_ml_dsa_certificate_is_refused_and_its_session_closed() {
     assert!(matches!(answered, Some(Ok(Ws::Binary(_)))), "{answered:?}");
 
     let der = fleet_tls::certificates(host.cert_pem.as_bytes()).expect("pem");
-    let id = fleet_server::ca::cert_id(der[0].as_ref()).expect("id");
+    let id = fleet_server::trust::ca::cert_id(der[0].as_ref()).expect("id");
     served
         .revocations
         .revoke_certificate("client", &id.serial)
@@ -338,7 +339,7 @@ async fn a_member_moves_to_ml_dsa_over_its_connection() {
     served
         .revocations
         .record(
-            fleet_server::ca::facts(&der).expect("facts"),
+            fleet_server::trust::ca::facts(&der).expect("facts"),
             &[1; 16],
             None,
         )
@@ -370,10 +371,10 @@ async fn a_member_moves_to_ml_dsa_over_its_connection() {
     let issued_der = fleet_tls::certificates(issued.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec();
-    let facts = fleet_server::ca::facts(&issued_der).expect("facts");
+    let facts = fleet_server::trust::ca::facts(&issued_der).expect("facts");
     assert_eq!(
         served.client_ca.issuer_kind(&facts.id.issuer),
-        Some(fleet_server::fleet::KeyKind::MlDsa65)
+        Some(fleet_server::trust::signing::KeyKind::MlDsa65)
     );
     assert_eq!(facts.host.as_deref(), Some("host-move"));
 

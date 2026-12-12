@@ -168,10 +168,12 @@ impl OurServer {
         let state = Arc::new(common::fleet_state(dir.path()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
         let addr = listener.local_addr().expect("local addr");
-        let app =
-            fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+        let app = fleet_server::agent_app(
+            state.clone(),
+            fleet_server::agent_plane::agent_cases::Admission::open(),
+        );
         let handle = fleet_transport::server::listen::Handle::new();
-        tokio::spawn(fleet_server::listen::plane(listener, None, 64, handle).serve(app));
+        tokio::spawn(fleet_server::listeners::listen::plane(listener, None, 64, handle).serve(app));
         OurServer {
             addr,
             state,
@@ -772,18 +774,21 @@ async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::
         server.ca.display().to_string(),
     ))
     .expect("the [tls] table");
-    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let planes =
+        fleet_server::listeners::tls::server_tls(&tls, None, None, true).expect("server material");
     let agent_tls = planes
         .agent
         .rustls_config(true)
         .expect("the Agent plane's TLS");
-    let admission =
-        fleet_server::agent_cases::Admission::new(true).with_enrolment(planes.issuers, None);
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
+        .with_enrolment(planes.issuers, None);
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
     let handle = fleet_transport::server::listen::Handle::new();
-    tokio::spawn(fleet_server::listen::plane(listener, Some(agent_tls), 64, handle).serve(app));
+    tokio::spawn(
+        fleet_server::listeners::listen::plane(listener, Some(agent_tls), 64, handle).serve(app),
+    );
     (addr, state, dir)
 }
 
@@ -966,19 +971,22 @@ async fn our_server_with_both_chains(
         at("server-ml-dsa-key.pem", &ml_dsa_server.key_pem),
     ))
     .expect("the [tls] table");
-    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let planes =
+        fleet_server::listeners::tls::server_tls(&tls, None, None, true).expect("server material");
     assert!(planes.agent.ml_dsa_identity.is_some(), "both chains served");
     let agent_tls = planes
         .agent
         .rustls_config(true)
         .expect("the Agent plane's TLS");
-    let admission =
-        fleet_server::agent_cases::Admission::new(true).with_enrolment(planes.issuers, None);
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
+        .with_enrolment(planes.issuers, None);
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
     let handle = fleet_transport::server::listen::Handle::new();
-    tokio::spawn(fleet_server::listen::plane(listener, Some(agent_tls), 64, handle).serve(app));
+    tokio::spawn(
+        fleet_server::listeners::listen::plane(listener, Some(agent_tls), 64, handle).serve(app),
+    );
     (addr, state, dir)
 }
 

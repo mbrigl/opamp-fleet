@@ -196,7 +196,7 @@ fn spawn_server() -> (
 
 /// [`spawn_server`], offering the Packages of `store` (PKG-signed-packages-and-delivery).
 fn spawn_server_offering(
-    store: fleet_server::packages::PackageStore,
+    store: fleet_server::domain::packages::PackageStore,
 ) -> (
     std::net::SocketAddr,
     Arc<AppState>,
@@ -232,7 +232,10 @@ fn serve(
             tx.send(listener.local_addr().expect("addr")).expect("send");
             axum::serve(
                 listener,
-                fleet_server::agent_app(served, fleet_server::agent_cases::Admission::open()),
+                fleet_server::agent_app(
+                    served,
+                    fleet_server::agent_plane::agent_cases::Admission::open(),
+                ),
             )
             .await
             .expect("serve");
@@ -400,10 +403,11 @@ fn machine_path_entries(dir: &Path) -> usize {
 /// The package of the Client's own type the installed service is offered: its id, and the Client
 /// built as `version` stored as its artifact for this host.
 fn own_package(
-    store: &fleet_server::packages::PackageStore,
+    store: &fleet_server::domain::packages::PackageStore,
     (binary, version): &(PathBuf, String),
-) -> fleet_server::packages::PackageId {
-    let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+) -> fleet_server::domain::packages::PackageId {
+    let id =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&id).expect("create the package");
     store
         .put_entry(
@@ -417,7 +421,7 @@ fn own_package(
 
 /// Releases `id` to the installed service: into the ring, then the rollout act, retried until the
 /// Agent is known and fitted (SRV-deployments-and-pinned-rollouts).
-fn offer(state: &AppState, id: &fleet_server::packages::PackageId) {
+fn offer(state: &AppState, id: &fleet_server::domain::packages::PackageId) {
     wait_for(
         "the rollout act to reach the installed service",
         Duration::from_secs(60),
@@ -469,8 +473,8 @@ fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_d
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().join("install");
     let store_dir = tempfile::tempdir().expect("store dir");
-    let store =
-        fleet_server::packages::PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let store = fleet_server::domain::packages::PackageStore::open(store_dir.path().to_path_buf())
+        .expect("store");
     let newer_id = own_package(&store, newer);
     let failing_id = own_package(&store, failing);
     let (addr, state, _server) = spawn_server_offering(store);

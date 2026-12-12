@@ -1250,16 +1250,18 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
         std::fs::write(pki.join(format!("{file}-key.pem")), key.serialize_pem()).expect("write");
     }
 
-    let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
+    let clock: Arc<dyn fleet_server::domain::time::Clock> =
+        Arc::new(fleet_server::clock::SystemClock);
     let der = fleet_tls::certificates(ca.pem().as_bytes()).expect("pem");
-    let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
+    let facts = fleet_server::trust::ca::facts(der[0].as_ref()).expect("facts");
     let revocations = Arc::new(
-        fleet_server::revocation::Revocations::open(
+        fleet_server::trust::revocation::Revocations::open(
             Box::new(
-                fleet_server::fs::FsLedgerStore::open(&pki.join("fleet-configs")).expect("ledger"),
+                fleet_server::stores::fs::FsLedgerStore::open(&pki.join("fleet-configs"))
+                    .expect("ledger"),
             ),
             clock,
-            vec![fleet_server::revocation::Authority {
+            vec![fleet_server::trust::revocation::Authority {
                 role: "client".to_string(),
                 subject: facts.id.issuer,
                 name: facts.issuer_name,
@@ -1267,7 +1269,7 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
         )
         .expect("revocations"),
     );
-    let signer = fleet_server::ca::ClientCa::from_config(
+    let signer = fleet_server::trust::ca::ClientCa::from_config(
         &toml::from_str::<fleet_server::config::ClientCaConfig>(&format!(
             "cert_file = {:?}\nkey_file = {:?}\n",
             path("ca.pem"),
@@ -1292,8 +1294,8 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
                 .sign(
                     &csr,
                     host,
-                    &fleet_server::revocation::SubjectValues::default(),
-                    fleet_server::pkcs11::UseCase::MemberCsr,
+                    &fleet_server::trust::revocation::SubjectValues::default(),
+                    fleet_server::trust::pkcs11::UseCase::MemberCsr,
                 )
                 .expect("sign"),
             key.serialize_pem(),
@@ -1311,7 +1313,8 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     std::fs::write(pki.join("edge.pem"), &edge_cert.pem).expect("write");
     std::fs::write(pki.join("edge-key.pem"), &edge_key).expect("write");
 
-    let store = fleet_server::packages::PackageStore::open(pki.join("packages")).expect("store");
+    let store =
+        fleet_server::domain::packages::PackageStore::open(pki.join("packages")).expect("store");
     let state = Arc::new(
         fleet_server::fleet::AppState::new(pki.join("fleet-configs"))
             .expect("state")
@@ -1329,8 +1332,9 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
         path("ca.pem"),
     ))
     .expect("tls config");
-    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
-    let admission = fleet_server::agent_cases::Admission::new(true)
+    let planes =
+        fleet_server::listeners::tls::server_tls(&tls, None, None, true).expect("server material");
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, None)
         .with_revocations(Some(revocations));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -1416,8 +1420,8 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     // `otelcol@1.0.0` for linux/amd64, signed into the channel that claims every `otelcol`, and
     // released by the press to the one Agent there — the one behind the Gateway.
     let bytes = b"the-binary-the-server-hosts".to_vec();
-    let id = fleet_server::packages::PackageId::new("otelcol", "1.0.0").expect("id");
-    let linux = fleet_server::packages::Platform::new("linux", "amd64").expect("platform");
+    let id = fleet_server::domain::packages::PackageId::new("otelcol", "1.0.0").expect("id");
+    let linux = fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform");
     let packages = state.packages().expect("package delivery");
     packages.create(&id).expect("create");
     packages

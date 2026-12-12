@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::ClientUnderTest;
-use fleet_server::agent_store::AgentStore;
+use fleet_server::domain::agent_store::AgentStore;
 use fleet_server::fleet::{AgentView, AppState};
 use futures_util::SinkExt;
 use opamp::proto::{AgentCapabilities, AgentToServer, ConnectionSettingsStatuses};
@@ -123,7 +123,10 @@ impl Pki {
 async fn spawn_server() -> (std::net::SocketAddr, Arc<AppState>, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("config store"));
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the server");
@@ -292,7 +295,10 @@ async fn a_verified_offer_restarts_the_gateway_and_leaves_the_supervisors_runnin
                 .expect("offer config"),
             ))),
     );
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the server");
@@ -337,7 +343,7 @@ async fn a_verified_offer_restarts_the_gateway_and_leaves_the_supervisors_runnin
     // connection only once the Server answered the close of the first, so the Server no longer
     // holds it open and does not take the report for a duplicate to re-key (SRV-peer-is-host-or-certificate §8):
     // one record carries the name, under the `instance_uid` it had.
-    let records = fleet_server::fs::FsAgentStore::open(&dir.path().join("fleet-configs"))
+    let records = fleet_server::stores::fs::FsAgentStore::open(&dir.path().join("fleet-configs"))
         .expect("the server's records");
     let (applied_uid, applied_at) = common::wait_until("the offer reported applied", || {
         state

@@ -3,8 +3,8 @@
 
 mod support;
 
+use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
-use fleet_server::packages::PackageStore;
 use opamp::proto::{
     AgentCapabilities, AgentToServer, PackageStatus, PackageStatusEnum, PackageStatuses,
     ServerCapabilities, ServerToAgent,
@@ -29,8 +29,11 @@ async fn spawn_with_packages() -> (TestServer, tempfile::TempDir) {
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             )),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     (
         TestServer {
             addr,
@@ -96,7 +99,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
         leaf(CertificateParams::new(vec!["localhost".to_string()]).expect("params"));
     let mut host = CertificateParams::new(Vec::<String>::new()).expect("params");
     host.subject_alt_names.push(SanType::URI(
-        format!("{}edge-01", fleet_server::ca::HOST_URI_PREFIX)
+        format!("{}edge-01", fleet_server::trust::ca::HOST_URI_PREFIX)
             .try_into()
             .expect("uri"),
     ));
@@ -118,16 +121,17 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
         files.join("ca.pem").display().to_string(),
     ))
     .expect("tls config");
-    let planes = fleet_server::tls::server_tls(&tls, None, None, true).expect("server material");
+    let planes =
+        fleet_server::listeners::tls::server_tls(&tls, None, None, true).expect("server material");
     let agent_tls = planes
         .agent
         .rustls_config(true)
         .expect("agent plane config");
 
     let revocations = Arc::new(
-        fleet_server::revocation::Revocations::open(
+        fleet_server::trust::revocation::Revocations::open(
             Box::new(
-                fleet_server::fs::FsLedgerStore::open(&dir.path().join("fleet-configs"))
+                fleet_server::stores::fs::FsLedgerStore::open(&dir.path().join("fleet-configs"))
                     .expect("ledger"),
             ),
             Arc::new(fleet_server::clock::SystemClock),
@@ -144,7 +148,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             )),
     );
-    let admission = fleet_server::agent_cases::Admission::new(true)
+    let admission = fleet_server::agent_plane::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, None)
         .with_revocations(Some(revocations));
     let handle = fleet_transport::server::listen::Handle::new();
@@ -155,11 +159,11 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
         operator_listener.local_addr().expect("addr"),
     );
     tokio::spawn(
-        fleet_server::listen::plane(agent_listener, Some(agent_tls), 64, handle.clone())
+        fleet_server::listeners::listen::plane(agent_listener, Some(agent_tls), 64, handle.clone())
             .serve(fleet_server::agent_app(state.clone(), admission)),
     );
     tokio::spawn(
-        fleet_server::listen::plane(operator_listener, None, 64, handle)
+        fleet_server::listeners::listen::plane(operator_listener, None, 64, handle)
             .serve(fleet_server::operator_app(state.clone(), None)),
     );
 
@@ -717,8 +721,11 @@ async fn an_artifact_past_the_configured_limit_is_refused() {
             ))
             .with_max_package_size(4096),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     let server = TestServer {
         addr,
         rest_addr,
@@ -1629,8 +1636,11 @@ async fn the_package_store_has_a_total_size_ceiling() {
             ))
             .with_max_total_package_bytes(10 * 1024),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     let server = TestServer {
         addr,
         rest_addr,
@@ -1987,8 +1997,11 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             )),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     let server = TestServer {
         addr,
         rest_addr,
@@ -2072,8 +2085,11 @@ async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stor
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             )),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     let server = TestServer {
         addr,
         rest_addr,
@@ -3160,7 +3176,7 @@ async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
     let dir = tempfile::tempdir().expect("tempdir");
     let clock = support::ManualClock::new();
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
-    let limits = fleet_server::agent_rate::Limits {
+    let limits = fleet_server::trust::agent_rate::Limits {
         messages_per_sec: 1,
         burst: 1,
         gateway_messages_per_sec: 1,
@@ -3172,14 +3188,12 @@ async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
             .with_packages(Some(
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             ))
-            .with_agent_rate(Some(Arc::new(fleet_server::agent_rate::AgentRate::new(
-                limits,
-                100,
-                clock.clone(),
-            )))),
+            .with_agent_rate(Some(Arc::new(
+                fleet_server::trust::agent_rate::AgentRate::new(limits, 100, clock.clone()),
+            ))),
     );
-    let throttle = fleet_server::throttle::Throttle::new(
-        fleet_server::throttle::Limits {
+    let throttle = fleet_server::trust::throttle::Throttle::new(
+        fleet_server::trust::throttle::Limits {
             max_failures: 1,
             window_secs: 60,
             backoff_secs: 300,
@@ -3188,7 +3202,7 @@ async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
     );
     let (addr, rest_addr) = support::serve(
         state.clone(),
-        fleet_server::agent_cases::Admission::open().with_throttle(Arc::new(throttle)),
+        fleet_server::agent_plane::agent_cases::Admission::open().with_throttle(Arc::new(throttle)),
     )
     .await;
     let server = TestServer {
@@ -3262,7 +3276,7 @@ async fn a_package_is_created_only_under_a_semver_version() {
 /// Verifies: PKG-versions-high-water-mark-floor
 #[tokio::test]
 async fn a_stored_package_whose_version_is_not_semver_takes_no_write_and_can_be_deleted() {
-    use fleet_server::packages::{PackageId, Platform};
+    use fleet_server::domain::packages::{PackageId, Platform};
 
     async fn refused_naming_semver(response: reqwest::Response, what: &str) {
         assert_eq!(response.status(), 400, "{what}");
@@ -3347,11 +3361,11 @@ async fn a_stored_package_whose_version_is_not_semver_takes_no_write_and_can_be_
 async fn spawn_with_floors(
     dir: &std::path::Path,
     public: &[u8],
-    audit: Option<Arc<dyn fleet_server::audit::Audit>>,
+    audit: Option<Arc<dyn fleet_server::domain::audit::Audit>>,
 ) -> TestServer {
     fleet_tls::install_ring_provider();
-    let floors = fleet_server::floors::PackageFloors::open(Box::new(
-        fleet_server::fs::FsFloorStore::open(&dir.join("fleet-configs")),
+    let floors = fleet_server::domain::floors::PackageFloors::open(Box::new(
+        fleet_server::stores::fs::FsFloorStore::open(&dir.join("fleet-configs")),
     ))
     .expect("floors")
     .with_verifier(Some(Box::new(fleet_server::config::Ed25519Verifier::new(
@@ -3363,8 +3377,11 @@ async fn spawn_with_floors(
             .with_floors(Some(Arc::new(floors)))
             .with_audit(audit),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     TestServer {
         addr,
         rest_addr,
@@ -3375,20 +3392,22 @@ async fn spawn_with_floors(
 
 /// The audit entries a test Server records.
 #[derive(Default)]
-struct Recorded(Arc<std::sync::Mutex<Vec<fleet_server::audit::Entry>>>);
+struct Recorded(Arc<std::sync::Mutex<Vec<fleet_server::domain::audit::Entry>>>);
 
-impl fleet_server::audit::Audit for Recorded {
+impl fleet_server::domain::audit::Audit for Recorded {
     fn record(
         &self,
-        entry: fleet_server::audit::Entry,
-    ) -> Result<(), fleet_server::audit::Unavailable> {
+        entry: fleet_server::domain::audit::Entry,
+    ) -> Result<(), fleet_server::domain::audit::Unavailable> {
         self.0.lock().expect("lock").push(entry);
         Ok(())
     }
 
-    fn reserve(&self) -> Result<fleet_server::audit::Permit, fleet_server::audit::Unavailable> {
+    fn reserve(
+        &self,
+    ) -> Result<fleet_server::domain::audit::Permit, fleet_server::domain::audit::Unavailable> {
         let entries = self.0.clone();
-        Ok(fleet_server::audit::Permit::new(move |entry| {
+        Ok(fleet_server::domain::audit::Permit::new(move |entry| {
             entries.lock().expect("lock").push(entry);
         }))
     }
@@ -3451,7 +3470,7 @@ async fn every_change_of_a_floor_is_audited() {
             "{method} {status}, wanted {want_method} {want_status}"
         );
     }
-    let changes: Vec<&fleet_server::audit::Entry> = entries
+    let changes: Vec<&fleet_server::domain::audit::Entry> = entries
         .iter()
         .filter(|e| e.event.starts_with("package_floor."))
         .collect();

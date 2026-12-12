@@ -57,14 +57,14 @@ needs it apart: both planes ship in one binary and one image.
 ## Decision
 
 We will group the modules of `fleet-server` by concern into directories, each reached from outside
-only through its root module, and let a group name only the groups ranked below it.
+only through the modules its root declares, and let a group name only the groups ranked below it.
 
 1. **The groups.** From the bottom:
 
    | Rank | Group | Concern | Holds today's |
    |---|---|---|---|
-   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, and the values and ports from the root of `fleet` named in the Context, the checkpoint signer's port, the lease's proof |
-   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets` |
+   | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, and from the root of `fleet` the ports of time (`Clock`, `Elapsed`) and the Agent record's values (`Transport`, `Assignment`), and the lease's proof |
+   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, and the signing ports: `CertificateSigner` with `KeyKind` and `UseCase` from the root of `fleet`, the checkpoint signer's port |
    | 3 | `fleet` | OpAMP delivery: sessions, placement, rollout, approval | `fleet` and its contexts |
    | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `postgres`, `s3`, `bridge`, `audit_log`, `audit_export`, `checkpoint` |
    | 5 | `listeners` | how a plane is served: TLS, sockets, shared answers | `tls`, `listen`, `answers` |
@@ -74,9 +74,12 @@ only through its root module, and let a group name only the groups ranked below 
 
    `docs/ARCHITECTURE.md` names the groups in this order and what each holds.
 
-2. **A group is reached through its root.** Outside a group, code names only what its root module
-   (`<group>.rs` or `<group>/mod.rs`) declares or re-exports. Its submodules are private to the
-   group. A group's submodules may name each other.
+2. **A group is reached through the modules its root declares.** The root module (`<group>.rs` or
+   `<group>/mod.rs`) declares the group's modules, today's modules of the table above, as the
+   group's interface. Outside a group, code names the root, those modules, and what they declare
+   public, and nothing below them: a module that one of them declares in turn, such as a file of
+   the PostgreSQL or the filesystem adapter, is private to the group. A group's modules may name
+   each other.
 
 3. **A group names only the groups below it.** The two planes share rank 6 and never name each
    other. The crate root may name every group. A test of a group may name what the test needs.
@@ -133,6 +136,12 @@ only through its root module, and let a group name only the groups ranked below 
 
 ## Alternatives considered
 
+- **A flat facade: every module of a group private, its root re-exporting each item.** The
+  compiler would hold the whole boundary. A Rust module cannot re-export a private module, so
+  each of about 380 items would be re-exported one by one; eleven names collide inside a group
+  (`IssueError`, `Limits`, `Entry` and others) and would be renamed, and every path would lose
+  the module that gives an item its meaning (`domain::Entry` for `audit::Entry`). The human chose
+  the modules as the interface instead (2026-12-12).
 - **Directories only, with a rank between them.** It is the same move with less re-exporting, but
   a group's internals stay reachable, and the next session reaches past a root without a test
   noticing. The modular monolith's rule is what makes a group's root its interface.
@@ -158,8 +167,10 @@ only through its root module, and let a group name only the groups ranked below 
   (<https://www.kamilgrzybek.com/blog/posts/modular-monolith-primer>).
 - The Rust reference on visibility and privacy
   (<https://doc.rust-lang.org/reference/visibility-and-privacy.html>): a private submodule is
-  reachable from its parent and the parent's descendants only, so the compiler already holds
-  clause 2 once the submodules are declared without `pub`.
+  reachable from its parent and the parent's descendants only, and a private module cannot be
+  re-exported. The compiler therefore holds clause 2 for the modules below a group's interface
+  once they are declared without `pub`, and rules out a flat facade without item-by-item
+  re-exports.
 - The edges in the Context, read from `crates/fleet-server/src/` at `main` ec93524cc outside
   comments and `#[cfg(test)]`.
 - [SRV-two-use-case-layers](SRV-two-use-case-layers.md), whose decision this ADR
@@ -170,11 +181,12 @@ only through its root module, and let a group name only the groups ranked below 
 - Positive: the tree answers what a plane, admission or storage consists of; a reviewer of one
   group reads its root and the roots it names.
 - Positive: a ticket stays inside a group, and parallel sessions collide less.
-- Positive: the compiler holds clause 2 through privacy, and the test holds clause 3.
+- Positive: the compiler holds the private part of clause 2, and the test holds clause 3.
 - Negative / trade-offs: one large move. Every `feat/` branch rebases over it once, and every
   path in `docs/` and the ADRs that names a moved file changes.
-- Negative / trade-offs: a group's root re-exports what the other groups use, one more line per
-  type that crosses a boundary.
+- Negative / trade-offs: a group's interface is its modules, not a list of items: a `pub` item
+  of one of them is reachable from every group above, and narrowing it is the module's own
+  visibility.
 - Negative / trade-offs: the known exceptions of clause 8 stay until their follow-ups land.
 - Follow-ups: moving each configuration section to the group that reads it, so that `config`
   composes them and no group below names `config`; the ownership of a held Agent out of
@@ -189,7 +201,7 @@ carries `Verifies: SRV-server-grouped-by-concern`. It reads every module of `fle
 `#[cfg(test)]` and checks:
 
 - every module belongs to exactly one group of a group table in clause 1's order;
-- a path into another group goes through that group's root only (clause 2);
+- a path into another group names its root or a module its root declares, nothing below (clause 2);
 - a path names only a group of a lower rank, and neither plane names the other (clause 3), except
   the listed exceptions of clause 8, each with its follow-up; an exception that no longer occurs
   fails the test, so the list only shrinks.

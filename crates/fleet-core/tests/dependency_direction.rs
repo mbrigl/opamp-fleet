@@ -230,29 +230,37 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The root of a group (SRV-server-grouped-by-concern §2): it declares the group's
+            // modules.
+            ("domain", Core),
+            ("trust", Core),
+            ("stores", Core),
+            ("listeners", Core),
+            ("agent_plane", Core),
+            ("operator_plane", Core),
             // What the binary runs as an instance: its lease, its planes and the revocations of
             // the other instances, wired together.
             ("instance", Root),
             // The Agent plane's use cases (SRV-server-grouped-by-concern §4). It reads certificates
             // and CSRs through `ca` and `tls` and waits on timers, as the code it took from
             // `transport` did, so it is no core module; what it may not name is `PLANE_REACH`'s.
-            ("agent_cases", Adapter),
+            ("agent_plane::agent_cases", Adapter),
             // The Operator plane's use cases (SRV-server-grouped-by-concern §4). It checks the
             // plane's credential through `credentials` and reads the request's headers, as the
             // guard it took from `api` did, so it is no core module either.
-            ("operator_cases", Adapter),
-            ("agent_rate", Core),
-            ("agent_store", Core),
+            ("operator_plane::operator_cases", Adapter),
+            ("trust::agent_rate", Core),
+            ("domain::agent_store", Core),
             // The HTTP answers and the peer's address both planes' endpoints share, with `axum`.
-            ("answers", Adapter),
-            ("audit", Core),
-            ("blobs", Core),
-            ("bootstrap", Core),
-            ("changed", Core),
-            ("configs", Core),
-            ("deployments", Core),
-            ("enrolment", Core),
-            ("enrolment_token", Core),
+            ("listeners::answers", Adapter),
+            ("domain::audit", Core),
+            ("domain::blobs", Core),
+            ("trust::bootstrap", Core),
+            ("domain::changed", Core),
+            ("domain::configs", Core),
+            ("domain::deployments", Core),
+            ("trust::enrolment", Core),
+            ("trust::enrolment_token", Core),
             ("fleet", Core),
             ("fleet::approval", Core),
             ("fleet::delivery", Core),
@@ -264,66 +272,69 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("fleet::rollout", Core),
             ("fleet::session", Core),
             ("fleet::views", Core),
-            ("floors", Core),
-            ("labels", Core),
-            ("listing", Core),
-            ("packages", Core),
-            ("revocation", Core),
-            ("throttle", Core),
-            ("api", Adapter),
-            ("api::paging", Adapter),
+            ("domain::floors", Core),
+            ("domain::labels", Core),
+            ("domain::lease", Core),
+            ("domain::listing", Core),
+            ("domain::time", Core),
+            ("domain::packages", Core),
+            ("trust::revocation", Core),
+            ("trust::signing", Core),
+            ("trust::throttle", Core),
+            ("operator_plane::api", Adapter),
+            ("operator_plane::api::paging", Adapter),
             // Test-only: reads the colours of the stylesheet `api` serves.
-            ("api::ui_contrast", Adapter),
-            ("audit_export", Adapter),
-            ("audit_log", Adapter),
-            ("bridge", Adapter),
-            ("ca", Adapter),
-            ("checkpoint", Adapter),
+            ("operator_plane::api::ui_contrast", Adapter),
+            ("stores::audit_export", Adapter),
+            ("stores::audit_log", Adapter),
+            ("stores::bridge", Adapter),
+            ("trust::ca", Adapter),
+            ("stores::checkpoint", Adapter),
             ("clock", Adapter),
             ("config", Adapter),
-            ("credentials", Adapter),
-            ("fs", Adapter),
-            ("fs::agents", Adapter),
-            ("fs::audit", Adapter),
-            ("fs::blobs", Adapter),
-            ("fs::bootstrap", Adapter),
-            ("fs::configs", Adapter),
-            ("fs::deployments", Adapter),
-            ("fs::enrolment", Adapter),
-            ("fs::enrolment_token", Adapter),
-            ("fs::floors", Adapter),
-            ("fs::packages", Adapter),
-            ("fs::revocation", Adapter),
-            ("listen", Adapter),
+            ("operator_plane::credentials", Adapter),
+            ("stores::fs", Adapter),
+            ("stores::fs::agents", Adapter),
+            ("stores::fs::audit", Adapter),
+            ("stores::fs::blobs", Adapter),
+            ("stores::fs::bootstrap", Adapter),
+            ("stores::fs::configs", Adapter),
+            ("stores::fs::deployments", Adapter),
+            ("stores::fs::enrolment", Adapter),
+            ("stores::fs::enrolment_token", Adapter),
+            ("stores::fs::floors", Adapter),
+            ("stores::fs::packages", Adapter),
+            ("stores::fs::revocation", Adapter),
+            ("listeners::listen", Adapter),
             ("migrate", Adapter),
-            ("pki", Adapter),
-            ("pkcs11", Adapter),
-            ("postgres", Adapter),
-            ("postgres::agent_page", Adapter),
-            ("postgres::agents", Adapter),
-            ("postgres::bootstrap", Adapter),
-            ("postgres::checkpoint", Adapter),
-            ("postgres::configs", Adapter),
-            ("postgres::deployments", Adapter),
-            ("postgres::enrolment", Adapter),
-            ("postgres::enrolment_token", Adapter),
-            ("postgres::floors", Adapter),
-            ("postgres::audit", Adapter),
-            ("postgres::audit_prune", Adapter),
-            ("postgres::import", Adapter),
-            ("postgres::lease", Adapter),
-            ("postgres::ledger", Adapter),
-            ("postgres::notify", Adapter),
-            ("postgres::packages", Adapter),
-            ("postgres::schema", Adapter),
-            ("s3", Adapter),
+            ("trust::pki", Adapter),
+            ("trust::pkcs11", Adapter),
+            ("stores::postgres", Adapter),
+            ("stores::postgres::agent_page", Adapter),
+            ("stores::postgres::agents", Adapter),
+            ("stores::postgres::bootstrap", Adapter),
+            ("stores::postgres::checkpoint", Adapter),
+            ("stores::postgres::configs", Adapter),
+            ("stores::postgres::deployments", Adapter),
+            ("stores::postgres::enrolment", Adapter),
+            ("stores::postgres::enrolment_token", Adapter),
+            ("stores::postgres::floors", Adapter),
+            ("stores::postgres::audit", Adapter),
+            ("stores::postgres::audit_prune", Adapter),
+            ("stores::postgres::import", Adapter),
+            ("stores::postgres::lease", Adapter),
+            ("stores::postgres::ledger", Adapter),
+            ("stores::postgres::notify", Adapter),
+            ("stores::postgres::packages", Adapter),
+            ("stores::postgres::schema", Adapter),
+            ("stores::s3", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
-            ("tls", Adapter),
+            ("listeners::tls", Adapter),
             // The system's randomness and a constant-time comparison, with `ring` and
             // `constant_time_eq`, behind the enrolment tokens' `TokenSecrets`.
-            ("token_secrets", Adapter),
-            ("transport", Adapter),
+            ("trust::token_secrets", Adapter),
+            ("agent_plane::transport", Adapter),
         ],
     ),
     (
@@ -2246,20 +2257,49 @@ fn no_adapter_names_the_composition_roots_kept_from_adapters() {
 /// other plane's endpoints, a use-case module names neither the other plane's use cases nor an
 /// endpoint, and `answers`, which both endpoints use, names neither plane.
 const PLANE_REACH: &[(&str, &[&str])] = &[
-    ("transport", &["operator_cases", "api"]),
-    ("api", &["agent_cases", "transport"]),
-    ("agent_cases", &["operator_cases", "api", "transport"]),
-    ("operator_cases", &["agent_cases", "api", "transport"]),
     (
-        "answers",
-        &["agent_cases", "operator_cases", "api", "transport"],
+        "agent_plane::transport",
+        &["operator_plane::operator_cases", "operator_plane::api"],
+    ),
+    (
+        "operator_plane::api",
+        &["agent_plane::agent_cases", "agent_plane::transport"],
+    ),
+    (
+        "agent_plane::agent_cases",
+        &[
+            "operator_plane::operator_cases",
+            "operator_plane::api",
+            "agent_plane::transport",
+        ],
+    ),
+    (
+        "operator_plane::operator_cases",
+        &[
+            "agent_plane::agent_cases",
+            "operator_plane::api",
+            "agent_plane::transport",
+        ],
+    ),
+    (
+        "listeners::answers",
+        &[
+            "agent_plane::agent_cases",
+            "operator_plane::operator_cases",
+            "operator_plane::api",
+            "agent_plane::transport",
+        ],
     ),
 ];
 
 /// The modules that reach no state, with their submodules: the endpoint modules, which reach it
 /// only through their own plane's use-case module (SRV-server-grouped-by-concern §4), and
 /// `answers`, which both endpoints use.
-const STATELESS: &[&str] = &["transport", "api", "answers"];
+const STATELESS: &[&str] = &[
+    "agent_plane::transport",
+    "operator_plane::api",
+    "listeners::answers",
+];
 
 /// The Server's types that hold state, and its ports, which no endpoint module names
 /// (SRV-server-grouped-by-concern §4). The list is kept by hand: a new type that holds state, or a
@@ -2383,37 +2423,237 @@ fn each_plane_reaches_the_core_through_its_own_use_cases() {
     );
 }
 
+/// The groups of the Server and their ranks, from the bottom (SRV-server-grouped-by-concern §1).
+/// The two planes share a rank and never name each other.
+const SERVER_GROUPS: &[(&str, u8)] = &[
+    ("domain", 1),
+    ("trust", 2),
+    ("fleet", 3),
+    ("stores", 4),
+    ("listeners", 5),
+    ("agent_plane", 6),
+    ("operator_plane", 6),
+];
+
+/// The modules of the Server's crate root, which composes the groups and may name every one
+/// (SRV-server-grouped-by-concern §1 and §3).
+const SERVER_ROOT: &[&str] = &[
+    "",
+    "main",
+    "instance",
+    "config",
+    "migrate",
+    "clock",
+    "test_support",
+];
+
+/// The edges the move could not cut without changing code (SRV-server-grouped-by-concern §8): the
+/// module that names, the module it reaches, and the follow-up that cuts the edge. No entry is
+/// added; one that no longer occurs fails the test, so the list only shrinks.
+const GROUP_EXCEPTIONS: &[(&str, &str, &str)] = &[
+    ("trust::pkcs11", "config", CONFIG_SECTIONS),
+    ("stores::s3", "config", CONFIG_SECTIONS),
+    ("listeners::tls", "config", CONFIG_SECTIONS),
+    ("operator_plane::operator_cases", "config", CONFIG_SECTIONS),
+    ("stores::audit_export", "config", CONFIG_SECTIONS),
+    ("stores::postgres", "config", CONFIG_SECTIONS),
+    ("stores::postgres::import", "config", CONFIG_SECTIONS),
+    ("stores::postgres::lease", "config", CONFIG_SECTIONS),
+    ("trust::ca", "config", CONFIG_SECTIONS),
+    ("trust::pki", "config", CONFIG_SECTIONS),
+];
+
+/// The follow-up that cuts the edges into `config` (SRV-server-grouped-by-concern, *Consequences*).
+const CONFIG_SECTIONS: &str =
+    "each configuration section moves to the group that reads it, and `config` composes them";
+
+/// The Server's modules built for its tests alone, which the group rule does not read: they wire
+/// what a test needs from any group.
+const SERVER_TEST_ONLY: &[&str] = &["fleet::fixtures", "operator_plane::api::ui_contrast"];
+
+/// The group of a module of the Server, or `None` for the crate root's.
+fn server_group(module: &str) -> Option<(&'static str, u8)> {
+    let first = module.split("::").next().unwrap_or("");
+    SERVER_GROUPS.iter().copied().find(|(g, _)| *g == first)
+}
+
+/// What the shipped code `src` of the Server's module `module` names of another group that
+/// SRV-server-grouped-by-concern refuses: a module below a group's interface, from a group or the
+/// crate root (§2); a group of the same or a higher rank, or the crate root's modules and items,
+/// from a group (§3). Each finding is the module reached and the reason.
+fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
+    let krate = "fleet-server";
+    let own = server_group(module);
+    let mut found = Vec::new();
+    for Named { segments, line, .. } in paths(&tokenize(src)) {
+        let Target::Internal(k, segments) = resolve(krate, module, &segments) else {
+            continue;
+        };
+        if k != krate || segments.is_empty() {
+            continue;
+        }
+        let (reached, _) = module_of(k, &segments);
+        let path = segments.join("::");
+        match (own, server_group(reached)) {
+            (Some((mine, _)), Some((group, _))) if group == mine => {}
+            (own, Some((group, other))) => {
+                if let Some((mine, rank)) = own {
+                    if other >= rank {
+                        found.push((
+                            reached,
+                            format!(
+                                "{module}:{line}: names {path} of {group}, not ranked below {mine}"
+                            ),
+                        ));
+                    }
+                }
+                if reached.split("::").count() > 2 {
+                    found.push((
+                        reached,
+                        format!("{module}:{line}: names {path}, below the interface of {group}"),
+                    ));
+                }
+            }
+            (Some(_), None) => found.push((
+                reached,
+                format!("{module}:{line}: names {path} of the crate root"),
+            )),
+            (None, None) => {}
+        }
+    }
+    found
+}
+
+/// Every module of the Server belongs to a group or to the crate root; outside the tests, a group
+/// names of another group only its root and the modules the root declares, and only a group ranked
+/// below it, the listed exceptions aside.
+///
+/// Verifies: SRV-server-grouped-by-concern
+#[test]
+fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
+    let src = crates_dir().join("fleet-server").join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    files.sort();
+    let mut homeless = Vec::new();
+    let mut found = Vec::new();
+    let mut excused = BTreeSet::new();
+    for file in files {
+        let module = module_path(&src, &file);
+        if SERVER_TEST_ONLY.contains(&module.as_str()) {
+            continue;
+        }
+        if server_group(&module).is_none() && !SERVER_ROOT.contains(&module.as_str()) {
+            homeless.push(module.clone());
+        }
+        for (reached, finding) in group_reach(&module, &fs::read_to_string(&file).unwrap()) {
+            match GROUP_EXCEPTIONS
+                .iter()
+                .position(|&(from, to, _)| from == module && to == reached)
+            {
+                Some(i) => {
+                    excused.insert(i);
+                }
+                None => found.push(finding),
+            }
+        }
+    }
+    assert!(
+        homeless.is_empty(),
+        "modules of the Server in no group and not of the crate root: {homeless:#?}"
+    );
+    let stale: Vec<_> = (0..GROUP_EXCEPTIONS.len())
+        .filter(|i| !excused.contains(i))
+        .map(|i| GROUP_EXCEPTIONS[i])
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "exceptions that no longer occur; delete them: {stale:#?}"
+    );
+    assert!(
+        found.is_empty(),
+        "a group of the Server reaches past an interface or upwards: {found:#?}"
+    );
+}
+
+/// The check the group test stands on: a module below another group's interface, a group of the
+/// same or a higher rank, the other plane, the crate root's items, the crate root reaching below an
+/// interface, and test code, each judged as it should be.
+#[test]
+fn the_group_check_finds_what_a_group_may_not_name() {
+    let reaching = r##"
+        use crate::domain::configs::ConfigStore;
+        use crate::stores::postgres::agents::PgAgentStore;
+        fn f() { crate::operator_plane::api::router(); }
+        fn g() { crate::Records::Postgres(db); }
+        #[cfg(test)]
+        mod tests { use crate::stores::fs::agents::FsAgentStore; }
+    "##;
+    let found: Vec<String> = group_reach("trust::ca", reaching)
+        .into_iter()
+        .map(|(_, f)| f)
+        .collect();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    for expected in [
+        "of stores, not ranked below trust",
+        "below the interface of stores",
+        "of operator_plane, not ranked below trust",
+        "Records::Postgres of the crate root",
+    ] {
+        assert!(
+            found.iter().any(|f| f.contains(expected)),
+            "{expected}: {found:#?}"
+        );
+    }
+    // The two planes share a rank: neither names the other.
+    let plane = "fn f() { crate::operator_plane::operator_cases::OperatorCases::new(); }";
+    let found = group_reach("agent_plane::transport", plane);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("not ranked below agent_plane"));
+    // The crate root may name every group, but only through its interface.
+    let root = r##"
+        use crate::stores::postgres::PgAgentStore;
+        use crate::stores::postgres::agents::PgAgentStore;
+    "##;
+    let found = group_reach("main", root);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].1.contains("below the interface of stores"));
+}
+
 /// The check the plane test stands on: a path to the other plane's modules, a type that holds
 /// state in an endpoint, and either one in test code or in a string, each judged as it should be.
 #[test]
 fn the_plane_check_finds_what_a_plane_may_not_name() {
     let reexports = Reexports::new();
     let endpoint = r##"
-        use crate::agent_cases::AgentCases;
-        fn f() -> Response { crate::transport::busy() }
+        use crate::agent_plane::agent_cases::AgentCases;
+        fn f() -> Response { crate::agent_plane::transport::busy() }
         fn g(state: &crate::fleet::AppState) {}
         const S: &str = "Throttle";
         #[cfg(test)]
-        mod tests { use crate::fleet::AppState; use crate::transport::busy; }
+        mod tests { use crate::fleet::AppState; use crate::agent_plane::transport::busy; }
     "##;
-    let found = plane_reach("api", endpoint, &reexports);
+    let found = plane_reach("operator_plane::api", endpoint, &reexports);
     assert_eq!(found.len(), 3, "{found:#?}");
-    assert!(found[0].contains("names agent_cases"));
-    assert!(found[1].contains("names transport"));
+    assert!(found[0].contains("names agent_plane::agent_cases"));
+    assert!(found[1].contains("names agent_plane::transport"));
     assert!(found
         .iter()
         .any(|f| f.contains("names AppState, which holds state")));
     // A use-case module may name the core's state; it may not name the other plane.
     let cases = r##"
         use crate::fleet::AppState;
-        use crate::operator_cases::OperatorCases;
+        use crate::operator_plane::operator_cases::OperatorCases;
     "##;
-    let found = plane_reach("agent_cases", cases, &reexports);
+    let found = plane_reach("agent_plane::agent_cases", cases, &reexports);
     assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].contains("names operator_cases"));
+    assert!(found[0].contains("names operator_plane::operator_cases"));
     // A submodule of an endpoint is held to its rule.
-    let paging = "fn f() { let _ = crate::agent_cases::Proofs::default(); }";
-    assert_eq!(plane_reach("api::paging", paging, &reexports).len(), 1);
+    let paging = "fn f() { let _ = crate::agent_plane::agent_cases::Proofs::default(); }";
+    assert_eq!(
+        plane_reach("operator_plane::api::paging", paging, &reexports).len(),
+        1
+    );
 }
 
 /// The contexts of the Server's fleet core, from the bottom (SRV-fleet-contexts-call-by-rank §1):

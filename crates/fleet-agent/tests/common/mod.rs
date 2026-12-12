@@ -32,8 +32,8 @@ pub fn client_identity(dir: &Path) -> String {
 /// Deployments that release Configurations and Packages alike (SRV-deployments-and-pinned-rollouts).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn fleet_state(dir: &Path) -> fleet_server::fleet::AppState {
-    let packages =
-        fleet_server::packages::PackageStore::open(dir.join("packages")).expect("package store");
+    let packages = fleet_server::domain::packages::PackageStore::open(dir.join("packages"))
+        .expect("package store");
     fleet_server::fleet::AppState::new(dir.join("fleet-configs"))
         .expect("open the configuration store")
         .with_packages(Some(
@@ -49,7 +49,7 @@ pub fn save(state: &fleet_server::fleet::AppState, name: &str, body: &str, servi
     state
         .save_configuration(
             name,
-            fleet_server::configs::Revision {
+            fleet_server::domain::configs::Revision {
                 body: body.to_string(),
                 role: String::new(),
                 service_name: service_name.to_string(),

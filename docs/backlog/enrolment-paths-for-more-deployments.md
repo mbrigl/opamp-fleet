@@ -76,9 +76,9 @@ every host's credential.
 when a secret is deleted, is not in its documentation. The details of the cloud identity documents
 and of EST or ACME were not researched for this entry.
 
-**Where.** The admission in `crates/fleet-server/src/agent_cases.rs` and `enrolment.rs`, the token
-store in `crates/fleet-server/src/enrolment_token.rs`, the local CA in `ca.rs`, the operator tool's
-`pki` commands in `crates/fleet-tools/src/pki.rs`, and the records named above.
+**Where.** The admission in `crates/fleet-server/src/agent_plane/agent_cases.rs` and `enrolment.rs`,
+the token store in `crates/fleet-server/src/trust/enrolment_token.rs`, the local CA in `ca.rs`, the
+operator tool's `pki` commands in `crates/fleet-tools/src/pki.rs`, and the records named above.
 
 Sources, read on 2026-12-09:
 

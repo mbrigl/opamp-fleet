@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-14
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-server/src/fleet.rs, the construction and the stored reads in crates/fleet-server/src/fleet/placement.rs, crates/fleet-server/src/agent_store.rs and its adapters, crates/fleet-server/src/labels.rs, the host register in crates/fleet-server/src/revocation.rs and its adapters, the /api/v1/agents and /api/v1/hosts routes of crates/fleet-server/src/api.rs, stale_after_secs and [database] presence_interval_secs in server.toml, the Hosts and Agents tabs of the bundled UI in crates/fleet-server/static/index.html, and every document that tells an operator what a Host is, when it ends, or how labels and Selectors work
+- **Applies to:** crates/fleet-server/src/fleet.rs, the construction and the stored reads in crates/fleet-server/src/fleet/placement.rs, crates/fleet-server/src/domain/agent_store.rs and its adapters, crates/fleet-server/src/domain/labels.rs, the host register in crates/fleet-server/src/trust/revocation.rs and its adapters, the /api/v1/agents and /api/v1/hosts routes of crates/fleet-server/src/operator_plane/api.rs, stale_after_secs and [database] presence_interval_secs in server.toml, the Hosts and Agents tabs of the bundled UI in crates/fleet-server/static/index.html, and every document that tells an operator what a Host is, when it ends, or how labels and Selectors work
 
 ## Context
 
@@ -572,8 +572,8 @@ We will hold the fleet record by these rules:
   [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) on `supervisor.kind.*`;
   [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md): `host.name`, `host.id`,
   `host.ip` and `host.mac` are reported attributes.
-- The code: `check_report` and `prune` in `crates/fleet-server/src/revocation.rs`, the host minted
-  at approval in `crates/fleet-server/src/fleet/approval.rs`, and `forget_agent` in
+- The code: `check_report` and `prune` in `crates/fleet-server/src/trust/revocation.rs`, the host
+  minted at approval in `crates/fleet-server/src/fleet/approval.rs`, and `forget_agent` in
   `crates/fleet-server/src/fleet/session.rs`.
 
 ## Consequences
@@ -619,7 +619,7 @@ Every test below carries `Verifies: SRV-fleet-record-agents-hosts`. Two of them 
 
 - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
   `a_new_agent_past_the_ceiling_is_refused`;
-- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
   `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`.
 
 Staleness, the effective description and label inheritance (clauses 6 to 9, 18 and 19):
@@ -638,7 +638,7 @@ Staleness, the effective description and label inheritance (clauses 6 to 9, 18 a
   `the_agents_of_one_host_are_placed_by_their_group`,
   `a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives`,
   `a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance`.
-- [`labels.rs`](../../crates/fleet-server/src/labels.rs):
+- [`labels.rs`](../../crates/fleet-server/src/domain/labels.rs):
   `a_label_is_matched_like_a_reported_attribute`, `a_label_never_overrides_what_the_agent_reports`,
   `an_agent_that_reported_nothing_can_still_be_labelled`,
   `empty_keys_and_values_and_fleet_keys_are_refused`,
@@ -667,13 +667,13 @@ The record, its port, forgetting and re-keying (clauses 1 to 5, 10 to 14 and 21)
   `a_report_whose_agent_leaves_memory_meanwhile_starts_again`.
 - [`fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
   `a_queued_restart_survives_a_restart`, `a_restart_is_sent_only_while_the_store_holds_it_queued`.
-- [`agent_store.rs`](../../crates/fleet-server/src/agent_store.rs):
+- [`agent_store.rs`](../../crates/fleet-server/src/domain/agent_store.rs):
   `a_heartbeat_does_not_change_the_durable_digest`.
-- [`fs/agents.rs`](../../crates/fleet-server/src/fs/agents.rs): `a_record_survives_the_round_trip`,
-  `remove_deletes_and_tolerates_absence`, `rekey_moves_the_record`,
-  `a_corrupt_record_fails_the_load_by_name`,
+- [`fs/agents.rs`](../../crates/fleet-server/src/stores/fs/agents.rs):
+  `a_record_survives_the_round_trip`, `remove_deletes_and_tolerates_absence`,
+  `rekey_moves_the_record`, `a_corrupt_record_fails_the_load_by_name`,
   `labels_and_host_live_in_the_record_and_an_older_envelope_is_refused`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
   `the_query_reads_the_stored_presence_and_opening_reads_the_assignments_alone`,
   `a_label_change_committed_during_a_rekey_moves_with_the_row`,
   `a_rekey_on_postgres_moves_every_column`, `a_release_on_postgres_writes_the_assignment_alone`,
@@ -712,7 +712,7 @@ Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
   `stopping_the_presence_batches_waits_for_the_one_being_written`;
   [`config.rs`](../../crates/fleet-server/src/config.rs):
   `the_lease_keys_apply_to_postgresql_alone`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
   `a_presence_batch_names_the_holder_and_forgetting_decides_from_it`,
   `a_disconnect_is_written_under_the_take_it_was_carried_by_whatever_the_clocks_say`,
   `two_presence_batches_over_the_same_agents_in_opposite_orders_both_commit`,
@@ -745,7 +745,7 @@ Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
 
 Hosts and the host register (clauses 15, 16 and 24):
 
-- [`revocation.rs`](../../crates/fleet-server/src/revocation.rs):
+- [`revocation.rs`](../../crates/fleet-server/src/trust/revocation.rs):
   `an_approval_writes_the_host_before_its_first_report`,
   `a_provisioned_certificate_makes_its_host_at_its_first_report`,
   `an_approval_whose_host_cannot_be_written_is_not_refused`,
@@ -753,13 +753,13 @@ Hosts and the host register (clauses 15, 16 and 24):
   `a_host_with_a_valid_presented_certificate_keeps_its_bindings`,
   `a_host_written_before_its_valid_until_takes_the_registers`,
   `a_hosts_valid_until_only_moves_forward`, `a_released_instance_uid_can_be_bound_by_another_host`.
-- [`fs/revocation.rs`](../../crates/fleet-server/src/fs/revocation.rs):
+- [`fs/revocation.rs`](../../crates/fleet-server/src/stores/fs/revocation.rs):
   `a_host_file_without_a_valid_until_still_loads`;
-  [`ca.rs`](../../crates/fleet-server/src/ca.rs):
+  [`ca.rs`](../../crates/fleet-server/src/trust/ca.rs):
   `a_certificates_subject_values_are_read_by_attribute`;
   [`fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
   `the_hosts_view_shows_an_agents_names_as_its_listed_record`.
-- [`postgres/ledger.rs`](../../crates/fleet-server/src/postgres/ledger.rs):
+- [`postgres/ledger.rs`](../../crates/fleet-server/src/stores/postgres/ledger.rs):
   `a_gateway_mark_and_a_binding_at_once_leave_the_gateway_bound_none`,
   `an_approvals_host_is_written_with_its_register_entry_or_not_at_all`,
   `a_release_a_rekey_and_a_gateway_mark_hold_for_every_instance`,
@@ -773,11 +773,11 @@ Hosts and the host register (clauses 15, 16 and 24):
 
 The writes of clause 2 that leave the rest of a record:
 
-- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
   `a_report_written_on_postgres_keeps_what_the_acts_wrote` decides on PostgreSQL that `put` and
   `write_report` leave the labels, the assignment and a pending restart as they are stored.
   `put` writes a stored record through the same statement as `write_report`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
   `the_agent_port_contract_holds_on_the_filesystem` and
   `the_agent_port_contract_holds_on_postgres` decide on both stores that `set_labels` and
   `set_restart_pending` write what they name alone.

@@ -25,8 +25,8 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
+use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
-use fleet_server::packages::PackageStore;
 use self_updating::{
     failing_client, file_url, newer_client, next_client, ring_holding, ring_holding_signed,
     signing_key, this_host, version_of, NEWER_VERSION,
@@ -73,7 +73,10 @@ async fn spawn_server(store: PackageStore) -> (std::net::SocketAddr, Arc<AppStat
     );
     // The configuration directory only has to outlive the Server, which outlives the test.
     std::mem::forget(dir);
-    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let app = fleet_server::agent_app(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -250,7 +253,8 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     // The Client's own Agent reports the constant type `supervisor` (CLT-agent-and-gateway-measures, CLT-installed-service-capped-log), and a Set
     // reaches only Agents of its type — the type is part of its identity (PKG-signed-packages-and-delivery). Its name is
     // the same string, which is what the consent below is narrowed to.
-    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let set =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -357,7 +361,8 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
     let artifact = std::fs::read(failing).expect("read the failing client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let set =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -475,7 +480,8 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let set =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -595,7 +601,8 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let set =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -718,7 +725,8 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
     let (newer, version) = newer_client();
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let own = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let own =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&own).expect("create package");
     store
         .put_entry(
@@ -728,8 +736,8 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
         )
         .expect("put entry");
     // The Supervisor's package is the stub itself, which stays up once swapped in.
-    let managed =
-        fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    let managed = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
+        .expect("package id");
     store.create(&managed).expect("create package");
     store
         .put_entry(
@@ -908,7 +916,8 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
     let package = |binary: &Path, version: &str| {
-        let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+        let id = fleet_server::domain::packages::PackageId::new("supervisor", version)
+            .expect("package id");
         store.create(&id).expect("create package");
         store
             .put_entry(
@@ -1099,7 +1108,8 @@ async fn a_version_offered_again_on_probation_reports_installing_until_the_commi
     let (binary, version) = newer_client();
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    let id =
+        fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&id).expect("create package");
     store
         .put_entry(
@@ -1262,7 +1272,8 @@ async fn a_set_at_the_running_version_reaches_nobody() {
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
     let set_of = |version: &str| {
-        let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+        let id = fleet_server::domain::packages::PackageId::new("supervisor", version)
+            .expect("package id");
         store.create(&id).expect("create package");
         store
             .put_entry(&id, &this_host(), b"not a client".to_vec())
@@ -1352,8 +1363,8 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
     let artifact = std::fs::read(&client).expect("read the client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set =
-        fleet_server::packages::PackageId::new("supervisor", NEWER_VERSION).expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("supervisor", NEWER_VERSION)
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)
@@ -1443,8 +1454,8 @@ async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
     let content_hash = <sha2::Sha256 as sha2::Digest>::digest(&artifact);
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    let set =
-        fleet_server::packages::PackageId::new("supervisor", NEWER_VERSION).expect("package id");
+    let set = fleet_server::domain::packages::PackageId::new("supervisor", NEWER_VERSION)
+        .expect("package id");
     store.create(&set).expect("create package");
     store
         .put_entry(&set, &this_host(), artifact)

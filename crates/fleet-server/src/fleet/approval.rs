@@ -12,15 +12,15 @@ use opamp::proto::{OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, T
 use opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
-use crate::agent_store::PersistedAgent;
-use crate::audit::Entry;
-use crate::enrolment::{DecisionError, Recorder, Registrar};
-use crate::revocation::{CertId, Facts, Presented, Signed, SubjectValues};
+use crate::domain::agent_store::PersistedAgent;
+use crate::domain::audit::Entry;
+use crate::trust::enrolment::{DecisionError, Recorder, Registrar};
+use crate::trust::revocation::{CertId, Facts, Presented, Signed, SubjectValues};
 
 use super::{
-    compose_settings_offer, AppState, CertificateSigner, Ending, KeyKind, Processed,
-    TelemetryOffer, UseCase, SERVER_CAPABILITIES,
+    compose_settings_offer, AppState, Ending, Processed, TelemetryOffer, SERVER_CAPABILITIES,
 };
+use crate::trust::signing::{CertificateSigner, KeyKind, UseCase};
 
 impl AppState {
     /// Records a certificate the client CA signed on a renewal, before it is offered (SRV-state-stores-contract-pair §9,
@@ -28,8 +28,8 @@ impl AppState {
     ///
     /// For a move, `moves_to` picks the issuers of the kind it moves to, and the register checks
     /// again in its write that the Host has not moved meanwhile (SEC-agent-plane-ml-dsa-chains
-    /// §14). That refusal is answered [`HOST_MOVED`](crate::revocation::HOST_MOVED), unprefixed,
-    /// so the caller can tell it from a write that failed.
+    /// §14). That refusal is answered [`HOST_MOVED`](crate::trust::revocation::HOST_MOVED),
+    /// unprefixed, so the caller can tell it from a write that failed.
     fn record_issued(
         &self,
         signed: &Signed,
@@ -48,7 +48,7 @@ impl AppState {
             None => revocations.record(signed.facts.clone(), instance_uid, predecessor),
         };
         recorded.map_err(|e| {
-            if e == crate::revocation::HOST_MOVED {
+            if e == crate::trust::revocation::HOST_MOVED {
                 e
             } else {
                 format!("cannot record the issued certificate: {e}")
@@ -364,7 +364,7 @@ impl AppState {
             Approving(self).undecided(
                 &Signed { pem, facts },
                 &id,
-                crate::enrolment::Undecided::RolledBack,
+                crate::trust::enrolment::Undecided::RolledBack,
             );
             taken += 1;
         }
@@ -501,7 +501,7 @@ impl AppState {
             moves.then_some(&ml_dsa as &dyn Fn(&str) -> bool),
         )
         .map_err(|e| {
-            if e == crate::revocation::HOST_MOVED {
+            if e == crate::trust::revocation::HOST_MOVED {
                 moved_already()
             } else {
                 Refusal::Unavailable(e)
@@ -536,7 +536,7 @@ struct Approving<'a>(&'a AppState);
 
 /// An approval's refusal by the register.
 fn register_refusal(e: String) -> DecisionError {
-    if e == crate::revocation::BOOTSTRAP_REVOKED {
+    if e == crate::trust::revocation::BOOTSTRAP_REVOKED {
         DecisionError::Revoked
     } else {
         DecisionError::Sign(format!("cannot record the issued certificate: {e}"))
@@ -544,7 +544,7 @@ fn register_refusal(e: String) -> DecisionError {
 }
 
 impl Registrar for Approving<'_> {
-    fn register(&self, approved: &crate::revocation::Approved) -> Result<(), DecisionError> {
+    fn register(&self, approved: &crate::trust::revocation::Approved) -> Result<(), DecisionError> {
         match &self.0.revocations {
             Some(revocations) => revocations
                 .register_approved(approved)
@@ -553,7 +553,7 @@ impl Registrar for Approving<'_> {
         }
     }
 
-    fn committed(&self, approved: &crate::revocation::Approved, written: Option<u64>) {
+    fn committed(&self, approved: &crate::trust::revocation::Approved, written: Option<u64>) {
         if let Some(revocations) = &self.0.revocations {
             revocations.took_up_approved(approved, written);
         }
@@ -567,7 +567,7 @@ impl Recorder for Approving<'_> {
         request: &str,
         instance_uid: &[u8],
         bootstrap: Option<&CertId>,
-    ) -> Result<Option<crate::revocation::Approved>, DecisionError> {
+    ) -> Result<Option<crate::trust::revocation::Approved>, DecisionError> {
         let approved = match &self.0.revocations {
             Some(revocations) => Some(
                 revocations
@@ -585,7 +585,12 @@ impl Recorder for Approving<'_> {
         Ok(approved)
     }
 
-    fn undecided(&self, signed: &Signed, request: &str, outcome: crate::enrolment::Undecided) {
+    fn undecided(
+        &self,
+        signed: &Signed,
+        request: &str,
+        outcome: crate::trust::enrolment::Undecided,
+    ) {
         let entry = Entry::new("issuance.undecided", outcome.outcome())
             .with("issuer", signed.facts.issuer_name.clone())
             .with("serial", signed.facts.id.serial.clone())
@@ -640,7 +645,11 @@ pub const MOVE_NOT_AT_ONCE: &str =
 /// The refusal of a move whose Host has moved already: found before the signature, or by the
 /// register's write when another move of the Host was written meanwhile.
 fn moved_already() -> Refusal {
-    format!("{MOVE_NOT_AT_ONCE}: {}", crate::revocation::HOST_MOVED).into()
+    format!(
+        "{MOVE_NOT_AT_ONCE}: {}",
+        crate::trust::revocation::HOST_MOVED
+    )
+    .into()
 }
 
 /// What an ML-DSA renewal of an ML-DSA certificate the register does not hold is told
@@ -662,9 +671,9 @@ pub fn unavailable(instance_uid: &[u8], message: &str) -> ServerToAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enrolment::Enrolment;
+    use crate::domain::time::Clock;
     use crate::fleet::fixtures::*;
-    use crate::fleet::Clock;
+    use crate::trust::enrolment::Enrolment;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -674,7 +683,11 @@ mod tests {
     /// in `dir/audit`, and a client CA kept in `dir` across a reopen.
     fn enrolling_fleet(
         dir: &std::path::Path,
-    ) -> (AppState, Arc<Enrolment>, Arc<crate::audit_log::AuditLog>) {
+    ) -> (
+        AppState,
+        Arc<Enrolment>,
+        Arc<crate::stores::audit_log::AuditLog>,
+    ) {
         let (cert_file, key_file) = (dir.join("client-ca.pem"), dir.join("client-ca-key.pem"));
         if !cert_file.exists() {
             let key = rcgen::KeyPair::generate().expect("ca key");
@@ -687,7 +700,7 @@ mod tests {
             std::fs::write(&cert_file, cert.pem()).expect("ca file");
             std::fs::write(&key_file, key.serialize_pem()).expect("ca key file");
         }
-        let ca = crate::ca::ClientCa::from_config(
+        let ca = crate::trust::ca::ClientCa::from_config(
             &crate::config::ClientCaConfig {
                 cert_file_ml_dsa: None,
                 key_file_ml_dsa: None,
@@ -703,14 +716,14 @@ mod tests {
         let enrolment = Arc::new(
             Enrolment::open_on(
                 clock.clone(),
-                Box::new(crate::fs::FsEnrolmentStore::open(dir)),
+                Box::new(crate::stores::fs::FsEnrolmentStore::open(dir)),
             )
             .expect("enrolment"),
         );
         let audit = Arc::new(
-            crate::audit_log::AuditLog::start(
-                Box::new(crate::fs::FsAuditStore::open(dir).expect("audit")),
-                crate::audit_log::Limits::default(),
+            crate::stores::audit_log::AuditLog::start(
+                Box::new(crate::stores::fs::FsAuditStore::open(dir).expect("audit")),
+                crate::stores::audit_log::Limits::default(),
                 clock,
             )
             .expect("audit"),
@@ -734,28 +747,31 @@ mod tests {
             .expect("pem");
         assert_eq!(
             enrolment.submit(
-                crate::enrolment::Request {
+                crate::trust::enrolment::Request {
                     csr_pem: csr,
                     subject: String::new(),
                     key_fingerprint: key.to_string(),
                     instance_uid: vec![9; 16],
                 },
-                crate::enrolment::tests::requester(),
+                crate::trust::enrolment::tests::requester(),
             ),
-            crate::enrolment::Submitted::Waiting
+            crate::trust::enrolment::Submitted::Waiting
         );
     }
 
     /// What a certificate, PEM, says about itself, as the Server reads it.
     fn read_certificate(pem: &str) -> Result<Facts, String> {
         let der = fleet_tls::certificates(pem.as_bytes())?;
-        crate::ca::facts(der.first().ok_or("no certificate")?.as_ref())
+        crate::trust::ca::facts(der.first().ok_or("no certificate")?.as_ref())
     }
 
     /// The decision `enrolment.json` in `dir` holds on the request `id`.
-    fn stored_decision(dir: &std::path::Path, id: &str) -> Option<crate::enrolment::Decision> {
-        use crate::enrolment::EnrolmentStore;
-        crate::fs::FsEnrolmentStore::open(dir)
+    fn stored_decision(
+        dir: &std::path::Path,
+        id: &str,
+    ) -> Option<crate::trust::enrolment::Decision> {
+        use crate::trust::enrolment::EnrolmentStore;
+        crate::stores::fs::FsEnrolmentStore::open(dir)
             .read_back(id)
             .expect("read")
             .expect("held")
@@ -785,9 +801,9 @@ mod tests {
         enrolment.open(600).expect("window");
         enrol(&enrolment, "k1");
         let queue = dir.path().join("enrolment.json");
-        crate::fs::testing::refuse(&queue);
+        crate::stores::fs::testing::refuse(&queue);
         let unwritten = state.approve_enrolment("k1");
-        crate::fs::testing::mend(&queue);
+        crate::stores::fs::testing::mend(&queue);
         assert!(
             matches!(unwritten, Err(DecisionError::Store(_))),
             "{unwritten:?}"
@@ -826,7 +842,7 @@ mod tests {
         assert_eq!(issued[0].facts.id.serial, serial);
         assert!(matches!(
             stored_decision(dir.path(), "k1"),
-            Some(crate::enrolment::Decision::Approved(_))
+            Some(crate::trust::enrolment::Decision::Approved(_))
         ));
         let undecided = audited_events(&audit, dir.path(), "issuance.undecided");
         assert_eq!(undecided.len(), 2, "{undecided:#?}");
@@ -837,7 +853,7 @@ mod tests {
 
     /// The audit lines in `dir/audit` whose event is `event`, once the writer has written them.
     fn audited_events(
-        audit: &crate::audit_log::AuditLog,
+        audit: &crate::stores::audit_log::AuditLog,
         dir: &std::path::Path,
         event: &str,
     ) -> Vec<serde_json::Value> {
@@ -845,8 +861,8 @@ mod tests {
             audit.drain(Duration::from_secs(10)),
             "the audit record was not written"
         );
-        let files = crate::fs::audit_files(&dir.join("audit")).expect("audit files");
-        crate::fs::audit_lines(&files)
+        let files = crate::stores::fs::audit_files(&dir.join("audit")).expect("audit files");
+        crate::stores::fs::audit_lines(&files)
             .expect("audit lines")
             .into_iter()
             .map(|(_, line)| serde_json::from_str::<serde_json::Value>(&line).expect("json"))
@@ -883,7 +899,8 @@ mod tests {
         assert_eq!(undecided[0]["serial"], signed[0]["serial"]);
         assert_ne!(undecided[0]["serial"], serial.as_str());
         assert_eq!(signed[1]["serial"], serial.as_str());
-        let (_, verified) = crate::fs::verify_audit(&dir.path().join("audit")).expect("read");
+        let (_, verified) =
+            crate::stores::fs::verify_audit(&dir.path().join("audit")).expect("read");
         verified.expect("the chain holds");
     }
 
@@ -1175,23 +1192,26 @@ mod tests {
     /// A register on files that other instances share, as far as one entry goes: what
     /// `elsewhere` holds is what another instance registered, or a store that cannot be read.
     struct Shared {
-        files: crate::fs::FsLedgerStore,
-        elsewhere: std::sync::Mutex<Result<Option<crate::revocation::Issued>, String>>,
+        files: crate::stores::fs::FsLedgerStore,
+        elsewhere: std::sync::Mutex<Result<Option<crate::trust::revocation::Issued>, String>>,
     }
 
-    impl crate::revocation::LedgerStore for Shared {
+    impl crate::trust::revocation::LedgerStore for Shared {
         fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
             self.files.host_holds(host, issuers)
         }
 
-        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+        fn load(&self) -> Result<crate::trust::revocation::Ledger, String> {
             self.files.load()
         }
-        fn read_issued(&self, id: &CertId) -> Result<Option<crate::revocation::Issued>, String> {
+        fn read_issued(
+            &self,
+            id: &CertId,
+        ) -> Result<Option<crate::trust::revocation::Issued>, String> {
             let elsewhere = self.elsewhere.lock().expect("lock").clone()?;
             Ok(elsewhere.filter(|entry| &entry.facts.id == id))
         }
-        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+        fn put_issued(&self, issued: &crate::trust::revocation::Issued) -> Result<(), String> {
             self.files.put_issued(issued)
         }
         fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
@@ -1199,9 +1219,9 @@ mod tests {
         }
         fn add_revocation(
             &self,
-            entry: &crate::revocation::Revocation,
+            entry: &crate::trust::revocation::Revocation,
             bound: usize,
-        ) -> Result<crate::revocation::Added, String> {
+        ) -> Result<crate::trust::revocation::Added, String> {
             self.files.add_revocation(entry, bound)
         }
         fn remove_revocation(&self, id: &str) -> Result<bool, String> {
@@ -1209,7 +1229,7 @@ mod tests {
         }
         fn save_hosts(
             &self,
-            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+            hosts: &std::collections::BTreeMap<String, crate::trust::revocation::Host>,
         ) -> Result<(), String> {
             self.files.save_hosts(hosts)
         }
@@ -1219,15 +1239,15 @@ mod tests {
     /// what the store answers for one entry this instance does not hold.
     fn on_a_shared_register(
         dir: &std::path::Path,
-        elsewhere: Result<Option<crate::revocation::Issued>, String>,
+        elsewhere: Result<Option<crate::trust::revocation::Issued>, String>,
     ) -> AppState {
         let (state, _, _) = enrolling_fleet(dir);
         let store = Shared {
-            files: crate::fs::FsLedgerStore::open(dir).expect("ledger"),
+            files: crate::stores::fs::FsLedgerStore::open(dir).expect("ledger"),
             elsewhere: std::sync::Mutex::new(elsewhere),
         };
         state.with_revocations(Some(Arc::new(
-            crate::revocation::Revocations::open(
+            crate::trust::revocation::Revocations::open(
                 Box::new(store),
                 Arc::new(crate::clock::SystemClock),
                 Vec::new(),
@@ -1247,7 +1267,7 @@ mod tests {
         let (state, _, _) = enrolling_fleet(dir.path());
         let (real, real_key) = signed_for(&state, "host-real", &organization("Kunde GmbH"));
         let (twin, twin_key) = twin(dir.path(), &real, "host-real");
-        let elsewhere = crate::revocation::Issued {
+        let elsewhere = crate::trust::revocation::Issued {
             facts: real.facts.clone(),
             instance_uid: hex::encode([1; 16]),
             predecessor: None,
@@ -1304,7 +1324,7 @@ mod tests {
         let ml_dsa = crate::test_support::ml_dsa_pki::MlDsaCa::new("Test Fleet ML-DSA Client CA");
         std::fs::write(dir.join("client-ca-ml-dsa.pem"), &ml_dsa.cert_pem).expect("write");
         std::fs::write(dir.join("client-ca-ml-dsa-key.pem"), &ml_dsa.key_pem).expect("write");
-        let ca = crate::ca::ClientCa::from_config(
+        let ca = crate::trust::ca::ClientCa::from_config(
             &crate::config::ClientCaConfig {
                 cert_file: dir.join("client-ca.pem"),
                 key_file: Some(dir.join("client-ca-key.pem")),
@@ -1425,7 +1445,10 @@ mod tests {
         let (enrolled, key) = signed_for(&classical, "host-c", &SubjectValues::default());
         register(&classical, enrolled.facts.clone(), 1);
         let (csr, _) = moving_from(&enrolled.pem, &key);
-        refused_with(ask(&classical, &csr, None, 1), crate::ca::NO_ML_DSA_CA);
+        refused_with(
+            ask(&classical, &csr, None, 1),
+            crate::trust::ca::NO_ML_DSA_CA,
+        );
     }
 
     /// A certificate minted outside the register, renewed once at once, roots a chain of its own:
@@ -1523,11 +1546,11 @@ mod tests {
         let (state, enrolment) = moving_fleet_enrolling(dir.path());
         enrolment.open(600).expect("window");
         let (csr, _) = crate::test_support::ml_dsa_pki::request("edge");
-        let request = crate::ca::enrolment_request(&csr, &[9; 16], true).expect("request");
+        let request = crate::trust::ca::enrolment_request(&csr, &[9; 16], true).expect("request");
         let id = request.key_fingerprint.clone();
         assert_eq!(
-            enrolment.submit(request, crate::enrolment::tests::requester()),
-            crate::enrolment::Submitted::Waiting
+            enrolment.submit(request, crate::trust::enrolment::tests::requester()),
+            crate::trust::enrolment::Submitted::Waiting
         );
         state.approve_enrolment(&id).expect("approved");
         let issued = state.revocations.as_ref().expect("register").issued();
@@ -1543,26 +1566,26 @@ mod tests {
     /// certificate of the issuers asked for: `elsewhere` is what the store answers, which another
     /// instance may have written, or a store that cannot be read.
     struct SharedHosts {
-        files: crate::fs::FsLedgerStore,
+        files: crate::stores::fs::FsLedgerStore,
         elsewhere: std::sync::Mutex<Result<bool, String>>,
     }
 
-    impl crate::revocation::LedgerStore for SharedHosts {
+    impl crate::trust::revocation::LedgerStore for SharedHosts {
         fn read_issued(
             &self,
-            id: &crate::revocation::CertId,
-        ) -> Result<Option<crate::revocation::Issued>, String> {
+            id: &crate::trust::revocation::CertId,
+        ) -> Result<Option<crate::trust::revocation::Issued>, String> {
             self.files.read_issued(id)
         }
 
-        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+        fn load(&self) -> Result<crate::trust::revocation::Ledger, String> {
             self.files.load()
         }
         fn host_holds(&self, _host: &str, issuers: &[String]) -> Result<bool, String> {
             assert!(!issuers.is_empty(), "the ML-DSA issuers are asked for");
             self.elsewhere.lock().expect("lock").clone()
         }
-        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+        fn put_issued(&self, issued: &crate::trust::revocation::Issued) -> Result<(), String> {
             self.files.put_issued(issued)
         }
         fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
@@ -1570,9 +1593,9 @@ mod tests {
         }
         fn add_revocation(
             &self,
-            entry: &crate::revocation::Revocation,
+            entry: &crate::trust::revocation::Revocation,
             bound: usize,
-        ) -> Result<crate::revocation::Added, String> {
+        ) -> Result<crate::trust::revocation::Added, String> {
             self.files.add_revocation(entry, bound)
         }
         fn remove_revocation(&self, id: &str) -> Result<bool, String> {
@@ -1580,7 +1603,7 @@ mod tests {
         }
         fn save_hosts(
             &self,
-            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+            hosts: &std::collections::BTreeMap<String, crate::trust::revocation::Host>,
         ) -> Result<(), String> {
             self.files.save_hosts(hosts)
         }
@@ -1596,8 +1619,8 @@ mod tests {
         let ml_dsa_ca = |dir: &std::path::Path| {
             let pem = std::fs::read_to_string(dir.join("client-ca-ml-dsa.pem")).expect("read");
             let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-            let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
-            crate::revocation::Authority {
+            let facts = crate::trust::ca::facts(der[0].as_ref()).expect("facts");
+            crate::trust::revocation::Authority {
                 role: "client".to_string(),
                 subject: facts.id.issuer,
                 name: facts.issuer_name,
@@ -1619,11 +1642,11 @@ mod tests {
             std::fs::create_dir_all(&dir).expect("dir");
             let state = moving_fleet(&dir);
             let store = SharedHosts {
-                files: crate::fs::FsLedgerStore::open(&dir).expect("ledger"),
+                files: crate::stores::fs::FsLedgerStore::open(&dir).expect("ledger"),
                 elsewhere: std::sync::Mutex::new(elsewhere),
             };
             let state = state.with_revocations(Some(Arc::new(
-                crate::revocation::Revocations::open(
+                crate::trust::revocation::Revocations::open(
                     Box::new(store),
                     Arc::new(crate::clock::SystemClock),
                     vec![ml_dsa_ca(&dir)],
@@ -1654,20 +1677,20 @@ mod tests {
     /// is written, the window two moves of one Host at once could each pass. A move that never
     /// asks fails the test rather than hanging it.
     struct Racing {
-        files: crate::fs::FsLedgerStore,
+        files: crate::stores::fs::FsLedgerStore,
         /// How many moves have asked.
         asked: std::sync::Mutex<usize>,
         racers: std::sync::Condvar,
     }
 
-    impl crate::revocation::LedgerStore for Racing {
+    impl crate::trust::revocation::LedgerStore for Racing {
         fn read_issued(
             &self,
-            id: &crate::revocation::CertId,
-        ) -> Result<Option<crate::revocation::Issued>, String> {
+            id: &crate::trust::revocation::CertId,
+        ) -> Result<Option<crate::trust::revocation::Issued>, String> {
             self.files.read_issued(id)
         }
-        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+        fn load(&self) -> Result<crate::trust::revocation::Ledger, String> {
             self.files.load()
         }
         fn host_holds(&self, _host: &str, _issuers: &[String]) -> Result<bool, String> {
@@ -1684,7 +1707,7 @@ mod tests {
             assert!(!waited.timed_out(), "the other move never checked the Host");
             Ok(false)
         }
-        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+        fn put_issued(&self, issued: &crate::trust::revocation::Issued) -> Result<(), String> {
             self.files.put_issued(issued)
         }
         fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
@@ -1692,9 +1715,9 @@ mod tests {
         }
         fn add_revocation(
             &self,
-            entry: &crate::revocation::Revocation,
+            entry: &crate::trust::revocation::Revocation,
             bound: usize,
-        ) -> Result<crate::revocation::Added, String> {
+        ) -> Result<crate::trust::revocation::Added, String> {
             self.files.add_revocation(entry, bound)
         }
         fn remove_revocation(&self, id: &str) -> Result<bool, String> {
@@ -1702,7 +1725,7 @@ mod tests {
         }
         fn save_hosts(
             &self,
-            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+            hosts: &std::collections::BTreeMap<String, crate::trust::revocation::Host>,
         ) -> Result<(), String> {
             self.files.save_hosts(hosts)
         }
@@ -1718,17 +1741,17 @@ mod tests {
         let state = moving_fleet(dir.path());
         let pem = std::fs::read_to_string(dir.path().join("client-ca-ml-dsa.pem")).expect("read");
         let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
-        let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
+        let facts = crate::trust::ca::facts(der[0].as_ref()).expect("facts");
         let store = Racing {
-            files: crate::fs::FsLedgerStore::open(dir.path()).expect("ledger"),
+            files: crate::stores::fs::FsLedgerStore::open(dir.path()).expect("ledger"),
             asked: std::sync::Mutex::new(0),
             racers: std::sync::Condvar::new(),
         };
         let state = state.with_revocations(Some(Arc::new(
-            crate::revocation::Revocations::open(
+            crate::trust::revocation::Revocations::open(
                 Box::new(store),
                 Arc::new(crate::clock::SystemClock),
-                vec![crate::revocation::Authority {
+                vec![crate::trust::revocation::Authority {
                     role: "client".to_string(),
                     subject: facts.id.issuer,
                     name: facts.issuer_name,

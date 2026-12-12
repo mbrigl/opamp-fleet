@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/packages/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config/mod.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config/init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
+- **Applies to:** crates/fleet-agent/src/packages/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config/mod.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config/init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/domain/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
 
 ## Context
 
@@ -741,7 +741,7 @@ None.
   otherwise: <https://source.android.com/docs/core/ota/ab>.
 - systemd, `StartLimitIntervalSec=` and `StartLimitBurst=`: a bounded number of tries in a window.
 - `packages_offer` in `crates/fleet-server/src/fleet/delivery.rs` and `aggregate_hash` in
-  `crates/fleet-server/src/packages.rs`, read for the gate of a second offer.
+  `crates/fleet-server/src/domain/packages.rs`, read for the gate of a second offer.
 - `crates/fleet-util/src/nofollow.rs`, read: `HeldDir::write` writes a temporary file, syncs it
   and renames it over the name; `HeldDir::sync` syncs the directory on Unix and does nothing on
   Windows.

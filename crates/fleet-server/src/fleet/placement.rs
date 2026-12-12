@@ -16,11 +16,12 @@ use opamp::proto::AgentDescription;
 use opamp::uid::InstanceUid;
 use tracing::warn;
 
-use crate::agent_store::{AgentStore, PersistedAgent};
-use crate::configs::ConfigBackend;
-use crate::revocation::{Revocations, SpeaksFor};
+use crate::domain::agent_store::{AgentStore, PersistedAgent};
+use crate::domain::configs::ConfigBackend;
+use crate::trust::revocation::{Revocations, SpeaksFor};
 
-use super::{parse_hex_uid, AgentRecord, AppState, Clock, Group, Groups, Placement};
+use super::{parse_hex_uid, AgentRecord, AppState, Group, Groups, Placement};
+use crate::domain::time::Clock;
 
 impl Groups {
     fn lock(&self) -> MutexGuard<'_, HashMap<Group, HashSet<InstanceUid>>> {
@@ -72,7 +73,7 @@ pub fn place_on_host(
 ) -> std::collections::HashMap<InstanceUid, Placed> {
     let group_of = |description: Option<&AgentDescription>| {
         if gateway {
-            crate::labels::machine(description)
+            crate::domain::labels::machine(description)
         } else {
             Some(String::new())
         }
@@ -87,7 +88,7 @@ pub fn place_on_host(
     for members in groups.values() {
         let clients: Vec<(InstanceUid, &BTreeMap<String, String>)> = members
             .iter()
-            .filter(|i| crate::labels::is_client_agent(agents[**i].1))
+            .filter(|i| crate::domain::labels::is_client_agent(agents[**i].1))
             .map(|i| (agents[*i].0, agents[*i].2))
             .collect();
         placed.extend(place_group(members.iter().map(|i| agents[*i].0), &clients));
@@ -107,7 +108,7 @@ pub fn place_group(
     clients: &[(InstanceUid, &BTreeMap<String, String>)],
 ) -> Vec<(InstanceUid, Placed)> {
     let (client, labels) = match clients {
-        [(one, labels)] => (Some(*one), crate::labels::inheritable(labels)),
+        [(one, labels)] => (Some(*one), crate::domain::labels::inheritable(labels)),
         _ => (None, BTreeMap::new()),
     };
     let ambiguous = clients.len() > 1;
@@ -213,7 +214,7 @@ impl AppState {
     /// The records a query read, each connected as its stored presence says, not yet placed.
     fn records_of(
         &self,
-        read: Vec<(InstanceUid, crate::agent_store::StoredAgent)>,
+        read: Vec<(InstanceUid, crate::domain::agent_store::StoredAgent)>,
     ) -> HashMap<InstanceUid, AgentRecord> {
         read.into_iter()
             .map(|(uid, stored)| {
@@ -244,9 +245,11 @@ impl AppState {
         let (gateway, subject) = revocations.placement(host);
         if gateway {
             let group =
-                crate::labels::machine(record.description.as_ref()).map(|machine| Group::Behind {
-                    gateway: host.clone(),
-                    machine,
+                crate::domain::labels::machine(record.description.as_ref()).map(|machine| {
+                    Group::Behind {
+                        gateway: host.clone(),
+                        machine,
+                    }
                 });
             return (BTreeMap::new(), group);
         }
@@ -555,7 +558,7 @@ impl AppState {
             return None;
         };
         if revocations.placement(host).0 {
-            return crate::labels::machine(description).map(|machine| Group::Behind {
+            return crate::domain::labels::machine(description).map(|machine| Group::Behind {
                 gateway: host.to_string(),
                 machine,
             });
@@ -564,22 +567,22 @@ impl AppState {
     }
 
     /// The records of the Agents that last arrived over `host`, as stored, through
-    /// [`AgentStore::query_page`](crate::agent_store::AgentStore::query_page) filtered on that Host
-    /// (API-lists-paged-by-cursor §9):
-    /// the Agents behind a Gateway, whichever instance carries them.
+    /// [`AgentStore::query_page`](crate::domain::agent_store::AgentStore::query_page) filtered on
+    /// that Host (API-lists-paged-by-cursor §9): the Agents behind a Gateway, whichever instance
+    /// carries them.
     pub(super) fn arrived_over(
         &self,
         host: &str,
     ) -> Result<HashMap<InstanceUid, AgentRecord>, String> {
-        let filter = crate::listing::AgentFilter {
+        let filter = crate::domain::listing::AgentFilter {
             arrived_over: Some(host.to_string()),
-            ..crate::listing::AgentFilter::default()
+            ..crate::domain::listing::AgentFilter::default()
         };
         let page = self
             .agent_store
-            .query_page(&crate::agent_store::PageQuery {
+            .query_page(&crate::domain::agent_store::PageQuery {
                 filter: &filter,
-                sort: crate::listing::AgentSort::Seq,
+                sort: crate::domain::listing::AgentSort::Seq,
                 descending: false,
                 after: None,
                 limit: self.max_agents,
@@ -741,8 +744,8 @@ fn clients_behind(
             let mut clients: Vec<(InstanceUid, BTreeMap<String, String>)> = found
                 .iter()
                 .filter(|(uid, record)| {
-                    crate::labels::is_client_agent(record.description.as_ref())
-                        && crate::labels::machine(record.description.as_ref()).as_deref()
+                    crate::domain::labels::is_client_agent(record.description.as_ref())
+                        && crate::domain::labels::machine(record.description.as_ref()).as_deref()
                             == Some(machine)
                         && !held(uid)
                 })
@@ -768,7 +771,7 @@ fn clients_of_host<'a>(
         .into_iter()
         .filter(|(_, record)| {
             record.host.as_deref() == Some(host)
-                && crate::labels::is_client_agent(record.description.as_ref())
+                && crate::domain::labels::is_client_agent(record.description.as_ref())
         })
         .map(|(uid, record)| (*uid, record.labels.clone()))
         .collect();
@@ -793,7 +796,7 @@ fn inherit(
         .iter()
         .filter_map(|uid| {
             let record = fleet.get(uid)?;
-            crate::labels::is_client_agent(record.description.as_ref())
+            crate::domain::labels::is_client_agent(record.description.as_ref())
                 .then_some((*uid, &record.labels))
         })
         .collect();
@@ -915,18 +918,18 @@ mod tests {
     /// runtime of its own, once it has read everything; both on the schema of `test`.
     struct FollowingB {
         a: Arc<AppState>,
-        a_database: Arc<crate::postgres::Database>,
+        a_database: Arc<crate::stores::postgres::Database>,
         b: Arc<AppState>,
         following: crate::instance::Following,
         _runtime: tokio::runtime::Runtime,
     }
 
     impl FollowingB {
-        fn on(test: &crate::postgres::testing::TestDatabase) -> Self {
+        fn on(test: &crate::stores::postgres::testing::TestDatabase) -> Self {
             let a_database = test.shared();
             let a = Arc::new(on_postgres(
                 &a_database,
-                Box::new(crate::postgres::agents::PgAgentStore::new(
+                Box::new(crate::stores::postgres::PgAgentStore::new(
                     a_database.clone(),
                 )),
             ));
@@ -934,7 +937,7 @@ mod tests {
             let b_database = test.shared();
             let b = Arc::new(on_postgres(
                 &b_database,
-                Box::new(crate::postgres::agents::PgAgentStore::new(
+                Box::new(crate::stores::postgres::PgAgentStore::new(
                     b_database.clone(),
                 )),
             ));
@@ -989,12 +992,12 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let pair = FollowingB::on(&test);
         let (client, fellow) = (InstanceUid([0xb1; 16]), InstanceUid([0xb2; 16]));
-        let subject = crate::revocation::SubjectValues::default;
+        let subject = crate::trust::revocation::SubjectValues::default;
         // A's notices after a commit, its binding's among them, do not reach B.
         pair.a_database.afterwards().drop_all(true);
         report_over(
@@ -1030,7 +1033,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
     #[test]
     fn a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance() {
-        let Some(test) = crate::postgres::testing::TestDatabase::named() else {
+        let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
             return;
         };
         let pair = FollowingB::on(&test);
@@ -1039,7 +1042,7 @@ mod tests {
             InstanceUid([0xb4; 16]),
             InstanceUid([0xb5; 16]),
         );
-        let subject = crate::revocation::SubjectValues::default;
+        let subject = crate::trust::revocation::SubjectValues::default;
         report_over(&pair.a, "g", subject(), gateway, &[]);
         assert_eq!(pair.a.set_gateway("g", true), Ok(true));
         let marked = pair.b.revocations().expect("register").clone();

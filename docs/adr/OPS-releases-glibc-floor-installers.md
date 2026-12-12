@@ -661,7 +661,7 @@ None.
   fallback.
 - The code: the `build`, `sbom`, `image` and `publish` jobs of `.github/workflows/release.yml`,
   `DEFAULT_LISTEN` and `DEFAULT_REST_LISTEN` in `crates/fleet-server/src/config.rs`, and the
-  absence of a health route in `crates/fleet-server/src/api.rs`.
+  absence of a health route in `crates/fleet-server/src/operator_plane/api.rs`.
 
 ## Consequences
 

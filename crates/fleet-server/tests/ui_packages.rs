@@ -10,8 +10,8 @@ mod support;
 use std::sync::Arc;
 
 use browser::Ui;
+use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
-use fleet_server::packages::PackageStore;
 use support::{TestServer, AGENT_TYPE};
 
 /// The SHA-256 of `bytes`.
@@ -85,8 +85,11 @@ async fn spawn_checking(keys: &Keys) -> TestServer {
                 PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
             )),
     );
-    let (addr, rest_addr) =
-        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let (addr, rest_addr) = support::serve(
+        state.clone(),
+        fleet_server::agent_plane::agent_cases::Admission::open(),
+    )
+    .await;
     TestServer {
         addr,
         rest_addr,
