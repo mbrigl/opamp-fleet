@@ -1,9 +1,11 @@
 //! A recording HTTP `CONNECT` proxy for tests, written once and included by `#[path]` wherever a
-//! test puts a proxy between a client and its server (CLT-proxy-tunnel-in-fleet-transport).
+//! test puts a proxy between a client and its server.
 //!
 //! It listens on `127.0.0.1`, records the target of every `CONNECT` it reads and the
 //! `Proxy-Authorization` it carried, and answers as the test asks: it opens the tunnel and relays both ways, answers a fixed head, or never answers.
 //! It names nothing but `tokio`, so every crate's tests can include it.
+
+// CLT-proxy-tunnel-in-fleet-transport.
 
 #![allow(dead_code)]
 

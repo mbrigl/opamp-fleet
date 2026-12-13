@@ -1,5 +1,5 @@
 //! Every HTTPS client a client of a server builds: the builder `hivevm-tls` hands out, with the one
-//! proxy decision set on it (CLT-proxy-tunnel-in-fleet-transport §8, §9).
+//! proxy decision set on it.
 //!
 //! With a [`Proxy`], the client takes a custom `reqwest` proxy whose function is
 //! [`Proxy::tunnels`]: an `https://` URL it decides for goes through the proxy as a `CONNECT`
@@ -9,14 +9,40 @@
 //! proxy, `reqwest`'s proxies are switched off. Either way no proxy variable of the environment,
 //! and no proxy setting of the platform, is read.
 //!
-//! The `CONNECT` exchange is `reqwest`'s, and falls within the client's bound on connecting, or
-//! its bound on the whole request (§6). It reads the answer head within 8 KiB and opens the tunnel
-//! on a 200 alone; it drops bytes that arrive in the same read as the head rather than failing the
-//! attempt, and the TLS handshake that follows authenticates the server as on a direct connection.
+//! The `CONNECT` exchange is `reqwest`'s, and falls within the client's bound on connecting, or its
+//! bound on the whole request. It reads the answer head within 8 KiB and opens the tunnel on a 200
+//! alone; it drops bytes that arrive in the same read as the head rather than failing the attempt,
+//! and the TLS handshake that follows authenticates the server as on a direct connection.
 
-use hivevm_tls::client::{ClientTls, Timeouts};
+// CLT-proxy-tunnel-in-fleet-transport §8, §9; §6.
+
+use hivevm_tls::client::{ClientTls, ClientTlsError, Timeouts};
 
 use crate::proxy::Proxy;
+
+/// Why an HTTPS client cannot be built.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum HttpsError {
+    /// The CA or the identity cannot be used.
+    #[error(transparent)]
+    Tls(#[from] ClientTlsError),
+    /// The proxy's URL does not parse as a URL.
+    #[error("the proxy {proxy} is no URL: {reason}")]
+    #[non_exhaustive]
+    ProxyUrl {
+        /// The proxy, as its URL.
+        proxy: String,
+        /// What the URL parser said.
+        reason: String,
+    },
+    /// The proxy's credential is no valid header value.
+    #[error("the proxy's credential is no valid header value")]
+    Credential,
+    /// `reqwest` cannot build the client.
+    #[error("cannot build the HTTPS client: {0}")]
+    Build(#[source] reqwest::Error),
+}
 
 /// The builder of an HTTPS client with `tls`, bounded by `timeouts`, through `proxy` where it
 /// decides a URL goes through it, and with no other proxy: for a caller that adds to it before it
@@ -29,14 +55,16 @@ pub fn builder(
     tls: &ClientTls,
     timeouts: Timeouts,
     proxy: Option<&Proxy>,
-) -> Result<reqwest::ClientBuilder, String> {
+) -> Result<reqwest::ClientBuilder, HttpsError> {
     // `hivevm-tls`'s builder already reads no proxy from the environment or the platform.
-    let builder = tls.https_builder(timeouts).map_err(|e| e.to_string())?;
+    let builder = tls.https_builder(timeouts)?;
     let Some(proxy) = proxy else {
         return Ok(builder);
     };
-    let target = reqwest::Url::parse(&proxy.to_string())
-        .map_err(|e| format!("the proxy {proxy} is no URL: {e}"))?;
+    let target = reqwest::Url::parse(&proxy.to_string()).map_err(|e| HttpsError::ProxyUrl {
+        proxy: proxy.to_string(),
+        reason: e.to_string(),
+    })?;
     // The decision alone: the credential rides `custom_http_auth`, not the closure.
     let decides = proxy.without_credential();
     let mut custom = reqwest::Proxy::custom(move |url| {
@@ -49,8 +77,8 @@ pub fn builder(
         // `hivevm-opamp`'s `connection::unreached` finds the refusal by that text alone, and its
         // test `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` breaks if it
         // changes.
-        let mut value = reqwest::header::HeaderValue::from_str(value)
-            .map_err(|_| "the proxy's credential is no valid header value".to_string())?;
+        let mut value =
+            reqwest::header::HeaderValue::from_str(value).map_err(|_| HttpsError::Credential)?;
         value.set_sensitive(true);
         custom = custom.custom_http_auth(value);
     }
@@ -66,10 +94,10 @@ pub fn client(
     tls: &ClientTls,
     timeouts: Timeouts,
     proxy: Option<&Proxy>,
-) -> Result<reqwest::Client, String> {
+) -> Result<reqwest::Client, HttpsError> {
     builder(tls, timeouts, proxy)?
         .build()
-        .map_err(|e| format!("cannot build the HTTPS client: {e}"))
+        .map_err(HttpsError::Build)
 }
 
 #[cfg(test)]

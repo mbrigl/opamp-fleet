@@ -1,5 +1,6 @@
-//! The backoff a client waits along between its attempts to connect, behind the `client` feature
-//! (SEC-tls13-bounded-input-capped-waits §4, DEV-ten-crates-drivers-apart §29).
+//! The backoff a client waits along between its attempts to connect, behind the `client` feature.
+
+// SEC-tls13-bounded-input-capped-waits §4, DEV-ten-crates-drivers-apart §29.
 
 use std::time::Duration;
 
@@ -32,8 +33,9 @@ impl Backoff {
     /// The window the first reconnect after a lost connection is drawn over: the default heartbeat
     /// interval.
     pub const AFTER_LOSS: Duration = Duration::from_secs(30);
-    /// The longest a wait a server names is waited: a `Retry-After`, or a wait the protocol on
-    /// top names (SEC-tls13-bounded-input-capped-waits §4).
+    /// The longest a wait a server names is waited: a `Retry-After`, or a wait the protocol on top
+    /// names.
+    // SEC-tls13-bounded-input-capped-waits §4.
     pub const NAMED_WAIT_CAP: Duration = Duration::from_secs(300);
 
     #[must_use]
@@ -46,12 +48,12 @@ impl Backoff {
     }
 
     /// The delay before the first reconnect after an established connection was lost, drawn
-    /// uniformly over `[0, AFTER_LOSS)`; the failures after it start the exponential steps again
-    /// (SEC-tls13-bounded-input-capped-waits §4).
+    /// uniformly over `[0, AFTER_LOSS)`; the failures after it start the exponential steps again.
     ///
     /// The draw starts at zero, unlike [`advance`](Self::advance): the floor of equal jitter is
     /// what puts a whole fleet into the same half second once its Server goes away, and a fleet
     /// lost together is what this spreads.
+    // SEC-tls13-bounded-input-capped-waits §4.
     pub fn after_loss(&mut self) -> Duration {
         self.reset();
         let window = u64::try_from(Self::AFTER_LOSS.as_nanos()).unwrap_or(u64::MAX);
@@ -68,9 +70,9 @@ impl Backoff {
 
     /// The wait after a refusal that named one — a `Retry-After`, or a wait the protocol on top
     /// names: what the server named, capped at [`NAMED_WAIT_CAP`](Self::NAMED_WAIT_CAP), or the
-    /// next step where that is longer, so a wait of zero, or one shorter than the step, still
-    /// waits the step (SEC-tls13-bounded-input-capped-waits §4). It takes the step, so refusals
-    /// in a row grow along the backoff.
+    /// next step where that is longer, so a wait of zero, or one shorter than the step, still waits
+    /// the step. It takes the step, so refusals in a row grow along the backoff.
+    // SEC-tls13-bounded-input-capped-waits §4.
     pub fn at_least_a_step(&mut self, named: Duration) -> Duration {
         named.min(Self::NAMED_WAIT_CAP).max(self.advance())
     }

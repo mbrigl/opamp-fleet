@@ -397,7 +397,8 @@ pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, St
         &crate::connection::tls::client_tls(config)?,
         hivevm_tls::client::Timeouts::Total(FETCH_TIMEOUT),
         config.http_proxy(),
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     let response = client
         .get(&url)
         .send()

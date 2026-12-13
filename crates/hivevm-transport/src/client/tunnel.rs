@@ -1,20 +1,22 @@
-//! The `CONNECT` exchange that opens a tunnel through an HTTP proxy, on the stream a WebSocket
-//! then runs its TLS and its upgrade on (CLT-proxy-tunnel-in-fleet-transport §5, §6).
+//! The `CONNECT` exchange that opens a tunnel through an HTTP proxy, on the stream a WebSocket then
+//! runs its TLS and its upgrade on.
 //!
-//! The exchange is small enough to write here: one request, one answer head read within 8 KiB,
-//! and nothing past it. It adds no dependency (§9).
+//! The exchange is small enough to write here: one request, one answer head read within 8 KiB, and
+//! nothing past it. It adds no dependency.
 //!
 //! The fuzz target `fuzz/fuzz_targets/connect_answer.rs` compiles this file by its path, with a
-//! `ws` module of its own that names [`Connect`] (specification Q-2). So the file names nothing
-//! of the crate but `super::ws::Connect`.
+//! `ws` module of its own that names [`Connect`]. So the file names nothing of the crate but
+//! `super::ws::Connect`.
+
+// CLT-proxy-tunnel-in-fleet-transport §5, §6; §9; specification Q-2.
 
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::tungstenite::Error as WsError;
 
 use super::ws::Connect;
 
-/// The longest answer head a proxy may send to a `CONNECT` (CLT-proxy-tunnel-in-fleet-transport
-/// §6).
+/// The longest answer head a proxy may send to a `CONNECT`.
+// CLT-proxy-tunnel-in-fleet-transport §6.
 pub(crate) const HEAD_LIMIT: usize = 8 * 1024;
 
 /// Asks the proxy on `stream`, named `proxy` in a message, for a tunnel to `authority`, with
@@ -85,7 +87,8 @@ pub(crate) async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
 /// The `CONNECT` request: the `Host` names the same authority as the request line (RFC 9110
 /// §9.3.6), and the `Proxy-Authorization` rides along where one is given. The buffer holds the
 /// credential, so it is wiped on drop and sized up front: a reallocation would free a copy of it
-/// unwiped (CLT-proxy-tunnel-in-fleet-transport §7).
+/// unwiped.
+// CLT-proxy-tunnel-in-fleet-transport §7.
 fn request(authority: &str, authorization: Option<&str>) -> zeroize::Zeroizing<Vec<u8>> {
     const AUTH: &[u8] = b"Proxy-Authorization: ";
     let length =

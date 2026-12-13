@@ -10,12 +10,13 @@
 use std::time::Duration;
 
 use hivevm_tls::client::{ClientTls, Timeouts};
-use hivevm_transport::client::ws::{Connector, Socket};
+use hivevm_transport::client::ws::Socket;
 use hivevm_transport::loopback::check_url;
 use hivevm_transport::proxy::Proxy;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
+use tokio_tungstenite::Connector;
 /// The wrapper of [`Connection::authorization`], re-exported so a caller fills it without naming
 /// `zeroize` itself.
 pub use zeroize::Zeroizing;
@@ -147,7 +148,8 @@ impl Connection {
             &self.tls,
             Timeouts::Total(HTTP_TIMEOUT),
             self.proxy.as_ref(),
-        )?
+        )
+        .map_err(|e| e.to_string())?
         .default_headers(headers)
         .build()
         .map_err(|e| format!("cannot build the HTTP client: {e}"))

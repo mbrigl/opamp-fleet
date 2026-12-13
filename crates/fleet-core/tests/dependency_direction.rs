@@ -467,11 +467,21 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
     ),
 ];
 
-/// The external crates the core may name: data formats, codecs, the logging facade, and the buffer
-/// a secret is wiped from on drop (SEC-secrets-wiped-client-copies-locked) — none of them reaches a
-/// file, a socket, a process, or a clock.
+/// The external crates the core may name: data formats, codecs, the logging facade, the buffer a
+/// secret is wiped from on drop (SEC-secrets-wiped-client-copies-locked), and the derive of a
+/// library's error types (DEV-ten-crates-drivers-apart §31) — none of them reaches a file, a
+/// socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
-    "prost", "serde", "sha2", "hex", "base64", "uuid", "flate2", "tracing", "zeroize",
+    "prost",
+    "serde",
+    "sha2",
+    "hex",
+    "base64",
+    "uuid",
+    "flate2",
+    "tracing",
+    "zeroize",
+    "thiserror",
 ];
 
 /// What the core may name of a technology, by path prefix. `tokio::sync` is channels, which need
@@ -2103,7 +2113,7 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
 /// The libraries held to the neutral surface, the error types and the re-exports, by crate
 /// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
 /// neutral and its errors are typed.
-const LIBRARIES_HELD: &[&str] = &["hivevm-pki", "hivevm-tls"];
+const LIBRARIES_HELD: &[&str] = &["hivevm-pki", "hivevm-tls", "hivevm-transport"];
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
 /// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.
@@ -2307,6 +2317,114 @@ fn a_library_returns_errors_of_its_own_types() {
     assert!(
         found.is_empty(),
         "a library returns an untyped error: {found:#?}"
+    );
+}
+
+/// Every `pub use` of the shipped code `src` whose path starts at the crate of a dependency, one
+/// of `dependencies`, by the line of that crate's name. A path that starts at a module the file
+/// declares is the crate's own, as Rust resolves it.
+fn reexported_dependencies(src: &str, dependencies: &BTreeSet<String>) -> Vec<String> {
+    fn first(tree: &syn::UseTree) -> Vec<&syn::Ident> {
+        match tree {
+            syn::UseTree::Path(path) => vec![&path.ident],
+            syn::UseTree::Name(name) => vec![&name.ident],
+            syn::UseTree::Rename(rename) => vec![&rename.ident],
+            syn::UseTree::Glob(_) => Vec::new(),
+            syn::UseTree::Group(group) => group.items.iter().flat_map(first).collect(),
+        }
+    }
+    struct Uses<'d> {
+        dependencies: &'d BTreeSet<String>,
+        modules: BTreeSet<String>,
+        found: Vec<String>,
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Uses<'_> {
+        fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+            if !matches!(item.vis, syn::Visibility::Public(_)) {
+                return;
+            }
+            for ident in first(&item.tree) {
+                let name = ident.to_string();
+                let local = item.leading_colon.is_none() && self.modules.contains(&name);
+                if self.dependencies.contains(&name) && !local {
+                    self.found.push(format!(
+                        "{}: pub use of the dependency {name}",
+                        ident.span().start().line
+                    ));
+                }
+            }
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let modules = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Mod(module) => Some(module.ident.to_string()),
+            _ => None,
+        })
+        .collect();
+    let mut uses = Uses {
+        dependencies,
+        modules,
+        found: Vec::new(),
+    };
+    syn::visit::Visit::visit_file(&mut uses, &file);
+    uses.found
+}
+
+/// No library re-exports a dependency's crate: a dependency's type in a signature is part of the
+/// interface, but a `pub use` of it would move the library's surface with each release of that
+/// dependency. A re-export of the library's own module stands (DEV-ten-crates-drivers-apart §26).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn a_library_reexports_no_dependency() {
+    let dependencies = locked_crates();
+    let mut found = Vec::new();
+    for krate in LIBRARIES_HELD {
+        let (files, _) = library_files(krate);
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                reexported_dependencies(&fs::read_to_string(&file).unwrap(), &dependencies)
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a library re-exports a dependency: {found:#?}"
+    );
+}
+
+/// The check of re-exports finds a `pub use` of a dependency, alone, in a group and with a leading
+/// `::`, and passes a re-export of the file's own module, a private `use` and test code.
+#[test]
+fn the_reexport_check_finds_a_dependency() {
+    let dependencies: BTreeSet<String> = ["zeroize", "tokio_tungstenite", "backoff"]
+        .map(str::to_owned)
+        .into();
+    let src = r#"mod backoff;
+pub use backoff::Backoff;
+pub use zeroize::Zeroizing;
+use tokio_tungstenite::Connector;
+pub use ::backoff::Other;
+pub use {tokio_tungstenite::Connector as C, self::backoff::B};
+#[cfg(test)]
+mod tests { pub use zeroize::Zeroizing; }
+"#;
+    assert_eq!(
+        reexported_dependencies(src, &dependencies),
+        [
+            "3: pub use of the dependency zeroize",
+            "5: pub use of the dependency backoff",
+            "6: pub use of the dependency tokio_tungstenite",
+        ]
     );
 }
 

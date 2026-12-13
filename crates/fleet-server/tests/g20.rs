@@ -52,11 +52,11 @@ use hivevm_opamp::proto::{
 };
 use hivevm_opamp::uid::InstanceUid;
 use hivevm_opamp_connect::client::ws::{run_from, Settings};
-use hivevm_transport::client::ws::Connector;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::path::Path as Key;
 use object_store::{ObjectStore as _, ObjectStoreExt as _};
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType, SerialNumber};
+use tokio_tungstenite::Connector;
 use tracing::Instrument as _;
 
 /// G-20's failover fleet: 10 000 Agents, one on each connection.

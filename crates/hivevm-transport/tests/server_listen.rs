@@ -365,7 +365,8 @@ fn unusable_material_names_the_part() {
         client_auth: ClientAuth::None,
     }
     .rustls_config(true)
-    .expect_err("no key");
+    .expect_err("no key")
+    .to_string();
     assert!(error.starts_with("the TLS key:"), "{error}");
 }
 
@@ -383,7 +384,8 @@ fn without_ml_dsa_65_an_ml_dsa_identity_names_the_feature() {
         ml_dsa_identity: Some(pki.issue("localhost")),
     }
     .rustls_config(false)
-    .expect_err("no ML-DSA without ML-DSA-65");
+    .expect_err("no ML-DSA without ML-DSA-65")
+    .to_string();
     assert_eq!(
         error,
         "the ML-DSA TLS certificate needs a build with the feature `post-quantum`"
@@ -715,9 +717,11 @@ async fn a_plaintext_listener_off_the_loopback_is_refused() {
     .await
     .expect("serve returns rather than listening")
     .expect_err("a plaintext listener off the loopback was served");
-    assert_eq!(
-        error.kind(),
-        std::io::ErrorKind::PermissionDenied,
+    assert!(
+        matches!(
+            error,
+            hivevm_transport::server::listen::ServeError::Plaintext { .. }
+        ),
         "{error}"
     );
     assert!(error.to_string().contains("without TLS"), "{error}");

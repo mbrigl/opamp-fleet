@@ -1,11 +1,13 @@
 //! The opening of a WebSocket, within its bounds, and the watch on a silent one, behind the
-//! `client` feature (API-silent-websocket-is-ended, DEV-ten-crates-drivers-apart §29).
+//! `client` feature.
 //!
 //! [`open`] resolves the endpoint's name within one bound and tries its addresses in turn, each
 //! within the same bound; it is the one way this crate opens a WebSocket. [`Silence`] holds when a
 //! silent WebSocket is pinged and when it is ended; the caller derives it from its protocol's
 //! interval. [`Liveness`] reads a WebSocket within those bounds: it says when to ping and when the
 //! connection has been silent too long, and the caller pings and ends it in its own way.
+
+// API-silent-websocket-is-ended, DEV-ten-crates-drivers-apart §29.
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -18,7 +20,7 @@ use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::Error as WsError;
 use tokio_tungstenite::{client_async_tls_with_config, MaybeTlsStream, WebSocketStream};
 
-pub use tokio_tungstenite::Connector;
+use tokio_tungstenite::Connector;
 
 use crate::proxy::Proxy;
 
@@ -26,12 +28,12 @@ use crate::proxy::Proxy;
 pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// How long a connection may stay silent: a WebSocket ping goes out once nothing has arrived for
-/// `ping_after`, and the connection ends once nothing has arrived for `end_after`
-/// (API-silent-websocket-is-ended).
+/// `ping_after`, and the connection ends once nothing has arrived for `end_after`.
 ///
 /// `ping_after` is meant to be the shorter of the two; nothing enforces it. Where it is not, the
 /// ping goes out at `ping_after` and the end follows at once, since the end bound has passed by
 /// then and the pong is given nothing more.
+// API-silent-websocket-is-ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Silence {
     pub ping_after: Duration,
@@ -67,13 +69,13 @@ pub enum Live<T> {
     Silent,
 }
 
-/// The watch on one WebSocket's silence, from the moment it opened
-/// (API-silent-websocket-is-ended): the caller reads the socket through [`next`](Self::next),
-/// which tells it when to ping and when to end the connection.
+/// The watch on one WebSocket's silence, from the moment it opened: the caller reads the socket
+/// through [`next`](Self::next), which tells it when to ping and when to end the connection.
 ///
 /// The caller sends the ping and ends the connection itself, so that each does it on its own
 /// terms: a driver that holds the whole socket sends the ping on it, one that splits the socket
 /// hands the ping to its writer. A ping counts as sent when `next` asks for it.
+// API-silent-websocket-is-ended.
 #[derive(Debug)]
 pub struct Liveness {
     silence: Silence,
@@ -123,16 +125,17 @@ impl Liveness {
 }
 
 /// One attempt to open a WebSocket to `endpoint`, sending `headers` with the upgrade request,
-/// taking `connector` for `wss://`, and capping each message at `max_message_size`. The
-/// endpoint's name is resolved within `bound`, and its addresses are tried in turn, each within
-/// `bound` too, so an endpoint that accepts and never answers is a failed attempt rather than a
-/// wait without end, and one dead address does not hide the next
-/// (API-silent-websocket-is-ended §3). With `local`, every connection is opened from it.
+/// taking `connector` for `wss://`, and capping each message at `max_message_size`. The endpoint's
+/// name is resolved within `bound`, and its addresses are tried in turn, each within `bound` too,
+/// so an endpoint that accepts and never answers is a failed attempt rather than a wait without
+/// end, and one dead address does not hide the next. With `local`, every connection is opened from
+/// it.
 ///
 /// It is [`open_through`] without a proxy.
 ///
 /// # Errors
 /// Returns why the socket could not be opened.
+// API-silent-websocket-is-ended §3.
 pub async fn open(
     endpoint: &str,
     headers: &HeaderMap,
@@ -153,8 +156,7 @@ pub async fn open(
     .await
 }
 
-/// [`open`], through `proxy` where [`Proxy::tunnels`] decides the endpoint goes through it
-/// (CLT-proxy-tunnel-in-fleet-transport §5, §6, §9).
+/// [`open`], through `proxy` where [`Proxy::tunnels`] decides the endpoint goes through it.
 ///
 /// Through the proxy, the proxy's name is resolved within `bound`, and the endpoint's name is
 /// left to the proxy. Each address of the proxy is tried in turn, within one `bound` for the TCP
@@ -168,7 +170,8 @@ pub async fn open(
 /// # Errors
 /// Returns why the socket could not be opened. A plaintext endpoint the proxy would carry is
 /// refused as [`Connect::InvalidEndpoint`]: plaintext stays on the loopback IP literals, so none
-/// reaches a proxy (CLT-proxy-tunnel-in-fleet-transport §3).
+/// reaches a proxy.
+// CLT-proxy-tunnel-in-fleet-transport §5, §6, §9; CLT-proxy-tunnel-in-fleet-transport §3.
 pub async fn open_through(
     endpoint: &str,
     headers: &HeaderMap,
@@ -338,27 +341,21 @@ fn timed_out(message: String) -> Connect {
 }
 
 /// Why [`open`] or [`open_through`] failed.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Connect {
     /// The endpoint is not a WebSocket URL; trying again will not help.
+    #[error("{0}")]
     InvalidEndpoint(String),
     /// The server could not be reached, or it refused the upgrade.
-    Refused(WsError),
+    #[error("{0}")]
+    Refused(#[source] WsError),
     /// The proxy answered the `CONNECT` with anything but a 200, with a head past 8 KiB, or with
-    /// bytes past its head (CLT-proxy-tunnel-in-fleet-transport §5, §6). A 407 says the proxy
-    /// demands credentials, or, to a `CONNECT` that carried them, that it refused them.
+    /// bytes past its head. A 407 says the proxy demands credentials, or, to a `CONNECT` that
+    /// carried them, that it refused them.
+    // CLT-proxy-tunnel-in-fleet-transport §5, §6.
+    #[error("{0}")]
     Tunnel(String),
-}
-
-impl std::fmt::Display for Connect {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Connect::InvalidEndpoint(e) => f.write_str(e),
-            Connect::Refused(e) => e.fmt(f),
-            Connect::Tunnel(e) => f.write_str(e),
-        }
-    }
 }
 
 /// The upgrade request to `endpoint` with `headers`, and the host and port it names.

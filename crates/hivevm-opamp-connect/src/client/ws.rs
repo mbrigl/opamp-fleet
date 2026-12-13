@@ -7,13 +7,14 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use hivevm_opamp::frame;
 use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
-use hivevm_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
+use hivevm_transport::client::ws::{Connect, Live, Liveness, Silence, Socket};
 use hivevm_transport::client::Backoff;
 use hivevm_transport::proxy::Proxy;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_tungstenite::Connector;
 use tracing::{info, warn};
 
 use hivevm_opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};

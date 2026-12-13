@@ -264,7 +264,8 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
 }
 
 /// The tool names `hivevm-transport` with its `response` feature alone, so what it links through
-/// it is `reqwest`, which it names itself: no WebSocket and no server stack, neither `axum` nor
+/// it is `reqwest`, which it names itself, and `thiserror`, which derives the error of the read
+/// (DEV-ten-crates-drivers-apart §31): no WebSocket and no server stack, neither `axum` nor
 /// `tokio-tungstenite` (DEV-ten-crates-drivers-apart §22, §29). Read from the tool's own
 /// resolved graph, as `cargo build -p fleet-tools` resolves it, on the host's platform.
 /// Verifies: DEV-ten-crates-drivers-apart
@@ -309,7 +310,7 @@ fn the_operator_tool_takes_hivevm_transport_with_response_alone() {
     );
     assert_eq!(
         deps,
-        ["reqwest"],
+        ["reqwest", "thiserror"],
         "what the tool links through hivevm-transport"
     );
 }

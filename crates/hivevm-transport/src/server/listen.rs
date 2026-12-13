@@ -1,6 +1,5 @@
-//! The listener an OpAMP endpoint is served on (DEV-ten-crates-drivers-apart): TLS from the
-//! material the application hands it, the bounds on connection setup of
-//! SEC-tls13-bounded-input-capped-waits, and what the handshake learned carried into every request.
+//! The listener a server is served on: TLS from the material the application hands it, the bounds
+//! on connection setup, and what the handshake learned carried into every request.
 //!
 //! Every other limit an endpoint enforces starts at a request. A peer that completes the TCP
 //! connection, sends a request line and falls silent reaches none of them, and would hold a task and
@@ -8,11 +7,13 @@
 //! 30 seconds, but the default is inert while no `Timer` is installed: `axum::serve` installs none,
 //! and `axum_server` 0.9 installs one but turns the timeout off. Configuring the timeout without a
 //! timer is worse: hyper panics. So [`Listener::serve`] sets both itself, resting on no
-//! dependency's default, and every OpAMP listener goes through it.
+//! dependency's default, and every listener it builds goes through it.
 //!
 //! The bound is on **connection setup**, not on a request. A WebSocket session is long-lived and a
 //! package download is as large as its artifact; a request timeout would break exactly those and
 //! leave the slow peer untouched.
+
+// DEV-ten-crates-drivers-apart.
 
 use std::future::Future;
 use std::io;
@@ -39,7 +40,9 @@ use tokio::net::TcpStream;
 
 use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
 use crate::loopback::is_loopback_literal;
-use hivevm_tls::{certificates, private_key, provider, root_store, server_builder, Identity};
+use hivevm_tls::{
+    certificates, private_key, provider, root_store, server_builder, Identity, PemError,
+};
 
 /// How long a connection may take to its first request, and an HTTP/1 request to its request line
 /// and headers: hyper's own default, with the timer that makes it take effect. It bounds nothing
@@ -50,13 +53,16 @@ pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// ([`Listener::with_max_connections`]).
 pub const DEFAULT_MAX_CONNECTIONS: usize = 10_000;
 
-/// The HTTP/2 streams one connection may have open at once (SEC-tls13-bounded-input-capped-waits).
+/// The HTTP/2 streams one connection may have open at once.
+// SEC-tls13-bounded-input-capped-waits.
 pub const H2_MAX_CONCURRENT_STREAMS: u32 = 100;
 
-/// How often an HTTP/2 connection is pinged (SEC-tls13-bounded-input-capped-waits).
+/// How often an HTTP/2 connection is pinged.
+// SEC-tls13-bounded-input-capped-waits.
 pub const H2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
 
-/// How long a ping may go unanswered before the HTTP/2 connection is dropped (SEC-tls13-bounded-input-capped-waits).
+/// How long a ping may go unanswered before the HTTP/2 connection is dropped.
+// SEC-tls13-bounded-input-capped-waits.
 pub const H2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How long the TLS handshake may take before the connection is dropped — `axum_server`'s default,
@@ -64,16 +70,18 @@ pub const H2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The connections past its cap a listener answers at once, when it answers them
-/// ([`Listener::answering_past_the_cap`]). One past this budget is closed on accept, before any
-/// TLS handshake (CLT-gateway-bounds-answered-downstreams §5).
+/// ([`Listener::answering_past_the_cap`]). One past this budget is closed on accept, before any TLS
+/// handshake.
+// CLT-gateway-bounds-answered-downstreams §5.
 pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 
-/// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's
-/// to state (DEV-ten-crates-drivers-apart §6).
+/// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's to
+/// state.
 ///
 /// It is `axum_server`'s handle plus what that one cannot reach: the WebSocket sessions, which
 /// outlive the HTTP connection they were upgraded from and so are not counted by its drain. A
-/// shutdown tells them at once, and the same deadline bounds them (SEC-tls13-bounded-input-capped-waits §17).
+/// shutdown tells them at once, and the same deadline bounds them.
+// DEV-ten-crates-drivers-apart §6; SEC-tls13-bounded-input-capped-waits §17.
 #[derive(Clone, Debug)]
 pub struct Handle {
     server: axum_server::Handle<SocketAddr>,
@@ -115,11 +123,9 @@ impl Handle {
     }
 
     /// Stops accepting at once and tells each WebSocket session to close at an instant drawn
-    /// uniformly over `over`
-    /// (SRV-peer-is-host-or-certificate §3),
-    /// so the
-    /// peers come back spread rather than all at once; what is still open [`SPREAD_GRACE`] after
-    /// the window is cut. A window of zero tells them all at once.
+    /// uniformly over `over`, so the peers come back spread rather than all at once; what is still
+    /// open [`SPREAD_GRACE`] after the window is cut. A window of zero tells them all at once.
+    // SRV-peer-is-host-or-certificate §3.
     pub fn drain_spread(&self, over: Duration) {
         *self.spread.lock().expect("spread lock") =
             (!over.is_zero()).then(|| Instant::now() + over);
@@ -197,6 +203,58 @@ pub enum ClientAuth {
     Required { ca_pem: Vec<u8> },
 }
 
+/// Why [`ServerTls::rustls_config`] cannot build a configuration. Each variant names the part
+/// that cannot be used.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ServerTlsError {
+    /// The certificate's PEM holds no certificate or a malformed one.
+    #[error("the TLS certificate: {0}")]
+    Certificate(#[source] PemError),
+    /// The key's PEM holds no key or a malformed one.
+    #[error("the TLS key: {0}")]
+    Key(#[source] PemError),
+    /// The client CA's PEM holds no certificate, a malformed one, or one that cannot be an anchor.
+    #[error("the client CA: {0}")]
+    ClientCa(#[source] PemError),
+    /// The verifier of client certificates cannot be built.
+    #[error("cannot build the client verifier: {0}")]
+    Verifier(#[source] rustls::server::VerifierBuilderError),
+    /// rustls refuses the certificate and the key as a pair.
+    #[error("cannot use the TLS certificate and key: {0}")]
+    Pair(#[source] rustls::Error),
+    /// The ML-DSA certificate's PEM holds no certificate or a malformed one.
+    #[error("the ML-DSA TLS certificate: {0}")]
+    MlDsaCertificate(#[source] PemError),
+    /// The issuer of the ML-DSA certificate cannot be read.
+    #[error("the ML-DSA TLS certificate: cannot read its issuer")]
+    MlDsaIssuer,
+    /// The ML-DSA key's PEM holds no key or a malformed one.
+    #[error("the ML-DSA TLS key: {0}")]
+    MlDsaKey(#[source] PemError),
+    /// rustls refuses the ML-DSA certificate and key as a pair.
+    #[error("cannot use the ML-DSA TLS certificate and key: {0}")]
+    MlDsaPair(#[source] rustls::Error),
+    /// An ML-DSA identity is set, and the build serves none.
+    #[error("the ML-DSA TLS certificate needs a build with the feature `post-quantum`")]
+    MlDsaUnavailable,
+}
+
+/// Why [`Listener::serve`] stopped, or did not start.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ServeError {
+    /// A listener without TLS on an address that is no loopback literal.
+    #[error("refusing to serve {address} without TLS: plaintext is for the loopback alone")]
+    Plaintext {
+        /// The address the listener is bound to.
+        address: SocketAddr,
+    },
+    /// The I/O error that stopped the listener.
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
 /// What a listener serves TLS with.
 #[derive(Clone, Debug)]
 pub struct ServerTls {
@@ -204,30 +262,29 @@ pub struct ServerTls {
     pub identity: Identity,
     pub client_auth: ClientAuth,
     /// A second, ML-DSA-65 chain and key, presented instead of `identity` to a peer whose
-    /// ClientHello names the CA that issued it in `certificate_authorities` and offers `0x0905`
-    /// (SEC-agent-plane-ml-dsa-chains §9). Only a build whose `hivevm-tls` verifies and loads
-    /// ML-DSA-65 serves it; in any other, setting it fails
-    /// [`rustls_config`](Self::rustls_config), naming the feature.
+    /// ClientHello names the CA that issued it in `certificate_authorities` and offers `0x0905`.
+    /// Only a build whose `hivevm-tls` verifies and loads ML-DSA-65 serves it; in any other,
+    /// setting it fails [`rustls_config`](Self::rustls_config), naming the feature.
+    // SEC-agent-plane-ml-dsa-chains §9.
     pub ml_dsa_identity: Option<Identity>,
 }
 
 impl ServerTls {
     /// The rustls configuration for this material, with HTTP/2 and HTTP/1.1 offered by ALPN.
     /// `ml_dsa_65` is whether the build serves an ML-DSA-65 identity, as
-    /// [`hivevm_tls::ml_dsa::available`] answers; a caller passes that answer
-    /// (DEV-post-quantum-in-tls-pki §5).
+    /// [`hivevm_tls::ml_dsa::available`] answers; a caller passes that answer.
     ///
     /// # Errors
     /// Returns an error naming the part — certificate, key, or client CA — that cannot be used,
     /// and one naming the feature when `ml_dsa_identity` is set and `ml_dsa_65` is not.
-    pub fn rustls_config(&self, ml_dsa_65: bool) -> Result<Arc<ServerConfig>, String> {
-        let certs = certificates(&self.identity.cert_pem)
-            .map_err(|e| format!("the TLS certificate: {e}"))?;
-        let key = private_key(&self.identity.key_pem).map_err(|e| format!("the TLS key: {e}"))?;
+    // DEV-post-quantum-in-tls-pki §5.
+    pub fn rustls_config(&self, ml_dsa_65: bool) -> Result<Arc<ServerConfig>, ServerTlsError> {
+        let certs = certificates(&self.identity.cert_pem).map_err(ServerTlsError::Certificate)?;
+        let key = private_key(&self.identity.key_pem).map_err(ServerTlsError::Key)?;
         let builder = match &self.client_auth {
             ClientAuth::None => server_builder().with_no_client_auth(),
             ClientAuth::Optional { ca_pem } | ClientAuth::Required { ca_pem } => {
-                let roots = root_store(ca_pem).map_err(|e| format!("the client CA: {e}"))?;
+                let roots = root_store(ca_pem).map_err(ServerTlsError::ClientCa)?;
                 let verifier = WebPkiClientVerifier::builder_with_provider(
                     Arc::new(roots),
                     Arc::new(provider()),
@@ -237,28 +294,22 @@ impl ServerTls {
                 } else {
                     verifier
                 };
-                let verifier = verifier
-                    .build()
-                    .map_err(|e| format!("cannot build the client verifier: {e}"))?;
+                let verifier = verifier.build().map_err(ServerTlsError::Verifier)?;
                 server_builder().with_client_cert_verifier(verifier)
             }
         };
         let mut config = match &self.ml_dsa_identity {
             None => builder
                 .with_single_cert(certs, key)
-                .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?,
+                .map_err(ServerTlsError::Pair)?,
             Some(ml_dsa) if ml_dsa_65 => {
                 let provider = provider();
                 let classical = rustls::sign::CertifiedKey::from_der(certs, key, &provider)
-                    .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?;
+                    .map_err(ServerTlsError::Pair)?;
                 let chooser = ChooseChain::new(classical, ml_dsa, &provider)?;
                 builder.with_cert_resolver(Arc::new(chooser))
             }
-            Some(_) => {
-                return Err("the ML-DSA TLS certificate needs a build with the feature \
-                            `post-quantum`"
-                    .to_string())
-            }
+            Some(_) => return Err(ServerTlsError::MlDsaUnavailable),
         };
         // `RustlsConfig::from_config` leaves ALPN to the caller, unlike the from-PEM constructors,
         // and without it every HTTP/2 client fails the negotiation.
@@ -271,11 +322,11 @@ impl ServerTls {
     }
 }
 
-/// The chain a listener with two identities presents (SEC-agent-plane-ml-dsa-chains §9): the
-/// ML-DSA one to a peer whose ClientHello names the CA that issued it in
-/// `certificate_authorities` and offers `0x0905`, the classical one to every other peer. The
-/// offered schemes alone never choose the ML-DSA chain, so a stack that offers ML-DSA without
-/// holding this fleet's anchor still gets a chain it can verify.
+/// The chain a listener with two identities presents: the ML-DSA one to a peer whose ClientHello
+/// names the CA that issued it in `certificate_authorities` and offers `0x0905`, the classical one
+/// to every other peer. The offered schemes alone never choose the ML-DSA chain, so a stack that
+/// offers ML-DSA without holding the ML-DSA anchor still gets a chain it can verify.
+// SEC-agent-plane-ml-dsa-chains §9.
 #[derive(Debug)]
 struct ChooseChain {
     classical: Arc<rustls::sign::CertifiedKey>,
@@ -290,14 +341,13 @@ impl ChooseChain {
         classical: rustls::sign::CertifiedKey,
         ml_dsa: &Identity,
         provider: &rustls::crypto::CryptoProvider,
-    ) -> Result<Self, String> {
-        let certs = certificates(&ml_dsa.cert_pem)
-            .map_err(|e| format!("the ML-DSA TLS certificate: {e}"))?;
-        let ml_dsa_issuer = hivevm_tls::ml_dsa::issuer_of(&certs[0])
-            .ok_or("the ML-DSA TLS certificate: cannot read its issuer")?;
-        let key = private_key(&ml_dsa.key_pem).map_err(|e| format!("the ML-DSA TLS key: {e}"))?;
+    ) -> Result<Self, ServerTlsError> {
+        let certs = certificates(&ml_dsa.cert_pem).map_err(ServerTlsError::MlDsaCertificate)?;
+        let ml_dsa_issuer =
+            hivevm_tls::ml_dsa::issuer_of(&certs[0]).ok_or(ServerTlsError::MlDsaIssuer)?;
+        let key = private_key(&ml_dsa.key_pem).map_err(ServerTlsError::MlDsaKey)?;
         let ml_dsa = rustls::sign::CertifiedKey::from_der(certs, key, provider)
-            .map_err(|e| format!("cannot use the ML-DSA TLS certificate and key: {e}"))?;
+            .map_err(ServerTlsError::MlDsaPair)?;
         Ok(Self {
             classical: Arc::new(classical),
             ml_dsa: Arc::new(ml_dsa),
@@ -349,8 +399,8 @@ impl PeerCertificate {
 pub type PastTheCap =
     Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
 
-/// What fell below the write floor of a connection the listener cut
-/// (SEC-writes-held-to-pace-floor §5).
+/// What fell below the write floor of a connection the listener cut.
+// SEC-writes-held-to-pace-floor §5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StalledWrite {
@@ -412,7 +462,8 @@ impl Listener {
     }
 
     /// Replaces [`H2_KEEP_ALIVE_INTERVAL`] and [`H2_KEEP_ALIVE_TIMEOUT`], for a test to drive them
-    /// short: the bounds are no setting (SEC-tls13-bounded-input-capped-waits §20).
+    /// short: the bounds are no setting.
+    // SEC-tls13-bounded-input-capped-waits §20.
     #[cfg(test)]
     fn with_h2_keep_alive(mut self, interval: Duration, timeout: Duration) -> Self {
         self.h2_keep_alive = (interval, timeout);
@@ -422,7 +473,8 @@ impl Listener {
     /// Serves TLS with `config`, usually built by [`ServerTls::rustls_config`].
     ///
     /// The listener chooses the suite by its own order, whatever `config` says, so every TLS
-    /// listener prefers the suites with a 256-bit key (SEC-suites-prefer-256-bit-keys §3).
+    /// listener prefers the suites with a 256-bit key.
+    // SEC-suites-prefer-256-bit-keys §3.
     #[must_use]
     pub fn with_tls(mut self, config: Arc<ServerConfig>) -> Self {
         let mut config = Arc::unwrap_or_clone(config);
@@ -442,18 +494,19 @@ impl Listener {
 
     /// Sets the floor on the pace of bodies and messages, and with it the floor on what the
     /// listener writes: `min_bytes` within every `window`, once a body or a message has begun and
-    /// while bytes wait for the peer (SEC-tls13-bounded-input-capped-waits §18,
-    /// SEC-writes-held-to-pace-floor §1). A listener that is not given one holds [`MIN_PACE_BYTES`]
+    /// while bytes wait for the peer. A listener that is not given one holds [`MIN_PACE_BYTES`]
     /// within every [`PACE_WINDOW`]. Whether the floors are a setting of a product is that
     /// product's rule.
+    // SEC-tls13-bounded-input-capped-waits §18, SEC-writes-held-to-pace-floor §1.
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
         self.pace = (window, min_bytes);
         self
     }
 
-    /// Caps the connections held at once. A connection past the cap is closed on accept, before
-    /// any TLS handshake, and the ones already held keep working (SEC-tls13-bounded-input-capped-waits).
+    /// Caps the connections held at once. A connection past the cap is closed on accept, before any
+    /// TLS handshake, and the ones already held keep working.
+    // SEC-tls13-bounded-input-capped-waits.
     #[must_use]
     pub fn with_max_connections(mut self, max: usize) -> Self {
         self.max_connections = max;
@@ -468,8 +521,8 @@ impl Listener {
     /// seconds drawn from 1 to 30, and the connection is closed after it. A peer that sends the
     /// HTTP/2 preface instead is closed on without an answer. Past the budget a connection is
     /// closed on accept, before any TLS handshake. `refused` is told of each connection answered,
-    /// once its handshake is done, and of each one closed past the budget, on its accept
-    /// (CLT-gateway-bounds-answered-downstreams §2, §5, §6).
+    /// once its handshake is done, and of each one closed past the budget, on its accept.
+    // CLT-gateway-bounds-answered-downstreams §2, §5, §6.
     #[must_use]
     pub fn answering_past_the_cap(
         mut self,
@@ -479,20 +532,20 @@ impl Listener {
         self
     }
 
-    /// Tells the application of each connection cut below the write floor: while bytes wait for
-    /// the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`] of waiting. A window
+    /// Tells the application of each connection cut below the write floor: while bytes wait for the
+    /// peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`] of waiting. A window
     /// passes only when the peer took that many bytes in it. Its clock runs only while bytes wait,
     /// so a window with nothing left waiting is not judged. The bytes are a response frame hyper
     /// holds, one held for HTTP/2 flow control included, and a WebSocket message or close frame
     /// being sent. A window's clock pauses while a response body waits on its own source. A
-    /// connection below the floor ends, every HTTP/2 stream on it
-    /// included, and a WebSocket session on it sends no close frame. Every listener holds that
-    /// floor and logs each cut; `cut` is told of each with the peer's address, the certificate it
-    /// presented, and what fell below (SEC-writes-held-to-pace-floor §1, §2, §5).
+    /// connection below the floor ends, every HTTP/2 stream on it included, and a WebSocket session
+    /// on it sends no close frame. Every listener holds that floor and logs each cut; `cut` is told
+    /// of each with the peer's address, the certificate it presented, and what fell below.
     ///
     /// `cut` runs on the task that polls the connection, inside its read or write. It must not
     /// block and must not wait for anything: an application that records the cut hands it to a
     /// task of its own, and the connection ends without waiting for the record.
+    // SEC-writes-held-to-pace-floor §1, §2, §5.
     #[must_use]
     pub fn telling_stalled_writes(
         mut self,
@@ -505,13 +558,14 @@ impl Listener {
         self
     }
 
-    /// Takes at most `rate` new connections a second
-    /// (SEC-tls13-bounded-input-capped-waits §4). A connection past it is served HTTP/1.1 alone,
-    /// whatever ALPN chose: its one request is answered `503` with a `Retry-After` of whole seconds
-    /// drawn from 1 to 30, so a fleet that comes back at once is spread rather than turned away
-    /// together, and the connection is closed after it. A peer that sends the HTTP/2 preface
-    /// instead is closed on without an answer. The connections already held keep working. Without it, a listener takes new connections as fast as they come; a rate
-    /// of `0` throttles every one, which an application refuses before it gets here.
+    /// Takes at most `rate` new connections a second. A connection past it is served HTTP/1.1
+    /// alone, whatever ALPN chose: its one request is answered `503` with a `Retry-After` of whole
+    /// seconds drawn from 1 to 30, so a fleet that comes back at once is spread rather than turned
+    /// away together, and the connection is closed after it. A peer that sends the HTTP/2 preface
+    /// instead is closed on without an answer. The connections already held keep working. Without
+    /// it, a listener takes new connections as fast as they come; a rate of `0` throttles every
+    /// one, which an application refuses before it gets here.
+    // SEC-tls13-bounded-input-capped-waits §4.
     #[must_use]
     pub fn with_max_new_connections_per_sec(mut self, rate: u32) -> Self {
         self.max_new_per_sec = Some(rate);
@@ -522,18 +576,16 @@ impl Listener {
     /// address as `ConnectInfo<SocketAddr>` and the handshake's [`PeerCertificate`].
     ///
     /// # Errors
-    /// Returns the I/O error that stopped the listener, and refuses a listener without TLS on any
-    /// address but `127.0.0.1` or `::1`.
-    pub async fn serve(self, router: Router) -> io::Result<()> {
+    /// [`ServeError::Io`] with the I/O error that stopped the listener, and
+    /// [`ServeError::Plaintext`] for a listener without TLS on any address but `127.0.0.1` or
+    /// `::1`.
+    pub async fn serve(self, router: Router) -> Result<(), ServeError> {
         // Plaintext is for the loopback alone (specification Q-1): a listener reachable from the
         // network without TLS is refused before it accepts anything.
         if self.tls.is_none() {
             let address = self.listener.local_addr()?;
             if !is_loopback_literal(&address.ip().to_string()) {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!("refusing to serve {address} without TLS: plaintext is for the loopback alone"),
-                ));
+                return Err(ServeError::Plaintext { address });
             }
         }
         // The runtime polls the listener; a blocking one would stall the worker it accepts on.
@@ -608,22 +660,22 @@ impl Listener {
         }
         tasks.abort_all();
         while tasks.join_next().await.is_some() {}
-        served
+        Ok(served?)
     }
 }
 
 /// The header-read bound, with the timer it needs first: without the timer hyper discards the
-/// default, and with the timeout set but no timer it panics. HTTP/2 has no header phase to time,
-/// so it is bounded by its streams and its pings instead (SEC-tls13-bounded-input-capped-waits). Before either, hyper reads the
-/// first bytes to tell the two apart with no timer of its own, so a peer that falls silent before
-/// its first request, after the TCP connection or the TLS handshake, would hold its slot of the
-/// cap for good; the same bound covers the time to the first request.
+/// default, and with the timeout set but no timer it panics. HTTP/2 has no header phase to time, so
+/// it is bounded by its streams and its pings instead. Before either, hyper reads the first bytes
+/// to tell the two apart with no timer of its own, so a peer that falls silent before its first
+/// request, after the TCP connection or the TLS handshake, would hold its slot of the cap for good;
+/// the same bound covers the time to the first request.
 ///
 /// An HTTP/2 stream's queue is capped at one slice of `pace`: hyper hands h2 a frame only while
 /// less than a slice waits there, so less than two slices wait at most. That queue is what a
 /// peer can strand behind a SETTINGS frame that lowers its window, after the body ended; the
-/// floor then judges it as the stream's tail ([`H2Meter`], SEC-writes-held-to-pace-floor §1).
-/// hyper's default is 400 KiB.
+/// floor then judges it as the stream's tail ([`H2Meter`]). hyper's default is 400 KiB.
+// SEC-tls13-bounded-input-capped-waits; SEC-writes-held-to-pace-floor §1.
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
@@ -779,12 +831,13 @@ impl Slots {
     }
 }
 
-/// Sets `TCP_NOTSENT_LOWAT` to the floor, `MIN_PACE_BYTES` unless a test drives it short
-/// (SEC-writes-held-to-pace-floor §6). Without it Linux wakes a blocked writer only once a third of
-/// the send buffer has drained, which on a fast connection grows to megabytes: coarser than the
-/// floor, so a peer that keeps it would be cut. With it a writer is woken once less than half the
-/// threshold waits unsent. It bounds what waits unsent, not what is in flight, so the throughput
-/// stays. A socket that refuses it is logged and kept, as on every system without the option.
+/// Sets `TCP_NOTSENT_LOWAT` to the floor, `MIN_PACE_BYTES` unless a test drives it short. Without
+/// it Linux wakes a blocked writer only once a third of the send buffer has drained, which on a
+/// fast connection grows to megabytes: coarser than the floor, so a peer that keeps it would be
+/// cut. With it a writer is woken once less than half the threshold waits unsent. It bounds what
+/// waits unsent, not what is in flight, so the throughput stays. A socket that refuses it is logged
+/// and kept, as on every system without the option.
+// SEC-writes-held-to-pace-floor §6.
 fn wake_writers_finely(stream: &TcpStream, floor: u64) {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
@@ -816,10 +869,11 @@ fn full() -> io::Error {
 /// A stream that holds one place of its listener until it is dropped: a slot of the cap, or a
 /// place of the answered budget past it.
 ///
-/// It also holds a served connection to the write floor (SEC-writes-held-to-pace-floor §2). hyper
-/// polls the connection's socket whenever its task is woken, and this stream's timer wakes that
-/// task at the end of each window, whatever hyper polls of the bodies. Below the floor every read
-/// and write fails, and hyper ends the connection with every stream on it.
+/// It also holds a served connection to the write floor. hyper polls the connection's socket
+/// whenever its task is woken, and this stream's timer wakes that task at the end of each window,
+/// whatever hyper polls of the bodies. Below the floor every read and write fails, and hyper ends
+/// the connection with every stream on it.
+// SEC-writes-held-to-pace-floor §2.
 struct Counted {
     stream: TcpStream,
     held: Arc<AtomicUsize>,
@@ -944,12 +998,12 @@ fn unavailable() -> axum::response::Response {
         .into_response()
 }
 
-/// Serves a connection answered past the cap or past the rate of new connections, within
-/// `within`, and returns why it is not served on (CLT-gateway-bounds-answered-downstreams §6,
-/// SEC-tls13-bounded-input-capped-waits §4). It is served HTTP/1.1 alone, whatever ALPN chose:
-/// hyper's HTTP/1 connection reads the HTTP/2 preface as an error and closes without an answer.
-/// Its one request is answered [`unavailable`], and keep-alive is off, so the connection closes
-/// after it whatever the request asked for.
+/// Serves a connection answered past the cap or past the rate of new connections, within `within`,
+/// and returns why it is not served on. It is served HTTP/1.1 alone, whatever ALPN chose: hyper's
+/// HTTP/1 connection reads the HTTP/2 preface as an error and closes without an answer. Its one
+/// request is answered [`unavailable`], and keep-alive is off, so the connection closes after it
+/// whatever the request asked for.
+// CLT-gateway-bounds-answered-downstreams §6, SEC-tls13-bounded-input-capped-waits §4.
 async fn answer<S>(stream: S, within: Duration) -> io::Error
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,

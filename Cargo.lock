@@ -1742,6 +1742,7 @@ dependencies = [
  "ring",
  "rustls",
  "socket2",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",

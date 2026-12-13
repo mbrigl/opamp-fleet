@@ -657,9 +657,18 @@ async fn serve() {
             )
         })
         .and_then(|planes| {
-            let agent = planes.agent.rustls_config(ml_dsa_65)?;
-            let operator = planes.operator.rustls_config(ml_dsa_65)?;
-            let enrolment = planes.enrolment.rustls_config(ml_dsa_65)?;
+            let agent = planes
+                .agent
+                .rustls_config(ml_dsa_65)
+                .map_err(|e| e.to_string())?;
+            let operator = planes
+                .operator
+                .rustls_config(ml_dsa_65)
+                .map_err(|e| e.to_string())?;
+            let enrolment = planes
+                .enrolment
+                .rustls_config(ml_dsa_65)
+                .map_err(|e| e.to_string())?;
             Ok((
                 agent,
                 operator,

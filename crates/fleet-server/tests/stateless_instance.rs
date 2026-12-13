@@ -1626,9 +1626,9 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
         let mut socket = hivevm_transport::client::ws::open(
             &format!("wss://127.0.0.1:{agent}/v1/opamp"),
             &Default::default(),
-            Some(hivevm_transport::client::ws::Connector::Rustls(
-                std::sync::Arc::new(tls),
-            )),
+            Some(tokio_tungstenite::Connector::Rustls(std::sync::Arc::new(
+                tls,
+            ))),
             limit,
             // timed: the bound of the opening, which only a defect reaches.
             Duration::from_secs(10),

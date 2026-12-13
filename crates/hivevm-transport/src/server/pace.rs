@@ -1,4 +1,4 @@
-//! The floor on the pace of every request body and every WebSocket message (SEC-tls13-bounded-input-capped-waits §18).
+//! The floor on the pace of every request body and every WebSocket message.
 //!
 //! Nothing a listener serves has a deadline: a large upload over a slow link and a long-lived
 //! session are both legitimate. What is not is a body or a message that has begun and then stalls
@@ -7,13 +7,14 @@
 //! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in flight
 //! is left alone.
 //!
-//! A message is judged by its data frames, read as they arrive (DEV-ten-crates-drivers-apart §5): a
-//! Ping between two fragments of a message is not progress on it, and a peer that only pings has no
-//! message in flight.
+//! A message is judged by its data frames, read as they arrive: a Ping between two fragments of a
+//! message is not progress on it, and a peer that only pings has no message in flight.
 //!
-//! What a listener writes is held to the same floor (SEC-writes-held-to-pace-floor §1): while bytes
-//! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
-//! connection ends.
+//! What a listener writes is held to the same floor: while bytes wait for the peer, it must take
+//! [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the connection ends.
+
+// SEC-tls13-bounded-input-capped-waits §18; DEV-ten-crates-drivers-apart §5;
+// SEC-writes-held-to-pace-floor §1.
 
 use std::collections::HashMap;
 use std::future::Future as _;
@@ -322,9 +323,9 @@ impl Messages {
     }
 }
 
-/// The bytes of one connection that wait for its peer, judged against the floor
-/// (SEC-writes-held-to-pace-floor §1, §2). The listener's stream wrapper judges them from outside
-/// hyper's poll: a body hyper does not poll cannot judge itself.
+/// The bytes of one connection that wait for its peer, judged against the floor. The listener's
+/// stream wrapper judges them from outside hyper's poll: a body hyper does not poll cannot judge
+/// itself.
 ///
 /// Two things wait for a peer:
 /// - the socket: a write of the connection the socket did not take, which is where an HTTP/1.1
@@ -337,6 +338,7 @@ impl Messages {
 /// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
 /// pauses while the socket takes what it is offered, and while a body waits on its own source.
 /// One window below the floor cuts the whole connection.
+// SEC-writes-held-to-pace-floor §1, §2.
 pub(crate) struct Writes {
     pace: Pace,
     peer: Option<SocketAddr>,
@@ -681,7 +683,8 @@ impl Writes {
         })
     }
 
-    /// Logs the cut and tells the application (SEC-writes-held-to-pace-floor §5).
+    /// Logs the cut and tells the application.
+    // SEC-writes-held-to-pace-floor §5.
     fn tell(&self) {
         let write = if self.upgraded.load(Ordering::Acquire) {
             StalledWrite::WebSocket
@@ -743,8 +746,7 @@ const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 /// A served connection's plaintext, read and written through: on an HTTP/2 connection it follows
 /// the frame headers, and the peer's flow-control windows as h2 keeps them. It tells the
 /// connection's [`Writes`] which streams' responses are open, which of them the peer's windows
-/// hold, and how many DATA bytes each was written (SEC-writes-held-to-pace-floor §1). The bytes
-/// themselves are hyper's.
+/// hold, and how many DATA bytes each was written. The bytes themselves are hyper's.
 ///
 /// After a response body ends, h2 may still queue its last frames. A peer that lowers its stream
 /// window by a SETTINGS frame strands them there, with nothing waiting on the socket and no body
@@ -753,6 +755,7 @@ const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 ///
 /// Over TLS it sits above the TLS stream, where the frames are plain. A connection that does not
 /// open with the HTTP/2 preface is passed through untouched.
+// SEC-writes-held-to-pace-floor §1.
 pub(crate) struct H2Meter<S> {
     inner: S,
     writes: Option<Arc<Writes>>,
@@ -1195,7 +1198,8 @@ pub(crate) fn slice_of(pace: Pace) -> usize {
         .clamp(1, 16 * 1024)
 }
 
-/// Holds every response body to its connection's write floor (SEC-writes-held-to-pace-floor §1).
+/// Holds every response body to its connection's write floor.
+// SEC-writes-held-to-pace-floor §1.
 pub(crate) async fn responses(request: Request, next: Next) -> Response {
     let Some(WriteFloor(writes)) = request.extensions().get::<WriteFloor>().cloned() else {
         return next.run(request).await;
