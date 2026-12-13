@@ -7,6 +7,7 @@ pub mod bootstrap;
 pub mod ca;
 pub mod enrolment;
 pub mod enrolment_token;
+pub mod error;
 pub mod pkcs11;
 pub mod pki;
 pub mod revocation;

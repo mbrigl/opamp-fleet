@@ -77,20 +77,17 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
 /// (PKG-signed-packages-and-delivery, DEV-ten-crates-drivers-apart §17).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
+    use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     use hivevm_archive::ArchiveError;
-    let wrong_key =
-        "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
     match error {
-        ArchiveError::KeyRequired => {
-            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
-        }
-        ArchiveError::WrongKey(None) => wrong_key.to_string(),
-        ArchiveError::WrongKey(Some(reason)) => format!("{wrong_key} ({reason})"),
+        ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
+        ArchiveError::WrongKey(None) => ARCHIVE_KEY_WRONG.to_string(),
+        ArchiveError::WrongKey(Some(reason)) => format!("{ARCHIVE_KEY_WRONG} ({reason})"),
         ArchiveError::EncryptedZipMember(name) => format!(
             "the archive holds an encrypted member ({name:?}) — an encrypted artifact is a .7z with \
              [packages] archive_key, not a zip"
         ),
-        other => other.to_string(),
+        other => crate::error::with_causes(&other),
     }
 }
 

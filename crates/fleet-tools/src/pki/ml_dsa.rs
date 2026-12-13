@@ -33,16 +33,24 @@ pub(super) fn authority(
     organization: &Organization,
     days: u32,
 ) -> Result<(String, Zeroizing<String>, MlDsaAuthority), String> {
-    let key = MlDsaKey::generate().map_err(|e| e.to_string())?;
-    let key_pem = key.to_pkcs8_pem().map_err(|e| e.to_string())?;
+    let key = MlDsaKey::generate().map_err(|e| crate::error::with_causes(&e))?;
+    let key_pem = key
+        .to_pkcs8_pem()
+        .map_err(|e| crate::error::with_causes(&e))?;
     let (_, not_after, _) = life(days, None)?;
     let authority = Authority::self_signed(
         key,
         &name(organization, common_name),
         SystemTime::from(not_after),
     )
-    .map_err(|e| format!("cannot make the {common_name}: {e}"))?;
-    let cert_pem = certificate_pem(authority.certificate()).map_err(|e| e.to_string())?;
+    .map_err(|e| {
+        format!(
+            "cannot make the {common_name}: {}",
+            crate::error::with_causes(&e)
+        )
+    })?;
+    let cert_pem =
+        certificate_pem(authority.certificate()).map_err(|e| crate::error::with_causes(&e))?;
     // The end as the certificate carries it, to the second.
     let end =
         fleet_core::ending::read::Ending::read(Path::new(common_name), authority.certificate())?
@@ -67,18 +75,23 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let der = hivevm_tls::first_certificate(&cert_pem)
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let key_pem = Zeroizing::new(
         std::fs::read_to_string(&key_file)
             .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?,
     );
-    let key = match Key::from_pem(&key_pem).map_err(|e| format!("{}: {e}", key_file.display()))? {
+    let key = match Key::from_pem(&key_pem)
+        .map_err(|e| crate::error::with_causes(&e))
+        .map_err(|e| format!("{}: {e}", key_file.display()))?
+    {
         Key::MlDsa65(key) => key,
         Key::Classical(_) => {
             return Err(format!("{} holds no ML-DSA-65 key", key_file.display()));
         }
     };
     let authority = Authority::new(der.as_ref(), key)
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("{} and {}: {e}", cert_file.display(), key_file.display()))?;
     let end = fleet_core::ending::read::Ending::read(&cert_file, der.as_ref())?.not_after;
     let (common_name, organization) = super::subject_of(&cert_file, der.as_ref())?;
@@ -99,7 +112,7 @@ pub(super) fn server_certificate(
     organization: &Organization,
     days: u32,
 ) -> Result<Made, String> {
-    let key = MlDsaKey::generate().map_err(|e| e.to_string())?;
+    let key = MlDsaKey::generate().map_err(|e| crate::error::with_causes(&e))?;
     let (_, not_after, cut) = life(days, Some(ca.end))?;
     let names = super::with_loopback(names)
         .iter()
@@ -114,15 +127,18 @@ pub(super) fn server_certificate(
                 &naming::leaf_common_name(&ca.common_name),
             ),
             names,
-            key: key.spki().map_err(|e| e.to_string())?,
+            key: key.spki().map_err(|e| crate::error::with_causes(&e))?,
             skew: std::time::Duration::from_secs(CLOCK_SKEW.whole_seconds().unsigned_abs()),
             not_after: SystemTime::from(not_after),
         })
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot sign with the {}: {e}", ca.common_name))?;
     let serial = fleet_core::ending::read::Ending::read(Path::new(&ca.common_name), &der)?.serial;
     Ok(Made {
-        cert_pem: certificate_pem(&der).map_err(|e| e.to_string())?,
-        key_pem: key.to_pkcs8_pem().map_err(|e| e.to_string())?,
+        cert_pem: certificate_pem(&der).map_err(|e| crate::error::with_causes(&e))?,
+        key_pem: key
+            .to_pkcs8_pem()
+            .map_err(|e| crate::error::with_causes(&e))?,
         serial,
         cut,
     })
@@ -133,8 +149,13 @@ fn general_name(san: &SanType) -> Result<AltName, String> {
     match san {
         SanType::DnsName(dns) => {
             let name = AltName::Dns(dns.as_str().to_string());
-            name.encodable()
-                .map_err(|e| format!("--name {:?}: {e}", dns.as_str()))?;
+            name.encodable().map_err(|e| {
+                format!(
+                    "--name {:?}: {}",
+                    dns.as_str(),
+                    crate::error::with_causes(&e)
+                )
+            })?;
             Ok(name)
         }
         SanType::IpAddress(ip) => Ok(AltName::Ip(*ip)),

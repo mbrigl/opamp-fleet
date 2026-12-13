@@ -365,9 +365,12 @@ fn unusable_material_names_the_part() {
         client_auth: ClientAuth::None,
     }
     .rustls_config(true)
-    .expect_err("no key")
-    .to_string();
-    assert!(error.starts_with("the TLS key:"), "{error}");
+    .expect_err("no key");
+    assert_eq!(error.to_string(), "the TLS key");
+    assert!(
+        std::error::Error::source(&error).is_some(),
+        "the PEM's error is the source"
+    );
 }
 
 /// A build without ML-DSA-65 refuses an ML-DSA identity before anything listens, with the text

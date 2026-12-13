@@ -344,12 +344,22 @@ fn timed_out(message: String) -> Connect {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Connect {
-    /// The endpoint is not a WebSocket URL; trying again will not help.
+    /// The endpoint is not a WebSocket URL; trying again will not help. It carries what is wrong,
+    /// which the message is.
     #[error("{0}")]
     InvalidEndpoint(String),
+    /// The endpoint does not parse as a WebSocket request; trying again will not help.
+    #[error("invalid endpoint {endpoint}")]
+    UnparsedEndpoint {
+        /// The endpoint.
+        endpoint: String,
+        /// Why it does not parse.
+        #[source]
+        error: WsError,
+    },
     /// The server could not be reached, or it refused the upgrade.
-    #[error("{0}")]
-    Refused(#[source] WsError),
+    #[error(transparent)]
+    Refused(WsError),
     /// The proxy answered the `CONNECT` with anything but a 200, with a head past 8 KiB, or with
     /// bytes past its head. A 407 says the proxy demands credentials, or, to a `CONNECT` that
     /// carried them, that it refused them.
@@ -370,9 +380,13 @@ fn target(
     ),
     Connect,
 > {
-    let mut request = endpoint
-        .into_client_request()
-        .map_err(|e| Connect::InvalidEndpoint(format!("invalid endpoint {endpoint}: {e}")))?;
+    let mut request =
+        endpoint
+            .into_client_request()
+            .map_err(|error| Connect::UnparsedEndpoint {
+                endpoint: endpoint.to_owned(),
+                error,
+            })?;
     request.headers_mut().extend(headers.clone());
     let uri = request.uri();
     let host = uri

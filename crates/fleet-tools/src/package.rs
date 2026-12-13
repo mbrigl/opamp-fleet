@@ -395,12 +395,13 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
                                     (use --format 7z)"
                             .to_string());
                     }
-                    archive::pack::tar_gz(&program, &member, &out).map_err(|e| e.to_string())?;
+                    archive::pack::tar_gz(&program, &member, &out)
+                        .map_err(|e| crate::error::with_causes(&e))?;
                 }
                 Format::SevenZ => {
                     let archive_key = archive_key.as_deref().map(String::as_str);
                     archive::pack::seven_z(&program, &member, &out, archive_key)
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| crate::error::with_causes(&e))?;
                     read_back_7z(&program, &member, &out, archive_key)?;
                 }
             }
@@ -512,15 +513,12 @@ enum ReadBack {
 /// where the key is at fault, which names the setting a Client takes it in, `[packages]
 /// archive_key`.
 fn unpack_error(error: archive::ArchiveError) -> String {
-    let wrong_key =
-        "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+    use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     match error {
-        archive::ArchiveError::KeyRequired => {
-            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
-        }
-        archive::ArchiveError::WrongKey(None) => wrong_key.to_string(),
-        archive::ArchiveError::WrongKey(Some(reason)) => format!("{wrong_key} ({reason})"),
-        other => other.to_string(),
+        archive::ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
+        archive::ArchiveError::WrongKey(None) => ARCHIVE_KEY_WRONG.to_string(),
+        archive::ArchiveError::WrongKey(Some(reason)) => format!("{ARCHIVE_KEY_WRONG} ({reason})"),
+        other => crate::error::with_causes(&other),
     }
 }
 
@@ -641,7 +639,7 @@ pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), Strin
         .map_err(|_| "cannot generate a key".to_string())?;
     let public_key = hex::encode(
         MlDsaKey::from_seed(&seed)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| crate::error::with_causes(&e))?
             .public_key(),
     );
     Ok((seed, public_key))
@@ -703,7 +701,7 @@ fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
             bytes.len()
         ));
     }
-    MlDsaKey::from_seed(&bytes).map_err(|e| e.to_string())
+    MlDsaKey::from_seed(&bytes).map_err(|e| crate::error::with_causes(&e))
 }
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and

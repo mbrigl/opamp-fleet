@@ -223,7 +223,7 @@ async fn fetch_within(
         hivevm_tls::client::Timeouts::Total(Duration::from_secs(30)),
         config.http_proxy(),
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::error::with_causes(&e))?;
     // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-bootstrap-ca-optional §3).
     let mut request = client.get(&url);
     if let Some(etag) = list.etag() {
@@ -260,7 +260,7 @@ pub(crate) fn unreadable(error: &hivevm_transport::response::ReadError) -> Strin
             format!("it exceeds {limit} bytes")
         }
         ReadError::Failed(e) => e.to_string(),
-        _ => error.to_string(),
+        _ => crate::error::with_causes(error),
     }
 }
 

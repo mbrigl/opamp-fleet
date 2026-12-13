@@ -30,5 +30,6 @@
 docs/adr/README.md merge=adr-index
 
 # A fuzz seed is the exact bytes a parser reads, and an answer of HTTP is text with CRLF, which
-# 'text=auto' would turn into LF on the way in.
+# 'text=auto' would turn into LF on the way in. scripts/check-fuzz-targets.sh fails on a seed this
+# line no longer covers.
 fuzz/seeds/** binary

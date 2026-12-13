@@ -289,7 +289,10 @@ fn add_roots(roots: &mut rustls::RootCertStore, path: &Path) -> Result<(), Strin
     let named =
         |e: &dyn std::fmt::Display| format!("[audit.export] ca_file {}: {e}", path.display());
     let pem = std::fs::read(path).map_err(|e| named(&e))?;
-    for certificate in hivevm_tls::certificates(&pem).map_err(|e| named(&e))? {
+    for certificate in hivevm_tls::certificates(&pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
+        .map_err(|e| named(&e))?
+    {
         roots.add(certificate).map_err(|e| named(&e))?;
     }
     Ok(())

@@ -60,6 +60,7 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-fuzz
+      # The script passes the longest input, past the largest read bound a target asserts.
       - name: Fuzz ${{ matrix.target }}
         run: bash scripts/check-fuzz.sh "${{ matrix.target }}" "$SECONDS_PER_TARGET"
       # A crash leaves its input under fuzz/artifacts/; keep it, so the failure can be replayed.

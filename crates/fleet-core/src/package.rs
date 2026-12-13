@@ -61,6 +61,17 @@ pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
     (pair.len() == PAIR_LEN).then(|| pair.split_at(ED25519_SIGNATURE_LEN))
 }
 
+/// What the Client and the operator tool say of an encrypted archive opened without a key: the
+/// setting an operator fixes, `[packages] archive_key` (PKG-signed-packages-and-delivery). Each
+/// program maps its archive error to it, so the wording stands here once.
+pub const ARCHIVE_KEY_REQUIRED: &str =
+    "the archive is encrypted; set [packages] archive_key in supervisor.toml";
+
+/// What both programs say of an archive the key does not open, or a damaged one; a reason the
+/// archive gave follows in parentheses.
+pub const ARCHIVE_KEY_WRONG: &str =
+    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+
 /// The raw ML-DSA-65 public key of its hex form, as `verification_key_ml_dsa` takes it
 /// (PKG-signatures-hybrid-ml-dsa §5). Every encoding of [`hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN`]
 /// bytes is a key, so the length is the whole check; `pair::MlDsa65Key` decodes it.

@@ -68,6 +68,12 @@
 #      ADR link agreement: a Markdown link whose text cites an ADR points at that ADR's own
 #      file — the identifier and the file it links to must name the same decision
 #      (docs/adr/README.md).
+#   docs/adr-backlog-links
+#      No ADR links a backlog entry: a relative Markdown link from an ADR in force into
+#      docs/backlog/ fails. A backlog entry is deleted once it is acted on, and the link then
+#      breaks docs/links on a record that may change only on the human's instruction, as the
+#      link of DEV-post-quantum-in-tls-pki did (fa497a382). An ADR cites an entry by a permalink,
+#      at the commit that holds it, or names its path in a code span.
 #   docs/adr-header
 #      ADR header hygiene: every ADR's '**Status:**' line carries exactly one legend emoji and
 #      the word that belongs to it, and no ADR still contains the instruction paragraph from
@@ -1020,6 +1026,28 @@ check_adr_link_targets() {  # docs/adr-link-targets
   done
 }
 
+check_adr_backlog_links() {  # docs/adr-backlog-links
+  local f rel linkexpr target dir backlog
+  backlog="$ROOT/docs/backlog"
+  for f in "${ADR_LIST[@]}"; do
+    is_inactive_adr "$f" && continue
+    rel="${f#"$ROOT"/}"
+    while IFS= read -r linkexpr; do
+      [[ -n "$linkexpr" ]] || continue
+      link_target "$linkexpr"
+      target="${LINK_TARGET%%#*}"
+      case "$target" in ''|*://*|mailto:*) continue ;; esac
+      # The directory the link leads to or into, resolved; one that does not exist leads nowhere,
+      # which docs/links reports.
+      dir="${f%/*}/$target"
+      [[ -d "$dir" ]] || dir="${dir%/*}"
+      dir="$(cd "$dir" 2>/dev/null && pwd)" || continue
+      [[ "$dir" == "$backlog" || "$dir" == "$backlog"/* ]] \
+        && add_error "$rel: link '$linkexpr' leads into docs/backlog/, whose entries are deleted once acted on — cite the entry by a permalink at a commit, or name its path in a code span [docs/adr-backlog-links:relative]"
+    done <<< "${MD_LINKS["$f"]-}"
+  done
+}
+
 check_check_lists() {  # docs/check-lists
   local rel_wf=".github/workflows/checks.yml" rel_all="scripts/check-all.sh"
   local wf="$ROOT/$rel_wf" all="$ROOT/$rel_all" readme="$ROOT/CONTRIBUTING.md"
@@ -1496,6 +1524,7 @@ check_relative_links
 check_section_refs
 check_adr_refs
 check_adr_link_targets
+check_adr_backlog_links
 check_check_lists
 check_project_layout
 check_skill_pointers

@@ -33,6 +33,12 @@ skimmed. The design revision drops what prevented nothing
   check cannot: whether a reason holds, and whether a listed literal is a wait that needs one.
   Review also catches the waits the sensor misses, a bare `sleep(` after a `use` or a `Duration`
   held in a constant.
+- **A test helper names each bound a dependency waits on** — where a dependency's builder holds
+  a timeout by default, the helper sets it under a constant with its `// timed:` reason, as its
+  own waits carry theirs
+  ([DEV-timed-waits-need-reasons](adr/DEV-timed-waits-need-reasons.md)). The sensor sees no
+  default, and chromiumoxide's start of 20 seconds turned all four browser tests red in CI
+  (f9257a1e6, #299).
 - **A test fails where what it decides is gone** — before a test is handed off, its author asks
   whether it would still pass without the path or the rule it names. One that takes the same
   answer from two paths decides neither: the test that a Plugin's program runs through the second

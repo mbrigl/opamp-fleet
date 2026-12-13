@@ -273,6 +273,7 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
         client_auth: ClientAuth::None,
     }
     .rustls_config(hivevm_tls::ml_dsa::available())
+    .map_err(|e| crate::trust::error::with_causes(&e))
     .map_err(|e| {
         format!(
             "[rest.tls] key_file {} does not serve with cert_file {}: {e}",
@@ -286,7 +287,9 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
 /// A certificate chain and its key, each file read and checked to hold what it is named for.
 fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     let cert_pem = read(cert_file)?;
-    hivevm_tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e.to_string()))?;
+    hivevm_tls::certificates(&cert_pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
+        .map_err(|e| in_file(cert_file, &e.to_string()))?;
     // Read, and parsed, in buffers wiped when they are dropped
     // (SEC-secrets-wiped-client-copies-locked §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
@@ -305,6 +308,7 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
     let pem = std::str::from_utf8(&identity.key_pem)
         .map_err(|_| format!("[tls] key_file_ml_dsa {} is no PEM", key_file.display()))?;
     let key = match Key::from_pem(pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("[tls] key_file_ml_dsa {}: {e}", key_file.display()))?
     {
         Key::MlDsa65(key) => key,
@@ -316,10 +320,16 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
         }
     };
     let certificate = hivevm_tls::first_certificate(&identity.cert_pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| in_file(cert_file, &e.to_string()))?;
     let (_, parsed) = X509Certificate::from_der(certificate.as_ref())
         .map_err(|e| format!("cannot parse {}: {e}", cert_file.display()))?;
-    if parsed.public_key().raw != key.spki().map_err(|e| e.to_string())?.as_slice() {
+    if parsed.public_key().raw
+        != key
+            .spki()
+            .map_err(|e| crate::trust::error::with_causes(&e))?
+            .as_slice()
+    {
         return Err(format!(
             "[tls] key_file_ml_dsa {} is not the key of cert_file_ml_dsa {}",
             key_file.display(),
@@ -354,10 +364,13 @@ fn authorities_of(role: &str, cas: &[Ca]) -> Vec<Authority> {
 /// Every certificate in a CA file, read once.
 fn cas(path: &Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
     hivevm_tls::certificates(pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| in_file(path, &e.to_string()))?
         .iter()
         .map(|der| {
-            Ca::of(der.as_ref()).map_err(|e| format!("cannot parse {}: {e}", path.display()))
+            Ca::of(der.as_ref())
+                .map_err(|e| crate::trust::error::with_causes(&e))
+                .map_err(|e| format!("cannot parse {}: {e}", path.display()))
         })
         .collect()
 }

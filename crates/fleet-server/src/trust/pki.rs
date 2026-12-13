@@ -22,6 +22,7 @@ pub use fleet_core::ending::read::Ending;
 pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     let der = hivevm_tls::first_certificate(&pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     Ending::read(file, der.as_ref())
 }
@@ -35,6 +36,7 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
 pub fn read_endings(file: &Path) -> Result<Vec<Ending>, String> {
     let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     hivevm_tls::certificates(&pem)
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?
         .iter()
         .map(|der| Ending::read(file, der.as_ref()))

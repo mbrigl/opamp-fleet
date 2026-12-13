@@ -142,9 +142,14 @@ struct MlDsaKey {
 impl MlDsaKey {
     /// `key`, with its public key encoded once.
     fn new(key: hivevm_pki::ml_dsa::MlDsaKey) -> Result<Self, rustls::Error> {
-        let spki = key
-            .spki()
-            .map_err(|e| rustls::Error::General(e.to_string()))?;
+        let spki = key.spki().map_err(|e| {
+            // rustls carries text alone, so the cause `hivevm-pki` leaves to `source()` is
+            // written after its message.
+            let cause = std::error::Error::source(&e)
+                .map(|cause| format!(": {cause}"))
+                .unwrap_or_default();
+            rustls::Error::General(format!("{e}{cause}"))
+        })?;
         Ok(Self {
             key: Arc::new(key),
             spki,

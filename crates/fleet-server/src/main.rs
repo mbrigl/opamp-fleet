@@ -660,15 +660,15 @@ async fn serve() {
             let agent = planes
                 .agent
                 .rustls_config(ml_dsa_65)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| fleet_server::trust::error::with_causes(&e))?;
             let operator = planes
                 .operator
                 .rustls_config(ml_dsa_65)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| fleet_server::trust::error::with_causes(&e))?;
             let enrolment = planes
                 .enrolment
                 .rustls_config(ml_dsa_65)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| fleet_server::trust::error::with_causes(&e))?;
             Ok((
                 agent,
                 operator,
@@ -1186,7 +1186,8 @@ async fn serve() {
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
     let read_certificate = |pem: &str| {
-        let der = hivevm_tls::certificates(pem.as_bytes()).map_err(|e| e.to_string())?;
+        let der = hivevm_tls::certificates(pem.as_bytes())
+            .map_err(|e| fleet_server::trust::error::with_causes(&e))?;
         fleet_server::trust::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
     };
     match state.take_back_unregistered_approvals(&read_certificate) {

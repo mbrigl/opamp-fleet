@@ -87,7 +87,7 @@ impl AltName {
     pub fn encodable(&self) -> Result<(), crate::Error> {
         match self {
             AltName::Dns(text) | AltName::Uri(text) if !text.is_ascii() => {
-                Err(crate::Error::Name(NOT_IA5.to_string()))
+                Err(crate::Error::Name(NOT_IA5.into()))
             }
             _ => Ok(()),
         }

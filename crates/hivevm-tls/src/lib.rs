@@ -139,16 +139,16 @@ pub fn client_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::W
 #[non_exhaustive]
 pub enum PemError {
     /// A certificate block is malformed.
-    #[error("cannot parse a certificate: {0}")]
+    #[error("cannot parse a certificate")]
     Certificate(#[source] rustls::pki_types::pem::Error),
     /// The PEM holds no certificate.
     #[error("no certificates")]
     NoCertificate,
     /// The PEM holds no private key, or a malformed one.
-    #[error("cannot parse a private key: {0}")]
+    #[error("cannot parse a private key")]
     PrivateKey(#[source] rustls::pki_types::pem::Error),
     /// A certificate cannot be a trust anchor.
-    #[error("cannot trust a certificate: {0}")]
+    #[error("cannot trust a certificate")]
     Anchor(#[source] rustls::Error),
 }
 

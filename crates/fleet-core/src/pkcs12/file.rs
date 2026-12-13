@@ -25,7 +25,7 @@ pub fn seal(
         password,
         ITERATIONS,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| crate::error::pki(&e))
 }
 
 /// The certificate and key in the bootstrap file `bytes`, under `password`
@@ -68,10 +68,10 @@ mod tests {
         let opened = open(&file, PASSWORD).expect("opened");
         assert_eq!(opened.certificate_der, certificate);
         assert_eq!(*opened.private_key_der, key);
-        assert_eq!(
+        assert!(matches!(
             open(&file, "a wrong password"),
             Err(OpenError::WrongPassword)
-        );
+        ));
         assert!(
             !format!("{opened:?}").contains(&format!("{:?}", &key[..8])),
             "Debug names no key"
@@ -87,7 +87,10 @@ mod tests {
             identity.private_key_der
         }
         let opens: fn(&[u8], &str) -> Result<Identity, OpenError> = open;
-        assert!(matches!(opens(b"", PASSWORD), Err(OpenError::Invalid(_))));
+        assert!(matches!(
+            opens(b"", PASSWORD),
+            Err(OpenError::Unreadable { .. })
+        ));
         let identity = Identity {
             certificate_der: Vec::new(),
             private_key_der: Zeroizing::new(vec![1, 2, 3]),
@@ -127,7 +130,10 @@ mod tests {
         ));
         assert!(matches!(
             open(b"not der", PASSWORD),
-            Err(OpenError::Invalid(_))
+            Err(OpenError::Unreadable {
+                what: "not a PKCS#12 file",
+                ..
+            })
         ));
 
         let (certificate, key) = pair("bootstrap");

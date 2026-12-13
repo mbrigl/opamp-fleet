@@ -238,7 +238,9 @@ Eleven crates in one workspace
   skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
   CA's certificate and a key the program read: the crate opens no file. Every failure is the one
   error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
-  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). Behind the feature
+  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). As in every
+  library, a variant carries its cause as its `source()` and leaves it out of its message; a
+  variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
   within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
   drop. In every build, the
@@ -303,7 +305,10 @@ Eleven crates in one workspace
   the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
-  reads (`revocation_list`), the reading of a password file by a reader the program hands in
+  reads (`revocation_list`), a library's error printed with the causes it leaves to `source()`
+  (`error::with_causes`), which the module `error` of the Server, the Client and the operator tool
+  each calls with the libraries' error types it knows, the reading of a password file by a reader
+  the program hands in
   (`password`), and a bootstrap identity as PEM (`identity`), opened from a PKCS#12 file by the
   adapter `identity::pkcs12` — the last two shared by the Client and the operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
@@ -503,7 +508,8 @@ nowhere and the test does not exempt it.
   ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). From the bottom:
   `domain`, the values and ports without a plane, among them the ports of time in `domain::time` and
   the lease's proof in `domain::lease`; `trust`, admission, certificates and revocation, with the
-  signing ports in `trust::signing`; `fleet`, the OpAMP delivery with its ranked contexts; `stores`,
+  signing ports in `trust::signing` and the libraries' errors printed with their causes in
+  `trust::error`; `fleet`, the OpAMP delivery with its ranked contexts; `stores`,
   the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
   `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
   each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,

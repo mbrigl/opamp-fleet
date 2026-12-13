@@ -6,12 +6,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// Why a program is not packed. Each variant names the file it failed on and carries the reason.
+/// Why a program is not packed. Each variant names the file it failed on and carries the error
+/// as its [`source`](std::error::Error::source), which its message leaves out.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum PackError {
     /// The program cannot be opened or read.
-    #[error("cannot read {}: {error}", path.display())]
+    #[error("cannot read {}", path.display())]
     Read {
         /// The program.
         path: PathBuf,
@@ -20,7 +21,7 @@ pub enum PackError {
         error: std::io::Error,
     },
     /// The program's size cannot be read.
-    #[error("cannot stat {}: {error}", path.display())]
+    #[error("cannot stat {}", path.display())]
     Stat {
         /// The program.
         path: PathBuf,
@@ -29,28 +30,31 @@ pub enum PackError {
         error: std::io::Error,
     },
     /// The archive cannot be created or written.
-    #[error("cannot write {}: {error}", path.display())]
+    #[error("cannot write {}", path.display())]
     Write {
         /// The archive.
         path: PathBuf,
-        /// What the writer said.
-        error: String,
+        /// The writer's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The program cannot be added to the archive.
-    #[error("cannot pack {}: {error}", path.display())]
+    #[error("cannot pack {}", path.display())]
     Pack {
         /// The program.
         path: PathBuf,
-        /// What the writer said.
-        error: String,
+        /// The writer's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The archive cannot be completed.
-    #[error("cannot finish {}: {error}", path.display())]
+    #[error("cannot finish {}", path.display())]
     Finish {
         /// The archive.
         path: PathBuf,
-        /// What the writer said.
-        error: String,
+        /// The writer's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
     },
 }
 
@@ -74,7 +78,7 @@ pub fn tar_gz(program: &Path, member: &str, out: &Path) -> Result<(), PackError>
         .len();
     let file = std::fs::File::create(out).map_err(|e| PackError::Write {
         path: out.to_path_buf(),
-        error: e.to_string(),
+        error: Box::new(e),
     })?;
     let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
         file,
@@ -94,18 +98,18 @@ pub fn tar_gz(program: &Path, member: &str, out: &Path) -> Result<(), PackError>
         .append_data(&mut header, member, &mut source)
         .map_err(|e| PackError::Write {
             path: out.to_path_buf(),
-            error: e.to_string(),
+            error: Box::new(e),
         })?;
     builder
         .into_inner()
         .map_err(|e| PackError::Finish {
             path: out.to_path_buf(),
-            error: e.to_string(),
+            error: Box::new(e),
         })?
         .finish()
         .map_err(|e| PackError::Finish {
             path: out.to_path_buf(),
-            error: e.to_string(),
+            error: Box::new(e),
         })?;
     Ok(())
 }
@@ -128,7 +132,7 @@ pub fn seven_z(
     })?;
     let mut writer = sevenz_rust2::ArchiveWriter::create(out).map_err(|e| PackError::Write {
         path: out.to_path_buf(),
-        error: e.to_string(),
+        error: Box::new(e),
     })?;
     if let Some(key) = key {
         // AES first, then the compressor — the order the crate's own encryption tests use.
@@ -160,11 +164,11 @@ pub fn seven_z(
         .push_archive_entry(entry, Some(source))
         .map_err(|e| PackError::Pack {
             path: program.to_path_buf(),
-            error: e.to_string(),
+            error: Box::new(e),
         })?;
     writer.finish().map_err(|e| PackError::Finish {
         path: out.to_path_buf(),
-        error: e.to_string(),
+        error: Box::new(e),
     })?;
     Ok(())
 }

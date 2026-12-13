@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 #
 # Git pre-commit hook: no commit on main; on any other branch a commit only while the
-# documentation check passes, and the commit that concludes a conflicted merge only off a feat/
-# branch and while all the checks pass on it.
+# documentation check and the comment width check pass, and the commit that concludes a conflicted
+# merge only off a feat/ branch and while all the checks pass on it.
 #
 # An agent commits on a branch, never on main, and changes reach main through a pull request
 # (NUC-main-only-via-pr §1, §4). A permission prompt cannot decide this — it asks a human about a
 # command, not about the branch it lands on — so the repository's own hook does, for every agent and
 # every human alike. The hooks run the checks before a commit (NUC-checks-are-bash §6):
-# scripts/check-docs.sh takes about a second and runs on every commit. It reads the working tree,
-# so a partial commit is judged on more than it holds. A merge that stops on a conflict is
-# concluded by 'git commit', which runs this hook and not pre-merge-commit; its resolution is
-# written by hand, so all of scripts/check-all.sh runs on it, with --changed as before a push. A
-# feat/ branch carries no merge commit (NUC-main-only-via-pr §5), so its conclusion there is
-# refused, as pre-merge-commit refuses the merge.
+# scripts/check-docs.sh takes about a second and runs on every commit, and so does
+# scripts/check-comment-width.sh, which takes less, so that a wide comment is wrapped in the commit
+# that writes it, and it reads what the commit adds to HEAD alone, not what the branch or the
+# tree held before, and not a first commit, which has no HEAD. Both read the working tree, so a
+# partial commit is judged on more than it holds.
+# A merge that stops on a conflict is concluded by 'git commit', which runs this hook and not
+# pre-merge-commit; its resolution is written by hand, so all of scripts/check-all.sh runs on it,
+# with --changed as before a push. A feat/ branch carries no merge commit
+# (NUC-main-only-via-pr §5), so its conclusion there is refused, as pre-merge-commit refuses the
+# merge.
 # Enabled as the "Git hooks" of CONTRIBUTING.md says.
 #
 # Bypassable with 'git commit --no-verify'; NUC-main-only-via-pr §6 says who may.
@@ -50,6 +54,12 @@ elif [[ -n "$root" && -f "$root/scripts/check-docs.sh" ]] \
      && ! bash "$root/scripts/check-docs.sh"; then
   echo >&2
   echo "pre-commit: refused — the documentation check is red, and the checks pass before a commit (NUC-checks-are-bash §6). It reads the working tree, so fix what it names there, staged or not, then commit again." >&2
+  exit 1
+elif [[ -n "$root" && -f "$root/scripts/check-comment-width.sh" ]] \
+     && git rev-parse -q --verify HEAD >/dev/null \
+     && ! bash "$root/scripts/check-comment-width.sh" --worktree HEAD; then
+  echo >&2
+  echo "pre-commit: refused — the comment width check is red, and the checks pass before a commit (NUC-checks-are-bash §6). It reads the working tree, so wrap what it names there, staged or not, then commit again." >&2
   exit 1
 fi
 

@@ -11,7 +11,7 @@
 # finds.
 #
 # Verifies: NUC-main-only-via-pr NUC-checks-are-bash
-# Inputs: .githooks/ scripts/lib/
+# Inputs: .githooks/ scripts/lib/ scripts/check-comment-width.sh
 #
 # Usage:
 #     scripts/test-git-hooks.sh
@@ -105,6 +105,33 @@ expect refuse "a commit on a branch while the documentation check is red, naming
 expect refuse "the commit refusal shows the documentation check's output" "$d" "docs output for the test" \
   commit -q --allow-empty -m x
 docs "$d" 0 && expect pass "a commit while the documentation check is green" "$d" "" commit -q --allow-empty -m x
+
+# The comment width check runs before a commit as it is, so the refusal names the line. It reads
+# what the commit adds: the check's own scripts, whose comment lines a re-cut of the record may
+# widen, and a wide line that stood on the branch before, both committed here without the hooks,
+# hold no commit back.
+d="$(repo comment-width)"
+git -C "${d:?}" switch -q -c feature
+mkdir -p "$d/scripts" "$d/src"
+cp "$ROOT/scripts/check-comment-width.sh" "$d/scripts/"
+cp -R "$ROOT/scripts/lib" "$d/scripts/"
+printf '// %s\n' "$(printf 'word %.0s' {1..20})" > "$d/src/old.rs"
+g "$d" add scripts src
+expect pass "the fixture's scripts and a wide line, committed without the hooks" "$d" "" \
+  -c core.hooksPath=/dev/null commit -q -m "the comment width check, and a wide line"
+printf '// %s\n' "$(printf 'word %.0s' {1..20})" > "$d/src/lib.rs"
+g "$d" add src
+expect refuse "a commit of a comment line over 100 columns, naming the clause" "$d" \
+  "pre-commit: refused — the comment width check is red, and the checks pass before a commit (NUC-checks-are-bash §6)" \
+  commit -q -m x
+expect refuse "the commit refusal names the wide line" "$d" "src/lib.rs:1: 103 columns" \
+  commit -q -m x
+printf '// %s\n' "$(printf 'word %.0s' {1..5})" > "$d/src/lib.rs"
+g "$d" add src
+expect pass "a commit whose comment lines fit" "$d" "" commit -q -m x
+# The first commit of a branch that has none yet has no HEAD to read against; it is not refused.
+git -C "$d" checkout -q --orphan fresh
+expect pass "the first commit of a branch with no commit yet" "$d" "" commit -q -m first
 
 # A deletion sends nothing to check: it passes while the checks are red, and a push that sends a
 # branch besides is checked as any other.

@@ -9,9 +9,11 @@
 # and the line a reader would meet (docs/CONVENTIONS.md, "A comment wraps at 100 columns"): a
 # comment or doc line over 100 columns that a change adds to Rust or shell code fails, named by
 # file and line; one of 100 columns, one that cannot break, a line of code, and a wide comment that
-# stood before, a rename or a move carries over, or an edit in place keeps, pass. Last, base and
-# head the same commit, an argument the check does not read, and the lines of scripts/check-all.sh
-# and .github/workflows/checks.yml that run it.
+# stood before, a rename or a move carries over, or an edit in place keeps, pass. With --worktree,
+# as the pre-commit hook runs it, a wide comment staged or only written, in a file new or not,
+# fails, and one already committed on the branch too. Last, base and head the same commit, an
+# argument the check does not read, and the lines of scripts/check-all.sh and
+# .github/workflows/checks.yml that run it.
 #
 # Inputs: scripts/check-comment-width.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
 #
@@ -180,6 +182,42 @@ expect 1 "a line already wide that an edit in place widens fails" "$d" \
   "crates/x/src/lib.rs:1: 121 columns" cited
 expect 1 "a line already wide that an edit in place narrows or keeps as wide passes" "$d" \
   "3 comment line(s) added over 100 columns" cited
+
+# --worktree <exit code> <name> <dir> <needle> — the check as the pre-commit hook runs it.
+worktree() {
+  local want="$1" name="$2" dir="$3" needle="$4" out rc
+  fixture "$dir"
+  out="$(bash "$CHECK" --root "$dir" --worktree 2>&1)"; rc=$?
+  if [[ $rc -eq "$want" && "$out" == *"$needle"* ]]; then
+    passed=$((passed + 1))
+    return
+  fi
+  failed=$((failed + 1))
+  echo "FAIL: $name (expected exit $want with \"$needle\", got exit $rc)" >&2
+  while IFS= read -r l; do printf '    %s\n' "$l"; done <<< "$out" >&2
+}
+
+d="$(repo worktree)"
+git -C "${d:?}" switch -q -c feature
+worktree 0 "--worktree with nothing changed on a branch passes" "$d" \
+  "..working tree): no comment line added"
+mkdir -p "$d/crates/x/src"
+{ echo "fn a() {}"; wide 100 "// A comment that fits"; } > "$d/crates/x/src/lib.rs"
+git -C "${d:?}" add -A
+worktree 0 "--worktree passes a staged new file whose comments fit" "$d" \
+  "no comment line added over 100 columns"
+wide 101 "/// A staged doc line" >> "$d/crates/x/src/lib.rs"
+git -C "${d:?}" add -A
+worktree 1 "--worktree fails a wide comment staged in a new file, named by file and line" "$d" \
+  "crates/x/src/lib.rs:3: 101 columns"
+commit "$d" "a wide comment committed on the branch"
+worktree 1 "--worktree fails a wide comment already committed on the branch" "$d" \
+  "crates/x/src/lib.rs:3: 101 columns"
+wide 104 "// A comment only written" >> "$d/crates/x/src/lib.rs"
+worktree 1 "--worktree reads a comment written and not staged" "$d" \
+  "crates/x/src/lib.rs:4: 104 columns"
+out="$(bash "$CHECK" --root "$d" --worktree base HEAD 2>&1)"; rc=$?
+check "--worktree with a head exits 2" test "$rc" -eq 2
 
 d="$(repo same-commit)"
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"

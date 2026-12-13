@@ -23,6 +23,7 @@ pub fn open(path: &Path, bytes: &[u8], password: &str) -> Result<BootstrapIdenti
     let opened = crate::pkcs12::file::open(bytes, password).map_err(|e| match e {
         OpenError::WrongPassword => OpenError::WrongPassword,
         OpenError::Invalid(why) => invalid(why),
+        unreadable => invalid(crate::error::pki(&unreadable)),
     })?;
     let mut cert_pem = pem_block("CERTIFICATE", &opened.certificate_der);
     let mut key_pem = pem_block("PRIVATE KEY", &opened.private_key_der);
@@ -51,10 +52,10 @@ mod tests {
         let path = Path::new("bootstrap.p12");
         let bytes = crate::pkcs12::file::seal(cert.der(), &key.serialize_der(), "twelve chars")
             .expect("sealed");
-        assert_eq!(
+        assert!(matches!(
             open(path, &bytes, "not the password"),
             Err(OpenError::WrongPassword)
-        );
+        ));
         let identity = open(path, &bytes, "twelve chars").expect("opens");
         assert_eq!(
             identity.cert_pem,

@@ -261,8 +261,14 @@ impl Beside {
                 };
                 // Beside the program or in `--fleet-files`: the administrator's path.
                 let bytes = read_pkcs12(file, &Offered::default(), (roots, &config.state_dir))?;
-                let identity = fleet_core::identity::pkcs12::open(file, &bytes, password)
-                    .map_err(|e| format!("{}: {e} (--bootstrap-password-file)", file.display()))?;
+                let identity =
+                    fleet_core::identity::pkcs12::open(file, &bytes, password).map_err(|e| {
+                        format!(
+                            "{}: {} (--bootstrap-password-file)",
+                            file.display(),
+                            crate::error::with_causes(&e)
+                        )
+                    })?;
                 Ok(Some(Bootstrap::Pkcs12 {
                     file: file.clone(),
                     identity,
@@ -1553,8 +1559,14 @@ fn ask_bootstrap(
             }
         };
         if let Some(password) = password {
-            let identity = fleet_core::identity::pkcs12::open(&cert, &bytes, password)
-                .map_err(|e| format!("{}: {e} (--bootstrap-password-file)", cert.display()))?;
+            let identity =
+                fleet_core::identity::pkcs12::open(&cert, &bytes, password).map_err(|e| {
+                    format!(
+                        "{}: {} (--bootstrap-password-file)",
+                        cert.display(),
+                        crate::error::with_causes(&e)
+                    )
+                })?;
             return Ok(Bootstrap::Pkcs12 {
                 file: cert,
                 identity,
@@ -1579,8 +1591,8 @@ fn ask_bootstrap(
                 Err(OpenError::WrongPassword) => {
                     println!("that password does not open {}", cert.display());
                 }
-                Err(OpenError::Invalid(why)) => {
-                    println!("{why}");
+                Err(other) => {
+                    println!("{}", fleet_core::error::pki(&other));
                     cert_default = None;
                     break;
                 }

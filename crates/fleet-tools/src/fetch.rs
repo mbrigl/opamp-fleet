@@ -1541,7 +1541,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
         exempt: true,
     }
     .trust(client_builder())
-    .map_err(|e| format!("--cacert: {e}"))?
+    .map_err(|e| format!("--cacert: {}", crate::error::with_causes(&e)))?
     .build()
     .map_err(|e| format!("cannot build an HTTP client: {e}"))
 }
@@ -1630,7 +1630,7 @@ async fn body_within(response: reqwest::Response, url: &str, max: u64) -> Result
             ReadError::StatedPastLimit { stated, .. } => states_more(url, stated, max),
             ReadError::PastLimit { .. } => sent_more(url, max),
             ReadError::Failed(e) => format!("cannot read {url}: {}", because(&e)),
-            other => format!("cannot read {url}: {other}"),
+            other => format!("cannot read {url}: {}", crate::error::with_causes(&other)),
         })
 }
 

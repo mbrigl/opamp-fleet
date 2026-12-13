@@ -208,6 +208,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The proofs a CSR carries, read through `hivevm_pki::csr`.
             ("csr", Adapter),
             ("ending", Core),
+            // A library's error with the causes it leaves to `source()`, as the programs print it,
+            // which names `hivevm-pki`'s error types.
+            ("error", Adapter),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
             // The URI that names a host, and the host one that names none is taken for.
@@ -276,6 +279,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("domain::deployments", Core),
             ("trust::enrolment", Core),
             ("trust::enrolment_token", Core),
+            // A library's error with the causes it leaves to `source()`, as the Server prints it:
+            // it names the libraries' error types, so it is no core module.
+            ("trust::error", Adapter),
             ("fleet", Core),
             ("fleet::approval", Core),
             ("fleet::delivery", Core),
@@ -373,6 +379,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("service::runtime", Root),
             ("config", Core),
             ("engine", Core),
+            // A library's error with the causes it leaves to `source()`, as the program prints it.
+            ("error", Adapter),
             ("product", Core),
             ("shutdown", Core),
             ("observability::span", Core),
@@ -462,6 +470,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // module added to the crate has to be given a role like anywhere else.
             ("main", Root),
             ("fetch", Adapter),
+            // A library's error with the causes it leaves to `source()`, as the program prints it.
+            ("error", Adapter),
             ("fetch::upstream", Adapter),
             ("gpgv", Adapter),
             ("package", Adapter),
@@ -1642,7 +1652,7 @@ fn neutral_reexports(src: &str) -> Vec<String> {
 
 /// Each crate names in any dependency table only the workspace crates below it, and no crate
 /// re-exports an item of a neutral crate (DEV-ten-crates-drivers-apart §26).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn each_crate_names_only_the_workspace_crates_below_it() {
     let workspace = workspace_packages();
@@ -2064,7 +2074,7 @@ fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
 
 /// The shipped code of the neutral crates names no URI of this project, not its name and no
 /// workspace crate but each other (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn the_neutral_crates_name_nothing_of_this_project() {
     let mut found = Vec::new();
@@ -2210,7 +2220,7 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 /// `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`, which publish nothing; and every
 /// library but `hivevm-opamp` takes the workspace's version (DEV-ten-crates-drivers-apart §2, §11,
 /// §16).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn every_crate_is_a_library_or_an_application_crate() {
     let root = read_manifest(crates_dir().join("../Cargo.toml"));
@@ -2268,12 +2278,39 @@ fn adr_categories() -> BTreeSet<String> {
         .collect()
 }
 
+/// This project's roles as its documents write them: capitalised, after the article. In lower
+/// case the words are generic, a server or a client of the protocol, and stand.
+const PROJECT_ROLES: &[&str] = &["Server", "Client"];
+
+/// The first of [`PROJECT_ROLES`] `text` names as this project writes it: `the Server`,
+/// `The Client`, `the Servers`, `the Client's`, a whole word after the article. A code span or a
+/// link, as `` the `Client` ``, names a type, not the role; a quotation,
+/// `*"the Server MUST …"*`, is the protocol's words, not this project's.
+fn role_in(text: &str) -> Option<String> {
+    // Every other piece between straight double quotes is quoted.
+    let unquoted: String = text.split('"').step_by(2).collect::<Vec<_>>().join(" ");
+    let words: Vec<&str> = unquoted.split_whitespace().collect();
+    words.windows(2).find_map(|pair| {
+        let shown = pair[1].trim_end_matches(|c: char| ".,;:!?)*".contains(c));
+        let word = shown
+            .strip_suffix("'s")
+            .or_else(|| shown.strip_suffix('s'))
+            .unwrap_or(shown);
+        (matches!(pair[0], "the" | "The") && PROJECT_ROLES.contains(&word))
+            .then(|| format!("{} {shown}", pair[0]))
+    })
+}
+
 /// What `text` names of this project that a library's documentation must not: an identifier of
-/// the record, a link into `docs/`, this project's name or one of its configuration files.
+/// the record, a link into `docs/`, this project's name, one of its configuration files or one of
+/// its roles.
 fn record_named_in(text: &str, categories: &BTreeSet<String>) -> Option<String> {
     let lower = text.to_lowercase();
     if let Some(name) = PROJECT_NAMES.iter().find(|name| lower.contains(*name)) {
         return Some(format!("names {name}"));
+    }
+    if let Some(role) = role_in(text) {
+        return Some(format!("names the role {role:?}"));
     }
     for file in ["server.toml", "supervisor.toml", "docs/"] {
         if text.contains(file) {
@@ -2331,7 +2368,11 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
                         (trees.get(i + 1), trees.get(i + 2))
                     {
                         if eq.as_char() == '=' {
-                            out.push((text.to_string(), text.span().start().line));
+                            // The comment's own text, its quotes unescaped.
+                            let shown = text.to_string();
+                            let value = syn::parse_str::<syn::LitStr>(&shown)
+                                .map_or(shown, |literal| literal.value());
+                            out.push((value, text.span().start().line));
                         }
                     }
                 }
@@ -2343,9 +2384,16 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
     let file = source::shipped(src).expect("the source parses");
     let mut texts = Vec::new();
     docs(file.to_token_stream(), &mut texts);
+    // A quotation may run over the lines of one comment: a line that follows one that left it
+    // open is read from inside it.
+    let mut open: Option<usize> = None;
     texts
         .into_iter()
         .filter_map(|(text, line)| {
+            let inside = open.is_some_and(|last| last + 1 == line);
+            let quotes = text.matches('"').count() % 2 == 1;
+            open = (inside != quotes).then_some(line);
+            let text = if inside { format!("\"{text}") } else { text };
             record_named_in(&text, categories).map(|why| format!("{line}: {why}"))
         })
         .collect()
@@ -2477,9 +2525,10 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 
 /// A library's rustdoc and `README.md` explain it without this project's record: no doc comment
 /// of its shipped code and no line of its `README.md` names an identifier of the record, a link
-/// into `docs/`, this project's name, `server.toml` or `supervisor.toml`. Why the library chose
+/// into `docs/`, this project's name, `server.toml` or `supervisor.toml`, or a role of this
+/// project, "the Server" or "the Client". Why the library chose
 /// something stays in a `//` comment beside the item (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn a_library_documents_itself_without_this_project() {
     let categories = adr_categories();
@@ -2514,7 +2563,7 @@ fn a_library_documents_itself_without_this_project() {
 
 /// No `pub fn` of a library returns a `String` or a `Box<dyn …>` as its error: each returns an
 /// error type of its own crate, which a caller can match (DEV-ten-crates-drivers-apart §31).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
@@ -2536,6 +2585,179 @@ fn a_library_returns_errors_of_its_own_types() {
     assert!(
         found.is_empty(),
         "a library returns an untyped error: {found:#?}"
+    );
+}
+
+/// Every message of an error type of the shipped code `src`, a `thiserror` `#[error("…")]` on a
+/// variant or on a struct, that prints a field holding the error's cause, by the line of the
+/// attribute: a field marked `#[source]` or `#[from]`, or one named `source`. A message that is
+/// `transparent` prints nothing of its own.
+fn printed_sources(src: &str) -> Vec<String> {
+    /// The names a message gives the sources among `fields`: `0`, `1`, … or the field's name.
+    fn sources(fields: &syn::Fields) -> BTreeSet<String> {
+        fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| {
+                field
+                    .attrs
+                    .iter()
+                    .any(|attr| attr.path().is_ident("source") || attr.path().is_ident("from"))
+                    || field.ident.as_ref().is_some_and(|name| name == "source")
+            })
+            .map(|(n, field)| {
+                field
+                    .ident
+                    .as_ref()
+                    .map_or_else(|| n.to_string(), ToString::to_string)
+            })
+            .collect()
+    }
+    /// The names `{name}`, `{0:?}` and `.name` of `attr`'s format string and arguments.
+    fn printed(attr: &syn::Attribute) -> Option<(usize, BTreeSet<String>)> {
+        let syn::Meta::List(list) = &attr.meta else {
+            return None;
+        };
+        let mut tokens = list.tokens.clone().into_iter().peekable();
+        let first = tokens.next()?;
+        let TokenTree::Literal(literal) = &first else {
+            return None;
+        };
+        let line = literal.span().start().line;
+        let Ok(syn::Lit::Str(format)) = syn::parse_str::<syn::Lit>(&literal.to_string()) else {
+            return None;
+        };
+        let mut names = BTreeSet::new();
+        let format = format.value().replace("{{", "").replace("}}", "");
+        for piece in format.split('{').skip(1) {
+            let inner = piece.split('}').next().unwrap_or_default();
+            let name = inner.split(':').next().unwrap_or_default().trim();
+            names.insert(name.to_owned());
+        }
+        // `.0` or `.source` among the arguments after the string.
+        let mut previous_dot = false;
+        let mut rest = TokenStream::new();
+        rest.extend(tokens);
+        let mut flat = Vec::new();
+        fn flatten(stream: TokenStream, out: &mut Vec<TokenTree>) {
+            for tree in stream {
+                match tree {
+                    TokenTree::Group(group) => flatten(group.stream(), out),
+                    other => out.push(other),
+                }
+            }
+        }
+        flatten(rest, &mut flat);
+        for tree in flat {
+            match &tree {
+                TokenTree::Punct(punct) if punct.as_char() == '.' => {
+                    previous_dot = true;
+                    continue;
+                }
+                TokenTree::Ident(ident) if previous_dot => {
+                    names.insert(ident.to_string());
+                }
+                TokenTree::Literal(literal) if previous_dot => {
+                    names.insert(literal.to_string());
+                }
+                _ => {}
+            }
+            previous_dot = false;
+        }
+        Some((line, names))
+    }
+    fn check(attrs: &[syn::Attribute], fields: &syn::Fields, found: &mut Vec<String>) {
+        let sources = sources(fields);
+        for attr in attrs.iter().filter(|attr| attr.path().is_ident("error")) {
+            if let Some((line, names)) = printed(attr) {
+                for source in names.intersection(&sources) {
+                    found.push(format!("{line}: the message prints its source {source}"));
+                }
+            }
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let mut found = Vec::new();
+    struct Errors<'f>(&'f mut Vec<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Errors<'_> {
+        fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+            for variant in &item.variants {
+                check(&variant.attrs, &variant.fields, self.0);
+            }
+            syn::visit::visit_item_enum(self, item);
+        }
+        fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+            check(&item.attrs, &item.fields, self.0);
+            syn::visit::visit_item_struct(self, item);
+        }
+    }
+    syn::visit::Visit::visit_file(&mut Errors(&mut found), &file);
+    found
+}
+
+/// No message of a library's error prints the cause it carries as its source: the cause stands
+/// once in the chain, where `source()` gives it, and a caller that prints the chain shows it once.
+/// A variant with no words of its own is `#[error(transparent)]`.
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn a_library_error_leaves_its_cause_to_the_source() {
+    let mut found = Vec::new();
+    for krate in &libraries() {
+        let (files, _) = library_files(krate);
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                printed_sources(&fs::read_to_string(&file).unwrap())
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a library's error prints its cause twice: {found:#?}"
+    );
+}
+
+/// The check of the messages finds a source printed by position, by name, with a format spec and
+/// as an argument, on a variant and on a struct; it passes a message that leaves the source out,
+/// a transparent one, a field that is no source, and an escaped brace.
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_message_check_finds_a_printed_source() {
+    let src = r#"#[derive(Debug, thiserror::Error)]
+pub enum E {
+    #[error("cannot read: {0}")]
+    A(#[source] std::io::Error),
+    #[error("cannot read {path}: {error:?}")]
+    B { path: String, #[source] error: std::io::Error },
+    #[error("cannot read {}", .source)]
+    C { source: std::io::Error },
+    #[error("cannot read {0}")]
+    D(String, #[from] std::io::Error),
+    #[error("cannot read {0}")]
+    F(String, #[source] std::io::Error),
+    #[error(transparent)]
+    G(#[from] std::fmt::Error),
+    #[error("{{0}} is {0}")]
+    H(usize),
+}
+#[derive(Debug, thiserror::Error)]
+#[error("cannot parse: {0}")]
+pub struct S(#[source] std::num::ParseIntError);
+"#;
+    assert_eq!(
+        printed_sources(src),
+        [
+            "3: the message prints its source 0",
+            "5: the message prints its source error",
+            "7: the message prints its source source",
+            "19: the message prints its source 0",
+        ]
     );
 }
 
@@ -2674,10 +2896,11 @@ mod tests { pub use zeroize::Zeroizing; }
 }
 
 /// The checks of a library's surface find a record identifier, a `docs/` link, a configuration
-/// file and a configuration key in doc comments, and a `String`, a boxed error and an `io::Error`
-/// of a `pub fn`, of a method of a `pub trait` and through the file's `Result` alias; they pass a
-/// citation in a `//` comment, the protocol's name, a link of rustdoc, a restricted `fn`, a private
-/// trait, an error type of the crate and test code.
+/// file, a configuration key and a role of this project in doc comments, and a `String`, a boxed
+/// error and an `io::Error` of a `pub fn`, of a method of a `pub trait` and through the file's
+/// `Result` alias; they pass a citation in a `//` comment, the protocol's name, a link of rustdoc,
+/// a role's word in lower case, in code or in a quotation, also one over two lines, a restricted
+/// `fn`, a private trait, an error type of the crate and test code.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
@@ -2702,12 +2925,16 @@ mod tests {
 }
 pub trait T { fn m(&self) -> Result<(), String>; }
 trait U { fn n(&self) -> Result<(), String>; }
+/// As the protocol asks, *"back off to spare the
+/// Server"* — and then the Client waits.
+pub fn w() {}
 "#;
     assert_eq!(
         record_in_docs(src, &categories),
         [
             "1: names DEV-ten-crates-drivers-apart",
             "3: names server.toml",
+            "22: names the role \"the Client\"",
         ]
     );
     assert_eq!(
@@ -2721,6 +2948,29 @@ trait U { fn n(&self) -> Result<(), String>; }
     assert_eq!(
         record_named_in("[`S`], [the guide] and [`Self::f`] are links.", &categories),
         None
+    );
+    // A role of this project, capitalised after the article, plural and possessive too; the
+    // generic words in lower case, or without the article, stand.
+    for (text, role) in [
+        ("Sends what the Server asks for.", Some("the Server")),
+        ("The Client reconnects.", Some("The Client")),
+        ("Every connection of the Clients.", Some("the Clients")),
+        ("the Server's certificate", Some("the Server's")),
+        ("The Baseline: *\"the Server MUST respond\"*.", None),
+        (
+            "As quoted, *\"the Client SHOULD\"*, the Server answers.",
+            Some("the Server"),
+        ),
+        ("Connects to the server; a client of OpAMP.", None),
+        ("A Server and a Client of the protocol.", None),
+        ("See [`Server`] and the `Client` trait.", None),
+        ("the Serverless mode", None),
+    ] {
+        assert_eq!(role_in(text).as_deref(), role, "{text}");
+    }
+    assert_eq!(
+        record_named_in("Answers the Server.", &categories).as_deref(),
+        Some("names the role \"the Server\"")
     );
     assert_eq!(
         foreign_errors(src),
@@ -4010,6 +4260,45 @@ fn unparen(expr: &syn::Expr) -> &syn::Expr {
     }
 }
 
+/// The types whose own methods read `self.ml_dsa_65` in the shipped code `file`: the holders of
+/// a capability answer. A field of that name on another type, as the ML-DSA-65 half of a
+/// signature pair, is no answer.
+fn holders(file: &syn::File) -> BTreeSet<String> {
+    struct Holders(Option<String>, BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Holders {
+        fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+            let outer = self.0.replace(type_name(&item.self_ty).unwrap_or_default());
+            syn::visit::visit_item_impl(self, item);
+            self.0 = outer;
+        }
+        fn visit_expr_field(&mut self, field: &'ast syn::ExprField) {
+            if reads_held(field) {
+                if let Some(name) = self.0.clone().filter(|n| !n.is_empty()) {
+                    self.1.insert(name);
+                }
+            }
+            syn::visit::visit_expr_field(self, field);
+        }
+    }
+    let mut found = Holders(None, BTreeSet::new());
+    syn::visit::Visit::visit_file(&mut found, file);
+    found.1
+}
+
+/// The last segment of the path `ty` names, as an `impl` block names its type.
+fn type_name(ty: &syn::Type) -> Option<String> {
+    match ty {
+        syn::Type::Path(path) => path.path.segments.last().map(|s| s.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// Whether `field` is `self.ml_dsa_65`.
+fn reads_held(field: &syn::ExprField) -> bool {
+    matches!(unparen(&field.base), syn::Expr::Path(path) if path.path.is_ident("self"))
+        && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY)
+}
+
 /// What the innermost function around a call knows of [`CAPABILITY`]: the answer it takes as a
 /// check of its own, which it may pass on, and what a `let` of that name in its body binds.
 #[derive(Clone, Default)]
@@ -4022,7 +4311,8 @@ struct Scope {
 /// capability argument is not the answer the check is due, by its line in `shown`. An argument
 /// passes when it is that answer's call; the parameter [`CAPABILITY`] of the function around it,
 /// itself a check due the same answer; a `let` of that name bound to the call; or a value the type
-/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true`. A call
+/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true` for a type of
+/// `holders`; a field of that name on another type is no answer and is not read. A call
 /// matches a function of `checks` by its name and its count of arguments, in `krate` or a crate of
 /// `visible`. The reader knows no types: where a function that is no check matches the call too,
 /// as `check` does, the call is judged only when its argument is a capability's, a `bool` literal,
@@ -4034,6 +4324,7 @@ fn capability_breaks(
     checks: &[Check],
     due: &dyn Fn(&str, &str) -> Option<Answer>,
     visible: &[String],
+    holders: &BTreeSet<String>,
 ) -> Vec<String> {
     struct Calls<'a> {
         krate: &'a str,
@@ -4041,6 +4332,8 @@ fn capability_breaks(
         checks: &'a [Check],
         due: &'a dyn Fn(&str, &str) -> Option<Answer>,
         visible: &'a [String],
+        holders: &'a BTreeSet<String>,
+        within: Option<String>,
         scopes: Vec<Scope>,
         found: Vec<String>,
     }
@@ -4117,13 +4410,7 @@ fn capability_breaks(
                 }
                 _ => None,
             });
-            let on_self = |base: &syn::Expr| match unparen(base) {
-                syn::Expr::Path(path) => path.path.is_ident("self"),
-                _ => false,
-            };
-            let held = matches!(arg, syn::Expr::Field(field)
-                if on_self(&field.base)
-                    && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY));
+            let held = matches!(arg, syn::Expr::Field(field) if reads_held(field));
             let capability = matches!(
                 arg,
                 syn::Expr::Lit(syn::ExprLit {
@@ -4144,6 +4431,11 @@ fn capability_breaks(
         }
     }
     impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
+        fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+            let outer = std::mem::replace(&mut self.within, type_name(&item.self_ty));
+            syn::visit::visit_item_impl(self, item);
+            self.within = outer;
+        }
         fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
             self.enter(&item.sig, &item.block);
             syn::visit::visit_item_fn(self, item);
@@ -4178,7 +4470,13 @@ fn capability_breaks(
             syn::visit::visit_expr_call(self, call);
         }
         fn visit_expr_struct(&mut self, literal: &'ast syn::ExprStruct) {
-            for field in &literal.fields {
+            let named = literal.path.segments.last().map(|s| s.ident.to_string());
+            let named = match named.as_deref() {
+                Some("Self") => self.within.clone(),
+                _ => named,
+            };
+            let holds = named.is_some_and(|n| self.holders.contains(&n));
+            for field in literal.fields.iter().filter(|_| holds) {
                 let syn::Member::Named(member) = &field.member else {
                     continue;
                 };
@@ -4216,6 +4514,8 @@ fn capability_breaks(
         checks,
         due,
         visible,
+        holders,
+        within: None,
         scopes: Vec::new(),
         found: Vec::new(),
     };
@@ -4264,9 +4564,11 @@ fn production_passes_each_capability_check_its_run_time_answer() {
     let inherited = workspace_dependencies();
     let mut files = Vec::new();
     let mut checks = Vec::new();
+    let mut held = BTreeSet::new();
     for krate in PRODUCTS {
         for (path, file) in source::production_files(&crates_dir().join(krate).join("src")) {
             checks.extend(signatures(krate, &file));
+            held.extend(holders(&file));
             files.push((*krate, path, file));
         }
     }
@@ -4299,6 +4601,7 @@ fn production_passes_each_capability_check_its_run_time_answer() {
             &checks,
             &due_answer,
             &visible,
+            &held,
         ));
     }
     assert!(
@@ -4387,8 +4690,10 @@ required-features = ["server"]
 /// `hivevm-pki`'s is due; it lets pass the answer due, a check forwarding its own parameter, a
 /// `let` bound to the answer, a value the type holds, a call with another count of arguments, and
 /// test code. It finds a struct literal that sets the field `ml_dsa_65` to `true`, not to `false`
-/// or the parameter. Where a function that is no check shares a check's name and count, it still
-/// finds a literal.
+/// or the parameter, on a type that holds the answer, by its name or as `Self`, and not on a type
+/// whose field of that name is no answer, as a refusal of a signature pair. Where a function that
+/// is no check shares a check's name and count, it still finds a literal; a function that takes
+/// the parameter is a check, beside such a field.
 #[test]
 fn the_capability_reader_finds_a_literal_and_the_wrong_answer() {
     let src = r##"
@@ -4421,8 +4726,21 @@ fn held(ml_dsa_65: bool) {
 mod tests {
     fn t() { config.checked(path, true); }
 }
+impl Ca {
+    fn kinds(&self) -> bool { self.ml_dsa_65 }
+    fn fresh() -> Self { Self { ml_dsa_65: true } }
+}
+enum PairRefusal { Invalid { ed25519: bool, ml_dsa_65: bool } }
+fn refused(ed25519: bool) -> PairRefusal { PairRefusal::Invalid { ed25519, ml_dsa_65: true } }
+fn verify(pair: &[u8], ml_dsa_65: bool) {}
+fn pairs() { verify(&[], true); }
 "##;
     let file = source::shipped(src).expect("parses");
+    let held = holders(&file);
+    assert_eq!(
+        held,
+        BTreeSet::from(["Beside".to_string(), "Ca".to_string()])
+    );
     let checks: Vec<Check> = [
         ("checked", true, 2, Some(1)),
         ("check_ml_dsa_key", true, 1, Some(0)),
@@ -4431,6 +4749,7 @@ mod tests {
         ("rustls_config", true, 1, Some(0)),
         ("check", true, 1, Some(0)),
         ("check", true, 1, None),
+        ("verify", false, 2, Some(1)),
     ]
     .into_iter()
     .map(|(name, receiver, params, at)| Check {
@@ -4448,8 +4767,8 @@ mod tests {
             Answer::Pki
         })
     };
-    let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[]);
-    assert_eq!(found.len(), 7, "{found:#?}");
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[], &held);
+    assert_eq!(found.len(), 9, "{found:#?}");
     assert!(found[0].starts_with("f.rs:3: `checked` is passed `true`"));
     assert!(found[1].starts_with("f.rs:4: `check_ml_dsa_key` is passed `true`"));
     assert!(found[2].starts_with("f.rs:5: `in_dir` is passed `true`"));
@@ -4458,6 +4777,8 @@ mod tests {
     assert!(found[4].starts_with("f.rs:7: `rustls_config` is passed `false`"));
     assert!(found[5].starts_with("f.rs:13: `check` is passed `true`"));
     assert!(found[6].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[7].starts_with("f.rs:33: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[8].starts_with("f.rs:38: `verify` is passed `true`"));
     // A check of a crate the caller does not depend on is not the function it calls.
     let elsewhere: Vec<Check> = checks
         .iter()
@@ -4466,9 +4787,10 @@ mod tests {
             ..c.clone()
         })
         .collect();
-    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[]);
-    assert_eq!(found.len(), 1, "{found:#?}");
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[], &held);
+    assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[1].starts_with("f.rs:33: the field `ml_dsa_65` is set to `true`"));
     // The functions the reader finds, and among them the checks by their parameter.
     let defined = signatures("fleet-agent", &file);
     let found: Vec<(&str, bool, usize, Option<usize>)> = defined
@@ -4482,7 +4804,12 @@ mod tests {
             ("in_dir", false, 2, Some(1)),
             ("held", true, 0, None),
             ("check", true, 1, None),
-            ("held", false, 1, Some(0))
+            ("held", false, 1, Some(0)),
+            ("kinds", true, 0, None),
+            ("fresh", false, 0, None),
+            ("refused", false, 1, None),
+            ("verify", false, 2, Some(1)),
+            ("pairs", false, 0, None)
         ]
     );
 }

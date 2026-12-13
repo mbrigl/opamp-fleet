@@ -303,7 +303,7 @@ fn name(subject: &Subject) -> Result<Name, Error> {
         };
         let mut rdn = RelativeDistinguishedName::default();
         rdn.insert(AttributeTypeAndValue {
-            oid: ObjectIdentifier::new(&attribute.oid).map_err(|e| Error::Name(e.to_string()))?,
+            oid: ObjectIdentifier::new(&attribute.oid).map_err(|e| Error::Name(Box::new(e)))?,
             value: Any::new(tag, attribute.value.as_bytes()).map_err(unencodable)?,
         })
         .map_err(unencodable)?;
@@ -329,13 +329,13 @@ fn general_name(name: &AltName) -> Result<GeneralName, Error> {
         })
         .map(GeneralName::IpAddress),
     };
-    encoded.map_err(|e| Error::Name(e.to_string()))
+    encoded.map_err(|e| Error::Name(Box::new(e)))
 }
 
 /// `der` as PEM under `label`, lines of 64 characters ending in LF.
 pub(super) fn pem(label: &str, der: &[u8]) -> Result<String, Error> {
     x509_cert::der::pem::encode_string(label, x509_cert::der::pem::LineEnding::LF, der)
-        .map_err(|e| Error::Name(e.to_string()))
+        .map_err(|e| Error::Name(Box::new(e)))
 }
 
 /// An ML-DSA-65 CA as a build with `post-quantum` holds it: its certificate, its subject and its
@@ -432,8 +432,7 @@ fn build(
     let not_before = SystemTime::now()
         .checked_sub(skew)
         .ok_or(Error::StartOutOfRange)?;
-    let time =
-        |at: SystemTime| Time::try_from(at).map_err(|e| Error::LifeOutOfRange(e.to_string()));
+    let time = |at: SystemTime| Time::try_from(at).map_err(|e| Error::LifeOutOfRange(Box::new(e)));
     let validity = Validity::new(time(not_before)?, time(not_after)?);
     let builder = CertificateBuilder::new(profile, serial()?, validity, spki)
         .map_err(|e| Error::encode("build the certificate", e))?;

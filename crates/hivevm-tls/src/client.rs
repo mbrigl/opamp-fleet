@@ -14,34 +14,36 @@ use crate::{certificates, client_builder, private_key, Identity, PemError};
 
 /// Why the TLS of a client cannot be built from its [`ClientTls`].
 ///
-/// Each variant names the part that cannot be used. Its message reads `the CA: …`,
-/// `the client certificate: …` or `the client key: …` for what the PEM did not hold.
+/// Each variant names the part that cannot be used: its message reads `the CA`,
+/// `the client certificate` or `the client key` for what the PEM did not hold. Why is the
+/// [`source`](std::error::Error::source), left out of the message so that a chain of errors names
+/// it once.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ClientTlsError {
     /// The CA's PEM holds no certificate, a malformed one, or one that cannot be an anchor.
-    #[error("the CA: {0}")]
+    #[error("the CA")]
     Ca(#[source] PemError),
     /// An ML-DSA-65 CA cannot be a trust anchor.
-    #[error("the CA: cannot trust an ML-DSA certificate: {0}")]
+    #[error("the CA: cannot trust an ML-DSA certificate")]
     MlDsaCa(#[source] rustls::Error),
     /// The verifier over the ML-DSA-65 CAs cannot be built.
-    #[error("the CA: cannot verify against the ML-DSA CAs: {0}")]
+    #[error("the CA: cannot verify against the ML-DSA CAs")]
     MlDsaVerifier(#[source] rustls::client::VerifierBuilderError),
     /// The identity's certificate PEM holds no certificate or a malformed one.
-    #[error("the client certificate: {0}")]
+    #[error("the client certificate")]
     Certificate(#[source] PemError),
     /// The identity's key PEM holds no key or a malformed one.
-    #[error("the client key: {0}")]
+    #[error("the client key")]
     Key(#[source] PemError),
     /// rustls refuses the identity's certificate and key as a pair.
-    #[error("cannot present the client certificate: {0}")]
+    #[error("cannot present the client certificate")]
     Present(#[source] rustls::Error),
     /// reqwest refuses the identity's certificate and key.
-    #[error("cannot present the client certificate: {0}")]
+    #[error("cannot present the client certificate")]
     PresentHttps(#[source] reqwest::Error),
     /// reqwest cannot build the client.
-    #[error("cannot build the HTTPS client: {0}")]
+    #[error("cannot build the HTTPS client")]
     Build(#[source] reqwest::Error),
 }
 
@@ -355,8 +357,12 @@ mod tests {
             identity: None,
             exempt: false,
         };
-        let error = tls.rustls_config().expect_err("no CA in it").to_string();
-        assert!(error.starts_with("the CA:"), "{error}");
+        let error = tls.rustls_config().expect_err("no CA in it");
+        assert_eq!(error.to_string(), "the CA");
+        assert!(
+            std::error::Error::source(&error).is_some(),
+            "the PEM's error is the source"
+        );
     }
 
     /// A self-signed ML-DSA-65 CA, PEM: an anchor of the kind that makes a client strict in a

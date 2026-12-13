@@ -652,6 +652,7 @@ impl TlsConnector {
             let pem = std::fs::read(path)
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?;
             for certificate in hivevm_tls::certificates(&pem)
+                .map_err(|e| crate::trust::error::with_causes(&e))
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?
             {
                 roots

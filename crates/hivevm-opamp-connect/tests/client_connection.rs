@@ -227,10 +227,11 @@ async fn through_the_proxy_the_server_admits_the_client_by_its_certificate() {
         connection(endpoint, &other, Some(other.issue("agent"))),
         &proxy,
     );
-    let error = hivevm_opamp_connect::client::connection::probe(&untrusted, report)
-        .await
-        .expect_err("a server of another CA was trusted")
-        .to_string();
+    let error = chain(
+        &hivevm_opamp_connect::client::connection::probe(&untrusted, report)
+            .await
+            .expect_err("a server of another CA was trusted"),
+    );
     assert!(error.contains("certificate"), "{error}");
     assert_eq!(proxy.targets().len(), 3, "every attempt went through it");
 }
@@ -254,10 +255,11 @@ async fn a_proxy_that_demands_credentials_fails_the_probe_saying_so() {
         ),
         &proxy,
     );
-    let error = hivevm_opamp_connect::client::connection::probe(&refused, report)
-        .await
-        .expect_err("refused by the proxy")
-        .to_string();
+    let error = chain(
+        &hivevm_opamp_connect::client::connection::probe(&refused, report)
+            .await
+            .expect_err("refused by the proxy"),
+    );
     assert!(error.contains("demands credentials"), "{error}");
 }
 
@@ -363,10 +365,11 @@ async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
             "fleet",
             "wrong",
         );
-        let error = hivevm_opamp_connect::client::connection::probe(&refused, report)
-            .await
-            .expect_err("refused by the proxy")
-            .to_string();
+        let error = chain(
+            &hivevm_opamp_connect::client::connection::probe(&refused, report)
+                .await
+                .expect_err("refused by the proxy"),
+        );
         assert!(
             error.contains("refused the credentials"),
             "{scheme}: {error}"
@@ -593,6 +596,17 @@ async fn a_tls12_only_server_fails_the_handshake() {
             .to_string();
         assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
     }
+}
+
+/// `error`'s message with every cause in its chain of sources, as a program prints it.
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut causes = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        causes.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    causes
 }
 
 /// Answers every report with its own `instance_uid`, whatever its size, on a plain listener.

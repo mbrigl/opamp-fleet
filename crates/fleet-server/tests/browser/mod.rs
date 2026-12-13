@@ -51,6 +51,13 @@ const BOUND: Duration = Duration::from_secs(20);
 // timed: the deadline of the browser's start, which only a browser that does not start reaches.
 const START_BOUND: Duration = Duration::from_secs(90);
 
+/// The bound of one DevTools request, a load of the page among them, which chromiumoxide would
+/// otherwise hold to its own 30 seconds. A browser that works answers in well under a second, but
+/// under CI's load its start took 14 to 17 seconds, and a request may stall as long. Only a
+/// browser that hangs reaches this one. A wait for a state of the page stays under [`BOUND`].
+// timed: the deadline of one DevTools request, which only a browser that hangs reaches.
+const REQUEST_BOUND: Duration = Duration::from_secs(90);
+
 /// The executable the tests start: the path `chrome` names when set, which is `CHROME`, else
 /// `chromium` found on `PATH`. Never chromiumoxide's own detection, which takes Google Chrome
 /// before Chromium (DEV-ui-tests-drive-headless-chromium §4). Without one, the error names
@@ -168,6 +175,7 @@ impl Ui {
             .user_data_dir(profile.path())
             .no_sandbox()
             .launch_timeout(START_BOUND)
+            .request_timeout(REQUEST_BOUND)
             .build()?;
         let (browser, mut handler) = Browser::launch(config).await.map_err(|e| {
             format!(

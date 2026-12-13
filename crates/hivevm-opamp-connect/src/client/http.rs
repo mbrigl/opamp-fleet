@@ -138,8 +138,8 @@ pub async fn run<S: Session, X: StopSignal>(
 }
 
 /// This transport's way of putting reports on the wire — one exchange each — for jobs that report
-/// while they run. The Server's replies are discarded: an interim progress report asks nothing, and
-/// anything the Server wants to say is picked up by the polling loop that resumes right after.
+/// while they run. The server's replies are discarded: an interim progress report asks nothing, and
+/// anything the server wants to say is picked up by the polling loop that resumes right after.
 struct PollSink<'a> {
     client: &'a reqwest::Client,
     endpoint: &'a str,
@@ -191,10 +191,15 @@ async fn exchange(
     if let Some(uid) = InstanceUid::from_wire(&report.instance_uid) {
         request = request.header(INSTANCE_UID_HEADER, uid.to_string());
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, e).to_string()))?;
+    let response = request.send().await.map_err(|e| {
+        // An exchange carries text alone, so the request's failure, which the error leaves to
+        // `source()`, is written after its message.
+        let error = super::connection::unreached(endpoint, e);
+        let cause = std::error::Error::source(&error)
+            .map(|cause| format!(": {cause}"))
+            .unwrap_or_default();
+        Exchange::failed(&format!("{error}{cause}"))
+    })?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Exchange::failed(
@@ -239,21 +244,21 @@ async fn exchange(
 /// The header the Baseline asks a plain-HTTP Client to set, alongside the body's own field.
 const INSTANCE_UID_HEADER: &str = "OpAMP-Instance-UID";
 
-/// The Baseline's *"minimum recommended retry interval"* when the Server throttles without saying
+/// The Baseline's *"minimum recommended retry interval"* when the server throttles without saying
 /// for how long.
 const MIN_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 /// How an exchange failed, because the three cases are answered differently.
 pub enum Exchange {
-    /// The exchange was lost — the Server may be missing state, so the next report is a full one.
+    /// The exchange was lost — the server may be missing state, so the next report is a full one.
     Failed(String),
-    /// The Server is throttling: wait, then carry on. Not a lost exchange; nothing was processed,
+    /// The server is throttling: wait, then carry on. Not a lost exchange; nothing was processed,
     /// and nothing about the Agent's state changed.
     Throttled {
         status: reqwest::StatusCode,
         after: Duration,
     },
-    /// The Server refused this report and it must not be sent again as it stands.
+    /// The server refused this report and it must not be sent again as it stands.
     Refused(String),
 }
 
@@ -276,7 +281,7 @@ impl std::fmt::Display for Exchange {
 
 /// The refusal of a body past `limit`, stated or grown, in the driver's words.
 ///
-/// The Baseline requires the Client to enforce the limit on what it *receives*, after any
+/// The Baseline requires the client to enforce the limit on what it *receives*, after any
 /// decompression — so `hivevm_transport::response::read_within` takes the body chunk by chunk
 /// (reqwest has already inflated gzip by then) and abandons it the moment it grows too big, rather
 /// than buffering it whole and measuring it afterwards, which is the allocation the limit exists
@@ -325,6 +330,30 @@ mod tests {
         .await
         .expect_err("the report exceeds the limit");
         assert!(err.to_string().contains("exceeds"), "{err}");
+    }
+
+    /// An exchange that reaches no server names the endpoint and the request's failure after it.
+    #[tokio::test]
+    async fn an_unreached_exchange_names_its_cause() {
+        install_ring_provider();
+        let endpoint = "http://127.0.0.1:1/v1/opamp";
+        let err = exchange(
+            &reqwest::Client::new(),
+            endpoint,
+            AgentToServer::default(),
+            1024,
+        )
+        .await
+        .expect_err("port 1 is unreachable");
+        let Exchange::Failed(message) = err else {
+            panic!("not a lost exchange: {err}");
+        };
+        let request = reqwest::Client::new()
+            .post(endpoint)
+            .send()
+            .await
+            .expect_err("port 1 is unreachable");
+        assert_eq!(message, format!("cannot reach {endpoint}: {request}"));
     }
 
     /// A stub that answers every request with one canned response and records what it was sent, so

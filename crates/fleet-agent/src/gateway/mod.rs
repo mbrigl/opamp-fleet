@@ -155,7 +155,7 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     // Read as the Server reads it: one PEM block, nothing around it, and no renewal proof beside
     // the bootstrap proof (CLT-modes-and-gateway §21).
     let encoded = match hivevm_pki::csr::der(&csr.csr)
-        .map_err(|e| e.to_string())
+        .map_err(|e| crate::error::with_causes(&e))
         .and_then(|der| fleet_core::csr::proof(&der, fleet_core::csr::Proof::Bootstrap))
     {
         Ok(Some(encoded)) => encoded,
@@ -344,6 +344,7 @@ pub async fn run_on_timed(
     let max_connections = gateway.max_connections;
     let config = server_tls
         .rustls_config(hivevm_tls::ml_dsa::available())
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
     // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
@@ -481,10 +482,13 @@ fn server_tls(
 /// Each CA certificate of a PEM file.
 fn cas_of(path: &std::path::Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
     hivevm_tls::certificates(pem)
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?
         .iter()
         .map(|der| {
-            Ca::of(der.as_ref()).map_err(|e| format!("cannot parse {}: {e}", path.display()))
+            Ca::of(der.as_ref())
+                .map_err(|e| crate::error::with_causes(&e))
+                .map_err(|e| format!("cannot parse {}: {e}", path.display()))
         })
         .collect()
 }

@@ -1,7 +1,7 @@
 //! One Agent's OpAMP state machine, as the specification defines it.
 //!
 //! It decides **which** fields a report carries — a full snapshot or only what changed, and only
-//! what the Server's Capability Set licenses — and settles what a reply means for the protocol:
+//! what the server's Capability Set licenses — and settles what a reply means for the protocol:
 //! capabilities, flags, error responses, a reassigned identity, commands. **What** a report holds,
 //! and what to do with a configuration, a connection-settings offer or a package offer, is the
 //! application's: it supplies the content through [`ReportContent`] and is handed the rest as a
@@ -39,23 +39,23 @@ pub trait ReportContent {
 /// What a reply leaves for the application, once the protocol has settled its own part.
 #[derive(Debug, Default)]
 pub struct Received<'a> {
-    /// Something the Server must hear about now — the next report should not wait for the poll.
+    /// Something the server must hear about now — the next report should not wait for the poll.
     pub report_now: bool,
-    /// The Server is throttling (`UNAVAILABLE`): stay away this long first.
+    /// The server is throttling (`UNAVAILABLE`): stay away this long first.
     pub retry_after: Option<Duration>,
     /// A command, which the specification says to act on alone: every other field of the message
     /// is to be ignored, and is.
     pub command: Option<i32>,
-    /// The Server assigned a new identity, already adopted; the application persists it.
+    /// The server assigned a new identity, already adopted; the application persists it.
     pub new_uid: Option<InstanceUid>,
     /// The identity given up for [`new_uid`](Self::new_uid), for the caller's log.
     pub old_uid: Option<InstanceUid>,
-    /// The Server assigned an identity that is not one, and it was ignored; for the caller's log.
+    /// The server assigned an identity that is not one, and it was ignored; for the caller's log.
     pub malformed_uid: bool,
-    /// The message of an error the Server reported, for the caller's log. The core logs nothing.
+    /// The message of an error the server reported, for the caller's log. The core logs nothing.
     // DEV-ten-crates-drivers-apart §7.
     pub server_error: Option<&'a str>,
-    /// The Server asked for the full components map; the application has it or not.
+    /// The server asked for the full components map; the application has it or not.
     pub components_requested: bool,
     pub remote_config: Option<&'a AgentRemoteConfig>,
     pub connection_settings: Option<&'a ConnectionSettingsOffers>,
@@ -69,10 +69,10 @@ pub struct AgentProtocol {
     sequence_num: u64,
     /// This Agent's declared Capability Set, carried in every report.
     capabilities: u64,
-    /// The Server's declared Capability Set, once a reply carried it. Binding in both directions:
-    /// what the Server cannot accept is not reported.
+    /// The server's declared Capability Set, once a reply carried it. Binding in both directions:
+    /// what the server cannot accept is not reported.
     server_capabilities: Option<u64>,
-    /// The Server has sent a connection-settings offer at least once, and therefore takes the
+    /// The server has sent a connection-settings offer at least once, and therefore takes the
     /// status for one whatever its bitmask says.
     // SEC-connection-settings-never-plaintext §13.
     settings_offered: bool,
@@ -190,9 +190,9 @@ impl AgentProtocol {
         self.pending_csr = Some(csr);
     }
 
-    /// Whether the Server has *declared* `capability`. Pessimistic, unlike the gates on what a
+    /// Whether the server has *declared* `capability`. Pessimistic, unlike the gates on what a
     /// report carries: exercising what a peer never declared is what the specification's
-    /// negotiation rule forbids, so a request the Server may not take waits for its word.
+    /// negotiation rule forbids, so a request the server may not take waits for its word.
     #[must_use]
     pub fn server_declared(&self, capability: ServerCapabilities) -> bool {
         self.server_capabilities
@@ -364,7 +364,7 @@ impl AgentProtocol {
     }
 
     /// The specification's negotiation rule, in the direction an Agent owes it: optimistic until
-    /// the Server has declared anything, binding once it has. A `capabilities` of zero is *"MAY be
+    /// the server has declared anything, binding once it has. A `capabilities` of zero is *"MAY be
     /// omitted in subsequent ServerToAgent messages"* — silence, not a retraction — so the last
     /// non-zero declaration is what `server_capabilities` holds.
     fn server_accepts(&self, capability: ServerCapabilities) -> bool {

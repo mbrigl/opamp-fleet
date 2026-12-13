@@ -917,6 +917,7 @@ pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
         let pem = std::fs::read_to_string(file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         hivevm_tls::certificates(pem.as_bytes())
+            .map_err(|e| crate::error::with_causes(&e))
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         Ok(pem)
     };
@@ -1254,7 +1255,7 @@ fn ca_on_token(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
+    params.serial_number = Some(random_serial().map_err(|e| crate::error::with_causes(&e))?);
     params.not_before = not_before;
     params.not_after = not_after;
     params
@@ -1335,7 +1336,7 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
             hivevm_pki::pkcs12::OpenError::WrongPassword => {
                 format!("{}: the password does not open it", file.display())
             }
-            hivevm_pki::pkcs12::OpenError::Invalid(why) => why,
+            other => fleet_core::error::pki(&other),
         })?;
     write_all(&[Target {
         dir: out.to_path_buf(),
@@ -1376,6 +1377,7 @@ pub use fleet_core::ending::read::Ending;
 pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     let der = hivevm_tls::first_certificate(&pem)
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     Ending::read(file, der.as_ref())
 }
@@ -1403,6 +1405,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
         let pem =
             std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let certificates = hivevm_tls::certificates(&pem)
+            .map_err(|e| crate::error::with_causes(&e))
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         for der in certificates {
             if !seen.contains(&der) {
@@ -1446,7 +1449,7 @@ fn authority(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
+    params.serial_number = Some(random_serial().map_err(|e| crate::error::with_causes(&e))?);
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1518,7 +1521,8 @@ fn leaf(mut params: CertificateParams, ca: &Authority, days: u32) -> Result<Made
     let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
         .map_err(|e| format!("cannot make a key: {e}"))?;
     let (not_before, not_after, cut) = life(days, Some(ca.end))?;
-    let serial = issue::leaf(&mut params, Role::Server).map_err(|e| e.to_string())?;
+    let serial =
+        issue::leaf(&mut params, Role::Server).map_err(|e| crate::error::with_causes(&e))?;
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1576,10 +1580,13 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let der = hivevm_tls::first_certificate(&cert_pem)
+        .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let issuer = issue::authority(&der, read_key(&key_file)?).map_err(|e| match e {
-        hivevm_pki::Error::NotACa(e) => format!("cannot use {} as a CA: {e}", cert_file.display()),
-        other => other.to_string(),
+        hivevm_pki::Error::NotACa(e) => {
+            format!("cannot use {} as a CA: {e}", cert_file.display())
+        }
+        other => crate::error::with_causes(&other),
     })?;
     let ending = read_ending(&cert_file)?;
     let (common_name, organization) = subject_of(&cert_file, der.as_ref())?;
@@ -1724,9 +1731,10 @@ fn write_all(targets: &[Target]) -> Result<(), String> {
     let mut staged = Vec::new();
     for target in targets {
         // A directory the operator named is left as it is; what is created is `0700`.
-        create_private_dir(&target.dir, Existing::Keep).map_err(|e| e.to_string())?;
+        create_private_dir(&target.dir, Existing::Keep)
+            .map_err(|e| crate::error::with_causes(&e))?;
         let temp = target.dir.join(format!(".pki-{}", hex::encode(nonce()?)));
-        create_private_dir(&temp, Existing::Keep).map_err(|e| e.to_string())?;
+        create_private_dir(&temp, Existing::Keep).map_err(|e| crate::error::with_causes(&e))?;
         for file in &target.files {
             write_file(&temp.join(file.name), &file.contents, file.key)?;
         }

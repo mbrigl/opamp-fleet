@@ -47,11 +47,12 @@ pub enum ConnectionError {
     /// The endpoint's scheme names no transport.
     #[error(transparent)]
     Scheme(#[from] SchemeError),
-    /// The endpoint is plaintext off the loopback literals.
+    /// The endpoint is plaintext off the loopback literals. The refusal is the message's own
+    /// words, the URL and what to use instead, so it is no cause: no `source()`.
     #[error("refusing {0}")]
-    Plaintext(#[source] UrlError),
+    Plaintext(UrlError),
     /// The credential is no valid header value.
-    #[error("the credentials are not a valid header: {0}")]
+    #[error("the credentials are not a valid header")]
     Credential(#[source] reqwest::header::InvalidHeaderValue),
     /// The TLS material of a WebSocket cannot be used.
     #[error(transparent)]
@@ -60,14 +61,15 @@ pub enum ConnectionError {
     #[error(transparent)]
     Https(#[from] HttpsError),
     /// `reqwest` cannot build the HTTP client.
-    #[error("cannot build the HTTP client: {0}")]
+    #[error("cannot build the HTTP client")]
     Build(#[source] reqwest::Error),
-    /// The endpoint is no WebSocket URL; trying again will not help.
-    #[error("{0}")]
-    InvalidEndpoint(String),
+    /// The endpoint is no WebSocket URL; trying again will not help. It carries why, a
+    /// [`Connect::InvalidEndpoint`] or a [`Connect::UnparsedEndpoint`].
+    #[error(transparent)]
+    InvalidEndpoint(Connect),
     /// No address of the server could be reached within its bound, or the server refused the
     /// upgrade.
-    #[error("cannot reach {endpoint}: {reason}")]
+    #[error("cannot reach {endpoint}")]
     Unreached {
         /// The endpoint.
         endpoint: String,
@@ -85,7 +87,7 @@ pub enum ConnectionError {
         endpoint: String,
     },
     /// A request to the endpoint failed.
-    #[error("cannot reach {endpoint}: {error}")]
+    #[error("cannot reach {endpoint}")]
     Request {
         /// The endpoint.
         endpoint: String,
@@ -405,6 +407,15 @@ mod tests {
         ] {
             assert!(allowed(endpoint).is_err(), "{endpoint} was allowed");
         }
+        // The refusal names the URL and what to use instead, as the Client has always printed it.
+        assert_eq!(
+            allowed("ws://fleet.example:4320/v1/opamp"),
+            Err(
+                "refusing ws://fleet.example:4320/v1/opamp: plaintext is for 127.0.0.1 and ::1 \
+                 alone — use wss:// or https://"
+                    .to_string()
+            )
+        );
         // Without a credential plaintext is no less readable, and no more allowed.
         assert!(connection("ws://fleet.example/v1/opamp", None)
             .scheme()

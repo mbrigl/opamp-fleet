@@ -68,6 +68,7 @@ impl MlDsaCa {
                 .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?,
         );
         let key = match Key::from_pem(&pem)
+            .map_err(|e| crate::trust::error::with_causes(&e))
             .map_err(|e| format!("[client_ca] key_file_ml_dsa {}: {e}", key_file.display()))?
         {
             Key::MlDsa65(key) => key,
@@ -78,13 +79,15 @@ impl MlDsaCa {
                 ))
             }
         };
-        let authority = hivevm_pki::ml_dsa::Authority::new(&der, key).map_err(|e| {
-            format!(
-                "[client_ca] key_file_ml_dsa {} does not sign with cert_file_ml_dsa {}: {e}",
-                key_file.display(),
-                cert_file.display()
-            )
-        })?;
+        let authority = hivevm_pki::ml_dsa::Authority::new(&der, key)
+            .map_err(|e| crate::trust::error::with_causes(&e))
+            .map_err(|e| {
+                format!(
+                    "[client_ca] key_file_ml_dsa {} does not sign with cert_file_ml_dsa {}: {e}",
+                    key_file.display(),
+                    cert_file.display()
+                )
+            })?;
         let leaf_name = leaf_name(cert_file, &der)?;
         Ok(MlDsaCa {
             authority,
@@ -147,6 +150,7 @@ impl ClientCa {
                 let pem = std::fs::read(file)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
                 let certificates = hivevm_tls::certificates(&pem)
+                    .map_err(|e| crate::trust::error::with_causes(&e))
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
                 if certificates.is_empty() {
                     return Err(format!("{} holds no certificate", file.display()));
@@ -361,8 +365,12 @@ impl ClientCa {
         let ca = self.ml_dsa.as_ref().ok_or(NO_ML_DSA_CA)?;
         let (skew, not_after) = self.life()?;
         let uri = AltName::Uri(format!("{HOST_URI_PREFIX}{host}"));
-        uri.encodable()
-            .map_err(|e| format!("cannot name the host {host:?}: {e}"))?;
+        uri.encodable().map_err(|e| {
+            format!(
+                "cannot name the host {host:?}: {}",
+                crate::trust::error::with_causes(&e)
+            )
+        })?;
         let der = ca
             .authority
             .issue(hivevm_pki::ml_dsa::Leaf {
@@ -376,7 +384,7 @@ impl ClientCa {
                 skew: std::time::Duration::try_from(skew).unwrap_or_default(),
                 not_after: not_after.into(),
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::trust::error::with_causes(&e))?;
         let facts = facts(&der)?;
         // Exactly the values carried over, and no others (SEC-bootstrap-certificates-and-enrolment §12).
         if facts.subject_values != *subject {
@@ -385,7 +393,8 @@ impl ClientCa {
                     .to_string(),
             );
         }
-        let pem = hivevm_pki::ml_dsa::certificate_pem(&der).map_err(|e| e.to_string())?;
+        let pem = hivevm_pki::ml_dsa::certificate_pem(&der)
+            .map_err(|e| crate::trust::error::with_causes(&e))?;
         Ok(Signed { facts, pem })
     }
 
@@ -408,7 +417,8 @@ impl ClientCa {
         // Never trust the request for the certificate's powers: force a client-auth leaf, with a
         // serial of its own, so two certificates from one key are two revocable things (SEC-admission-bootstrap-ca-optional §26).
         // rcgen would derive the serial from the key.
-        issue::leaf(&mut request.params, Role::Client).map_err(|e| e.to_string())?;
+        issue::leaf(&mut request.params, Role::Client)
+            .map_err(|e| crate::trust::error::with_causes(&e))?;
         // None of the request's names — one could name another host. The one name this Server
         // puts in is the host the certificate is issued to (SEC-bootstrap-certificates-and-enrolment §11), which a renewal
         // carries on.
@@ -534,7 +544,8 @@ impl ClientCa {
 pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
     use sha2::{Digest, Sha256};
-    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())
+        .map_err(|e| crate::trust::error::with_causes(&e))?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -564,7 +575,8 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
 /// parse, or a request that carries a renewal proof beside it.
 pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
-    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())
+        .map_err(|e| crate::trust::error::with_causes(&e))?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -594,7 +606,8 @@ pub fn facts(der: &[u8]) -> Result<Facts, String> {
     use sha2::{Digest, Sha256};
     // A serial past RFC 5280's 20 octets is refused here: the register and every Gateway's list
     // are bounded on that length (Q-2).
-    let cert = hivevm_pki::read::certificate(der).map_err(|e| e.to_string())?;
+    let cert =
+        hivevm_pki::read::certificate(der).map_err(|e| crate::trust::error::with_causes(&e))?;
     let not_after = cert.validity().not_after.timestamp();
     let host = fleet_core::host::read::host(&cert);
     let (issuer, serial) = hivevm_pki::read::id(&cert);
@@ -899,7 +912,8 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
 /// or whose signature does not verify.
 fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), String> {
-    let der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
+    let der = hivevm_pki::csr::der(csr_pem.as_bytes())
+        .map_err(|e| crate::trust::error::with_causes(&e))?;
     // An ML-DSA key is told by its algorithm and read by `hivevm-pki`; every other request is
     // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
     if ml_dsa_65 {
@@ -911,10 +925,10 @@ fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), St
                 &algorithm.algorithm.to_id_string(),
                 "the request's key",
             )
-            .map_err(|e| e.to_string())?
+            .map_err(|e| crate::trust::error::with_causes(&e))?
             {
                 let request = hivevm_pki::ml_dsa::request(&der)
-                    .map_err(|e| e.to_string())?
+                    .map_err(|e| crate::trust::error::with_causes(&e))?
                     .ok_or("the certificate signing request does not parse")?;
                 return Ok((der, Request::MlDsa(request)));
             }
@@ -1215,7 +1229,7 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(subject)?;
         // A client-authentication leaf and nothing more (SEC-bootstrap-certificates-and-enrolment §3).
-        issue::leaf(&mut params, Role::Client).map_err(|e| e.to_string())?;
+        issue::leaf(&mut params, Role::Client).map_err(|e| crate::trust::error::with_causes(&e))?;
         params.not_before = at_ms(now_ms)? - CLOCK_SKEW;
         params.not_after = at_ms(not_after_ms)?;
         let permit = self.issuer.key().reserve()?;
@@ -1284,7 +1298,7 @@ fn authority<K: rcgen::SigningKey>(
         hivevm_pki::Error::NotACa(e) => {
             format!("cannot use {} as a CA: {e}", cert_file.display())
         }
-        other => other.to_string(),
+        other => crate::trust::error::with_causes(&other),
     })
 }
 
@@ -1408,6 +1422,7 @@ fn first_certificate(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let pem = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     hivevm_tls::first_certificate(&pem)
         .map(|der| der.as_ref().to_vec())
+        .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
