@@ -1652,7 +1652,7 @@ fn neutral_reexports(src: &str) -> Vec<String> {
 
 /// Each crate names in any dependency table only the workspace crates below it, and no crate
 /// re-exports an item of a neutral crate (DEV-ten-crates-drivers-apart §26).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn each_crate_names_only_the_workspace_crates_below_it() {
     let workspace = workspace_packages();
@@ -2074,7 +2074,7 @@ fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
 
 /// The shipped code of the neutral crates names no URI of this project, not its name and no
 /// workspace crate but each other (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn the_neutral_crates_name_nothing_of_this_project() {
     let mut found = Vec::new();
@@ -2220,7 +2220,7 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 /// `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`, which publish nothing; and every
 /// library but `hivevm-opamp` takes the workspace's version (DEV-ten-crates-drivers-apart §2, §11,
 /// §16).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn every_crate_is_a_library_or_an_application_crate() {
     let root = read_manifest(crates_dir().join("../Cargo.toml"));
@@ -2489,7 +2489,7 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 /// of its shipped code and no line of its `README.md` names an identifier of the record, a link
 /// into `docs/`, this project's name, `server.toml` or `supervisor.toml`. Why the library chose
 /// something stays in a `//` comment beside the item (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn a_library_documents_itself_without_this_project() {
     let categories = adr_categories();
@@ -2524,7 +2524,7 @@ fn a_library_documents_itself_without_this_project() {
 
 /// No `pub fn` of a library returns a `String` or a `Box<dyn …>` as its error: each returns an
 /// error type of its own crate, which a caller can match (DEV-ten-crates-drivers-apart §31).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
