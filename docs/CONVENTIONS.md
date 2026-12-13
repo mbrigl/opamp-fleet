@@ -110,6 +110,12 @@ skimmed. The design revision drops what prevented nothing
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.
+- **A program prints a library's error only through its `with_causes`** — a library's error
+  leaves its cause to `source()` (DEV-ten-crates-drivers-apart §31), so `{e}` or `to_string()` on
+  it in a program drops the cause the operator needs.
+  `a_crate_claims_every_library_error_that_leaves_a_cause` decides that each program's list
+  claims every such type it compiles; no structural test sees the type at a format site, so
+  review judges that.
 - **A port method that a security decision reads has no default answer** — a trait method whose
   answer admits, refuses, or revokes is required, so every implementation answers it, a wrapper
   included. A default answers for an implementation that never asked: `LedgerStore::host_holds`
