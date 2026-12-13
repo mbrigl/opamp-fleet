@@ -69,6 +69,8 @@ sensor's `--require`. A `Duration` literal without its reason stays a report.
    - A `// timed:` with no text after it is no reason, and the line stays a finding.
 4. **The change alone.** The check reads only the lines a change adds to a Rust test.
    - A line a rename carries over is not added.
+   - A line a move carries into another file is not added, when its text changes only in the
+     spaces around it.
    - A line the change does not touch never fails, so the existing tests need no reasons.
 5. **The convention.** The entry "A test waits for its event, never for a time" of
    `docs/CONVENTIONS.md` must name this check. It must keep only what the check cannot decide:
@@ -158,6 +160,8 @@ None.
 - With `--require`, base and head the same commit exits 0 (clause 1).
 - With `--require`, a sleep a rename carries over and a sleep outside the change exit 0
   (clause 4).
+- With `--require`, a sleep a move carries into another file is not counted, but a changed or a
+  copied one fails (clause 4).
 - The line of `scripts/check-all.sh` and the step of `checks.yml` that run the sensor pass
   `--require` (clause 2).
 
