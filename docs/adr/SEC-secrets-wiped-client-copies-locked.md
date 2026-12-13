@@ -63,7 +63,7 @@ long-lived secrets, and to warn when the lock fails. Two facts shape where the l
 - The Client's own code holds its private key for one call. It hands the key to
   `hivevm_tls::Identity`, which keeps the long-lived copy. `hivevm-tls` is out of scope, so no
   buffer of the Client's own holds that key long enough to lock.
-- The locked buffer has no place in a shared crate.
+- The locked buffer has no place in `fleet-core`.
   [DEV-ten-crates-drivers-apart §16](DEV-ten-crates-drivers-apart.md) puts in `fleet-core` only
   what two of the Server, the Client and the operator tool share, and the Server and the tool lock
   nothing (clause 7).

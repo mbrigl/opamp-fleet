@@ -794,7 +794,8 @@ Both binaries hold their configuration to a strict parse.
 31. **A library's errors are its own types, and each cause stands once.** Every public function
     of a library that can fail returns an error type of that library. No public signature returns
     `String` or `Box<dyn Error>` as its error.
-    - The error type is an enum that derives `thiserror::Error`, one per crate or per module.
+    - The error type a public function returns is an enum that derives `thiserror::Error`, one
+      per crate or per module.
     - Two libraries write their error types by hand instead. `hivevm-opamp` depends on `prost`,
       `uuid` and `flate2` alone (clause 1). A default build of `hivevm-transport` has no
       dependency, so `hivevm_transport::loopback::UrlError` is written by hand (clause 29).
