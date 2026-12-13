@@ -323,7 +323,7 @@ async fn index() -> Html<&'static str> {
     Html(include_str!("../../static/index.html"))
 }
 
-/// The bundled UI's stylesheet, the quiet look where colour says only state and selection, kept
+/// The bundled UI's stylesheet, the quiet look where colour says only state and one accent, kept
 /// apart from the page so its look can be replaced without touching the markup or the scripts.
 async fn ui_css() -> Response {
     stylesheet(include_str!("../../static/ui.css"))

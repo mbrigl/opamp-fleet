@@ -28,9 +28,15 @@ const PAIRS: &[(&str, &str, f64)] = &[
     ("link", "panel", 4.5),
     ("link", "row-current", 4.5),
     ("link", "row-hover", 4.5),
-    ("primary-fg", "primary", 4.5),
-    ("primary-fg", "primary-hover", 4.5),
+    // The primary button, at rest and under the pointer.
     ("accent-fg", "accent", 4.5),
+    ("accent-fg", "accent-hover", 4.5),
+    // The focus ring, a non-text part, against each surface it is drawn on.
+    ("accent", "bg", 3.0),
+    ("accent", "panel", 3.0),
+    ("accent", "sunken", 3.0),
+    ("accent", "row-current", 3.0),
+    ("accent", "row-hover", 3.0),
     ("accent-text", "accent-tint", 4.5),
     ("accent-text", "panel", 4.5),
     ("accent-text", "bg", 4.5),
