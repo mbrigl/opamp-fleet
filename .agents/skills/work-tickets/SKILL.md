@@ -91,9 +91,11 @@ The rest of this skill holds as written.
      with a `--path` for each. Read the rest of each ADR by the sections the sensor names.
 2. Turn each acceptance criterion into a failing test at the seam the ticket names, then make it
    pass, along the golden path of [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md).
-3. Stop where the *Mode* says. A session past its stop writes what it found and where it stands
+3. A session that changes a public type or one platform's code also builds what the workspace
+   build skips, such as fuzz targets and the other platforms.
+4. Stop where the *Mode* says. A session past its stop writes what it found and where it stands
    into the ticket file, commits it on the branch, and hands off instead of trying on.
-4. Done when [`scripts/check-all.sh`](../../../scripts/check-all.sh) is green. The change
+5. Done when [`scripts/check-all.sh`](../../../scripts/check-all.sh) is green. The change
    deletes the ticket file in the same branch, and the hand-off draft under `.scratch/` says
    which ticket it lands and carries the *Doubts*.
 
