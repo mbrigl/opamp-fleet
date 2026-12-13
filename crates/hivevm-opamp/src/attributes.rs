@@ -1,44 +1,46 @@
-//! The attribute keys an `AgentDescription` carries, and reading a string out of a set of them
-//! (DEV-ten-crates-drivers-apart).
+//! The attribute keys an `AgentDescription` carries, and reading a string out of a set of them.
 //!
 //! An `AgentDescription` carries its identity as `KeyValue` pairs, and the keys are fixed strings:
 //! the `service.*` keys the Baseline names, and OpenTelemetry semantic-convention keys of `os.*`
 //! and `host.*`. A server matches on some of them, such as `OS_TYPE` and `HOST_ARCH`. An Agent
 //! writes the others, `OS_NAME` to `HOST_MAC`, to describe where it runs, and a server may show
-//! them or know a machine by them. Both ends match on the same keys —
-//! [CLT-agent-and-gateway-measures](../../../docs/adr/CLT-agent-and-gateway-measures.md)
-//! gives `service.name` and `service.instance.name` their meaning, and
-//! [PKG-signed-packages-and-delivery](../../../docs/adr/PKG-signed-packages-and-delivery.md) makes them
-//! decide *which binary a host is offered*.
+//! them or know a machine by them. Both ends match on the same keys, and a server may decide by
+//! them which binary a host is offered.
 //!
-//! Spelled as literals at each use, a typo in one of them is not a compile error: it is a Selector
-//! that quietly matches nothing, or a package that reaches nobody. As constants it is a name the
+//! Spelled as literals at each use, a typo in one of them is not a compile error: it is a match
+//! that quietly finds nothing, or a package that reaches nobody. As constants it is a name the
 //! compiler knows. That is the whole reason they live here rather than in each end.
+
+// DEV-ten-crates-drivers-apart; CLT-agent-and-gateway-measures; PKG-signed-packages-and-delivery.
 
 use crate::proto::{any_value, AgentDescription, AnyValue, ArrayValue, KeyValue};
 
-/// The Agent *type* — a Collector distribution, this Client — never an operator's name for one
-/// (CLT-agent-and-gateway-measures). A package is matched against it
-/// (PKG-signed-packages-and-delivery).
+/// The Agent *type*, such as a Collector distribution, never an operator's name for one. A package
+/// is matched against it.
+// CLT-agent-and-gateway-measures; PKG-signed-packages-and-delivery.
 pub const SERVICE_NAME: &str = "service.name";
-/// The namespace a Managed Process may state its own attributes in, and the only one it may
-/// (CLT-agent-and-gateway-measures): every key it reports outside it is dropped.
+/// The namespace of the `service.*` keys, where an agent states its own attributes.
+// CLT-agent-and-gateway-measures.
 pub const SERVICE_PREFIX: &str = "service.";
-/// The Agent's identity — the Supervisor's uid, never a Managed Process's word (CLT-agent-and-gateway-measures).
+/// The Agent's identity, its instance uid.
+// CLT-agent-and-gateway-measures.
 pub const SERVICE_INSTANCE_ID: &str = "service.instance.id";
-/// The operator's name for one Agent (CLT-agent-and-gateway-measures).
+/// The operator's name for one Agent.
+// CLT-agent-and-gateway-measures.
 pub const SERVICE_INSTANCE_NAME: &str = "service.instance.name";
 /// The namespace an Agent runs in, reported only where the environment uses one.
 pub const SERVICE_NAMESPACE: &str = "service.namespace";
 /// The version the Agent reports for itself.
 pub const SERVICE_VERSION: &str = "service.version";
 /// The operating system in the semantic-convention spelling (`linux`, `darwin`, `windows`) — half
-/// of the platform a package artifact is chosen by (PKG-signed-packages-and-delivery).
+/// of the platform a package artifact is chosen by.
+// PKG-signed-packages-and-delivery.
 pub const OS_TYPE: &str = "os.type";
 /// The human-readable operating system description, e.g. `Ubuntu 26.04 LTS`.
 pub const OS_DESCRIPTION: &str = "os.description";
 /// The architecture in the semantic-convention spelling (`amd64`, `arm64`) — the other half of the
-/// platform (PKG-signed-packages-and-delivery).
+/// platform.
+// PKG-signed-packages-and-delivery.
 pub const HOST_ARCH: &str = "host.arch";
 /// The operating system's name, e.g. `Ubuntu`.
 pub const OS_NAME: &str = "os.name";
@@ -60,10 +62,11 @@ pub const HOST_MAC: &str = "host.mac";
 /// The string value of `key`, or `None` when the attribute is absent, holds another type, or is
 /// empty.
 ///
-/// **An empty string is not a value.** That rule is load-bearing rather than tidy: PKG-signed-packages-and-delivery refuses
-/// to offer a package to an Agent of another type, and an Agent reporting `service.name = ""` must
-/// therefore match no package at all rather than match every untyped one. Stating it here is the
-/// point of the module — one of the two copies this replaces enforced it and the other did not.
+/// **An empty string is not a value.** That rule is load-bearing rather than tidy: a server that
+/// offers a package to the Agents of one type alone must match an Agent reporting
+/// `service.name = ""` with no package at all, rather than with every untyped one.
+// PKG-signed-packages-and-delivery; one of the two copies this replaced enforced the rule and the
+// other did not.
 #[must_use]
 pub fn string_value<'a>(attributes: &'a [KeyValue], key: &str) -> Option<&'a str> {
     attributes
@@ -78,25 +81,27 @@ pub fn string_value<'a>(attributes: &'a [KeyValue], key: &str) -> Option<&'a str
 }
 
 /// The string value of `key` in either attribute set of `description`: the identifying set first,
-/// then the non-identifying one. The Server reads a Selector's keys, an Agent's machine and the
-/// values the fleet reports so (SRV-deployments-and-pinned-rollouts §3), and reads them here alone,
-/// so the paths cannot drift.
+/// then the non-identifying one. A server that reads every reported key through this one function
+/// reads them alike, so the paths cannot drift.
+// SRV-deployments-and-pinned-rollouts §3.
 #[must_use]
 pub fn reported<'a>(description: &'a AgentDescription, key: &str) -> Option<&'a str> {
     string_value(&description.identifying_attributes, key)
         .or_else(|| string_value(&description.non_identifying_attributes, key))
 }
 
-/// The Agent type an Agent reports: its `service.name`, read from the identifying attributes
-/// alone (CLT-agent-and-gateway-measures §1). A `service.name` among the non-identifying attributes
-/// is no type: the list, the filter, the Configurations and the Packages all read this one.
+/// The Agent type an Agent reports: its `service.name`, read from the identifying attributes alone.
+/// A `service.name` among the non-identifying attributes is no type: the list, the filter, the
+/// Configurations and the Packages all read this one.
+// CLT-agent-and-gateway-measures §1.
 #[must_use]
 pub fn agent_type(description: &AgentDescription) -> Option<&str> {
     string_value(&description.identifying_attributes, SERVICE_NAME)
 }
 
 /// The version an Agent reports for itself: its `service.version`, read from the identifying
-/// attributes alone, where the Agent type is (CLT-agent-and-gateway-measures §4).
+/// attributes alone, where the Agent type is.
+// CLT-agent-and-gateway-measures §4.
 #[must_use]
 pub fn agent_version(description: &AgentDescription) -> Option<&str> {
     string_value(&description.identifying_attributes, SERVICE_VERSION)

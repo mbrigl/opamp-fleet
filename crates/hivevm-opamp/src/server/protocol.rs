@@ -1,4 +1,4 @@
-//! The server side of an Agent's OpAMP state (DEV-ten-crates-drivers-apart).
+//! The server side of an Agent's OpAMP state.
 //!
 //! It decides what a report's `sequence_num` says, how a reported component map is taken into
 //! what a server keeps of the Agent, when a reply asks for the full component map, and the shape
@@ -19,6 +19,8 @@
 //!
 //! It performs no I/O and needs only `hivevm-opamp` and the standard library, like
 //! `client::protocol` on the other side.
+
+// DEV-ten-crates-drivers-apart.
 
 use std::time::Duration;
 

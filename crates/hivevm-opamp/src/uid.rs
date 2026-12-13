@@ -1,8 +1,10 @@
-//! The Agent's Instance UID — the routing key of the whole protocol (CLT-modes-and-gateway).
+//! The Agent's Instance UID — the routing key of the whole protocol.
 //!
 //! The Baseline requires the `instance_uid` to be 16 bytes and recommends UUID v7. Both ends route
 //! by it and never by the connection, so it gets a real type here instead of `Vec<u8>` scattered
 //! through both crates.
+
+// CLT-modes-and-gateway.
 
 use std::fmt;
 
@@ -30,7 +32,7 @@ impl InstanceUid {
     }
 }
 
-/// Generates a fresh identity as a UUID v7, as the Baseline recommends (time-ordered, so fleet
+/// Generates a fresh identity as a UUID v7, as the Baseline recommends (time-ordered, so
 /// listings sort by creation).
 impl Default for InstanceUid {
     fn default() -> Self {

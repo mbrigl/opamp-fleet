@@ -40,9 +40,6 @@ change — including a new `prost` minor version, since `prost` types are part o
 only with the next specification release, once the crate is published. Before its first release on
 crates.io, a breaking change lands at the current version.
 
-This crate is developed as part of [OpAMP Fleet](https://github.com/mbrigl/opamp-fleet), whose
-Server and Client are built on it.
-
 ## License
 
 Apache-2.0. The vendored schema is the OpenTelemetry Authors', under the same licence; see

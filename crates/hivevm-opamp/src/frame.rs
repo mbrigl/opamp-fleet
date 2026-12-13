@@ -1,4 +1,4 @@
-//! OpAMP WebSocket message framing (API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits).
+//! OpAMP WebSocket message framing.
 //!
 //! The OpAMP specification defines every WebSocket message as a *header* — a varint-encoded
 //! unsigned 64-bit integer, 1–10 bytes long — followed by the protobuf-encoded message. In this
@@ -9,6 +9,8 @@
 //! same encoding as the protobuf field tags `prost` already reads and writes, so there is no reason
 //! to risk a second, independent implementation.
 
+// API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits.
+
 use std::fmt;
 
 use prost::Message;
@@ -17,18 +19,16 @@ use prost::Message;
 ///
 /// The Baseline requires both ends to enforce a receive limit and to keep what they send under one
 /// — on both transports — and *recommends* 64 MiB as the default while asking that the limit be
-/// configurable. This constant is that recommended default; `server.toml` and `supervisor.toml` each
-/// carry a `max_message_size_bytes` key for deployments that want a tighter one.
+/// configurable. This constant is that recommended default; an application lets a deployment set a
+/// tighter one.
 pub const DEFAULT_MAX_MESSAGE_SIZE: usize = 64 << 20; // 64 MiB
 
 /// What a WebSocket peer is told when its message is past the limit, alongside the close status the
 /// Baseline names for it — 1009, Message Too Big.
 ///
 /// The status has a name in every WebSocket stack, so each caller uses its own; the sentence does
-/// not, and it was written out at all three places that close a socket for this reason — the
-/// Server's endpoint, the Client's upstream socket, and the Supervisor Endpoint. One string, so a
-/// peer reading a log sees the same words whichever of the three hung up
-/// (DEV-ten-crates-drivers-apart).
+/// not. One string, so a peer reading a log sees the same words whichever end hung up.
+// DEV-ten-crates-drivers-apart.
 pub const TOO_BIG_CLOSE_REASON: &str = "message exceeds the OpAMP message size limit";
 
 /// The header value this protocol version mandates. A non-zero header is reserved for future

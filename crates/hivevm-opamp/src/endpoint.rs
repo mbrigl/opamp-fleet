@@ -1,16 +1,16 @@
 //! The OpAMP endpoint's protocol shell — what any server-side of this protocol must do with a
-//! request body, framework-free (DEV-ten-crates-drivers-apart).
+//! request body, framework-free.
 //!
-//! There are two OpAMP server endpoints in this project: the Server's, and the Client's own when it
-//! runs as a Gateway — downstream, a Gateway *is* an OpAMP server
-//! ([CLT-modes-and-gateway](../../../docs/adr/CLT-modes-and-gateway.md)). Both accept the same path, the same media
-//! type and the same bodies, and both were written separately. The Baseline's gzip MUST, and with
-//! it the rule that the size limit applies *after* decompression, ended up in exactly one of them.
+//! Every server endpoint of this protocol accepts the same path, the same media type and the same
+//! bodies: a server, and a proxy that serves agents downstream as a server does. The Baseline's
+//! gzip MUST, and with it the rule that the size limit applies *after* decompression, belongs to
+//! all of them, so it stands here once.
 //!
 //! This module takes `&str` and `&[u8]` and returns owned bytes on purpose. It pulls in no HTTP
-//! stack, so both axum handlers can call it, and [`BodyError`] names the fault rather than the
-//! status code — the Server answers `413`/`415`, and a Gateway is a hop whose status codes are its
-//! own business.
+//! stack, so every handler can call it, and [`BodyError`] names the fault rather than the status
+//! code: one endpoint answers `413` or `415`, and a hop chooses its status codes itself.
+
+// DEV-ten-crates-drivers-apart; CLT-modes-and-gateway.
 
 use std::io::Read as _;
 

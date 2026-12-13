@@ -1,6 +1,5 @@
-//! The OpAMP protocol without input or output (API-protocol-checked-by-two-oracles,
-//! DEV-ten-crates-drivers-apart): the protobuf types generated from the specification, the
-//! WebSocket framing, the endpoint's body rules, `InstanceUid`, the attribute keys an
+//! The OpAMP protocol without input or output: the protobuf types generated from the specification,
+//! the WebSocket framing, the endpoint's body rules, `InstanceUid`, the attribute keys an
 //! `AgentDescription` is read by, and the protocol logic of both sides:
 //!
 //! - `hivevm_opamp::client` — an Agent's protocol state machine, and the `Session` an application
@@ -8,13 +7,15 @@
 //! - `hivevm_opamp::server` — the server side of an Agent's protocol state.
 //!
 //! It holds what the specification defines and nothing else, so it serves any OpAMP server or agent
-//! written in Rust. It reads no clock, sets no timer, opens no socket and logs nothing
-//! (DEV-ten-crates-drivers-apart §30): a program brings its own input and output, or takes the
-//! drivers of `hivevm-opamp-connect`, which connect an Agent and serve an endpoint over either
-//! transport.
+//! written in Rust. It reads no clock, sets no timer, opens no socket and logs nothing: a program
+//! brings its own input and output, or takes the drivers of `hivevm-opamp-connect`, which connect
+//! an Agent and serve an endpoint over either transport.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
 //! `v0.20.0`, which [`BASELINE`] states.
+
+// API-protocol-checked-by-two-oracles, DEV-ten-crates-drivers-apart; DEV-ten-crates-drivers-apart
+// §30.
 
 #![forbid(unsafe_code)]
 

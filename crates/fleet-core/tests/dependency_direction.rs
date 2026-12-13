@@ -2113,7 +2113,13 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
 /// The libraries held to the neutral surface, the error types and the re-exports, by crate
 /// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
 /// neutral and its errors are typed.
-const LIBRARIES_HELD: &[&str] = &["hivevm-pki", "hivevm-tls", "hivevm-transport"];
+const LIBRARIES_HELD: &[&str] = &[
+    "hivevm-opamp",
+    "hivevm-opamp-connect",
+    "hivevm-pki",
+    "hivevm-tls",
+    "hivevm-transport",
+];
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
 /// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.

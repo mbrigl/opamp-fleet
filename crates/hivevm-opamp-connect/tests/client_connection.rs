@@ -150,9 +150,7 @@ fn connection(endpoint: String, pki: &Pki, identity: Option<Identity>) -> Connec
 fn described(endpoint: String, tls: ClientTls) -> Connection {
     Connection {
         endpoint,
-        authorization: Some(hivevm_opamp_connect::client::connection::Zeroizing::new(
-            "Bearer secret".to_string(),
-        )),
+        authorization: Some(zeroize::Zeroizing::new("Bearer secret".to_string())),
         tls,
         max_message_size: 4096,
         heartbeat: None,
@@ -231,7 +229,8 @@ async fn through_the_proxy_the_server_admits_the_client_by_its_certificate() {
     );
     let error = hivevm_opamp_connect::client::connection::probe(&untrusted, report)
         .await
-        .expect_err("a server of another CA was trusted");
+        .expect_err("a server of another CA was trusted")
+        .to_string();
     assert!(error.contains("certificate"), "{error}");
     assert_eq!(proxy.targets().len(), 3, "every attempt went through it");
 }
@@ -257,7 +256,8 @@ async fn a_proxy_that_demands_credentials_fails_the_probe_saying_so() {
     );
     let error = hivevm_opamp_connect::client::connection::probe(&refused, report)
         .await
-        .expect_err("refused by the proxy");
+        .expect_err("refused by the proxy")
+        .to_string();
     assert!(error.contains("demands credentials"), "{error}");
 }
 
@@ -365,7 +365,8 @@ async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
         );
         let error = hivevm_opamp_connect::client::connection::probe(&refused, report)
             .await
-            .expect_err("refused by the proxy");
+            .expect_err("refused by the proxy")
+            .to_string();
         assert!(
             error.contains("refused the credentials"),
             "{scheme}: {error}"
@@ -387,7 +388,8 @@ async fn a_redirect_is_not_followed() {
     );
     let error = hivevm_opamp_connect::client::connection::probe(&moved, report)
         .await
-        .expect_err("a redirect is a failure");
+        .expect_err("a redirect is a failure")
+        .to_string();
     assert!(error.contains("307"), "{error}");
 }
 
@@ -587,7 +589,8 @@ async fn a_tls12_only_server_fails_the_handshake() {
         );
         let error = hivevm_opamp_connect::client::connection::probe(&described, report)
             .await
-            .expect_err("a TLS 1.2 server was reached");
+            .expect_err("a TLS 1.2 server was reached")
+            .to_string();
         assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
     }
 }
@@ -736,7 +739,9 @@ async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(),
         let described = described(format!("{scheme}://localhost:{port}/v1/opamp"), tls.clone());
         outcomes.push((
             scheme,
-            hivevm_opamp_connect::client::connection::probe(&described, report).await,
+            hivevm_opamp_connect::client::connection::probe(&described, report)
+                .await
+                .map_err(|e| e.to_string()),
         ));
     }
     outcomes
@@ -820,7 +825,8 @@ async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connect
         .expect("the ML-DSA chain is taken through the proxy");
     let error = probe(classical)
         .await
-        .expect_err("the classical chain was accepted through the proxy");
+        .expect_err("the classical chain was accepted through the proxy")
+        .to_string();
     assert!(error.starts_with("cannot reach"), "{error}");
     assert_eq!(
         proxy.targets(),

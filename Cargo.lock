@@ -1679,6 +1679,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",

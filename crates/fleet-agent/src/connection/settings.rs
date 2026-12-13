@@ -271,7 +271,9 @@ pub async fn verify(
     let tls = crate::connection::tls::client_tls_for(config, candidate_cert)?;
     let mut candidate = crate::connection::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
-    hivevm_opamp_connect::client::connection::probe(&candidate, probe_report).await
+    hivevm_opamp_connect::client::connection::probe(&candidate, probe_report)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

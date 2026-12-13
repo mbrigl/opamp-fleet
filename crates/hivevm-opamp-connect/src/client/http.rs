@@ -17,6 +17,8 @@ use tracing::{info, warn};
 
 use hivevm_opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 
+use super::ConnectionError;
+
 /// One plain-HTTP connection's material, built by the application.
 pub struct Settings {
     /// `http://` or `https://`.
@@ -38,7 +40,7 @@ pub async fn run<S: Session, X: StopSignal>(
     settings: &Settings,
     session: &mut S,
     stop: &mut X,
-) -> Result<Ended, String> {
+) -> Result<Ended, ConnectionError> {
     let client = &settings.client;
     let endpoint = settings.endpoint.as_str();
     let limit = settings.max_message_size;
@@ -192,7 +194,7 @@ async fn exchange(
     let response = request
         .send()
         .await
-        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, &e)))?;
+        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, e).to_string()))?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Exchange::failed(

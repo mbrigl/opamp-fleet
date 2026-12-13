@@ -1,25 +1,26 @@
-//! One upstream connection, described once and built here (DEV-ten-crates-drivers-apart).
+//! One upstream connection, described once and built here.
 //!
 //! The application says *what* to connect with: the endpoint, the credential, the trust anchors and
 //! the identity, the limit and the intervals. Everything else is built in this module: the headers
 //! and the transport, with the rustls configuration for `wss://` and the HTTP client for `https://`
-//! taken from `hivevm-tls`'s [`ClientTls`] (DEV-ten-crates-drivers-apart §8). The same
-//! description drives a long-running connection ([`run`]), a one-shot proof that offered settings
-//! work ([`probe`]), and a single socket for a caller that drives its own ([`connect_websocket`]).
+//! taken from `hivevm-tls`'s [`ClientTls`]. The same description drives a long-running connection
+//! ([`run`]), a one-shot proof that offered settings work ([`probe`]), and a single socket for a
+//! caller that drives its own ([`Connection::connect_websocket`]).
+
+// DEV-ten-crates-drivers-apart §8.
 
 use std::time::Duration;
 
-use hivevm_tls::client::{ClientTls, Timeouts};
-use hivevm_transport::client::ws::Socket;
-use hivevm_transport::loopback::check_url;
+use hivevm_tls::client::{ClientTls, ClientTlsError, Timeouts};
+use hivevm_transport::client::https::HttpsError;
+use hivevm_transport::client::ws::{Connect, Socket};
+use hivevm_transport::loopback::{check_url, UrlError};
 use hivevm_transport::proxy::Proxy;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
 use tokio_tungstenite::Connector;
-/// The wrapper of [`Connection::authorization`], re-exported so a caller fills it without naming
-/// `zeroize` itself.
-pub use zeroize::Zeroizing;
+use zeroize::Zeroizing;
 
 use super::{http, ws};
 use hivevm_opamp::client::{Ended, Session, StopSignal};
@@ -28,6 +29,82 @@ use hivevm_opamp::proto::AgentToServer;
 
 /// How long one plain-HTTP exchange, and the probe, may take.
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// An endpoint whose scheme names no transport: neither `ws://`, `wss://`, `http://` nor
+/// `https://`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("endpoint {endpoint} must start with ws://, wss://, http:// or https://")]
+#[non_exhaustive]
+pub struct SchemeError {
+    /// The endpoint refused.
+    pub endpoint: String,
+}
+
+/// Why a connection cannot be built, run or probed.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ConnectionError {
+    /// The endpoint's scheme names no transport.
+    #[error(transparent)]
+    Scheme(#[from] SchemeError),
+    /// The endpoint is plaintext off the loopback literals.
+    #[error("refusing {0}")]
+    Plaintext(#[source] UrlError),
+    /// The credential is no valid header value.
+    #[error("the credentials are not a valid header: {0}")]
+    Credential(#[source] reqwest::header::InvalidHeaderValue),
+    /// The TLS material of a WebSocket cannot be used.
+    #[error(transparent)]
+    Tls(#[from] ClientTlsError),
+    /// The HTTP client cannot be built from the TLS material or the proxy.
+    #[error(transparent)]
+    Https(#[from] HttpsError),
+    /// `reqwest` cannot build the HTTP client.
+    #[error("cannot build the HTTP client: {0}")]
+    Build(#[source] reqwest::Error),
+    /// The endpoint is no WebSocket URL; trying again will not help.
+    #[error("{0}")]
+    InvalidEndpoint(String),
+    /// No address of the server could be reached within its bound, or the server refused the
+    /// upgrade.
+    #[error("cannot reach {endpoint}: {reason}")]
+    Unreached {
+        /// The endpoint.
+        endpoint: String,
+        /// Why the WebSocket did not open.
+        #[source]
+        reason: Connect,
+    },
+    /// A proxy refused the credentials it was sent, or demands some.
+    #[error(
+        "cannot reach {endpoint}: the proxy refused the credentials it was sent, or demands some \
+         (407 Proxy Authentication Required)"
+    )]
+    ProxyRefused {
+        /// The endpoint.
+        endpoint: String,
+    },
+    /// A request to the endpoint failed.
+    #[error("cannot reach {endpoint}: {error}")]
+    Request {
+        /// The endpoint.
+        endpoint: String,
+        /// The request's failure.
+        #[source]
+        error: reqwest::Error,
+    },
+    /// No Agent to build a probe report from.
+    #[error("no agent to build a probe report from")]
+    NoReport,
+    /// The server answered the probe with a status other than a success.
+    #[error("{endpoint} answered {status}")]
+    Status {
+        /// The endpoint.
+        endpoint: String,
+        /// The status it answered.
+        status: reqwest::StatusCode,
+    },
+}
 
 /// The transport an endpoint's scheme names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,13 +120,13 @@ impl Scheme {
     ///
     /// # Errors
     /// Returns an error for any other scheme.
-    pub fn of(endpoint: &str) -> Result<Scheme, String> {
+    pub fn of(endpoint: &str) -> Result<Scheme, SchemeError> {
         match endpoint.split("://").next() {
             Some("ws" | "wss") => Ok(Scheme::WebSocket),
             Some("http" | "https") => Ok(Scheme::Http),
-            _ => Err(format!(
-                "endpoint {endpoint} must start with ws://, wss://, http:// or https://"
-            )),
+            _ => Err(SchemeError {
+                endpoint: endpoint.to_owned(),
+            }),
         }
     }
 }
@@ -60,8 +137,8 @@ pub struct Connection {
     /// `ws://`, `wss://`, `http://` or `https://`; the scheme picks the transport.
     pub endpoint: String,
     /// The `Authorization` header value, sent with the upgrade request or with every exchange. It
-    /// is a secret, so its bytes are wiped when the connection is dropped
-    /// (SEC-secrets-wiped-client-copies-locked §2).
+    /// is a secret, so its bytes are wiped when the connection is dropped.
+    // SEC-secrets-wiped-client-copies-locked §2.
     pub authorization: Option<Zeroizing<String>>,
     pub tls: ClientTls,
     /// The largest message received or sent.
@@ -72,8 +149,8 @@ pub struct Connection {
     pub poll: Duration,
     /// The HTTP proxy a WebSocket and the HTTP client of the plain-HTTP transport and the probe go
     /// through where the proxy's decision carries the endpoint, with its no-proxy list and its
-    /// `Proxy-Authorization` (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly,
-    /// and no proxy of the environment is read.
+    /// `Proxy-Authorization`; `None` connects directly, and no proxy of the environment is read.
+    // CLT-proxy-tunnel-in-fleet-transport §9.
     pub proxy: Option<Proxy>,
 }
 
@@ -97,14 +174,15 @@ impl std::fmt::Debug for Connection {
 
 impl Connection {
     /// The transport this connection may use. `ws://` and `http://` are refused unless the host is
-    /// the loopback literal `127.0.0.1` or `::1` (specification Q-1): off the loopback everything
-    /// is TLS 1.3, and a host name never counts as loopback.
+    /// the loopback literal `127.0.0.1` or `::1`: off the loopback everything is TLS 1.3, and a
+    /// host name never counts as loopback.
     ///
     /// # Errors
     /// Returns an error for an unknown scheme, or for plaintext off the loopback.
-    pub fn scheme(&self) -> Result<Scheme, String> {
+    // specification Q-1.
+    pub fn scheme(&self) -> Result<Scheme, ConnectionError> {
         let scheme = Scheme::of(&self.endpoint)?;
-        check_url(&self.endpoint).map_err(|e| format!("refusing {e}"))?;
+        check_url(&self.endpoint).map_err(ConnectionError::Plaintext)?;
         Ok(scheme)
     }
 
@@ -113,12 +191,10 @@ impl Connection {
     ///
     /// # Errors
     /// Returns an error when the credential is not a valid header value.
-    pub fn headers(&self) -> Result<HeaderMap, String> {
+    pub fn headers(&self) -> Result<HeaderMap, ConnectionError> {
         let mut headers = HeaderMap::new();
         if let Some(value) = &self.authorization {
-            let mut value: HeaderValue = value
-                .parse()
-                .map_err(|e| format!("the credentials are not a valid header: {e}"))?;
+            let mut value: HeaderValue = value.parse().map_err(ConnectionError::Credential)?;
             value.set_sensitive(true);
             headers.insert(AUTHORIZATION, value);
         }
@@ -128,7 +204,7 @@ impl Connection {
     /// The HTTP client of the plain-HTTP transport and of the probe.
     ///
     /// It goes through [`Connection::proxy`] where the proxy's decision carries the endpoint, and
-    /// reads no proxy from the environment (CLT-proxy-tunnel-in-fleet-transport §8, §9).
+    /// reads no proxy from the environment.
     ///
     /// It follows no redirect: an OpAMP endpoint is a fixed address and never legitimately
     /// redirects, so following one would only let a compromised or misconfigured server bounce an
@@ -136,11 +212,12 @@ impl Connection {
     ///
     /// # Errors
     /// Returns an error when the TLS material or the credential cannot be used.
-    pub fn http_client(&self) -> Result<reqwest::Client, String> {
+    // CLT-proxy-tunnel-in-fleet-transport §8, §9.
+    pub fn http_client(&self) -> Result<reqwest::Client, ConnectionError> {
         let mut headers = reqwest::header::HeaderMap::new();
         if let Some(value) = &self.authorization {
             let mut value = reqwest::header::HeaderValue::from_str(value.as_str())
-                .map_err(|e| format!("the credentials are not a valid header: {e}"))?;
+                .map_err(ConnectionError::Credential)?;
             value.set_sensitive(true);
             headers.insert(reqwest::header::AUTHORIZATION, value);
         }
@@ -148,22 +225,17 @@ impl Connection {
             &self.tls,
             Timeouts::Total(HTTP_TIMEOUT),
             self.proxy.as_ref(),
-        )
-        .map_err(|e| e.to_string())?
+        )?
         .default_headers(headers)
         .build()
-        .map_err(|e| format!("cannot build the HTTP client: {e}"))
+        .map_err(ConnectionError::Build)
     }
 
-    fn connector(&self) -> Result<Option<Connector>, String> {
-        Ok(self
-            .tls
-            .rustls_config()
-            .map_err(|e| e.to_string())?
-            .map(Connector::Rustls))
+    fn connector(&self) -> Result<Option<Connector>, ConnectionError> {
+        Ok(self.tls.rustls_config()?.map(Connector::Rustls))
     }
 
-    fn ws_settings(&self) -> Result<ws::Settings, String> {
+    fn ws_settings(&self) -> Result<ws::Settings, ConnectionError> {
         Ok(ws::Settings {
             endpoint: self.endpoint.clone(),
             headers: self.headers()?,
@@ -177,17 +249,20 @@ impl Connection {
     /// Opens one WebSocket to the endpoint with this connection's credential and TLS, for a caller
     /// that drives the socket itself. The name's resolution gets one silence bound, and each
     /// address it resolves to, in turn, one for the TCP connection, the TLS handshake and the
-    /// upgrade together, so an endpoint that accepts and never answers fails the call
-    /// (API-silent-websocket-is-ended §3).
+    /// upgrade together, so an endpoint that accepts and never answers fails the call.
     ///
     /// # Errors
     /// Returns an error when the material cannot be used, no address of the server can be
     /// reached within its bound, or the server refused the upgrade.
-    pub async fn connect_websocket(&self) -> Result<Socket, String> {
+    // API-silent-websocket-is-ended §3.
+    pub async fn connect_websocket(&self) -> Result<Socket, ConnectionError> {
         self.scheme()?;
         ws::open(&self.ws_settings()?, None)
             .await
-            .map_err(|e| format!("cannot reach {}: {e}", self.endpoint))
+            .map_err(|reason| ConnectionError::Unreached {
+                endpoint: self.endpoint.clone(),
+                reason,
+            })
     }
 }
 
@@ -200,7 +275,7 @@ pub async fn run<S: Session, X: StopSignal>(
     connection: &Connection,
     session: &mut S,
     stop: &mut X,
-) -> Result<Ended, String> {
+) -> Result<Ended, ConnectionError> {
     match connection.scheme()? {
         Scheme::WebSocket => ws::run(&connection.ws_settings()?, session, stop).await,
         Scheme::Http => {
@@ -224,7 +299,7 @@ pub async fn run<S: Session, X: StopSignal>(
 pub async fn probe(
     connection: &Connection,
     report: impl FnOnce() -> Option<AgentToServer>,
-) -> Result<(), String> {
+) -> Result<(), ConnectionError> {
     match connection.scheme()? {
         Scheme::WebSocket => {
             let mut socket = connection.connect_websocket().await?;
@@ -232,7 +307,7 @@ pub async fn probe(
             Ok(())
         }
         Scheme::Http => {
-            let report = report().ok_or("no agent to build a probe report from")?;
+            let report = report().ok_or(ConnectionError::NoReport)?;
             let endpoint = &connection.endpoint;
             let response = connection
                 .http_client()?
@@ -241,10 +316,13 @@ pub async fn probe(
                 .body(report.encode_to_vec())
                 .send()
                 .await
-                .map_err(|e| unreached(endpoint, &e))?;
+                .map_err(|e| unreached(endpoint, e))?;
             let status = response.status();
             if !status.is_success() {
-                return Err(format!("{endpoint} answered {status}"));
+                return Err(ConnectionError::Status {
+                    endpoint: endpoint.clone(),
+                    status,
+                });
             }
             Ok(())
         }
@@ -252,23 +330,25 @@ pub async fn probe(
 }
 
 /// Why a request to `endpoint` did not reach it. A proxy's 407 lies deep in the error's sources,
-/// where `reqwest`'s message does not show it, so it is named here
-/// (CLT-proxy-tunnel-in-fleet-transport §5, §7). It is found by the `Display` text of
-/// `hyper-util`'s tunnel error, "proxy authorization required", the one sign `reqwest` leaves of
-/// it; `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` in
+/// where `reqwest`'s message does not show it, so it is named here. It is found by the `Display`
+/// text of `hyper-util`'s tunnel error, "proxy authorization required", the one sign `reqwest`
+/// leaves of it; `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` in
 /// `tests/client_connection.rs` breaks if that text changes.
-pub(crate) fn unreached(endpoint: &str, error: &reqwest::Error) -> String {
-    let mut source = std::error::Error::source(error);
+// CLT-proxy-tunnel-in-fleet-transport §5, §7.
+pub(crate) fn unreached(endpoint: &str, error: reqwest::Error) -> ConnectionError {
+    let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {
         if cause.to_string().contains("proxy authorization required") {
-            return format!(
-                "cannot reach {endpoint}: the proxy refused the credentials it was sent, or \
-                 demands some (407 Proxy Authentication Required)"
-            );
+            return ConnectionError::ProxyRefused {
+                endpoint: endpoint.to_owned(),
+            };
         }
         source = cause.source();
     }
-    format!("cannot reach {endpoint}: {error}")
+    ConnectionError::Request {
+        endpoint: endpoint.to_owned(),
+        error,
+    }
 }
 
 #[cfg(test)]
@@ -301,7 +381,11 @@ mod tests {
     /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
-        let allowed = |endpoint| connection(endpoint, Some("Bearer t")).scheme();
+        let allowed = |endpoint| {
+            connection(endpoint, Some("Bearer t"))
+                .scheme()
+                .map_err(|e| e.to_string())
+        };
         assert_eq!(
             allowed("ws://127.0.0.1:4320/v1/opamp"),
             Ok(Scheme::WebSocket)
@@ -367,7 +451,10 @@ mod tests {
     #[tokio::test]
     async fn plaintext_off_the_loopback_is_refused_before_connecting() {
         let refused = connection("ws://192.0.2.1:9/v1/opamp", None);
-        let error = probe(&refused, || None).await.expect_err("refused");
+        let error = probe(&refused, || None)
+            .await
+            .expect_err("refused")
+            .to_string();
         assert!(error.starts_with("refusing"), "{error}");
     }
 
