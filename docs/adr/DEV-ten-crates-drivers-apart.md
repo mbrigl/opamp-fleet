@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, `crates/hivevm-opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, crates/fleet-core/ and the items that leave or enter it, crates/fleet-util/, the packers of `crates/fleet-tools/src/package.rs`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`, the public interface, rustdoc and error types of every library crate, every new library crate, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a `fleet_util::` item, of a library's item or of a dependency's crate in a library
+- **Applies to:** Cargo.toml, `crates/hivevm-opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`, crates/fleet-core/ and the items that leave or enter it, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`, the public interface, rustdoc and error types of every library crate, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a library's item or of a dependency's crate in a library
 - **Role:** toolchain
 
 ## Context
@@ -389,13 +389,10 @@ Both binaries hold their configuration to a strict parse.
     - `crates/hivevm-opamp-connect`, the library of the protocol's drivers;
     - `crates/hivevm-transport`, `crates/hivevm-tls` and `crates/hivevm-pki`, the transport, TLS
       and certificate libraries;
-    - `crates/hivevm-nofollow` and `crates/hivevm-archive`, the file and archive libraries, which
-      replace `fleet-util` (clauses 16 and 17);
+    - `crates/hivevm-nofollow` and `crates/hivevm-archive`, the file and archive libraries
+      (clauses 16 and 17);
     - `crates/fleet-core`, this project's shared vocabulary;
     - `crates/fleet-server`, `crates/fleet-agent` and `crates/fleet-tools`.
-
-    Until the change that dissolves it lands, `crates/fleet-util` holds the items clause 17 hands
-    to `hivevm-nofollow`, `hivevm-archive`, `hivevm-pki` and `fleet-core`.
 
     Each library is named `hivevm-<concern>`, its directory `crates/hivevm-<concern>`, its Rust
     name `hivevm_<concern>`. `[workspace.dependencies]` pins each version once.
@@ -435,8 +432,6 @@ Both binaries hold their configuration to a strict parse.
     decides its crate. What the Baseline defines goes to `hivevm-opamp` or `hivevm-opamp-connect`
     (clause 17). What clauses 24, 25 and 29 name goes to `hivevm-pki`, `hivevm-tls` or
     `hivevm-transport`.
-    - `fleet-util` is dissolved: its items go where clause 17 names. While it stands, who shares
-      an item still decides whether it sits there, as the Context says.
     - `fleet-core` holds what is this project's and is shared by two of the Server, the Client and
       the operator tool. The operator tool counts here, because it makes what an end must accept.
       `fleet-core` is published by none of them (clause 2).
@@ -477,9 +472,8 @@ Both binaries hold their configuration to a strict parse.
     - `hivevm-tls`, `hivevm-pki` and `hivevm-transport`: what clauses 24, 25 and 29 name. The
       path-based wrappers of their readers and the error wording stay in each end, where what the
       file means is known.
-    - `hivevm-pki`, behind its `pkcs12` feature: the PKCS#12 codec, the `seal` and `open` over
-      bytes of `fleet_core::pkcs12::file`, and the PEM writer `pem_block`, which writes one PEM
-      block in a buffer wiped on drop
+    - `hivevm-pki`, behind its `pkcs12` feature: the PKCS#12 codec, `seal` and `open` over bytes,
+      and the PEM writer `pem_block`, which writes one PEM block in a buffer wiped on drop
       ([SEC-secrets-wiped-client-copies-locked](SEC-secrets-wiped-client-copies-locked.md)).
     - `hivevm-nofollow`: `nofollow`, the file operations that follow no link
       ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
@@ -508,7 +502,8 @@ Both binaries hold their configuration to a strict parse.
         ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md));
       - `naming`, what a certificate is called, which the Server and the operator tool apply alike
         ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md));
-      - `pkcs12`, the bootstrap certificate's file, but for the codec that goes to `hivevm-pki`
+      - `pkcs12`, the bootstrap certificate's file under this project's rules, sealed and opened
+        by the codec of `hivevm-pki`
         ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
       - `password`, with `read_password_file`, which reads the first line of a password file;
       - `identity`, with `BootstrapIdentity`, a certificate and its key as PEM, and its opening
@@ -796,11 +791,21 @@ Both binaries hold their configuration to a strict parse.
     - The ends name the protocol's items by their `hivevm_opamp::` path and the drivers' by their
       `hivevm_opamp_connect::` path.
 
-31. **A library's errors are its own types.** Every public function of a library that can fail
-    returns an error type of that library: an enum that derives `thiserror::Error`, one per crate
-    or per module. No public signature returns `String` or `Box<dyn Error>` as its error. A
-    variant may carry a dependency's error as its `#[source]`. Each caller in a program maps the
-    error to its own wording (clause 17).
+31. **A library's errors are its own types, and each cause stands once.** Every public function
+    of a library that can fail returns an error type of that library. No public signature returns
+    `String` or `Box<dyn Error>` as its error.
+    - The error type is an enum that derives `thiserror::Error`, one per crate or per module.
+    - Two libraries write their error types by hand instead. `hivevm-opamp` depends on `prost`,
+      `uuid` and `flate2` alone (clause 1). A default build of `hivevm-transport` has no
+      dependency, so `hivevm_transport::loopback::UrlError` is written by hand (clause 29).
+    - A variant carries a dependency's error as its `source()`. Its message must not print that
+      cause.
+    - A variant with no words of its own is `#[error(transparent)]`.
+    - Each program maps a library's error to its own wording where it handles the error. It must
+      append the causes the library leaves to `source()`.
+    - `fleet_core::error::with_causes` appends them. `fleet-core` calls it directly, and each
+      program calls it through its own `error` module: `crates/fleet-agent/src/error.rs`,
+      `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`.
 
 **Out of scope:**
 
@@ -1122,8 +1127,9 @@ None.
 - Negative / trade-offs: the rustdoc of the libraries loses its citations. Sentences that cite an
   ADR become `//` comments or go. A reader of the code still finds the record through the tests'
   `Verifies:` markers.
-- Negative / trade-offs: about fifty public signatures change to typed errors. Each caller in a
-  program maps the error to its own wording, as the programs already do for paths (clause 17).
+- Negative / trade-offs: about fifty public signatures changed to typed errors. Each program
+  maps the error to its own wording, and appends the causes a library leaves to `source()`
+  (clause 31).
 - Negative / trade-offs: a release publishes every library at the application's version, even
   when it did not change. A breaking change of a library rides a minor version of the application
   while it is below 1.0. Once the maintainer decides, seven crates go to the registry in order.
@@ -1162,10 +1168,6 @@ None.
 - Negative / trade-offs: the integration branches under `feat/` move their imports and paths by
   the map in the Context, and by the maps of the normalizations, when they are next rebased.
 - Follow-ups, by topic:
-  - the neutral surface and typed errors of the five libraries;
-  - the dissolution of `fleet-util` into `hivevm-nofollow`, `hivevm-archive`, `hivevm-pki` and
-    `fleet-core`;
-  - removing the duplicates the survey found;
   - an ADR on the layering inside the application crates;
   - one ticket per later library;
   - the first `cargo publish` of each library;
@@ -1305,17 +1307,26 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
     `supervisor.toml`. A `//` comment may cite the record (clause 27).
   - **The error types.** `a_library_returns_errors_of_its_own_types` fails on a `pub fn` of a
     library whose error is a `String`, a `Box<dyn …>` or `std::io::Error` (clause 31).
+  - **The causes.** `a_library_error_leaves_its_cause_to_the_source` fails on a message of a
+    library's error that prints a field marked `#[source]` or `#[from]`, or one named `source`
+    (clause 31).
   - **The re-exports.** `a_library_reexports_no_dependency` fails on a `pub use` of a dependency's
     crate in a library (clause 26).
-  - Three tests show that each check fails:
+  - Four tests show that each check fails:
     - `the_crate_list_check_finds_each_fault`;
     - `the_surface_checks_find_a_citation_and_a_foreign_error`;
-    - `the_reexport_check_finds_a_dependency`.
+    - `the_reexport_check_finds_a_dependency`;
+    - `the_message_check_finds_a_printed_source`.
 - The workspace manifest lists the members (clause 11). Cargo refuses a dependency cycle, so
   `fleet-agent` cannot come to depend on `fleet-tools` (clause 22).
 - [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) fails when
   `rust-toolchain.toml` pins no exact compiler version (clause 11). It holds every crate root to
-  `#![forbid(unsafe_code)]`, `hivevm-transport`'s included. Its self-test
+  `#![forbid(unsafe_code)]` but these, which hold documented unsafe:
+  - `hivevm-nofollow`, whose `*at` system calls go through `libc`;
+  - `fleet-agent`'s library and its binaries;
+  - the Server's binary.
+
+  Its self-test
   [`scripts/test-check-build-hardening.sh`](../../scripts/test-check-build-hardening.sh) carries
   the marker.
 - [`.github/workflows/checks.yml`](../../.github/workflows/checks.yml) runs `rust` on Linux and
