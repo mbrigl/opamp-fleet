@@ -1177,7 +1177,7 @@ async fn serve() {
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
     let read_certificate = |pem: &str| {
-        let der = hivevm_tls::certificates(pem.as_bytes())?;
+        let der = hivevm_tls::certificates(pem.as_bytes()).map_err(|e| e.to_string())?;
         fleet_server::trust::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
     };
     match state.take_back_unregistered_approvals(&read_certificate) {

@@ -2094,6 +2094,258 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
     );
 }
 
+/// The libraries held to the neutral surface, the error types and the re-exports, by crate
+/// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
+/// neutral and its errors are typed.
+const LIBRARIES_HELD: &[&str] = &["hivevm-tls"];
+
+/// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
+/// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.
+fn adr_categories() -> BTreeSet<String> {
+    let dir = crates_dir().join("../docs/adr");
+    fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            let (category, _) = name.split_once('-')?;
+            (!category.is_empty() && category.chars().all(|c| c.is_ascii_uppercase()))
+                .then(|| category.to_owned())
+        })
+        .collect()
+}
+
+/// What `text` names of this project that a library's documentation must not: an identifier of
+/// the record, a link into `docs/`, this project's name or one of its configuration files.
+fn record_named_in(text: &str, categories: &BTreeSet<String>) -> Option<String> {
+    let lower = text.to_lowercase();
+    if let Some(name) = PROJECT_NAMES.iter().find(|name| lower.contains(*name)) {
+        return Some(format!("names {name}"));
+    }
+    for file in ["server.toml", "supervisor.toml", "docs/"] {
+        if text.contains(file) {
+            return Some(format!("names {file}"));
+        }
+    }
+    // An identifier is a category, a hyphen and a slug of at least two lowercase words.
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .collect();
+    words.into_iter().find_map(|word| {
+        let (category, slug) = word.split_once('-')?;
+        let slug_words: Vec<&str> = slug.split('-').collect();
+        (categories.contains(category)
+            && slug_words.len() >= 2
+            && slug_words.iter().all(|w| {
+                !w.is_empty()
+                    && w.chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+            }))
+        .then(|| format!("names {word}"))
+    })
+}
+
+/// Every doc comment of the shipped code `src` that names the record or this project, by its
+/// line. A `//` comment is no doc comment, so a citation there stands.
+fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
+    fn docs(stream: TokenStream, out: &mut Vec<(String, usize)>) {
+        let trees: Vec<TokenTree> = stream.into_iter().collect();
+        for (i, tree) in trees.iter().enumerate() {
+            match tree {
+                TokenTree::Ident(ident) if ident == "doc" => {
+                    if let (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(text))) =
+                        (trees.get(i + 1), trees.get(i + 2))
+                    {
+                        if eq.as_char() == '=' {
+                            out.push((text.to_string(), text.span().start().line));
+                        }
+                    }
+                }
+                TokenTree::Group(group) => docs(group.stream(), out),
+                _ => {}
+            }
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let mut texts = Vec::new();
+    docs(file.to_token_stream(), &mut texts);
+    texts
+        .into_iter()
+        .filter_map(|(text, line)| {
+            record_named_in(&text, categories).map(|why| format!("{line}: {why}"))
+        })
+        .collect()
+}
+
+/// Every `pub fn` of the shipped code `src` whose error is a `String` or a `Box<dyn …>`, by the
+/// line of its name.
+fn string_errors(src: &str) -> Vec<String> {
+    struct Fns(Vec<String>);
+    impl Fns {
+        fn check(&mut self, vis: &syn::Visibility, sig: &syn::Signature) {
+            if !matches!(vis, syn::Visibility::Public(_)) {
+                return;
+            }
+            let syn::ReturnType::Type(_, ty) = &sig.output else {
+                return;
+            };
+            let syn::Type::Path(path) = ty.as_ref() else {
+                return;
+            };
+            let Some(last) = path.path.segments.last() else {
+                return;
+            };
+            let syn::PathArguments::AngleBracketed(args) = &last.arguments else {
+                return;
+            };
+            if last.ident != "Result" {
+                return;
+            }
+            let Some(syn::GenericArgument::Type(error)) = args.args.iter().nth(1) else {
+                return;
+            };
+            let mut shown = String::new();
+            source::spaced(error.to_token_stream(), &mut shown);
+            let shown: String = shown.split_whitespace().collect();
+            if shown == "String" || shown.starts_with("Box<dyn") {
+                self.0.push(format!(
+                    "{}: pub fn {} returns {shown} as its error",
+                    sig.ident.span().start().line,
+                    sig.ident
+                ));
+            }
+        }
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Fns {
+        fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+            self.check(&item.vis, &item.sig);
+            syn::visit::visit_item_fn(self, item);
+        }
+        fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+            self.check(&item.vis, &item.sig);
+            syn::visit::visit_impl_item_fn(self, item);
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let mut found = Fns(Vec::new());
+    syn::visit::Visit::visit_file(&mut found, &file);
+    found.0
+}
+
+/// The source files and the `README.md` of the library in `crates/<krate>`.
+fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
+    let mut files = Vec::new();
+    rust_files(&crates_dir().join(krate).join("src"), &mut files);
+    files.sort();
+    assert!(!files.is_empty(), "{krate} has shipped code");
+    (files, crates_dir().join(krate).join("README.md"))
+}
+
+/// A library's rustdoc and `README.md` explain it without this project's record: no doc comment
+/// of its shipped code and no line of its `README.md` names an identifier of the record, a link
+/// into `docs/`, this project's name, `server.toml` or `supervisor.toml`. Why the library chose
+/// something stays in a `//` comment beside the item (DEV-ten-crates-drivers-apart §27).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn a_library_documents_itself_without_this_project() {
+    let categories = adr_categories();
+    let mut found = Vec::new();
+    for krate in LIBRARIES_HELD {
+        let (files, readme) = library_files(krate);
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                record_in_docs(&fs::read_to_string(&file).unwrap(), &categories)
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+        let text = fs::read_to_string(&readme)
+            .unwrap_or_else(|e| panic!("read {}: {e}", readme.display()));
+        for (n, line) in text.lines().enumerate() {
+            if let Some(why) = record_named_in(line, &categories) {
+                found.push(format!("{krate}/README.md:{}: {why}", n + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a library's documentation names this project: {found:#?}"
+    );
+}
+
+/// No `pub fn` of a library returns a `String` or a `Box<dyn …>` as its error: each returns an
+/// error type of its own crate, which a caller can match (DEV-ten-crates-drivers-apart §31).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn a_library_returns_errors_of_its_own_types() {
+    let mut found = Vec::new();
+    for krate in LIBRARIES_HELD {
+        let (files, _) = library_files(krate);
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                string_errors(&fs::read_to_string(&file).unwrap())
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a library returns an untyped error: {found:#?}"
+    );
+}
+
+/// The checks of a library's surface find a record identifier, a `docs/` link and a configuration
+/// file in doc comments, and a `String` and a boxed error of a `pub fn`; they pass a citation in a
+/// `//` comment, the protocol's name, a restricted `fn` and test code.
+#[test]
+fn the_surface_checks_find_a_citation_and_a_string_error() {
+    let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
+    let src = r#"//! Reads OpAMP frames (DEV-ten-crates-drivers-apart §27).
+// SEC-tls13-bounded-input-capped-waits §4: why the bound is what it is.
+/// See [the record](../../docs/adr/README.md) and `server.toml`.
+pub fn f() -> Result<(), String> { Ok(()) }
+pub struct S;
+impl S {
+    /// Bounded as SEC-x says, a word that is no identifier.
+    pub fn g(&self) -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+    pub(crate) fn h() -> Result<(), String> { Ok(()) }
+}
+#[cfg(test)]
+mod tests {
+    /// Verifies: DEV-ten-crates-drivers-apart
+    pub fn t() -> Result<(), String> { Ok(()) }
+}
+"#;
+    assert_eq!(
+        record_in_docs(src, &categories),
+        [
+            "1: names DEV-ten-crates-drivers-apart",
+            "3: names server.toml",
+        ]
+    );
+    assert_eq!(
+        record_named_in("see docs/adr/", &categories).as_deref(),
+        Some("names docs/")
+    );
+    assert_eq!(
+        string_errors(src),
+        [
+            "4: pub fn f returns String as its error",
+            "8: pub fn g returns Box<dynstd::error::Error> as its error",
+        ]
+    );
+}
+
 /// The crates the core of `hivevm-opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart
 /// §1).
 const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];

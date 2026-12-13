@@ -1715,6 +1715,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "thiserror 2.0.21",
  "toml",
  "webpki-roots 1.0.12",
  "x509-cert 0.3.1",

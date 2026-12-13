@@ -1,14 +1,15 @@
 //! ML-DSA-65 in the TLS provider, the code that links `hivevm-pki`'s ML-DSA-65: only a build with
-//! `post-quantum` carries this module (DEV-post-quantum-in-tls-pki §1, §4), and [`super`] hands its
-//! algorithm, its key provider and the strict anchor rule to the provider and to `client`.
+//! `post-quantum` carries this module, and [`super`] hands its algorithm, its key provider and the
+//! strict anchor rule to the provider and to `client`.
 //!
-//! Everything here goes through rustls' public traits, so `ring` stays the provider and no C
-//! enters the build. ML-DSA is the pure variant with an empty context. The key and the check of a
-//! signature are `hivevm-pki`'s: the key is read from PKCS#8 and signs, hedged with randomness
-//! from `ring`'s system random source, there, and a signature is verified by the same code that
-//! verifies one for the readers of certificates and requests (DEV-ten-crates-drivers-apart §25).
-//! A key is ML-DSA-65 alone: a public key, a signature or a private key of ML-DSA-44 or ML-DSA-87
-//! is refused, not read.
+//! Everything here goes through rustls' public traits, so `ring` stays the provider and no C enters
+//! the build. ML-DSA is the pure variant with an empty context. The key and the check of a
+//! signature are `hivevm-pki`'s: the key is read from PKCS#8 and signs, hedged with randomness from
+//! `ring`'s system random source, there, and a signature is verified by the same code that verifies
+//! one for the readers of certificates and requests. A key is ML-DSA-65 alone: a public key, a
+//! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
+
+// DEV-post-quantum-in-tls-pki §1, §4; DEV-ten-crates-drivers-apart §25.
 
 use std::sync::{Arc, LazyLock};
 
@@ -131,8 +132,8 @@ fn seed_of(pkcs8: &[u8]) -> Option<hivevm_pki::ml_dsa::MlDsaKey> {
 }
 
 /// An ML-DSA-65 signing key of `hivevm-pki` and the DER of its public key. Its seed and its
-/// expanded key are wiped when the last signer that holds it is dropped
-/// (SEC-secrets-wiped-client-copies-locked).
+/// expanded key are wiped when the last signer that holds it is dropped.
+// SEC-secrets-wiped-client-copies-locked.
 struct MlDsaKey {
     key: Arc<hivevm_pki::ml_dsa::MlDsaKey>,
     spki: Vec<u8>,
@@ -194,22 +195,26 @@ impl Signer for MlDsaSigner {
     }
 }
 
-/// The verifier of a Client whose trust holds ML-DSA-65 CAs
-/// (SEC-agent-plane-ml-dsa-chains §11): it names those CAs in `certificate_authorities`, offers
-/// `0x0905` alone, and accepts only a chain that ends at one of them and is signed with ML-DSA-65
-/// throughout. `None` when `anchors` holds no ML-DSA-65 CA, so the caller trusts them as today.
+/// The verifier of a client whose trust holds ML-DSA-65 CAs: it names those CAs in
+/// `certificate_authorities`, offers `0x0905` alone, and accepts only a chain that ends at one of
+/// them and is signed with ML-DSA-65 throughout. `None` when `anchors` holds no ML-DSA-65 CA, so
+/// the caller trusts them as today.
 ///
 /// # Errors
 /// Returns an error when an ML-DSA CA cannot be trusted.
+// SEC-agent-plane-ml-dsa-chains §11.
 #[cfg(feature = "client")]
 pub(crate) fn anchored_verifier(
     anchors: &[rustls::pki_types::CertificateDer<'static>],
-) -> Result<Option<Arc<dyn rustls::client::danger::ServerCertVerifier>>, String> {
+) -> Result<
+    Option<Arc<dyn rustls::client::danger::ServerCertVerifier>>,
+    crate::client::ClientTlsError,
+> {
     let mut roots = rustls::RootCertStore::empty();
     for anchor in anchors.iter().filter(|anchor| certifies_ml_dsa_65(anchor)) {
         roots
             .add(anchor.clone())
-            .map_err(|e| format!("cannot trust an ML-DSA certificate: {e}"))?;
+            .map_err(crate::client::ClientTlsError::MlDsaCa)?;
     }
     if roots.is_empty() {
         return Ok(None);
@@ -227,7 +232,7 @@ pub(crate) fn anchored_verifier(
     let inner =
         rustls::client::WebPkiServerVerifier::builder_with_provider(roots.into(), provider.into())
             .build()
-            .map_err(|e| format!("cannot verify against the ML-DSA CAs: {e}"))?;
+            .map_err(crate::client::ClientTlsError::MlDsaVerifier)?;
     Ok(Some(Arc::new(Anchored { inner, hints })))
 }
 

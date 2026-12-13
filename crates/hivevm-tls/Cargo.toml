@@ -31,6 +31,8 @@ post-quantum = ["dep:hivevm-pki", "hivevm-pki/post-quantum", "dep:libcrux-ml-kem
 rustls.workspace = true
 # The key an `Identity` carries is wiped when it is dropped (DEV-ten-crates-drivers-apart §4).
 zeroize.workspace = true
+# The error enums of the PEM readers and the client TLS (DEV-ten-crates-drivers-apart §31).
+thiserror.workspace = true
 # Every HTTPS client, only with `client`.
 reqwest = { workspace = true, optional = true }
 # The trust anchors a client uses when the application names no CA of its own, only with `client`.

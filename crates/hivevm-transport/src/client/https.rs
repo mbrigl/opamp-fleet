@@ -31,7 +31,7 @@ pub fn builder(
     proxy: Option<&Proxy>,
 ) -> Result<reqwest::ClientBuilder, String> {
     // `hivevm-tls`'s builder already reads no proxy from the environment or the platform.
-    let builder = tls.https_builder(timeouts)?;
+    let builder = tls.https_builder(timeouts).map_err(|e| e.to_string())?;
     let Some(proxy) = proxy else {
         return Ok(builder);
     };

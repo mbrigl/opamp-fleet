@@ -1,9 +1,11 @@
-//! The hybrid key exchange X25519MLKEM768 of RFC 10024 (SEC-key-exchange-hybrid-ml-kem), as a
-//! key exchange group rustls takes beside the `ring` provider's own.
+//! The hybrid key exchange X25519MLKEM768 of RFC 10024, as a key exchange group rustls takes beside
+//! the `ring` provider's own.
 //!
 //! ML-KEM-768 comes from `libcrux-ml-kem`, X25519 from the `ring` provider's group, so the X25519
 //! half is checked as every classical handshake checks it. RFC 10024 puts ML-KEM first in both
 //! shares and in the secret, unlike the other hybrid groups.
+
+// SEC-key-exchange-hybrid-ml-kem.
 
 use libcrux_ml_kem::mlkem768;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -24,20 +26,22 @@ const SECRET_LEN: usize = 64;
 /// An ML-KEM-768 private key as FIPS 203 encodes it.
 const PRIVATE_KEY_LEN: usize = 2400;
 
-/// X25519MLKEM768, codepoint `0x11EC`, for TLS 1.3 alone (SEC-key-exchange-hybrid-ml-kem §1).
+/// X25519MLKEM768, codepoint `0x11EC`, for TLS 1.3 alone.
+// SEC-key-exchange-hybrid-ml-kem §1.
 pub(crate) static X25519MLKEM768: &dyn SupportedKxGroup = &X25519MlKem768;
 
 #[derive(Debug)]
 struct X25519MlKem768;
 
-/// What a malformed share fails with; rustls answers it with `illegal_parameter`
-/// (SEC-key-exchange-hybrid-ml-kem §3).
+/// What a malformed share fails with; rustls answers it with `illegal_parameter`.
+// SEC-key-exchange-hybrid-ml-kem §3.
 fn invalid_share() -> Error {
     Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare)
 }
 
-/// `N` bytes from the system's random source, as `ring` draws every other key of a handshake
-/// (SEC-key-exchange-hybrid-ml-kem §4), in a buffer wiped when it is dropped.
+/// `N` bytes from the system's random source, as `ring` draws every other key of a handshake, in a
+/// buffer wiped when it is dropped.
+// SEC-key-exchange-hybrid-ml-kem §4.
 fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
     let mut bytes = Zeroizing::new([0u8; N]);
     SystemRandom::new()
@@ -46,8 +50,9 @@ fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
     Ok(bytes)
 }
 
-/// ML-KEM's secret, then X25519's (SEC-key-exchange-hybrid-ml-kem §2), in a buffer allocated once
-/// so no copy is left behind a reallocation. `SharedSecret` wipes it when it is dropped.
+/// ML-KEM's secret, then X25519's, in a buffer allocated once so no copy is left behind a
+/// reallocation. `SharedSecret` wipes it when it is dropped.
+// SEC-key-exchange-hybrid-ml-kem §2.
 fn secret(ml_kem: &[u8], x25519: &[u8]) -> SharedSecret {
     let mut both = Vec::with_capacity(SECRET_LEN);
     both.extend_from_slice(ml_kem);
@@ -156,7 +161,8 @@ impl ActiveKeyExchange for Active {
     }
 
     /// The plain X25519 share sent beside the hybrid one, so a classical server takes it without a
-    /// HelloRetryRequest (SEC-key-exchange-hybrid-ml-kem §5).
+    /// HelloRetryRequest.
+    // SEC-key-exchange-hybrid-ml-kem §5.
     fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
         Some((self.classical.group(), self.classical.pub_key()))
     }

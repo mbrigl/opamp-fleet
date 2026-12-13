@@ -1,14 +1,49 @@
-//! Which CAs a client trusts, what it presents, and every HTTPS client built from that
-//! (DEV-ten-crates-drivers-apart §25). Behind the `client` feature.
+//! Which CAs a client trusts, what it presents, and every HTTPS client built from that. Behind the
+//! `client` feature.
 //!
 //! The application says *what* to connect with: the trust anchors and the identity as PEM, in a
 //! [`ClientTls`]. This module builds the rustls configuration a WebSocket takes, and the HTTP
 //! clients: TLS 1.3 alone, no redirect followed, bounded by their [`Timeouts`].
 
+// DEV-ten-crates-drivers-apart §25.
+
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{certificates, client_builder, private_key, Identity};
+use crate::{certificates, client_builder, private_key, Identity, PemError};
+
+/// Why the TLS of a client cannot be built from its [`ClientTls`].
+///
+/// Each variant names the part that cannot be used. Its message reads `the CA: …`,
+/// `the client certificate: …` or `the client key: …` for what the PEM did not hold.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ClientTlsError {
+    /// The CA's PEM holds no certificate, a malformed one, or one that cannot be an anchor.
+    #[error("the CA: {0}")]
+    Ca(#[source] PemError),
+    /// An ML-DSA-65 CA cannot be a trust anchor.
+    #[error("the CA: cannot trust an ML-DSA certificate: {0}")]
+    MlDsaCa(#[source] rustls::Error),
+    /// The verifier over the ML-DSA-65 CAs cannot be built.
+    #[error("the CA: cannot verify against the ML-DSA CAs: {0}")]
+    MlDsaVerifier(#[source] rustls::client::VerifierBuilderError),
+    /// The identity's certificate PEM holds no certificate or a malformed one.
+    #[error("the client certificate: {0}")]
+    Certificate(#[source] PemError),
+    /// The identity's key PEM holds no key or a malformed one.
+    #[error("the client key: {0}")]
+    Key(#[source] PemError),
+    /// rustls refuses the identity's certificate and key as a pair.
+    #[error("cannot present the client certificate: {0}")]
+    Present(#[source] rustls::Error),
+    /// reqwest refuses the identity's certificate and key.
+    #[error("cannot present the client certificate: {0}")]
+    PresentHttps(#[source] reqwest::Error),
+    /// reqwest cannot build the client.
+    #[error("cannot build the HTTPS client: {0}")]
+    Build(#[source] reqwest::Error),
+}
 
 /// How long an HTTPS client may take over one request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +60,7 @@ pub enum Timeouts {
     },
 }
 
-/// What every HTTPS client of a Client starts from: rustls, no redirect followed, no proxy, and
+/// What every HTTPS client of this module starts from: rustls, no redirect followed, no proxy, and
 /// `timeouts`. A redirect is never followed by the client itself: a caller that may go to another
 /// address checks each hop where it knows which addresses are allowed. No proxy is read from the
 /// environment (`ALL_PROXY`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) or the platform; a caller
@@ -50,54 +85,55 @@ pub struct ClientTls {
     /// The CA certificates to trust. They *replace* the built-in roots, so a private deployment
     /// trusts its own CA and nobody else. `None` trusts the built-in web roots.
     ///
-    /// In a build with `post-quantum`, a file that holds an ML-DSA-65 CA makes the client strict
-    /// (SEC-agent-plane-ml-dsa-chains §11): it names the file's ML-DSA CAs in
-    /// `certificate_authorities`, offers `0x0905` alone, and accepts only a chain that ends at one
-    /// of them and is signed with ML-DSA-65 throughout. A file without one, and a default build,
-    /// trust every CA of the file as before.
+    /// In a build with `post-quantum`, a file that holds an ML-DSA-65 CA makes the client strict:
+    /// it names the file's ML-DSA CAs in `certificate_authorities`, offers `0x0905` alone, and
+    /// accepts only a chain that ends at one of them and is signed with ML-DSA-65 throughout. A
+    /// file without one, and a default build, trust every CA of the file as before.
+    // SEC-agent-plane-ml-dsa-chains §11.
     pub ca_pem: Option<Vec<u8>>,
     /// The client certificate a server demanding mutual TLS asks for.
     pub identity: Option<Identity>,
     /// Whether this is the exempt form, which offers and accepts what a client without an ML-DSA
-    /// anchor does, whatever `ca_pem` holds: the form of the Client's own telemetry and of a
-    /// download from a third-party mirror (SEC-agent-plane-ml-dsa-chains §11), and of a
-    /// connection to the Operator plane, which serves the classical chain alone
-    /// (SEC-agent-plane-ml-dsa-chains §20).
+    /// anchor does, whatever `ca_pem` holds: the form for a peer outside the ML-DSA trust, such as
+    /// a telemetry backend, a third-party mirror, or a server that serves a classical chain alone.
+    // SEC-agent-plane-ml-dsa-chains §11; SEC-agent-plane-ml-dsa-chains §20.
     pub exempt: bool,
 }
 
 impl ClientTls {
     /// The rustls configuration for `wss://`, always built here — never the transport's default,
-    /// which would take whatever provider the process happens to have, TLS 1.2 included
-    /// (DEV-ten-crates-drivers-apart). Nothing configured means the web roots and no client
-    /// certificate. Always `Some`; the `Option` keeps the callers' shape.
+    /// which would take whatever provider the process happens to have, TLS 1.2 included. Nothing
+    /// configured means the web roots and no client certificate. Always `Some`; the `Option` keeps
+    /// the callers' shape.
     ///
     /// # Errors
     /// Returns an error naming the part — CA, certificate or key — that cannot be used.
-    pub fn rustls_config(&self) -> Result<Option<Arc<rustls::ClientConfig>>, String> {
+    // DEV-ten-crates-drivers-apart.
+    pub fn rustls_config(&self) -> Result<Option<Arc<rustls::ClientConfig>>, ClientTlsError> {
         Ok(Some(Arc::new(self.config(self.identity.as_ref())?)))
     }
 
     /// The configuration of [`ClientTls::rustls_config`], presenting `identity`.
-    fn config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, String> {
+    fn config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, ClientTlsError> {
         let builder = self.verifier()?;
         match identity {
             None => Ok(builder.with_no_client_auth()),
             Some(identity) => builder
                 .with_client_auth_cert(
-                    certificates(&identity.cert_pem)
-                        .map_err(|e| format!("the client certificate: {e}"))?,
-                    private_key(&identity.key_pem).map_err(|e| format!("the client key: {e}"))?,
+                    certificates(&identity.cert_pem).map_err(ClientTlsError::Certificate)?,
+                    private_key(&identity.key_pem).map_err(ClientTlsError::Key)?,
                 )
-                .map_err(|e| format!("cannot present the client certificate: {e}")),
+                .map_err(ClientTlsError::Present),
         }
     }
 
     /// The builder with the server's certificate verified as `ca_pem` decides.
     fn verifier(
         &self,
-    ) -> Result<rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert>, String>
-    {
+    ) -> Result<
+        rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert>,
+        ClientTlsError,
+    > {
         let builder = client_builder();
         let Some(pem) = &self.ca_pem else {
             // An identity does not imply a private CA: presenting a client certificate to a
@@ -106,18 +142,16 @@ impl ClientTls {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             }));
         };
-        let anchors = certificates(pem).map_err(|e| format!("the CA: {e}"))?;
+        let anchors = certificates(pem).map_err(ClientTlsError::Ca)?;
         let mut roots = rustls::RootCertStore::empty();
         for anchor in &anchors {
             roots
                 .add(anchor.clone())
-                .map_err(|e| format!("the CA: cannot trust a certificate: {e}"))?;
+                .map_err(|e| ClientTlsError::Ca(PemError::Anchor(e)))?;
         }
         #[cfg(feature = "post-quantum")]
         if !self.exempt {
-            if let Some(verifier) =
-                crate::ml_dsa::anchored_verifier(&anchors).map_err(|e| format!("the CA: {e}"))?
-            {
+            if let Some(verifier) = crate::ml_dsa::anchored_verifier(&anchors)? {
                 return Ok(builder
                     .dangerous()
                     .with_custom_certificate_verifier(verifier));
@@ -129,8 +163,12 @@ impl ClientTls {
     /// The rustls configuration of `wss://` as an HTTP client takes it, presenting `identity`:
     /// offering HTTP/1.1 alone, as reqwest does in a build without its `http2` feature, the build
     /// the programs that use this crate take. reqwest takes a configuration it is handed as it is,
-    /// and a server that chose a protocol reqwest's build does not speak made it panic (3e490ed10).
-    fn https_config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, String> {
+    /// and a server that chose a protocol reqwest's build does not speak made it panic.
+    // commit 3e490ed10.
+    fn https_config(
+        &self,
+        identity: Option<&Identity>,
+    ) -> Result<rustls::ClientConfig, ClientTlsError> {
         let mut config = self.config(identity)?;
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(config)
@@ -140,13 +178,14 @@ impl ClientTls {
     ///
     /// With a CA file, the client takes the rustls configuration of `wss://`
     /// ([`ClientTls::https_config`]), so the rule of an ML-DSA anchor holds for reqwest too.
-    /// Without one, reqwest verifies against the platform's roots as before, which no ML-DSA
-    /// anchor concerns (SEC-agent-plane-ml-dsa-chains §11).
+    /// Without one, reqwest verifies against the platform's roots as before, which no ML-DSA anchor
+    /// concerns.
+    // SEC-agent-plane-ml-dsa-chains §11.
     fn https(
         &self,
         builder: reqwest::ClientBuilder,
         identity: Option<&Identity>,
-    ) -> Result<reqwest::ClientBuilder, String> {
+    ) -> Result<reqwest::ClientBuilder, ClientTlsError> {
         if self.ca_pem.is_some() {
             return Ok(builder.tls_backend_preconfigured(self.https_config(identity)?));
         }
@@ -166,8 +205,7 @@ impl ClientTls {
             pem.push(b'\n');
         }
         pem.extend_from_slice(&identity.cert_pem);
-        let identity = reqwest::Identity::from_pem(&pem)
-            .map_err(|e| format!("cannot present the client certificate: {e}"))?;
+        let identity = reqwest::Identity::from_pem(&pem).map_err(ClientTlsError::PresentHttps)?;
         Ok(builder.identity(identity))
     }
 
@@ -176,7 +214,10 @@ impl ClientTls {
     ///
     /// # Errors
     /// Returns an error when the CA cannot be parsed.
-    pub fn trust(&self, builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
+    pub fn trust(
+        &self,
+        builder: reqwest::ClientBuilder,
+    ) -> Result<reqwest::ClientBuilder, ClientTlsError> {
         self.https(builder, None)
     }
 
@@ -185,7 +226,10 @@ impl ClientTls {
     ///
     /// # Errors
     /// Returns an error when the CA or the identity cannot be used.
-    pub fn apply(&self, builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
+    pub fn apply(
+        &self,
+        builder: reqwest::ClientBuilder,
+    ) -> Result<reqwest::ClientBuilder, ClientTlsError> {
         self.https(builder, self.identity.as_ref())
     }
 
@@ -195,20 +239,22 @@ impl ClientTls {
     ///
     /// # Errors
     /// Returns an error when the CA or the identity cannot be used.
-    pub fn https_builder(&self, timeouts: Timeouts) -> Result<reqwest::ClientBuilder, String> {
+    pub fn https_builder(
+        &self,
+        timeouts: Timeouts,
+    ) -> Result<reqwest::ClientBuilder, ClientTlsError> {
         self.apply(base_builder(timeouts))
     }
 
     /// An HTTPS client with this trust and identity, TLS 1.3 only, following no redirect, through
-    /// no proxy, bounded by `timeouts`: the way a Client builds every HTTPS client but the OpAMP plane's, which
-    /// starts from the same builder.
+    /// no proxy, bounded by `timeouts`.
     ///
     /// # Errors
     /// Returns an error when the CA or the identity cannot be used, or the client cannot be built.
-    pub fn https_client(&self, timeouts: Timeouts) -> Result<reqwest::Client, String> {
+    pub fn https_client(&self, timeouts: Timeouts) -> Result<reqwest::Client, ClientTlsError> {
         self.https_builder(timeouts)?
             .build()
-            .map_err(|e| format!("cannot build the HTTPS client: {e}"))
+            .map_err(ClientTlsError::Build)
     }
 }
 
@@ -309,7 +355,7 @@ mod tests {
             identity: None,
             exempt: false,
         };
-        let error = tls.rustls_config().expect_err("no CA in it");
+        let error = tls.rustls_config().expect_err("no CA in it").to_string();
         assert!(error.starts_with("the CA:"), "{error}");
     }
 

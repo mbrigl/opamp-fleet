@@ -1,16 +1,19 @@
-//! ML-DSA-65 on the TLS side (SEC-agent-plane-ml-dsa-chains §1, §3). What a product asks of every
-//! build stands here in every build, with the same signatures (DEV-post-quantum-in-tls-pki §4):
+//! ML-DSA-65 on the TLS side. What a product asks of every build stands here in every build, with
+//! the same signatures:
 //!
 //! - [`available`] answers whether the provider verifies and loads ML-DSA-65;
-//! - [`issuer_of`] reads the issuer of a certificate from its DER, which a listener's choice of
-//!   its ML-DSA chain names (SEC-agent-plane-ml-dsa-chains §9);
+//! - [`issuer_of`] reads the issuer of a certificate from its DER, which a listener's choice of its
+//!   ML-DSA chain names;
 //! - [`PUBLIC_KEY_LEN`] and [`SIGNATURE_LEN`] are FIPS 204's lengths.
 //!
-//! Only a build with `post-quantum` carries the rest: a signature verification algorithm mapped
-//! to the codepoint `0x0905` beside `ring`'s, a key provider that loads an ML-DSA-65 key in the
-//! PKCS#8 `seed` form and hands every other key to `ring`, and the strict anchor rule of a client
-//! whose trust holds an ML-DSA CA (SEC-agent-plane-ml-dsa-chains §11). Without it the provider
-//! verifies and loads no ML-DSA-65, and an ML-DSA CA is trusted as any other CA of its file.
+//! Only a build with `post-quantum` carries the rest: a signature verification algorithm mapped to
+//! the codepoint `0x0905` beside `ring`'s, a key provider that loads an ML-DSA-65 key in the PKCS#8
+//! `seed` form and hands every other key to `ring`, and the strict anchor rule of a client whose
+//! trust holds an ML-DSA CA. Without it the provider verifies and loads no ML-DSA-65, and an ML-DSA
+//! CA is trusted as any other CA of its file.
+
+// SEC-agent-plane-ml-dsa-chains §1, §3; DEV-post-quantum-in-tls-pki §4;
+// SEC-agent-plane-ml-dsa-chains §9; SEC-agent-plane-ml-dsa-chains §11.
 
 #[cfg(feature = "post-quantum")]
 mod linked;
@@ -26,9 +29,9 @@ pub const PUBLIC_KEY_LEN: usize = 1952;
 pub const SIGNATURE_LEN: usize = 3309;
 
 /// Whether the provider of [`crate::provider`] verifies ML-DSA-65 under `0x0905` and loads an
-/// ML-DSA-65 key: `true` only with `post-quantum` (DEV-post-quantum-in-tls-pki §4). A product
-/// passes this answer to each check that differs with it, such as a listener's second, ML-DSA
-/// identity.
+/// ML-DSA-65 key: `true` only with `post-quantum`. A product passes this answer to each check that
+/// differs with it, such as a listener's second, ML-DSA identity.
+// DEV-post-quantum-in-tls-pki §4.
 #[must_use]
 pub const fn available() -> bool {
     cfg!(feature = "post-quantum")

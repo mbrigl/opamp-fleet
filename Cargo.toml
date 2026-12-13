@@ -94,6 +94,10 @@ tar = "0.4"
 # SEC-tls13-bounded-input-capped-waits holds. `hivevm-tls` names it for the key of an `Identity`
 # (DEV-ten-crates-drivers-apart §4).
 zeroize = "1.9.1"
+# The error enums of the libraries: each derives `std::error::Error` and `Display` through it
+# (DEV-ten-crates-drivers-apart §31). Already in the tree through `tungstenite`, `p12-keystore`
+# and `opentelemetry`.
+thiserror = "2"
 # Encoding Basic credentials into their Authorization header value (SEC-admission-bootstrap-ca-optional).
 base64 = "0.23"
 # Constant-time credential comparison on the Server (SEC-admission-bootstrap-ca-optional).

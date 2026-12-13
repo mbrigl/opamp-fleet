@@ -1215,7 +1215,7 @@ fn ca_roots(path: &Path) -> Result<rustls::RootCertStore, String> {
     let named = |e: String| format!("[database.postgres] ca_file {}: {e}", path.display());
     let pem = std::fs::read(path).map_err(|e| named(e.to_string()))?;
     let mut roots = rustls::RootCertStore::empty();
-    for certificate in hivevm_tls::certificates(&pem).map_err(named)? {
+    for certificate in hivevm_tls::certificates(&pem).map_err(|e| named(e.to_string()))? {
         roots.add(certificate).map_err(|e| named(e.to_string()))?;
     }
     if roots.is_empty() {

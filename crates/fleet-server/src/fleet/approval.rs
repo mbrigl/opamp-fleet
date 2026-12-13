@@ -768,7 +768,7 @@ mod tests {
 
     /// What a certificate, PEM, says about itself, as the Server reads it.
     fn read_certificate(pem: &str) -> Result<Facts, String> {
-        let der = hivevm_tls::certificates(pem.as_bytes())?;
+        let der = hivevm_tls::certificates(pem.as_bytes()).map_err(|e| e.to_string())?;
         crate::trust::ca::facts(der.first().ok_or("no certificate")?.as_ref())
     }
 
