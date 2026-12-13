@@ -1311,13 +1311,19 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   - **The causes.** `a_library_error_leaves_its_cause_to_the_source` fails on a message of a
     library's error that prints a field marked `#[source]` or `#[from]`, or one named `source`
     (clause 31).
+  - **The claims.** `a_crate_claims_every_library_error_that_leaves_a_cause` fails on a public
+    error of a library that leaves its cause to `source()`, is compiled into `fleet-core` or a
+    program, and is not claimed by the `leaves_cause` of that crate's `error` module (clause 31).
+    No test sees the type at a site that formats an error, so review judges that each program
+    prints a library's error through its `with_causes`.
   - **The re-exports.** `a_library_reexports_no_dependency` fails on a `pub use` of a dependency's
     crate in a library (clause 26).
-  - Four tests show that each check fails:
+  - Five tests show that each check fails:
     - `the_crate_list_check_finds_each_fault`;
     - `the_surface_checks_find_a_citation_and_a_foreign_error`;
     - `the_reexport_check_finds_a_dependency`;
-    - `the_message_check_finds_a_printed_source`.
+    - `the_message_check_finds_a_printed_source`;
+    - `the_claim_check_finds_an_unclaimed_library_error`.
 - The workspace manifest lists the members (clause 11). Cargo refuses a dependency cycle, so
   `fleet-agent` cannot come to depend on `fleet-tools` (clause 22).
 - [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) fails when

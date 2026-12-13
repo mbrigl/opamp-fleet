@@ -87,7 +87,7 @@ and no `NUC-` clause is touched.
 
 - [SEC-connection-settings-never-plaintext §8](SEC-connection-settings-never-plaintext.md) and
   [CLT-agent-and-gateway-measures §39](CLT-agent-and-gateway-measures.md) refuse an offered
-  `proxy`. The refusal stands, for the reason clause 8 below gives.
+  `proxy`, each for the reason clause 8 below gives, and cite it.
 - [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md) resolves the endpoint's
   name. Through a proxy the Client resolves the proxy's name instead, and the proxy resolves the
   endpoint's. The bounds stay the same, per address of the proxy (clause 6).

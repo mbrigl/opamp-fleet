@@ -1,6 +1,6 @@
-//! The OpAMP endpoint — both transports on one path (SEC-tls13-bounded-input-capped-waits) — and the
-//! rest of the Agent plane: the package download, the Gateways' revocation list and the package
-//! floors.
+//! The OpAMP endpoint — both transports on one path (SEC-tls13-bounded-input-capped-waits) — and
+//! the rest of the Agent plane: the package download, the Gateways' revocation list and the
+//! package floors.
 //!
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline

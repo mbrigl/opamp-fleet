@@ -424,7 +424,7 @@ state how Server capabilities bind the Client.
   `merge_of_a_telemetry_only_offer_carries_the_opamp_settings_in_force_forward`,
   `merge_keeps_unchanged_fields_from_the_previous_settings`, `load_store_round_trips`,
   `stored_settings_and_their_directory_are_owner_only`,
-  `apply_overrides_client_toml_where_the_server_spoke`,
+  `apply_overrides_the_configuration_file_where_the_server_spoke`,
   `apply_leaves_untouched_what_the_offer_omits` (clauses 9, 10). The fold and apply tests carry
   endpoint, heartbeat and certificate in their fixtures.
 - The offer end to end:
