@@ -191,6 +191,12 @@ jobs:
         run: bash scripts/check-comment-width.sh "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
+      - name: Self-test the moved paths check
+        run: bash scripts/test-check-moved-paths.sh
+      - name: Check that no string names the old path of a Rust file moved since the base
+        run: bash scripts/check-moved-paths.sh "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
       - name: Self-test the binding ADRs sensor
         run: bash scripts/test-sensor-binding-adrs.sh
       - name: Report the ADRs in force whose Applies to names a path the change touches
