@@ -40,11 +40,13 @@ pub const BOTH_PROOFS: &str =
 /// Returns an error when the request does not parse, and [`BOTH_PROOFS`] when it carries the
 /// other proof beside this one.
 pub fn proof(csr_der: &[u8], proof: Proof) -> Result<Option<String>, String> {
-    let Some(encoded) = requested_uri(csr_der, proof.prefix()).map_err(|e| e.to_string())? else {
+    let Some(encoded) =
+        requested_uri(csr_der, proof.prefix()).map_err(|e| crate::error::pki(&e))?
+    else {
         return Ok(None);
     };
     if requested_uri(csr_der, proof.other().prefix())
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::error::pki(&e))?
         .is_some()
     {
         return Err(BOTH_PROOFS.to_string());

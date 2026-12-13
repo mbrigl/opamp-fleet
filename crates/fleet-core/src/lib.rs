@@ -24,6 +24,7 @@ pub mod audit_chain;
 pub mod bootstrap_proof;
 pub mod csr;
 pub mod ending;
+pub mod error;
 pub mod host;
 pub mod identity;
 pub mod naming;

@@ -160,7 +160,7 @@ impl Pool {
         let socket = upstream
             .connect_websocket()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::error::with_causes(&e))?;
 
         let (mut sink, mut stream) = socket.split();
         let (tx, mut rx) = mpsc::channel::<Message>(64);

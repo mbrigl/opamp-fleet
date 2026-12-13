@@ -644,7 +644,7 @@ pub enum Existing {
 #[non_exhaustive]
 pub enum PrivateDirError {
     /// A missing directory, `dir` or one of its parents, cannot be created.
-    #[error("cannot create {}: {error}", path.display())]
+    #[error("cannot create {}", path.display())]
     Create {
         /// The directory that cannot be created.
         path: PathBuf,
@@ -653,7 +653,7 @@ pub enum PrivateDirError {
         error: io::Error,
     },
     /// The directory cannot be narrowed to its owner.
-    #[error("cannot restrict {}: {error}", path.display())]
+    #[error("cannot restrict {}", path.display())]
     Restrict {
         /// The directory that cannot be narrowed.
         path: PathBuf,
@@ -1513,10 +1513,10 @@ mod tests {
             matches!(&err, PrivateDirError::Create { path, .. } if *path == file),
             "{err:?}"
         );
+        assert_eq!(err.to_string(), format!("cannot create {}", file.display()));
         assert!(
-            err.to_string()
-                .starts_with(&format!("cannot create {}: ", file.display())),
-            "{err}"
+            std::error::Error::source(&err).is_some(),
+            "the system's error is the source"
         );
         assert_eq!(err.into_io().kind(), io::ErrorKind::NotADirectory);
     }

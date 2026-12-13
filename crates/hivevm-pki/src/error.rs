@@ -1,6 +1,8 @@
 //! Why a key, a request or a certificate is not read, verified, built or encoded: the one error
 //! type of the crate. Each variant's message says what was refused, so a program may print it as
-//! it stands or match the variant and word it its own way.
+//! it stands or match the variant and word it its own way. A variant that has a cause carries it
+//! as its [`source`](std::error::Error::source) and leaves it out of its message, so that a chain
+//! of errors names it once.
 
 // DEV-ten-crates-drivers-apart §31.
 
@@ -25,17 +27,17 @@ pub enum Error {
     #[error("the certificate signing request does not parse")]
     RequestUnparsed,
     /// An ML-DSA-65 request's self-signature does not verify.
-    #[error("the certificate signing request's signature: {0}")]
+    #[error("the certificate signing request's signature")]
     RequestSignature(#[source] Box<Error>),
     /// An ML-DSA-65 request is signed with another algorithm, or with parameters.
     #[error("an ML-DSA-65 request must be signed with ML-DSA-65")]
     RequestNotSignedWithMlDsa65,
     /// A certificate does not parse.
-    #[error("the certificate does not parse: {0}")]
+    #[error("the certificate does not parse")]
     CertificateUnparsed(#[source] x509_parser::nom::Err<x509_parser::error::X509Error>),
     /// A CA's certificate does not parse; the message is the parser's alone.
-    #[error("{0}")]
-    CaUnparsed(#[source] x509_parser::nom::Err<x509_parser::error::X509Error>),
+    #[error(transparent)]
+    CaUnparsed(x509_parser::nom::Err<x509_parser::error::X509Error>),
     /// A certificate's serial is longer than RFC 5280's 20 octets.
     #[error("{}", crate::read::SERIAL_TOO_LONG)]
     SerialTooLong,
@@ -63,13 +65,13 @@ pub enum Error {
     #[error("no secure random source for an ML-DSA-65 key")]
     NoRandomForKey,
     /// A certificate cannot serve as the CA that signs.
-    #[error("cannot use the certificate as a CA: {0}")]
+    #[error("cannot use the certificate as a CA")]
     NotACa(#[source] rcgen::Error),
     /// A classical private key does not parse.
-    #[error("the key does not parse: {0}")]
+    #[error("the key does not parse")]
     KeyUnparsed(#[source] rcgen::Error),
     /// A classical key cannot sign.
-    #[error("cannot sign with the key: {0}")]
+    #[error("cannot sign with the key")]
     Sign(#[source] rcgen::Error),
     /// An ML-DSA-65 key cannot sign.
     #[error("cannot sign with the ML-DSA-65 key")]
@@ -78,7 +80,7 @@ pub enum Error {
     #[error("this build carries no ML-DSA-65: it is built without the post-quantum feature")]
     MlDsaAbsent,
     /// A public key's hex form is not hex.
-    #[error("not valid hex: {0}")]
+    #[error("not valid hex")]
     NotHex(#[source] hex::FromHexError),
     /// An ML-DSA-65 public key of another length than FIPS 204's.
     #[error(
@@ -114,15 +116,16 @@ pub enum Error {
     #[error("the URI {0:?} is no IA5 string")]
     UriNotIa5(String),
     /// A name that cannot be encoded; the message is the encoder's alone.
-    #[error("{0}")]
-    Name(String),
-    /// What `what` names cannot be encoded, built or assembled, for `reason`.
-    #[error("cannot {what}: {reason}")]
+    #[error(transparent)]
+    Name(Box<dyn std::error::Error + Send + Sync>),
+    /// What `what` names cannot be encoded, built or assembled.
+    #[error("cannot {what}")]
     Encode {
         /// What failed, such as "encode the request".
         what: &'static str,
-        /// The encoder's reason.
-        reason: String,
+        /// The encoder's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
     },
     /// An ML-DSA-65 CA's certificate does not parse.
     #[error("the CA certificate does not parse")]
@@ -134,26 +137,29 @@ pub enum Error {
     #[error("the certificate's start is out of range")]
     StartOutOfRange,
     /// The private key to seal in a PKCS#12 file cannot be read.
-    #[error("the key: {0}")]
-    Pkcs12Key(String),
+    #[error("the key")]
+    Pkcs12Key(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// The certificate to seal in a PKCS#12 file cannot be read.
-    #[error("the certificate: {0}")]
-    Pkcs12Certificate(String),
+    #[error("the certificate")]
+    Pkcs12Certificate(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// A certificate's life is out of the range a certificate can state.
-    #[error("the certificate's life is out of range: {0}")]
-    LifeOutOfRange(String),
+    #[error("the certificate's life is out of range")]
+    LifeOutOfRange(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 impl Error {
-    /// What [`Error::Encode`] says of `what` failing for `reason`.
+    /// The [`Error::Encode`] of `what` failing with `error`.
     #[cfg_attr(
         not(any(feature = "post-quantum", feature = "pkcs12")),
         allow(dead_code)
     )]
-    pub(crate) fn encode(what: &'static str, reason: impl std::fmt::Display) -> Self {
+    pub(crate) fn encode(
+        what: &'static str,
+        error: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
         Self::Encode {
             what,
-            reason: reason.to_string(),
+            error: Box::new(error),
         }
     }
 }

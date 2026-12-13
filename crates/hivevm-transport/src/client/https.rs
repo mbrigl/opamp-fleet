@@ -28,19 +28,20 @@ pub enum HttpsError {
     #[error(transparent)]
     Tls(#[from] ClientTlsError),
     /// The proxy's URL does not parse as a URL.
-    #[error("the proxy {proxy} is no URL: {reason}")]
+    #[error("the proxy {proxy} is no URL")]
     #[non_exhaustive]
     ProxyUrl {
         /// The proxy, as its URL.
         proxy: String,
-        /// What the URL parser said.
-        reason: String,
+        /// Why the URL parser refused it.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The proxy's credential is no valid header value.
     #[error("the proxy's credential is no valid header value")]
     Credential,
     /// `reqwest` cannot build the client.
-    #[error("cannot build the HTTPS client: {0}")]
+    #[error("cannot build the HTTPS client")]
     Build(#[source] reqwest::Error),
 }
 
@@ -61,9 +62,9 @@ pub fn builder(
     let Some(proxy) = proxy else {
         return Ok(builder);
     };
-    let target = reqwest::Url::parse(&proxy.to_string()).map_err(|e| HttpsError::ProxyUrl {
+    let target = reqwest::Url::parse(&proxy.to_string()).map_err(|error| HttpsError::ProxyUrl {
         proxy: proxy.to_string(),
-        reason: e.to_string(),
+        error: Box::new(error),
     })?;
     // The decision alone: the credential rides `custom_http_auth`, not the closure.
     let decides = proxy.without_credential();

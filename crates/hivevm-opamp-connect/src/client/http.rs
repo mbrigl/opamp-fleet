@@ -191,10 +191,15 @@ async fn exchange(
     if let Some(uid) = InstanceUid::from_wire(&report.instance_uid) {
         request = request.header(INSTANCE_UID_HEADER, uid.to_string());
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, e).to_string()))?;
+    let response = request.send().await.map_err(|e| {
+        // An exchange carries text alone, so the request's failure, which the error leaves to
+        // `source()`, is written after its message.
+        let error = super::connection::unreached(endpoint, e);
+        let cause = std::error::Error::source(&error)
+            .map(|cause| format!(": {cause}"))
+            .unwrap_or_default();
+        Exchange::failed(&format!("{error}{cause}"))
+    })?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Exchange::failed(
@@ -325,6 +330,30 @@ mod tests {
         .await
         .expect_err("the report exceeds the limit");
         assert!(err.to_string().contains("exceeds"), "{err}");
+    }
+
+    /// An exchange that reaches no server names the endpoint and the request's failure after it.
+    #[tokio::test]
+    async fn an_unreached_exchange_names_its_cause() {
+        install_ring_provider();
+        let endpoint = "http://127.0.0.1:1/v1/opamp";
+        let err = exchange(
+            &reqwest::Client::new(),
+            endpoint,
+            AgentToServer::default(),
+            1024,
+        )
+        .await
+        .expect_err("port 1 is unreachable");
+        let Exchange::Failed(message) = err else {
+            panic!("not a lost exchange: {err}");
+        };
+        let request = reqwest::Client::new()
+            .post(endpoint)
+            .send()
+            .await
+            .expect_err("port 1 is unreachable");
+        assert_eq!(message, format!("cannot reach {endpoint}: {request}"));
     }
 
     /// A stub that answers every request with one canned response and records what it was sent, so

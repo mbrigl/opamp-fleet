@@ -54,9 +54,17 @@ pub enum ArchiveError {
     /// The file is the program itself, which the caller installs as it is.
     #[error("{} is the program itself, not an archive", .0.display())]
     NotAnArchive(std::path::PathBuf),
-    /// The archive, a member, or a destination cannot be read or written.
-    #[error("{0}")]
-    Unreadable(String),
+    /// The archive, a member, or a destination cannot be read or written. `what` says which, such
+    /// as "cannot read the archive"; the reader's or the file system's error is the
+    /// [`source`](std::error::Error::source).
+    #[error("{what}")]
+    Unreadable {
+        /// What failed.
+        what: String,
+        /// The reader's or the file system's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
+    },
     /// The archive holds what is not written: a path that leaves the tree, a link, no or several
     /// members of the name asked for, or more than the bounds allow. It is refused whole.
     #[error("{0}")]
@@ -76,6 +84,19 @@ pub enum ArchiveError {
         "the archive holds an encrypted member ({0:?}) — an encrypted artifact is a .7z, not a zip"
     )]
     EncryptedZipMember(String),
+}
+
+impl ArchiveError {
+    /// The [`ArchiveError::Unreadable`] of `what`, for `error`.
+    fn unreadable(
+        what: impl Into<String>,
+        error: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::Unreadable {
+            what: what.into(),
+            error: Box::new(error),
+        }
+    }
 }
 
 /// The largest member this module writes out of an archive. An agent binary is hundreds of
@@ -332,7 +353,7 @@ fn prepare_parent(root: &Path, dest: &Path) -> Result<(), ArchiveError> {
     };
     debug_assert!(parent.starts_with(root));
     std::fs::create_dir_all(parent)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot create {}: {e}", parent.display())))
+        .map_err(|e| ArchiveError::unreadable(format!("cannot create {}", parent.display()), e))
 }
 
 /// What a downloaded artifact turns out to be, decided by its leading bytes rather than by a file
@@ -360,9 +381,9 @@ pub enum Kind {
 pub fn detect(path: &Path) -> Result<Kind, ArchiveError> {
     let mut head = [0u8; 6];
     let mut file = File::open(path)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| ArchiveError::unreadable(format!("cannot read {}", path.display()), e))?;
     let read = read_up_to(&mut file, &mut head)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| ArchiveError::unreadable(format!("cannot read {}", path.display()), e))?;
     // 1f 8b is the gzip magic; every `.tar.gz` starts with it.
     if read >= 2 && head[..2] == [0x1f, 0x8b] {
         return Ok(Kind::TarGz);
@@ -491,11 +512,11 @@ fn extract_7z_within(
                 return Ok(true);
             }
             outcome = Some(copy_within(entry_reader, out, limit).map_err(|e| {
-                ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+                ArchiveError::unreadable(format!("cannot unpack {member:?} from the archive"), e)
             }));
             Ok(false) // found it; stop reading
         })
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+        .map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
 
     outcome.unwrap_or_else(|| Err(no_member_named(member, &seen)))
 }
@@ -525,7 +546,7 @@ fn extract_tar_gz_within(
     let mut tar = open_tar_gz(archive, limit)?;
     let entries = tar
         .entries()
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+        .map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
 
     // Kept for the error message: an operator who named the wrong member is best served by being
     // told what the archive actually holds.
@@ -538,10 +559,10 @@ fn extract_tar_gz_within(
     let mut decompressed: u64 = 0;
     for entry in entries {
         let mut entry =
-            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+            entry.map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
         let path = entry
             .path()
-            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
+            .map_err(|e| ArchiveError::unreadable("cannot read an archive entry", e))?
             .into_owned();
         // A directory of the program's name — a release's `etc/<program>/` — is never the program.
         let candidate = entry.header().entry_type().is_file() && is_member(&path, member);
@@ -559,7 +580,7 @@ fn extract_tar_gz_within(
             continue;
         }
         written = copy_within(&mut entry, out, limit).map_err(|e| {
-            ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+            ArchiveError::unreadable(format!("cannot unpack {member:?} from the archive"), e)
         })?;
         accrue_within(&mut decompressed, written, limit)?;
         matched.push(as_member(&path));
@@ -642,13 +663,13 @@ fn extract_tree_tar_gz_within(
     let mut summary = TreeSummary::default();
     for entry in tar
         .entries()
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?
+        .map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?
     {
         let mut entry =
-            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+            entry.map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
         let raw = entry
             .path()
-            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
+            .map_err(|e| ArchiveError::unreadable("cannot read an archive entry", e))?
             .into_owned();
         let member = safe_member_path(&raw)?;
         if entry.header().entry_type().is_symlink() {
@@ -731,7 +752,7 @@ fn write_kept_link<R: Read>(
     let target = entry
         .link_name()
         .map_err(|e| {
-            ArchiveError::Unreadable(format!("cannot read the link {}: {e}", as_member(member)))
+            ArchiveError::unreadable(format!("cannot read the link {}", as_member(member)), e)
         })?
         .ok_or_else(|| link_refused(&as_member(member)))?;
     let out_path = dest.join(relative);
@@ -739,10 +760,7 @@ fn write_kept_link<R: Read>(
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&target, &out_path).map_err(|e| {
-            ArchiveError::Unreadable(format!(
-                "cannot create the link {}: {e}",
-                out_path.display()
-            ))
+            ArchiveError::unreadable(format!("cannot create the link {}", out_path.display()), e)
         })
     }
     #[cfg(not(unix))]
@@ -780,16 +798,15 @@ fn write_member(
     let out_path = dest.join(relative);
     if is_dir {
         std::fs::create_dir_all(&out_path).map_err(|e| {
-            ArchiveError::Unreadable(format!("cannot create {}: {e}", out_path.display()))
+            ArchiveError::unreadable(format!("cannot create {}", out_path.display()), e)
         })?;
         return Ok(None);
     }
     prepare_parent(dest, &out_path)?;
-    let mut out = File::create(&out_path).map_err(|e| {
-        ArchiveError::Unreadable(format!("cannot write {}: {e}", out_path.display()))
-    })?;
+    let mut out = File::create(&out_path)
+        .map_err(|e| ArchiveError::unreadable(format!("cannot write {}", out_path.display()), e))?;
     let written = copy_within(reader, &mut out, limit - summary.bytes).map_err(|e| {
-        ArchiveError::Unreadable(format!("cannot unpack {}: {e}", as_member(relative)))
+        ArchiveError::unreadable(format!("cannot unpack {}", as_member(relative)), e)
     })?;
     summary.files += 1;
     summary.bytes += written;
@@ -805,7 +822,7 @@ fn open_tar_gz(
     limit: u64,
 ) -> Result<tar::Archive<ReadWithin<flate2::read::GzDecoder<File>>>, ArchiveError> {
     let file = File::open(archive)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
+        .map_err(|e| ArchiveError::unreadable(format!("cannot read {}", archive.display()), e))?;
     Ok(tar::Archive::new(ReadWithin {
         inner: flate2::read::GzDecoder::new(file),
         left: limit.saturating_add(TAR_OVERHEAD_BYTES),
@@ -858,10 +875,9 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, ArchiveError> {
     let mut decompressed: u64 = 0;
     for entry in tar
         .entries()
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?
+        .map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?
     {
-        let entry =
-            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+        let entry = entry.map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
         // Bound the decompression this listing forces before advancing past the member, so a bomb
         // cannot inflate to fill CPU while the tree is merely being validated.
         accrue_within(&mut decompressed, entry.header().size().unwrap_or(0), limit)?;
@@ -869,15 +885,11 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, ArchiveError> {
         if kind.is_symlink() {
             let raw = entry
                 .path()
-                .map_err(|e| {
-                    ArchiveError::Unreadable(format!("cannot read an archive entry: {e}"))
-                })?
+                .map_err(|e| ArchiveError::unreadable("cannot read an archive entry", e))?
                 .into_owned();
             let target = entry
                 .link_name()
-                .map_err(|e| {
-                    ArchiveError::Unreadable(format!("cannot read an archive entry: {e}"))
-                })?
+                .map_err(|e| ArchiveError::unreadable("cannot read an archive entry", e))?
                 .map(std::borrow::Cow::into_owned)
                 .unwrap_or_default();
             links.push((safe_member_path(&raw)?, target));
@@ -904,7 +916,7 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, ArchiveError> {
         }
         let raw = entry
             .path()
-            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
+            .map_err(|e| ArchiveError::unreadable("cannot read an archive entry", e))?
             .into_owned();
         push_member(&mut members, &raw)?;
         if members.len() + links.len() > MAX_TREE_MEMBERS {
@@ -964,7 +976,7 @@ fn extract_tree_7z(
                 }
             }
         })
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
+        .map_err(|e| ArchiveError::unreadable("cannot read the archive", e))?;
     match failure {
         Some(reason) => Err(reason),
         None => Ok(summary),
@@ -1049,7 +1061,7 @@ fn extract_zip_within(
     limit: u64,
 ) -> Result<u64, ArchiveError> {
     let file = File::open(archive)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
+        .map_err(|e| ArchiveError::unreadable(format!("cannot read {}", archive.display()), e))?;
     let mut zip = zip::ZipArchive::new(file).map_err(zip_error)?;
 
     // Find the member by metadata alone — `by_index_raw` reads the central directory and
@@ -1080,7 +1092,7 @@ fn extract_zip_within(
     };
     let mut entry = zip.by_index(index).map_err(zip_error)?;
     copy_within(&mut entry, out, limit).map_err(|e| {
-        ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+        ArchiveError::unreadable(format!("cannot unpack {member:?} from the archive"), e)
     })
 }
 
@@ -1110,7 +1122,7 @@ fn extract_tree_zip_within(
     limit: u64,
 ) -> Result<TreeSummary, ArchiveError> {
     let file = File::open(archive)
-        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
+        .map_err(|e| ArchiveError::unreadable(format!("cannot read {}", archive.display()), e))?;
     let mut zip = zip::ZipArchive::new(file).map_err(zip_error)?;
 
     let members = list_zip(&mut zip, limit)?;
@@ -1171,7 +1183,7 @@ fn refuse_encrypted(entry: &zip::read::ZipFile<'_, File>) -> Result<(), ArchiveE
 }
 
 fn zip_error(e: zip::result::ZipError) -> ArchiveError {
-    ArchiveError::Unreadable(format!("cannot read the archive: {e}"))
+    ArchiveError::unreadable("cannot read the archive", e)
 }
 
 /// Opens the `.7z` at `archive` with `key`, naming the two failures an operator actually causes —
@@ -1200,7 +1212,7 @@ fn open_7z(
         {
             ArchiveError::WrongKey(Some(e.to_string()))
         }
-        other => ArchiveError::Unreadable(format!("cannot read the archive: {other}")),
+        other => ArchiveError::unreadable("cannot read the archive", other),
     })
 }
 
@@ -1246,6 +1258,17 @@ fn read_up_to(file: &mut File, buffer: &mut [u8]) -> std::io::Result<usize> {
 mod tests {
     use super::*;
     use std::io::Seek;
+
+    /// `error`'s message with every cause in its chain of sources, as a program prints it.
+    fn chain(error: &dyn std::error::Error) -> String {
+        let mut causes = error.to_string();
+        let mut source = error.source();
+        while let Some(cause) = source {
+            causes.push_str(&format!(": {cause}"));
+            source = cause.source();
+        }
+        causes
+    }
 
     /// Builds a `.tar.gz` holding `members` — (path inside the archive, contents).
     fn tar_gz(dir: &Path, members: &[(&str, &[u8])]) -> std::path::PathBuf {
@@ -1702,9 +1725,10 @@ mod tests {
         let out_path = dir.path().join("out");
         let mut out = File::create(&out_path).expect("create");
 
-        let err = extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
-            .expect_err("past the limit")
-            .to_string();
+        let err = chain(
+            &extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
+                .expect_err("past the limit"),
+        );
         assert!(err.contains("limit"), "{err}");
         // Whatever was written before the limit hit is left for the caller to discard; what
         // matters is that the copy stopped instead of running to the end.
@@ -1776,19 +1800,21 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let archive = tar_gz_with_long_name(dir.path(), 1024 + TAR_OVERHEAD_BYTES + 1);
         let mut out = File::create(dir.path().join("out")).expect("create");
-        let err = extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
-            .expect_err("a long name past the bound")
-            .to_string();
+        let err = chain(
+            &extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
+                .expect_err("a long name past the bound"),
+        );
         assert!(err.contains("decompression bomb"), "{err}");
-        let err = extract_tree_tar_gz_within(
-            &archive,
-            Path::new("otelcol"),
-            &[],
-            &dir.path().join("tree"),
-            1024,
-        )
-        .expect_err("a long name past the bound")
-        .to_string();
+        let err = chain(
+            &extract_tree_tar_gz_within(
+                &archive,
+                Path::new("otelcol"),
+                &[],
+                &dir.path().join("tree"),
+                1024,
+            )
+            .expect_err("a long name past the bound"),
+        );
         assert!(err.contains("decompression bomb"), "{err}");
 
         // Within the bound the same shape is an ordinary archive, the long name naming the member.
@@ -2779,15 +2805,17 @@ mod tests {
             ],
         );
         let dest = dest(dir.path());
-        let err = extract_tree_zip_within(&archive, Path::new("bin/agent"), &dest, 4096)
-            .expect_err("the members sum past the budget")
-            .to_string();
+        let err = chain(
+            &extract_tree_zip_within(&archive, Path::new("bin/agent"), &dest, 4096)
+                .expect_err("the members sum past the budget"),
+        );
         assert!(err.contains("decompression bomb"), "{err}");
 
         let mut out = File::create(dir.path().join("out")).expect("create");
-        let err = extract_zip_within(&archive, "agent", &mut out, 1024)
-            .expect_err("the member exceeds the limit as it is written")
-            .to_string();
+        let err = chain(
+            &extract_zip_within(&archive, "agent", &mut out, 1024)
+                .expect_err("the member exceeds the limit as it is written"),
+        );
         assert!(err.contains("limit"), "{err}");
     }
 

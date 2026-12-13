@@ -90,7 +90,7 @@ pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
             "the archive holds an encrypted member ({name:?}) — an encrypted artifact is a .7z with \
              [packages] archive_key, not a zip"
         ),
-        other => other.to_string(),
+        other => crate::error::with_causes(&other),
     }
 }
 

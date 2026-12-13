@@ -208,6 +208,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The proofs a CSR carries, read through `hivevm_pki::csr`.
             ("csr", Adapter),
             ("ending", Core),
+            // A library's error with the causes it leaves to `source()`, as the programs print it,
+            // which names `hivevm-pki`'s error types.
+            ("error", Adapter),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
             // The URI that names a host, and the host one that names none is taken for.
@@ -276,6 +279,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("domain::deployments", Core),
             ("trust::enrolment", Core),
             ("trust::enrolment_token", Core),
+            // A library's error with the causes it leaves to `source()`, as the Server prints it:
+            // it names the libraries' error types, so it is no core module.
+            ("trust::error", Adapter),
             ("fleet", Core),
             ("fleet::approval", Core),
             ("fleet::delivery", Core),
@@ -373,6 +379,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("service::runtime", Root),
             ("config", Core),
             ("engine", Core),
+            // A library's error with the causes it leaves to `source()`, as the program prints it.
+            ("error", Adapter),
             ("product", Core),
             ("shutdown", Core),
             ("observability::span", Core),
@@ -462,6 +470,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // module added to the crate has to be given a role like anywhere else.
             ("main", Root),
             ("fetch", Adapter),
+            // A library's error with the causes it leaves to `source()`, as the program prints it.
+            ("error", Adapter),
             ("fetch::upstream", Adapter),
             ("gpgv", Adapter),
             ("package", Adapter),
@@ -2536,6 +2546,179 @@ fn a_library_returns_errors_of_its_own_types() {
     assert!(
         found.is_empty(),
         "a library returns an untyped error: {found:#?}"
+    );
+}
+
+/// Every message of an error type of the shipped code `src`, a `thiserror` `#[error("…")]` on a
+/// variant or on a struct, that prints a field holding the error's cause, by the line of the
+/// attribute: a field marked `#[source]` or `#[from]`, or one named `source`. A message that is
+/// `transparent` prints nothing of its own.
+fn printed_sources(src: &str) -> Vec<String> {
+    /// The names a message gives the sources among `fields`: `0`, `1`, … or the field's name.
+    fn sources(fields: &syn::Fields) -> BTreeSet<String> {
+        fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| {
+                field
+                    .attrs
+                    .iter()
+                    .any(|attr| attr.path().is_ident("source") || attr.path().is_ident("from"))
+                    || field.ident.as_ref().is_some_and(|name| name == "source")
+            })
+            .map(|(n, field)| {
+                field
+                    .ident
+                    .as_ref()
+                    .map_or_else(|| n.to_string(), ToString::to_string)
+            })
+            .collect()
+    }
+    /// The names `{name}`, `{0:?}` and `.name` of `attr`'s format string and arguments.
+    fn printed(attr: &syn::Attribute) -> Option<(usize, BTreeSet<String>)> {
+        let syn::Meta::List(list) = &attr.meta else {
+            return None;
+        };
+        let mut tokens = list.tokens.clone().into_iter().peekable();
+        let first = tokens.next()?;
+        let TokenTree::Literal(literal) = &first else {
+            return None;
+        };
+        let line = literal.span().start().line;
+        let Ok(syn::Lit::Str(format)) = syn::parse_str::<syn::Lit>(&literal.to_string()) else {
+            return None;
+        };
+        let mut names = BTreeSet::new();
+        let format = format.value().replace("{{", "").replace("}}", "");
+        for piece in format.split('{').skip(1) {
+            let inner = piece.split('}').next().unwrap_or_default();
+            let name = inner.split(':').next().unwrap_or_default().trim();
+            names.insert(name.to_owned());
+        }
+        // `.0` or `.source` among the arguments after the string.
+        let mut previous_dot = false;
+        let mut rest = TokenStream::new();
+        rest.extend(tokens);
+        let mut flat = Vec::new();
+        fn flatten(stream: TokenStream, out: &mut Vec<TokenTree>) {
+            for tree in stream {
+                match tree {
+                    TokenTree::Group(group) => flatten(group.stream(), out),
+                    other => out.push(other),
+                }
+            }
+        }
+        flatten(rest, &mut flat);
+        for tree in flat {
+            match &tree {
+                TokenTree::Punct(punct) if punct.as_char() == '.' => {
+                    previous_dot = true;
+                    continue;
+                }
+                TokenTree::Ident(ident) if previous_dot => {
+                    names.insert(ident.to_string());
+                }
+                TokenTree::Literal(literal) if previous_dot => {
+                    names.insert(literal.to_string());
+                }
+                _ => {}
+            }
+            previous_dot = false;
+        }
+        Some((line, names))
+    }
+    fn check(attrs: &[syn::Attribute], fields: &syn::Fields, found: &mut Vec<String>) {
+        let sources = sources(fields);
+        for attr in attrs.iter().filter(|attr| attr.path().is_ident("error")) {
+            if let Some((line, names)) = printed(attr) {
+                for source in names.intersection(&sources) {
+                    found.push(format!("{line}: the message prints its source {source}"));
+                }
+            }
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let mut found = Vec::new();
+    struct Errors<'f>(&'f mut Vec<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Errors<'_> {
+        fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+            for variant in &item.variants {
+                check(&variant.attrs, &variant.fields, self.0);
+            }
+            syn::visit::visit_item_enum(self, item);
+        }
+        fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+            check(&item.attrs, &item.fields, self.0);
+            syn::visit::visit_item_struct(self, item);
+        }
+    }
+    syn::visit::Visit::visit_file(&mut Errors(&mut found), &file);
+    found
+}
+
+/// No message of a library's error prints the cause it carries as its source: the cause stands
+/// once in the chain, where `source()` gives it, and a caller that prints the chain shows it once.
+/// A variant with no words of its own is `#[error(transparent)]`.
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn a_library_error_leaves_its_cause_to_the_source() {
+    let mut found = Vec::new();
+    for krate in &libraries() {
+        let (files, _) = library_files(krate);
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                printed_sources(&fs::read_to_string(&file).unwrap())
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a library's error prints its cause twice: {found:#?}"
+    );
+}
+
+/// The check of the messages finds a source printed by position, by name, with a format spec and
+/// as an argument, on a variant and on a struct; it passes a message that leaves the source out,
+/// a transparent one, a field that is no source, and an escaped brace.
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_message_check_finds_a_printed_source() {
+    let src = r#"#[derive(Debug, thiserror::Error)]
+pub enum E {
+    #[error("cannot read: {0}")]
+    A(#[source] std::io::Error),
+    #[error("cannot read {path}: {error:?}")]
+    B { path: String, #[source] error: std::io::Error },
+    #[error("cannot read {}", .source)]
+    C { source: std::io::Error },
+    #[error("cannot read {0}")]
+    D(String, #[from] std::io::Error),
+    #[error("cannot read {0}")]
+    F(String, #[source] std::io::Error),
+    #[error(transparent)]
+    G(#[from] std::fmt::Error),
+    #[error("{{0}} is {0}")]
+    H(usize),
+}
+#[derive(Debug, thiserror::Error)]
+#[error("cannot parse: {0}")]
+pub struct S(#[source] std::num::ParseIntError);
+"#;
+    assert_eq!(
+        printed_sources(src),
+        [
+            "3: the message prints its source 0",
+            "5: the message prints its source error",
+            "7: the message prints its source source",
+            "19: the message prints its source 0",
+        ]
     );
 }
 

@@ -1374,14 +1374,8 @@ impl PackageCache {
         // Agents behind this Gateway.
         let dir = self.dir.clone();
         tokio::task::spawn_blocking(move || {
-            hivevm_nofollow::create_private_dir(&dir, hivevm_nofollow::Existing::Narrow).map_err(
-                |e| match e {
-                    hivevm_nofollow::PrivateDirError::Create { error, .. } => {
-                        format!("cannot create {}: {error}", dir.display())
-                    }
-                    other => other.to_string(),
-                },
-            )
+            hivevm_nofollow::create_private_dir(&dir, hivevm_nofollow::Existing::Narrow)
+                .map_err(|e| crate::packages::private_dir_error(&dir, e))
         })
         .await
         .map_err(|e| Failure::Other(format!("cannot create {}: {e}", self.dir.display())))?

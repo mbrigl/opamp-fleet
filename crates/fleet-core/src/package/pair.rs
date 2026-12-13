@@ -30,7 +30,7 @@ impl MlDsa65Key {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes)
             .map(MlDsa65Key)
-            .map_err(|e| e.to_string())
+            .map_err(|e| crate::error::pki(&e))
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.

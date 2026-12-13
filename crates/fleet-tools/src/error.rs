@@ -1,0 +1,40 @@
+//! A library's error as the operator tool prints it: its message, then each cause the library
+//! leaves to `source()`, down to the first error that is no library's
+//! (DEV-ten-crates-drivers-apart §31).
+
+use std::error::Error;
+
+/// `error`'s message followed by the causes its libraries leave out of their messages.
+pub fn with_causes(error: &(dyn Error + 'static)) -> String {
+    fleet_core::error::with_causes(error, leaves_cause)
+}
+
+/// Whether `error` is a library's that leaves its cause to `source()`.
+fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
+    fleet_core::error::pki_leaves_cause(error)
+        || error.is::<hivevm_tls::PemError>()
+        || error.is::<hivevm_tls::client::ClientTlsError>()
+        || error.is::<hivevm_nofollow::PrivateDirError>()
+        || error.is::<hivevm_archive::ArchiveError>()
+        || error.is::<hivevm_archive::pack::PackError>()
+        || error.is::<hivevm_transport::response::ReadError>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that cannot be read names the file and the system's complaint.
+    #[test]
+    fn the_causes_of_a_pack_are_shown() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing = dir.path().join("missing");
+        let error = hivevm_archive::pack::tar_gz(&missing, "agent", &dir.path().join("out"))
+            .expect_err("nothing to pack");
+        let cause = error.source().expect("the system's error");
+        assert_eq!(
+            with_causes(&error),
+            format!("cannot read {}: {cause}", missing.display())
+        );
+    }
+}

@@ -212,7 +212,7 @@ pub(crate) fn download_client(
         },
         proxy,
     )
-    .map_err(|e| format!("the download client: {e}"))
+    .map_err(|e| format!("the download client: {}", crate::error::with_causes(&e)))
 }
 
 /// Where a download may go (PKG-signed-packages-and-delivery §51): this Client's own Server origin — the scheme, host
@@ -907,14 +907,19 @@ impl Receiver for Staging<'_> {
 /// Owner-only closes it — the predictable `<name>.staged` filename is then harmless, since no other
 /// user can reach the directory to race it.
 fn prepare_staging(staging_dir: &Path) -> Result<(), String> {
-    hivevm_nofollow::create_private_dir(staging_dir, hivevm_nofollow::Existing::Narrow).map_err(
-        |e| match e {
-            hivevm_nofollow::PrivateDirError::Create { error, .. } => {
-                format!("cannot create {}: {error}", staging_dir.display())
-            }
-            other => other.to_string(),
-        },
-    )
+    hivevm_nofollow::create_private_dir(staging_dir, hivevm_nofollow::Existing::Narrow)
+        .map_err(|e| private_dir_error(staging_dir, e))
+}
+
+/// Why the owner-only directory `dir` could not be made, as the Client prints it: a parent that
+/// cannot be created is reported as `dir`, and the system's error follows the message.
+pub(crate) fn private_dir_error(dir: &Path, error: hivevm_nofollow::PrivateDirError) -> String {
+    match error {
+        hivevm_nofollow::PrivateDirError::Create { error, .. } => {
+            format!("cannot create {}: {error}", dir.display())
+        }
+        other => crate::error::with_causes(&other),
+    }
 }
 
 /// The size and the SHA-256 of the whole file at `path`, read off the async workers
@@ -2444,5 +2449,47 @@ mod tests {
         ] {
             assert!(origin.permit(&url(refused)).is_err(), "{refused}");
         }
+    }
+
+    /// A directory that cannot be narrowed is named with the system's error after it, as before
+    /// `hivevm-nofollow` left that error to `source()`.
+    #[test]
+    fn a_private_dir_error_names_the_system_error() {
+        let dir = Path::new("/staging");
+        let restrict = hivevm_nofollow::PrivateDirError::Restrict {
+            path: dir.to_path_buf(),
+            error: std::io::Error::from_raw_os_error(1),
+        };
+        let system = std::io::Error::from_raw_os_error(1);
+        assert_eq!(
+            private_dir_error(dir, restrict),
+            format!("cannot restrict /staging: {system}")
+        );
+        let create = hivevm_nofollow::PrivateDirError::Create {
+            path: PathBuf::from("/"),
+            error: std::io::Error::from_raw_os_error(1),
+        };
+        assert_eq!(
+            private_dir_error(dir, create),
+            format!("cannot create /staging: {system}")
+        );
+    }
+
+    /// A CA that is no PEM names the client, the part and the PEM's own complaint.
+    #[test]
+    fn the_download_client_names_the_cause() {
+        let tls = hivevm_tls::client::ClientTls {
+            ca_pem: Some(b"not pem".to_vec()),
+            identity: None,
+            exempt: false,
+        };
+        let error = download_client(tls.clone(), None).expect_err("no CA in it");
+        let pem = tls.rustls_config().expect_err("no CA in it");
+        let pem = std::error::Error::source(&pem).expect("the PEM's error");
+        let expected = match pem.source() {
+            Some(cause) => format!("the download client: the CA: {pem}: {cause}"),
+            None => format!("the download client: the CA: {pem}"),
+        };
+        assert_eq!(error, expected);
     }
 }

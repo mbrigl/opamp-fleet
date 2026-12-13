@@ -209,31 +209,31 @@ pub enum ClientAuth {
 #[non_exhaustive]
 pub enum ServerTlsError {
     /// The certificate's PEM holds no certificate or a malformed one.
-    #[error("the TLS certificate: {0}")]
+    #[error("the TLS certificate")]
     Certificate(#[source] PemError),
     /// The key's PEM holds no key or a malformed one.
-    #[error("the TLS key: {0}")]
+    #[error("the TLS key")]
     Key(#[source] PemError),
     /// The client CA's PEM holds no certificate, a malformed one, or one that cannot be an anchor.
-    #[error("the client CA: {0}")]
+    #[error("the client CA")]
     ClientCa(#[source] PemError),
     /// The verifier of client certificates cannot be built.
-    #[error("cannot build the client verifier: {0}")]
+    #[error("cannot build the client verifier")]
     Verifier(#[source] rustls::server::VerifierBuilderError),
     /// rustls refuses the certificate and the key as a pair.
-    #[error("cannot use the TLS certificate and key: {0}")]
+    #[error("cannot use the TLS certificate and key")]
     Pair(#[source] rustls::Error),
     /// The ML-DSA certificate's PEM holds no certificate or a malformed one.
-    #[error("the ML-DSA TLS certificate: {0}")]
+    #[error("the ML-DSA TLS certificate")]
     MlDsaCertificate(#[source] PemError),
     /// The issuer of the ML-DSA certificate cannot be read.
     #[error("the ML-DSA TLS certificate: cannot read its issuer")]
     MlDsaIssuer,
     /// The ML-DSA key's PEM holds no key or a malformed one.
-    #[error("the ML-DSA TLS key: {0}")]
+    #[error("the ML-DSA TLS key")]
     MlDsaKey(#[source] PemError),
     /// rustls refuses the ML-DSA certificate and key as a pair.
-    #[error("cannot use the ML-DSA TLS certificate and key: {0}")]
+    #[error("cannot use the ML-DSA TLS certificate and key")]
     MlDsaPair(#[source] rustls::Error),
     /// An ML-DSA identity is set, and the build serves none.
     #[error("the ML-DSA TLS certificate needs a build with the feature `post-quantum`")]

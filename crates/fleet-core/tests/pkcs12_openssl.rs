@@ -20,10 +20,10 @@ fn a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused() {
         certificate.subject().to_string(),
         "CN=fuzz bootstrap Certificate"
     );
-    assert_eq!(
+    assert!(matches!(
         open(current, "not the password"),
         Err(OpenError::WrongPassword)
-    );
+    ));
 
     let legacy = include_bytes!("data/openssl-3-legacy-bootstrap.p12");
     assert!(

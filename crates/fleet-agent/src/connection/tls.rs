@@ -151,7 +151,9 @@ pub(crate) fn certificates_file(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, String> {
-    hivevm_tls::certificates(&pem).map_err(|e| format!("{}: {e}", path.display()))?;
+    hivevm_tls::certificates(&pem)
+        .map_err(|e| crate::error::with_causes(&e))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(pem)
 }
 
@@ -279,10 +281,10 @@ mod tests {
         )
         .expect("write");
         let bytes = std::fs::read(&p12).expect("read");
-        assert_eq!(
+        assert!(matches!(
             fleet_core::identity::pkcs12::open(&p12, &bytes, "not the password"),
             Err(OpenError::WrongPassword)
-        );
+        ));
         let identity =
             fleet_core::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(

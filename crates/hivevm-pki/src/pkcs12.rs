@@ -38,9 +38,9 @@ pub fn seal(
     password: &str,
     iterations: u32,
 ) -> Result<Vec<u8>, Error> {
-    let key = PrivateKey::from_der(private_key_der).map_err(|e| Error::Pkcs12Key(e.to_string()))?;
+    let key = PrivateKey::from_der(private_key_der).map_err(|e| Error::Pkcs12Key(Box::new(e)))?;
     let certificate = Certificate::from_der(certificate_der)
-        .map_err(|e| Error::Pkcs12Certificate(e.to_string()))?;
+        .map_err(|e| Error::Pkcs12Certificate(Box::new(e)))?;
     let mut store = KeyStore::new();
     store.add_entry(
         alias,
@@ -72,37 +72,60 @@ impl fmt::Debug for Identity {
 }
 
 /// Why a file was not opened.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum OpenError {
     /// The MAC does not verify under the password: the password is wrong, or the file was changed.
     #[error("the password does not open it")]
     WrongPassword,
+    /// The file, or its private key, does not parse. `what` says which, such as "not a PKCS#12
+    /// file"; the parser's error is the [`source`](std::error::Error::source).
+    #[error("{what}")]
+    Unreadable {
+        /// What does not parse.
+        what: &'static str,
+        /// The parser's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
+    },
     /// Anything else — too large, no MAC, an unsupported scheme, not one key with its certificate.
     /// It carries what is wrong, which the message is.
     #[error("{0}")]
     Invalid(String),
 }
 
+impl OpenError {
+    /// The [`OpenError::Unreadable`] of `what`, for `error`.
+    fn unreadable(
+        what: &'static str,
+        error: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::Unreadable {
+            what,
+            error: Box::new(error),
+        }
+    }
+}
+
 /// The certificate and key in `bytes`, under `password`. A file over `max_bytes` is refused
 /// before it is parsed.
 ///
 /// # Errors
-/// [`OpenError::WrongPassword`] when the MAC fails, and [`OpenError::Invalid`] for a file over
-/// `max_bytes`, one without a MAC, one in a scheme this build does not read, and one that holds
-/// anything but exactly one private key with exactly the one certificate whose public key is its
-/// own.
+/// [`OpenError::WrongPassword`] when the MAC fails, [`OpenError::Unreadable`] for a file or a
+/// private key that does not parse, and [`OpenError::Invalid`] for a file over `max_bytes`, one
+/// without a MAC, one in a scheme this build does not read, and one that holds anything but exactly
+/// one private key with exactly the one certificate whose public key is its own.
 // SEC-bootstrap-certificates-and-enrolment §15.
 pub fn open(bytes: &[u8], password: &str, max_bytes: u64) -> Result<Identity, OpenError> {
     let invalid = |why: String| OpenError::Invalid(why);
     if bytes.len() as u64 > max_bytes {
         return Err(invalid(format!("larger than {max_bytes} bytes")));
     }
-    let pfx = ::pkcs12::pfx::Pfx::from_der(bytes)
-        .map_err(|e| invalid(format!("not a PKCS#12 file: {e}")))?;
-    of_the_family(&pfx).map_err(invalid)?;
+    let pfx =
+        ::pkcs12::pfx::Pfx::from_der(bytes).map_err(|e| OpenError::unreadable(NOT_PKCS12, e))?;
+    of_the_family(&pfx)?;
     let archive = Pkcs12Archive::from_pkcs12(bytes, password).map_err(|e| match e {
         p12_keystore::error::Error::MacError(_) => OpenError::WrongPassword,
-        other => invalid(format!("cannot be read: {other}")),
+        other => OpenError::unreadable("cannot be read", other),
     })?;
     let [key] = archive.keys.as_slice() else {
         return Err(invalid(format!(
@@ -114,7 +137,7 @@ pub fn open(bytes: &[u8], password: &str, max_bytes: u64) -> Result<Identity, Op
     // (SEC-secrets-wiped-client-copies-locked §4).
     let private_key_der = Zeroizing::new(key.key.as_der().to_vec());
     let public = rcgen::KeyPair::try_from(private_key_der.as_slice())
-        .map_err(|e| invalid(format!("its private key cannot be read: {e}")))?;
+        .map_err(|e| OpenError::unreadable("its private key cannot be read", e))?;
     let matching: Vec<&[u8]> = archive
         .certs
         .iter()
@@ -134,6 +157,9 @@ pub fn open(bytes: &[u8], password: &str, max_bytes: u64) -> Result<Identity, Op
     })
 }
 
+/// What [`OpenError::Unreadable`] says of bytes that are no PKCS#12 file.
+const NOT_PKCS12: &str = "not a PKCS#12 file";
+
 const SHA_2: [ObjectIdentifier; 3] = [
     ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1"),
     ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2"),
@@ -148,19 +174,23 @@ const ENCRYPTED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.1
 /// HMAC with SHA-2, and every encrypted part PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC. A key in
 /// the clear, and any bag but an encrypted key and a certificate, is refused.
 // SEC-bootstrap-certificates-and-enrolment §4.
-fn of_the_family(pfx: &::pkcs12::pfx::Pfx) -> Result<(), String> {
-    let der = |e: der::Error| format!("not a PKCS#12 file: {e}");
-    let mac = pfx.mac_data.as_ref().ok_or("carries no MAC")?;
+fn of_the_family(pfx: &::pkcs12::pfx::Pfx) -> Result<(), OpenError> {
+    let der = |e: der::Error| OpenError::unreadable(NOT_PKCS12, e);
+    let invalid = OpenError::Invalid;
+    let mac = pfx
+        .mac_data
+        .as_ref()
+        .ok_or_else(|| invalid("carries no MAC".to_string()))?;
     if !SHA_2.contains(&mac.mac.algorithm.oid) {
-        return Err(format!(
+        return Err(invalid(format!(
             "its MAC is not HMAC with SHA-2 ({})",
             mac.mac.algorithm.oid
-        ));
+        )));
     }
     if pfx.auth_safe.content_type != DATA {
-        return Err("its content is not data".to_string());
+        return Err(invalid("its content is not data".to_string()));
     }
-    let content = |any: &Any| -> Result<Vec<u8>, String> {
+    let content = |any: &Any| -> Result<Vec<u8>, OpenError> {
         Ok(OctetString::from_der(&any.to_der().map_err(der)?)
             .map_err(der)?
             .into_bytes()
@@ -175,7 +205,7 @@ fn of_the_family(pfx: &::pkcs12::pfx::Pfx) -> Result<(), String> {
             )
             .map_err(der)?;
             let algorithm = &encrypted.enc_content_info.content_enc_alg;
-            pbes2_of_the_family(algorithm.oid, algorithm.parameters.as_ref())?;
+            pbes2_of_the_family(algorithm.oid, algorithm.parameters.as_ref()).map_err(invalid)?;
         } else if safe.content_type == DATA {
             let bags = ::pkcs12::safe_bag::SafeContents::from_der(&content(&safe.content)?)
                 .map_err(der)?;
@@ -186,16 +216,20 @@ fn of_the_family(pfx: &::pkcs12::pfx::Pfx) -> Result<(), String> {
                         ::pkcs12::pbe_params::EncryptedPrivateKeyInfo::from_der(value.value())
                             .map_err(der)?;
                     let algorithm = &key.encryption_algorithm;
-                    pbes2_of_the_family(algorithm.oid, algorithm.parameters.as_ref())?;
+                    pbes2_of_the_family(algorithm.oid, algorithm.parameters.as_ref())
+                        .map_err(invalid)?;
                 } else if bag.bag_id != ::pkcs12::PKCS_12_CERT_BAG_OID {
-                    return Err(format!(
+                    return Err(invalid(format!(
                         "holds a bag that is neither an encrypted key nor a certificate ({})",
                         bag.bag_id
-                    ));
+                    )));
                 }
             }
         } else {
-            return Err(format!("holds content of the type {}", safe.content_type));
+            return Err(invalid(format!(
+                "holds content of the type {}",
+                safe.content_type
+            )));
         }
     }
     Ok(())
@@ -299,19 +333,26 @@ mod tests {
         let opened = open(&file, PASSWORD, 64 * 1024).expect("opened");
         assert_eq!(opened.certificate_der, certificate);
         assert_eq!(*opened.private_key_der, key);
-        assert_eq!(
+        assert!(matches!(
             open(&file, "a wrong password", 64 * 1024),
             Err(OpenError::WrongPassword)
-        );
-        let bound = file.len() as u64 - 1;
-        assert_eq!(
-            open(&file, PASSWORD, bound),
-            Err(OpenError::Invalid(format!("larger than {bound} bytes")))
-        );
-        assert!(matches!(
-            open(b"not der", PASSWORD, 64 * 1024),
-            Err(OpenError::Invalid(_))
         ));
+        let bound = file.len() as u64 - 1;
+        assert!(matches!(
+            open(&file, PASSWORD, bound),
+            Err(OpenError::Invalid(why)) if why == format!("larger than {bound} bytes")
+        ));
+        let unparsed = open(b"not der", PASSWORD, 64 * 1024);
+        assert!(
+            matches!(
+                &unparsed,
+                Err(OpenError::Unreadable {
+                    what: "not a PKCS#12 file",
+                    ..
+                })
+            ),
+            "{unparsed:?}"
+        );
         let (other, _) = pair("other");
         let mut store = KeyStore::new();
         store.add_entry(

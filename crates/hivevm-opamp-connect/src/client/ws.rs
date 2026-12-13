@@ -172,7 +172,9 @@ pub async fn run_from<S: Session, X: StopSignal>(
             Err(Connect::Refused(e)) => {
                 warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
             }
-            Err(Connect::InvalidEndpoint(e)) => return Err(ConnectionError::InvalidEndpoint(e)),
+            Err(e @ (Connect::InvalidEndpoint(_) | Connect::UnparsedEndpoint { .. })) => {
+                return Err(ConnectionError::InvalidEndpoint(e))
+            }
             // A proxy that refused the tunnel, or a failure `hivevm-transport` adds later: a
             // failed attempt, which waits the next step (CLT-proxy-tunnel-in-fleet-transport §6).
             Err(e) => {

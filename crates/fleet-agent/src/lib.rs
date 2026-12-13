@@ -17,6 +17,7 @@ pub mod cli;
 pub mod config;
 pub mod connection;
 pub mod engine;
+pub mod error;
 pub mod gateway;
 pub mod observability;
 pub mod packages;

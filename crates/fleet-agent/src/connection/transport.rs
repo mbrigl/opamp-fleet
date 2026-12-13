@@ -606,7 +606,7 @@ pub async fn run(
     Ok(
         match hivevm_opamp_connect::client::connection::run(&connection, &mut session, shutdown)
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| crate::error::with_causes(&e))?
         {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,

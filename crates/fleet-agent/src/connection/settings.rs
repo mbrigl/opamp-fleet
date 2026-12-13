@@ -271,7 +271,7 @@ pub async fn verify(
     candidate.endpoint = endpoint;
     hivevm_opamp_connect::client::connection::probe(&candidate, probe_report)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| crate::error::with_causes(&e))
 }
 
 #[cfg(test)]

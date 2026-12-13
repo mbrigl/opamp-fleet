@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+mod error;
 mod fetch;
 mod gpgv;
 mod package;

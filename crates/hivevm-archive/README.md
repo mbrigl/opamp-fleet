@@ -23,7 +23,8 @@ program as an archive these unpackers open: a `.tar.gz` whose bytes depend on th
 and a `.7z` that marks the program executable and is encrypted with AES-256 where a key is given.
 
 Every failure is an `ArchiveError` or a `PackError`, which a program matches to word it its own
-way.
+way. A failure of the file system or of a reader is carried as the error's `source()`, and the
+message leaves it out, so a program that prints the chain of errors names it once.
 
 ## Versions
 
