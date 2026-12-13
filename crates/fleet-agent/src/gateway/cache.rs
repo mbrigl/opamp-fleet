@@ -421,6 +421,36 @@ fn opening() -> MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The last turn taken to open each store's directory. A turn is taken before the open leaves
+/// for the blocking pool, so the restarted Gateway's comes after the open it aborted; an open
+/// whose turn is no longer the last when it holds [`opening`] leaves the directory alone, should
+/// its thread have reached the lock after the newer one.
+fn turns() -> MutexGuard<'static, Vec<(PathBuf, u64)>> {
+    static TURNS: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(Vec::new());
+    TURNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Takes the next turn to open the store in `dir`.
+fn take_turn(dir: &Path) -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let turn = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let mut turns = turns();
+    match turns.iter_mut().find(|(owned, _)| owned == dir) {
+        Some(entry) => entry.1 = turn,
+        None => turns.push((dir.to_path_buf(), turn)),
+    }
+    turn
+}
+
+/// Whether `turn` is still the last taken to open the store in `dir`.
+fn is_last_turn(dir: &Path, turn: u64) -> bool {
+    turns()
+        .iter()
+        .any(|(owned, last)| owned == dir && *last == turn)
+}
+
 /// How many opens have asked for [`opening`], so that a test sees an open wait for another.
 #[cfg(test)]
 static OPENS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -671,8 +701,15 @@ impl PackageCache {
         let dir = config.state_dir.join(DIR);
         let opened = dir.clone();
         let create = knobs.create_journal;
+        let turn = take_turn(&dir);
         let opened = tokio::task::spawn_blocking(move || {
             let _opening = opening();
+            if !is_last_turn(&opened, turn) {
+                return Err(format!(
+                    "a later open of {} took its turn",
+                    opened.display()
+                ));
+            }
             retire(&opened);
             open_dir(&opened, create)
         })
@@ -3637,6 +3674,59 @@ mod tests {
             .expect("the Gateway starts");
         assert_eq!(*log(), ["first opens", "first opened", "second opens"]);
         assert_eq!(cache.unreadable(), None);
+    }
+
+    /// An open that reaches its turn after a later open of the same store took one leaves the
+    /// directory alone, whichever of the two holds the lock first; the later open reads the store.
+    /// Verifies: CLT-modes-and-gateway
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_open_overtaken_by_a_later_one_leaves_the_store_alone() {
+        const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let open = || {
+            PackageCache::open_with(
+                config("127.0.0.1:9".parse().expect("addr"), dir.path(), 16),
+                shutdown(),
+                Knobs::default(),
+            )
+        };
+        // Both opens wait at the lock, held on a thread of its own, until both have asked for it.
+        let (hold, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _held = opening();
+            hold.send(()).expect("held");
+            released.recv().expect("released");
+        });
+        held.recv().expect("the lock is held");
+        let asked = |more: usize| {
+            let since = OPENS.load(std::sync::atomic::Ordering::SeqCst);
+            tokio::time::timeout(DEADLINE, async move {
+                while OPENS.load(std::sync::atomic::Ordering::SeqCst) < since + more {
+                    // timed: the waiter's own poll of what the blocking pool counts
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+        };
+        let wait = asked(1);
+        let older = tokio::spawn(open());
+        wait.await.expect("the older open waits at the lock");
+        let wait = asked(1);
+        let newer = tokio::spawn(open());
+        wait.await.expect("the newer open waits at the lock");
+        release.send(()).expect("release");
+        holder.join().expect("the holder ends");
+        let older = tokio::time::timeout(DEADLINE, older)
+            .await
+            .expect("the older open ends")
+            .expect("joined");
+        assert!(older.is_err_and(|why| why.contains("took its turn")));
+        let newer = tokio::time::timeout(DEADLINE, newer)
+            .await
+            .expect("the newer open ends")
+            .expect("joined")
+            .expect("the Gateway starts");
+        assert_eq!(newer.unreadable(), None);
     }
 
     /// An offer relayed while an `instance_uid`'s binding is still being written is not recorded,
