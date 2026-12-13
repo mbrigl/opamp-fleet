@@ -1313,7 +1313,8 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
     (clause 31).
   - **The claims.** `a_crate_claims_every_library_error_that_leaves_a_cause` fails on a public
     error of a library that leaves its cause to `source()`, is compiled into `fleet-core` or a
-    program, and is not claimed by the `leaves_cause` of that crate's `error` module (clause 31).
+    program, and is claimed by none of that crate's `leaves_cause` functions, which take in
+    `fleet-core`'s where they call it (clause 31).
     No test sees the type at a site that formats an error, so review judges that each program
     prints a library's error through its `with_causes`.
   - **The re-exports.** `a_library_reexports_no_dependency` fails on a `pub use` of a dependency's
