@@ -1,6 +1,5 @@
-//! An OpAMP agent's side of the protocol, without input or output (DEV-ten-crates-drivers-apart
-//! §7, §30): one Agent's state machine, and the traits by which a driver carries any number of
-//! them to a Server.
+//! An OpAMP agent's side of the protocol, without input or output: one Agent's state machine, and
+//! the traits by which a driver carries any number of them to a Server.
 //!
 //! - [`protocol`] — the state machine: which fields a report carries, and what a reply means for
 //!   the protocol.
@@ -10,6 +9,8 @@
 //!
 //! What the Agents report and what is done with a reply is the application's: it implements
 //! [`Session`], and a driver calls it.
+
+// DEV-ten-crates-drivers-apart §7, §30.
 
 use std::future::Future;
 use std::time::Duration;

@@ -147,7 +147,7 @@ impl Storage {
         if self.group.is_some() {
             write_private(path, contents)
         } else {
-            fleet_util::nofollow::write(path, contents, 0o644)
+            Ok(hivevm_nofollow::write(path, contents, 0o644)?)
         }
     }
 
@@ -304,7 +304,7 @@ impl AgentStorage for Storage {
     /// Server, and the old one would linger. Whoever removes the file chooses that.
     fn load_or_create_uid(&self) -> io::Result<InstanceUid> {
         let path = self.dir.join(UID_FILE);
-        match fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES) {
+        match hivevm_nofollow::read(&path, hivevm_nofollow::MAX_READ_BYTES) {
             Ok(bytes) => {
                 return InstanceUid::parse(&String::from_utf8_lossy(&bytes)).ok_or_else(|| {
                     io::Error::new(
@@ -385,9 +385,9 @@ impl AgentStorage for Storage {
 
     /// The installed package (PKG-signed-packages-and-delivery), if one survived a previous run.
     fn load_package(&self) -> Option<InstalledPackage> {
-        let bytes = fleet_util::nofollow::read(
+        let bytes = hivevm_nofollow::read(
             &self.dir.join(PACKAGE_FILE),
-            fleet_util::nofollow::MAX_READ_BYTES,
+            hivevm_nofollow::MAX_READ_BYTES,
         )
         .ok()?;
         match serde_json::from_slice(&bytes) {
@@ -420,9 +420,9 @@ impl AgentStorage for Storage {
     fn load_package_echo(&self) -> Option<PackageEcho> {
         // No record is the ordinary case and quiet; every other read error is warned about
         // (CLT-supervisor-echo-outlasts-restarts §4).
-        let parsed = fleet_util::nofollow::read(
+        let parsed = hivevm_nofollow::read(
             &self.dir.join(PACKAGE_ECHO_FILE),
-            fleet_util::nofollow::MAX_READ_BYTES,
+            hivevm_nofollow::MAX_READ_BYTES,
         )
         .map_err(|e| (e.kind() == io::ErrorKind::NotFound, e.to_string()))
         .and_then(|bytes| {
@@ -523,22 +523,42 @@ pub fn entry_roles(config_dir: &std::path::Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Create `dir` (and its parents) and, on Unix, narrow it to `0700`.
+/// The password the file at `path` holds, as [`fleet_core::password::read_password_file`] reads
+/// it: the file is the administrator's path, read through no link with `roots` as the service's
+/// account's (CLT-accounts-network-and-sysusers §11). `flag` names the option for the error.
+///
+/// # Errors
+/// Returns an error naming the flag when the file cannot be read or holds no password.
+pub fn read_password_file(
+    path: &Path,
+    flag: &str,
+    roots: &[&Path],
+) -> Result<zeroize::Zeroizing<String>, String> {
+    fleet_core::password::read_password_file(path, flag, |path, limit| {
+        hivevm_nofollow::read_privileged(
+            path,
+            roots,
+            None,
+            hivevm_nofollow::Named::ByAdministrator,
+            limit,
+        )
+    })
+}
+
+/// Creates `dir` and its missing parents owner-only, and on Unix narrows `dir` to `0700` where it
+/// exists, as `hivevm-nofollow` does.
 ///
 /// The state directory holds the Agent's identity and the Server-pushed configuration, and a
-/// config-map entry read by path (`${file:...}`) can be a certificate or a key (SRV-configurations-compose-one-map). At the
-/// umask default the directory is world-listable, so on a multi-user host another local user could
-/// read that material; owner-only closes it. Where no process account is registered the Managed
-/// Process runs as this same user, so it still reads its own config; where one is, what it reads
-/// is shared with its group instead ([`create_shared_dir`]). On Windows the `%ProgramData%` ACL is what protects it (CLT-installed-service-capped-log).
-pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
+/// config-map entry read by path (`${file:...}`) can be a certificate or a key
+/// (SRV-configurations-compose-one-map). At the umask default the directory is world-listable, so
+/// on a multi-user host another local user could read that material; owner-only closes it. Where
+/// no process account is registered the Managed Process runs as this same user, so it still reads
+/// its own config; where one is, what it reads is shared with its group instead
+/// ([`create_shared_dir`]). On Windows the `%ProgramData%` ACL is what protects it
+/// (CLT-installed-service-capped-log).
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
+    hivevm_nofollow::create_private_dir(dir, hivevm_nofollow::Existing::Narrow)
+        .map_err(hivevm_nofollow::PrivateDirError::into_io)
 }
 
 use crate::supervisor::ports::ProcessAccountGroup;
@@ -569,7 +589,7 @@ impl Shared {
 
 /// Create `dir` (and its parents) shared with `group` as `shared` says: owned by the group, at the
 /// mode of CLT-accounts-network-and-sysusers §21. Where no process account is registered it is made as before: a
-/// kind's data directory ([`Shared::Written`]) by [`create_private_dir`], one of the Client's own
+/// kind's data directory ([`Shared::Written`]) by [`private_dir`], one of the Client's own
 /// directories owner-only and never through a link at its name (CLT-accounts-network-and-sysusers).
 ///
 /// `dir` is `root` or beneath it, and `root` is a directory of the Client's that the process
@@ -594,10 +614,10 @@ pub(crate) fn create_shared_dir(
 ) -> io::Result<()> {
     let Some(group) = group else {
         return match shared {
-            Shared::Written => create_private_dir(dir),
-            Shared::Traversed | Shared::Read => {
-                fleet_util::nofollow::HeldDir::create(dir, 0o700).map(drop)
-            }
+            Shared::Written => private_dir(dir),
+            Shared::Traversed | Shared::Read => hivevm_nofollow::HeldDir::create(dir, 0o700)
+                .map(drop)
+                .map_err(io::Error::from),
         };
     };
     #[cfg(unix)]
@@ -607,7 +627,7 @@ pub(crate) fn create_shared_dir(
         let made = handle::open_beneath(
             root,
             dir,
-            fleet_util::nofollow::at::DIRECTORY,
+            hivevm_nofollow::at::DIRECTORY,
             Some(&traversed),
             handle::own(),
         )
@@ -671,7 +691,7 @@ pub(crate) fn create_data_dir(
         }
         return Ok(());
     }
-    let mut held = fleet_util::nofollow::HeldDir::create(data, 0o700)?;
+    let mut held = hivevm_nofollow::HeldDir::create(data, 0o700)?;
     for name in names {
         held = held.dir(name, 0o700)?;
         // One already there is narrowed too, through the handle just opened: a directory shared
@@ -778,7 +798,7 @@ pub(crate) mod handle {
 
     use tracing::warn;
 
-    use fleet_util::nofollow::at::{self, open, Flags, DIRECTORY};
+    use hivevm_nofollow::at::{self, open, Flags, DIRECTORY};
 
     use super::ProcessAccountGroup;
 
@@ -945,7 +965,7 @@ pub(crate) mod handle {
             Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
                 return step(dir, name, flags, made)
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         };
         if !is(&st, libc::S_IFLNK) {
             // Opened without following: a link swapped in since is refused.
@@ -982,7 +1002,11 @@ pub(crate) mod handle {
             .map(|name| CString::new(name.as_bytes()))
             .collect::<Result<Vec<_>, _>>()?;
         let Some((last, on_the_way)) = names.split_last() else {
-            return open(at.as_raw_fd(), c".", flags.without(Flags::O_NOFOLLOW));
+            return Ok(open(
+                at.as_raw_fd(),
+                c".",
+                flags.without(Flags::O_NOFOLLOW),
+            )?);
         };
         for name in on_the_way {
             at = step_trusting(&at, name, SEARCH, None, trusted, hops)?;
@@ -1045,7 +1069,7 @@ pub(crate) mod handle {
             Err(e) => e,
         };
         let Some(made) = made.filter(|_| error.raw_os_error() == Some(libc::ENOENT)) else {
-            return Err(error);
+            return Err(error.into());
         };
         match at::mkdir(dir.as_raw_fd(), name, 0o700) {
             Ok(()) => {
@@ -1057,10 +1081,10 @@ pub(crate) mod handle {
                 };
                 made(&open(dir.as_raw_fd(), name, read)?)?;
             }
-            Err(e) if e.raw_os_error() != Some(libc::EEXIST) => return Err(e),
+            Err(e) if e.raw_os_error() != Some(libc::EEXIST) => return Err(e.into()),
             Err(_) => {}
         }
-        open(dir.as_raw_fd(), name, flags)
+        Ok(open(dir.as_raw_fd(), name, flags)?)
     }
 
     /// Removes the entry `name` in `dir` with everything beneath it, never through a link: a link
@@ -1071,9 +1095,9 @@ pub(crate) mod handle {
     /// Returns the first entry that cannot be removed.
     pub(crate) fn remove_tree_at(dir: &OwnedFd, name: &CStr, path: &Path) -> io::Result<()> {
         let named = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
-        let st = at::lstat(dir.as_raw_fd(), name).map_err(named)?;
+        let st = at::lstat(dir.as_raw_fd(), name).map_err(|e| named(e.into()))?;
         if !is(&st, libc::S_IFDIR) {
-            return at::unlink(dir.as_raw_fd(), name).map_err(named);
+            return at::unlink(dir.as_raw_fd(), name).map_err(|e| named(e.into()));
         }
         if st.st_uid == own() && mode(&st) & 0o700 != 0o700 {
             // By name, as the directory may not be readable yet: an entry this account owns, in a
@@ -1083,7 +1107,7 @@ pub(crate) mod handle {
                 return Err(named(io::Error::last_os_error()));
             }
         }
-        let inner = open(dir.as_raw_fd(), name, DIRECTORY).map_err(named)?;
+        let inner = open(dir.as_raw_fd(), name, DIRECTORY).map_err(|e| named(e.into()))?;
         for child in entries(&inner).map_err(named)? {
             // A child gone already was removed by another walk of the same tree (a purge beside
             // the start's), which is what this one wants too; the rest of the tree is still due.
@@ -1097,14 +1121,14 @@ pub(crate) mod handle {
             }
         }
         drop(inner);
-        at::rmdir(dir.as_raw_fd(), name).map_err(named)
+        at::rmdir(dir.as_raw_fd(), name).map_err(|e| named(e.into()))
     }
 
     /// Gives what `handle` holds to `group` at `mode`: the group first, since a change of group
     /// may clear the set-group-ID bit the mode sets.
     pub(crate) fn share(handle: &OwnedFd, group: ProcessAccountGroup, mode: u32) -> io::Result<()> {
         std::os::unix::fs::fchown(handle, None, Some(group.0))?;
-        at::fchmod(handle, mode)
+        Ok(at::fchmod(handle, mode)?)
     }
 
     /// Gives what `handle` holds to the owner `uid` and the group `gid`, a link as a link: the
@@ -1205,7 +1229,7 @@ pub(crate) mod handle {
             let child = path.join(OsStr::from_bytes(name.as_bytes()));
             let named =
                 |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", child.display()));
-            let st = at::lstat(dir.as_raw_fd(), &name).map_err(named)?;
+            let st = at::lstat(dir.as_raw_fd(), &name).map_err(|e| named(e.into()))?;
             let flags = if is(&st, libc::S_IFDIR) {
                 DIRECTORY
             } else if is(&st, libc::S_IFREG) && st.st_nlink == 1 {
@@ -1213,7 +1237,7 @@ pub(crate) mod handle {
             } else {
                 continue;
             };
-            let entry = open(dir.as_raw_fd(), &name, flags).map_err(named)?;
+            let entry = open(dir.as_raw_fd(), &name, flags).map_err(|e| named(e.into()))?;
             let st = fstat(&entry).map_err(named)?;
             if is(&st, libc::S_IFDIR) {
                 share(&entry, group, mode(&st) & !0o022).map_err(named)?;
@@ -1372,7 +1396,7 @@ pub(crate) fn write_shared(
 /// writes the state directory as root, and the directory belongs to the service's account
 /// (CLT-accounts-network-and-sysusers).
 pub(crate) fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    fleet_util::nofollow::write(path, contents, 0o600)
+    Ok(hivevm_nofollow::write(path, contents, 0o600)?)
 }
 
 /// Refuses a configuration whose entries cannot each be stored as a file of their own on every
@@ -1903,7 +1927,7 @@ mod tests {
         let outside = dir.path().join("outside");
         std::fs::create_dir(&outside).expect("mkdir");
         write_private(&outside.join("record"), b"the Client's").expect("write");
-        create_private_dir(&outside).expect("owner-only");
+        private_dir(&outside).expect("owner-only");
         let before = mode_and_group(&outside);
 
         let supervisor = dir.path().join("agent");
@@ -1956,7 +1980,7 @@ mod tests {
         let group = own_group();
         let supervisor = dir.path().join("agent");
         let private = supervisor.join("private");
-        create_private_dir(&private).expect("the Client's own");
+        private_dir(&private).expect("the Client's own");
         write_private(&private.join("client-key.pem"), b"KEY").expect("the key");
         let data = supervisor.join("data");
         create_shared_dir(&supervisor, &data, Some(group), Shared::Written).expect("data");
@@ -2172,8 +2196,8 @@ mod tests {
         write_private(&outside, b"elsewhere").expect("write");
         let data = dir.path().join("agent").join("data");
         let nested = data.join("db");
-        create_private_dir(&nested).expect("as it was written");
-        create_private_dir(&data).expect("owner-only");
+        private_dir(&nested).expect("as it was written");
+        private_dir(&data).expect("owner-only");
         write_private(&nested.join("state"), b"state").expect("state");
         write_private(&data.join("twice"), b"twice").expect("write");
         std::fs::hard_link(data.join("twice"), dir.path().join("twice")).expect("a second name");

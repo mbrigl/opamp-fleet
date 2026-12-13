@@ -240,7 +240,7 @@ pub enum InstallTarget {
         program_path: PathBuf,
         /// The absolute links the kind's tree keeps, the only links the install creates
         /// (PKG-signed-packages-and-delivery §57).
-        links: &'static [fleet_util::tree::KeptLink],
+        links: &'static [hivevm_archive::tree::KeptLink],
     },
 }
 

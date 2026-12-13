@@ -37,7 +37,7 @@ repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
-members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -69,10 +69,10 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "1hivevm-transport v0.1.0 (@ROOT@/crates/hivevm-transport)"
   echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "1hivevm-pki v0.1.0 (@ROOT@/crates/hivevm-pki)"
-  echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
+  echo "0fleet-unpack v0.8.11 (@ROOT@/crates/fleet-unpack)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
-  for d in fleet-core fleet-util hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-core fleet-unpack hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
   for d in fleet-core hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
@@ -179,12 +179,12 @@ fleet-agent|hivevm-opamp|builds
 fleet-agent|hivevm-opamp-connect|builds
 fleet-agent|hivevm-pki|builds
 fleet-agent|hivevm-transport|builds
-fleet-agent|fleet-util|skips
+fleet-agent|fleet-unpack|skips
 fleet-agent|fleet-server|skips
 fleet-agent|fleet-tools|skips
 fleet-server|fleet-server|builds
 fleet-server|hivevm-opamp-connect|builds
-fleet-server|fleet-util|builds
+fleet-server|fleet-unpack|builds
 fleet-server|hivevm-tls|builds
 fleet-server|fleet-agent|skips
 fleet-server|fleet-tools|skips

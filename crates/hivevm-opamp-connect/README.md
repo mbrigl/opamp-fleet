@@ -15,7 +15,8 @@ Two features add each side on top, end to end, and neither is on by default:
   `hivevm_transport::client::Backoff`, `hivevm_transport::response::retry_after`,
   `hivevm_transport::response::read_within` and `hivevm_transport::client::ws`. A `Connection`
   describes the endpoint, the credential, and in a [hivevm-tls](https://crates.io/crates/hivevm-tls)
-  `ClientTls` the trust anchors and the client certificate; the crate builds the TLS configuration
+  `ClientTls` the trust anchors and the client certificate, with the credential in a `zeroize`
+  buffer the program fills; the crate builds the TLS configuration
   and the HTTP client from it. Its `proxy`, a `hivevm_transport::proxy::Proxy`, sends a WebSocket
   through an HTTP proxy by `CONNECT`, where the proxy's decision carries the endpoint.
 - `server` — `hivevm_opamp_connect::server`: one endpoint for both transports around a `Handler` the
@@ -48,9 +49,6 @@ re-exports neither.
 
 The crate carries the version of the application it is developed in, below 1.0. It is not the
 specification's: the `hivevm-opamp` it depends on states the Baseline.
-
-This crate is developed as part of [OpAMP Fleet](https://github.com/mbrigl/opamp-fleet), whose
-Server and Client are built on it.
 
 ## License
 

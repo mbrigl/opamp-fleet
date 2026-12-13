@@ -26,7 +26,7 @@
 use crate::package::sha256_file;
 use clap::ValueEnum;
 use dialoguer::{Confirm, Input, MultiSelect, Select};
-use fleet_util::tree::KeptLink;
+use hivevm_archive::tree::KeptLink;
 use std::path::{Path, PathBuf};
 
 mod upstream;
@@ -1156,7 +1156,7 @@ fn collect_members(
         if member == own && entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
             let target = std::fs::read_link(entry.path())
                 .map_err(|e| format!("cannot read {}: {e}", own.display()))?;
-            if fleet_util::tree::is_kept(kept, &own, &target) {
+            if hivevm_archive::tree::is_kept(kept, &own, &target) {
                 into.push((member, Member::Link(target)));
                 if into.len() > MAX_TREE_MEMBERS {
                     return Err(format!(
@@ -2135,7 +2135,7 @@ mod tests {
         let dest = dir.path().join("unpacked");
         std::fs::create_dir_all(&dest).expect("create");
         let summary =
-            fleet_util::archive::extract_tree(&artifact, Path::new("AppRun"), &[], &dest, None)
+            hivevm_archive::extract_tree(&artifact, Path::new("AppRun"), &[], &dest, None)
                 .expect("the packed tree is one a Client installs");
 
         assert_eq!(
@@ -2421,7 +2421,7 @@ mod tests {
 
         let dest = dir.path().join("unpacked");
         std::fs::create_dir_all(&dest).expect("create");
-        fleet_util::archive::extract_tree(&artifact, Path::new("AppRun"), &[], &dest, None)
+        hivevm_archive::extract_tree(&artifact, Path::new("AppRun"), &[], &dest, None)
             .expect("the packed tree is one a Client installs");
         assert_eq!(
             std::fs::read(dest.join("bin/agent")).expect("the linked file"),
@@ -2503,7 +2503,7 @@ mod tests {
 
         let dest = dir.path().join("unpacked");
         std::fs::create_dir_all(&dest).expect("create");
-        fleet_util::archive::extract_tree(&artifact, Path::new("AppRun"), &[LOADER], &dest, None)
+        hivevm_archive::extract_tree(&artifact, Path::new("AppRun"), &[LOADER], &dest, None)
             .expect("the Client installs the tree with the kind's link");
         assert_eq!(
             std::fs::read_link(dest.join("runtime/lib64/ld-linux-x86-64.so.2")).expect("link"),

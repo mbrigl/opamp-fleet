@@ -1,27 +1,36 @@
-//! Unpacking a package artifact (PKG-signed-packages-and-delivery).
+//! Unpacking a program's archive: a `.tar.gz`, a `.7z`, encrypted with a key or not, and a `.zip`,
+//! told apart by their leading bytes ([`detect`]).
 //!
-//! An upstream release is an archive — `opentelemetry-collector-releases` publishes `.tar.gz` and
-//! never a bare binary — so the artifact a Supervisor is handed is often a container holding the
-//! program rather than the program itself. Nothing between the artifact's author and this host
-//! repacks it (PKG-signed-packages-and-delivery), which is what lets an Agent verify the very hash the release published;
-//! the price is that the Agent is the end that has to open it.
+//! An upstream release is often an archive — `opentelemetry-collector-releases` publishes
+//! `.tar.gz` and never a bare binary — so the artifact a program is handed is often a container
+//! holding the program rather than the program itself. Taking the archive as its author published
+//! it is what lets the receiving end verify the very hash the release published; the price is that
+//! the receiving end has to open it.
 //!
 //! Two rules keep opening someone else's archive from becoming a way in:
 //!
-//! - **The archive chooses as little as it can.** For a single-file package it chooses nothing:
-//!   exactly one member is extracted, to a destination this Client picked, so a member named
-//!   `../../etc/cron.d/x` writes to that destination like any other and there is no traversal to
-//!   defend against. Nor does its order choose: an archive holding the member twice is refused. A
-//!   tree (PKG-signed-packages-and-delivery) cannot work that way — its members keep their own relative
-//!   paths — so every path is validated by [`safe_member_path`] *before a byte is written*, and one
-//!   member this Client will not write refuses the whole archive. A `.tar.gz` tree may hold the
-//!   absolute links its kind names by exact path and target, and nothing beneath them; every
-//!   other link refuses it (PKG-signed-packages-and-delivery §57).
-//! - **The output is bounded.** Extraction stops at [`MAX_UNPACKED_BYTES`] — for a tree, across all
-//!   its members, and at [`MAX_TREE_MEMBERS`] members — so an archive that expands without end
+//! - **The archive chooses as little as it can.** For a single member ([`extract`]) it chooses
+//!   nothing: exactly one member is extracted, to a file the caller opened, so a member named
+//!   `../../etc/cron.d/x` writes to that file like any other and there is no traversal to defend
+//!   against. Nor does its order choose: an archive holding the member twice is refused. A tree
+//!   ([`extract_tree`]) cannot work that way — its members keep their own relative paths — so
+//!   every path is validated by `safe_member_path` *before a byte is written*, and one member
+//!   that is not written refuses the whole archive. A `.tar.gz` tree may hold the absolute links
+//!   the caller names by exact path and target ([`tree::KeptLink`]), and nothing beneath them;
+//!   every other link refuses it.
+//! - **The output is bounded.** Extraction stops at `MAX_UNPACKED_BYTES` — for a tree, across all
+//!   its members, and at `MAX_TREE_MEMBERS` members — so an archive that expands without end
 //!   fills a temporary file up to that limit and then fails, rather than a disk. A `.tar.gz` is
-//!   also read no further than that limit and [`TAR_OVERHEAD_BYTES`], records the tar parser
+//!   also read no further than that limit and `TAR_OVERHEAD_BYTES`, records the tar parser
 //!   consumes on its own included.
+//!
+//! Behind the feature `pack`, the module `pack` writes the archives these unpackers open.
+
+// PKG-signed-packages-and-delivery, its §55, §57 and §62; OPS-operator-program-fleetctl §27;
+// DEV-ten-crates-drivers-apart §17, §27 and §31.
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
 
 use std::fs::File;
 use std::io::{Read, Write};
@@ -30,16 +39,56 @@ use std::path::Path;
 use crate::tree::KeptLink;
 use tracing::debug;
 
-/// The largest member this Client will write out of an archive. An agent binary is hundreds of
+#[cfg(feature = "pack")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pack")))]
+pub mod pack;
+pub mod tree;
+
+/// Why an archive is not unpacked.
+///
+/// A message names what failed and, where it can, the member. None names how the caller chose the
+/// key, so a program that reads it from its configuration says so in its own words.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ArchiveError {
+    /// The file is the program itself, which the caller installs as it is.
+    #[error("{} is the program itself, not an archive", .0.display())]
+    NotAnArchive(std::path::PathBuf),
+    /// The archive, a member, or a destination cannot be read or written.
+    #[error("{0}")]
+    Unreadable(String),
+    /// The archive holds what is not written: a path that leaves the tree, a link, no or several
+    /// members of the name asked for, or more than the bounds allow. It is refused whole.
+    #[error("{0}")]
+    Refused(String),
+    /// The `.7z` is encrypted, and no key was given.
+    #[error("the archive is encrypted, and no key was given")]
+    KeyRequired,
+    /// The key given does not open the `.7z`, or the archive is damaged. Carries the reader's own
+    /// complaint where the failure did not say "wrong key" itself.
+    #[error(
+        "cannot open the archive — the key is wrong, or the archive is damaged{}",
+        .0.as_ref().map(|e| format!(" ({e})")).unwrap_or_default()
+    )]
+    WrongKey(Option<String>),
+    /// A `.zip` member is encrypted. Encryption is the `.7z`'s, so a `.zip` is taken unencrypted.
+    #[error(
+        "the archive holds an encrypted member ({0:?}) — an encrypted artifact is a .7z, not a zip"
+    )]
+    EncryptedZipMember(String),
+}
+
+/// The largest member this module writes out of an archive. An agent binary is hundreds of
 /// megabytes; anything past this is not a program but a way to fill a disk.
 const MAX_UNPACKED_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
 
-/// The most members a tree may hold (PKG-signed-packages-and-delivery). An agent with its libraries and plugins is a few
-/// hundred files; a hundred thousand empty ones is a way to spend an afternoon creating inodes.
+/// The most members a tree may hold. An agent with its libraries and plugins is a few hundred
+/// files; a hundred thousand empty ones is a way to spend an afternoon creating inodes.
+// PKG-signed-packages-and-delivery.
 const MAX_TREE_MEMBERS: usize = 10_000;
 
 /// What a `.tar.gz` may decompress to beyond its members' own bytes: the tar's headers and
-/// padding — at most a KiB a member, so ten megabytes for a tree at [`MAX_TREE_MEMBERS`] — and
+/// padding — at most a KiB a member, so ten megabytes for a tree at `MAX_TREE_MEMBERS` — and
 /// the records the tar parser reads on its own, GNU long names and PAX headers, which a real
 /// archive keeps to a few hundred bytes each.
 const TAR_OVERHEAD_BYTES: u64 = 64 * 1024 * 1024;
@@ -51,14 +100,14 @@ const TAR_OVERHEAD_BYTES: u64 = 64 * 1024 * 1024;
 /// ~1000×, so listing or skipping members to find one — which decompresses each member in full —
 /// is a decompression bomb unless the *read* is bounded too. `copy_within` bounds what is written;
 /// this bounds what is read to reach a member or to validate the tree. Checked with the same
-/// [`MAX_UNPACKED_BYTES`] ceiling, so a member whose header alone claims more is rejected before a
+/// `MAX_UNPACKED_BYTES` ceiling, so a member whose header alone claims more is rejected before a
 /// byte of it inflates.
-fn accrue_within(total: &mut u64, member_size: u64, limit: u64) -> Result<(), String> {
+fn accrue_within(total: &mut u64, member_size: u64, limit: u64) -> Result<(), ArchiveError> {
     *total = total.saturating_add(member_size);
     if *total > limit {
-        return Err(format!(
+        return Err(ArchiveError::Refused(format!(
             "the archive decompresses to more than {limit} bytes — refusing it as a decompression bomb"
-        ));
+        )));
     }
     Ok(())
 }
@@ -87,7 +136,7 @@ mod unix_attributes {
 /// The `windows_attributes` value that carries `mode` as a regular file's Unix mode.
 ///
 /// The full `st_mode` goes in, file-type bits and all, because that is what `stat` hands 7-Zip and
-/// what the link check on the way back out reads. Used by `opamp-fleetctl package pack`; kept here
+/// what the link check on the way back out reads. Used by `pack`'s `.7z` packer; kept here
 /// beside the code that decodes it, so the convention has one definition rather than two that can
 /// drift apart.
 #[must_use]
@@ -95,7 +144,7 @@ pub const fn unix_mode_attributes(mode: u32) -> u32 {
     ((unix_attributes::S_IFREG | mode) << 16) | unix_attributes::EXTENSION
 }
 
-/// Whether a member's path may be written at all (PKG-signed-packages-and-delivery).
+/// Whether a member's path may be written at all.
 ///
 /// Unpacking a whole tree is the point where an archive starts having a say in *where* bytes land —
 /// the single-member path has no traversal to defend against because it never uses an archive's
@@ -105,7 +154,8 @@ pub const fn unix_mode_attributes(mode: u32) -> u32 {
 ///
 /// Rejected: an absolute path, a root or drive prefix, and any `..` component. `.` components are
 /// dropped, which is what `Path::components` does anyway.
-fn safe_member_path(raw: &Path) -> Result<std::path::PathBuf, String> {
+// PKG-signed-packages-and-delivery.
+fn safe_member_path(raw: &Path) -> Result<std::path::PathBuf, ArchiveError> {
     use std::path::Component;
     let mut safe = std::path::PathBuf::new();
     for component in raw.components() {
@@ -113,25 +163,34 @@ fn safe_member_path(raw: &Path) -> Result<std::path::PathBuf, String> {
             Component::Normal(part) => safe.push(part),
             Component::CurDir => {}
             Component::ParentDir => {
-                return Err(format!("{} climbs out of the archive", raw.display()))
+                return Err(ArchiveError::Refused(format!(
+                    "{} climbs out of the archive",
+                    raw.display()
+                )))
             }
             Component::RootDir | Component::Prefix(_) => {
-                return Err(format!("{} is an absolute path", raw.display()))
+                return Err(ArchiveError::Refused(format!(
+                    "{} is an absolute path",
+                    raw.display()
+                )))
             }
         }
     }
     if safe.as_os_str().is_empty() {
-        return Err(format!("{} names nothing", raw.display()));
+        return Err(ArchiveError::Refused(format!(
+            "{} names nothing",
+            raw.display()
+        )));
     }
     Ok(safe)
 }
 
-/// Whether `path` ends with all of `suffix`'s components — how `program_path` finds its member
-/// (PKG-signed-packages-and-delivery).
+/// Whether `path` ends with all of `suffix`'s components — how `program_path` finds its member.
 ///
 /// A release archive wraps its tree in a version-named directory, so matching from the root would
 /// mean writing that version into the configuration and having it be wrong at the next release.
 /// `bin/fluent-bit` matches `fluent-bit-3.1.0/bin/fluent-bit` and keeps being right.
+// PKG-signed-packages-and-delivery.
 fn ends_with_components(path: &Path, suffix: &Path) -> bool {
     let mut left: Vec<_> = path.components().collect();
     let right: Vec<_> = suffix.components().collect();
@@ -149,14 +208,15 @@ fn tree_prefix(matched: &Path, program_path: &Path) -> std::path::PathBuf {
     components[..keep].iter().collect()
 }
 
-/// How a member is quoted back to the operator: the way the *archive* spells it, with `/`
+/// How a member is quoted back in an error: the way the *archive* spells it, with `/`
 /// separators, and not the way this host would spell a path of its own.
 ///
-/// [`safe_member_path`] rebuilds the path from its components, so on Windows it comes back out with
+/// `safe_member_path` rebuilds the path from its components, so on Windows it comes back out with
 /// backslashes — which is what a path on that host looks like and not what the artifact holds. The
 /// difference matters because these messages are read while writing `program_path`, and that value
 /// describes a place inside an archive: `bin/fluent-bit` there is `bin/fluent-bit` on every host
-/// this Client runs on, and a fleet-wide configuration must not need one spelling per platform.
+/// it runs on, and a configuration shared by several hosts must not need one spelling per
+/// platform.
 fn as_member(path: &Path) -> String {
     path.components()
         .map(|c| c.as_os_str().to_string_lossy())
@@ -170,7 +230,7 @@ fn as_member(path: &Path) -> String {
 fn locate_program(
     members: &[std::path::PathBuf],
     program_path: &Path,
-) -> Result<std::path::PathBuf, String> {
+) -> Result<std::path::PathBuf, ArchiveError> {
     let matches: Vec<&std::path::PathBuf> = members
         .iter()
         .filter(|m| ends_with_components(m, program_path))
@@ -182,7 +242,7 @@ fn locate_program(
             if members.len() > seen.len() {
                 seen.push(format!("… and {} more", members.len() - seen.len()));
             }
-            Err(format!(
+            Err(ArchiveError::Refused(format!(
                 "the archive holds no member at {} (it holds: {})",
                 program_path.display(),
                 if seen.is_empty() {
@@ -190,9 +250,9 @@ fn locate_program(
                 } else {
                     seen.join(", ")
                 }
-            ))
+            )))
         }
-        several => Err(format!(
+        several => Err(ArchiveError::Refused(format!(
             "{} matches {} members ({}) — write more of the path to say which",
             program_path.display(),
             several.len(),
@@ -201,41 +261,41 @@ fn locate_program(
                 .map(|m| as_member(m))
                 .collect::<Vec<_>>()
                 .join(", ")
-        )),
+        ))),
     }
 }
 
 /// Whether an archive entry at `path` is a single-file package's `member`: its trailing path
 /// components are the member's, `/`-separated. A bare name is one component, so it matches the
-/// entry's file name wherever the archive keeps it; a longer one says where
-/// (PKG-signed-packages-and-delivery §55). The path is only compared, never written
-/// to, so what it climbs to does not matter.
+/// entry's file name wherever the archive keeps it; a longer one says where. The path is only
+/// compared, never written to, so what it climbs to does not matter.
+// PKG-signed-packages-and-delivery §55.
 fn is_member(path: &Path, member: &str) -> bool {
     ends_with_components(path, Path::new(member))
 }
 
 /// The error for a single-file package whose member is not in the archive, naming what the archive
 /// does hold: an operator who named the wrong member is best served by being told.
-fn no_member_named(member: &str, seen: &[String]) -> String {
-    format!(
+fn no_member_named(member: &str, seen: &[String]) -> ArchiveError {
+    ArchiveError::Refused(format!(
         "the archive holds no member named {member:?} (it holds: {})",
         if seen.is_empty() {
             "nothing".to_string()
         } else {
             seen.join(", ")
         }
-    )
+    ))
 }
 
 /// The error for a single-file package whose member the archive holds more than once. Which one
-/// would be installed is the archive's order, which nobody chose, so none is
-/// (PKG-signed-packages-and-delivery §55).
-fn several_members_named(member: &str, matched: &[String]) -> String {
-    format!(
+/// would be installed is the archive's order, which nobody chose, so none is.
+// PKG-signed-packages-and-delivery §55.
+fn several_members_named(member: &str, matched: &[String]) -> ArchiveError {
+    ArchiveError::Refused(format!(
         "{member:?} matches {} members of the archive ({}) — refusing to choose between them",
         matched.len(),
         matched.join(", ")
-    )
+    ))
 }
 
 /// Remembers one entry that is not the member, for [`no_member_named`] — the first eight.
@@ -245,48 +305,51 @@ fn note_seen(seen: &mut Vec<String>, path: &Path) {
     }
 }
 
-/// Validates one listed member and adds it, refusing the archive past [`MAX_TREE_MEMBERS`].
-fn push_member(members: &mut Vec<std::path::PathBuf>, raw: &Path) -> Result<(), String> {
+/// Validates one listed member and adds it, refusing the archive past `MAX_TREE_MEMBERS`.
+fn push_member(members: &mut Vec<std::path::PathBuf>, raw: &Path) -> Result<(), ArchiveError> {
     members.push(safe_member_path(raw)?);
     if members.len() > MAX_TREE_MEMBERS {
-        return Err(format!(
+        return Err(ArchiveError::Refused(format!(
             "the archive holds more than {MAX_TREE_MEMBERS} members"
-        ));
+        )));
     }
     Ok(())
 }
 
 /// The refusal of a member that is a link: it names a path outside itself, which is the one thing
-/// [`safe_member_path`] cannot judge by looking at where the member goes.
-fn link_refused(name: &str) -> String {
-    format!(
+/// `safe_member_path` cannot judge by looking at where the member goes.
+fn link_refused(name: &str) -> ArchiveError {
+    ArchiveError::Refused(format!(
         "the archive holds a link ({name:?}), which names a path outside itself — refusing the \
          whole archive"
-    )
+    ))
 }
 
 /// Creates `dest`'s parent directories, refusing to leave `root`.
-fn prepare_parent(root: &Path, dest: &Path) -> Result<(), String> {
+fn prepare_parent(root: &Path, dest: &Path) -> Result<(), ArchiveError> {
     let Some(parent) = dest.parent() else {
         return Ok(());
     };
     debug_assert!(parent.starts_with(root));
-    std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))
+    std::fs::create_dir_all(parent)
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot create {}: {e}", parent.display())))
 }
 
 /// What a downloaded artifact turns out to be, decided by its leading bytes rather than by a file
-/// name — the artifact arrives named after its package, and the Server never inspects it.
+/// name — an artifact may arrive under any name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// The program itself; install it as it is.
     Raw,
     /// A gzip stream — in practice a `.tar.gz` holding the program.
     TarGz,
-    /// A 7z container, which may be encrypted (PKG-signed-packages-and-delivery).
+    /// A 7z container, which may be encrypted.
+    // PKG-signed-packages-and-delivery.
     SevenZ,
-    /// A zip container (PKG-signed-packages-and-delivery §62) — the form some agents publish their portable Windows
-    /// build in, taken as published so the hash an Agent verifies stays upstream's own.
-    /// Read-only here, and never encrypted: a confidential artifact is a `.7z`.
+    /// A zip container — the form some agents publish their portable Windows build in, taken as
+    /// published so the hash its receiver verifies stays upstream's own. Read-only here, and never
+    /// encrypted: a confidential artifact is a `.7z`.
+    // PKG-signed-packages-and-delivery §62.
     Zip,
 }
 
@@ -294,11 +357,12 @@ pub enum Kind {
 ///
 /// # Errors
 /// Returns an error when the file cannot be read.
-pub fn detect(path: &Path) -> Result<Kind, String> {
+pub fn detect(path: &Path) -> Result<Kind, ArchiveError> {
     let mut head = [0u8; 6];
-    let mut file = File::open(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut file = File::open(path)
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", path.display())))?;
     let read = read_up_to(&mut file, &mut head)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", path.display())))?;
     // 1f 8b is the gzip magic; every `.tar.gz` starts with it.
     if read >= 2 && head[..2] == [0x1f, 0x8b] {
         return Ok(Kind::TarGz);
@@ -318,8 +382,8 @@ pub fn detect(path: &Path) -> Result<Kind, String> {
 }
 
 /// Extracts the member called `member` from the archive at `archive`, writing it to `out`, in
-/// whatever container [`detect`] finds. `key` opens an encrypted `.7z` (`[packages] archive_key`);
-/// the other containers are never encrypted and ignore it.
+/// whatever container [`detect`] finds. `key` opens an encrypted `.7z`; the other containers are
+/// never encrypted and ignore it.
 ///
 /// # Errors
 /// Returns an error when `archive` is no archive but the program itself — the caller installs a
@@ -330,7 +394,7 @@ pub fn extract(
     member: &str,
     out: &mut File,
     key: Option<&str>,
-) -> Result<u64, String> {
+) -> Result<u64, ArchiveError> {
     match detect(archive)? {
         Kind::TarGz => extract_tar_gz(archive, member, out),
         Kind::SevenZ => extract_7z(archive, member, out, key),
@@ -339,22 +403,22 @@ pub fn extract(
     }
 }
 
-/// Extracts the archive at `archive` **whole** into `dest` (PKG-signed-packages-and-delivery), in whatever container
-/// [`detect`] finds, dropping the directory prefix the match of `program_path` sits under. Only a
-/// `.tar.gz` keeps a link, and only one `kept` names (PKG-signed-packages-and-delivery §57); a `.7z` or a `.zip`
-/// keeps none. `key` opens an encrypted `.7z`.
+/// Extracts the archive at `archive` **whole** into `dest`, in whatever container [`detect`] finds,
+/// dropping the directory prefix the match of `program_path` sits under. Only a `.tar.gz` keeps a
+/// link, and only one `kept` names; a `.7z` or a `.zip` keeps none. `key` opens an encrypted `.7z`.
 ///
 /// # Errors
 /// Returns an error when `archive` is no archive but the program itself, or as the container's
-/// own reader refuses it: no or several members matching `program_path`, a member this Client will
+/// own reader refuses it: no or several members matching `program_path`, a member this module does
 /// not write, the size or member bounds, or a wrong or missing key.
+// PKG-signed-packages-and-delivery; PKG-signed-packages-and-delivery §57.
 pub fn extract_tree(
     archive: &Path,
     program_path: &Path,
     kept: &[KeptLink],
     dest: &Path,
     key: Option<&str>,
-) -> Result<TreeSummary, String> {
+) -> Result<TreeSummary, ArchiveError> {
     match detect(archive)? {
         Kind::TarGz => extract_tree_tar_gz(archive, program_path, kept, dest),
         Kind::SevenZ => extract_tree_7z(archive, program_path, dest, key),
@@ -363,18 +427,15 @@ pub fn extract_tree(
     }
 }
 
-fn not_an_archive(archive: &Path) -> String {
-    format!(
-        "{} is the program itself, not an archive",
-        archive.display()
-    )
+fn not_an_archive(archive: &Path) -> ArchiveError {
+    ArchiveError::NotAnArchive(archive.to_path_buf())
 }
 
 /// Extracts the member called `member` from the `.7z` at `archive`, writing it to `out`. `key`
-/// opens an encrypted archive (`[packages] archive_key`); `None` is for one that is not encrypted.
+/// opens an encrypted archive; `None` is for one that is not encrypted.
 ///
 /// Member selection and the output bound work exactly as for a `.tar.gz`: the archive names no
-/// destination, and nothing past [`MAX_UNPACKED_BYTES`] is written.
+/// destination, and nothing past `MAX_UNPACKED_BYTES` is written.
 ///
 /// # Errors
 /// Returns an error when the archive cannot be opened — a wrong or missing key lands here — holds
@@ -384,7 +445,7 @@ fn extract_7z(
     member: &str,
     out: &mut File,
     key: Option<&str>,
-) -> Result<u64, String> {
+) -> Result<u64, ArchiveError> {
     extract_7z_within(archive, member, out, key, MAX_UNPACKED_BYTES)
 }
 
@@ -394,7 +455,7 @@ fn extract_7z_within(
     out: &mut File,
     key: Option<&str>,
     limit: u64,
-) -> Result<u64, String> {
+) -> Result<u64, ArchiveError> {
     let mut reader = open_7z(archive, key)?;
 
     // Reaching the wanted member decodes the ones before it in a solid archive, so bound the total
@@ -423,22 +484,20 @@ fn extract_7z_within(
 
     // The callback's error type is the crate's, and a member past the limit is no fault of the
     // archive format — so the outcome travels out here instead of being dressed as a 7z error.
-    let mut outcome: Result<u64, String> = Err(String::new());
+    let mut outcome: Option<Result<u64, ArchiveError>> = None;
     reader
         .for_each_entries(|entry, entry_reader| {
             if !is_7z_file(entry) || !is_member(Path::new(&entry.name), member) {
                 return Ok(true);
             }
-            outcome = copy_within(entry_reader, out, limit)
-                .map_err(|e| format!("cannot unpack {member:?} from the archive: {e}"));
+            outcome = Some(copy_within(entry_reader, out, limit).map_err(|e| {
+                ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+            }));
             Ok(false) // found it; stop reading
         })
-        .map_err(|e| format!("cannot read the archive: {e}"))?;
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
 
-    match outcome {
-        Err(reason) if reason.is_empty() => Err(no_member_named(member, &seen)),
-        other => other,
-    }
+    outcome.unwrap_or_else(|| Err(no_member_named(member, &seen)))
 }
 
 /// Extracts the member called `member` from the `.tar.gz` at `archive`, writing it to `out`.
@@ -446,14 +505,14 @@ fn extract_7z_within(
 /// `member` is matched against each entry's **trailing path components**, so `otelcol-contrib`
 /// finds the program whether the archive stores it at the root or under a directory — which is the
 /// difference between how one project and the next lays out a release — and `usr/bin/agent` finds
-/// the one file of that name a kind means among several. Only files are members. An archive
-/// holding the member more than once is refused rather than left to its order
-/// (PKG-signed-packages-and-delivery §55).
+/// the one file of that name the caller means among several. Only files are members. An archive
+/// holding the member more than once is refused rather than left to its order.
 ///
 /// # Errors
 /// Returns an error when the archive cannot be read, holds no such member, or the member exceeds
-/// [`MAX_UNPACKED_BYTES`].
-fn extract_tar_gz(archive: &Path, member: &str, out: &mut File) -> Result<u64, String> {
+/// `MAX_UNPACKED_BYTES`.
+// PKG-signed-packages-and-delivery §55.
+fn extract_tar_gz(archive: &Path, member: &str, out: &mut File) -> Result<u64, ArchiveError> {
     extract_tar_gz_within(archive, member, out, MAX_UNPACKED_BYTES)
 }
 
@@ -462,11 +521,11 @@ fn extract_tar_gz_within(
     member: &str,
     out: &mut File,
     limit: u64,
-) -> Result<u64, String> {
+) -> Result<u64, ArchiveError> {
     let mut tar = open_tar_gz(archive, limit)?;
     let entries = tar
         .entries()
-        .map_err(|e| format!("cannot read the archive: {e}"))?;
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
 
     // Kept for the error message: an operator who named the wrong member is best served by being
     // told what the archive actually holds.
@@ -478,10 +537,11 @@ fn extract_tar_gz_within(
     let mut written: u64 = 0;
     let mut decompressed: u64 = 0;
     for entry in entries {
-        let mut entry = entry.map_err(|e| format!("cannot read the archive: {e}"))?;
+        let mut entry =
+            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
         let path = entry
             .path()
-            .map_err(|e| format!("cannot read an archive entry: {e}"))?
+            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
             .into_owned();
         // A directory of the program's name — a release's `etc/<program>/` — is never the program.
         let candidate = entry.header().entry_type().is_file() && is_member(&path, member);
@@ -498,8 +558,9 @@ fn extract_tar_gz_within(
             }
             continue;
         }
-        written = copy_within(&mut entry, out, limit)
-            .map_err(|e| format!("cannot unpack {member:?} from the archive: {e}"))?;
+        written = copy_within(&mut entry, out, limit).map_err(|e| {
+            ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+        })?;
         accrue_within(&mut decompressed, written, limit)?;
         matched.push(as_member(&path));
     }
@@ -531,34 +592,36 @@ pub struct TreeSummary {
 /// turned on costs nothing while an operator chasing a missing file can turn it on for one install.
 ///
 /// The reason is not carried because there is exactly one: the member does not sit under the
-/// directory the program was found in (PKG-signed-packages-and-delivery). Every other refusal — a traversing path, a
-/// member past the size or count ceiling, an encrypted entry — fails the whole archive with an
-/// error that reaches the Server, and none of them reaches here.
+/// directory the program was found in. Every other refusal — a traversing path, a member past the
+/// size or count ceiling, an encrypted entry — fails the whole archive with an error, and none of
+/// them reaches here.
+// PKG-signed-packages-and-delivery.
 fn skipped(member: &Path, summary: &mut TreeSummary) {
     summary.skipped += 1;
     debug!(member = %as_member(member), "member outside the program's directory; not unpacked");
 }
 
-/// Extracts a `.tar.gz` **whole** into `dest` (PKG-signed-packages-and-delivery), keeping each member's relative path and
-/// dropping the directory prefix that `program_path`'s match sits under — so
-/// `fluent-bit-3.1.0/bin/fluent-bit` with `program_path = bin/fluent-bit` lands at
-/// `dest/bin/fluent-bit`, and the tree beside it comes along unchanged.
+/// Extracts a `.tar.gz` **whole** into `dest`, keeping each member's relative path and dropping the
+/// directory prefix that `program_path`'s match sits under — so `fluent-bit-3.1.0/bin/fluent-bit`
+/// with `program_path = bin/fluent-bit` lands at `dest/bin/fluent-bit`, and the tree beside it
+/// comes along unchanged.
 ///
 /// Every member is validated before anything is written; one that cannot be written safely refuses
 /// the whole archive. A symbolic link is created only where `kept` names its path in the tree and
 /// its target exactly, and nothing else may sit at or beneath it, so no member is written through
-/// it (PKG-signed-packages-and-delivery §57); any other link refuses the archive.
+/// it; any other link refuses the archive.
 ///
 /// # Errors
 /// Returns an error when the archive cannot be read, holds no or several members matching
-/// `program_path`, carries a member this Client will not write, or exceeds the size or member
+/// `program_path`, carries a member this module does not write, or exceeds the size or member
 /// bounds.
+// PKG-signed-packages-and-delivery; PKG-signed-packages-and-delivery §57.
 fn extract_tree_tar_gz(
     archive: &Path,
     program_path: &Path,
     kept: &[KeptLink],
     dest: &Path,
-) -> Result<TreeSummary, String> {
+) -> Result<TreeSummary, ArchiveError> {
     extract_tree_tar_gz_within(archive, program_path, kept, dest, MAX_UNPACKED_BYTES)
 }
 
@@ -570,7 +633,7 @@ fn extract_tree_tar_gz_within(
     kept: &[KeptLink],
     dest: &Path,
     limit: u64,
-) -> Result<TreeSummary, String> {
+) -> Result<TreeSummary, ArchiveError> {
     let (members, links) = list_tar_gz(archive, limit)?;
     let prefix = locate_program(&members, program_path)?;
     check_kept_links(&members, &links, &prefix, kept)?;
@@ -579,12 +642,13 @@ fn extract_tree_tar_gz_within(
     let mut summary = TreeSummary::default();
     for entry in tar
         .entries()
-        .map_err(|e| format!("cannot read the archive: {e}"))?
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?
     {
-        let mut entry = entry.map_err(|e| format!("cannot read the archive: {e}"))?;
+        let mut entry =
+            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
         let raw = entry
             .path()
-            .map_err(|e| format!("cannot read an archive entry: {e}"))?
+            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
             .into_owned();
         let member = safe_member_path(&raw)?;
         if entry.header().entry_type().is_symlink() {
@@ -618,7 +682,7 @@ fn extract_tree_tar_gz_within(
     Ok(summary)
 }
 
-/// Holds every link of a tree against the kind's `kept` links before anything is written: each
+/// Holds every link of a tree against the caller's `kept` links before anything is written: each
 /// link sits under `prefix` at a path `kept` names with exactly that target, no two links share a
 /// path, and no other member sits at or beneath a link, so nothing is written through one.
 fn check_kept_links(
@@ -626,28 +690,28 @@ fn check_kept_links(
     links: &[(std::path::PathBuf, std::path::PathBuf)],
     prefix: &Path,
     kept: &[KeptLink],
-) -> Result<(), String> {
+) -> Result<(), ArchiveError> {
     for (n, (link, target)) in links.iter().enumerate() {
         let named = link
             .strip_prefix(prefix)
             .is_ok_and(|relative| crate::tree::is_kept(kept, relative, target));
         if !named {
-            return Err(format!(
+            return Err(ArchiveError::Refused(format!(
                 "the archive holds a link ({:?} -> {target:?}) its kind does not name with that \
                  target — refusing the whole archive",
                 as_member(link)
-            ));
+            )));
         }
         let beneath = members
             .iter()
             .chain(links[..n].iter().map(|(other, _)| other))
             .find(|other| other.starts_with(link));
         if let Some(other) = beneath {
-            return Err(format!(
+            return Err(ArchiveError::Refused(format!(
                 "the archive holds {:?} at or beneath the link {:?} — refusing the whole archive",
                 as_member(other),
                 as_member(link)
-            ));
+            )));
         }
     }
     Ok(())
@@ -660,28 +724,34 @@ fn write_kept_link<R: Read>(
     entry: &tar::Entry<'_, R>,
     prefix: &Path,
     dest: &Path,
-) -> Result<(), String> {
+) -> Result<(), ArchiveError> {
     let relative = member
         .strip_prefix(prefix)
         .map_err(|_| link_refused(&as_member(member)))?;
     let target = entry
         .link_name()
-        .map_err(|e| format!("cannot read the link {}: {e}", as_member(member)))?
+        .map_err(|e| {
+            ArchiveError::Unreadable(format!("cannot read the link {}: {e}", as_member(member)))
+        })?
         .ok_or_else(|| link_refused(&as_member(member)))?;
     let out_path = dest.join(relative);
     prepare_parent(dest, &out_path)?;
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(&target, &out_path)
-            .map_err(|e| format!("cannot create the link {}: {e}", out_path.display()))
+        std::os::unix::fs::symlink(&target, &out_path).map_err(|e| {
+            ArchiveError::Unreadable(format!(
+                "cannot create the link {}: {e}",
+                out_path.display()
+            ))
+        })
     }
     #[cfg(not(unix))]
     {
         let _ = target;
-        Err(format!(
+        Err(ArchiveError::Refused(format!(
             "the tree keeps the link {} its kind names, and this host keeps no link in a tree",
             as_member(relative)
-        ))
+        )))
     }
 }
 
@@ -699,7 +769,7 @@ fn write_member(
     dest: &Path,
     limit: u64,
     summary: &mut TreeSummary,
-) -> Result<Option<std::path::PathBuf>, String> {
+) -> Result<Option<std::path::PathBuf>, ArchiveError> {
     let Ok(relative) = member.strip_prefix(prefix) else {
         skipped(member, summary);
         return Ok(None);
@@ -709,30 +779,33 @@ fn write_member(
     }
     let out_path = dest.join(relative);
     if is_dir {
-        std::fs::create_dir_all(&out_path)
-            .map_err(|e| format!("cannot create {}: {e}", out_path.display()))?;
+        std::fs::create_dir_all(&out_path).map_err(|e| {
+            ArchiveError::Unreadable(format!("cannot create {}: {e}", out_path.display()))
+        })?;
         return Ok(None);
     }
     prepare_parent(dest, &out_path)?;
-    let mut out =
-        File::create(&out_path).map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
-    let written = copy_within(reader, &mut out, limit - summary.bytes)
-        .map_err(|e| format!("cannot unpack {}: {e}", as_member(relative)))?;
+    let mut out = File::create(&out_path).map_err(|e| {
+        ArchiveError::Unreadable(format!("cannot write {}: {e}", out_path.display()))
+    })?;
+    let written = copy_within(reader, &mut out, limit - summary.bytes).map_err(|e| {
+        ArchiveError::Unreadable(format!("cannot unpack {}: {e}", as_member(relative)))
+    })?;
     summary.files += 1;
     summary.bytes += written;
     Ok(Some(out_path))
 }
 
-/// Opens a `.tar.gz` whose decompressed stream is cut off past `limit` and [`TAR_OVERHEAD_BYTES`].
+/// Opens a `.tar.gz` whose decompressed stream is cut off past `limit` and `TAR_OVERHEAD_BYTES`.
 /// [`accrue_within`] bounds the members the entries iterator yields; the tar parser also reads
 /// records it never yields — GNU long names, PAX headers — whole into memory, and only a bound
 /// under the parser reaches those.
 fn open_tar_gz(
     archive: &Path,
     limit: u64,
-) -> Result<tar::Archive<ReadWithin<flate2::read::GzDecoder<File>>>, String> {
-    let file =
-        File::open(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
+) -> Result<tar::Archive<ReadWithin<flate2::read::GzDecoder<File>>>, ArchiveError> {
+    let file = File::open(archive)
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
     Ok(tar::Archive::new(ReadWithin {
         inner: flate2::read::GzDecoder::new(file),
         left: limit.saturating_add(TAR_OVERHEAD_BYTES),
@@ -776,18 +849,19 @@ type Listing = (
 
 /// Reads every member path of a `.tar.gz`, validating each — the pass that decides whether the
 /// archive may be unpacked at all, before a byte of it is written. A symbolic link is listed apart,
-/// for [`check_kept_links`] to hold against the kind's, and never as a member the program could be
-/// found at.
-fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, String> {
+/// for [`check_kept_links`] to hold against the caller's, and never as a member the program could
+/// be found at.
+fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, ArchiveError> {
     let mut tar = open_tar_gz(archive, limit)?;
     let mut members = Vec::new();
     let mut links = Vec::new();
     let mut decompressed: u64 = 0;
     for entry in tar
         .entries()
-        .map_err(|e| format!("cannot read the archive: {e}"))?
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?
     {
-        let entry = entry.map_err(|e| format!("cannot read the archive: {e}"))?;
+        let entry =
+            entry.map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
         // Bound the decompression this listing forces before advancing past the member, so a bomb
         // cannot inflate to fill CPU while the tree is merely being validated.
         accrue_within(&mut decompressed, entry.header().size().unwrap_or(0), limit)?;
@@ -795,18 +869,22 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, String> {
         if kind.is_symlink() {
             let raw = entry
                 .path()
-                .map_err(|e| format!("cannot read an archive entry: {e}"))?
+                .map_err(|e| {
+                    ArchiveError::Unreadable(format!("cannot read an archive entry: {e}"))
+                })?
                 .into_owned();
             let target = entry
                 .link_name()
-                .map_err(|e| format!("cannot read an archive entry: {e}"))?
+                .map_err(|e| {
+                    ArchiveError::Unreadable(format!("cannot read an archive entry: {e}"))
+                })?
                 .map(std::borrow::Cow::into_owned)
                 .unwrap_or_default();
             links.push((safe_member_path(&raw)?, target));
             if members.len() + links.len() > MAX_TREE_MEMBERS {
-                return Err(format!(
+                return Err(ArchiveError::Refused(format!(
                     "the archive holds more than {MAX_TREE_MEMBERS} members"
-                ));
+                )));
             }
             continue;
         }
@@ -814,7 +892,7 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, String> {
         // itself or is read from outside the tree, which the sanitizer above cannot check by
         // looking at where the member goes.
         if !kind.is_file() && !kind.is_dir() {
-            return Err(format!(
+            return Err(ArchiveError::Refused(format!(
                 "the archive holds {:?}, which is not a file or a directory ({:?}) — refusing the \
                  whole archive",
                 entry
@@ -822,44 +900,45 @@ fn list_tar_gz(archive: &Path, limit: u64) -> Result<Listing, String> {
                     .map(|p| p.display().to_string())
                     .unwrap_or_default(),
                 kind
-            ));
+            )));
         }
         let raw = entry
             .path()
-            .map_err(|e| format!("cannot read an archive entry: {e}"))?
+            .map_err(|e| ArchiveError::Unreadable(format!("cannot read an archive entry: {e}")))?
             .into_owned();
         push_member(&mut members, &raw)?;
         if members.len() + links.len() > MAX_TREE_MEMBERS {
-            return Err(format!(
+            return Err(ArchiveError::Refused(format!(
                 "the archive holds more than {MAX_TREE_MEMBERS} members"
-            ));
+            )));
         }
     }
     Ok((members, links))
 }
 
-/// Extracts a `.7z` **whole** into `dest` (PKG-signed-packages-and-delivery), exactly as [`extract_tree_tar_gz`] does for a
-/// `.tar.gz`. `key` opens an encrypted archive.
+/// Extracts a `.7z` **whole** into `dest`, exactly as [`extract_tree_tar_gz`] does for a `.tar.gz`.
+/// `key` opens an encrypted archive.
 ///
 /// Modes are not taken from the archive here: 7z carries Windows attributes, and a Unix mode
-/// survives in them only by a convention this Client will not bet an agent's executability on. The
+/// survives in them only by a convention a program's executability is not bet on here. The
 /// program is made executable by its caller; anything beside it that must be executable is a reason
 /// to ship the tree as a `.tar.gz`.
 ///
 /// # Errors
 /// As [`extract_tree_tar_gz`], plus a wrong or missing `key`.
+// PKG-signed-packages-and-delivery.
 fn extract_tree_7z(
     archive: &Path,
     program_path: &Path,
     dest: &Path,
     key: Option<&str>,
-) -> Result<TreeSummary, String> {
+) -> Result<TreeSummary, ArchiveError> {
     let members = list_7z(archive, key, MAX_UNPACKED_BYTES)?;
     let prefix = locate_program(&members, program_path)?;
 
     let mut reader = open_7z(archive, key)?;
     let mut summary = TreeSummary::default();
-    let mut failure: Option<String> = None;
+    let mut failure: Option<ArchiveError> = None;
     reader
         .for_each_entries(|entry, entry_reader| {
             let member = match safe_member_path(Path::new(&entry.name)) {
@@ -885,7 +964,7 @@ fn extract_tree_7z(
                 }
             }
         })
-        .map_err(|e| format!("cannot read the archive: {e}"))?;
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read the archive: {e}")))?;
     match failure {
         Some(reason) => Err(reason),
         None => Ok(summary),
@@ -914,8 +993,9 @@ fn is_7z_link(entry: &sevenz_rust2::ArchiveEntry) -> bool {
 }
 
 /// Whether a `.7z` entry is a regular file, the only kind of entry that can be a single-file
-/// package's member (PKG-signed-packages-and-delivery §55): not a directory, not
-/// a link, and not an anti-item, which deletes rather than installs.
+/// package's member: not a directory, not a link, and not an anti-item, which deletes rather than
+/// installs.
+// PKG-signed-packages-and-delivery §55.
 fn is_7z_file(entry: &sevenz_rust2::ArchiveEntry) -> bool {
     !entry.is_directory && !entry.is_anti_item && !is_7z_link(entry)
 }
@@ -925,7 +1005,7 @@ fn list_7z(
     archive: &Path,
     key: Option<&str>,
     limit: u64,
-) -> Result<Vec<std::path::PathBuf>, String> {
+) -> Result<Vec<std::path::PathBuf>, ArchiveError> {
     let reader = open_7z(archive, key)?;
     let mut members = Vec::new();
     let mut decompressed: u64 = 0;
@@ -935,10 +1015,10 @@ fn list_7z(
         // byte of it.
         accrue_within(&mut decompressed, entry.size, limit)?;
         if entry.is_anti_item {
-            return Err(format!(
+            return Err(ArchiveError::Refused(format!(
                 "the archive holds an anti-item ({:?}), which deletes rather than installs",
                 entry.name
-            ));
+            )));
         }
         if is_7z_link(entry) {
             return Err(link_refused(&entry.name));
@@ -949,16 +1029,16 @@ fn list_7z(
 }
 
 /// Extracts the member called `member` from the `.zip` at `archive`, writing it to `out` —
-/// [`extract_tar_gz`] for the third container (PKG-signed-packages-and-delivery §62). Matching is by **trailing
-/// path components**, and a member held twice is refused, exactly as there; the bound is
-/// [`MAX_UNPACKED_BYTES`] on what is written. Unlike a tar, a zip is read
-/// through its central directory, so members before the match are never decompressed and there is
-/// no skip budget to spend.
+/// [`extract_tar_gz`] for the third container. Matching is by **trailing path components**, and a
+/// member held twice is refused, exactly as there; the bound is `MAX_UNPACKED_BYTES` on what is
+/// written. Unlike a tar, a zip is read through its central directory, so members before the match
+/// are never decompressed and there is no skip budget to spend.
 ///
 /// # Errors
 /// Returns an error when the archive cannot be read, holds no such member, holds it encrypted, or
 /// the member exceeds the limit.
-fn extract_zip(archive: &Path, member: &str, out: &mut File) -> Result<u64, String> {
+// PKG-signed-packages-and-delivery §62.
+fn extract_zip(archive: &Path, member: &str, out: &mut File) -> Result<u64, ArchiveError> {
     extract_zip_within(archive, member, out, MAX_UNPACKED_BYTES)
 }
 
@@ -967,9 +1047,9 @@ fn extract_zip_within(
     member: &str,
     out: &mut File,
     limit: u64,
-) -> Result<u64, String> {
-    let file =
-        File::open(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
+) -> Result<u64, ArchiveError> {
+    let file = File::open(archive)
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
     let mut zip = zip::ZipArchive::new(file).map_err(zip_error)?;
 
     // Find the member by metadata alone — `by_index_raw` reads the central directory and
@@ -999,12 +1079,13 @@ fn extract_zip_within(
         }
     };
     let mut entry = zip.by_index(index).map_err(zip_error)?;
-    copy_within(&mut entry, out, limit)
-        .map_err(|e| format!("cannot unpack {member:?} from the archive: {e}"))
+    copy_within(&mut entry, out, limit).map_err(|e| {
+        ArchiveError::Unreadable(format!("cannot unpack {member:?} from the archive: {e}"))
+    })
 }
 
-/// Extracts a `.zip` **whole** into `dest` (PKG-signed-packages-and-delivery §62), exactly as [`extract_tree_tar_gz`]
-/// does for a `.tar.gz`.
+/// Extracts a `.zip` **whole** into `dest`, exactly as [`extract_tree_tar_gz`] does for a
+/// `.tar.gz`.
 ///
 /// Modes are not taken from the archive, as for a `.7z`: zip carries host attributes a Windows
 /// packer never fills with Unix modes. The program is made executable by its caller; a tree with
@@ -1012,12 +1093,13 @@ fn extract_zip_within(
 ///
 /// # Errors
 /// As [`extract_tree_tar_gz`], plus an encrypted member — encryption is the `.7z` format's job
-/// (PKG-signed-packages-and-delivery), and a zip travels as its author published it or not at all.
+/// , and a zip travels as its author published it or not at all.
+// PKG-signed-packages-and-delivery §62; PKG-signed-packages-and-delivery.
 fn extract_tree_zip(
     archive: &Path,
     program_path: &Path,
     dest: &Path,
-) -> Result<TreeSummary, String> {
+) -> Result<TreeSummary, ArchiveError> {
     extract_tree_zip_within(archive, program_path, dest, MAX_UNPACKED_BYTES)
 }
 
@@ -1026,9 +1108,9 @@ fn extract_tree_zip_within(
     program_path: &Path,
     dest: &Path,
     limit: u64,
-) -> Result<TreeSummary, String> {
-    let file =
-        File::open(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
+) -> Result<TreeSummary, ArchiveError> {
+    let file = File::open(archive)
+        .map_err(|e| ArchiveError::Unreadable(format!("cannot read {}: {e}", archive.display())))?;
     let mut zip = zip::ZipArchive::new(file).map_err(zip_error)?;
 
     let members = list_zip(&mut zip, limit)?;
@@ -1057,7 +1139,7 @@ fn extract_tree_zip_within(
 fn list_zip(
     zip: &mut zip::ZipArchive<File>,
     limit: u64,
-) -> Result<Vec<std::path::PathBuf>, String> {
+) -> Result<Vec<std::path::PathBuf>, ArchiveError> {
     let mut members = Vec::new();
     let mut declared: u64 = 0;
     for index in 0..zip.len() {
@@ -1075,22 +1157,21 @@ fn list_zip(
     Ok(members)
 }
 
-/// An encrypted zip member is refused by policy, not by inability: encryption is what `.7z` is for
-/// (PKG-signed-packages-and-delivery), where the key handling already exists — a second scheme with the same key would be
-/// one more way to hold it wrong.
-fn refuse_encrypted(entry: &zip::read::ZipFile<'_, File>) -> Result<(), String> {
+/// An encrypted zip member is refused by policy, not by inability: encryption is what `.7z` is for,
+/// where the key handling already exists — a second scheme with the same key would be one more way
+/// to hold it wrong.
+// PKG-signed-packages-and-delivery.
+fn refuse_encrypted(entry: &zip::read::ZipFile<'_, File>) -> Result<(), ArchiveError> {
     if entry.encrypted() {
-        return Err(format!(
-            "the archive holds an encrypted member ({:?}) — an encrypted artifact is a .7z with \
-             [packages] archive_key, not a zip",
-            String::from_utf8_lossy(entry.name_raw())
+        return Err(ArchiveError::EncryptedZipMember(
+            String::from_utf8_lossy(entry.name_raw()).into_owned(),
         ));
     }
     Ok(())
 }
 
-fn zip_error(e: zip::result::ZipError) -> String {
-    format!("cannot read the archive: {e}")
+fn zip_error(e: zip::result::ZipError) -> ArchiveError {
+    ArchiveError::Unreadable(format!("cannot read the archive: {e}"))
 }
 
 /// Opens the `.7z` at `archive` with `key`, naming the two failures an operator actually causes —
@@ -1102,13 +1183,14 @@ fn zip_error(e: zip::result::ZipError) -> String {
 /// without an error, and the crate then reports a broken header instead of a bad password. So a
 /// failure with a key is tried once more without one. An archive that then asks for a key has an
 /// encrypted header, and the key given does not open it.
-fn open_7z(archive: &Path, key: Option<&str>) -> Result<sevenz_rust2::ArchiveReader<File>, String> {
+fn open_7z(
+    archive: &Path,
+    key: Option<&str>,
+) -> Result<sevenz_rust2::ArchiveReader<File>, ArchiveError> {
     let password = key.map(sevenz_rust2::Password::from).unwrap_or_default();
     sevenz_rust2::ArchiveReader::open(archive, password).map_err(|e| match e {
-        sevenz_rust2::Error::PasswordRequired => {
-            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
-        }
-        sevenz_rust2::Error::MaybeBadPassword(_) => wrong_archive_key(),
+        sevenz_rust2::Error::PasswordRequired => ArchiveError::KeyRequired,
+        sevenz_rust2::Error::MaybeBadPassword(_) => ArchiveError::WrongKey(None),
         ref e
             if key.is_some()
                 && matches!(
@@ -1116,15 +1198,10 @@ fn open_7z(archive: &Path, key: Option<&str>) -> Result<sevenz_rust2::ArchiveRea
                     Err(sevenz_rust2::Error::PasswordRequired)
                 ) =>
         {
-            format!("{} ({e})", wrong_archive_key())
+            ArchiveError::WrongKey(Some(e.to_string()))
         }
-        other => format!("cannot read the archive: {other}"),
+        other => ArchiveError::Unreadable(format!("cannot read the archive: {other}")),
     })
-}
-
-fn wrong_archive_key() -> String {
-    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged"
-        .to_string()
 }
 
 /// Copies at most `limit` bytes, failing rather than writing past it.
@@ -1238,7 +1315,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let archive = tar_gz(dir.path(), &[("LICENSE", b"text"), ("README", b"text")]);
         let mut out = File::create(dir.path().join("out")).expect("create");
-        let err = extract_tar_gz(&archive, "otelcol", &mut out).expect_err("no such member");
+        let err = extract_tar_gz(&archive, "otelcol", &mut out)
+            .expect_err("no such member")
+            .to_string();
         assert!(err.contains("otelcol"), "{err}");
         assert!(err.contains("LICENSE") && err.contains("README"), "{err}");
     }
@@ -1313,7 +1392,7 @@ mod tests {
             extract_7z(&seven_z(dir.path(), members, None), "agent", &mut out, None),
         ];
         for refusal in refusals {
-            let err = refusal.expect_err("ambiguous");
+            let err = refusal.expect_err("ambiguous").to_string();
             assert!(err.contains("matches 2 members"), "{err}");
             assert!(
                 err.contains("agent-1.0.0/etc/logrotate.d/agent")
@@ -1390,7 +1469,7 @@ mod tests {
         };
         let anti: fn(&mut sevenz_rust2::ArchiveEntry) = |entry| entry.is_anti_item = true;
 
-        let extracted = |result: Result<u64, String>, out: &Path| {
+        let extracted = |result: Result<u64, ArchiveError>, out: &Path| {
             result.expect("the one regular file is the member");
             std::fs::read(out).expect("read")
         };
@@ -1440,7 +1519,9 @@ mod tests {
             ),
         ];
         for refusal in refusals {
-            let err = refusal.expect_err("no regular file of that name");
+            let err = refusal
+                .expect_err("no regular file of that name")
+                .to_string();
             assert!(
                 !err.contains("matches"),
                 "no member, not an ambiguous one: {err}"
@@ -1565,14 +1646,15 @@ mod tests {
         assert_eq!(written, b"the-program".len() as u64);
         assert_eq!(std::fs::read(&out_path).expect("read"), b"the-program");
 
-        // No key at all, and the wrong key: both must say what an operator has to fix.
+        // No key at all, and the wrong key: each is named as such, so the caller can say what an
+        // operator has to fix in its own words.
         let mut out = File::create(dir.path().join("out2")).expect("create");
         let err = extract_7z(&archive, "otelcol", &mut out, None).expect_err("no key");
-        assert!(err.contains("archive_key"), "{err}");
+        assert!(matches!(err, ArchiveError::KeyRequired), "{err}");
 
         let mut out = File::create(dir.path().join("out3")).expect("create");
         let err = extract_7z(&archive, "otelcol", &mut out, Some("wrong")).expect_err("wrong key");
-        assert!(err.contains("archive_key"), "{err}");
+        assert!(matches!(err, ArchiveError::WrongKey(_)), "{err}");
     }
 
     /// A wrong key fails as a wrong key even where `sevenz-rust2` reports a broken header. The
@@ -1607,7 +1689,7 @@ mod tests {
 
         let mut out = File::create(dir.path().join("out")).expect("create");
         let err = extract_7z(&archive, "otelcol", &mut out, Some("wrong")).expect_err("wrong key");
-        assert!(err.contains("archive_key is wrong"), "{err}");
+        assert!(matches!(err, ArchiveError::WrongKey(_)), "{err}");
 
         let mut out = File::create(dir.path().join("out2")).expect("create");
         extract_7z(&archive, "otelcol", &mut out, Some("s3cr3t")).expect("the right key opens it");
@@ -1620,8 +1702,9 @@ mod tests {
         let out_path = dir.path().join("out");
         let mut out = File::create(&out_path).expect("create");
 
-        let err =
-            extract_tar_gz_within(&archive, "otelcol", &mut out, 1024).expect_err("past the limit");
+        let err = extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
+            .expect_err("past the limit")
+            .to_string();
         assert!(err.contains("limit"), "{err}");
         // Whatever was written before the limit hit is left for the caller to discard; what
         // matters is that the copy stopped instead of running to the end.
@@ -1643,7 +1726,9 @@ mod tests {
             accrue_within(&mut total, 424, 1024).is_ok(),
             "exactly at the limit is fine"
         );
-        let err = accrue_within(&mut total, 1, 1024).expect_err("one byte past is refused");
+        let err = accrue_within(&mut total, 1, 1024)
+            .expect_err("one byte past is refused")
+            .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
         // A single member whose header alone claims more than the ceiling: refused before its data.
         let mut fresh = 0;
@@ -1692,7 +1777,8 @@ mod tests {
         let archive = tar_gz_with_long_name(dir.path(), 1024 + TAR_OVERHEAD_BYTES + 1);
         let mut out = File::create(dir.path().join("out")).expect("create");
         let err = extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
-            .expect_err("a long name past the bound");
+            .expect_err("a long name past the bound")
+            .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
         let err = extract_tree_tar_gz_within(
             &archive,
@@ -1701,7 +1787,8 @@ mod tests {
             &dir.path().join("tree"),
             1024,
         )
-        .expect_err("a long name past the bound");
+        .expect_err("a long name past the bound")
+        .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
 
         // Within the bound the same shape is an ordinary archive, the long name naming the member.
@@ -1726,7 +1813,8 @@ mod tests {
         let mut out = File::create(&out_path).expect("create");
 
         let err = extract_tar_gz_within(&archive, "otelcol", &mut out, 1024)
-            .expect_err("the junk member trips the budget before the target is reached");
+            .expect_err("the junk member trips the budget before the target is reached")
+            .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
     }
 
@@ -1746,7 +1834,8 @@ mod tests {
 
         let err =
             extract_tree_tar_gz_within(&archive, Path::new("bin/fluent-bit"), &[], &dest, 4096)
-                .expect_err("the members sum past the budget");
+                .expect_err("the members sum past the budget")
+                .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
     }
 
@@ -1852,7 +1941,8 @@ mod tests {
         let dest = dest(dir.path());
 
         let err = extract_tree_tar_gz(&archive, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("must be refused");
+            .expect_err("must be refused")
+            .to_string();
 
         assert!(err.contains("climbs out"), "{err}");
         assert_eq!(
@@ -1870,7 +1960,8 @@ mod tests {
         let dest = dest(dir.path());
 
         let err = extract_tree_tar_gz(&archive, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("must be refused");
+            .expect_err("must be refused")
+            .to_string();
 
         assert!(err.contains("absolute"), "{err}");
         assert_eq!(std::fs::read_dir(&dest).expect("read").count(), 0);
@@ -1910,7 +2001,8 @@ mod tests {
         let dest = dest(dir.path());
 
         let err = extract_tree_tar_gz(&path, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("must be refused");
+            .expect_err("must be refused")
+            .to_string();
 
         assert!(err.contains("its kind does not name"), "{err}");
         assert!(
@@ -2078,8 +2170,9 @@ mod tests {
             entries.extend(links);
             tree_tar_gz(&path, &entries);
             let dest = dest(dir.path());
-            let err =
-                extract_tree_tar_gz(&path, Path::new(program), &[LOADER], &dest).expect_err(case);
+            let err = extract_tree_tar_gz(&path, Path::new(program), &[LOADER], &dest)
+                .expect_err(case)
+                .to_string();
             assert!(err.contains(says), "{case}: {err}");
             assert_eq!(
                 std::fs::read_dir(&dest).expect("read").count(),
@@ -2124,7 +2217,8 @@ mod tests {
         let dest = dest(dir.path());
 
         let err = extract_tree_tar_gz(&path, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("must be refused");
+            .expect_err("must be refused")
+            .to_string();
 
         assert!(err.contains("not a file or a directory"), "{err}");
         assert_eq!(std::fs::read_dir(&dest).expect("read").count(), 0);
@@ -2159,7 +2253,8 @@ mod tests {
         let dest = dest(dir.path());
 
         let err = extract_tree_tar_gz(&path, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("must be refused");
+            .expect_err("must be refused")
+            .to_string();
 
         assert!(err.contains("more than"), "{err}");
         assert_eq!(
@@ -2188,7 +2283,8 @@ mod tests {
 
         let err =
             extract_tree_tar_gz_within(&archive, Path::new("bin/fluent-bit"), &[], &dest, 4096)
-                .expect_err("past the total limit");
+                .expect_err("past the total limit")
+                .to_string();
 
         // Caught while the tree is listed — before extraction decodes anything — because the
         // declared sizes already sum past the budget. No member is near the budget on its own, so a
@@ -2231,7 +2327,8 @@ mod tests {
         });
         let dest = dest(dir.path());
         let err = extract_tree_7z(&linked, Path::new("bin/fluent-bit"), &dest, None)
-            .expect_err("a link must be refused");
+            .expect_err("a link must be refused")
+            .to_string();
         assert!(err.contains("holds a link"), "{err}");
         assert_eq!(std::fs::read_dir(&dest).expect("read").count(), 0);
 
@@ -2241,7 +2338,8 @@ mod tests {
             entry.is_anti_item = true;
         });
         let err = extract_tree_7z(&anti, Path::new("bin/fluent-bit"), &dest, None)
-            .expect_err("an anti-item must be refused");
+            .expect_err("an anti-item must be refused")
+            .to_string();
         assert!(err.contains("anti-item"), "{err}");
         assert_eq!(std::fs::read_dir(&dest).expect("read").count(), 0);
     }
@@ -2258,7 +2356,8 @@ mod tests {
 
         let archive = release(dir.path(), "fluent-bit-3.1.0");
         let err = extract_tree_tar_gz(&archive, Path::new("bin/fluentbit"), &[], &dest)
-            .expect_err("no such member");
+            .expect_err("no such member")
+            .to_string();
         assert!(err.contains("bin/fluentbit"), "{err}");
         assert!(
             err.contains("bin/fluent-bit"),
@@ -2273,7 +2372,8 @@ mod tests {
             ],
         );
         let err = extract_tree_tar_gz(&ambiguous, Path::new("bin/fluent-bit"), &[], &dest)
-            .expect_err("ambiguous");
+            .expect_err("ambiguous")
+            .to_string();
         assert!(err.contains("matches 2 members"), "{err}");
         assert!(
             err.contains("a/bin/fluent-bit") && err.contains("b/bin/fluent-bit"),
@@ -2392,8 +2492,8 @@ mod tests {
             let out_path = dir.path().join(format!("member-{n}"));
             let mut out = File::create(&out_path).expect("create");
             assert_eq!(
-                extract(archive, "agent", &mut out, *key),
-                Ok(11),
+                extract(archive, "agent", &mut out, *key).ok(),
+                Some(11),
                 "{archive:?}"
             );
             assert_eq!(std::fs::read(&out_path).expect("read"), b"the-program");
@@ -2412,10 +2512,13 @@ mod tests {
         let raw = dir.path().join("agent");
         std::fs::write(&raw, b"the-program").expect("write");
         let mut out = File::create(dir.path().join("out")).expect("create");
-        let refused = extract(&raw, "agent", &mut out, None).expect_err("no archive");
+        let refused = extract(&raw, "agent", &mut out, None)
+            .expect_err("no archive")
+            .to_string();
         assert!(refused.contains("not an archive"), "{refused}");
-        let refused =
-            extract_tree(&raw, Path::new("agent"), &[], dir.path(), None).expect_err("no archive");
+        let refused = extract_tree(&raw, Path::new("agent"), &[], dir.path(), None)
+            .expect_err("no archive")
+            .to_string();
         assert!(refused.contains("not an archive"), "{refused}");
     }
 
@@ -2524,7 +2627,9 @@ mod tests {
         std::fs::write(&empty, bytes).expect("write");
         assert_eq!(detect(&empty).expect("detect"), Kind::Zip);
         let mut out = File::create(dir.path().join("out")).expect("create");
-        let err = extract_zip(&empty, "anything", &mut out).expect_err("nothing inside");
+        let err = extract_zip(&empty, "anything", &mut out)
+            .expect_err("nothing inside")
+            .to_string();
         assert!(err.contains("holds no member"), "{err}");
     }
 
@@ -2549,7 +2654,9 @@ mod tests {
         assert_eq!(std::fs::read(&out_path).expect("read"), b"the-program");
 
         let mut out = File::create(dir.path().join("out2")).expect("create");
-        let err = extract_zip(&archive, "nope.exe", &mut out).expect_err("no such member");
+        let err = extract_zip(&archive, "nope.exe", &mut out)
+            .expect_err("no such member")
+            .to_string();
         assert!(err.contains("LICENSE"), "names what it holds: {err}");
     }
 
@@ -2611,7 +2718,9 @@ mod tests {
             20,
             0,
         );
-        let err = extract_tree_zip(&climbing, program, &dest).expect_err("must be refused");
+        let err = extract_tree_zip(&climbing, program, &dest)
+            .expect_err("must be refused")
+            .to_string();
         assert!(err.contains("climbs out"), "{err}");
 
         let linked = raw_zip(
@@ -2622,7 +2731,9 @@ mod tests {
             3 << 8,
             0o120_777 << 16,
         );
-        let err = extract_tree_zip(&linked, program, &dest).expect_err("must be refused");
+        let err = extract_tree_zip(&linked, program, &dest)
+            .expect_err("must be refused")
+            .to_string();
         assert!(err.contains("holds a link"), "{err}");
 
         let encrypted = raw_zip(
@@ -2633,7 +2744,9 @@ mod tests {
             20,
             0,
         );
-        let err = extract_tree_zip(&encrypted, program, &dest).expect_err("must be refused");
+        let err = extract_tree_zip(&encrypted, program, &dest)
+            .expect_err("must be refused")
+            .to_string();
         assert!(err.contains("encrypted"), "{err}");
         assert!(
             err.contains(r#"member ("app/bin/agent")"#),
@@ -2667,12 +2780,14 @@ mod tests {
         );
         let dest = dest(dir.path());
         let err = extract_tree_zip_within(&archive, Path::new("bin/agent"), &dest, 4096)
-            .expect_err("the members sum past the budget");
+            .expect_err("the members sum past the budget")
+            .to_string();
         assert!(err.contains("decompression bomb"), "{err}");
 
         let mut out = File::create(dir.path().join("out")).expect("create");
         let err = extract_zip_within(&archive, "agent", &mut out, 1024)
-            .expect_err("the member exceeds the limit as it is written");
+            .expect_err("the member exceeds the limit as it is written")
+            .to_string();
         assert!(err.contains("limit"), "{err}");
     }
 

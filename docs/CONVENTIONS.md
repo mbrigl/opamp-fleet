@@ -52,7 +52,8 @@ skimmed. The design revision drops what prevented nothing
   file that names `"CARGO_MANIFEST_DIR"` to read the tree and decides no such rule carries
   a line `//! Not structural:` with its reason. `check-rust.sh` fails on such a file with neither.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
-  at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
+  at-calls test sat in the crate that held the calls, and the Client's tests never ran it
+  (17e0754ef).
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
   it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address

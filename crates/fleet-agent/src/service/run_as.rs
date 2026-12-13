@@ -1327,8 +1327,8 @@ mod walk {
     use super::Skipped;
     use crate::platform::storage::handle::{chown, entries, fstat, mode};
     #[cfg(target_os = "linux")]
-    use fleet_util::nofollow::at::DIRECTORY;
-    use fleet_util::nofollow::at::{fchmod, open, Flags};
+    use hivevm_nofollow::at::DIRECTORY;
+    use hivevm_nofollow::at::{fchmod, open, Flags};
 
     /// The entry a name stands for, opened as what it is and never through a link. On Linux this
     /// is a path-only handle: it holds a link, a device or a FIFO without opening what it is.
@@ -1400,7 +1400,7 @@ mod walk {
         let handle = match open(dir, &name, ENTRY) {
             Ok(handle) => handle,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         };
         let st = fstat(&handle)?;
         if st.st_mode & libc::S_IFMT != libc::S_IFDIR && st.st_nlink > 1 {
@@ -1432,7 +1432,7 @@ mod walk {
             let handle = match open(dir, name, ENTRY) {
                 Ok(handle) => handle,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(e) => return Err(e),
+                Err(e) => return Err(e.into()),
             };
             let st = fstat(&handle)?;
             let gid = match self.kept {
@@ -1468,7 +1468,7 @@ mod walk {
             let handle = match open(handle.as_raw_fd(), c".", DIRECTORY) {
                 Ok(handle) => handle,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(e) => return Err(e),
+                Err(e) => return Err(e.into()),
             };
             let before = fstat(&handle)?;
             chown(&handle, self.uid, gid)?;
@@ -1527,14 +1527,14 @@ pub fn match_owner(like: &Path, data_root: &Path, paths: &[&Path]) -> Result<Vec
                 (Some(parent), Some(name))
                     if parent == data_root || Some(parent) == like.parent() =>
                 {
-                    fleet_util::nofollow::HeldDir::open_root(parent).map(|dir| (dir, name))
+                    hivevm_nofollow::HeldDir::open_root(parent).map(|dir| (dir, name))
                 }
-                _ => fleet_util::nofollow::held_parent(path),
+                _ => hivevm_nofollow::held_parent(path),
             };
             let (dir, name) = match held {
                 Ok(held) => held,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(refused(e)),
+                Err(e) => return Err(refused(e.into())),
             };
             walk::chown_entry(
                 dir.as_raw_fd(),

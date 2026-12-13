@@ -73,6 +73,27 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What the Client says when an artifact is not unpacked: the archive's own words, but where the
+/// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
+/// (PKG-signed-packages-and-delivery, DEV-ten-crates-drivers-apart §17).
+pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
+    use hivevm_archive::ArchiveError;
+    let wrong_key =
+        "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+    match error {
+        ArchiveError::KeyRequired => {
+            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
+        }
+        ArchiveError::WrongKey(None) => wrong_key.to_string(),
+        ArchiveError::WrongKey(Some(reason)) => format!("{wrong_key} ({reason})"),
+        ArchiveError::EncryptedZipMember(name) => format!(
+            "the archive holds an encrypted member ({name:?}) — an encrypted artifact is a .7z with \
+             [packages] archive_key, not a zip"
+        ),
+        other => other.to_string(),
+    }
+}
+
 /// Writes the program held by `artifact` to `dest` and makes it executable.
 ///
 /// The artifact is the program itself or an archive holding it under `member` (PKG-signed-packages-and-delivery), decided
@@ -95,17 +116,16 @@ pub fn write_program(
     let mut out =
         std::fs::File::create(dest).map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
 
-    match fleet_util::archive::detect(artifact)? {
-        fleet_util::archive::Kind::Raw => {
+    match hivevm_archive::detect(artifact).map_err(unpack_error)? {
+        hivevm_archive::Kind::Raw => {
             let mut source = std::fs::File::open(artifact)
                 .map_err(|e| format!("cannot read {}: {e}", artifact.display()))?;
             std::io::copy(&mut source, &mut out)
                 .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
         }
-        fleet_util::archive::Kind::TarGz
-        | fleet_util::archive::Kind::SevenZ
-        | fleet_util::archive::Kind::Zip => {
-            let written = fleet_util::archive::extract(artifact, member, &mut out, archive_key)?;
+        hivevm_archive::Kind::TarGz | hivevm_archive::Kind::SevenZ | hivevm_archive::Kind::Zip => {
+            let written = hivevm_archive::extract(artifact, member, &mut out, archive_key)
+                .map_err(unpack_error)?;
             info!(archive = %artifact.display(), member = %member, bytes = written, "unpacked the program from the archive");
         }
     }
@@ -113,4 +133,31 @@ pub fn write_program(
     drop(out);
 
     make_executable(dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unpack_error;
+    use hivevm_archive::ArchiveError;
+
+    // The library names no setting; the Client's message names the one an operator fixes.
+    #[test]
+    fn a_key_fault_names_the_archive_key_setting() {
+        for error in [
+            ArchiveError::KeyRequired,
+            ArchiveError::WrongKey(None),
+            ArchiveError::WrongKey(Some("bad header".into())),
+            ArchiveError::EncryptedZipMember("bin/app".into()),
+        ] {
+            let message = unpack_error(error);
+            assert!(message.contains("[packages] archive_key"), "{message}");
+        }
+        assert!(
+            unpack_error(ArchiveError::WrongKey(Some("bad header".into())))
+                .ends_with("(bad header)")
+        );
+        let other = ArchiveError::Refused("a member climbs out".into());
+        let text = other.to_string();
+        assert_eq!(unpack_error(other), text);
+    }
 }

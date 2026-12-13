@@ -360,7 +360,7 @@ fn prepare(dir: &Path, private: bool) -> std::io::Result<()> {
 /// Only a regular file the Client owns, with one name, and named as the writer names its files
 /// is narrowed; anything else there is left as it is.
 fn keep_private(dir: &Path) -> std::io::Result<()> {
-    crate::platform::storage::create_private_dir(dir)?;
+    crate::platform::storage::private_dir(dir)?;
     #[cfg(unix)]
     for entry in std::fs::read_dir(dir)? {
         use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
@@ -516,11 +516,12 @@ impl LastPanic {
     }
 
     /// The record in `state_dir`, if there is one that reads. It is read without following a
-    /// link and within [`fleet_util::nofollow::MAX_READ_BYTES`]. A record that does not read, a
+    /// link and within [`hivevm_nofollow::MAX_READ_BYTES`]. A record that does not read, a
     /// link at its name included, is warned about and removed: it would otherwise stay for good.
     pub fn read(state_dir: &Path) -> Option<Self> {
         let path = state_dir.join(LAST_PANIC_FILE);
-        let read = fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES)
+        let read = hivevm_nofollow::read(&path, hivevm_nofollow::MAX_READ_BYTES)
+            .map_err(std::io::Error::from)
             .and_then(|bytes| serde_json::from_slice(&bytes).map_err(std::io::Error::other));
         match read {
             Ok(record) => Some(record),
@@ -544,16 +545,17 @@ impl LastPanic {
     /// panics nor allocates more than the JSON and the names it writes.
     pub fn write(&self, state_dir: &Path) -> std::io::Result<()> {
         let json = serde_json::to_vec(self).map_err(std::io::Error::other)?;
-        fleet_util::nofollow::write(&state_dir.join(LAST_PANIC_FILE), &json, 0o600)
+        hivevm_nofollow::write(&state_dir.join(LAST_PANIC_FILE), &json, 0o600)
+            .map_err(std::io::Error::from)
     }
 
     /// Removes the record from `state_dir`; a link at its name is removed as a link. A record
     /// that is gone already is no failure.
     pub fn remove(state_dir: &Path) -> std::io::Result<()> {
-        let removed = fleet_util::nofollow::held_parent(&state_dir.join(LAST_PANIC_FILE))
+        let removed = hivevm_nofollow::held_parent(&state_dir.join(LAST_PANIC_FILE))
             .and_then(|(dir, name)| dir.remove(name));
         match removed {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),
         }
     }
@@ -890,7 +892,7 @@ mod tests {
         assert_eq!(LastPanic::read(dir.path()), None);
         assert!(!name.exists(), "the torn record is removed");
 
-        let bound = usize::try_from(fleet_util::nofollow::MAX_READ_BYTES).expect("bound");
+        let bound = usize::try_from(hivevm_nofollow::MAX_READ_BYTES).expect("bound");
         let mut padded = serde_json::to_vec(&panic_record()).expect("json");
         padded.resize(bound + 1, b' ');
         std::fs::write(&name, padded).expect("large");

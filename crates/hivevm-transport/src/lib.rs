@@ -1,5 +1,5 @@
 //! The listener and the connect every end of a connection shares, below any protocol, named by
-//! nothing of any product that uses them (DEV-ten-crates-drivers-apart §27, §29).
+//! nothing of any product that uses them.
 //!
 //! - `loopback`, in every build, holds the rule that plaintext goes to the loopback IP literals
 //!   `127.0.0.1` and `::1` alone. A build without a feature is this rule and has no dependency.
@@ -20,6 +20,8 @@
 //!   floors and closed by the listener's drain.
 //!
 //! Every WebSocket either side opens takes one configuration, private to the crate.
+
+// DEV-ten-crates-drivers-apart §27, §29.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

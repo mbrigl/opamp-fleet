@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use fleet_core::naming;
 // The serial and the start every certificate gets, as the client CA's (OPS-operator-program-fleetctl §5).
+use hivevm_nofollow::{create_private_dir, Existing};
 use hivevm_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,
@@ -1253,7 +1254,7 @@ fn ca_on_token(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial()?);
+    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
     params.not_before = not_before;
     params.not_after = not_after;
     params
@@ -1286,7 +1287,15 @@ fn p12_password(
     file: &Path,
 ) -> Result<Zeroizing<String>, String> {
     if let Some(path) = password_file {
-        return fleet_util::password::read_password_file(path, "--password-file", &[]);
+        return fleet_core::password::read_password_file(path, "--password-file", |path, limit| {
+            hivevm_nofollow::read_privileged(
+                path,
+                &[],
+                None,
+                hivevm_nofollow::Named::ByAdministrator,
+                limit,
+            )
+        });
     }
     if !terminal {
         return Err(
@@ -1313,20 +1322,20 @@ fn p12_password(
 pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String>, String> {
     // Read as the install reads an administrator's path, here with no directory of a service's
     // account to refuse a link in.
-    let bytes = fleet_util::nofollow::read_privileged(
+    let bytes = hivevm_nofollow::read_privileged(
         file,
         &[],
         None,
-        fleet_util::nofollow::Named::ByAdministrator,
+        hivevm_nofollow::Named::ByAdministrator,
         fleet_core::pkcs12::MAX_FILE_BYTES,
     )
     .map_err(|e| e.to_string())?;
     let identity =
-        fleet_util::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
-            fleet_core::pkcs12::file::OpenError::WrongPassword => {
+        fleet_core::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
+            hivevm_pki::pkcs12::OpenError::WrongPassword => {
                 format!("{}: the password does not open it", file.display())
             }
-            fleet_core::pkcs12::file::OpenError::Invalid(why) => why,
+            hivevm_pki::pkcs12::OpenError::Invalid(why) => why,
         })?;
     write_all(&[Target {
         dir: out.to_path_buf(),
@@ -1437,7 +1446,7 @@ fn authority(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial()?);
+    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1509,7 +1518,7 @@ fn leaf(mut params: CertificateParams, ca: &Authority, days: u32) -> Result<Made
     let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
         .map_err(|e| format!("cannot make a key: {e}"))?;
     let (not_before, not_after, cut) = life(days, Some(ca.end))?;
-    let serial = issue::leaf(&mut params, Role::Server)?;
+    let serial = issue::leaf(&mut params, Role::Server).map_err(|e| e.to_string())?;
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1550,6 +1559,16 @@ fn cut_notice(made: &Made, ca: &Authority) -> Option<String> {
     })
 }
 
+/// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
+/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+fn read_key(key_file: &Path) -> Result<rcgen::KeyPair, String> {
+    let key_pem = std::fs::read_to_string(key_file)
+        .map(zeroize::Zeroizing::new)
+        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?;
+    rcgen::KeyPair::from_pem(&key_pem)
+        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))
+}
+
 /// Loads `<stem>.pem` and `<stem>-key.pem` from the offline directory as an authority.
 fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let cert_file = dir.join(format!("{stem}.pem"));
@@ -1558,7 +1577,10 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let der = hivevm_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let issuer = issue::authority(&cert_file, &der, issue::read_key(&key_file)?)?;
+    let issuer = issue::authority(&der, read_key(&key_file)?).map_err(|e| match e {
+        hivevm_pki::Error::NotACa(e) => format!("cannot use {} as a CA: {e}", cert_file.display()),
+        other => other.to_string(),
+    })?;
     let ending = read_ending(&cert_file)?;
     let (common_name, organization) = subject_of(&cert_file, der.as_ref())?;
     Ok(Authority {
@@ -1701,9 +1723,10 @@ fn write_all(targets: &[Target]) -> Result<(), String> {
     }
     let mut staged = Vec::new();
     for target in targets {
-        create_private_dir(&target.dir)?;
+        // A directory the operator named is left as it is; what is created is `0700`.
+        create_private_dir(&target.dir, Existing::Keep).map_err(|e| e.to_string())?;
         let temp = target.dir.join(format!(".pki-{}", hex::encode(nonce()?)));
-        create_private_dir(&temp)?;
+        create_private_dir(&temp, Existing::Keep).map_err(|e| e.to_string())?;
         for file in &target.files {
             write_file(&temp.join(file.name), &file.contents, file.key)?;
         }
@@ -1727,27 +1750,6 @@ fn nonce() -> Result<[u8; 8], String> {
         .fill(&mut bytes)
         .map_err(|_| "no secure random source".to_string())?;
     Ok(bytes)
-}
-
-/// Creates `dir` and its missing parents; the ones it creates are `0700`.
-fn create_private_dir(dir: &Path) -> Result<(), String> {
-    if dir.is_dir() {
-        return Ok(());
-    }
-    if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
-        create_private_dir(parent)?;
-    }
-    // `mut` is used only by the Unix block below; on Windows there is nothing to set.
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
-    builder
-        .create(dir)
-        .map_err(|e| format!("cannot create {}: {e}", dir.display()))
 }
 
 /// Writes the private key `contents` at `path` by the rule [`write_all`] keeps (OPS-operator-program-fleetctl §15):
@@ -1856,6 +1858,27 @@ fn same_file_system(a: &Path, b: &Path) -> bool {
 mod tests {
     use super::*;
 
+    /// An offline CA whose key file is missing or holds no key, or whose certificate cannot serve
+    /// as a CA, is refused naming its file: the tool reads the key itself and hands it to
+    /// `hivevm-pki`, whose errors name no file.
+    /// Verifies: OPS-operator-program-fleetctl, DEV-ten-crates-drivers-apart
+    #[test]
+    fn an_offline_ca_is_refused_naming_its_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = rcgen::KeyPair::generate().expect("key");
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let cert = params.self_signed(&key).expect("self-signed");
+        std::fs::write(dir.path().join("ca.pem"), cert.pem()).expect("write");
+        let error = load_authority(dir.path(), "ca").err().expect("no key file");
+        assert!(error.contains("ca-key.pem"), "{error}");
+        std::fs::write(dir.path().join("ca-key.pem"), "not a key").expect("write");
+        let error = load_authority(dir.path(), "ca").err().expect("not a key");
+        assert!(error.contains("ca-key.pem"), "{error}");
+        std::fs::write(dir.path().join("ca-key.pem"), key.serialize_pem()).expect("write");
+        assert!(load_authority(dir.path(), "ca").is_ok());
+    }
+
     fn options(root: &Path) -> InitOptions {
         InitOptions {
             server_dir: root.join("server"),
@@ -1946,7 +1969,7 @@ mod tests {
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn init_makes_the_package_signing_key_offline_and_names_its_public_half() {
-        use ring::signature::{Ed25519KeyPair, KeyPair as _, UnparsedPublicKey, ED25519};
+        use ring::signature::{Ed25519KeyPair, KeyPair as _};
         let root = tempfile::tempdir().expect("tempdir");
         init(&options(root.path())).expect("init");
         let offline = root.path().join("offline");
@@ -1967,9 +1990,14 @@ mod tests {
             .expect("verification_key");
         assert_eq!(named, public);
         let signature = keypair.sign(b"an artifact");
-        UnparsedPublicKey::new(&ED25519, hex::decode(named).expect("hex"))
-            .verify(b"an artifact", signature.as_ref())
-            .expect("the Client's check accepts it");
+        assert!(
+            hivevm_pki::read::ed25519_verifies(
+                &hex::decode(named).expect("hex"),
+                b"an artifact",
+                signature.as_ref()
+            ),
+            "the Client's check accepts it"
+        );
         assert!(
             files(&root.path().join("server"))
                 .iter()

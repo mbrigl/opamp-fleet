@@ -1,12 +1,12 @@
-//! File operations in a directory the Client's service account can write, which never follow a
-//! link that account could have planted (CLT-accounts-network-and-sysusers).
+//! File operations in a directory a service account can write, which never follow a link that
+//! account could have planted.
 //!
-//! `service install` and `service config` run as root or as an Administrator, and they write into
-//! the state directory and the executable layout, which belong to the service's account. A plain
-//! `fs::write` there follows a symbolic link, a junction or a Windows symbolic link the account put
-//! at the name, and the privileged write lands wherever the link points. So every operation here
-//! works on a [`HeldDir`]: a directory opened without following a link at its own name, and held
-//! while the operation runs.
+//! A privileged step — an installer or a configuration command run as root or as an
+//! Administrator — writes into directories that belong to a service's account. A plain `fs::write`
+//! there follows a symbolic link, a junction or a Windows symbolic link the account put at the
+//! name, and the privileged write lands wherever the link points. So every operation here works on
+//! a [`HeldDir`]: a directory opened without following a link at its own name, and held while the
+//! operation runs.
 //!
 //! - **Unix.** Each name is opened, created, renamed and removed relative to the held descriptor
 //!   (`openat`, `mkdirat`, `renameat`, `unlinkat`) with `O_NOFOLLOW`. A file is written whole to a
@@ -24,18 +24,24 @@
 //! writes. A directory below it is reached through [`HeldDir::dir`], one held name at a time.
 //!
 //! Every file is read one way: opened as a regular file, through no link at its name, and read
-//! within a bound into a buffer sized before it reads and wiped when it is dropped
-//! (SEC-secrets-wiped-client-copies-locked), so a privileged step never reads more than it expects,
-//! and no grown copy of a secret is left behind. A path a privileged step did not choose itself is
-//! resolved by [`read_privileged`].
+//! within a bound into a buffer sized before it reads and wiped when it is dropped, so a privileged
+//! step never reads more than it expects, and no grown copy of a secret is left behind. A path a
+//! privileged step did not choose itself is resolved by [`read_privileged`].
+//!
+//! [`create_private_dir`] creates a directory only its owner may enter.
+
+// CLT-accounts-network-and-sysusers; SEC-secrets-wiped-client-copies-locked.
+// Not `forbid(unsafe_code)`: `at` makes the `*at` system calls through `libc` on Unix, each in
+// one `unsafe` block beside the call (scripts/check-build-hardening.sh lists the crate roots that
+// forbid it, and this one is not among them).
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use zeroize::Zeroizing;
 
-/// The most a file of the Client's own is read to: a certificate, a key, a record of the state
-/// directory, `supervisor.toml`. A bundle of many certificates is far below it.
+/// The most a file of a service's own is read to: a certificate, a key, a record, a configuration
+/// file. A bundle of many certificates is far below it.
 pub const MAX_READ_BYTES: u64 = 1 << 20;
 
 /// A directory opened without following a link at its name, held while it is used.
@@ -52,12 +58,13 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when `path` names no directory, or names a link.
-    pub fn open(path: &Path) -> io::Result<Self> {
+    pub fn open(path: &Path) -> Result<Self, Error> {
         let (parent, name) = split(path)?;
-        sys::open_in(parent, name, false, 0)
+        sys::open_in(parent, name, false, 0).map_err(Error::from)
     }
 
-    /// Opens a root the operator named — the data root or the layout root — and holds it.
+    /// Opens a root the operator named — such as a service's data or installation root — and holds
+    /// it.
     ///
     /// On Unix the path is followed: the root's name lies in a directory only root writes
     /// (`/var/lib`, `/opt`, `/Library/Application Support`). On Windows it does not: the account
@@ -67,8 +74,8 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when `path` names no directory, or on Windows a reparse point.
-    pub fn open_root(path: &Path) -> io::Result<Self> {
-        sys::open_root(path)
+    pub fn open_root(path: &Path) -> Result<Self, Error> {
+        sys::open_root(path).map_err(Error::from)
     }
 
     /// Creates the directory at `path` where it is missing — its parents as plain directories,
@@ -77,12 +84,12 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when a directory cannot be created, or `path` names a link.
-    pub fn create(path: &Path, mode: u32) -> io::Result<Self> {
+    pub fn create(path: &Path, mode: u32) -> Result<Self, Error> {
         let (parent, name) = split(path)?;
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
         }
-        sys::open_in(parent, name, true, mode)
+        sys::open_in(parent, name, true, mode).map_err(Error::from)
     }
 
     /// The path this directory was opened at.
@@ -96,9 +103,9 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when it cannot be created or opened, or is a link.
-    pub fn dir(&self, name: &str, mode: u32) -> io::Result<Self> {
+    pub fn dir(&self, name: &str, mode: u32) -> Result<Self, Error> {
         check_name(name)?;
-        sys::dir(self, name, mode)
+        sys::dir(self, name, mode).map_err(Error::from)
     }
 
     /// The bytes of the regular file `name`, refusing a link, read as `read_opened` reads.
@@ -106,7 +113,7 @@ impl HeldDir {
     /// # Errors
     /// Returns an error when the file cannot be read, is no regular file, or holds more than
     /// `limit` bytes.
-    pub fn read(&self, name: &str, limit: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+    pub fn read(&self, name: &str, limit: u64) -> Result<Zeroizing<Vec<u8>>, Error> {
         read_opened(self.open_file(name)?, limit)
     }
 
@@ -115,18 +122,18 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when the file cannot be opened, or is no regular file.
-    pub fn open_file(&self, name: &str) -> io::Result<std::fs::File> {
+    pub fn open_file(&self, name: &str) -> Result<std::fs::File, Error> {
         check_name(name)?;
-        sys::open_file(self, name)
+        sys::open_file(self, name).map_err(Error::from)
     }
 
     /// The existing regular file `name`, opened for writing in place, refusing a link.
     ///
     /// # Errors
     /// Returns an error when the file cannot be opened, or is no regular file.
-    pub fn open_for_writing(&self, name: &str) -> io::Result<std::fs::File> {
+    pub fn open_for_writing(&self, name: &str) -> Result<std::fs::File, Error> {
         check_name(name)?;
-        sys::open_for_writing(self, name)
+        sys::open_for_writing(self, name).map_err(Error::from)
     }
 
     /// The regular file `name`, opened for appending and created with `mode` on Unix where it is
@@ -134,9 +141,9 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when the file cannot be opened or created, or is no regular file.
-    pub fn open_for_appending(&self, name: &str, mode: u32) -> io::Result<std::fs::File> {
+    pub fn open_for_appending(&self, name: &str, mode: u32) -> Result<std::fs::File, Error> {
         check_name(name)?;
-        sys::open_for_appending(self, name, mode)
+        sys::open_for_appending(self, name, mode).map_err(Error::from)
     }
 
     /// Writes `contents` as the file `name`, with `mode` on Unix: whole, to a new temporary name
@@ -144,7 +151,7 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when the file cannot be written or renamed into place.
-    pub fn write(&self, name: &str, contents: &[u8], mode: u32) -> io::Result<()> {
+    pub fn write(&self, name: &str, contents: &[u8], mode: u32) -> Result<(), Error> {
         self.write_owned(name, contents, mode, None)
     }
 
@@ -160,12 +167,12 @@ impl HeldDir {
         contents: &[u8],
         mode: u32,
         owner: Option<(u32, u32)>,
-    ) -> io::Result<()> {
+    ) -> Result<(), Error> {
         check_name(name)?;
-        // `~` is in no name a config-map entry is stored under (`storage::entry_file_name`), so
-        // the temporary name never collides with a file this directory is meant to hold.
+        // The temporary name is the name with `~` appended: a caller that names no file of this
+        // directory with a trailing `~` has no file the temporary one collides with.
         let temporary = format!("{name}~");
-        sys::write(self, name, &temporary, contents, mode, owner)
+        sys::write(self, name, &temporary, contents, mode, owner).map_err(Error::from)
     }
 
     /// Creates the file `name` with `contents`, with `mode` on Unix, and never replaces what
@@ -173,9 +180,9 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when something stands at `name`, or the file cannot be written.
-    pub fn create_new(&self, name: &str, contents: &[u8], mode: u32) -> io::Result<()> {
+    pub fn create_new(&self, name: &str, contents: &[u8], mode: u32) -> Result<(), Error> {
         check_name(name)?;
-        sys::create_new(self, name, contents, mode)
+        sys::create_new(self, name, contents, mode).map_err(Error::from)
     }
 
     /// Makes what was created, renamed or removed in this directory durable. On Windows NTFS
@@ -184,27 +191,27 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when the sync fails.
-    pub fn sync(&self) -> io::Result<()> {
-        sys::sync(self)
+    pub fn sync(&self) -> Result<(), Error> {
+        sys::sync(self).map_err(Error::from)
     }
 
     /// Renames `from` to `to` within this directory. A link is renamed as a link.
     ///
     /// # Errors
     /// Returns an error when the rename fails.
-    pub fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         check_name(from)?;
         check_name(to)?;
-        sys::rename(self, from, to)
+        sys::rename(self, from, to).map_err(Error::from)
     }
 
     /// Removes the file `name`; a link is removed as a link.
     ///
     /// # Errors
     /// Returns an error when the removal fails, a missing file included.
-    pub fn remove(&self, name: &str) -> io::Result<()> {
+    pub fn remove(&self, name: &str) -> Result<(), Error> {
         check_name(name)?;
-        sys::remove(self, name)
+        sys::remove(self, name).map_err(Error::from)
     }
 
     /// The existing directory `name` in this one, opened and held, never through a link and never
@@ -212,18 +219,18 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when `name` names no directory, or names a link.
-    pub fn open_dir(&self, name: &str) -> io::Result<Self> {
+    pub fn open_dir(&self, name: &str) -> Result<Self, Error> {
         check_name(name)?;
-        sys::open_dir(self, name)
+        sys::open_dir(self, name).map_err(Error::from)
     }
 
     /// Removes the empty directory `name` in this one; a link at the name is no directory.
     ///
     /// # Errors
     /// Returns an error when `name` names no empty directory.
-    pub fn remove_dir(&self, name: &str) -> io::Result<()> {
+    pub fn remove_dir(&self, name: &str) -> Result<(), Error> {
         check_name(name)?;
-        sys::remove_dir(self, name)
+        sys::remove_dir(self, name).map_err(Error::from)
     }
 
     /// The entries of this directory, each by name and by what it is itself, a link as a link.
@@ -231,8 +238,8 @@ impl HeldDir {
     ///
     /// # Errors
     /// Returns an error when the directory cannot be read.
-    pub fn list(&self) -> io::Result<Vec<(String, Kind)>> {
-        sys::list(self)
+    pub fn list(&self) -> Result<Vec<(String, Kind)>, Error> {
+        sys::list(self).map_err(Error::from)
     }
 }
 
@@ -259,20 +266,20 @@ impl std::os::fd::AsRawFd for HeldDir {
 /// # Errors
 /// Returns an error when the file cannot be read, a link stands at either name, or it holds more
 /// than `limit` bytes.
-pub fn read(path: &Path, limit: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+pub fn read(path: &Path, limit: u64) -> Result<Zeroizing<Vec<u8>>, Error> {
     let (dir, name) = held_parent(path)?;
     dir.read(name, limit)
 }
 
 /// What the opened `file` holds, where it is a regular file of at most `limit` bytes: the one read
 /// of this module. The buffer is sized before it reads, so it is never grown and a copy left
-/// behind, and it is wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). A file that
-/// grew past the bound since is refused.
+/// behind, and it is wiped when it is dropped. A file that grew past the bound since is refused.
 ///
 /// # Errors
 /// Returns an error when the file is no regular file, holds more than `limit` bytes, or cannot be
 /// read. It leaves naming the file to the caller.
-pub fn read_opened(file: std::fs::File, limit: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+// SEC-secrets-wiped-client-copies-locked.
+pub fn read_opened(file: std::fs::File, limit: u64) -> Result<Zeroizing<Vec<u8>>, Error> {
     use std::io::Read as _;
     let over = || {
         io::Error::new(
@@ -282,20 +289,17 @@ pub fn read_opened(file: std::fs::File, limit: u64) -> io::Result<Zeroizing<Vec<
     };
     let meta = file.metadata()?;
     if !meta.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "not a regular file",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a regular file").into());
     }
     if meta.len() > limit {
-        return Err(over());
+        return Err(over().into());
     }
     let mut bytes = Zeroizing::new(Vec::with_capacity(
         usize::try_from(meta.len()).unwrap_or_default(),
     ));
     file.take(limit + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
-        return Err(over());
+        return Err(over().into());
     }
     Ok(bytes)
 }
@@ -306,8 +310,9 @@ pub enum Named {
     /// The administrator gave it: typed at a prompt, or named by a flag. A link on the way is
     /// followed outside the service's account's directories, as the administrator's own.
     ByAdministrator,
-    /// The step offers it from a file the service's account may write, such as `[tls] cert_file`
-    /// in `supervisor.toml`: a link at the file's own name is refused, wherever the file lies.
+    /// The step offers it from a file the service's account may write, such as a certificate path
+    /// in its configuration file: a link at the file's own name is refused, wherever the file
+    /// lies.
     ByAccountFile,
 }
 
@@ -317,33 +322,39 @@ const MAX_LINKS: usize = 40;
 /// The file at `path`, read by a privileged step: a regular file of at most `limit` bytes, opened
 /// without blocking, so a device or a FIFO is never read, and read as `read_opened` reads.
 ///
-/// The roots — the data root and the layout root — and the state directory belong to the
-/// service's account. The path is resolved one component at a time, `..` and every link on the
-/// way included, and each directory it passes is judged:
+/// The `roots` and the state directory `state_dir` belong to the service's account. The path is
+/// resolved one component at a time, `..` and every link on the way included, and each directory
+/// it passes is judged:
 ///
-/// - **A root or the state directory** that the walk reaches must hold the file directly: the
-///   name after it is opened in that directory, held, and a link at the name is refused. A root
-///   is held as [`HeldDir::open_root`] holds it (CLT-accounts-network-and-sysusers §13), the state directory without
-///   following a link at its own name (clauses 11 and 12). The state directory directly in a root
-///   is reached by that name too, and counts as the account's where it is missing.
-/// - **A path that goes on beneath one of them** is refused: a directory there could be a link
-///   the account put in place.
+/// - **A root or the state directory** that the walk reaches must hold the file directly: the name
+///   after it is opened in that directory, held, and a link at the name is refused. A root is held
+///   as [`HeldDir::open_root`] holds it, the state directory without following a link at its own
+///   name. The state directory directly in a root is reached by that name too, and counts as the
+///   account's where it is missing.
+/// - **A path that goes on beneath one of them** is refused: a directory there could be a link the
+///   account put in place.
 /// - **Anywhere else** the path is the administrator's, and a link on it is followed, at most
-///   [`MAX_LINKS`]. The file is opened by its name in the directory the walk ends in, held.
+///   40. The file is opened by its name in the directory the walk ends in, held.
 ///
 /// A path [`Named::ByAccountFile`] is held to one rule more: a link at the file's own name is
 /// refused wherever it lies, and the file is not read.
 ///
 /// # Errors
 /// Returns an error naming `path` when the file is refused or cannot be read.
+// CLT-accounts-network-and-sysusers §11, §12, §13.
 pub fn read_privileged(
     path: &Path,
     roots: &[&Path],
     state_dir: Option<&Path>,
     named_by: Named,
     limit: u64,
-) -> io::Result<Zeroizing<Vec<u8>>> {
-    let named = |why: String| io::Error::other(format!("cannot read {}: {why}", path.display()));
+) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let named = |why: String| {
+        Error::Io(io::Error::other(format!(
+            "cannot read {}: {why}",
+            path.display()
+        )))
+    };
     // The roots as resolved; the state directory by its resolved parent and its own name, not
     // followed, so it counts as the account's even where it is missing or a link.
     let state = state_dir
@@ -457,11 +468,11 @@ impl Part {
 
 /// The regular file `name` in `held`, read within `limit`, a link at the name refused.
 fn read_in(
-    held: io::Result<HeldDir>,
+    held: Result<HeldDir, Error>,
     name: &std::ffi::OsStr,
     limit: u64,
-    named: &impl Fn(String) -> io::Error,
-) -> io::Result<Zeroizing<Vec<u8>>> {
+    named: &impl Fn(String) -> Error,
+) -> Result<Zeroizing<Vec<u8>>, Error> {
     let name = name
         .to_str()
         .ok_or_else(|| named("its name is not UTF-8".to_string()))?;
@@ -473,13 +484,13 @@ fn read_in(
 ///
 /// # Errors
 /// Returns an error when the file cannot be written, or the directory is a link.
-pub fn write(path: &Path, contents: &[u8], mode: u32) -> io::Result<()> {
+pub fn write(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
     let (dir, name) = held_parent(path)?;
     dir.write(name, contents, mode)
 }
 
 /// The directory holding `path`, held, and the name of `path` in it.
-pub fn held_parent(path: &Path) -> io::Result<(HeldDir, &str)> {
+pub fn held_parent(path: &Path) -> Result<(HeldDir, &str), Error> {
     let (parent, name) = split(path)?;
     let name = name.to_str().ok_or_else(|| {
         io::Error::new(
@@ -518,6 +529,75 @@ fn check_name(name: &str) -> io::Result<()> {
     }
 }
 
+/// Why a file operation of this crate failed.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// A link stands where a plain entry was required, and is refused.
+    #[error(
+        "{} is a link, which is refused: the service's account could have put it there",
+        .0.display()
+    )]
+    RefusedLink(PathBuf),
+    /// The operating system refused the operation, or the input names no plain entry.
+    #[error(transparent)]
+    Io(io::Error),
+}
+
+impl Error {
+    /// The kind of the error, as [`io::Error::kind`] answers it for the error this converts to.
+    #[must_use]
+    pub fn kind(&self) -> io::ErrorKind {
+        match self {
+            Self::RefusedLink(_) => io::ErrorKind::Other,
+            Self::Io(e) => e.kind(),
+        }
+    }
+
+    /// The error number of the operating system, as [`io::Error::raw_os_error`] answers it.
+    #[must_use]
+    pub fn raw_os_error(&self) -> Option<i32> {
+        match self {
+            Self::RefusedLink(_) => None,
+            Self::Io(e) => e.raw_os_error(),
+        }
+    }
+
+    /// Whether this is the refusal of a link where a plain entry was required, as
+    /// [`is_refused_link`] answers it.
+    #[must_use]
+    pub fn is_refused_link(&self) -> bool {
+        match self {
+            Self::RefusedLink(_) => true,
+            Self::Io(e) => is_refused_link(e),
+        }
+    }
+}
+
+impl From<io::Error> for Error {
+    /// The refusal of a link this crate made becomes [`Error::RefusedLink`]; every other error
+    /// stays as it is.
+    fn from(e: io::Error) -> Self {
+        if e.get_ref().is_some_and(|inner| inner.is::<RefusedLink>()) {
+            let inner = e.into_inner().expect("checked above");
+            let link = inner.downcast::<RefusedLink>().expect("checked above");
+            return Self::RefusedLink(link.0);
+        }
+        Self::Io(e)
+    }
+}
+
+impl From<Error> for io::Error {
+    /// The `io::Error` the operation would have returned: [`is_refused_link`] answers on it as on
+    /// the [`Error`].
+    fn from(e: Error) -> Self {
+        match e {
+            Error::RefusedLink(path) => refused_link(&path),
+            Error::Io(e) => e,
+        }
+    }
+}
+
 /// The error for a link where a plain entry was required.
 fn refused_link(path: &Path) -> io::Error {
     io::Error::other(RefusedLink(path.to_path_buf()))
@@ -550,15 +630,126 @@ pub fn is_refused_link(e: &io::Error) -> bool {
     e.get_ref().is_some_and(|inner| inner.is::<RefusedLink>())
 }
 
-/// The `*at` system calls this module and the Client share on Unix, each wrapped once here: a
-/// directory held by its handle, and an entry in it named and never followed where the flags say
-/// so. The rest of this module and the Client's state, its reconfiguration and its service manager
-/// work by directory handle through these (CLT-accounts-network-and-sysusers §11–§15).
+/// What [`create_private_dir`] does with a directory that already exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Existing {
+    /// Leave it as it is: a directory the caller was handed, such as one a user named.
+    Keep,
+    /// Narrow it to its owner, `0700` on Unix: a directory the caller owns and keeps private.
+    Narrow,
+}
+
+/// Why [`create_private_dir`] failed, with the path it failed at.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum PrivateDirError {
+    /// A missing directory, `dir` or one of its parents, cannot be created.
+    #[error("cannot create {}: {error}", path.display())]
+    Create {
+        /// The directory that cannot be created.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        error: io::Error,
+    },
+    /// The directory cannot be narrowed to its owner.
+    #[error("cannot restrict {}: {error}", path.display())]
+    Restrict {
+        /// The directory that cannot be narrowed.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        error: io::Error,
+    },
+}
+
+impl PrivateDirError {
+    /// The error of the operating system, without the path: for a caller that reports failures
+    /// as `io::Error`.
+    #[must_use]
+    pub fn into_io(self) -> io::Error {
+        match self {
+            Self::Create { error, .. } | Self::Restrict { error, .. } => error,
+        }
+    }
+}
+
+/// Creates `dir` and its missing parents, each only its owner may enter: on Unix each is created
+/// `0700` in the call that creates it, so it is never briefly open to others. `existing` decides
+/// what happens to `dir` where it already exists; a parent that exists is left as it is. With
+/// [`Existing::Narrow`], `dir` is `0700` afterwards, whatever the umask. On Windows a directory
+/// takes the ACL it inherits, and nothing is narrowed.
+///
+/// A link at `dir` or on the way to it is followed: the path is the caller's choice.
+///
+/// # Errors
+/// Returns [`PrivateDirError::Create`] naming the directory that cannot be created, or
+/// [`PrivateDirError::Restrict`] when `dir` cannot be narrowed.
+pub fn create_private_dir(dir: &Path, existing: Existing) -> Result<(), PrivateDirError> {
+    create_private(dir, existing, false)
+}
+
+/// [`create_private_dir`], where `parent` says that `dir` is a parent of the directory asked for:
+/// a file standing there is then reported as the standard library's `create_dir_all` reports it,
+/// as no directory, rather than as an existing entry.
+fn create_private(dir: &Path, existing: Existing, parent: bool) -> Result<(), PrivateDirError> {
+    if !dir.is_dir() {
+        if let Some(up) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+            create_private(up, Existing::Keep, true)?;
+        }
+        // `mut` is used only by the Unix block below; on Windows there is nothing to set.
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        match builder.create(dir) {
+            Ok(()) => {}
+            // Another process created it in the meantime: it exists now, as it may.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => {}
+            #[cfg(unix)]
+            Err(e) if parent && e.kind() == io::ErrorKind::AlreadyExists => {
+                return Err(PrivateDirError::Create {
+                    path: dir.to_path_buf(),
+                    error: io::Error::from_raw_os_error(libc::ENOTDIR),
+                })
+            }
+            Err(error) => {
+                return Err(PrivateDirError::Create {
+                    path: dir.to_path_buf(),
+                    error,
+                })
+            }
+        }
+    }
+    #[cfg(unix)]
+    if existing == Existing::Narrow {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|error| {
+            PrivateDirError::Restrict {
+                path: dir.to_path_buf(),
+                error,
+            }
+        })?;
+    }
+    #[cfg(not(unix))]
+    let _ = (existing, parent);
+    Ok(())
+}
+
+/// The `*at` system calls on Unix, each wrapped once here: a directory held by its handle, and an
+/// entry in it named and never followed where the flags say so. The rest of this crate, and a
+/// caller that walks by directory handle itself, work through these.
+// CLT-accounts-network-and-sysusers §11–§15.
 #[cfg(unix)]
 pub mod at {
     use std::ffi::CStr;
     use std::io;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+
+    use super::Error;
 
     /// The flags of an [`open`], which creates nothing. They are built only from the named flags
     /// below, none of which creates, so no value of this type carries `O_CREAT` or `O_TMPFILE`:
@@ -568,28 +759,28 @@ pub mod at {
     /// Each example below differs from this one, which compiles, in the flags alone:
     ///
     /// ```
-    /// use fleet_util::nofollow::at::{self, Flags};
+    /// use hivevm_nofollow::at::{self, Flags};
     /// let _ = at::open(libc::AT_FDCWD, c"new", Flags::O_WRONLY.or(Flags::O_NOFOLLOW));
     /// ```
     ///
     /// Raw flags do not compile, so `O_CREAT` cannot reach [`open`]:
     ///
     /// ```compile_fail,E0308
-    /// use fleet_util::nofollow::at::{self, Flags};
+    /// use hivevm_nofollow::at::{self, Flags};
     /// let _ = at::open(libc::AT_FDCWD, c"new", libc::O_WRONLY | libc::O_CREAT);
     /// ```
     ///
     /// Nor does a value built from them, as the field is private:
     ///
     /// ```compile_fail,E0423
-    /// use fleet_util::nofollow::at::{self, Flags};
+    /// use hivevm_nofollow::at::{self, Flags};
     /// let _ = at::open(libc::AT_FDCWD, c"new", Flags(libc::O_WRONLY | libc::O_CREAT));
     /// ```
     ///
     /// And no named flag creates:
     ///
     /// ```compile_fail,E0599
-    /// use fleet_util::nofollow::at::{self, Flags};
+    /// use hivevm_nofollow::at::{self, Flags};
     /// let _ = at::open(libc::AT_FDCWD, c"new", Flags::O_WRONLY.or(Flags::O_CREAT));
     /// ```
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -660,23 +851,28 @@ pub mod at {
 
     /// `name` in `dir`, opened with `flags`; the last component never follows a link where
     /// `flags` says `O_NOFOLLOW`. Nothing is created ([`Flags`]), so `openat` reads no mode.
-    pub fn open(dir: RawFd, name: &CStr, flags: Flags) -> io::Result<OwnedFd> {
+    pub fn open(dir: RawFd, name: &CStr, flags: Flags) -> Result<OwnedFd, Error> {
         // SAFETY: a descriptor or `AT_FDCWD` and a NUL-terminated name; `Flags` holds no flag
         // that creates, so no mode.
         let fd = unsafe { libc::openat(dir, name.as_ptr(), flags.0) };
         if fd < 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         // SAFETY: `openat` returned a new descriptor that nothing else owns.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 
     /// `name` in `dir`, created with `flags`, which name `O_CREAT`, at `mode` before the umask.
-    pub fn create(dir: RawFd, name: &CStr, flags: libc::c_int, mode: u32) -> io::Result<OwnedFd> {
+    pub fn create(
+        dir: RawFd,
+        name: &CStr,
+        flags: libc::c_int,
+        mode: u32,
+    ) -> Result<OwnedFd, Error> {
         // SAFETY: a descriptor or `AT_FDCWD`, a NUL-terminated name, and the mode `O_CREAT` reads.
         let fd = unsafe { libc::openat(dir, name.as_ptr(), flags, mode as libc::c_uint) };
         if fd < 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         // SAFETY: `openat` returned a new descriptor that nothing else owns.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
@@ -684,38 +880,38 @@ pub mod at {
 
     /// Creates the directory `name` in `dir` at `mode` before the umask. A name that exists, a
     /// link included, is `AlreadyExists`: `mkdirat` never follows a link at the name.
-    pub fn mkdir(dir: RawFd, name: &CStr, mode: u32) -> io::Result<()> {
+    pub fn mkdir(dir: RawFd, name: &CStr, mode: u32) -> Result<(), Error> {
         // The mode is at most `0o7777`, which every `mode_t` holds.
         #[allow(clippy::cast_possible_truncation)]
         let mode = mode as libc::mode_t;
         // SAFETY: a descriptor or `AT_FDCWD` and a NUL-terminated name.
         if unsafe { libc::mkdirat(dir, name.as_ptr(), mode) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
 
     /// Removes the entry `name` in `dir`; a link is removed as a link.
-    pub fn unlink(dir: RawFd, name: &CStr) -> io::Result<()> {
+    pub fn unlink(dir: RawFd, name: &CStr) -> Result<(), Error> {
         // SAFETY: a valid descriptor and a NUL-terminated name; without `AT_REMOVEDIR` a link is
         // removed as a link.
         if unsafe { libc::unlinkat(dir, name.as_ptr(), 0) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
 
     /// Removes the empty directory `name` in `dir`; a link at the name is no directory.
-    pub fn rmdir(dir: RawFd, name: &CStr) -> io::Result<()> {
+    pub fn rmdir(dir: RawFd, name: &CStr) -> Result<(), Error> {
         // SAFETY: a valid descriptor and a NUL-terminated name; only an empty directory goes.
         if unsafe { libc::unlinkat(dir, name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
 
     /// The entry `name` in `dir` itself, a link as a link.
-    pub fn lstat(dir: RawFd, name: &CStr) -> io::Result<libc::stat> {
+    pub fn lstat(dir: RawFd, name: &CStr) -> Result<libc::stat, Error> {
         let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: a valid descriptor, a NUL-terminated name and room for one `stat`.
         let rc = unsafe {
@@ -727,38 +923,38 @@ pub mod at {
             )
         };
         if rc != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         // SAFETY: `fstatat` succeeded and filled it.
         Ok(unsafe { st.assume_init() })
     }
 
     /// Renames `from` in `from_dir` to `to` in `to_dir`; neither name is followed.
-    pub fn rename(from_dir: RawFd, from: &CStr, to_dir: RawFd, to: &CStr) -> io::Result<()> {
+    pub fn rename(from_dir: RawFd, from: &CStr, to_dir: RawFd, to: &CStr) -> Result<(), Error> {
         // SAFETY: valid descriptors and two NUL-terminated names.
         if unsafe { libc::renameat(from_dir, from.as_ptr(), to_dir, to.as_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
 
     /// Sets the mode of what `handle` holds.
-    pub fn fchmod(handle: &OwnedFd, mode: u32) -> io::Result<()> {
+    pub fn fchmod(handle: &OwnedFd, mode: u32) -> Result<(), Error> {
         // The mode is at most `0o7777`, which every `mode_t` holds.
         #[allow(clippy::cast_possible_truncation)]
         let mode = mode as libc::mode_t;
         // SAFETY: a valid descriptor.
         if unsafe { libc::fchmod(handle.as_raw_fd(), mode) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
 
     /// Flushes what `handle` holds to the disk.
-    pub fn sync(handle: &OwnedFd) -> io::Result<()> {
+    pub fn sync(handle: &OwnedFd) -> Result<(), Error> {
         // SAFETY: a valid descriptor.
         if unsafe { libc::fsync(handle.as_raw_fd()) } != 0 {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         Ok(())
     }
@@ -792,7 +988,7 @@ mod sys {
     /// Creates the directory, or finds it there: `mkdirat` never follows a link at the name, so one
     /// there is `EEXIST`, and the open after it refuses it.
     fn mkdirat(dir: RawFd, name: &CString, mode: u32) -> io::Result<()> {
-        match at::mkdir(dir, name, mode) {
+        match at::mkdir(dir, name, mode).map_err(io::Error::from) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => Err(e),
             _ => Ok(()),
         }
@@ -803,7 +999,8 @@ mod sys {
             libc::AT_FDCWD,
             &c_name(path.as_os_str())?,
             Flags::O_RDONLY.or(Flags::O_DIRECTORY).or(Flags::O_CLOEXEC),
-        )?;
+        )
+        .map_err(io::Error::from)?;
         Ok(HeldDir {
             path: path.to_path_buf(),
             fd,
@@ -821,14 +1018,17 @@ mod sys {
             libc::AT_FDCWD,
             &c_name(parent.as_os_str())?,
             Flags::O_RDONLY.or(Flags::O_DIRECTORY).or(Flags::O_CLOEXEC),
-        )?;
+        )
+        .map_err(io::Error::from)?;
         let name = c_name(name)?;
         if create {
             mkdirat(parent_fd.as_raw_fd(), &name, mode)?;
         }
-        let fd = at::open(parent_fd.as_raw_fd(), &name, DIRECTORY).map_err(|e| named(e, &path))?;
+        let fd = at::open(parent_fd.as_raw_fd(), &name, DIRECTORY)
+            .map_err(io::Error::from)
+            .map_err(|e| named(e, &path))?;
         if create {
-            at::fchmod(&fd, mode)?;
+            at::fchmod(&fd, mode).map_err(io::Error::from)?;
         }
         Ok(HeldDir { path, fd })
     }
@@ -837,7 +1037,9 @@ mod sys {
         let path = held.path.join(name);
         let c = c_name(OsStr::new(name))?;
         mkdirat(held.fd.as_raw_fd(), &c, mode)?;
-        let fd = at::open(held.fd.as_raw_fd(), &c, DIRECTORY).map_err(|e| named(e, &path))?;
+        let fd = at::open(held.fd.as_raw_fd(), &c, DIRECTORY)
+            .map_err(io::Error::from)
+            .map_err(|e| named(e, &path))?;
         Ok(HeldDir { path, fd })
     }
 
@@ -863,6 +1065,7 @@ mod sys {
                 | libc::O_CLOEXEC,
             mode,
         )
+        .map_err(io::Error::from)
         .map_err(|e| named(e, &path))?;
         let file = File::from(fd);
         if !file.metadata()?.is_file() {
@@ -885,6 +1088,7 @@ mod sys {
                 .or(Flags::O_NONBLOCK)
                 .or(Flags::O_CLOEXEC),
         )
+        .map_err(io::Error::from)
         .map_err(|e| named(e, &path))?;
         let file = File::from(fd);
         if !file.metadata()?.is_file() {
@@ -907,7 +1111,7 @@ mod sys {
         let dir = held.fd.as_raw_fd();
         let temporary = c_name(OsStr::new(temporary))?;
         // A leftover from an interrupted run would make `O_EXCL` refuse; a link there goes as a link.
-        match at::unlink(dir, &temporary) {
+        match at::unlink(dir, &temporary).map_err(io::Error::from) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}
         }
@@ -917,9 +1121,10 @@ mod sys {
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
             mode,
         )
+        .map_err(io::Error::from)
         .and_then(|fd| {
             // The umask may have narrowed the mode the open asked for.
-            at::fchmod(&fd, mode)?;
+            at::fchmod(&fd, mode).map_err(io::Error::from)?;
             if let Some((uid, gid)) = owner {
                 std::os::unix::fs::fchown(&fd, Some(uid), Some(gid))?;
             }
@@ -927,9 +1132,11 @@ mod sys {
             file.write_all(contents)?;
             file.sync_all()
         })
-        .and_then(|()| at::rename(dir, &temporary, dir, &c_name(OsStr::new(name))?));
+        .and_then(|()| {
+            at::rename(dir, &temporary, dir, &c_name(OsStr::new(name))?).map_err(io::Error::from)
+        });
         if written.is_err() {
-            let _ = at::unlink(dir, &temporary);
+            let _ = at::unlink(dir, &temporary).map_err(io::Error::from);
         }
         written
     }
@@ -948,14 +1155,17 @@ mod sys {
             &c,
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
             mode,
-        )?;
-        let written = at::fchmod(&fd, mode).and_then(|()| {
-            let mut file = File::from(fd);
-            file.write_all(contents)?;
-            file.sync_all()
-        });
+        )
+        .map_err(io::Error::from)?;
+        let written = at::fchmod(&fd, mode)
+            .map_err(io::Error::from)
+            .and_then(|()| {
+                let mut file = File::from(fd);
+                file.write_all(contents)?;
+                file.sync_all()
+            });
         if written.is_err() {
-            let _ = at::unlink(dir, &c);
+            let _ = at::unlink(dir, &c).map_err(io::Error::from);
         }
         written
     }
@@ -968,21 +1178,23 @@ mod sys {
             dir,
             &c_name(OsStr::new(to))?,
         )
+        .map_err(io::Error::from)
     }
 
     pub(super) fn remove(held: &HeldDir, name: &str) -> io::Result<()> {
-        at::unlink(held.fd.as_raw_fd(), &c_name(OsStr::new(name))?)
+        at::unlink(held.fd.as_raw_fd(), &c_name(OsStr::new(name))?).map_err(io::Error::from)
     }
 
     pub(super) fn open_dir(held: &HeldDir, name: &str) -> io::Result<HeldDir> {
         let path = held.path.join(name);
         let fd = at::open(held.fd.as_raw_fd(), &c_name(OsStr::new(name))?, DIRECTORY)
+            .map_err(io::Error::from)
             .map_err(|e| named(e, &path))?;
         Ok(HeldDir { path, fd })
     }
 
     pub(super) fn remove_dir(held: &HeldDir, name: &str) -> io::Result<()> {
-        at::rmdir(held.fd.as_raw_fd(), &c_name(OsStr::new(name))?)
+        at::rmdir(held.fd.as_raw_fd(), &c_name(OsStr::new(name))?).map_err(io::Error::from)
     }
 
     /// Read through a duplicate of the held descriptor, so the directory read is the one held,
@@ -1017,7 +1229,7 @@ mod sys {
             let Ok(text) = std::str::from_utf8(bytes) else {
                 continue;
             };
-            let kind = match at::lstat(held.fd.as_raw_fd(), name) {
+            let kind = match at::lstat(held.fd.as_raw_fd(), name).map_err(io::Error::from) {
                 Ok(st) => match st.st_mode & libc::S_IFMT {
                     libc::S_IFREG => Kind::File,
                     libc::S_IFDIR => Kind::Dir,
@@ -1035,7 +1247,7 @@ mod sys {
     }
 
     pub(super) fn sync(held: &HeldDir) -> io::Result<()> {
-        at::sync(&held.fd)
+        at::sync(&held.fd).map_err(io::Error::from)
     }
 }
 
@@ -1235,6 +1447,79 @@ mod sys {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o7777
+    }
+
+    /// Each directory `create_private_dir` creates, parents included, is `0700`, whichever
+    /// `Existing` it is given.
+    /// Verifies: DEV-ten-crates-drivers-apart
+    #[test]
+    fn a_private_directory_and_its_new_parents_are_owner_only() {
+        for existing in [Existing::Keep, Existing::Narrow] {
+            let base = tempfile::tempdir().expect("tempdir");
+            let dir = base.path().join("a/b/c");
+            create_private_dir(&dir, existing).expect("created");
+            for made in ["a", "a/b", "a/b/c"] {
+                assert_eq!(
+                    mode(&base.path().join(made)),
+                    0o700,
+                    "{made} with {existing:?}"
+                );
+            }
+        }
+    }
+
+    /// An existing directory is narrowed to `0700` with `Narrow` and left as it is with `Keep`;
+    /// an existing parent is left as it is either way.
+    /// Verifies: DEV-ten-crates-drivers-apart
+    #[test]
+    fn an_existing_directory_is_narrowed_or_kept_as_asked() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let base = tempfile::tempdir().expect("tempdir");
+        let open = |name: &str| {
+            let dir = base.path().join(name);
+            std::fs::create_dir(&dir).expect("create");
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+            dir
+        };
+        let kept = open("kept");
+        create_private_dir(&kept, Existing::Keep).expect("kept");
+        assert_eq!(mode(&kept), 0o755);
+        let narrowed = open("narrowed");
+        create_private_dir(&narrowed, Existing::Narrow).expect("narrowed");
+        assert_eq!(mode(&narrowed), 0o700);
+        let parent = open("parent");
+        create_private_dir(&parent.join("child"), Existing::Narrow).expect("child");
+        assert_eq!(mode(&parent), 0o755, "an existing parent is never narrowed");
+        assert_eq!(mode(&parent.join("child")), 0o700);
+    }
+
+    /// A file where a parent goes fails the creation, naming the parent that cannot be created, as
+    /// no directory, as `create_dir_all` reports it.
+    #[test]
+    fn a_directory_that_cannot_be_created_is_named() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let file = base.path().join("file");
+        std::fs::write(&file, b"x").expect("write");
+        let err = create_private_dir(&file.join("dir"), Existing::Narrow).expect_err("refused");
+        assert!(
+            matches!(&err, PrivateDirError::Create { path, .. } if *path == file),
+            "{err:?}"
+        );
+        assert!(
+            err.to_string()
+                .starts_with(&format!("cannot create {}: ", file.display())),
+            "{err}"
+        );
+        assert_eq!(err.into_io().kind(), io::ErrorKind::NotADirectory);
+    }
 
     /// A held directory lists its entries as what they are, opens a directory in it but no link,
     /// and removes an empty directory.

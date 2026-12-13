@@ -40,10 +40,13 @@ pub const BOTH_PROOFS: &str =
 /// Returns an error when the request does not parse, and [`BOTH_PROOFS`] when it carries the
 /// other proof beside this one.
 pub fn proof(csr_der: &[u8], proof: Proof) -> Result<Option<String>, String> {
-    let Some(encoded) = requested_uri(csr_der, proof.prefix())? else {
+    let Some(encoded) = requested_uri(csr_der, proof.prefix()).map_err(|e| e.to_string())? else {
         return Ok(None);
     };
-    if requested_uri(csr_der, proof.other().prefix())?.is_some() {
+    if requested_uri(csr_der, proof.other().prefix())
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
         return Err(BOTH_PROOFS.to_string());
     }
     Ok(Some(encoded))
@@ -74,8 +77,14 @@ mod tests {
     #[test]
     fn a_requested_uri_is_found_by_its_prefix() {
         let csr = der(csr(&format!("{URI_PREFIX}abc")).as_bytes()).expect("one block");
-        assert_eq!(requested_uri(&csr, URI_PREFIX), Ok(Some("abc".to_string())));
-        assert_eq!(requested_uri(&csr, crate::renewal::URI_PREFIX), Ok(None));
+        assert_eq!(
+            requested_uri(&csr, URI_PREFIX).ok(),
+            Some(Some("abc".to_string()))
+        );
+        assert_eq!(
+            requested_uri(&csr, crate::renewal::URI_PREFIX).ok(),
+            Some(None)
+        );
         assert!(requested_uri(b"not der", URI_PREFIX).is_err());
     }
 

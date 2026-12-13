@@ -20,7 +20,7 @@ impl FsBootstrapStore {
     /// Returns an error when the directory cannot be created.
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::BOOTSTRAP);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsBootstrapStore { dir })
     }
 

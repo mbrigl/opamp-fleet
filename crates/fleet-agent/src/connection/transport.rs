@@ -556,9 +556,7 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);
         value.push_str(token.as_str());
-        connection.authorization = Some(hivevm_opamp_connect::client::connection::Zeroizing::new(
-            value,
-        ));
+        connection.authorization = Some(zeroize::Zeroizing::new(value));
     }
     Ok(connection)
 }
@@ -607,7 +605,8 @@ pub async fn run(
     };
     Ok(
         match hivevm_opamp_connect::client::connection::run(&connection, &mut session, shutdown)
-            .await?
+            .await
+            .map_err(|e| e.to_string())?
         {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,

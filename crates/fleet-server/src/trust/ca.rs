@@ -211,7 +211,7 @@ impl ClientCa {
             ("[client_ca] key_label", config.key_label.as_deref()),
             token,
         )?;
-        let issuer = issue::authority(&config.cert_file, &ca_der, key)?;
+        let issuer = authority(&config.cert_file, &ca_der, key)?;
         let leaf_name = leaf_name(&config.cert_file, &ca_der)?;
         // The configuration's check refuses these first; a caller that skips it is refused
         // here, naming the key that is set.
@@ -363,17 +363,20 @@ impl ClientCa {
         let uri = AltName::Uri(format!("{HOST_URI_PREFIX}{host}"));
         uri.encodable()
             .map_err(|e| format!("cannot name the host {host:?}: {e}"))?;
-        let der = ca.authority.issue(hivevm_pki::ml_dsa::Leaf {
-            role: Role::Client,
-            subject: ml_dsa_subject(&crate::trust::bootstrap::carried_attributes(
-                subject,
-                &ca.leaf_name,
-            ))?,
-            names: vec![uri],
-            key: request.key,
-            skew: std::time::Duration::try_from(skew).unwrap_or_default(),
-            not_after: not_after.into(),
-        })?;
+        let der = ca
+            .authority
+            .issue(hivevm_pki::ml_dsa::Leaf {
+                role: Role::Client,
+                subject: ml_dsa_subject(&crate::trust::bootstrap::carried_attributes(
+                    subject,
+                    &ca.leaf_name,
+                ))?,
+                names: vec![uri],
+                key: request.key,
+                skew: std::time::Duration::try_from(skew).unwrap_or_default(),
+                not_after: not_after.into(),
+            })
+            .map_err(|e| e.to_string())?;
         let facts = facts(&der)?;
         // Exactly the values carried over, and no others (SEC-bootstrap-certificates-and-enrolment §12).
         if facts.subject_values != *subject {
@@ -382,7 +385,7 @@ impl ClientCa {
                     .to_string(),
             );
         }
-        let pem = hivevm_pki::ml_dsa::certificate_pem(&der)?;
+        let pem = hivevm_pki::ml_dsa::certificate_pem(&der).map_err(|e| e.to_string())?;
         Ok(Signed { facts, pem })
     }
 
@@ -405,7 +408,7 @@ impl ClientCa {
         // Never trust the request for the certificate's powers: force a client-auth leaf, with a
         // serial of its own, so two certificates from one key are two revocable things (SEC-admission-bootstrap-ca-optional §26).
         // rcgen would derive the serial from the key.
-        issue::leaf(&mut request.params, Role::Client)?;
+        issue::leaf(&mut request.params, Role::Client).map_err(|e| e.to_string())?;
         // None of the request's names — one could name another host. The one name this Server
         // puts in is the host the certificate is issued to (SEC-bootstrap-certificates-and-enrolment §11), which a renewal
         // carries on.
@@ -531,7 +534,7 @@ impl ClientCa {
 pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
     use sha2::{Digest, Sha256};
-    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -561,7 +564,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
 /// parse, or a request that carries a renewal proof beside it.
 pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
-    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
+    let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -591,7 +594,7 @@ pub fn facts(der: &[u8]) -> Result<Facts, String> {
     use sha2::{Digest, Sha256};
     // A serial past RFC 5280's 20 octets is refused here: the register and every Gateway's list
     // are bounded on that length (Q-2).
-    let cert = hivevm_pki::read::certificate(der)?;
+    let cert = hivevm_pki::read::certificate(der).map_err(|e| e.to_string())?;
     let not_after = cert.validity().not_after.timestamp();
     let host = fleet_core::host::read::host(&cert);
     let (issuer, serial) = hivevm_pki::read::id(&cert);
@@ -896,7 +899,7 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
 /// or whose signature does not verify.
 fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), String> {
-    let der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
+    let der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
     // An ML-DSA key is told by its algorithm and read by `hivevm-pki`; every other request is
     // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
     if ml_dsa_65 {
@@ -907,8 +910,11 @@ fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), St
             if hivevm_pki::ml_dsa::is_ml_dsa_65(
                 &algorithm.algorithm.to_id_string(),
                 "the request's key",
-            )? {
-                let request = hivevm_pki::ml_dsa::request(&der)?
+            )
+            .map_err(|e| e.to_string())?
+            {
+                let request = hivevm_pki::ml_dsa::request(&der)
+                    .map_err(|e| e.to_string())?
                     .ok_or("the certificate signing request does not parse")?;
                 return Ok((der, Request::MlDsa(request)));
             }
@@ -1172,7 +1178,7 @@ impl BootstrapCa {
         let not_after_ms = u64::try_from(cert.validity().not_after.timestamp())
             .unwrap_or(0)
             .saturating_mul(1000);
-        let issuer = issue::authority(bootstrap_ca_file, &der, key)?;
+        let issuer = authority(bootstrap_ca_file, &der, key)?;
         Ok(Some(BootstrapCa {
             issuer,
             leaf_name,
@@ -1209,7 +1215,7 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(subject)?;
         // A client-authentication leaf and nothing more (SEC-bootstrap-certificates-and-enrolment §3).
-        issue::leaf(&mut params, Role::Client)?;
+        issue::leaf(&mut params, Role::Client).map_err(|e| e.to_string())?;
         params.not_before = at_ms(now_ms)? - CLOCK_SKEW;
         params.not_after = at_ms(not_after_ms)?;
         let permit = self.issuer.key().reserve()?;
@@ -1252,6 +1258,36 @@ pub enum CaKey {
     Token(crate::trust::pkcs11::TokenKey),
 }
 
+/// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
+/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+///
+/// # Errors
+/// Fails naming `key_file` when it cannot be read or holds no key `rcgen` reads.
+fn read_key(key_file: &std::path::Path) -> Result<KeyPair, String> {
+    let key_pem = std::fs::read_to_string(key_file)
+        .map(Zeroizing::new)
+        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?;
+    KeyPair::from_pem(&key_pem).map_err(|e| format!("cannot read {}: {e}", key_file.display()))
+}
+
+/// The authority that signs with `key` under the CA certificate `cert_der`, the first certificate
+/// of `cert_file`.
+///
+/// # Errors
+/// Fails naming `cert_file` when the certificate cannot serve as a CA.
+fn authority<K: rcgen::SigningKey>(
+    cert_file: &std::path::Path,
+    cert_der: &[u8],
+    key: K,
+) -> Result<Issuer<'static, K>, String> {
+    issue::authority(cert_der, key).map_err(|e| match e {
+        hivevm_pki::Error::NotACa(e) => {
+            format!("cannot use {} as a CA: {e}", cert_file.display())
+        }
+        other => other.to_string(),
+    })
+}
+
 impl CaKey {
     /// The key one of two settings names: `file`'s key file, or `label`'s key on `token`.
     ///
@@ -1264,7 +1300,7 @@ impl CaKey {
         token: Option<&std::sync::Arc<crate::trust::pkcs11::Token>>,
     ) -> Result<Self, String> {
         match (file, label) {
-            (Some(file), _) => issue::read_key(file).map(|key| CaKey::File(Box::new(key))),
+            (Some(file), _) => read_key(file).map(|key| CaKey::File(Box::new(key))),
             (None, Some(label)) => token
                 .ok_or_else(|| {
                     format!("{label_key} {label:?} names a key on a token, and [pkcs11] is not set")
@@ -1398,6 +1434,32 @@ pub fn is_client_auth_leaf(certificate: &X509Certificate<'_>) -> bool {
 mod tests {
     use super::*;
     use rcgen::{ExtendedKeyUsagePurpose, KeyUsagePurpose};
+
+    /// A CA key file that cannot be read or holds no key, and a certificate that cannot serve as
+    /// a CA, are refused naming their file: the Server reads the key itself and hands it to
+    /// `hivevm-pki`, whose errors name no file.
+    /// Verifies: OPS-operator-program-fleetctl, DEV-ten-crates-drivers-apart
+    #[test]
+    fn a_ca_key_file_and_a_non_ca_certificate_are_named_when_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing = dir.path().join("none-key.pem");
+        let error = read_key(&missing).expect_err("refused");
+        assert!(
+            error.starts_with("cannot read ") && error.contains("none-key.pem"),
+            "{error}"
+        );
+        let not_a_key = dir.path().join("not-a-key.pem");
+        std::fs::write(&not_a_key, "not a key").expect("write");
+        let error = read_key(&not_a_key).expect_err("not a key");
+        assert!(error.contains("not-a-key.pem"), "{error}");
+        let key = KeyPair::generate().expect("key");
+        let error =
+            authority(&dir.path().join("ca.pem"), b"not a certificate", key).expect_err("no CA");
+        assert!(
+            error.starts_with("cannot use ") && error.contains("ca.pem as a CA: "),
+            "{error}"
+        );
+    }
 
     /// A CA and a Client, end to end: the Client's key never leaves it, and what comes back is a
     /// certificate the CA signed over the public half it was sent.

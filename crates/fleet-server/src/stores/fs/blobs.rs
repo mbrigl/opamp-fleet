@@ -28,7 +28,7 @@ impl FsBlobStore {
     /// Returns an error when the directory cannot be created.
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::BLOBS);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsBlobStore {
             dir,
             next_upload: AtomicU64::new(0),

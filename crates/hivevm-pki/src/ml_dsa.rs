@@ -1,15 +1,13 @@
-//! ML-DSA-65 of FIPS 204: the keys, requests and certificates of the Agent plane
-//! (SEC-agent-plane-ml-dsa-chains §1 to §5), and the public key a package or floor pair is
-//! verified with (PKG-signatures-hybrid-ml-dsa §1, §3).
+//! ML-DSA-65 of FIPS 204: keys, requests and certificates, and a bare public key a signature is
+//! verified with.
 //!
-//! The whole module stands in every build, with the same signatures
-//! (DEV-post-quantum-in-tls-pki §4):
+//! The whole module stands in every build, with the same signatures:
 //!
 //! - [`available`] answers whether the build carries ML-DSA-65;
 //! - [`PublicKey`] is an ML-DSA-65 public key read from its bytes or its hex form;
 //! - [`verifies`] and [`verify`] tell whether a signature verifies against such a key;
 //! - [`MlDsaKey`] is an ML-DSA-65 signing key, made fresh, derived from its 32-byte seed, or read
-//!   through [`crate::key::Key`], as the Server's TLS identity reads it;
+//!   through [`crate::key::Key`];
 //! - [`names_ml_dsa_65`] and [`is_ml_dsa_65`] tell the algorithm identifier of ML-DSA-65 apart;
 //! - [`request`] reads an ML-DSA-65 request and [`build_request`] builds one;
 //! - with `issue` as well, an ML-DSA-65 [`Authority`] issues a [`Leaf`];
@@ -22,26 +20,29 @@
 //! signing key is ever made, no `Authority` is either. The code that links `ml-dsa` and
 //! `x509-cert` stands only in a build with `post-quantum`, in the module `linked`.
 
+// SEC-agent-plane-ml-dsa-chains §1 to §5; PKG-signatures-hybrid-ml-dsa §1, §3;
+// DEV-post-quantum-in-tls-pki §4.
+
 #[cfg(feature = "post-quantum")]
 mod linked;
 mod names;
 
 pub use names::{AltName, Subject};
 
-/// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
-pub const PUBLIC_KEY_LEN: usize = 1952;
-
-/// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
-pub const SIGNATURE_LEN: usize = 3309;
+use crate::Error;
+use crate::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;
 
 /// The length of the seed an ML-DSA-65 key is derived from, FIPS 204's `ξ`.
 pub const SEED_LEN: usize = 32;
 
-// The sizes above are FIPS 204's, held to `ml-dsa`'s own encodings at compile time.
+// The sizes of a key, a signature and a seed are FIPS 204's, held to `ml-dsa`'s own encodings
+// at compile time.
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65>>() == PUBLIC_KEY_LEN);
 #[cfg(feature = "post-quantum")]
-const _: () = assert!(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == SIGNATURE_LEN);
+const _: () = assert!(
+    size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == crate::ML_DSA_65_SIGNATURE_LEN
+);
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::Seed>() == SEED_LEN);
 
@@ -50,8 +51,8 @@ pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
 
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65, and nothing else: no
 /// error is built for another parameter set. It compares names alone, in every build; a product
-/// asks it only where [`available`] answers that the build carries ML-DSA-65
-/// (DEV-post-quantum-in-tls-pki §5).
+/// asks it only where [`available`] answers that the build carries ML-DSA-65.
+// DEV-post-quantum-in-tls-pki §5.
 #[must_use]
 pub fn names_ml_dsa_65(oid: &str) -> bool {
     oid == ID_ML_DSA_65
@@ -64,40 +65,39 @@ const PARAMETER_SETS: [(&str, &str); 3] = [
     ("2.16.840.1.101.3.4.3.19", "ML-DSA-87"),
 ];
 
-/// The one parameter set taken (SEC-agent-plane-ml-dsa-chains §1).
+/// The one parameter set taken.
+// SEC-agent-plane-ml-dsa-chains §1.
 const ML_DSA_65: &str = "ML-DSA-65";
 
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65: `Ok(false)` for an
 /// algorithm that is no ML-DSA at all. It compares names alone, in every build; a product asks it
-/// only where [`available`] answers that the build carries ML-DSA-65
-/// (DEV-post-quantum-in-tls-pki §5).
+/// only where [`available`] answers that the build carries ML-DSA-65.
 ///
 /// # Errors
 /// Returns why `what` is refused when `oid` names ML-DSA-44 or ML-DSA-87, naming the set.
-pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, String> {
+// DEV-post-quantum-in-tls-pki §5.
+pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, Error> {
     match PARAMETER_SETS.iter().find(|(id, _)| *id == oid) {
         None => Ok(false),
         Some((_, set)) if *set == ML_DSA_65 => Ok(true),
-        Some((_, set)) => Err(format!("{what} is {set}; only {ML_DSA_65} is taken")),
+        Some((_, set)) => Err(Error::ParameterSet {
+            what: what.to_string(),
+            set,
+        }),
     }
 }
 
-/// What reading or making an ML-DSA-65 key answers in a build without `post-quantum`.
-#[cfg(not(feature = "post-quantum"))]
-pub(crate) const ABSENT: &str =
-    "this build carries no ML-DSA-65: it is built without the post-quantum \
-                          feature";
-
-/// Whether this build carries ML-DSA-65: `true` only with `post-quantum`
-/// (DEV-post-quantum-in-tls-pki §4). A product passes this answer to each check that differs
-/// with it.
+/// Whether this build carries ML-DSA-65: `true` only with `post-quantum`. A product passes this
+/// answer to each check that differs with it.
+// DEV-post-quantum-in-tls-pki §4.
 #[must_use]
 pub const fn available() -> bool {
     cfg!(feature = "post-quantum")
 }
 
-/// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6). Without
-/// `post-quantum` no value of it exists: [`PublicKey::from_bytes`] fails.
+/// An ML-DSA-65 public key, decoded once. Without `post-quantum` no value of it exists:
+/// [`PublicKey::from_bytes`] fails.
+// PKG-signatures-hybrid-ml-dsa §5 and §6.
 #[derive(Clone)]
 pub struct PublicKey(Decoded);
 
@@ -116,8 +116,8 @@ impl PublicKey {
     /// # Errors
     /// Returns what is wrong with it: not hex, not the 1 952 bytes of an ML-DSA-65 key, or a build
     /// that carries no ML-DSA-65.
-    pub fn from_hex(text: &str) -> Result<Self, String> {
-        let bytes = hex::decode(text.trim()).map_err(|e| format!("not valid hex: {e}"))?;
+    pub fn from_hex(text: &str) -> Result<Self, Error> {
+        let bytes = hex::decode(text.trim()).map_err(Error::NotHex)?;
         Self::from_bytes(&bytes)
     }
 
@@ -127,24 +127,20 @@ impl PublicKey {
     /// Returns an error when `bytes` is not 1 952 bytes long, and one saying the build carries no
     /// ML-DSA-65 in a build without `post-quantum`. With it, every encoding of that length is a
     /// key.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != PUBLIC_KEY_LEN {
-            return Err(format!(
-                "an ML-DSA-65 public key is {PUBLIC_KEY_LEN} bytes ({} hex characters), not {}",
-                PUBLIC_KEY_LEN * 2,
-                bytes.len()
-            ));
+            return Err(Error::PublicKeyLength(bytes.len()));
         }
         #[cfg(feature = "post-quantum")]
         {
             // The length is checked above, so this conversion does not fail; its error stays
             // mapped rather than unwrapped, as the crate takes no panic on input.
             let encoded = ml_dsa::EncodedVerifyingKey::<ml_dsa::MlDsa65>::try_from(bytes)
-                .map_err(|_| format!("an ML-DSA-65 public key is {PUBLIC_KEY_LEN} bytes"))?;
+                .map_err(|_| Error::PublicKeyLength(bytes.len()))?;
             Ok(Self(Box::new(ml_dsa::VerifyingKey::decode(&encoded))))
         }
         #[cfg(not(feature = "post-quantum"))]
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.
@@ -157,7 +153,8 @@ impl PublicKey {
     }
 
     /// Whether `signature` is an ML-DSA-65 signature over `message` by this key: the pure variant
-    /// with an empty context string (PKG-signatures-hybrid-ml-dsa §1).
+    /// with an empty context string.
+    // PKG-signatures-hybrid-ml-dsa §1.
     #[must_use]
     pub fn verifies(&self, message: &[u8], signature: &[u8]) -> bool {
         #[cfg(feature = "post-quantum")]
@@ -177,10 +174,11 @@ impl std::fmt::Debug for PublicKey {
     }
 }
 
-/// An ML-DSA-65 signing key. Its seed and its expanded key are wiped when it is dropped:
-/// `ml-dsa` is built with `zeroize` (SEC-secrets-wiped-client-copies-locked). Without
-/// `post-quantum` no value of it exists: [`MlDsaKey::generate`], [`MlDsaKey::from_seed`] and
-/// [`MlDsaKey::from_pkcs8_der`] fail saying the build carries no ML-DSA-65.
+/// An ML-DSA-65 signing key. Its seed and its expanded key are wiped when it is dropped: `ml-dsa`
+/// is built with `zeroize`. Without `post-quantum` no value of it exists: [`MlDsaKey::generate`],
+/// [`MlDsaKey::from_seed`] and [`MlDsaKey::from_pkcs8_der`] fail saying the build carries no
+/// ML-DSA-65.
+// SEC-secrets-wiped-client-copies-locked.
 pub struct MlDsaKey(Signing);
 
 /// The signing key, boxed: it is a few kilobytes.
@@ -199,40 +197,41 @@ impl std::fmt::Debug for MlDsaKey {
 }
 
 /// The operations of a signing key in a build without `post-quantum`, with the signatures a build
-/// with it has (DEV-post-quantum-in-tls-pki §4): a key is never made, so the rest never runs.
+/// with it has: a key is never made, so the rest never runs.
+// DEV-post-quantum-in-tls-pki §4.
 #[cfg(not(feature = "post-quantum"))]
 impl MlDsaKey {
     /// A fresh key; fails, as the build carries no ML-DSA-65.
     ///
     /// # Errors
     /// Returns that the build carries no ML-DSA-65.
-    pub fn generate() -> Result<Self, String> {
-        Err(ABSENT.to_string())
+    pub fn generate() -> Result<Self, Error> {
+        Err(Error::MlDsaAbsent)
     }
 
     /// The key a 32-byte seed derives; fails, as the build carries no ML-DSA-65.
     ///
     /// # Errors
     /// Returns that the build carries no ML-DSA-65.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
+    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
         let _ = seed;
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 
     /// The key a PKCS#8 document (DER) holds; fails, as the build carries no ML-DSA-65.
     ///
     /// # Errors
     /// Returns that the build carries no ML-DSA-65.
-    pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, String> {
+    pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, Error> {
         let _ = der;
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 
     /// The key as PKCS#8 PEM in the `seed` form.
     ///
     /// # Errors
     /// Never returns: no key exists.
-    pub fn to_pkcs8_pem(&self) -> Result<zeroize::Zeroizing<String>, String> {
+    pub fn to_pkcs8_pem(&self) -> Result<zeroize::Zeroizing<String>, Error> {
         match self.0 {}
     }
 
@@ -246,7 +245,7 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Never returns: no key exists.
-    pub fn spki(&self) -> Result<Vec<u8>, String> {
+    pub fn spki(&self) -> Result<Vec<u8>, Error> {
         match self.0 {}
     }
 
@@ -254,7 +253,7 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Never returns: no key exists.
-    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         let _ = message;
         match self.0 {}
     }
@@ -293,13 +292,13 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 /// # Errors
 /// Returns why it is not: a key that is no ML-DSA-65 key, ML-DSA-44's and ML-DSA-87's named, a
 /// signature that does not verify, or a build that carries no ML-DSA-65.
-pub fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), String> {
+pub fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
     #[cfg(feature = "post-quantum")]
     return linked::verify(spki, message, signature);
     #[cfg(not(feature = "post-quantum"))]
     {
         let _ = (spki, message, signature);
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 }
 
@@ -322,27 +321,24 @@ pub struct Request {
 /// - its signature algorithm is not ML-DSA-65 with absent parameters, or its signature does not
 ///   verify;
 /// - the build carries no ML-DSA-65.
-pub fn request(der: &[u8]) -> Result<Option<Request>, String> {
+pub fn request(der: &[u8]) -> Result<Option<Request>, Error> {
     #[cfg(feature = "post-quantum")]
     return linked::request(der);
     #[cfg(not(feature = "post-quantum"))]
     {
         let _ = der;
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 }
 
-/// A request for `key` naming `subject` and asking for the SAN URIs `uris`, signed with `key`:
-/// what a Client sends to move to ML-DSA (SEC-agent-plane-ml-dsa-chains §13). DER.
+/// A request for `key` naming `subject` and asking for the SAN URIs `uris`, signed with `key`: what
+/// a client sends to move to ML-DSA. DER.
 ///
 /// # Errors
 /// Returns an error when an attribute or a URI cannot be encoded, or the request cannot be encoded
 /// or signed. Without `post-quantum` no key exists to call it with.
-pub fn build_request(
-    key: &MlDsaKey,
-    subject: &Subject,
-    uris: &[String],
-) -> Result<Vec<u8>, String> {
+// SEC-agent-plane-ml-dsa-chains §13.
+pub fn build_request(key: &MlDsaKey, subject: &Subject, uris: &[String]) -> Result<Vec<u8>, Error> {
     #[cfg(feature = "post-quantum")]
     return linked::build_request(key, subject, uris);
     #[cfg(not(feature = "post-quantum"))]
@@ -356,29 +352,28 @@ pub fn build_request(
 ///
 /// # Errors
 /// Returns an error when it cannot be encoded, or the build carries no ML-DSA-65.
-pub fn certificate_pem(der: &[u8]) -> Result<String, String> {
+pub fn certificate_pem(der: &[u8]) -> Result<String, Error> {
     #[cfg(feature = "post-quantum")]
-    return linked::pem("CERTIFICATE", der)
-        .map_err(|e| format!("cannot encode the certificate: {e}"));
+    return linked::pem("CERTIFICATE", der).map_err(|e| Error::encode("encode the certificate", e));
     #[cfg(not(feature = "post-quantum"))]
     {
         let _ = der;
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 }
 
-/// The request `der` as PEM, as a Client sends an ML-DSA-65 request.
+/// The request `der` as PEM, as a client sends an ML-DSA-65 request.
 ///
 /// # Errors
 /// Returns an error when it cannot be encoded, or the build carries no ML-DSA-65.
-pub fn request_pem(der: &[u8]) -> Result<String, String> {
+pub fn request_pem(der: &[u8]) -> Result<String, Error> {
     #[cfg(feature = "post-quantum")]
     return linked::pem("CERTIFICATE REQUEST", der)
-        .map_err(|e| format!("cannot encode the request: {e}"));
+        .map_err(|e| Error::encode("encode the request", e));
     #[cfg(not(feature = "post-quantum"))]
     {
         let _ = der;
-        Err(ABSENT.to_string())
+        Err(Error::MlDsaAbsent)
     }
 }
 
@@ -419,7 +414,7 @@ impl Authority {
     ///
     /// # Errors
     /// Returns an error when `der` is no certificate or `key` is not its key.
-    pub fn new(der: &[u8], key: MlDsaKey) -> Result<Self, String> {
+    pub fn new(der: &[u8], key: MlDsaKey) -> Result<Self, Error> {
         #[cfg(feature = "post-quantum")]
         return linked::Held::new(der, key).map(Self);
         #[cfg(not(feature = "post-quantum"))]
@@ -429,19 +424,19 @@ impl Authority {
         }
     }
 
-    /// A self-signed CA of `key` named `subject`, whose life starts
-    /// [`crate::issue::CLOCK_SKEW`] before it is signed and ends at `not_after`: `CA:TRUE` with a
-    /// path length of zero, `keyCertSign` and `cRLSign`, as the operator program makes a classical
-    /// CA (SEC-agent-plane-ml-dsa-chains §2).
+    /// A self-signed CA of `key` named `subject`, whose life starts [`crate::issue::CLOCK_SKEW`]
+    /// before it is signed and ends at `not_after`: `CA:TRUE` with a path length of zero,
+    /// `keyCertSign` and `cRLSign`, as `rcgen` makes a classical CA.
     ///
     /// # Errors
     /// Returns an error when an attribute cannot be encoded, the system has no secure random
     /// source, or the certificate cannot be built.
+    // SEC-agent-plane-ml-dsa-chains §2.
     pub fn self_signed(
         key: MlDsaKey,
         subject: &Subject,
         not_after: std::time::SystemTime,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         #[cfg(feature = "post-quantum")]
         return linked::Held::self_signed(key, subject, not_after).map(Self);
         #[cfg(not(feature = "post-quantum"))]
@@ -468,7 +463,7 @@ impl Authority {
     /// Returns an error when the leaf's key is no ML-DSA-65 key, ML-DSA-44's and ML-DSA-87's
     /// named, a name cannot be encoded, the system has no secure random source, or the certificate
     /// cannot be built.
-    pub fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, String> {
+    pub fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, Error> {
         #[cfg(feature = "post-quantum")]
         return self.0.issue(leaf);
         #[cfg(not(feature = "post-quantum"))]
@@ -481,6 +476,11 @@ impl Authority {
 
 #[cfg(test)]
 mod tests {
+    /// What a build without `post-quantum` answers where ML-DSA-65 is needed.
+    #[cfg(not(feature = "post-quantum"))]
+    const ABSENT: &str =
+        "this build carries no ML-DSA-65: it is built without the post-quantum feature";
+
     use super::*;
 
     /// The run-time answer is the feature: "absent" without it, "present" with it.
@@ -499,16 +499,30 @@ mod tests {
     fn without_the_feature_a_key_is_refused_and_nothing_verifies() {
         assert!(!available());
         let key = [7u8; PUBLIC_KEY_LEN];
-        assert_eq!(PublicKey::from_bytes(&key).expect_err("absent"), ABSENT);
         assert_eq!(
-            PublicKey::from_hex(&hex::encode(key)).expect_err("absent"),
+            PublicKey::from_bytes(&key).expect_err("absent").to_string(),
+            ABSENT
+        );
+        assert_eq!(
+            PublicKey::from_hex(&hex::encode(key))
+                .expect_err("absent")
+                .to_string(),
             ABSENT
         );
         assert!(ABSENT.contains("carries no ML-DSA-65"), "{ABSENT}");
-        let short = PublicKey::from_bytes(&key[..32]).expect_err("short");
+        let short = PublicKey::from_bytes(&key[..32])
+            .expect_err("short")
+            .to_string();
         assert!(short.contains("1952"), "{short}");
-        assert!(PublicKey::from_hex("zz").expect_err("hex").contains("hex"));
-        assert!(!verifies(&key, b"a message", &[0; SIGNATURE_LEN]));
+        assert!(PublicKey::from_hex("zz")
+            .expect_err("hex")
+            .to_string()
+            .contains("hex"));
+        assert!(!verifies(
+            &key,
+            b"a message",
+            &[0; crate::ML_DSA_65_SIGNATURE_LEN]
+        ));
     }
 
     /// Without the feature no signing key is made, fresh, from its 32-byte seed or read from a
@@ -518,7 +532,10 @@ mod tests {
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn without_the_feature_no_signing_key_is_made() {
-        assert_eq!(MlDsaKey::generate().expect_err("absent"), ABSENT);
+        assert_eq!(
+            MlDsaKey::generate().expect_err("absent").to_string(),
+            ABSENT
+        );
         // The PKCS#8 `seed` form of RFC 9881: version 0, ML-DSA-65's identifier, a 32-byte seed.
         let mut pkcs8 = vec![
             0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
@@ -526,14 +543,18 @@ mod tests {
         ];
         pkcs8.extend_from_slice(&[7; 32]);
         assert_eq!(
-            MlDsaKey::from_pkcs8_der(&pkcs8).expect_err("absent"),
+            MlDsaKey::from_pkcs8_der(&pkcs8)
+                .expect_err("absent")
+                .to_string(),
             ABSENT
         );
         assert!(crate::key::Key::generate_ml_dsa_65().is_err());
         // A package key from its seed is refused for the build. `public_key` and `sign` take a
         // key, and none is made.
         assert_eq!(
-            MlDsaKey::from_seed(&[7; SEED_LEN]).expect_err("absent"),
+            MlDsaKey::from_seed(&[7; SEED_LEN])
+                .expect_err("absent")
+                .to_string(),
             ABSENT
         );
         assert!(names_ml_dsa_65(ID_ML_DSA_65));
@@ -552,17 +573,31 @@ mod tests {
             .expect("params")
             .serialize_request(&rcgen::KeyPair::generate().expect("key"))
             .expect("csr");
-        assert_eq!(request(classical.der()).expect_err("absent"), ABSENT);
-        assert_eq!(request(b"not a request").expect_err("absent"), ABSENT);
         assert_eq!(
-            verify(&[0; 32], b"a message", &[0; SIGNATURE_LEN]).expect_err("absent"),
+            request(classical.der()).expect_err("absent").to_string(),
             ABSENT
         );
-        assert_eq!(certificate_pem(b"der").expect_err("absent"), ABSENT);
-        assert_eq!(request_pem(b"der").expect_err("absent"), ABSENT);
+        assert_eq!(
+            request(b"not a request").expect_err("absent").to_string(),
+            ABSENT
+        );
+        assert_eq!(
+            verify(&[0; 32], b"a message", &[0; crate::ML_DSA_65_SIGNATURE_LEN])
+                .expect_err("absent")
+                .to_string(),
+            ABSENT
+        );
+        assert_eq!(
+            certificate_pem(b"der").expect_err("absent").to_string(),
+            ABSENT
+        );
+        assert_eq!(request_pem(b"der").expect_err("absent").to_string(), ABSENT);
         // `build_request`, `Authority::new` and `Authority::self_signed` take a key, and none is
         // made.
-        assert_eq!(MlDsaKey::generate().expect_err("absent"), ABSENT);
+        assert_eq!(
+            MlDsaKey::generate().expect_err("absent").to_string(),
+            ABSENT
+        );
     }
 
     /// With the feature a key reads back from its bytes and its hex form, verifies what its
@@ -579,7 +614,7 @@ mod tests {
         let from_hex = PublicKey::from_hex(&hex::encode(&raw)).expect("from hex");
         assert_eq!(from_hex.to_bytes(), raw);
         let signature = signing.sign(b"a statement").expect("a signature");
-        assert_eq!(signature.len(), SIGNATURE_LEN);
+        assert_eq!(signature.len(), crate::ML_DSA_65_SIGNATURE_LEN);
         assert!(key.verifies(b"a statement", &signature));
         let mut flipped = signature.clone();
         flipped[7] ^= 1;

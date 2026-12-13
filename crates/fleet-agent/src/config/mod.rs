@@ -603,8 +603,8 @@ pub struct HeldBootstrapIdentity {
 }
 
 /// The key's buffer moves into the locked one; nothing is copied.
-impl From<fleet_util::identity::BootstrapIdentity> for HeldBootstrapIdentity {
-    fn from(identity: fleet_util::identity::BootstrapIdentity) -> Self {
+impl From<fleet_core::identity::BootstrapIdentity> for HeldBootstrapIdentity {
+    fn from(identity: fleet_core::identity::BootstrapIdentity) -> Self {
         HeldBootstrapIdentity {
             cert_pem: identity.cert_pem,
             key_pem: crate::platform::locked::Locked::from_zeroizing(
@@ -3460,7 +3460,7 @@ mod tests {
     fn an_ml_dsa_key_loads_only_beside_the_ed25519_key_and_only_well_formed() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
-        let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let ml_dsa = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let ed25519 = "07".repeat(32);
 
         std::fs::write(
@@ -3472,7 +3472,7 @@ mod tests {
         assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
         assert_eq!(
             loaded.package_key_ml_dsa(),
-            Some(&[0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN][..])
+            Some(&[0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN][..])
         );
 
         for (body, why) in [
@@ -3515,7 +3515,7 @@ mod tests {
                 .expect("parses")
                 .checked(path, false)
         };
-        let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let ml_dsa = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let ed25519 = "07".repeat(32);
         for body in [
             format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{ml_dsa}\""),

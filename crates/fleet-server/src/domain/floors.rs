@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use fleet_core::package::ML_DSA_65_SIGNATURE_LEN;
+use hivevm_pki::ML_DSA_65_SIGNATURE_LEN;
 
 use crate::domain::packages::{
     PackageId, SignatureState, SignatureVerifier, ED25519_SIGNATURE_LEN,

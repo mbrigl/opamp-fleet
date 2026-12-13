@@ -73,7 +73,7 @@ fn spawn() -> (
     u16,
     Handle,
     Arc<AtomicUsize>,
-    tokio::task::JoinHandle<std::io::Result<()>>,
+    tokio::task::JoinHandle<Result<(), hivevm_transport::server::listen::ServeError>>,
 ) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();

@@ -1152,9 +1152,10 @@ dependencies = [
  "flate2",
  "fleet-core",
  "fleet-server",
- "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-archive",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1210,7 +1211,6 @@ dependencies = [
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
- "pkcs5",
  "proc-macro2",
  "quote",
  "rcgen",
@@ -1218,6 +1218,7 @@ dependencies = [
  "serde",
  "sha2",
  "syn 3.0.10",
+ "tempfile",
  "time",
  "toml",
  "x509-parser",
@@ -1241,6 +1242,7 @@ dependencies = [
  "fleet-core",
  "futures-util",
  "hex",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1291,8 +1293,9 @@ dependencies = [
  "fleet-agent",
  "fleet-core",
  "fleet-server",
- "fleet-util",
  "hex",
+ "hivevm-archive",
+ "hivevm-nofollow",
  "hivevm-pki",
  "hivevm-tls",
  "hivevm-transport",
@@ -1311,27 +1314,6 @@ dependencies = [
  "toml",
  "x509-parser",
  "zeroize",
-]
-
-[[package]]
-name = "fleet-util"
-version = "0.8.13"
-dependencies = [
- "base64 0.23.1",
- "flate2",
- "fleet-core",
- "libc",
- "proc-macro2",
- "quote",
- "rcgen",
- "sevenz-rust2",
- "syn 3.0.10",
- "tar",
- "tempfile",
- "toml",
- "tracing",
- "zeroize",
- "zip",
 ]
 
 [[package]]
@@ -1653,6 +1635,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hivevm-archive"
+version = "0.8.13"
+dependencies = [
+ "flate2",
+ "sevenz-rust2",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "hivevm-nofollow"
+version = "0.8.13"
+dependencies = [
+ "libc",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "hivevm-opamp"
 version = "0.20.0"
 dependencies = [
@@ -1680,6 +1685,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -1692,12 +1698,17 @@ dependencies = [
 name = "hivevm-pki"
 version = "0.8.13"
 dependencies = [
+ "base64 0.23.1",
+ "der 0.8.3",
  "hex",
  "ml-dsa",
+ "p12-keystore",
+ "pkcs12",
+ "pkcs5",
  "rcgen",
  "ring",
  "sha2",
- "tempfile",
+ "thiserror 2.0.21",
  "time",
  "x509-cert 0.3.1",
  "x509-parser",
@@ -1715,6 +1726,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "thiserror 2.0.21",
  "toml",
  "webpki-roots 1.0.12",
  "x509-cert 0.3.1",
@@ -1737,6 +1749,7 @@ dependencies = [
  "ring",
  "rustls",
  "socket2",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",

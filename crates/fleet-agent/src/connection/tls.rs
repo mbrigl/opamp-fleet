@@ -172,7 +172,7 @@ pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, St
 
 /// A file `[tls]` names, read by its path: the run-time Client's own files, which its operator
 /// may reach through a link. A privileged enrolment reads them through
-/// [`fleet_util::nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
+/// [`hivevm_nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     read_bounded(path)
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -200,7 +200,7 @@ pub(crate) fn read_bounded(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     open.read(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::custom_flags(&mut open, libc::O_NONBLOCK);
-    fleet_util::nofollow::read_opened(open.open(path).map_err(|e| e.to_string())?, MAX_PEM_BYTES)
+    hivevm_nofollow::read_opened(open.open(path).map_err(|e| e.to_string())?, MAX_PEM_BYTES)
         .map_err(|e| e.to_string())
 }
 
@@ -219,7 +219,7 @@ fn not_regular() -> String {
 /// A file of the state directory, never read through a link: an install reads it as root, and the
 /// directory belongs to the service's account (CLT-accounts-network-and-sysusers).
 fn state_file(path: &Path) -> Result<Vec<u8>, String> {
-    fleet_util::nofollow::read(path, MAX_PEM_BYTES)
+    hivevm_nofollow::read(path, MAX_PEM_BYTES)
         .map(|mut bytes| std::mem::take(&mut *bytes))
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
@@ -264,7 +264,7 @@ mod tests {
     /// Verifies: SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {
-        use fleet_core::pkcs12::file::OpenError;
+        use hivevm_pki::pkcs12::OpenError;
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
         let cert = rcgen::CertificateParams::new(vec!["bootstrap".to_string()])
@@ -280,11 +280,11 @@ mod tests {
         .expect("write");
         let bytes = std::fs::read(&p12).expect("read");
         assert_eq!(
-            fleet_util::identity::pkcs12::open(&p12, &bytes, "not the password"),
+            fleet_core::identity::pkcs12::open(&p12, &bytes, "not the password"),
             Err(OpenError::WrongPassword)
         );
         let identity =
-            fleet_util::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
+            fleet_core::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(
             hivevm_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
             cert.der().as_ref()
@@ -329,13 +329,13 @@ mod tests {
     /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
-        use fleet_util::identity::BootstrapIdentity;
+        use fleet_core::identity::BootstrapIdentity;
         fn bootstrap_key(identity: BootstrapIdentity) -> Zeroizing<Vec<u8>> {
             identity.key_pem
         }
         let reads_key: fn(&Path) -> Result<Zeroizing<Vec<u8>>, String> = key_file;
         let reads_password = |path: &Path| -> Result<Zeroizing<String>, String> {
-            fleet_util::password::read_password_file(path, "--flag", &[])
+            crate::platform::storage::read_password_file(path, "--flag", &[])
         };
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -372,7 +372,7 @@ mod tests {
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;
-        use fleet_util::identity::BootstrapIdentity;
+        use fleet_core::identity::BootstrapIdentity;
         fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
             config.bootstrap_identity.map(|identity| identity.key_pem)
         }

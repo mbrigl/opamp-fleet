@@ -46,11 +46,15 @@ hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on
-# (DEV-ten-crates-drivers-apart §24).
-hivevm-pki.workspace = true
-# What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
-# password-file reader and the bootstrap identity (DEV-ten-crates-drivers-apart).
-fleet-util.workspace = true
+# (DEV-ten-crates-drivers-apart §24). With `pkcs12`, a bootstrap file's certificate is written as
+# PEM and the reason it does not open is told apart.
+hivevm-pki = { workspace = true, features = ["pkcs12"] }
+# The unpackers of a package's artifact, without the packers: the Client never turns on `pack`
+# (DEV-ten-crates-drivers-apart §17).
+hivevm-archive.workspace = true
+# The file operations that follow no link and the private directories of the state
+# (DEV-ten-crates-drivers-apart §17, CLT-accounts-network-and-sysusers).
+hivevm-nofollow.workspace = true
 # CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
 # CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.
@@ -204,13 +208,13 @@ plist = "1"
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `fleet-util`'s (DEV-ten-crates-drivers-apart).
+# `hivevm-archive`'s (DEV-ten-crates-drivers-apart).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.
 fleet-server = { path = "../fleet-server" }
-# The test of the Client's two homes for `*at` system calls reads its sources and `fleet-util`'s
-# as a syntax tree, and the test of the Plugin port reads the port's.
+# The test of the Client's two homes for `*at` system calls reads its sources and
+# `hivevm-nofollow`'s as a syntax tree, and the test of the Plugin port reads the port's.
 syn.workspace = true
 quote.workspace = true
 proc-macro2.workspace = true

@@ -1101,8 +1101,8 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - the named path with another target;
   - an unnamed absolute link beside a kept one;
   - the kept link reached through a linked directory.
-- `only_the_named_path_with_the_named_target_is_kept` in `crates/fleet-util/src/tree.rs` decides
-  the shared rule (clause 27).
+- `only_the_named_path_with_the_named_target_is_kept` in `crates/hivevm-archive/src/tree.rs`
+  decides the shared rule (clause 27).
 - `a_repack_stores_normalized_modes`: a file with any execute bit is stored `0o755`, every other
   file `0o644`, a directory `0o755`. That holds whatever write, setuid, setgid or sticky bits the
   tree carried (clause 27).

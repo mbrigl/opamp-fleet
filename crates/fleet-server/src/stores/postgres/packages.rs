@@ -517,11 +517,11 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
         signature_ml_dsa = None;
     }
     if let Some(ml_dsa) = &signature_ml_dsa {
-        if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+        if ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
             return Err(named(format!(
                 "invalid signature_ml_dsa: {} bytes, not {}",
                 ml_dsa.len(),
-                fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                hivevm_pki::ML_DSA_65_SIGNATURE_LEN
             )));
         }
     }
@@ -763,7 +763,7 @@ mod tests {
         put(&*store, &one);
         let linux = Platform::new("linux", "amd64").expect("platform");
         let ed25519 = [7; ED25519_SIGNATURE_LEN];
-        let ml_dsa = [8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+        let ml_dsa = [8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
         let stored = |store: &dyn PackageBackend| -> (Option<Vec<u8>>, Option<Vec<u8>>) {
             let entry = &store.load().expect("load")[0].entries[&linux];
             (entry.signature.clone(), entry.signature_ml_dsa.clone())
@@ -856,7 +856,7 @@ mod tests {
              signature_ml_dsa) VALUES ('otelcol', '1.0.0', 'linux', 'amd64', '{sha}', 1, NULL, \
              decode('{ml_dsa}', 'hex'))",
             sha = "ab".repeat(32),
-            ml_dsa = "02".repeat(fleet_core::package::ML_DSA_65_SIGNATURE_LEN),
+            ml_dsa = "02".repeat(hivevm_pki::ML_DSA_65_SIGNATURE_LEN),
         ));
         let loaded = backend.load().expect("the store loads");
         let entry = &loaded[0].entries[&Platform::new("linux", "amd64").expect("platform")];

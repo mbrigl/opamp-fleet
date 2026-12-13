@@ -1,5 +1,5 @@
 //! The TLS 1.3 of every end of a connection, and every HTTPS client, named by nothing of any
-//! product that uses them (DEV-ten-crates-drivers-apart §4, §25, §27).
+//! product that uses them.
 //!
 //! This crate turns material into what rustls takes, and opens no file. Which CA to trust and
 //! which certificate to present is the application's policy, so the application reads the files
@@ -10,10 +10,12 @@
 //! - `client`, only in a build with the feature `client`, holds `ClientTls`, `Timeouts` and the
 //!   HTTPS client builder.
 //! - `ml_dsa` answers in every build whether the provider verifies and loads ML-DSA-65, and reads
-//!   the issuer of a certificate; only a build with `post-quantum` holds ML-DSA-65 in the
-//!   provider, on the key of `hivevm-pki` (SEC-agent-plane-ml-dsa-chains), and `x25519_mlkem768`
-//!   the hybrid key exchange (SEC-key-exchange-hybrid-ml-kem). [`offers_x25519mlkem768`] answers
-//!   whether the provider offers it (DEV-post-quantum-in-tls-pki §4).
+//!   the issuer of a certificate; only a build with `post-quantum` holds ML-DSA-65 in the provider,
+//!   on the key of `hivevm-pki`, and `x25519_mlkem768` the hybrid key exchange.
+//!   [`offers_x25519mlkem768`] answers whether the provider offers it.
+
+// DEV-ten-crates-drivers-apart §4, §25, §27; SEC-agent-plane-ml-dsa-chains;
+// SEC-key-exchange-hybrid-ml-kem; DEV-post-quantum-in-tls-pki §4.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -33,30 +35,31 @@ pub mod ml_dsa;
 #[cfg(feature = "post-quantum")]
 mod x25519_mlkem768;
 
-/// The one protocol version either side speaks (specification Q-3).
+/// The one protocol version either side speaks.
+// specification Q-3.
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
 /// Whether [`provider`] offers the hybrid key exchange X25519MLKEM768: `true` only with
-/// `post-quantum` (DEV-post-quantum-in-tls-pki §4). Whether it verifies and loads ML-DSA-65 is
-/// [`ml_dsa::available`].
+/// `post-quantum`. Whether it verifies and loads ML-DSA-65 is [`ml_dsa::available`].
+// DEV-post-quantum-in-tls-pki §4.
 #[must_use]
 pub const fn offers_x25519mlkem768() -> bool {
     cfg!(feature = "post-quantum")
 }
 
-/// The ring provider with the three TLS 1.3 suites and nothing else
-/// (DEV-ten-crates-drivers-apart). A provider without a TLS 1.2 suite cannot negotiate TLS 1.2,
-/// whoever builds the configuration from it.
+/// The ring provider with the three TLS 1.3 suites and nothing else. A provider without a TLS 1.2
+/// suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
 ///
-/// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
-/// AES-128-GCM last, in every build: a 256-bit key keeps a 128-bit margin against Grover's search
-/// (SEC-suites-prefer-256-bit-keys §1). Moving AES-128-GCM up is not a harmless tidy-up.
+/// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and AES-128-GCM
+/// last, in every build: a 256-bit key keeps a 128-bit margin against Grover's search. Moving
+/// AES-128-GCM up is not a harmless tidy-up.
 ///
 /// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
-/// ring's X25519, P-256 and P-384, which stay for a classical peer
-/// (SEC-key-exchange-hybrid-ml-kem §5). It also verifies ML-DSA-65 under `0x0905` beside `ring`'s
-/// algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form, handing every other key to
-/// `ring` (SEC-agent-plane-ml-dsa-chains §3).
+/// ring's X25519, P-256 and P-384, which stay for a classical peer. It also verifies ML-DSA-65
+/// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
+/// handing every other key to `ring`.
+// DEV-ten-crates-drivers-apart; SEC-suites-prefer-256-bit-keys §1; SEC-key-exchange-hybrid-ml-kem
+// §5; SEC-agent-plane-ml-dsa-chains §3.
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
@@ -82,8 +85,8 @@ pub fn provider() -> CryptoProvider {
     provider
 }
 
-/// ring's provider with its key exchange groups in the order X25519, P-256, P-384
-/// (SEC-key-exchange-hybrid-ml-kem §5), whatever order the rustls release prefers.
+/// ring's provider with its key exchange groups in the order X25519, P-256, P-384, whatever order
+/// the rustls release prefers.
 ///
 /// rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider`, because ring has no
 /// post-quantum algorithm, and offers P-384 first. The groups, the suites and the key loader
@@ -91,6 +94,7 @@ pub fn provider() -> CryptoProvider {
 /// algorithms and its random source are not. So this takes the rest from the deprecated function,
 /// rather than copying rustls' private table and naming `ring` in every build.
 /// The `post-quantum` feature adds what ring lacks on top of this provider.
+// SEC-key-exchange-hybrid-ml-kem §5.
 #[allow(deprecated)]
 pub(crate) fn ring() -> CryptoProvider {
     use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
@@ -100,13 +104,13 @@ pub(crate) fn ring() -> CryptoProvider {
     }
 }
 
-/// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
-/// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in
-/// front of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once;
-/// later calls are no-ops. A binary calls it at startup, before anything builds a TLS client.
-/// reqwest's `rustls-no-provider` feature refuses to build a client without a process provider,
-/// which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since reqwest
-/// builds its own configuration from this provider, it speaks TLS 1.3 alone too.
+/// Installs [`provider`] as the process-wide rustls provider — ring, never a system library, with
+/// the hybrid key exchange of `libcrux-ml-kem` in front of ring's groups in a build with
+/// `post-quantum` — once; later calls are no-ops. A binary calls it at startup, before anything
+/// builds a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a
+/// process provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build;
+/// and since reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.
+// SEC-tls13-bounded-input-capped-waits; SEC-key-exchange-hybrid-ml-kem.
 pub fn install_ring_provider() {
     if CryptoProvider::get_default().is_none() {
         // A concurrent second install can still lose the race; losing to the same provider is fine.
@@ -130,13 +134,31 @@ pub fn client_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::W
         .expect("the ring provider supports TLS 1.3")
 }
 
+/// Why PEM material cannot be read, or a certificate cannot be a trust anchor.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum PemError {
+    /// A certificate block is malformed.
+    #[error("cannot parse a certificate: {0}")]
+    Certificate(#[source] rustls::pki_types::pem::Error),
+    /// The PEM holds no certificate.
+    #[error("no certificates")]
+    NoCertificate,
+    /// The PEM holds no private key, or a malformed one.
+    #[error("cannot parse a private key: {0}")]
+    PrivateKey(#[source] rustls::pki_types::pem::Error),
+    /// A certificate cannot be a trust anchor.
+    #[error("cannot trust a certificate: {0}")]
+    Anchor(#[source] rustls::Error),
+}
+
 /// A certificate chain and its private key, as PEM — what one side presents to the other.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     /// The certificate, followed by any intermediates.
     pub cert_pem: Vec<u8>,
-    /// The private key of the first certificate, wiped when the identity is dropped
-    /// (DEV-ten-crates-drivers-apart).
+    /// The private key of the first certificate, wiped when the identity is dropped.
+    // DEV-ten-crates-drivers-apart.
     pub key_pem: Zeroizing<Vec<u8>>,
 }
 
@@ -154,12 +176,10 @@ impl std::fmt::Debug for Identity {
 ///
 /// # Errors
 /// Returns an error when `pem` holds no certificate, or one that cannot be an anchor.
-pub fn root_store(pem: &[u8]) -> Result<rustls::RootCertStore, String> {
+pub fn root_store(pem: &[u8]) -> Result<rustls::RootCertStore, PemError> {
     let mut roots = rustls::RootCertStore::empty();
     for cert in certificates(pem)? {
-        roots
-            .add(cert)
-            .map_err(|e| format!("cannot trust a certificate: {e}"))?;
+        roots.add(cert).map_err(PemError::Anchor)?;
     }
     Ok(roots)
 }
@@ -175,11 +195,11 @@ pub fn root_store(pem: &[u8]) -> Result<rustls::RootCertStore, String> {
 ///
 /// # Errors
 /// Returns an error when `pem` holds no certificate or a malformed one.
-pub fn certificates(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>, String> {
+pub fn certificates(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>, PemError> {
     let certs: Result<Vec<_>, _> = CertificateDer::pem_slice_iter(pem).collect();
-    let certs = certs.map_err(|e| format!("cannot parse a certificate: {e}"))?;
+    let certs = certs.map_err(PemError::Certificate)?;
     if certs.is_empty() {
-        return Err("no certificates".to_string());
+        return Err(PemError::NoCertificate);
     }
     Ok(certs)
 }
@@ -190,11 +210,11 @@ pub fn certificates(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>, String> 
 ///
 /// # Errors
 /// Returns an error when `pem` holds no certificate or a malformed one.
-pub fn first_certificate(pem: &[u8]) -> Result<CertificateDer<'static>, String> {
+pub fn first_certificate(pem: &[u8]) -> Result<CertificateDer<'static>, PemError> {
     certificates(pem)?
         .into_iter()
         .next()
-        .ok_or_else(|| "no certificates".to_string())
+        .ok_or(PemError::NoCertificate)
 }
 
 /// The first private key in `pem`, in any of the encodings rustls accepts (PKCS#8, PKCS#1, SEC1).
@@ -204,8 +224,8 @@ pub fn first_certificate(pem: &[u8]) -> Result<CertificateDer<'static>, String> 
 ///
 /// # Errors
 /// Returns an error when `pem` holds no key or a malformed one.
-pub fn private_key(pem: &[u8]) -> Result<PrivateKeyDer<'static>, String> {
-    PrivateKeyDer::from_pem_slice(pem).map_err(|e| format!("cannot parse a private key: {e}"))
+pub fn private_key(pem: &[u8]) -> Result<PrivateKeyDer<'static>, PemError> {
+    PrivateKeyDer::from_pem_slice(pem).map_err(PemError::PrivateKey)
 }
 
 #[cfg(test)]

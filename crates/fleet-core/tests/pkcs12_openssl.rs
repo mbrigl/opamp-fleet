@@ -4,7 +4,8 @@
 //! password below, the first with `openssl pkcs12 -export -iter 1000 -maciter -macalg sha256`, the
 //! second with `openssl pkcs12 -export -legacy`.
 
-use fleet_core::pkcs12::file::{open, OpenError};
+use fleet_core::pkcs12::file::open;
+use hivevm_pki::pkcs12::OpenError;
 
 const PASSWORD: &str = "fuzzing password";
 

@@ -148,7 +148,7 @@ impl SigningFile {
                         self.format
                     ));
                 }
-                let length = fleet_core::package::ML_DSA_65_SIGNATURE_LEN;
+                let length = hivevm_pki::ML_DSA_65_SIGNATURE_LEN;
                 if hex::decode(ml_dsa).map(|bytes| bytes.len()) != Ok(length) {
                     return Err(format!(
                         "{platform}: the signature_ml_dsa must be the {} hex characters of an \
@@ -278,10 +278,7 @@ mod tests {
         let signed: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&out).expect("read")).expect("json");
         assert_eq!(signed["format"], FORMAT);
-        let public = ring::signature::UnparsedPublicKey::new(
-            &ring::signature::ED25519,
-            key.public_key().as_ref().to_vec(),
-        );
+        let public = key.public_key().as_ref().to_vec();
         for (index, hash) in [HASH_A, HASH_B].iter().enumerate() {
             let entry = &signed["entries"][index];
             let signature = hex::decode(entry["signature"].as_str().expect("signed")).expect("hex");
@@ -291,9 +288,10 @@ mod tests {
                 "0.5.1",
                 &hex::decode(hash).expect("hex"),
             );
-            public
-                .verify(&statement, &signature)
-                .expect("the Client's check accepts it");
+            assert!(
+                hivevm_pki::read::ed25519_verifies(&public, &statement, &signature),
+                "the Client's check accepts it"
+            );
             let other = if index == 0 { HASH_B } else { HASH_A };
             let elsewhere = fleet_core::package::statement(
                 "supervisor",
@@ -301,7 +299,7 @@ mod tests {
                 &hex::decode(other).expect("hex"),
             );
             assert!(
-                public.verify(&elsewhere, &signature).is_err(),
+                !hivevm_pki::read::ed25519_verifies(&public, &elsewhere, &signature),
                 "a signature holds for its own entry alone"
             );
         }
@@ -492,7 +490,7 @@ mod tests {
             v["entries"][1]["signature_ml_dsa"] = ml_dsa.into();
             v
         };
-        let length = fleet_core::package::ML_DSA_65_SIGNATURE_LEN * 2;
+        let length = hivevm_pki::ML_DSA_65_SIGNATURE_LEN * 2;
         for (case, body) in [
             ("not hex", signed_v2(&"zz".repeat(length / 2))),
             ("short", signed_v2(&"ab".repeat(64))),

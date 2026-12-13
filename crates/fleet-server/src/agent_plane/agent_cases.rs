@@ -1831,7 +1831,7 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
     let handshake = match handshake {
         Requester::Bootstrap(handshake) => handshake,
         Requester::Token(_) => {
-            let der = hivevm_pki::csr::der(csr_pem.as_bytes())?;
+            let der = hivevm_pki::csr::der(csr_pem.as_bytes()).map_err(|e| e.to_string())?;
             for proof in [
                 fleet_core::csr::Proof::Bootstrap,
                 fleet_core::csr::Proof::Renewal,

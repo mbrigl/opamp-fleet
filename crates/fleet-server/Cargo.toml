@@ -38,6 +38,8 @@ hivevm-transport = { workspace = true, features = ["server"] }
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-ten-crates-drivers-apart §24).
 hivevm-pki = { workspace = true, features = ["issue"] }
+# The private directories of the file store (DEV-ten-crates-drivers-apart §17).
+hivevm-nofollow.workspace = true
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
 # dependency the Client already builds on, promoted from dev-only.
 futures-util.workspace = true

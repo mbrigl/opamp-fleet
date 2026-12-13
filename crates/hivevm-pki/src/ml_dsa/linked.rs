@@ -1,18 +1,20 @@
-//! The ML-DSA-65 code that links `ml-dsa` and `x509-cert` (SEC-agent-plane-ml-dsa-chains §1 to
-//! §5): only a build with `post-quantum` carries this module, and [`super`] calls it.
+//! The ML-DSA-65 code that links `ml-dsa` and `x509-cert`: only a build with `post-quantum`
+//! carries this module, and [`super`] calls it.
 //!
 //! - A key is ML-DSA-65 of FIPS 204, read from and written to PKCS#8 in the `seed` form. Its seed
-//!   and its expanded key are wiped on drop, and so is every PEM or DER copy made here
-//!   (SEC-secrets-wiped-client-copies-locked). A signature is the pure variant with an empty
-//!   context, hedged with randomness from `ring`'s system random source.
+//!   and its expanded key are wiped on drop, and so is every PEM or DER copy made here. A signature
+//!   is the pure variant with an empty context, hedged with randomness from `ring`'s system random
+//!   source.
 //! - A request is read and its self-signature checked with `x509-cert`.
-//! - A [`Subject`] and an [`AltName`] are encoded as `x509-cert` names, each attribute in an RDN
-//!   of its own, in the string types `rcgen` gives a classical subject.
-//! - An ML-DSA CA, only in a build with the feature `issue` as well, builds its own certificate
-//!   and its leaves with `x509-cert`, in the shapes `rcgen` gives the classical ones (`issue`): the
+//! - A [`Subject`] and an [`AltName`] are encoded as `x509-cert` names, each attribute in an RDN of
+//!   its own, in the string types `rcgen` gives a classical subject.
+//! - An ML-DSA CA, only in a build with the feature `issue` as well, builds its own certificate and
+//!   its leaves with `x509-cert`, in the shapes `rcgen` gives the classical ones (`issue`): the
 //!   leaf of a role, the random serial, the life that starts a little before it is signed.
 //! - Every verifier takes ML-DSA-65 alone. A key, a request, a certificate or a signature of
 //!   ML-DSA-44 or ML-DSA-87 is refused with a message naming its parameter set.
+
+// SEC-agent-plane-ml-dsa-chains §1 to §5; SEC-secrets-wiped-client-copies-locked.
 
 #[cfg(feature = "issue")]
 use std::time::{Duration, SystemTime};
@@ -60,13 +62,14 @@ use crate::issue::{random_serial, Role, CLOCK_SKEW};
 use super::{is_ml_dsa_65, MlDsaKey, Request, Subject};
 #[cfg(feature = "issue")]
 use super::{AltName, Leaf};
+use crate::Error;
 
 /// [`super::verify`] in a build with `post-quantum`.
-pub(super) fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), String> {
+pub(super) fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
     if signed_by(&verifying_key(spki)?, message, signature) {
         Ok(())
     } else {
-        Err("the ML-DSA-65 signature does not verify".to_string())
+        Err(Error::MlDsaSignatureInvalid)
     }
 }
 
@@ -83,14 +86,12 @@ pub(super) fn signed_by(
 }
 
 /// The ML-DSA-65 key of the SubjectPublicKeyInfo `spki` (DER).
-fn verifying_key(spki: &[u8]) -> Result<ml_dsa::VerifyingKey<MlDsa65>, String> {
-    let info = SubjectPublicKeyInfoRef::from_der(spki)
-        .map_err(|_| "the public key does not parse".to_string())?;
+fn verifying_key(spki: &[u8]) -> Result<ml_dsa::VerifyingKey<MlDsa65>, Error> {
+    let info = SubjectPublicKeyInfoRef::from_der(spki).map_err(|_| Error::PublicKeyUnparsed)?;
     if !is_ml_dsa_65(&info.algorithm.oid.to_string(), "the public key")? {
-        return Err("the public key is no ML-DSA-65 key".to_string());
+        return Err(Error::PublicKeyNotMlDsa65);
     }
-    ml_dsa::VerifyingKey::<MlDsa65>::try_from(info)
-        .map_err(|_| "the public key is no valid ML-DSA-65 key".to_string())
+    ml_dsa::VerifyingKey::<MlDsa65>::try_from(info).map_err(|_| Error::PublicKeyInvalid)
 }
 
 impl MlDsaKey {
@@ -98,11 +99,11 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Returns an error when the system has no secure random source.
-    pub fn generate() -> Result<Self, String> {
+    pub fn generate() -> Result<Self, Error> {
         let mut seed = Zeroizing::new(ml_dsa::Seed::default());
         ring::rand::SystemRandom::new()
             .fill(seed.as_mut_slice())
-            .map_err(|_| "no secure random source for an ML-DSA-65 key".to_string())?;
+            .map_err(|_| Error::NoRandomForKey)?;
         Ok(Self(Box::new(ml_dsa::SigningKey::from_seed(&seed))))
     }
 
@@ -112,13 +113,9 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Returns an error when `seed` is not [`super::SEED_LEN`] bytes long.
-    pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
+    pub fn from_seed(seed: &[u8]) -> Result<Self, Error> {
         if seed.len() != super::SEED_LEN {
-            return Err(format!(
-                "a seed is {} bytes, not {}",
-                super::SEED_LEN,
-                seed.len()
-            ));
+            return Err(Error::SeedLength(seed.len()));
         }
         let mut held = Zeroizing::new(ml_dsa::Seed::default());
         held.copy_from_slice(seed);
@@ -130,11 +127,10 @@ impl MlDsaKey {
     /// # Errors
     /// Returns why it is not an ML-DSA-65 key in the `seed` form, ML-DSA-44's and ML-DSA-87's
     /// named.
-    pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, String> {
-        let info = ml_dsa::pkcs8::PrivateKeyInfoRef::try_from(der)
-            .map_err(|_| "the key is no PKCS#8 key".to_string())?;
+    pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, Error> {
+        let info = ml_dsa::pkcs8::PrivateKeyInfoRef::try_from(der).map_err(|_| Error::NotPkcs8)?;
         if !is_ml_dsa_65(&info.algorithm.oid.to_string(), "the key")? {
-            return Err("the key is no ML-DSA-65 key".to_string());
+            return Err(Error::KeyNotMlDsa65);
         }
         // The private key is the seed alone, `[0] IMPLICIT OCTET STRING` of 32 bytes (RFC 9881),
         // copied into a buffer wiped on drop, so no copy of it is left behind unwiped.
@@ -142,7 +138,7 @@ impl MlDsaKey {
             && info.private_key.as_bytes().len() == 34
             && info.private_key.as_bytes()[..2] == [0x80, 0x20];
         if !seed_form {
-            return Err("the ML-DSA-65 key is not in the PKCS#8 seed form".to_string());
+            return Err(Error::NotSeedForm);
         }
         let mut seed = Zeroizing::new(ml_dsa::Seed::default());
         seed.copy_from_slice(&info.private_key.as_bytes()[2..]);
@@ -153,19 +149,19 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Returns an error when the key cannot be encoded.
-    pub fn to_pkcs8_pem(&self) -> Result<Zeroizing<String>, String> {
+    pub fn to_pkcs8_pem(&self) -> Result<Zeroizing<String>, Error> {
         use ml_dsa::pkcs8::EncodePrivateKey as _;
         let der = self
             .0
             .to_pkcs8_der()
-            .map_err(|e| format!("cannot encode the ML-DSA-65 key: {e}"))?;
+            .map_err(|e| Error::encode("encode the ML-DSA-65 key", e))?;
         x509_cert::der::pem::encode_string(
             "PRIVATE KEY",
             x509_cert::der::pem::LineEnding::LF,
             der.as_bytes(),
         )
         .map(Zeroizing::new)
-        .map_err(|e| format!("cannot encode the ML-DSA-65 key: {e}"))
+        .map_err(|e| Error::encode("encode the ML-DSA-65 key", e))
     }
 
     /// The public key, FIPS 204's 1 952 bytes.
@@ -178,10 +174,10 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Returns an error when the key cannot be encoded.
-    pub fn spki(&self) -> Result<Vec<u8>, String> {
+    pub fn spki(&self) -> Result<Vec<u8>, Error> {
         SubjectPublicKeyInfoOwned::from_key(&self.0.verifying_key())
             .and_then(|spki| spki.to_der().map_err(Into::into))
-            .map_err(|e| format!("cannot encode the ML-DSA-65 public key: {e}"))
+            .map_err(|e| Error::encode("encode the ML-DSA-65 public key", e))
     }
 
     /// An ML-DSA-65 signature over `message`: the pure variant with an empty context, hedged with
@@ -189,12 +185,12 @@ impl MlDsaKey {
     ///
     /// # Errors
     /// Returns an error when the system has no secure random source.
-    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         self.0
             .expanded_key()
             .sign_randomized(message, b"", &mut SystemRandom)
             .map(|signature| signature.encode().to_vec())
-            .map_err(|_| "cannot sign with the ML-DSA-65 key".to_string())
+            .map_err(|_| Error::MlDsaSign)
     }
 
     /// The signing key itself, for a test of what it wipes.
@@ -204,22 +200,22 @@ impl MlDsaKey {
     }
 
     /// `builder` signed with this key: the bytes it is to sign signed hedged, then assembled.
-    fn build<B: Builder>(&self, mut builder: B) -> Result<B::Output, String> {
+    fn build<B: Builder>(&self, mut builder: B) -> Result<B::Output, Error> {
         let signer = self.0.expanded_key();
         let tbs = builder
             .finalize(signer)
-            .map_err(|e| format!("cannot encode what the ML-DSA-65 key signs: {e}"))?;
+            .map_err(|e| Error::encode("encode what the ML-DSA-65 key signs", e))?;
         let signature = BitString::from_bytes(&self.sign(&tbs)?)
-            .map_err(|e| format!("cannot encode the ML-DSA-65 signature: {e}"))?;
+            .map_err(|e| Error::encode("encode the ML-DSA-65 signature", e))?;
         builder
             .assemble(signature, signer)
-            .map_err(|e| format!("cannot assemble what the ML-DSA-65 key signed: {e}"))
+            .map_err(|e| Error::encode("assemble what the ML-DSA-65 key signed", e))
     }
 }
 
 /// [`super::request`] in a build with `post-quantum`.
-pub(super) fn request(der: &[u8]) -> Result<Option<Request>, String> {
-    let unparsed = || "the certificate signing request does not parse".to_string();
+pub(super) fn request(der: &[u8]) -> Result<Option<Request>, Error> {
+    let unparsed = || Error::RequestUnparsed;
     let request = CertReq::from_der(der).map_err(|_| unparsed())?;
     // The signature is checked over the encoding read, so the request must be that encoding.
     if request.to_der().map_err(|_| unparsed())? != der {
@@ -233,13 +229,12 @@ pub(super) fn request(der: &[u8]) -> Result<Option<Request>, String> {
     if !is_ml_dsa_65(&algorithm.oid.to_string(), "the request's signature")?
         || algorithm.parameters.is_some()
     {
-        return Err("an ML-DSA-65 request must be signed with ML-DSA-65".to_string());
+        return Err(Error::RequestNotSignedWithMlDsa65);
     }
     let key = request.info.public_key.to_der().map_err(|_| unparsed())?;
     let signed = request.info.to_der().map_err(|_| unparsed())?;
     let signature = request.signature.as_bytes().ok_or_else(unparsed)?;
-    verify(&key, &signed, signature)
-        .map_err(|why| format!("the certificate signing request's signature: {why}"))?;
+    verify(&key, &signed, signature).map_err(|why| Error::RequestSignature(Box::new(why)))?;
     let mut uris = Vec::new();
     for attribute in request.info.attributes.iter() {
         if attribute.oid != ExtensionReq::OID {
@@ -268,25 +263,25 @@ pub(super) fn build_request(
     key: &MlDsaKey,
     subject: &Subject,
     uris: &[String],
-) -> Result<Vec<u8>, String> {
-    let mut builder = RequestBuilder::new(name(subject)?)
-        .map_err(|e| format!("cannot build the request: {e}"))?;
+) -> Result<Vec<u8>, Error> {
+    let mut builder =
+        RequestBuilder::new(name(subject)?).map_err(|e| Error::encode("build the request", e))?;
     if !uris.is_empty() {
         let names = uris
             .iter()
             .map(|uri| {
                 x509_cert::der::asn1::Ia5String::new(uri)
                     .map(GeneralName::UniformResourceIdentifier)
-                    .map_err(|_| format!("the URI {uri:?} is no IA5 string"))
+                    .map_err(|_| Error::UriNotIa5(uri.clone()))
             })
             .collect::<Result<Vec<_>, _>>()?;
         builder
             .add_extension(&SubjectAltName(names))
-            .map_err(|e| format!("cannot build the request: {e}"))?;
+            .map_err(|e| Error::encode("build the request", e))?;
     }
     key.build(builder)?
         .to_der()
-        .map_err(|e| format!("cannot encode the request: {e}"))
+        .map_err(|e| Error::encode("encode the request", e))
 }
 
 /// The subject `subject` as `x509-cert` encodes it: each attribute in an RDN of its own, in its
@@ -294,11 +289,11 @@ pub(super) fn build_request(
 ///
 /// # Errors
 /// Returns an error when an identifier is no object identifier, or the subject cannot be encoded.
-fn name(subject: &Subject) -> Result<Name, String> {
+fn name(subject: &Subject) -> Result<Name, Error> {
     use x509_cert::attr::AttributeTypeAndValue;
     use x509_cert::der::asn1::{Any, ObjectIdentifier};
     use x509_cert::der::Tag;
-    let unencodable = |e: x509_cert::der::Error| format!("cannot encode the subject: {e}");
+    let unencodable = |e: x509_cert::der::Error| Error::encode("encode the subject", e);
     let mut sequence = RdnSequence::default();
     for attribute in subject.attributes() {
         let tag = if attribute.printable {
@@ -308,7 +303,7 @@ fn name(subject: &Subject) -> Result<Name, String> {
         };
         let mut rdn = RelativeDistinguishedName::default();
         rdn.insert(AttributeTypeAndValue {
-            oid: ObjectIdentifier::new(&attribute.oid).map_err(|e| e.to_string())?,
+            oid: ObjectIdentifier::new(&attribute.oid).map_err(|e| Error::Name(e.to_string()))?,
             value: Any::new(tag, attribute.value.as_bytes()).map_err(unencodable)?,
         })
         .map_err(unencodable)?;
@@ -323,7 +318,7 @@ fn name(subject: &Subject) -> Result<Name, String> {
 /// # Errors
 /// Returns the text `x509-cert` refuses a DNS name or a URI outside ASCII with.
 #[cfg(feature = "issue")]
-fn general_name(name: &AltName) -> Result<GeneralName, String> {
+fn general_name(name: &AltName) -> Result<GeneralName, Error> {
     use x509_cert::der::asn1::Ia5String;
     let encoded = match name {
         AltName::Dns(dns) => Ia5String::new(dns).map(GeneralName::DnsName),
@@ -334,13 +329,13 @@ fn general_name(name: &AltName) -> Result<GeneralName, String> {
         })
         .map(GeneralName::IpAddress),
     };
-    encoded.map_err(|e| e.to_string())
+    encoded.map_err(|e| Error::Name(e.to_string()))
 }
 
 /// `der` as PEM under `label`, lines of 64 characters ending in LF.
-pub(super) fn pem(label: &str, der: &[u8]) -> Result<String, String> {
+pub(super) fn pem(label: &str, der: &[u8]) -> Result<String, Error> {
     x509_cert::der::pem::encode_string(label, x509_cert::der::pem::LineEnding::LF, der)
-        .map_err(|e| e.to_string())
+        .map_err(|e| Error::Name(e.to_string()))
 }
 
 /// An ML-DSA-65 CA as a build with `post-quantum` holds it: its certificate, its subject and its
@@ -355,16 +350,15 @@ pub(crate) struct Held {
 #[cfg(feature = "issue")]
 impl Held {
     /// [`super::Authority::new`] in a build with `post-quantum`.
-    pub(super) fn new(der: &[u8], key: MlDsaKey) -> Result<Self, String> {
-        let certificate =
-            Certificate::from_der(der).map_err(|_| "the CA certificate does not parse")?;
+    pub(super) fn new(der: &[u8], key: MlDsaKey) -> Result<Self, Error> {
+        let certificate = Certificate::from_der(der).map_err(|_| Error::CaCertificateUnparsed)?;
         let spki = certificate
             .tbs_certificate()
             .subject_public_key_info()
             .to_der()
-            .map_err(|_| "the CA certificate does not parse")?;
+            .map_err(|_| Error::CaCertificateUnparsed)?;
         if spki != key.spki()? {
-            return Err("the ML-DSA-65 key is not the CA certificate's key".to_string());
+            return Err(Error::NotTheCaKey);
         }
         Ok(Self {
             certificate: der.to_vec(),
@@ -378,7 +372,7 @@ impl Held {
         key: MlDsaKey,
         subject: &Subject,
         not_after: SystemTime,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let subject = name(subject)?;
         let profile = Profile {
             issuer: subject.clone(),
@@ -400,7 +394,7 @@ impl Held {
     }
 
     /// [`super::Authority::issue`] in a build with `post-quantum`.
-    pub(super) fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, String> {
+    pub(super) fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, Error> {
         // An ML-DSA CA certifies ML-DSA-65 keys alone (SEC-agent-plane-ml-dsa-chains §2).
         verifying_key(&leaf.key)?;
         let names = leaf
@@ -433,32 +427,30 @@ fn build(
     spki: &[u8],
     skew: Duration,
     not_after: SystemTime,
-) -> Result<Vec<u8>, String> {
-    let spki =
-        SubjectPublicKeyInfoOwned::from_der(spki).map_err(|_| "the public key does not parse")?;
+) -> Result<Vec<u8>, Error> {
+    let spki = SubjectPublicKeyInfoOwned::from_der(spki).map_err(|_| Error::PublicKeyUnparsed)?;
     let not_before = SystemTime::now()
         .checked_sub(skew)
-        .ok_or("the certificate's start is out of range")?;
-    let time = |at: SystemTime| {
-        Time::try_from(at).map_err(|e| format!("the certificate's life is out of range: {e}"))
-    };
+        .ok_or(Error::StartOutOfRange)?;
+    let time =
+        |at: SystemTime| Time::try_from(at).map_err(|e| Error::LifeOutOfRange(e.to_string()));
     let validity = Validity::new(time(not_before)?, time(not_after)?);
     let builder = CertificateBuilder::new(profile, serial()?, validity, spki)
-        .map_err(|e| format!("cannot build the certificate: {e}"))?;
+        .map_err(|e| Error::encode("build the certificate", e))?;
     signer
         .build(builder)?
         .to_der()
-        .map_err(|e| format!("cannot encode the certificate: {e}"))
+        .map_err(|e| Error::encode("encode the certificate", e))
 }
 
 #[cfg(feature = "issue")]
-/// The random serial every certificate this project makes gets ([`random_serial`]), drawn again
+/// The random serial every certificate an issuer makes gets ([`random_serial`]), drawn again
 /// while its first byte is zero: a DER integer drops leading zeros, and the serial stays 16 bytes.
-fn serial() -> Result<SerialNumber, String> {
+fn serial() -> Result<SerialNumber, Error> {
     loop {
         let bytes = random_serial()?.to_bytes();
         if bytes[0] != 0 {
-            return SerialNumber::new(&bytes).map_err(|e| format!("cannot encode the serial: {e}"));
+            return SerialNumber::new(&bytes).map_err(|e| Error::encode("encode the serial", e));
         }
     }
 }
@@ -691,7 +683,7 @@ mod tests {
         assert!(public.verifies(b"a statement", &signature));
         for wrong in [&[7u8; 31][..], &[7u8; 33][..], &[][..]] {
             assert_eq!(
-                MlDsaKey::from_seed(wrong).expect_err("length"),
+                MlDsaKey::from_seed(wrong).expect_err("length").to_string(),
                 format!("a seed is 32 bytes, not {}", wrong.len())
             );
         }
@@ -804,13 +796,16 @@ mod tests {
             (of_set::<ml_dsa::MlDsa44>(), "ML-DSA-44"),
             (of_set::<ml_dsa::MlDsa87>(), "ML-DSA-87"),
         ] {
-            let refused = request(&csr).expect_err("request refused");
+            let refused = request(&csr).expect_err("request refused").to_string();
             assert!(refused.contains(set), "{refused}");
-            let refused = read::certificate(&certificate).expect_err("certificate refused");
+            let refused = read::certificate(&certificate)
+                .expect_err("certificate refused")
+                .to_string();
             assert!(refused.contains(set), "{refused}");
             let (_, parsed) = X509Certificate::from_der(&certificate).expect("parses");
             let refused = read::verify(parsed.public_key(), b"statement", &[0; 2420])
-                .expect_err("proof refused");
+                .expect_err("proof refused")
+                .to_string();
             assert!(refused.contains(set), "{refused}");
             assert!(!read::Ca::of(&certificate).expect("CA").issued(&parsed));
         }
@@ -878,8 +873,8 @@ mod tests {
             AltName::Uri("urn:x:ö".to_string()),
             AltName::Dns("ö".to_string()),
         ] {
-            assert_eq!(general_name(&name).expect_err("refused"), der);
-            assert_eq!(name.encodable().expect_err("refused"), der);
+            assert_eq!(general_name(&name).expect_err("refused").to_string(), der);
+            assert_eq!(name.encodable().expect_err("refused").to_string(), der);
         }
         let ip = general_name(&AltName::Ip("::1".parse().expect("ip"))).expect("an IP");
         assert!(matches!(ip, GeneralName::IpAddress(octets) if octets.as_bytes().len() == 16));
@@ -902,8 +897,8 @@ mod tests {
         assert_eq!(read.uris, uris);
         // The proofs are found in it as in a classical request.
         assert_eq!(
-            crate::csr::requested_uri(&der, "urn:opamp-fleet:renewal:v1:"),
-            Ok(Some("AAAA".to_string()))
+            crate::csr::requested_uri(&der, "urn:opamp-fleet:renewal:v1:").ok(),
+            Some(Some("AAAA".to_string()))
         );
         // A bit of the challenge c̃, the signature's first bytes: the hint at its end would be
         // refused by the decoder before the verification itself runs.
@@ -912,6 +907,7 @@ mod tests {
         flipped[challenge] ^= 0x01;
         assert!(request(&flipped)
             .expect_err("refused")
+            .to_string()
             .contains("signature"));
         assert!(request(b"not a request").is_err());
 
@@ -920,7 +916,7 @@ mod tests {
             .expect("params")
             .serialize_request(&classical)
             .expect("csr");
-        assert_eq!(request(classical.der()), Ok(None));
+        assert_eq!(request(classical.der()).ok(), Some(None));
     }
 
     /// An ML-DSA CA's client leaf is `CA:FALSE`, `digitalSignature`, `clientAuth`, carries a

@@ -1,26 +1,67 @@
-//! The rule that plaintext goes to the loopback IP literals `127.0.0.1` and `::1` alone
-//! (DEV-ten-crates-drivers-apart §8, §29).
+//! The rule that plaintext goes to the loopback IP literals `127.0.0.1` and `::1` alone.
 //!
 //! A host name is never loopback, not even `localhost`, because a name can be made to resolve
 //! anywhere. The rule takes a URL or a host as text and reads it with the standard library alone.
 
-/// Checks the specification's transport rule on a URL (Q-1): `wss://` and `https://` anywhere,
-/// `ws://` and `http://` only to a loopback literal, any other scheme never.
+// DEV-ten-crates-drivers-apart §8, §29.
+
+/// Checks the transport rule on a URL: `wss://` and `https://` anywhere, `ws://`
+/// and `http://` only to a loopback literal, any other scheme never.
 ///
 /// # Errors
-/// Returns a sentence naming the URL and what to use instead.
-pub fn check_url(url: &str) -> Result<(), String> {
+/// [`UrlError::Plaintext`] for a plaintext URL off the loopback literals, and
+/// [`UrlError::Scheme`] for any other scheme. Each message names the URL and what to use instead.
+// specification Q-1.
+pub fn check_url(url: &str) -> Result<(), UrlError> {
     match url.split_once("://").map(|(scheme, _)| scheme) {
         Some("wss" | "https") => Ok(()),
         Some("ws" | "http") if is_loopback_literal(host_of(url)) => Ok(()),
-        Some("ws" | "http") => Err(format!(
-            "{url}: plaintext is for 127.0.0.1 and ::1 alone — use wss:// or https://"
-        )),
-        _ => Err(format!(
-            "{url} must start with wss:// or https:// (ws:// or http:// only to 127.0.0.1 or ::1)"
-        )),
+        Some("ws" | "http") => Err(UrlError::Plaintext {
+            url: url.to_owned(),
+        }),
+        _ => Err(UrlError::Scheme {
+            url: url.to_owned(),
+        }),
     }
 }
+
+/// Why [`check_url`] refuses a URL.
+// Written by hand rather than derived with `thiserror`: a build without a feature has no
+// dependency (DEV-ten-crates-drivers-apart §29, §31).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UrlError {
+    /// `ws://` or `http://` to a host that is no loopback literal.
+    #[non_exhaustive]
+    Plaintext {
+        /// The URL refused.
+        url: String,
+    },
+    /// A scheme other than `wss`, `https`, `ws` and `http`, or no scheme.
+    #[non_exhaustive]
+    Scheme {
+        /// The URL refused.
+        url: String,
+    },
+}
+
+impl std::fmt::Display for UrlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UrlError::Plaintext { url } => write!(
+                f,
+                "{url}: plaintext is for 127.0.0.1 and ::1 alone — use wss:// or https://"
+            ),
+            UrlError::Scheme { url } => write!(
+                f,
+                "{url} must start with wss:// or https:// (ws:// or http:// only to 127.0.0.1 or \
+                 ::1)"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for UrlError {}
 
 /// Whether `url` is plaintext — `ws://` or `http://` — wherever its host is.
 #[must_use]
@@ -49,8 +90,9 @@ pub fn host_of(url: &str) -> &str {
 }
 
 /// Whether `host` — as it appears in a URL or a listen address — is a loopback literal, the one
-/// place plaintext is allowed (specification Q-1). Only `127.0.0.1` and `::1` count; a host name
-/// never does, not even `localhost`, because a name can be made to resolve anywhere.
+/// place plaintext is allowed. Only `127.0.0.1` and `::1` count; a host name never does, not even
+/// `localhost`, because a name can be made to resolve anywhere.
+// specification Q-1.
 #[must_use]
 pub fn is_loopback_literal(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');

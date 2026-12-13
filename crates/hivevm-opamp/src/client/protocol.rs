@@ -1,4 +1,4 @@
-//! One Agent's OpAMP state machine, as the specification defines it (DEV-ten-crates-drivers-apart).
+//! One Agent's OpAMP state machine, as the specification defines it.
 //!
 //! It decides **which** fields a report carries — a full snapshot or only what changed, and only
 //! what the Server's Capability Set licenses — and settles what a reply means for the protocol:
@@ -9,7 +9,9 @@
 //!
 //! It performs no I/O and needs only `hivevm-opamp` and the standard library, so a program that
 //! brings its own I/O can drive it directly; the drivers of `hivevm-opamp-connect` are built on top
-//! of it (DEV-ten-crates-drivers-apart §7).
+//! of it.
+
+// DEV-ten-crates-drivers-apart; DEV-ten-crates-drivers-apart §7.
 
 use std::time::Duration;
 
@@ -50,8 +52,8 @@ pub struct Received<'a> {
     pub old_uid: Option<InstanceUid>,
     /// The Server assigned an identity that is not one, and it was ignored; for the caller's log.
     pub malformed_uid: bool,
-    /// The message of an error the Server reported, for the caller's log. The core logs nothing
-    /// (DEV-ten-crates-drivers-apart §7).
+    /// The message of an error the Server reported, for the caller's log. The core logs nothing.
+    // DEV-ten-crates-drivers-apart §7.
     pub server_error: Option<&'a str>,
     /// The Server asked for the full components map; the application has it or not.
     pub components_requested: bool,
@@ -71,11 +73,13 @@ pub struct AgentProtocol {
     /// what the Server cannot accept is not reported.
     server_capabilities: Option<u64>,
     /// The Server has sent a connection-settings offer at least once, and therefore takes the
-    /// status for one whatever its bitmask says (SEC-connection-settings-never-plaintext §13).
+    /// status for one whatever its bitmask says.
+    // SEC-connection-settings-never-plaintext §13.
     settings_offered: bool,
     remote_config_status: Option<RemoteConfigStatus>,
     connection_settings_status: Option<ConnectionSettingsStatus>,
-    /// A certificate signing request to send once (SEC-admission-bootstrap-ca-optional).
+    /// A certificate signing request to send once.
+    // SEC-admission-bootstrap-ca-optional.
     pending_csr: Option<Vec<u8>>,
     // What the next report owes: a full snapshot, or each part that changed.
     send_full: bool,
@@ -180,7 +184,8 @@ impl AgentProtocol {
         self.send_components_full = true;
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
+    /// Queues a certificate signing request for the next report.
+    // SEC-admission-bootstrap-ca-optional.
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.pending_csr = Some(csr);
     }
@@ -368,10 +373,11 @@ impl AgentProtocol {
             .unwrap_or(true)
     }
 
-    /// A **received offer outranks the bitmask** (SEC-connection-settings-never-plaintext §13). Gating on the capability alone
-    /// would deadlock against Servers that offer without declaring it — including this project's
-    /// own, which sets the bit from `[connection_offer]` and so omits it for a telemetry-only or
-    /// `[client_ca]`-only configuration.
+    /// A **received offer outranks the bitmask**. Gating on the capability alone would deadlock
+    /// against Servers that offer without declaring it — including this project's own, which sets
+    /// the bit from `[connection_offer]` and so omits it for a telemetry-only or `[client_ca]`-only
+    /// configuration.
+    // SEC-connection-settings-never-plaintext §13.
     fn server_accepts_connection_settings_status(&self) -> bool {
         self.settings_offered || self.server_accepts(ServerCapabilities::OffersConnectionSettings)
     }

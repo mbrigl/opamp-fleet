@@ -19,6 +19,15 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **The Client's unpacking logs under `hivevm_archive`, and the directories it and the Server
+  create privately are owner-only up from the first one created**
+  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
+  A member the Client leaves outside a program's directory is logged at `debug` under
+  `hivevm_archive` instead of `fleet_util::archive`. Where the Server's file store or the Client's
+  state creates a missing parent of a private directory, the parent is `0700` rather than the
+  umask's mode. **What to do:** a `RUST_LOG` or a log filter that names `fleet_util` names
+  `hivevm_archive`.
+
 - **The libraries' log targets carry their new names**
   ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
   The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to

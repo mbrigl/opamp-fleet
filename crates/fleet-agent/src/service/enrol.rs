@@ -20,7 +20,7 @@ use crate::platform::storage::Storage;
 use crate::service::runtime;
 use crate::shutdown::{shutdown_channel, Shutdown};
 use crate::supervisor::agent::AgentState;
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 /// The files an enrolment writes into `state_dir`, the directory included — what `service config`
 /// hands to the service's account afterwards, by name rather than by walking a directory that
@@ -326,7 +326,7 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     let key = read(crate::connection::tls::LEFT_KEY_FILE)
         .map_err(|e| format!("cannot read {}: {e}", key_path.display()))?;
     Ok(Some(
-        fleet_util::identity::BootstrapIdentity {
+        fleet_core::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(
                 &state_dir.join(crate::connection::tls::LEFT_CERT_FILE),
                 cert,
@@ -532,7 +532,7 @@ fn take_answered(config: &mut ClientConfig, answered: &Answered) {
 ///
 /// `service install` and `service config` run as root or an Administrator, and these paths come
 /// from answers whose defaults `supervisor.toml` gives, a file the service's account can rewrite
-/// (CLT-accounts-network-and-sysusers §11). So each is read as [`fleet_util::nofollow::read_privileged`] reads it: a path
+/// (CLT-accounts-network-and-sysusers §11). So each is read as [`hivevm_nofollow::read_privileged`] reads it: a path
 /// the questionnaire offered from the file and the answer kept, through no link at its name; any
 /// other as an administrator's path. A file that is no certificate or no key is named.
 fn read_once(
@@ -543,7 +543,7 @@ fn read_once(
 ) -> Result<(), String> {
     let state_dir = config.state_dir.clone();
     let read = |path: &Path| {
-        fleet_util::nofollow::read_privileged(
+        hivevm_nofollow::read_privileged(
             path,
             roots,
             Some(&state_dir),
@@ -563,17 +563,18 @@ fn read_once(
     // it lies (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §11).
     if let Some(proxy) = &mut config.proxy {
         proxy.read_password_by(|path, limit| {
-            fleet_util::nofollow::read_privileged(
+            hivevm_nofollow::read_privileged(
                 path,
                 roots,
                 Some(&state_dir),
-                fleet_util::nofollow::Named::ByAccountFile,
+                hivevm_nofollow::Named::ByAccountFile,
                 limit,
             )
+            .map_err(Into::into)
         })?;
     }
     config.bootstrap_identity = Some(match bootstrap {
-        Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
+        Bootstrap::Pair { cert, key } => fleet_core::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(cert, read(cert)?.to_vec())?,
             key_pem: crate::connection::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
         }
@@ -1244,7 +1245,7 @@ mod tests {
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
 
-        let password = fleet_util::password::read_password_file(
+        let password = crate::platform::storage::read_password_file(
             &password_file,
             "--bootstrap-password-file",
             &[],

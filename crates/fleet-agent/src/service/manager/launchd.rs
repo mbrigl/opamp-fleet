@@ -39,18 +39,15 @@ pub(super) fn socket_dir(dir: &Path, uid: u32, gid: u32) -> Result<(), String> {
     use std::os::fd::AsRawFd as _;
     let failed = |e: std::io::Error| format!("cannot prepare {}: {e}", dir.display());
     let (parent, name) = socket_parent(dir).map_err(failed)?;
-    match fleet_util::nofollow::at::mkdir(parent.as_raw_fd(), &name, 0o700) {
-        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(failed(e)),
+    match hivevm_nofollow::at::mkdir(parent.as_raw_fd(), &name, 0o700) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(failed(e.into())),
         _ => {}
     }
-    let handle = fleet_util::nofollow::at::open(
-        parent.as_raw_fd(),
-        &name,
-        fleet_util::nofollow::at::DIRECTORY,
-    )
-    .map_err(failed)?;
+    let handle =
+        hivevm_nofollow::at::open(parent.as_raw_fd(), &name, hivevm_nofollow::at::DIRECTORY)
+            .map_err(|e| failed(e.into()))?;
     std::os::unix::fs::fchown(&handle, Some(uid), Some(gid)).map_err(failed)?;
-    fleet_util::nofollow::at::fchmod(&handle, 0o750).map_err(failed)
+    hivevm_nofollow::at::fchmod(&handle, 0o750).map_err(|e| failed(e.into()))
 }
 
 /// The parent of the socket's directory, held, and the directory's name in it. The parent must be
@@ -71,10 +68,10 @@ pub(super) fn socket_parent(
         ));
     };
     let c = |bytes: &[u8]| std::ffi::CString::new(bytes).map_err(std::io::Error::other);
-    let held = fleet_util::nofollow::at::open(
+    let held = hivevm_nofollow::at::open(
         libc::AT_FDCWD,
         &c(parent.as_os_str().as_bytes())?,
-        fleet_util::nofollow::at::DIRECTORY,
+        hivevm_nofollow::at::DIRECTORY,
     )?;
     let st = handle::fstat(&held)?;
     let own = handle::own();
@@ -357,14 +354,14 @@ pub(super) fn remove_socket_dir(socket: &Path) -> Result<(), String> {
         _ => Ok(()),
     };
     let (parent, name) = socket_parent(dir).map_err(|e| left(socket, e))?;
-    let held = match fleet_util::nofollow::at::open(
+    let held = match hivevm_nofollow::at::open(
         parent.as_raw_fd(),
         &name,
-        fleet_util::nofollow::at::DIRECTORY,
+        hivevm_nofollow::at::DIRECTORY,
     ) {
         Ok(held) => held,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(left(socket, e)),
+        Err(e) => return Err(left(socket, e.into())),
     };
     let file = socket
         .file_name()
@@ -373,8 +370,10 @@ pub(super) fn remove_socket_dir(socket: &Path) -> Result<(), String> {
         .map_err(|e| left(socket, std::io::Error::other(e)))?
         .ok_or_else(|| left(socket, std::io::Error::other("names no file")))?;
     // unlinkat(2) follows no link at the name; only an empty directory is removed.
-    gone(fleet_util::nofollow::at::unlink(held.as_raw_fd(), &file)).map_err(|e| left(socket, e))?;
-    gone(fleet_util::nofollow::at::rmdir(parent.as_raw_fd(), &name)).map_err(|e| left(dir, e))
+    gone(hivevm_nofollow::at::unlink(held.as_raw_fd(), &file).map_err(Into::into))
+        .map_err(|e| left(socket, e))?;
+    gone(hivevm_nofollow::at::rmdir(parent.as_raw_fd(), &name).map_err(Into::into))
+        .map_err(|e| left(dir, e))
 }
 
 #[cfg(target_os = "macos")]

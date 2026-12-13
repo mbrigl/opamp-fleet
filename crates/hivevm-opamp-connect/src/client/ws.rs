@@ -1,5 +1,7 @@
 //! The WebSocket transport: one connection, reconnected with backoff, carrying every Agent of the
-//! session — the *n* over one of CLT-modes-and-gateway.
+//! session, any number of Agents over one connection.
+
+// CLT-modes-and-gateway.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -7,16 +9,19 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use hivevm_opamp::frame;
 use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
-use hivevm_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
+use hivevm_transport::client::ws::{Connect, Live, Liveness, Silence, Socket};
 use hivevm_transport::client::Backoff;
 use hivevm_transport::proxy::Proxy;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_tungstenite::Connector;
 use tracing::{info, warn};
 
 use hivevm_opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
+
+use super::ConnectionError;
 
 /// One WebSocket connection's material, built by the application.
 pub struct Settings {
@@ -32,7 +37,8 @@ pub struct Settings {
     /// A routine report per Agent this often; `None` sends none.
     pub heartbeat: Option<Duration>,
     /// The HTTP proxy every connection whose endpoint it decides to carry goes through, by
-    /// `CONNECT` (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly.
+    /// `CONNECT`; `None` connects directly.
+    // CLT-proxy-tunnel-in-fleet-transport §9.
     pub proxy: Option<Proxy>,
 }
 
@@ -44,9 +50,9 @@ const CLOSE_ANSWER: Duration = Duration::from_millis(1500);
 pub const WITHOUT_HEARTBEAT: Duration = Duration::from_secs(30);
 
 /// The bounds of a silent connection with the heartbeat `heartbeat`, as `hivevm-transport`'s
-/// `Silence` holds them: the end after one interval, the ping after half of one
-/// (API-silent-websocket-is-ended). What a heartbeat interval means is OpAMP's, so this stays here
-/// (DEV-ten-crates-drivers-apart §29).
+/// `Silence` holds them: the end after one interval, the ping after half of one. What a heartbeat
+/// interval means is OpAMP's, so this stays here.
+// API-silent-websocket-is-ended; DEV-ten-crates-drivers-apart §29.
 #[must_use]
 pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
     let end_after = heartbeat
@@ -82,7 +88,7 @@ pub async fn run<S: Session, X: StopSignal>(
     settings: &Settings,
     session: &mut S,
     stop: &mut X,
-) -> Result<Ended, String> {
+) -> Result<Ended, ConnectionError> {
     run_from(settings, None, session, stop).await
 }
 
@@ -97,7 +103,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
     local: Option<IpAddr>,
     session: &mut S,
     stop: &mut X,
-) -> Result<Ended, String> {
+) -> Result<Ended, ConnectionError> {
     let mut backoff = Backoff::new();
     // Whether the last connection ended on an `Unavailable` before any reply was handled on it:
     // the next connection does not start the steps again, so consecutive `Unavailable`s grow
@@ -166,7 +172,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
             Err(Connect::Refused(e)) => {
                 warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
             }
-            Err(Connect::InvalidEndpoint(e)) => return Err(e),
+            Err(Connect::InvalidEndpoint(e)) => return Err(ConnectionError::InvalidEndpoint(e)),
             // A proxy that refused the tunnel, or a failure `hivevm-transport` adds later: a
             // failed attempt, which waits the next step (CLT-proxy-tunnel-in-fleet-transport §6).
             Err(e) => {
@@ -200,10 +206,10 @@ pub async fn run_from<S: Session, X: StopSignal>(
 /// One attempt to open a connection, for [`run_from`] and for `Connection::connect_websocket`:
 /// `hivevm-transport` opens it within one silence bound, which the heartbeat sets, for the name's
 /// resolution and for each address in turn, so an endpoint that accepts and never answers is a
-/// failed attempt rather than a wait without end, and one dead address does not hide the next
-/// (API-silent-websocket-is-ended §3). Through the settings' proxy, where it carries the
-/// endpoint, the same bound holds the proxy's name and each of its addresses
-/// (CLT-proxy-tunnel-in-fleet-transport §6).
+/// failed attempt rather than a wait without end, and one dead address does not hide the next.
+/// Through the settings' proxy, where it carries the endpoint, the same bound holds the proxy's
+/// name and each of its addresses.
+// API-silent-websocket-is-ended §3; CLT-proxy-tunnel-in-fleet-transport §6.
 pub(crate) async fn open(settings: &Settings, local: Option<IpAddr>) -> Result<Socket, Connect> {
     hivevm_transport::client::ws::open_through(
         &settings.endpoint,

@@ -98,21 +98,24 @@ measured the crates, their modules and the edges between them.
 The inner layering of the application crates is a separate decision, taken up before the
 Client's process supervision is extracted.
 
-**Where the code stands.** The rename has landed: the five libraries are `hivevm-opamp`,
-`hivevm-opamp-connect`, `hivevm-transport`, `hivevm-tls` and `hivevm-pki`, and all but
-`hivevm-opamp` take the workspace's version. The rest is decided here and carried out by the
-changes that follow:
-- `fleet-util` still holds `archive`, `tree`, `nofollow`, `password` and `identity`, and
-  `fleet-core` still holds the PKCS#12 codec (clauses 11, 16, 17, 22, 24);
-- `hivevm_pki::issue::read_key` still opens a key file (clauses 24, 27);
-- `hivevm-transport` re-exports `tokio_tungstenite::Connector` and `hivevm-opamp-connect`
-  re-exports `zeroize::Zeroizing` (clause 26);
-- the libraries' errors are not yet typed, and their rustdoc still cites the record (clauses 27,
-  31).
+**Where the code stands.** The cut has landed (2026-12-13). The seven libraries are
+`hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-tls`, `hivevm-pki`,
+`hivevm-nofollow` and `hivevm-archive`, and all but `hivevm-opamp` take the workspace's version.
+`fleet-util` is dissolved, and the items it held moved:
+- `fleet_util::nofollow` to `hivevm_nofollow`, with the one private-directory creation, and
+  `crates/fleet-util/src/nofollow.rs` to `crates/hivevm-nofollow/src/lib.rs`;
+- `fleet_util::archive` to the root of `hivevm_archive` and `fleet_util::tree` to
+  `hivevm_archive::tree`, `crates/fleet-util/src/archive.rs` to
+  `crates/hivevm-archive/src/lib.rs` and `crates/fleet-util/src/tree.rs` to
+  `crates/hivevm-archive/src/tree.rs`; the packers of `crates/fleet-tools/src/package.rs` to
+  `hivevm_archive::pack`;
+- `fleet_util::password` and `fleet_util::identity` to `fleet_core::password` and
+  `fleet_core::identity`, in `crates/fleet-core/src/`;
+- `pem_block` and the codec of `crates/fleet-core/src/pkcs12/file.rs` to `hivevm_pki::pkcs12`.
 
-Until those changes land, no test decides the rules of clauses 26, 27 and 31 that name these
-items, and `fleet-util` keeps the two rules it was held to: every crate names its items by their
-`fleet_util::` path and none re-exports one, and it names no workspace crate but `fleet-core`.
+`hivevm_pki::issue::read_key` is gone: each program reads its key file. No library re-exports a
+dependency's crate. Each library's errors are its own types, and its rustdoc cites no record. The
+tests the Enforcement names decide the rules of clauses 26, 27 and 31.
 
 **The version.** Clause 2 holds `hivevm-opamp`'s `MAJOR.MINOR` to the Baseline's and lets a
 breaking change wait for the next Baseline. Moving the drivers out broke the protocol crate's API.
@@ -1286,20 +1289,28 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
     when it declares a feature.
   - `the_opamp_core_reads_no_clock_and_logs_nothing` reads the shipped code of `hivevm-opamp`. It
     fails on `Instant::now`, `SystemTime::now`, `tokio`, `tracing` or `std::net`.
-- Tests in `crates/fleet-core/tests/dependency_direction.rs` will hold the libraries cut by
-  concern:
-  - **The list of libraries.** Every crate of the workspace is either a library of clause 11,
-    named `hivevm-*` with `publish = true`, or one of `fleet-core`, `fleet-server`, `fleet-agent`
-    and `fleet-tools` with `publish = false` (clauses 2, 11 and 16).
-  - **The direction.** No library names a `fleet-` crate, and the edges among libraries are
-    clause 26's (clause 26).
-  - **The neutral surface.** No line of a library's `src/` or `README.md` names `opamp-fleet`, an
-    ADR identifier, or a link into `docs/`. No doc comment names `server.toml` or
-    `supervisor.toml` (clause 27).
-  - **The error types.** No `pub fn` of a library returns `Result<_, String>` or
-    `Box<dyn Error>`, and no library has a `pub use` of a dependency's crate (clauses 26 and 31).
-  - **The versions.** Every library but `hivevm-opamp` takes `version.workspace = true`
-    (clause 2).
+- Tests in `crates/fleet-core/tests/dependency_direction.rs` hold the libraries cut by concern.
+  The libraries are the workspace's `hivevm-*` crates:
+  - **The list of libraries.** `every_crate_is_a_library_or_an_application_crate` fails on a crate
+    of the workspace that is neither a library named `hivevm-*` with `publish = true` nor one of
+    `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` with `publish = false` (clauses
+    2, 11 and 16).
+  - **The versions.** The same test fails on a library but `hivevm-opamp` that does not take
+    `version.workspace = true` (clause 2).
+  - **The direction.** `each_crate_names_only_the_workspace_crates_below_it` holds the edges of
+    clause 26.
+  - **The neutral surface.** `a_library_documents_itself_without_this_project` reads each doc
+    comment of a library's shipped code and each line of its `README.md`. It fails on one that
+    names an identifier of the record, a link into `docs/`, `opamp-fleet`, `server.toml` or
+    `supervisor.toml`. A `//` comment may cite the record (clause 27).
+  - **The error types.** `a_library_returns_errors_of_its_own_types` fails on a `pub fn` of a
+    library whose error is a `String`, a `Box<dyn …>` or `std::io::Error` (clause 31).
+  - **The re-exports.** `a_library_reexports_no_dependency` fails on a `pub use` of a dependency's
+    crate in a library (clause 26).
+  - Three tests show that each check fails:
+    - `the_crate_list_check_finds_each_fault`;
+    - `the_surface_checks_find_a_citation_and_a_foreign_error`;
+    - `the_reexport_check_finds_a_dependency`.
 - The workspace manifest lists the members (clause 11). Cargo refuses a dependency cycle, so
   `fleet-agent` cannot come to depend on `fleet-tools` (clause 22).
 - [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) fails when
@@ -1311,12 +1322,6 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   `client-windows` and `client-macos` on Windows and macOS (clause 15).
   [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs `release-build` (clauses 15
   and 21).
-- `crates/fleet-util/tests/who_shares.rs` `each_shared_module_sits_in_the_crate_its_users_choose`
-  still holds the rule of who shares an item while `fleet-util` stands, and goes with it (clause
-  16). It reads the sources of `fleet-server`, `fleet-agent` and `fleet-tools`, and fails, naming
-  the module, on a module of `fleet-util` that the Client or the tool does not name or that the
-  Server names, on a module of `fleet-core` that no Server code names, on a `pub use` of a
-  `fleet_util::` item, and on a manifest of `fleet-server` that names `fleet-util`.
 - `crates/fleet-core/tests/pkcs11_written_once.rs`
   `every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none` fails when a token
   user restates a primitive of `fleet-core`'s `pkcs11` (clauses 16 and 18).

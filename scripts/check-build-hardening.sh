@@ -49,6 +49,7 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 WORKFLOWS=".github/workflows"
 RELEASE="$WORKFLOWS/release.yml"
 FORBID_UNSAFE=(
+  crates/hivevm-archive/src/lib.rs
   crates/hivevm-opamp/src/lib.rs
   crates/hivevm-opamp-connect/src/lib.rs
   crates/hivevm-pki/src/lib.rs

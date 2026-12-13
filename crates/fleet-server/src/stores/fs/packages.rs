@@ -22,7 +22,7 @@ impl FsPackageBackend {
     /// fleet installs is not another local user's business on the Server host.
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::PACKAGES);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsPackageBackend { dir })
     }
 
@@ -119,12 +119,12 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
                     path.display()
                 ));
             }
-            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+            if ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
                 return Err(format!(
                     "invalid signature_ml_dsa_hex in {}: {} bytes, not {}",
                     path.display(),
                     ml_dsa.len(),
-                    fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                    hivevm_pki::ML_DSA_65_SIGNATURE_LEN
                 ));
             }
         }

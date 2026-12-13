@@ -88,11 +88,11 @@ impl FloorStore for FsFloorStore {
                     .signature_ml_dsa
                     .map(|text| {
                         let ml_dsa = hex::decode(&text).map_err(|e| e.to_string())?;
-                        if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+                        if ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
                             return Err(format!(
                                 "{} bytes, not the {} of an ML-DSA-65 signature",
                                 ml_dsa.len(),
-                                fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                                hivevm_pki::ML_DSA_65_SIGNATURE_LEN
                             ));
                         }
                         Ok(ml_dsa)

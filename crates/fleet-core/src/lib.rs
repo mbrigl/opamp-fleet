@@ -10,10 +10,11 @@
 //! (SEC-tls13-bounded-input-capped-waits, CLT-gateway-rate-limits-hosts), where the Server serves
 //! the Gateways' revocation list and the shape of its body (SEC-admission-bootstrap-ca-optional
 //! §34), the URI that names a client certificate's host and its reading (`host`), and the link of
-//! an audit record's hash chain (`audit_chain`). What only the Client and the operator tool share
-//! is in `fleet-util` (DEV-ten-crates-drivers-apart). The protocol is in `hivevm-opamp`, its
-//! drivers in `hivevm-opamp-connect`, the connections below it in `hivevm-transport`, TLS in
-//! `hivevm-tls`, and keys, requests and certificates in `hivevm-pki`
+//! an audit record's hash chain (`audit_chain`). It also holds what only the Client and the
+//! operator tool share: the reading of a password file (`password`) and a bootstrap identity opened
+//! from a PKCS#12 file (`identity`) (DEV-ten-crates-drivers-apart §17). The protocol is in
+//! `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the connections below it in
+//! `hivevm-transport`, TLS in `hivevm-tls`, and keys, requests and certificates in `hivevm-pki`
 //! (DEV-ten-crates-drivers-apart).
 
 #![forbid(unsafe_code)]
@@ -24,8 +25,10 @@ pub mod bootstrap_proof;
 pub mod csr;
 pub mod ending;
 pub mod host;
+pub mod identity;
 pub mod naming;
 pub mod package;
+pub mod password;
 #[cfg(feature = "pkcs11")]
 pub mod pkcs11;
 pub mod pkcs12;

@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Ten crates in one workspace
+Eleven crates in one workspace
 ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -227,18 +227,26 @@ Ten crates in one workspace
   ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
-  serial without separators or leading zeros, and the 20-octet bound on it — read with
-  `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
-  (`read::Ca`) issued a certificate. `csr` decodes a request strictly, one PEM block and nothing
+  serial without separators or leading zeros, and the 20-octet bound on it, with the lengths of an
+  ML-DSA-65 public key and signature in every build — read with
+  `x509-parser` by the adapter `read`, which also verifies a signature, checks an Ed25519
+  signature over a raw public key (`read::ed25519_verifies`) and tells whether a CA (`read::Ca`)
+  issued a certificate. `csr` decodes a request strictly, one PEM block and nothing
   around it, and reads a URI it asks for. A host or CA key of either kind, with its PEM, public key,
   fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
-  skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
-  its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
-  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, makes a signing key fresh
-  or from its 32-byte seed, reads and builds an ML-DSA-65 request, and with `issue` as well makes
-  an ML-DSA-65 CA that issues leaves; `ml_dsa::names` owns the `Subject` and `AltName` they take,
-  and `ml_dsa` gives the PEM of what they build. Without the feature `post-quantum` it answers
+  skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
+  CA's certificate and a key the program read: the crate opens no file. Every failure is the one
+  error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
+  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). Behind the feature
+  `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
+  within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
+  drop. In every build, the
+  adapter `ml_dsa` answers whether the build carries ML-DSA-65, reads an ML-DSA-65 public key and
+  verifies with it, makes a signing key fresh or from its 32-byte seed, reads and builds an
+  ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
+  `ml_dsa::names` owns the `Subject` and `AltName` they take, and `ml_dsa` gives the PEM of what
+  they build. Without the feature `post-quantum` it answers
   "absent", and every operation that needs ML-DSA-65 fails saying so
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
   `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.
@@ -253,13 +261,35 @@ Ten crates in one workspace
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
+- **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
+  named by nothing of this project, naming no workspace crate
+  ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
+  [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)): a directory held
+  by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
+  rename, the reads of an administrator's file (`read_privileged` with `Named`), and
+  `create_private_dir`, the one creation of an owner-only directory, which narrows an existing one
+  only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
+  operator tool create their private directories through it. The Unix `*at` system calls are
+  wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
+  The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
+  each of the Client's `*at` calls is in one of the two.
+- **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
+  nothing of this project, naming no workspace crate
+  ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
+  [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)): a `.tar.gz`, a
+  `.7z`, encrypted with a key or not, and a `.zip`, one member or a whole tree, within bounds, and
+  the 7z Unix-mode convention, in its root; the links a tree keeps, which `opamp-fleetctl` packs
+  and the Client creates (`tree`), though no kind on `main` states one yet; and, behind its
+  feature `pack`, which only the operator tool turns on, the packers of a `.tar.gz` and a `.7z`
+  (`pack`). Its errors name no setting of this project: the Client and the tool word a missing or
+  wrong key as `[packages] archive_key`.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `hivevm-pki`'s `ml_dsa`, in
+  of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
   [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
@@ -273,10 +303,13 @@ Ten crates in one workspace
   the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
-  reads (`revocation_list`),
+  reads (`revocation_list`), the reading of a password file by a reader the program hands in
+  (`password`), and a bootstrap identity as PEM (`identity`), opened from a PKCS#12 file by the
+  adapter `identity::pkcs12` — the last two shared by the Client and the operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
-  bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
-  `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
+  bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
+  `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment)
+  — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
@@ -284,17 +317,6 @@ Ten crates in one workspace
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
-- **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
-  the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
-  kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
-  no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
-  reader of a password file (`password`), and a bootstrap identity as PEM (`identity`), opened
-  from a PKCS#12 file by the adapter `identity::pkcs12`. The Unix `*at` system calls of
-  `nofollow` are wrapped once in `nofollow::at`, which the Client's work by directory handle
-  calls too. The calls only the Client makes stay in its `platform::storage::handle`, and a test
-  decides that each of the Client's `*at` calls is in one of the two. A test decides from who names
-  a module whether it belongs here or in `fleet-core`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`.
@@ -321,11 +343,12 @@ Ten crates in one workspace
   names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `hivevm-tls` and names neither `hivevm-opamp` nor
   `hivevm-opamp-connect`. The crate
-  depends on neither end: what it shares with the Client — the 7z Unix-mode convention
-  (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
-  keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
-  the reads of an administrator's file (`nofollow::read_privileged` with `nofollow::Named`,
-  `password::read_password_file`) — it takes from `fleet-util`.
+  depends on neither end: what it shares with the Client — the packers and the unpackers it reads
+  each `.7z` back with, and the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`) —
+  it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) and
+  the reading of a password file (`password::read_password_file`) from `fleet-core`, and the
+  reads of an administrator's file (`read_privileged` with `Named`) and its private directories
+  from `hivevm-nofollow`.
 
 Inside the Server and the Client the code is ports and adapters
 ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md)): a **core** that holds the domain and owns
@@ -667,7 +690,7 @@ nowhere and the test does not exempt it.
   the same way, and a Supervisor it purges has the same `Spawner` remove first what its
   programs wrote under their own account, in the directory the purge first moved aside to a name
   no Supervisor carries. What the Client changes where the process account writes, it reaches
-  through `platform::storage::handle`, on top of `fleet_util::nofollow::at`, one directory handle at
+  through `platform::storage::handle`, on top of `hivevm_nofollow::at`, one directory handle at
   a time from a root of its own — the state directory, the Supervisors' root, a Supervisor's
   directory — beneath which no link is followed. On Windows that is `platform::win32::files`, which
   sets a DACL on one handle at a time and walks a tree itself, never into a link, with the ACE
@@ -690,29 +713,29 @@ nowhere and the test does not exempt it.
   `platform::storage`, `connection::csr`, `connection::settings`, `connection::tls`,
   `config::init`'s writers of `supervisor.toml` and its CA copy, the staging, the state directory's
   creation and the `current` switch in `service::layout`, and the re-owning in `service::run_as`
-  reach the data root, the state directory and the layout root through the adapter `nofollow`: a
+  reach the data root, the state directory and the layout root through `hivevm-nofollow`: a
   directory held open without following a link at its name, read from and written to by name, each
   file written whole and renamed into place, because a privileged install works in directories the
   service's account owns
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). It reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
-  a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
-  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`, `config::file`,
-  `service/`, `connection::csr`, `connection::settings` and `connection::tls` to that, with the
-  path-based calls that change or read a file left to them listed and justified, and each call of
-  such a function listed by where it is made and why; a by-path `metadata` or `exists` check is not
-  among them. `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and
-  rewritten, by an install and by a Server-driven apply alike, through `config::file::replace`, in
-  the held directory, which on Windows refuses a configuration directory that is a reparse point for
-  the apply too; the run-time Client reads it by path with `load`. The privileged enrolment
-  (`service::enrol`) reads the CA file and the bootstrap pair once, before it connects, into
-  `ClientConfig::ca_pem` and `bootstrap_identity`: a regular file of at most 1 MiB, opened by its
-  name in a held directory. `nofollow::read_privileged` resolves the path one component at a time,
-  and a root or the state directory it passes must hold the file directly; elsewhere a link on the
-  administrator's path is followed. The questionnaire's bootstrap PKCS#12 file and
-  `--bootstrap-password-file` are read the same way. A path the questionnaire offers from
+  a privileged step did not choose itself is resolved by `hivevm_nofollow::read_privileged`,
+  described below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`,
+  `config::file`, `service/`, `connection::csr`, `connection::settings` and `connection::tls` to
+  that, with the path-based calls that change or read a file left to them listed and justified, and
+  each call of such a function listed by where it is made and why; a by-path `metadata` or `exists`
+  check is not among them. `supervisor.toml` is read by a privileged step through
+  `ClientConfig::load_held` and rewritten, by an install and by a Server-driven apply alike, through
+  `config::file::replace`, in the held directory, which on Windows refuses a configuration directory
+  that is a reparse point for the apply too; the run-time Client reads it by path with `load`. The
+  privileged enrolment (`service::enrol`) reads the CA file and the bootstrap pair once, before it
+  connects, into `ClientConfig::ca_pem` and `bootstrap_identity`: a regular file of at most 1 MiB,
+  opened by its name in a held directory. `hivevm_nofollow::read_privileged` resolves the path one
+  component at a time, and a root or the state directory it passes must hold the file directly;
+  elsewhere a link on the administrator's path is followed. The questionnaire's bootstrap PKCS#12
+  file and `--bootstrap-password-file` are read the same way. A path the questionnaire offers from
   `supervisor.toml` (`[tls] ca_file`, `cert_file`, `key_file`, which the service's account may
   write) and the answer keeps is refused where a link stands at its name, wherever it lies
   (`config::init::Offered`); so is every such path of a file a run that answered nothing kept

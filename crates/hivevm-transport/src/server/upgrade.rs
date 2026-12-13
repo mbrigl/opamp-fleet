@@ -1,5 +1,5 @@
-//! The paced WebSocket upgrade, behind the `server` feature (DEV-ten-crates-drivers-apart §5,
-//! §29): the part of a WebSocket server that knows no protocol.
+//! The paced WebSocket upgrade, behind the `server` feature: the part of a WebSocket server that
+//! knows no protocol.
 //!
 //! A route upgrades in three steps:
 //!
@@ -12,13 +12,16 @@
 //!    [`listen`](super::listen) is one of its listener's, which a drain closes and a shutdown
 //!    waits for.
 //!
-//! The [`Socket`] reads its frames through a reader that follows the frame headers as they
-//! arrive, and holds every data message to the listener's floor on its pace
-//! (SEC-tls13-bounded-input-capped-waits §18): it asks the session to close with `1008` when one
-//! falls below it, and with `1001` when the listener's drain reaches the session. Its writes are
-//! held to the listener's write floor (SEC-writes-held-to-pace-floor §5). Its
-//! [`close`](Socket::close) sends a close frame and then reads what the peer still sends, within
-//! [`CLOSE_DRAIN_TIME`] and [`CLOSE_DRAIN_BYTES`].
+//! The [`Socket`] reads its frames through a reader that follows the frame headers as they arrive,
+//! and holds every data message to the listener's floor on its pace: it asks the session to close
+//! with `1008` when one falls below it, and with `1001` when the listener's drain reaches the
+//! session. Its writes are held to the listener's write floor. Its [`close`](Socket::close) sends a
+//! close frame and then reads what the peer still sends, within [`CLOSE_DRAIN_TIME`] and
+//! [`CLOSE_DRAIN_BYTES`].
+
+// DEV-ten-crates-drivers-apart §5, §29.
+
+// SEC-tls13-bounded-input-capped-waits §18; SEC-writes-held-to-pace-floor §5.
 
 use std::future::Future;
 use std::time::Duration;
@@ -341,14 +344,14 @@ where
     }
 
     /// Sends a close frame, unless `cut` resolves while it waits for the peer: a close frame the
-    /// peer does not take ends nothing once the connection is cut
-    /// (SEC-writes-held-to-pace-floor §4). A session that cuts nothing passes
-    /// `std::future::pending()`.
+    /// peer does not take ends nothing once the connection is cut. A session that cuts nothing
+    /// passes `std::future::pending()`.
     ///
     /// A close that went out is followed by a read of what the peer still sends, which its own
     /// bounds end, not `cut`. The cut that ended the session may be what sent the close. Raced
     /// against the read, that cut would drop the socket at once, and a peer that still sends could
     /// read a reset instead of the close.
+    // SEC-writes-held-to-pace-floor §4.
     pub async fn close(&mut self, frame: Option<CloseFrame>, cut: impl Future<Output = ()>) {
         tokio::select! {
             biased;
@@ -362,14 +365,14 @@ where
         self.drain_after_close().await;
     }
 
-    /// Answers the peer's close frame, which the library queued when it read it and sends only on
-    /// a write, then ends this side as [`close`](Self::close) does. RFC 6455 §5.5.1 has an
-    /// endpoint that receives a close send one in response, and a peer waiting for it then reads
-    /// the answer rather than the connection's end. Like [`close`](Self::close), the send gives
-    /// way to `cut` (SEC-writes-held-to-pace-floor §4), and it is bound by [`CLOSE_DRAIN_TIME`]
-    /// besides, so a peer that does not read holds the session for at most that and the drain's
-    /// own bound. On a connection that ended without a close frame the send fails, and nothing
-    /// follows it.
+    /// Answers the peer's close frame, which the library queued when it read it and sends only on a
+    /// write, then ends this side as [`close`](Self::close) does. RFC 6455 §5.5.1 has an endpoint
+    /// that receives a close send one in response, and a peer waiting for it then reads the answer
+    /// rather than the connection's end. Like [`close`](Self::close), the send gives way to `cut`,
+    /// and it is bound by [`CLOSE_DRAIN_TIME`] besides, so a peer that does not read holds the
+    /// session for at most that and the drain's own bound. On a connection that ended without a
+    /// close frame the send fails, and nothing follows it.
+    // SEC-writes-held-to-pace-floor §4.
     pub async fn answer_close(&mut self, cut: impl Future<Output = ()>) {
         tokio::select! {
             biased;

@@ -16,7 +16,7 @@ impl FsConfigBackend {
     /// Opens the store in the data directory `root`, creating `configurations/` owner-only.
     pub fn open(root: &std::path::Path) -> Result<Self, String> {
         let dir = root.join(super::CONFIGURATIONS);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsConfigBackend { dir })
     }
 }

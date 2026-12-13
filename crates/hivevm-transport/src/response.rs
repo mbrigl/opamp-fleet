@@ -1,17 +1,19 @@
-//! What a client reads of an HTTP response, behind the `response` feature, with `reqwest`
-//! (DEV-ten-crates-drivers-apart §29).
+//! What a client reads of an HTTP response, behind the `response` feature, with `reqwest`.
 //!
 //! - [`read_within`] — the read of a body into memory within a limit.
 //! - [`retry_after`] — the `Retry-After` of a header map, in delta-seconds.
 //! - [`retry_after_seconds`] — the reading of a `Retry-After` value.
 
+// DEV-ten-crates-drivers-apart §29.
+
 use std::time::Duration;
 
 /// Why [`read_within`] gave no body. Each caller words its refusal itself.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ReadError {
     /// The response's `Content-Length` stated more than the limit; no byte of the body was read.
+    #[error("the response states {stated} bytes, more than the limit of {limit}")]
     #[non_exhaustive]
     StatedPastLimit {
         /// The length the response stated.
@@ -21,6 +23,7 @@ pub enum ReadError {
     },
     /// The body grew past the limit while it was read; the read stopped at the first chunk past
     /// it.
+    #[error("the response grew past the limit of {limit} bytes")]
     #[non_exhaustive]
     PastLimit {
         /// The limit it was read within.
@@ -28,31 +31,8 @@ pub enum ReadError {
     },
     /// The body could not be read. The `reqwest` error is the [`source`](std::error::Error::source)
     /// and not part of the message, so that a chain of errors names it once.
-    Failed(reqwest::Error),
-}
-
-impl std::fmt::Display for ReadError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ReadError::StatedPastLimit { stated, limit } => write!(
-                f,
-                "the response states {stated} bytes, more than the limit of {limit}"
-            ),
-            ReadError::PastLimit { limit } => {
-                write!(f, "the response grew past the limit of {limit} bytes")
-            }
-            ReadError::Failed(_) => f.write_str("the response could not be read"),
-        }
-    }
-}
-
-impl std::error::Error for ReadError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            ReadError::Failed(e) => Some(e),
-            ReadError::StatedPastLimit { .. } | ReadError::PastLimit { .. } => None,
-        }
-    }
+    #[error("the response could not be read")]
+    Failed(#[source] reqwest::Error),
 }
 
 /// A response's body, read into memory, at most `limit` bytes of it.

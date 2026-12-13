@@ -157,7 +157,10 @@ impl Pool {
         // sent half-way, is taken for lost, by `hivevm-transport`'s watch; opening is bounded by
         // `connect_websocket` (API-silent-websocket-is-ended).
         let silence = hivevm_opamp_connect::client::ws::silence_of(upstream.heartbeat);
-        let socket = upstream.connect_websocket().await?;
+        let socket = upstream
+            .connect_websocket()
+            .await
+            .map_err(|e| e.to_string())?;
 
         let (mut sink, mut stream) = socket.split();
         let (tx, mut rx) = mpsc::channel::<Message>(64);

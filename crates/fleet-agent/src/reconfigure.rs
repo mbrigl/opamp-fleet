@@ -443,7 +443,7 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
     let at = match handle::open_beneath(
         root,
         root,
-        fleet_util::nofollow::at::DIRECTORY,
+        hivevm_nofollow::at::DIRECTORY,
         None,
         handle::own(),
     ) {
@@ -452,13 +452,13 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
         Err(e) => return Err(e),
     };
     let entry = std::ffi::CString::new(name)?;
-    let st = match fleet_util::nofollow::at::lstat(at.as_raw_fd(), &entry) {
+    let st = match hivevm_nofollow::at::lstat(at.as_raw_fd(), &entry) {
         Ok(st) => st,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Aside::Nothing),
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.into()),
     };
     if handle::is(&st, libc::S_IFLNK) {
-        fleet_util::nofollow::at::unlink(at.as_raw_fd(), &entry)?;
+        hivevm_nofollow::at::unlink(at.as_raw_fd(), &entry)?;
         return Ok(Aside::Link);
     }
     if !handle::is(&st, libc::S_IFDIR) {
@@ -470,12 +470,12 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
     loop {
         let tomb = tombstone_name(name);
         let tomb_entry = std::ffi::CString::new(tomb.as_str())?;
-        match fleet_util::nofollow::at::lstat(at.as_raw_fd(), &tomb_entry) {
+        match hivevm_nofollow::at::lstat(at.as_raw_fd(), &tomb_entry) {
             Ok(_) => continue,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
-        fleet_util::nofollow::at::rename(at.as_raw_fd(), &entry, at.as_raw_fd(), &tomb_entry)?;
+        hivevm_nofollow::at::rename(at.as_raw_fd(), &entry, at.as_raw_fd(), &tomb_entry)?;
         return Ok(Aside::Moved(tomb));
     }
 }
@@ -575,7 +575,7 @@ fn remove_tomb(path: &Path) -> std::io::Result<()> {
     let at = handle::open_beneath(
         root,
         root,
-        fleet_util::nofollow::at::DIRECTORY,
+        hivevm_nofollow::at::DIRECTORY,
         None,
         handle::own(),
     )?;

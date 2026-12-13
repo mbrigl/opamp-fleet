@@ -1,11 +1,11 @@
 //! The check of a package signature pair (PKG-signatures-hybrid-ml-dsa §3 and §8): the Ed25519
-//! half with `ring`, the ML-DSA-65 half through `hivevm-pki`, both over the same statement. The one
+//! half and the ML-DSA-65 half through `hivevm-pki`, both over the same statement. The one
 //! place the Client, its self-update and the Server verify a pair; the sizes, the attribute and the
 //! statement are the core's ([`super`]). The check stands in every build: in a build without
 //! `post-quantum`, no [`MlDsa65Key`] is read, so no pair is checked
 //! (DEV-post-quantum-in-tls-pki §2, §4).
 
-use super::{split_pair, ML_DSA_65_PUBLIC_KEY_LEN, ML_DSA_65_SIGNATURE_LEN};
+use super::split_pair;
 
 /// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6) by
 /// `hivevm-pki`.
@@ -28,7 +28,9 @@ impl MlDsa65Key {
     /// Returns an error when `bytes` is not 1 952 bytes long, or when the build carries no
     /// ML-DSA-65. Otherwise every encoding of that length is a key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes).map(MlDsa65Key)
+        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes)
+            .map(MlDsa65Key)
+            .map_err(|e| e.to_string())
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.
@@ -52,10 +54,6 @@ impl std::fmt::Debug for MlDsa65Key {
     }
 }
 
-// The sizes above are FIPS 204's, held to `hivevm-pki`'s at compile time.
-const _: () = assert!(hivevm_pki::ml_dsa::SIGNATURE_LEN == ML_DSA_65_SIGNATURE_LEN);
-const _: () = assert!(hivevm_pki::ml_dsa::PUBLIC_KEY_LEN == ML_DSA_65_PUBLIC_KEY_LEN);
-
 /// Why a pair is not valid (PKG-signatures-hybrid-ml-dsa §3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairRefusal {
@@ -78,10 +76,7 @@ pub fn verify_pair(
     ml_dsa_key: &MlDsa65Key,
 ) -> Result<(), PairRefusal> {
     let (ed25519, ml_dsa_65) = split_pair(pair).ok_or(PairRefusal::Length(pair.len()))?;
-    let ed25519_fails =
-        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, ed25519_key)
-            .verify(statement, ed25519)
-            .is_err();
+    let ed25519_fails = !hivevm_pki::read::ed25519_verifies(ed25519_key, statement, ed25519);
     let ml_dsa_fails = !ml_dsa_key.verifies(statement, ml_dsa_65);
     if ed25519_fails || ml_dsa_fails {
         return Err(PairRefusal::Invalid {
@@ -142,7 +137,7 @@ mod tests {
         let statement = statement("otelcol", "1.0.0", &[7; 32]);
         let ed = ed25519.sign(&statement).as_ref().to_vec();
         let ml = ml_dsa_sign(&ml_dsa, &statement);
-        assert_eq!(ml.len(), ML_DSA_65_SIGNATURE_LEN);
+        assert_eq!(ml.len(), hivevm_pki::ML_DSA_65_SIGNATURE_LEN);
         let pair = [ed.clone(), ml.clone()].concat();
         assert_eq!(pair.len(), 3373);
         assert_eq!(

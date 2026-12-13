@@ -26,7 +26,7 @@ use std::io::{self, BufRead as _, Read as _, Seek as _, Write as _};
 use hivevm_opamp::uid::InstanceUid;
 
 use crate::gateway::policy::{Change, End};
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 /// The store's file name in the Gateway's directory.
 pub const NAME: &str = "bindings";
@@ -304,7 +304,7 @@ impl Journal {
         if let Err(e) = self.dir.write(NAME, &bytes, 0o600) {
             // Not renamed: the old store stands, and is opened again as it was.
             self.reopen();
-            return Err(e);
+            return Err(e.into());
         }
         self.len = bytes.len() as u64;
         let reports = changes

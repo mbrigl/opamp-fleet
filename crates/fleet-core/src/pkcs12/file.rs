@@ -1,28 +1,15 @@
-//! The bootstrap PKCS#12 file written and read with `p12-keystore` (SEC-bootstrap-certificates-and-enrolment §4 and §15).
-//!
-//! Reading is bounded: a file over [`MAX_FILE_BYTES`] is refused before it is parsed, and
-//! `p12-keystore` itself refuses work factors above a million iterations. Before anything is
-//! decrypted, the file's structure is held to SEC-bootstrap-certificates-and-enrolment §4's family: a MAC of HMAC with SHA-2,
-//! and every encryption PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC — no PBES1, no scrypt, no AES-GCM,
-//! no key in the clear. `p12-keystore` would read several of those.
+//! The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment §4 and §15), sealed and
+//! opened by the codec of `hivevm-pki` under this project's rules: [`ITERATIONS`] for the
+//! encryption and the MAC, and [`MAX_FILE_BYTES`] as the most a file holds
+//! (DEV-ten-crates-drivers-apart §17). The codec holds every file to the family of clause 4 before
+//! anything is decrypted.
 
-use std::fmt;
+use hivevm_pki::pkcs12::{Identity, OpenError};
 
-use der::asn1::{Any, ObjectIdentifier, OctetString};
-use der::{Decode as _, Encode as _};
-use p12_keystore::{
-    Certificate, EncryptionAlgorithm, KeyStore, KeyStoreEntry, MacAlgorithm, Pkcs12Archive,
-    PrivateKey, PrivateKeyChain,
-};
-use pkcs5::pbes2::{EncryptionScheme, Kdf, Pbkdf2Prf};
-use zeroize::Zeroizing;
+use super::{ALIAS, ITERATIONS, MAX_FILE_BYTES};
 
-use super::{ITERATIONS, MAX_FILE_BYTES};
-
-/// The alias and local key id the key and its certificate share inside the file.
-const ALIAS: &str = "bootstrap";
-
-/// The file of a certificate and its key, both DER — the key PKCS#8 — under `password`.
+/// The bootstrap file of a certificate and its key, both DER — the key PKCS#8 — under `password`,
+/// at [`ITERATIONS`].
 ///
 /// # Errors
 /// Returns an error when the certificate or the key cannot be read, or the file cannot be written.
@@ -31,218 +18,35 @@ pub fn seal(
     private_key_der: &[u8],
     password: &str,
 ) -> Result<Vec<u8>, String> {
-    let key = PrivateKey::from_der(private_key_der).map_err(|e| format!("the key: {e}"))?;
-    let certificate =
-        Certificate::from_der(certificate_der).map_err(|e| format!("the certificate: {e}"))?;
-    let mut store = KeyStore::new();
-    store.add_entry(
+    hivevm_pki::pkcs12::seal(
+        certificate_der,
+        private_key_der,
         ALIAS,
-        KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(ALIAS, key, [certificate])),
-    );
-    store
-        .writer(password)
-        .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
-        .encryption_iterations(ITERATIONS)
-        .mac_algorithm(MacAlgorithm::HmacSha256)
-        .mac_iterations(ITERATIONS)
-        .write()
-        .map_err(|e| format!("cannot write the PKCS#12 file: {e}"))
+        password,
+        ITERATIONS,
+    )
+    .map_err(|e| e.to_string())
 }
 
-/// What a file holds: the certificate and its key, DER, the key PKCS#8 and wiped when it is dropped
-/// (SEC-secrets-wiped-client-copies-locked). Its `Debug` names neither.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Identity {
-    pub certificate_der: Vec<u8>,
-    pub private_key_der: Zeroizing<Vec<u8>>,
-}
-
-impl fmt::Debug for Identity {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Identity").finish_non_exhaustive()
-    }
-}
-
-/// Why a file was not opened.
-#[derive(Debug, PartialEq, Eq)]
-pub enum OpenError {
-    /// The MAC does not verify under the password: the password is wrong, or the file was changed.
-    WrongPassword,
-    /// Anything else — too large, no MAC, an unsupported scheme, not one key with its certificate.
-    Invalid(String),
-}
-
-impl fmt::Display for OpenError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            OpenError::WrongPassword => f.write_str("the password does not open it"),
-            OpenError::Invalid(why) => f.write_str(why),
-        }
-    }
-}
-
-/// The certificate and key in `bytes`, under `password` (SEC-bootstrap-certificates-and-enrolment §15).
+/// The certificate and key in the bootstrap file `bytes`, under `password`
+/// (SEC-bootstrap-certificates-and-enrolment §15). A file over [`MAX_FILE_BYTES`] is refused
+/// before it is parsed.
 ///
 /// # Errors
-/// [`OpenError::WrongPassword`] when the MAC fails, and [`OpenError::Invalid`] for a file over
-/// [`MAX_FILE_BYTES`], one without a MAC, one in a scheme this build does not read, and one that
-/// holds anything but exactly one private key with exactly the one certificate whose public key
-/// is its own.
+/// [`OpenError::WrongPassword`] when the MAC fails, and [`OpenError::Invalid`] for everything else
+/// the codec refuses.
 pub fn open(bytes: &[u8], password: &str) -> Result<Identity, OpenError> {
-    let invalid = |why: String| OpenError::Invalid(why);
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(invalid(format!("larger than {MAX_FILE_BYTES} bytes")));
-    }
-    let pfx = ::pkcs12::pfx::Pfx::from_der(bytes)
-        .map_err(|e| invalid(format!("not a PKCS#12 file: {e}")))?;
-    clause_one(&pfx).map_err(invalid)?;
-    let archive = Pkcs12Archive::from_pkcs12(bytes, password).map_err(|e| match e {
-        p12_keystore::error::Error::MacError(_) => OpenError::WrongPassword,
-        other => invalid(format!("cannot be read: {other}")),
-    })?;
-    let [key] = archive.keys.as_slice() else {
-        return Err(invalid(format!(
-            "holds {} private keys, not one",
-            archive.keys.len()
-        )));
-    };
-    // `p12-keystore` keeps its own copy, which it does not wipe
-    // (SEC-secrets-wiped-client-copies-locked §4).
-    let private_key_der = Zeroizing::new(key.key.as_der().to_vec());
-    let public = rcgen::KeyPair::try_from(private_key_der.as_slice())
-        .map_err(|e| invalid(format!("its private key cannot be read: {e}")))?;
-    let matching: Vec<&[u8]> = archive
-        .certs
-        .iter()
-        .map(|bag| bag.cert.as_der())
-        .filter(|der| public_key_of(der).is_some_and(|key| key == public.public_key_raw()))
-        .collect();
-    let ([certificate], 1) = (matching.as_slice(), archive.certs.len()) else {
-        return Err(invalid(format!(
-            "holds {} certificates, {} of them for its key — not exactly the one",
-            archive.certs.len(),
-            matching.len()
-        )));
-    };
-    Ok(Identity {
-        certificate_der: certificate.to_vec(),
-        private_key_der,
-    })
-}
-
-const SHA_2: [ObjectIdentifier; 3] = [
-    ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1"),
-    ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2"),
-    ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.3"),
-];
-const PBES2: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.5.13");
-const DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.1");
-const ENCRYPTED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.6");
-
-/// Whether the file is of SEC-bootstrap-certificates-and-enrolment §4's family, read from its structure before anything is
-/// decrypted: a MAC — without one anyone could swap the certificate without the password — of
-/// HMAC with SHA-2, and every encrypted part PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC. A key in the
-/// clear, and any bag but an encrypted key and a certificate, is refused.
-fn clause_one(pfx: &::pkcs12::pfx::Pfx) -> Result<(), String> {
-    let der = |e: der::Error| format!("not a PKCS#12 file: {e}");
-    let mac = pfx.mac_data.as_ref().ok_or("carries no MAC")?;
-    if !SHA_2.contains(&mac.mac.algorithm.oid) {
-        return Err(format!(
-            "its MAC is not HMAC with SHA-2 ({})",
-            mac.mac.algorithm.oid
-        ));
-    }
-    if pfx.auth_safe.content_type != DATA {
-        return Err("its content is not data".to_string());
-    }
-    let content = |any: &Any| -> Result<Vec<u8>, String> {
-        Ok(OctetString::from_der(&any.to_der().map_err(der)?)
-            .map_err(der)?
-            .into_bytes()
-            .into_vec())
-    };
-    let safes =
-        ::pkcs12::AuthenticatedSafe::from_der(&content(&pfx.auth_safe.content)?).map_err(der)?;
-    for safe in safes {
-        if safe.content_type == ENCRYPTED_DATA {
-            let encrypted = ::pkcs12::cms::encrypted_data::EncryptedData::from_der(
-                &safe.content.to_der().map_err(der)?,
-            )
-            .map_err(der)?;
-            let algorithm = &encrypted.enc_content_info.content_enc_alg;
-            pbes2_of_clause_one(algorithm.oid, algorithm.parameters.as_ref())?;
-        } else if safe.content_type == DATA {
-            let bags = ::pkcs12::safe_bag::SafeContents::from_der(&content(&safe.content)?)
-                .map_err(der)?;
-            for bag in bags {
-                if bag.bag_id == ::pkcs12::PKCS_12_PKCS8_KEY_BAG_OID {
-                    let value = Any::from_der(&bag.bag_value).map_err(der)?;
-                    let key =
-                        ::pkcs12::pbe_params::EncryptedPrivateKeyInfo::from_der(value.value())
-                            .map_err(der)?;
-                    let algorithm = &key.encryption_algorithm;
-                    pbes2_of_clause_one(algorithm.oid, algorithm.parameters.as_ref())?;
-                } else if bag.bag_id != ::pkcs12::PKCS_12_CERT_BAG_OID {
-                    return Err(format!(
-                        "holds a bag that is neither an encrypted key nor a certificate ({})",
-                        bag.bag_id
-                    ));
-                }
-            }
-        } else {
-            return Err(format!("holds content of the type {}", safe.content_type));
-        }
-    }
-    Ok(())
-}
-
-/// Whether an encryption is PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC.
-fn pbes2_of_clause_one(oid: ObjectIdentifier, parameters: Option<&Any>) -> Result<(), String> {
-    let refused = || {
-        format!(
-            "is encrypted with a scheme other than PBES2, PBKDF2-HMAC-SHA-2 and AES-CBC ({oid})"
-        )
-    };
-    if oid != PBES2 {
-        return Err(refused());
-    }
-    let parameters = parameters
-        .ok_or_else(refused)?
-        .to_der()
-        .map_err(|_| refused())?;
-    let parameters = pkcs5::pbes2::Parameters::from_der(&parameters).map_err(|_| refused())?;
-    match (&parameters.kdf, &parameters.encryption) {
-        (
-            Kdf::Pbkdf2(pbkdf2),
-            EncryptionScheme::Aes128Cbc { .. }
-            | EncryptionScheme::Aes192Cbc { .. }
-            | EncryptionScheme::Aes256Cbc { .. },
-        ) if matches!(
-            pbkdf2.prf,
-            Pbkdf2Prf::HmacWithSha256 | Pbkdf2Prf::HmacWithSha384 | Pbkdf2Prf::HmacWithSha512
-        ) =>
-        {
-            Ok(())
-        }
-        _ => Err(refused()),
-    }
-}
-
-/// The public key a certificate certifies, as its bit string carries it.
-fn public_key_of(certificate_der: &[u8]) -> Option<Vec<u8>> {
-    let (_, certificate) = x509_parser::parse_x509_certificate(certificate_der).ok()?;
-    Some(
-        certificate
-            .tbs_certificate
-            .subject_pki
-            .subject_public_key
-            .data
-            .to_vec(),
-    )
+    hivevm_pki::pkcs12::open(bytes, password, MAX_FILE_BYTES)
 }
 
 #[cfg(test)]
 mod tests {
+    use der::Decode as _;
+    use p12_keystore::{
+        Certificate, KeyStore, KeyStoreEntry, MacAlgorithm, PrivateKey, PrivateKeyChain,
+    };
+    use zeroize::Zeroizing;
+
     use super::*;
 
     fn pair(name: &str) -> (Vec<u8>, Vec<u8>) {

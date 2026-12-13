@@ -1,20 +1,172 @@
 //! The one HTTP proxy a client reaches off the loopback through, and the one decision of which
-//! connections go through it (CLT-proxy-tunnel-in-fleet-transport §1, §3, §9).
+//! connections go through it.
 //!
-//! [`Proxy::parse`] holds the grammar of a proxy URL, `http://<host>:<port>`,
-//! [`Proxy::bypassing`] the grammar of the no-proxy list, and [`Proxy::with_basic`] the one
-//! credential a proxy on the loopback may take. [`Proxy::tunnels`] decides, for a URL, whether a
-//! connection to it goes through the proxy: a host that is a loopback IP literal never does, nor
-//! one the no-proxy list names. It is built behind the `client` feature
-//! (DEV-ten-crates-drivers-apart §29), with the `CONNECT` exchange a WebSocket opens its tunnel
-//! with and the HTTPS clients of [`crate::client::https`].
+//! [`Proxy::parse`] holds the grammar of a proxy URL, `http://<host>:<port>`, [`Proxy::bypassing`]
+//! the grammar of the no-proxy list, and [`Proxy::with_basic`] the one credential a proxy on the
+//! loopback may take. [`Proxy::tunnels`] decides, for a URL, whether a connection to it goes
+//! through the proxy: a host that is a loopback IP literal never does, nor one the no-proxy list
+//! names. It is built behind the `client` feature, with the `CONNECT` exchange a WebSocket opens
+//! its tunnel with and the HTTPS clients of [`crate::client::https`].
+
+// CLT-proxy-tunnel-in-fleet-transport §1, §3, §9; DEV-ten-crates-drivers-apart §29.
 
 use std::net::{IpAddr, Ipv6Addr};
 
 use zeroize::Zeroizing;
 
-/// One HTTP proxy, reached by `CONNECT` (CLT-proxy-tunnel-in-fleet-transport §5), with the hosts
-/// a client connects to directly (§4) and the `Proxy-Authorization` value of Basic (§7).
+/// Why a proxy URL, an entry of its no-proxy list, or its credential is refused. Each message
+/// names what is wrong and never holds a password.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ProxyError {
+    /// The URL's scheme is not `http`.
+    #[error("{url}: a proxy is reached over http:// alone, not {scheme}:// — write http://<host>:<port>")]
+    Scheme {
+        /// The URL refused.
+        url: String,
+        /// The scheme it names.
+        scheme: String,
+    },
+    /// The text has no scheme at all.
+    #[error("{url} is no URL — write http://<host>:<port>")]
+    NoUrl {
+        /// The text refused.
+        url: String,
+    },
+    /// The URL carries a query.
+    #[error("{url}: a proxy URL takes no query")]
+    Query {
+        /// The URL refused.
+        url: String,
+    },
+    /// The URL carries a fragment.
+    #[error("{url}: a proxy URL takes no fragment")]
+    Fragment {
+        /// The URL refused.
+        url: String,
+    },
+    /// The URL carries a path other than `/`.
+    #[error("{url}: a proxy URL takes no path")]
+    Path {
+        /// The URL refused.
+        url: String,
+    },
+    /// The URL carries user information.
+    #[error("{url}: a proxy URL takes no user information — no credential rides in it")]
+    UserInfo {
+        /// The URL refused.
+        url: String,
+    },
+    /// An IPv6 literal without its closing bracket.
+    #[error("{url}: the IPv6 literal has no closing bracket")]
+    UnclosedBracket {
+        /// The URL refused.
+        url: String,
+    },
+    /// A bracketed host that is no IPv6 address.
+    #[error("{url}: {host} is no IPv6 address")]
+    Ipv6 {
+        /// The URL refused.
+        url: String,
+        /// The host between the brackets.
+        host: String,
+    },
+    /// The URL names no port.
+    #[error("{url}: a proxy URL names its port")]
+    NoPort {
+        /// The URL refused.
+        url: String,
+    },
+    /// The port is not a number from 1 to 65535 without a leading zero.
+    #[error("{url}: {port:?} is no port")]
+    Port {
+        /// The URL refused.
+        url: String,
+        /// The port as written.
+        port: String,
+    },
+    /// The host is no host name or IPv4 address.
+    #[error("{url}: {host:?} is no host name or IPv4 address")]
+    Host {
+        /// The URL refused.
+        url: String,
+        /// The host as written.
+        host: String,
+    },
+    /// An entry of the no-proxy list is refused.
+    #[error("{entry:?}: {fault}")]
+    NoProxyEntry {
+        /// The entry as written.
+        entry: String,
+        /// What it breaks.
+        fault: NoProxyFault,
+    },
+    /// A credential for a proxy whose host is no loopback IP literal.
+    #[error(
+        "a credential goes only to a proxy on a loopback IP literal, 127.0.0.0/8 or ::1, and \
+         {proxy} is none: reach a proxy that demands authentication through a relay on the \
+         loopback"
+    )]
+    CredentialOffLoopback {
+        /// The proxy, as its URL.
+        proxy: String,
+    },
+    /// The username is empty.
+    #[error("the username is empty")]
+    EmptyUsername,
+    /// The username holds a `:`.
+    #[error("the username holds a ':', which Basic cannot carry")]
+    UsernameColon,
+    /// The username holds a control character.
+    #[error("the username holds a control character")]
+    UsernameControl,
+    /// The password holds a control character.
+    #[error("the password holds a control character")]
+    PasswordControl,
+}
+
+/// What an entry of the no-proxy list breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum NoProxyFault {
+    /// The entry is empty.
+    #[error("an empty entry names no host")]
+    Empty,
+    /// The entry holds a character outside ASCII.
+    #[error("an entry is ASCII alone — write a name in its xn-- form")]
+    NotAscii,
+    /// The entry holds brackets.
+    #[error("an entry takes no brackets — write an IPv6 address bare")]
+    Brackets,
+    /// The entry holds a wildcard.
+    #[error("an entry takes no wildcard — write a suffix as .example.com")]
+    Wildcard,
+    /// The entry ends with a dot.
+    #[error("an entry takes no trailing dot")]
+    TrailingDot,
+    /// A network whose address part is no IP address.
+    #[error("a network is an IP address and a prefix length")]
+    NetworkAddress,
+    /// A network whose prefix length is out of range.
+    #[error("the prefix length is 0 to {width}")]
+    PrefixLength {
+        /// The width of the address, 32 or 128.
+        width: u8,
+    },
+    /// A network with bits set past its prefix.
+    #[error("the network has bits set past its prefix")]
+    HostBits,
+    /// The entry carries a port.
+    #[error("an entry takes no port")]
+    Port,
+    /// The entry is none of the four forms.
+    #[error("an entry is a host name, a suffix, an IP address or a network")]
+    Form,
+}
+
+/// One HTTP proxy, reached by `CONNECT`, with the hosts a client connects to directly and the
+/// `Proxy-Authorization` value of Basic.
+// CLT-proxy-tunnel-in-fleet-transport §5; §4; §7.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Proxy {
     /// The host as the URL writes it, an IPv6 literal without its brackets.
@@ -22,11 +174,13 @@ pub struct Proxy {
     port: u16,
     /// The no-proxy list, in its order.
     bypass: Vec<Bypass>,
-    /// `Basic <base64 of username:password>`, wiped when it is dropped (§7).
+    /// `Basic <base64 of username:password>`, wiped when it is dropped.
+    // §7.
     authorization: Option<Zeroizing<String>>,
 }
 
-/// One entry of the no-proxy list (CLT-proxy-tunnel-in-fleet-transport §4).
+/// One entry of the no-proxy list.
+// CLT-proxy-tunnel-in-fleet-transport §4.
 #[derive(Clone, PartialEq, Eq)]
 enum Bypass {
     /// A host name, matched alone, ASCII case-insensitive.
@@ -40,27 +194,32 @@ enum Bypass {
 }
 
 impl Bypass {
-    /// Reads one entry, or a sentence naming what it breaks.
-    fn parse(entry: &str) -> Result<Bypass, String> {
-        let refuse = |why: &str| Err::<Bypass, _>(format!("{entry:?}: {why}"));
+    /// Reads one entry, or what it breaks.
+    fn parse(entry: &str) -> Result<Bypass, ProxyError> {
+        let refuse = |fault: NoProxyFault| {
+            Err::<Bypass, _>(ProxyError::NoProxyEntry {
+                entry: entry.to_owned(),
+                fault,
+            })
+        };
         if entry.is_empty() {
-            return refuse("an empty entry names no host");
+            return refuse(NoProxyFault::Empty);
         }
         if !entry.is_ascii() {
-            return refuse("an entry is ASCII alone — write a name in its xn-- form");
+            return refuse(NoProxyFault::NotAscii);
         }
         if entry.contains(['[', ']']) {
-            return refuse("an entry takes no brackets — write an IPv6 address bare");
+            return refuse(NoProxyFault::Brackets);
         }
         if entry.contains('*') {
-            return refuse("an entry takes no wildcard — write a suffix as .example.com");
+            return refuse(NoProxyFault::Wildcard);
         }
         if entry.ends_with('.') {
-            return refuse("an entry takes no trailing dot");
+            return refuse(NoProxyFault::TrailingDot);
         }
         if let Some((address, prefix)) = entry.split_once('/') {
             let Ok(address) = address.parse::<IpAddr>() else {
-                return refuse("a network is an IP address and a prefix length");
+                return refuse(NoProxyFault::NetworkAddress);
             };
             let width = if address.is_ipv4() { 32 } else { 128 };
             let prefix = prefix
@@ -68,9 +227,12 @@ impl Bypass {
                 .ok()
                 .filter(|p| *p <= width)
                 .filter(|_| prefix.bytes().all(|b| b.is_ascii_digit()))
-                .ok_or_else(|| format!("{entry:?}: the prefix length is 0 to {width}"))?;
+                .ok_or_else(|| ProxyError::NoProxyEntry {
+                    entry: entry.to_owned(),
+                    fault: NoProxyFault::PrefixLength { width },
+                })?;
             if bits(address) & !mask(width, prefix) != 0 {
-                return refuse("the network has bits set past its prefix");
+                return refuse(NoProxyFault::HostBits);
             }
             return Ok(Bypass::Network(address, prefix));
         }
@@ -78,14 +240,14 @@ impl Bypass {
             return Ok(Bypass::Address(address));
         }
         if entry.contains(':') {
-            return refuse("an entry takes no port");
+            return refuse(NoProxyFault::Port);
         }
         let (suffix, name) = match entry.strip_prefix('.') {
             Some(name) => (true, name),
             None => (false, entry),
         };
         if !is_name(name) {
-            return refuse("an entry is a host name, a suffix, an IP address or a network");
+            return refuse(NoProxyFault::Form);
         }
         let name = entry.to_ascii_lowercase();
         Ok(if suffix {
@@ -187,50 +349,61 @@ fn base64_into(bytes: impl Iterator<Item = u8>, out: &mut String) {
 }
 
 impl Proxy {
-    /// Reads a proxy URL of the form `http://<host>:<port>`, with an optional `/` after the port
-    /// (CLT-proxy-tunnel-in-fleet-transport §1). The host is a name or an IP literal, an IPv6
-    /// literal in brackets, and the port is explicit.
+    /// Reads a proxy URL of the form `http://<host>:<port>`, with an optional `/` after the port.
+    /// The host is a name or an IP literal, an IPv6 literal in brackets, and the port is explicit.
     ///
     /// # Errors
-    /// Returns a sentence naming what the URL breaks: another scheme, `https://` and `socks5://`
-    /// included, user information, a path, a query, a fragment, a missing or invalid port, or a
-    /// missing or invalid host.
-    pub fn parse(url: &str) -> Result<Proxy, String> {
+    /// Returns a [`ProxyError`] naming what the URL breaks: another scheme, `https://` and
+    /// `socks5://` included, user information, a path, a query, a fragment, a missing or invalid
+    /// port, or a missing or invalid host.
+    // CLT-proxy-tunnel-in-fleet-transport §1.
+    pub fn parse(url: &str) -> Result<Proxy, ProxyError> {
         let rest = url
             .get(..7)
             .filter(|scheme| scheme.eq_ignore_ascii_case("http://"))
             .map(|_| &url[7..]);
         let Some(rest) = rest else {
+            let url = url.to_owned();
             return Err(match url.split_once("://") {
-                Some((scheme, _)) => format!(
-                    "{url}: a proxy is reached over http:// alone, not {scheme}:// — write \
-                     http://<host>:<port>"
-                ),
-                None => format!("{url} is no URL — write http://<host>:<port>"),
+                Some((scheme, _)) => ProxyError::Scheme {
+                    scheme: scheme.to_owned(),
+                    url: url.clone(),
+                },
+                None => ProxyError::NoUrl { url },
             });
         };
         if url.contains('?') {
-            return Err(format!("{url}: a proxy URL takes no query"));
+            return Err(ProxyError::Query {
+                url: url.to_owned(),
+            });
         }
         if url.contains('#') {
-            return Err(format!("{url}: a proxy URL takes no fragment"));
+            return Err(ProxyError::Fragment {
+                url: url.to_owned(),
+            });
         }
         let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
         if !path.is_empty() && path != "/" {
-            return Err(format!("{url}: a proxy URL takes no path"));
+            return Err(ProxyError::Path {
+                url: url.to_owned(),
+            });
         }
         if authority.contains('@') {
-            return Err(format!(
-                "{url}: a proxy URL takes no user information — no credential rides in it"
-            ));
+            return Err(ProxyError::UserInfo {
+                url: url.to_owned(),
+            });
         }
         let (host, port) = match authority.strip_prefix('[') {
             Some(v6) => {
-                let (host, port) = v6
-                    .split_once(']')
-                    .ok_or_else(|| format!("{url}: the IPv6 literal has no closing bracket"))?;
-                host.parse::<Ipv6Addr>()
-                    .map_err(|_| format!("{url}: {host} is no IPv6 address"))?;
+                let (host, port) =
+                    v6.split_once(']')
+                        .ok_or_else(|| ProxyError::UnclosedBracket {
+                            url: url.to_owned(),
+                        })?;
+                host.parse::<Ipv6Addr>().map_err(|_| ProxyError::Ipv6 {
+                    url: url.to_owned(),
+                    host: host.to_owned(),
+                })?;
                 (host, port.strip_prefix(':'))
             }
             None => match authority.rsplit_once(':') {
@@ -238,15 +411,23 @@ impl Proxy {
                 None => (authority, None),
             },
         };
-        let port = port.ok_or_else(|| format!("{url}: a proxy URL names its port"))?;
+        let port = port.ok_or_else(|| ProxyError::NoPort {
+            url: url.to_owned(),
+        })?;
         let port = port
             .parse::<u16>()
             .ok()
             .filter(|port| *port != 0)
             .filter(|_| port.bytes().all(|b| b.is_ascii_digit()) && !port.starts_with('0'))
-            .ok_or_else(|| format!("{url}: {port:?} is no port"))?;
+            .ok_or_else(|| ProxyError::Port {
+                url: url.to_owned(),
+                port: port.to_owned(),
+            })?;
         if !authority.starts_with('[') && !is_name(host) {
-            return Err(format!("{url}: {host:?} is no host name or IPv4 address"));
+            return Err(ProxyError::Host {
+                url: url.to_owned(),
+                host: host.to_owned(),
+            });
         }
         Ok(Proxy {
             host: host.to_string(),
@@ -256,8 +437,8 @@ impl Proxy {
         })
     }
 
-    /// This proxy with the no-proxy list `entries`: the hosts a client connects to directly
-    /// (CLT-proxy-tunnel-in-fleet-transport §4). An entry is one of:
+    /// This proxy with the no-proxy list `entries`: the hosts a client connects to directly. An
+    /// entry is one of:
     ///
     /// - a host name, such as `fleet.example.com`, which matches that name alone, ASCII
     ///   case-insensitive;
@@ -271,10 +452,11 @@ impl Proxy {
     /// host written as an address. The entries replace any this proxy had.
     ///
     /// # Errors
-    /// Returns a sentence naming the first entry that is empty, carries a port, brackets, a
-    /// wildcard or a trailing dot, holds a character outside ASCII, has a prefix length out of
-    /// range or bits set past its prefix, or is none of the four forms.
-    pub fn bypassing<I, S>(mut self, entries: I) -> Result<Proxy, String>
+    /// Returns [`ProxyError::NoProxyEntry`] naming the first entry that is empty, carries a port,
+    /// brackets, a wildcard or a trailing dot, holds a character outside ASCII, has a prefix length
+    /// out of range or bits set past its prefix, or is none of the four forms.
+    // CLT-proxy-tunnel-in-fleet-transport §4.
+    pub fn bypassing<I, S>(mut self, entries: I) -> Result<Proxy, ProxyError>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
@@ -286,34 +468,33 @@ impl Proxy {
         Ok(self)
     }
 
-    /// This proxy with Basic authentication: every `CONNECT` carries `Proxy-Authorization:
-    /// Basic` of `username` and `password` (RFC 7617). The value is built here, once, and held in
-    /// a buffer wiped when it is dropped (CLT-proxy-tunnel-in-fleet-transport §7).
+    /// This proxy with Basic authentication: every `CONNECT` carries `Proxy-Authorization: Basic`
+    /// of `username` and `password` (RFC 7617). The value is built here, once, and held in a buffer
+    /// wiped when it is dropped.
     ///
     /// # Errors
-    /// Returns a sentence when the proxy's host is no loopback IP literal, in `127.0.0.0/8` or
-    /// `::1`: a credential goes over `http://` to the loopback alone (specification Q-1). It also
-    /// refuses an empty username, a username with a `:`, and a username or password with a
-    /// control character; the sentence never holds the password.
-    pub fn with_basic(mut self, username: &str, password: &str) -> Result<Proxy, String> {
+    /// Returns a [`ProxyError`] when the proxy's host is no loopback IP literal, in `127.0.0.0/8`
+    /// or `::1`: a credential goes over `http://` to the loopback alone. It also refuses an empty
+    /// username, a username with a `:`, and a username or password with a control character; the
+    /// error never holds the password.
+    // CLT-proxy-tunnel-in-fleet-transport §7; specification Q-1.
+    pub fn with_basic(mut self, username: &str, password: &str) -> Result<Proxy, ProxyError> {
         if !matches!(self.host.parse::<IpAddr>(), Ok(ip) if ip.is_loopback()) {
-            return Err(format!(
-                "a credential goes only to a proxy on a loopback IP literal, 127.0.0.0/8 or ::1, \
-                 and {self} is none: reach a proxy that demands authentication through a relay \
-                 on the loopback"
-            ));
+            return Err(ProxyError::CredentialOffLoopback {
+                proxy: self.to_string(),
+            });
         }
         if username.is_empty() {
-            return Err("the username is empty".to_string());
+            return Err(ProxyError::EmptyUsername);
         }
         if username.contains(':') {
-            return Err("the username holds a ':', which Basic cannot carry".to_string());
+            return Err(ProxyError::UsernameColon);
         }
         if username.chars().any(char::is_control) {
-            return Err("the username holds a control character".to_string());
+            return Err(ProxyError::UsernameControl);
         }
         if password.chars().any(char::is_control) {
-            return Err("the password holds a control character".to_string());
+            return Err(ProxyError::PasswordControl);
         }
         let plain = username.len() + 1 + password.len();
         // Sized up front: a reallocation would free a copy of the value unwiped.
@@ -363,11 +544,11 @@ impl Proxy {
         self.port
     }
 
-    /// Whether a connection to `url` goes through this proxy: the one decision every transport of
-    /// a client takes (CLT-proxy-tunnel-in-fleet-transport §9). A host that is a loopback IP
-    /// literal, in `127.0.0.0/8` or `::1`, never does (§3), nor a host the no-proxy list names
-    /// (§4); every other host does, a host name included, `localhost` too. No name is resolved
-    /// to decide.
+    /// Whether a connection to `url` goes through this proxy: the one decision every transport of a
+    /// client takes. A host that is a loopback IP literal, in `127.0.0.0/8` or `::1`, never does,
+    /// nor a host the no-proxy list names; every other host does, a host name included, `localhost`
+    /// too. No name is resolved to decide.
+    // CLT-proxy-tunnel-in-fleet-transport §9; §3; §4.
     #[must_use]
     pub fn tunnels(&self, url: &str) -> bool {
         let host = crate::loopback::host_of(url);
@@ -387,8 +568,8 @@ impl std::fmt::Display for Proxy {
 }
 
 impl std::fmt::Debug for Proxy {
-    /// The URL, the no-proxy list and whether a credential rides along: never the credential
-    /// (CLT-proxy-tunnel-in-fleet-transport §7).
+    /// The URL, the no-proxy list and whether a credential rides along: never the credential.
+    // CLT-proxy-tunnel-in-fleet-transport §7.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Proxy")
             .field("url", &self.to_string())
@@ -481,7 +662,7 @@ mod tests {
             ("http://proxy.corp:03128", "port"),
             ("http://proxy.corp:0080", "port"),
         ] {
-            let error = Proxy::parse(url).expect_err(url);
+            let error = Proxy::parse(url).expect_err(url).to_string();
             assert!(error.contains(names), "{url}: {error}");
         }
     }
@@ -614,7 +795,8 @@ mod tests {
             let error = Proxy::parse("http://proxy.corp:3128")
                 .expect("proxy")
                 .bypassing(["fine.example", entry])
-                .expect_err(entry);
+                .expect_err(entry)
+                .to_string();
             assert!(error.contains(&format!("{entry:?}")), "{entry}: {error}");
             assert!(error.contains(says), "{entry}: {error}");
         }
@@ -664,13 +846,18 @@ mod tests {
             let error = Proxy::parse(url)
                 .expect("proxy")
                 .with_basic("fleet", "secret")
-                .expect_err(url);
+                .expect_err(url)
+                .to_string();
             assert!(error.contains("loopback"), "{url}: {error}");
             assert!(!error.contains("secret"), "{url}: {error}");
         }
         let loopback = Proxy::parse("http://127.0.0.1:3128").expect("proxy");
         for (user, password) in [("", "pw"), ("a:b", "pw"), ("a\tb", "pw"), ("a", "p\u{7f}w")] {
-            let error = loopback.clone().with_basic(user, password).expect_err(user);
+            let error = loopback
+                .clone()
+                .with_basic(user, password)
+                .expect_err(user)
+                .to_string();
             assert!(!error.contains("pw"), "{error}");
         }
     }

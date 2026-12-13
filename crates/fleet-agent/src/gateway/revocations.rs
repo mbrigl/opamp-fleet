@@ -222,7 +222,8 @@ async fn fetch_within(
         &crate::connection::tls::client_tls(config)?,
         hivevm_tls::client::Timeouts::Total(Duration::from_secs(30)),
         config.http_proxy(),
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-bootstrap-ca-optional §3).
     let mut request = client.get(&url);
     if let Some(etag) = list.etag() {

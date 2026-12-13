@@ -599,7 +599,7 @@ fn forward_shutdown(mut global: Shutdown, stop_tx: watch::Sender<bool>) {
 fn install_target(
     program_path: Option<std::path::PathBuf>,
     member: Option<&'static str>,
-    links: &'static [fleet_util::tree::KeptLink],
+    links: &'static [hivevm_archive::tree::KeptLink],
     supervisor_dir: &std::path::Path,
     program: &std::path::Path,
 ) -> crate::supervisor::ports::InstallTarget {
@@ -1081,7 +1081,7 @@ mod tests {
         };
 
         let mut hybrid = keyed(toml::from_str(&claimed).expect("parse"));
-        hybrid.package_key_ml_dsa = Some(vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]);
+        hybrid.package_key_ml_dsa = Some(vec![0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN]);
         let both = reported(&hybrid);
         assert_eq!(both.len(), 2, "the Client's own Agent and the Supervisor's");
         assert!(

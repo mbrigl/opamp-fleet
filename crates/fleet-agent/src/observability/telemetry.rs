@@ -1481,6 +1481,7 @@ fn exporter_client(
                 hivevm_tls::client::Timeouts::Total(EXPORT_TIMEOUT),
                 config.http_proxy(),
             )
+            .map_err(|e| e.to_string())
         })
         .map_err(|e| format!("{field}: {e}"))?;
     // Captured here, on the runtime thread that applies the offer — the exporter thread this is

@@ -1,5 +1,5 @@
-//! One OpAMP server endpoint, for every surface that speaks the Server side of the protocol
-//! (DEV-ten-crates-drivers-apart §5). Behind the `server` feature.
+//! One OpAMP server endpoint, for every surface that speaks the Server side of the protocol. Behind
+//! the `server` feature.
 //!
 //! This crate carries the communication and nothing else: it tells a WebSocket upgrade from a
 //! plain-HTTP exchange as the specification describes, applies the media type, gzip and the
@@ -11,9 +11,11 @@
 //!
 //! [`router`] hands out an axum [`Router`], so a surface can add its admission layers and
 //! neighbouring routes. `hivevm_transport::server::listen` serves the result, with its TLS and its
-//! bounds on connection setup (DEV-ten-crates-drivers-apart §6). A WebSocket is upgraded through
-//! `hivevm_transport::server::upgrade`, which holds the session to the listener's floors and drain;
-//! the session loop around the [`Handler`] is this crate's (DEV-ten-crates-drivers-apart §5).
+//! bounds on connection setup. A WebSocket is upgraded through `hivevm_transport::server::upgrade`,
+//! which holds the session to the listener's floors and drain; the session loop around the
+//! [`Handler`] is this crate's.
+
+// DEV-ten-crates-drivers-apart §5; DEV-ten-crates-drivers-apart §6.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -277,7 +279,8 @@ fn peer_of(extensions: &Extensions) -> Option<SocketAddr> {
 /// The WebSocket upgrade, on `hivevm-transport`'s paced upgrade: it checks the request, the handler
 /// accepts or refuses the connection, and the upgrade answers it and takes the connection over
 /// through hyper, so that `hivevm-opamp` reads the frames itself and can judge a message by its
-/// data (DEV-ten-crates-drivers-apart §5).
+/// data.
+// DEV-ten-crates-drivers-apart §5.
 async fn upgrade<H: Handler>(
     State(endpoint): State<Arc<Endpoint<H>>>,
     request: Request,
@@ -583,8 +586,9 @@ where
 
 /// Sends a close frame with `hivevm-transport`'s [`Socket::close`], unless the application cuts the
 /// connection while it waits for the peer: a close frame the peer does not take ends nothing once
-/// the connection is cut (SEC-writes-held-to-pace-floor §4). A close that went out is followed by
-/// the socket's read of what the peer still sends, which its own bounds end, not the cut.
+/// the connection is cut. A close that went out is followed by the socket's read of what the peer
+/// still sends, which its own bounds end, not the cut.
+// SEC-writes-held-to-pace-floor §4.
 async fn close_or_cut<O: Outbound, S>(
     socket: &mut Socket<S>,
     frame: Option<CloseFrame>,

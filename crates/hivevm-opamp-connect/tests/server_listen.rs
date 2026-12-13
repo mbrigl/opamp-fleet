@@ -722,7 +722,7 @@ struct Writing {
     handle: Handle,
     told: Told,
     loud: std::sync::Arc<Loud>,
-    serving: tokio::task::JoinHandle<std::io::Result<()>>,
+    serving: tokio::task::JoinHandle<Result<(), hivevm_transport::server::listen::ServeError>>,
 }
 
 fn spawn_writing() -> Writing {

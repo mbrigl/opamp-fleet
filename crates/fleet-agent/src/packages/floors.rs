@@ -98,7 +98,7 @@ pub fn verifies_pair(
     // Each half by its own length, as the Server takes them: two halves of other lengths that
     // add up to a pair's are no pair.
     if ed25519.len() != fleet_core::package::ED25519_SIGNATURE_LEN
-        || ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+        || ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN
     {
         return false;
     }
@@ -129,12 +129,11 @@ pub fn verifies(key: &[u8], agent_type: &str, floor: &Floor) -> bool {
         return false;
     };
     fleet_core::version::is_semver(&floor.version)
-        && ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-            .verify(
-                &fleet_core::package::floor_statement(agent_type, &floor.version),
-                &signature,
-            )
-            .is_ok()
+        && hivevm_pki::read::ed25519_verifies(
+            key,
+            &fleet_core::package::floor_statement(agent_type, &floor.version),
+            &signature,
+        )
 }
 
 /// The floors kept on the filesystem, and their fetch.
@@ -166,7 +165,7 @@ impl FloorFile {
     #[must_use]
     pub fn open(state_dir: &Path, key: Option<Vec<u8>>) -> Self {
         let path = state_dir.join(FILE);
-        let kept = match fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES) {
+        let kept = match hivevm_nofollow::read(&path, hivevm_nofollow::MAX_READ_BYTES) {
             Ok(bytes) => parse_kept(&bytes),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Floors::new()),
             Err(e) => Err(e.to_string()),
@@ -398,7 +397,8 @@ pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, St
         &crate::connection::tls::client_tls(config)?,
         hivevm_tls::client::Timeouts::Total(FETCH_TIMEOUT),
         config.http_proxy(),
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     let response = client
         .get(&url)
         .send()
@@ -890,7 +890,7 @@ mod tests {
         let config = ClientConfig::load(&path).expect("config");
 
         let floors = file(dir.path(), &operator).with_ml_dsa_key(
-            Some(vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]),
+            Some(vec![0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN]),
             false,
         );
         floors.update(&config).await;

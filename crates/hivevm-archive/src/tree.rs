@@ -1,18 +1,18 @@
-//! The links a kind's tree package keeps as links
-//! (OPS-operator-program-fleetctl §27,
-//! PKG-signed-packages-and-delivery §57).
+//! The links a tree keeps as links.
 //!
-//! A tree package carries no link, with one exception a kind decides: an absolute link it names
-//! by its exact path in the tree and its exact target, such as a program loader an upstream tree
-//! reaches on the host it runs on. `opamp-fleetctl` packs exactly those as links and refuses every
-//! other link that leads out of the tree; the Client creates exactly those and refuses any other
-//! link. Both ends hold a link against the kind's list with [`is_kept`], so they cannot disagree
-//! on what matches.
+//! A tree carries no link, with one exception its caller decides: an absolute link it names by its
+//! exact path in the tree and its exact target, such as a program loader an upstream tree reaches
+//! on the host it runs on. A packer packs exactly those as links and refuses every other link that
+//! leads out of the tree; [`crate::extract_tree`] creates exactly those and refuses any other link.
+//! Both hold a link against the same list with [`is_kept`], so they cannot disagree on what
+//! matches.
+
+// OPS-operator-program-fleetctl §27; PKG-signed-packages-and-delivery §57.
 
 use std::ffi::OsStr;
 use std::path::Path;
 
-/// One absolute link a kind's tree keeps: where it sits in the tree, as `/`-separated components
+/// One absolute link a tree keeps: where it sits in the tree, as `/`-separated components
 /// relative to the tree's root (`runtime/lib64/ld-linux-x86-64.so.2`), and the absolute target it
 /// names, byte for byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub struct KeptLink {
 /// Whether a link at `path` in the tree, relative to its root, naming `target` is one of `kept`:
 /// its path has exactly the components a kept link names and its target is exactly that link's
 /// absolute target. A relative target never matches, and neither does a kept link whose own path
-/// is not plain relative components, so a kind's mistake keeps nothing.
+/// is not plain relative components, so a caller's mistake keeps nothing.
 #[must_use]
 pub fn is_kept(kept: &[KeptLink], path: &Path, target: &Path) -> bool {
     kept.iter().any(|link| {
