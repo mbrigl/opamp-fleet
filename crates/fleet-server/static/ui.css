@@ -1,8 +1,8 @@
 /* The quiet look: a fleet console is watched for hours and read for exceptions, so the page
-   stays still and only state is loud. Surfaces are warm ivory with white panels; the action you
-   press is ink, not a brand colour, so no hue on the page competes with what a badge says.
-   Colour means three things: the state of an Agent or an act (green, amber, red, gray, each a
-   tint with its own dot), what is selected (clay), and a link (blue). Hierarchy is carried by type —
+   stays still and only state is loud. Surfaces are warm ivory with white panels. Colour means two
+   things: the state of an Agent or an act (green, amber, red, gray, each a tint with its own dot),
+   and one accent, a warm rust, for what you act on or have picked: a link, the primary button,
+   the selected row, and the focus ring. Hierarchy is carried by type —
    weight, size, tracking and a monospace face with tabular figures for every identifier and
    number — rather than by boxes and lines; the lines that remain are hairlines.
 
@@ -20,13 +20,12 @@
   --text: #141413;
   --muted: #6b6a65;
   --faint: #6f6e68;
-  --link: #2b5fc7;
-  /* The action is ink: the darkest thing on the page, so it is found without a colour. */
-  --primary: #141413;
-  --primary-fg: #ffffff;
-  --primary-hover: #3d3d3a;
-  /* What is picked, expanded, or being edited — and the focus ring, which points the same way. */
-  --accent: #b5522f;
+  /* The one accent, a warm rust: a link, the primary button, what is picked, expanded, or being
+     edited, and the focus ring, which points the same way. The link is a step darker, to read as
+     text on every row. */
+  --link: #a3461f;
+  --accent: #b4532a;
+  --accent-hover: #9a4421;
   --accent-fg: #ffffff;
   --accent-text: #a3482a;
   --accent-tint: #f9ece6;
@@ -56,7 +55,7 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* An effective configuration's colours (SRV-ui-colours-with-shiki): keys in ink, values in the namespace hues
-     no state uses, comments muted, so neither a state nor the selection's clay appears. */
+     no state uses, comments muted, so neither a state nor the accent appears. */
   --shiki-foreground: #141413;
   --shiki-background: #faf9f5;
   --shiki-token-keyword: #141413;
@@ -82,12 +81,12 @@
   --text: #faf9f5;
   --muted: #a6a39b;
   --faint: #a39f96;
-  --link: #7aa7f5;
-  --primary: #faf9f5;
-  --primary-fg: #1f1e1d;
-  --primary-hover: #ffffff;
-  --accent: #d97757;
-  --accent-fg: #1a1915;
+  /* The rust lifted for charcoal; the primary button's text is dark, as white on it reads below
+     4.5:1. */
+  --link: #e8946a;
+  --accent: #d9774f;
+  --accent-hover: #e58a63;
+  --accent-fg: #1c1b19;
   --accent-text: #e8a184;
   --accent-tint: #3a2a22;
   --row-current: #353432;
@@ -159,8 +158,11 @@ body {
   font: inherit; font-size: 13.5px; font-weight: 550; cursor: pointer; white-space: nowrap;
   transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
 }
-.btn-primary { background: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-sm); }
-.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary {
+  background: var(--accent); color: var(--accent-fg); border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-ghost { background: var(--panel); color: var(--text); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
 .btn-ghost:hover { border-color: var(--faint); }
 /* The rollout act, wearing the Healthy badge's tint and its shape, pressable. Hover deepens it
@@ -179,7 +181,7 @@ body {
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
 
 /* Tabs: a segmented control. The managements are places, not actions, so the active one is
-   lifted out of its track rather than coloured; clay stays reserved for what is selected
+   lifted out of its track rather than coloured; the accent stays for what is picked or acted on
    *within* a section. */
 .tabs {
   display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 24px; max-width: 100%; overflow-x: auto;
@@ -286,8 +288,8 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr.agent { cursor: pointer; }
 tbody tr.agent.current td, tbody tr.detail td { border-bottom: 0; }
 tbody tr.detail.last td { border-bottom: 1px solid var(--border); }
-/* The current Agent: clay, because it is what is being looked at — the accent, not the
-   primary — as a bar on the row's edge and a wash barely off the panel, so no cell content has
+/* The current Agent: the accent, because it is what is being looked at, as a bar on the
+   row's edge and a wash barely off the panel, so no cell content has
    to change colour and the chips on it keep their own. Its detail rows share the wash, so the
    group reads as one. */
 tbody tr.agent.current td, tbody tr.detail td { background: var(--row-current); }
@@ -300,7 +302,7 @@ td.chk, th.chk { width: 40px; }
 input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 
 .name { color: var(--link); font-weight: 600; text-decoration: none; }
-.name:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
 td .sub, .uid { font-family: var(--mono); }
 /* The UID is long and rarely read, but must be selectable when it is: one line, its own text
@@ -327,7 +329,7 @@ td .sub, .uid { font-family: var(--mono); }
 th.status, td.status { width: 180px; min-width: 180px; }
 .pill.solid-green { background: var(--ok-bg); color: var(--ok-fg); box-shadow: none; }
 /* The badge that heads a detail row. The accent, because these rows exist only under the
-   current Agent — the same clay that marks its row as the one being looked at. */
+   current Agent — the same accent that marks its row as the one being looked at. */
 .pill.violet { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
 .pill.green { background: var(--soft-green-bg); color: var(--soft-green-fg); }
 .pill.gray { background: var(--soft-gray-bg); color: var(--soft-gray-fg); }

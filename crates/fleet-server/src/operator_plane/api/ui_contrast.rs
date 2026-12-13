@@ -1,13 +1,17 @@
-//! The contrast of the bundled UI's text, computed from the colours `static/ui.css` defines.
+//! The contrast of the bundled UI's text and focus ring, computed from the colours
+//! `static/ui.css` defines.
 //!
 //! The stylesheet promises that every pair of a text and the surface it is written on reads at
-//! 4.5:1 or more, WCAG 2.2's level AA for normal text, and that the attribute namespaces' chips
-//! read at 7:1. The look is light, with dark as the other theme, so each pair is checked in both.
+//! 4.5:1 or more, WCAG 2.2's level AA for normal text, that the focus ring reads at 3:1 against
+//! each surface it is drawn on, AA for a part that is not text, and that the attribute
+//! namespaces' chips read at 7:1. The look is light, with dark as the other theme, so each pair
+//! is checked in both.
 //! A review once found `--faint` at about 3.5:1 against that promise; this decides it instead.
 
 const UI_CSS: &str = include_str!("../../../static/ui.css");
 
-/// Each text the page writes, the surface it is written on, and the contrast it needs.
+/// Each text the page writes, or the focus ring it draws, the surface under it, and the contrast
+/// it needs.
 const PAIRS: &[(&str, &str, f64)] = &[
     ("text", "bg", 4.5),
     ("text", "panel", 4.5),
@@ -28,13 +32,19 @@ const PAIRS: &[(&str, &str, f64)] = &[
     ("link", "panel", 4.5),
     ("link", "row-current", 4.5),
     ("link", "row-hover", 4.5),
-    ("primary-fg", "primary", 4.5),
-    ("primary-fg", "primary-hover", 4.5),
+    // The primary button, at rest and under the pointer.
     ("accent-fg", "accent", 4.5),
+    ("accent-fg", "accent-hover", 4.5),
+    // The focus ring, a non-text part, against each surface it is drawn on.
+    ("accent", "bg", 3.0),
+    ("accent", "panel", 3.0),
+    ("accent", "sunken", 3.0),
+    ("accent", "row-current", 3.0),
+    ("accent", "row-hover", 3.0),
     ("accent-text", "accent-tint", 4.5),
     ("accent-text", "panel", 4.5),
     ("accent-text", "bg", 4.5),
-    // A name or a configuration under the pointer, in a row.
+    // A configuration under the pointer, in a row.
     ("accent-text", "row-current", 4.5),
     ("accent-text", "row-hover", 4.5),
     // A refusal and a required field's caption, on the panel.
@@ -118,7 +128,7 @@ fn the_contrast_is_wcag_s() {
 }
 
 /// Every text of the UI reads on its surface at the contrast the stylesheet promises, in light
-/// and in dark: 4.5:1, and 7:1 for the attribute namespaces' chips.
+/// and in dark: 4.5:1, 3:1 for the focus ring, and 7:1 for the attribute namespaces' chips.
 #[test]
 fn every_text_of_the_ui_reads_at_the_contrast_it_promises() {
     let light = colours(":root");
