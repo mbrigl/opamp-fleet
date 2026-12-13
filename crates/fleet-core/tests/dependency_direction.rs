@@ -4193,6 +4193,45 @@ fn unparen(expr: &syn::Expr) -> &syn::Expr {
     }
 }
 
+/// The types whose own methods read `self.ml_dsa_65` in the shipped code `file`: the holders of
+/// a capability answer. A field of that name on another type, as the ML-DSA-65 half of a
+/// signature pair, is no answer.
+fn holders(file: &syn::File) -> BTreeSet<String> {
+    struct Holders(Option<String>, BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Holders {
+        fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+            let outer = self.0.replace(type_name(&item.self_ty).unwrap_or_default());
+            syn::visit::visit_item_impl(self, item);
+            self.0 = outer;
+        }
+        fn visit_expr_field(&mut self, field: &'ast syn::ExprField) {
+            if reads_held(field) {
+                if let Some(name) = self.0.clone().filter(|n| !n.is_empty()) {
+                    self.1.insert(name);
+                }
+            }
+            syn::visit::visit_expr_field(self, field);
+        }
+    }
+    let mut found = Holders(None, BTreeSet::new());
+    syn::visit::Visit::visit_file(&mut found, file);
+    found.1
+}
+
+/// The last segment of the path `ty` names, as an `impl` block names its type.
+fn type_name(ty: &syn::Type) -> Option<String> {
+    match ty {
+        syn::Type::Path(path) => path.path.segments.last().map(|s| s.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// Whether `field` is `self.ml_dsa_65`.
+fn reads_held(field: &syn::ExprField) -> bool {
+    matches!(unparen(&field.base), syn::Expr::Path(path) if path.path.is_ident("self"))
+        && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY)
+}
+
 /// What the innermost function around a call knows of [`CAPABILITY`]: the answer it takes as a
 /// check of its own, which it may pass on, and what a `let` of that name in its body binds.
 #[derive(Clone, Default)]
@@ -4205,7 +4244,8 @@ struct Scope {
 /// capability argument is not the answer the check is due, by its line in `shown`. An argument
 /// passes when it is that answer's call; the parameter [`CAPABILITY`] of the function around it,
 /// itself a check due the same answer; a `let` of that name bound to the call; or a value the type
-/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true`. A call
+/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true` for a type of
+/// `holders`; a field of that name on another type is no answer and is not read. A call
 /// matches a function of `checks` by its name and its count of arguments, in `krate` or a crate of
 /// `visible`. The reader knows no types: where a function that is no check matches the call too,
 /// as `check` does, the call is judged only when its argument is a capability's, a `bool` literal,
@@ -4217,6 +4257,7 @@ fn capability_breaks(
     checks: &[Check],
     due: &dyn Fn(&str, &str) -> Option<Answer>,
     visible: &[String],
+    holders: &BTreeSet<String>,
 ) -> Vec<String> {
     struct Calls<'a> {
         krate: &'a str,
@@ -4224,6 +4265,8 @@ fn capability_breaks(
         checks: &'a [Check],
         due: &'a dyn Fn(&str, &str) -> Option<Answer>,
         visible: &'a [String],
+        holders: &'a BTreeSet<String>,
+        within: Option<String>,
         scopes: Vec<Scope>,
         found: Vec<String>,
     }
@@ -4300,13 +4343,7 @@ fn capability_breaks(
                 }
                 _ => None,
             });
-            let on_self = |base: &syn::Expr| match unparen(base) {
-                syn::Expr::Path(path) => path.path.is_ident("self"),
-                _ => false,
-            };
-            let held = matches!(arg, syn::Expr::Field(field)
-                if on_self(&field.base)
-                    && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY));
+            let held = matches!(arg, syn::Expr::Field(field) if reads_held(field));
             let capability = matches!(
                 arg,
                 syn::Expr::Lit(syn::ExprLit {
@@ -4327,6 +4364,11 @@ fn capability_breaks(
         }
     }
     impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
+        fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+            let outer = std::mem::replace(&mut self.within, type_name(&item.self_ty));
+            syn::visit::visit_item_impl(self, item);
+            self.within = outer;
+        }
         fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
             self.enter(&item.sig, &item.block);
             syn::visit::visit_item_fn(self, item);
@@ -4361,7 +4403,13 @@ fn capability_breaks(
             syn::visit::visit_expr_call(self, call);
         }
         fn visit_expr_struct(&mut self, literal: &'ast syn::ExprStruct) {
-            for field in &literal.fields {
+            let named = literal.path.segments.last().map(|s| s.ident.to_string());
+            let named = match named.as_deref() {
+                Some("Self") => self.within.clone(),
+                _ => named,
+            };
+            let holds = named.is_some_and(|n| self.holders.contains(&n));
+            for field in literal.fields.iter().filter(|_| holds) {
                 let syn::Member::Named(member) = &field.member else {
                     continue;
                 };
@@ -4399,6 +4447,8 @@ fn capability_breaks(
         checks,
         due,
         visible,
+        holders,
+        within: None,
         scopes: Vec::new(),
         found: Vec::new(),
     };
@@ -4447,9 +4497,11 @@ fn production_passes_each_capability_check_its_run_time_answer() {
     let inherited = workspace_dependencies();
     let mut files = Vec::new();
     let mut checks = Vec::new();
+    let mut held = BTreeSet::new();
     for krate in PRODUCTS {
         for (path, file) in source::production_files(&crates_dir().join(krate).join("src")) {
             checks.extend(signatures(krate, &file));
+            held.extend(holders(&file));
             files.push((*krate, path, file));
         }
     }
@@ -4482,6 +4534,7 @@ fn production_passes_each_capability_check_its_run_time_answer() {
             &checks,
             &due_answer,
             &visible,
+            &held,
         ));
     }
     assert!(
@@ -4570,8 +4623,10 @@ required-features = ["server"]
 /// `hivevm-pki`'s is due; it lets pass the answer due, a check forwarding its own parameter, a
 /// `let` bound to the answer, a value the type holds, a call with another count of arguments, and
 /// test code. It finds a struct literal that sets the field `ml_dsa_65` to `true`, not to `false`
-/// or the parameter. Where a function that is no check shares a check's name and count, it still
-/// finds a literal.
+/// or the parameter, on a type that holds the answer, by its name or as `Self`, and not on a type
+/// whose field of that name is no answer, as a refusal of a signature pair. Where a function that
+/// is no check shares a check's name and count, it still finds a literal; a function that takes
+/// the parameter is a check, beside such a field.
 #[test]
 fn the_capability_reader_finds_a_literal_and_the_wrong_answer() {
     let src = r##"
@@ -4604,8 +4659,21 @@ fn held(ml_dsa_65: bool) {
 mod tests {
     fn t() { config.checked(path, true); }
 }
+impl Ca {
+    fn kinds(&self) -> bool { self.ml_dsa_65 }
+    fn fresh() -> Self { Self { ml_dsa_65: true } }
+}
+enum PairRefusal { Invalid { ed25519: bool, ml_dsa_65: bool } }
+fn refused(ed25519: bool) -> PairRefusal { PairRefusal::Invalid { ed25519, ml_dsa_65: true } }
+fn verify(pair: &[u8], ml_dsa_65: bool) {}
+fn pairs() { verify(&[], true); }
 "##;
     let file = source::shipped(src).expect("parses");
+    let held = holders(&file);
+    assert_eq!(
+        held,
+        BTreeSet::from(["Beside".to_string(), "Ca".to_string()])
+    );
     let checks: Vec<Check> = [
         ("checked", true, 2, Some(1)),
         ("check_ml_dsa_key", true, 1, Some(0)),
@@ -4614,6 +4682,7 @@ mod tests {
         ("rustls_config", true, 1, Some(0)),
         ("check", true, 1, Some(0)),
         ("check", true, 1, None),
+        ("verify", false, 2, Some(1)),
     ]
     .into_iter()
     .map(|(name, receiver, params, at)| Check {
@@ -4631,8 +4700,8 @@ mod tests {
             Answer::Pki
         })
     };
-    let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[]);
-    assert_eq!(found.len(), 7, "{found:#?}");
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[], &held);
+    assert_eq!(found.len(), 9, "{found:#?}");
     assert!(found[0].starts_with("f.rs:3: `checked` is passed `true`"));
     assert!(found[1].starts_with("f.rs:4: `check_ml_dsa_key` is passed `true`"));
     assert!(found[2].starts_with("f.rs:5: `in_dir` is passed `true`"));
@@ -4641,6 +4710,8 @@ mod tests {
     assert!(found[4].starts_with("f.rs:7: `rustls_config` is passed `false`"));
     assert!(found[5].starts_with("f.rs:13: `check` is passed `true`"));
     assert!(found[6].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[7].starts_with("f.rs:33: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[8].starts_with("f.rs:38: `verify` is passed `true`"));
     // A check of a crate the caller does not depend on is not the function it calls.
     let elsewhere: Vec<Check> = checks
         .iter()
@@ -4649,9 +4720,10 @@ mod tests {
             ..c.clone()
         })
         .collect();
-    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[]);
-    assert_eq!(found.len(), 1, "{found:#?}");
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[], &held);
+    assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
+    assert!(found[1].starts_with("f.rs:33: the field `ml_dsa_65` is set to `true`"));
     // The functions the reader finds, and among them the checks by their parameter.
     let defined = signatures("fleet-agent", &file);
     let found: Vec<(&str, bool, usize, Option<usize>)> = defined
@@ -4665,7 +4737,12 @@ mod tests {
             ("in_dir", false, 2, Some(1)),
             ("held", true, 0, None),
             ("check", true, 1, None),
-            ("held", false, 1, Some(0))
+            ("held", false, 1, Some(0)),
+            ("kinds", true, 0, None),
+            ("fresh", false, 0, None),
+            ("refused", false, 1, None),
+            ("verify", false, 2, Some(1)),
+            ("pairs", false, 0, None)
         ]
     );
 }
