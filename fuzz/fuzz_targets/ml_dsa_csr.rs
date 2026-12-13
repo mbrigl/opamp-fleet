@@ -8,6 +8,6 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(Some(request)) = ml_dsa::request(data) {
-        assert_eq!(ml_dsa::request(data), Ok(Some(request)));
+        assert_eq!(ml_dsa::request(data).ok(), Some(Some(request)));
     }
 });

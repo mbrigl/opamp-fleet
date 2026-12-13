@@ -315,11 +315,11 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
             ))
         }
     };
-    let certificate =
-        hivevm_tls::first_certificate(&identity.cert_pem).map_err(|e| in_file(cert_file, &e.to_string()))?;
+    let certificate = hivevm_tls::first_certificate(&identity.cert_pem)
+        .map_err(|e| in_file(cert_file, &e.to_string()))?;
     let (_, parsed) = X509Certificate::from_der(certificate.as_ref())
         .map_err(|e| format!("cannot parse {}: {e}", cert_file.display()))?;
-    if parsed.public_key().raw != key.spki()?.as_slice() {
+    if parsed.public_key().raw != key.spki().map_err(|e| e.to_string())?.as_slice() {
         return Err(format!(
             "[tls] key_file_ml_dsa {} is not the key of cert_file_ml_dsa {}",
             key_file.display(),

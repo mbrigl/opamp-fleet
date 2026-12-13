@@ -1,31 +1,29 @@
 //! What a certificate signing request asks for, read with `x509-parser`: the strict decode of a
-//! request and the reading of a URI it requests (DEV-ten-crates-drivers-apart §24).
+//! request and the reading of a URI it requests.
 //!
 //! A request arrives as PEM and is decoded once, strictly, by [`der`]: every proof, every claim and
 //! the key that is signed are then read from those same bytes. Two PEM readers can pick different
 //! blocks out of one input, and a proof read through one would then cover a key the other hands
 //! on to be signed.
 
-/// The one PEM label a certificate signing request is taken under.
-const LABEL: &str = "CERTIFICATE REQUEST";
+// DEV-ten-crates-drivers-apart §24.
+
+use crate::error::REQUEST_LABEL as LABEL;
+use crate::Error;
 
 /// The DER of a PEM certificate signing request: exactly one `CERTIFICATE REQUEST` block with
 /// nothing but whitespace around it and nothing on its boundaries' lines, whose content parses as
 /// a request with nothing after it.
 ///
 /// # Errors
-/// Returns the `BadRequest` text for anything else — text before or after the block or on a
-/// boundary's line, a second block, another label, or content that does not parse.
-pub fn der(csr_pem: &[u8]) -> Result<Vec<u8>, String> {
+/// Returns [`Error::RequestNotOneBlock`] for text before or after the block or on a boundary's
+/// line, a second block or another label, and [`Error::RequestUnparsed`] for content that does
+/// not parse.
+pub fn der(csr_pem: &[u8]) -> Result<Vec<u8>, Error> {
     use x509_parser::prelude::FromDer as _;
     let begin = format!("-----BEGIN {LABEL}-----");
     let end = format!("-----END {LABEL}-----");
-    let not_one = || {
-        format!(
-            "the certificate signing request is not exactly one PEM block labelled {LABEL} with \
-             nothing but whitespace around it"
-        )
-    };
+    let not_one = || Error::RequestNotOneBlock;
     let text = csr_pem.trim_ascii();
     let body = text
         .strip_prefix(begin.as_bytes())
@@ -43,7 +41,7 @@ pub fn der(csr_pem: &[u8]) -> Result<Vec<u8>, String> {
     }) {
         return Err(not_one());
     }
-    let unparsed = || "the certificate signing request does not parse".to_string();
+    let unparsed = || Error::RequestUnparsed;
     let (rest, block) = x509_parser::pem::parse_x509_pem(text).map_err(|_| unparsed())?;
     if block.label != LABEL || !rest.trim_ascii().is_empty() {
         return Err(not_one());
@@ -59,13 +57,13 @@ pub fn der(csr_pem: &[u8]) -> Result<Vec<u8>, String> {
 /// what a request carries.
 ///
 /// # Errors
-/// Returns an error when the request does not parse.
-pub fn requested_uri(csr_der: &[u8], prefix: &str) -> Result<Option<String>, String> {
+/// Returns [`Error::RequestUnparsed`] when the request does not parse.
+pub fn requested_uri(csr_der: &[u8], prefix: &str) -> Result<Option<String>, Error> {
     use x509_parser::extensions::{GeneralName, ParsedExtension};
     use x509_parser::prelude::FromDer as _;
     let (_, request) =
         x509_parser::certification_request::X509CertificationRequest::from_der(csr_der)
-            .map_err(|_| "the certificate signing request does not parse".to_string())?;
+            .map_err(|_| Error::RequestUnparsed)?;
     Ok(request.requested_extensions().and_then(|mut extensions| {
         extensions.find_map(|extension| match extension {
             ParsedExtension::SubjectAlternativeName(san) => {

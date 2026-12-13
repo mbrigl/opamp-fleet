@@ -33,8 +33,8 @@ pub(super) fn authority(
     organization: &Organization,
     days: u32,
 ) -> Result<(String, Zeroizing<String>, MlDsaAuthority), String> {
-    let key = MlDsaKey::generate()?;
-    let key_pem = key.to_pkcs8_pem()?;
+    let key = MlDsaKey::generate().map_err(|e| e.to_string())?;
+    let key_pem = key.to_pkcs8_pem().map_err(|e| e.to_string())?;
     let (_, not_after, _) = life(days, None)?;
     let authority = Authority::self_signed(
         key,
@@ -42,7 +42,7 @@ pub(super) fn authority(
         SystemTime::from(not_after),
     )
     .map_err(|e| format!("cannot make the {common_name}: {e}"))?;
-    let cert_pem = certificate_pem(authority.certificate())?;
+    let cert_pem = certificate_pem(authority.certificate()).map_err(|e| e.to_string())?;
     // The end as the certificate carries it, to the second.
     let end =
         fleet_core::ending::read::Ending::read(Path::new(common_name), authority.certificate())?
@@ -99,7 +99,7 @@ pub(super) fn server_certificate(
     organization: &Organization,
     days: u32,
 ) -> Result<Made, String> {
-    let key = MlDsaKey::generate()?;
+    let key = MlDsaKey::generate().map_err(|e| e.to_string())?;
     let (_, not_after, cut) = life(days, Some(ca.end))?;
     let names = super::with_loopback(names)
         .iter()
@@ -114,15 +114,15 @@ pub(super) fn server_certificate(
                 &naming::leaf_common_name(&ca.common_name),
             ),
             names,
-            key: key.spki()?,
+            key: key.spki().map_err(|e| e.to_string())?,
             skew: std::time::Duration::from_secs(CLOCK_SKEW.whole_seconds().unsigned_abs()),
             not_after: SystemTime::from(not_after),
         })
         .map_err(|e| format!("cannot sign with the {}: {e}", ca.common_name))?;
     let serial = fleet_core::ending::read::Ending::read(Path::new(&ca.common_name), &der)?.serial;
     Ok(Made {
-        cert_pem: certificate_pem(&der)?,
-        key_pem: key.to_pkcs8_pem()?,
+        cert_pem: certificate_pem(&der).map_err(|e| e.to_string())?,
+        key_pem: key.to_pkcs8_pem().map_err(|e| e.to_string())?,
         serial,
         cut,
     })

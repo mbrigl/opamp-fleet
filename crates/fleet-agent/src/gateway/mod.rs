@@ -155,6 +155,7 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     // Read as the Server reads it: one PEM block, nothing around it, and no renewal proof beside
     // the bootstrap proof (CLT-modes-and-gateway §21).
     let encoded = match hivevm_pki::csr::der(&csr.csr)
+        .map_err(|e| e.to_string())
         .and_then(|der| fleet_core::csr::proof(&der, fleet_core::csr::Proof::Bootstrap))
     {
         Ok(Some(encoded)) => encoded,

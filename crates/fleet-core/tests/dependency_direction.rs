@@ -91,6 +91,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Core),
             // The strict decode of a request and the URIs it asks for, with `x509-parser`.
             ("csr", Adapter),
+            // The crate's error, which carries the errors of `x509-parser`, `rcgen` and `hex`
+            // (DEV-ten-crates-drivers-apart §31).
+            ("error", Adapter),
             // What every issued certificate gets, with `ring`, `rcgen` and `time`, behind `issue`.
             ("issue", Adapter),
             // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
@@ -2097,7 +2100,7 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
 /// The libraries held to the neutral surface, the error types and the re-exports, by crate
 /// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
 /// neutral and its errors are typed.
-const LIBRARIES_HELD: &[&str] = &["hivevm-tls"];
+const LIBRARIES_HELD: &[&str] = &["hivevm-pki", "hivevm-tls"];
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
 /// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.

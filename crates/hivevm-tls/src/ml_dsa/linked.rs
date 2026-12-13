@@ -142,7 +142,9 @@ struct MlDsaKey {
 impl MlDsaKey {
     /// `key`, with its public key encoded once.
     fn new(key: hivevm_pki::ml_dsa::MlDsaKey) -> Result<Self, rustls::Error> {
-        let spki = key.spki().map_err(rustls::Error::General)?;
+        let spki = key
+            .spki()
+            .map_err(|e| rustls::Error::General(e.to_string()))?;
         Ok(Self {
             key: Arc::new(key),
             spki,

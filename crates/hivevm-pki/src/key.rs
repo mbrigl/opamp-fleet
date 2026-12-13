@@ -1,10 +1,14 @@
 //! A host or CA key, classical or ML-DSA-65: read from and written to PEM, its public key and
-//! fingerprint, and a signature with it (SEC-agent-plane-ml-dsa-chains §1, §3, §13). A classical
-//! key is `rcgen`'s; an ML-DSA-65 key is [`super::ml_dsa::MlDsaKey`], which stands in every build
-//! and of which only a build with `post-quantum` makes a value (DEV-post-quantum-in-tls-pki §4).
+//! fingerprint, and a signature with it. A classical key is `rcgen`'s; an ML-DSA-65 key is
+//! [`super::ml_dsa::MlDsaKey`], which stands in every build and of which only a build with
+//! `post-quantum` makes a value.
+
+// SEC-agent-plane-ml-dsa-chains §1, §3, §13; DEV-post-quantum-in-tls-pki §4.
 
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
+
+use crate::Error;
 
 /// A host or CA key.
 #[derive(Debug)]
@@ -21,32 +25,32 @@ impl Key {
     /// # Errors
     /// Returns an error when the system has no secure random source, or the build carries no
     /// ML-DSA-65.
-    pub fn generate_ml_dsa_65() -> Result<Self, String> {
+    pub fn generate_ml_dsa_65() -> Result<Self, Error> {
         super::ml_dsa::MlDsaKey::generate().map(Key::MlDsa65)
     }
 
     /// The private key `pem`, PKCS#8 PEM. In a build with `post-quantum` an ML-DSA key is read as
     /// ML-DSA-65 in the `seed` form, and every other key by `rcgen`. A decoded copy is wiped when
-    /// it is dropped; what `rcgen` and `ring` keep of a classical key is theirs
-    /// (SEC-secrets-wiped-client-copies-locked).
+    /// it is dropped; what `rcgen` and `ring` keep of a classical key is theirs.
     ///
     /// # Errors
     /// Returns why the key is not read: an ML-DSA key of ML-DSA-44 or ML-DSA-87 names its set.
-    pub fn from_pem(pem: &str) -> Result<Self, String> {
+    // SEC-secrets-wiped-client-copies-locked.
+    pub fn from_pem(pem: &str) -> Result<Self, Error> {
         #[cfg(feature = "post-quantum")]
         if let Some(key) = ml_dsa_of(pem) {
             return key.map(Key::MlDsa65);
         }
         rcgen::KeyPair::from_pem(pem)
             .map(|key| Key::Classical(Box::new(key)))
-            .map_err(|e| format!("the key does not parse: {e}"))
+            .map_err(Error::KeyUnparsed)
     }
 
     /// The private key as PKCS#8 PEM, in a buffer wiped on drop.
     ///
     /// # Errors
     /// Returns an error when the key cannot be encoded.
-    pub fn to_pem(&self) -> Result<Zeroizing<String>, String> {
+    pub fn to_pem(&self) -> Result<Zeroizing<String>, Error> {
         match self {
             Key::Classical(key) => Ok(Zeroizing::new(key.serialize_pem())),
             Key::MlDsa65(key) => key.to_pkcs8_pem(),
@@ -58,7 +62,7 @@ impl Key {
     ///
     /// # Errors
     /// Returns an error when the key cannot be encoded.
-    pub fn spki(&self) -> Result<Vec<u8>, String> {
+    pub fn spki(&self) -> Result<Vec<u8>, Error> {
         match self {
             Key::Classical(key) => {
                 use rcgen::PublicKeyData as _;
@@ -69,8 +73,9 @@ impl Key {
     }
 
     /// The key's fingerprint: the SHA-256 of its public key, the content of the
-    /// SubjectPublicKeyInfo's bit string, in lowercase hex. The Client logs it and the pending
-    /// queue lists it, whichever kind the key is (SEC-agent-plane-ml-dsa-chains §13).
+    /// SubjectPublicKeyInfo's bit string, in lowercase hex, whichever kind the key is: one form a
+    /// log line or a list of pending requests can name every key by.
+    // SEC-agent-plane-ml-dsa-chains §13.
     #[must_use]
     pub fn fingerprint(&self) -> String {
         let public_key = match self {
@@ -85,12 +90,11 @@ impl Key {
     ///
     /// # Errors
     /// Returns an error when the key cannot sign.
-    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         match self {
             Key::Classical(key) => {
                 use rcgen::SigningKey as _;
-                key.sign(message)
-                    .map_err(|e| format!("cannot sign with the key: {e}"))
+                key.sign(message).map_err(Error::Sign)
             }
             Key::MlDsa65(key) => key.sign(message),
         }
@@ -99,7 +103,7 @@ impl Key {
 
 /// The ML-DSA key `pem` holds, or `None` when it holds no PKCS#8 key of an ML-DSA parameter set.
 #[cfg(feature = "post-quantum")]
-fn ml_dsa_of(pem: &str) -> Option<Result<super::ml_dsa::MlDsaKey, String>> {
+fn ml_dsa_of(pem: &str) -> Option<Result<super::ml_dsa::MlDsaKey, Error>> {
     let (label, der) = x509_cert::der::pem::decode_vec(pem.as_bytes()).ok()?;
     let der = Zeroizing::new(der);
     if label != "PRIVATE KEY" {
@@ -127,7 +131,7 @@ mod tests {
         let key = Key::from_pem(&generated.serialize_pem()).expect("read");
         assert_eq!(key.fingerprint(), hex::encode(Sha256::digest(&raw)));
         let again = Key::from_pem(&key.to_pem().expect("pem")).expect("read again");
-        assert_eq!(again.spki(), key.spki());
+        assert_eq!(again.spki().ok(), key.spki().ok());
         let signature = again.sign(b"a statement").expect("sign");
         let spki = key.spki().expect("spki");
         let (_, spki) =
@@ -196,7 +200,7 @@ mod tests {
                 der.as_bytes(),
             )
             .expect("pem");
-            let refused = Key::from_pem(&pem).expect_err("refused");
+            let refused = Key::from_pem(&pem).expect_err("refused").to_string();
             assert!(refused.contains(set), "{refused}");
         }
     }

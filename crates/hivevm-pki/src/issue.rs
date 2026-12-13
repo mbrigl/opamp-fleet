@@ -1,17 +1,18 @@
-//! What every certificate this project makes gets, by the Server's client and bootstrap CAs and by
-//! the operator tool alike (DEV-ten-crates-drivers-apart §18, OPS-operator-program-fleetctl §5): a
-//! random serial, a life that starts a little before it is signed, the shape of a leaf by its role,
-//! and the authority that signs it, loaded from a CA's certificate and its key file.
+//! What every certificate an issuer makes gets, whichever program signs it: a random serial, a
+//! life that starts a little before it is signed, the shape of a leaf by its role, and the
+//! authority that signs it with a CA's certificate and key. The program reads the key and hands
+//! it over.
 
-use std::path::Path;
+// DEV-ten-crates-drivers-apart §18, OPS-operator-program-fleetctl §5.
 
 use rcgen::{
-    CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
-    SerialNumber, SigningKey,
+    CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyUsagePurpose, SerialNumber,
+    SigningKey,
 };
-use zeroize::Zeroizing;
 
-/// How far an issued certificate's life starts before the moment it is signed, so an Agent whose
+use crate::Error;
+
+/// How far an issued certificate's life starts before the moment it is signed, so a peer whose
 /// clock runs a little behind the signer's does not hold a certificate that is not yet valid.
 pub const CLOCK_SKEW: time::Duration = time::Duration::minutes(5);
 
@@ -20,12 +21,12 @@ pub const CLOCK_SKEW: time::Duration = time::Duration::minutes(5);
 ///
 /// # Errors
 /// Returns an error when the system has no secure random source.
-pub fn random_serial() -> Result<SerialNumber, String> {
+pub fn random_serial() -> Result<SerialNumber, Error> {
     use ring::rand::SecureRandom as _;
     let mut bytes = [0u8; 16];
     ring::rand::SystemRandom::new()
         .fill(&mut bytes)
-        .map_err(|_| "no secure random source for a serial number".to_string())?;
+        .map_err(|_| Error::NoRandomForSerial)?;
     bytes[0] &= 0x7f;
     Ok(SerialNumber::from_slice(&bytes))
 }
@@ -33,9 +34,9 @@ pub fn random_serial() -> Result<SerialNumber, String> {
 /// What a leaf certificate is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// A Client or a Gateway authenticating to the Server: `clientAuth`.
+    /// A client authenticating to a server: `clientAuth`.
     Client,
-    /// A Server's listener: `serverAuth`.
+    /// A server's listener: `serverAuth`.
     Server,
 }
 
@@ -45,7 +46,7 @@ pub enum Role {
 ///
 /// # Errors
 /// Returns an error when the system has no secure random source.
-pub fn leaf(params: &mut CertificateParams, role: Role) -> Result<SerialNumber, String> {
+pub fn leaf(params: &mut CertificateParams, role: Role) -> Result<SerialNumber, Error> {
     params.is_ca = IsCa::ExplicitNoCa;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![match role {
@@ -57,61 +58,41 @@ pub fn leaf(params: &mut CertificateParams, role: Role) -> Result<SerialNumber, 
     Ok(serial)
 }
 
-/// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
-/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+/// The authority that signs with `key` under the CA certificate `cert_der`: a key the program
+/// read from a file and handed over as [`rcgen::KeyPair`], or one that signs elsewhere, such as
+/// on a token. Whether the key belongs to the certificate is not checked here.
 ///
 /// # Errors
-/// Returns an error naming `key_file` when it cannot be read or holds no key `rcgen` reads.
-pub fn read_key(key_file: &Path) -> Result<KeyPair, String> {
-    let key_pem = std::fs::read_to_string(key_file)
-        .map(Zeroizing::new)
-        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?;
-    KeyPair::from_pem(&key_pem).map_err(|e| format!("cannot read {}: {e}", key_file.display()))
-}
-
-/// The authority that signs with `key` under the CA certificate `cert_der`, which the caller read
-/// as the first certificate of `cert_file`: a key from a file ([`read_key`]) or one that signs
-/// elsewhere, such as on a token. Whether the key belongs to the certificate is not checked here.
-///
-/// # Errors
-/// Returns an error naming `cert_file` when the certificate cannot serve as a CA.
-pub fn authority<K: SigningKey>(
-    cert_file: &Path,
-    cert_der: &[u8],
-    key: K,
-) -> Result<Issuer<'static, K>, String> {
-    Issuer::from_ca_cert_der(&cert_der.to_vec().into(), key)
-        .map_err(|e| format!("cannot use {} as a CA: {e}", cert_file.display()))
+/// Returns [`Error::NotACa`] when the certificate cannot serve as a CA.
+pub fn authority<K: SigningKey>(cert_der: &[u8], key: K) -> Result<Issuer<'static, K>, Error> {
+    Issuer::from_ca_cert_der(&cert_der.to_vec().into(), key).map_err(Error::NotACa)
 }
 
 #[cfg(test)]
 mod tests {
+    use rcgen::KeyPair;
+
     use super::*;
 
-    /// A CA's certificate and key, written to `dir`.
-    fn ca(dir: &Path) -> (std::path::PathBuf, Vec<u8>, std::path::PathBuf) {
+    /// A CA's certificate and key.
+    fn ca() -> (Vec<u8>, KeyPair) {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.is_ca = IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
         params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
         let cert = params.self_signed(&key).expect("self-sign");
-        let (cert_file, key_file) = (dir.join("ca.pem"), dir.join("ca-key.pem"));
-        std::fs::write(&cert_file, cert.pem()).expect("write");
-        std::fs::write(&key_file, key.serialize_pem()).expect("write");
-        (cert_file, cert.der().to_vec(), key_file)
+        (cert.der().to_vec(), key)
     }
 
-    /// The authority a CA's certificate and key make signs a leaf that verifies under that CA; a key
-    /// file that cannot be read or holds no key, and a certificate that cannot serve as a CA, are
-    /// refused, naming their file.
+    /// The authority a CA's certificate and key make signs a leaf that verifies under that CA; a
+    /// certificate that cannot serve as a CA is refused. The programs read the key file and name
+    /// it when it is refused; the name stays, as OPS-operator-program-fleetctl cites it.
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn an_authority_signs_what_its_certificate_verifies_and_a_key_file_is_named_when_refused() {
         use x509_parser::prelude::{FromDer as _, X509Certificate};
-        let dir = tempfile::tempdir().expect("tempdir");
-        let (cert_file, cert_der, key_file) = ca(dir.path());
-        let key = read_key(&key_file).expect("key");
-        let issuer = authority(&cert_file, &cert_der, key).expect("authority");
+        let (cert_der, key) = ca();
+        let issuer = authority(&cert_der, key).expect("authority");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         leaf(&mut params, Role::Client).expect("leaf");
         let signed = params
@@ -123,16 +104,9 @@ mod tests {
             .verify_signature(Some(ca.public_key()))
             .expect("signed by the CA's key");
 
-        let missing = dir.path().join("none.pem");
-        let error = read_key(&missing).expect_err("refused");
-        assert!(error.contains("none.pem"), "{error}");
-        let not_a_key = dir.path().join("not-a-key.pem");
-        std::fs::write(&not_a_key, "not a key").expect("write");
-        let error = read_key(&not_a_key).expect_err("not a key");
-        assert!(error.contains("not-a-key.pem"), "{error}");
         let key = KeyPair::generate().expect("key");
-        let error = authority(&cert_file, b"not a certificate", key).expect_err("no CA");
-        assert!(error.contains("ca.pem"), "{error}");
+        let error = authority(b"not a certificate", key).expect_err("no CA");
+        assert!(matches!(error, Error::NotACa(_)), "{error}");
     }
 
     /// A leaf is what its role says and nothing more, whatever the parameters asked for.

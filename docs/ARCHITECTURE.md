@@ -233,12 +233,15 @@ Ten crates in one workspace
   around it, and reads a URI it asks for. A host or CA key of either kind, with its PEM, public key,
   fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
-  skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
-  its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
-  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, makes a signing key fresh
-  or from its 32-byte seed, reads and builds an ML-DSA-65 request, and with `issue` as well makes
-  an ML-DSA-65 CA that issues leaves; `ml_dsa::names` owns the `Subject` and `AltName` they take,
-  and `ml_dsa` gives the PEM of what they build. Without the feature `post-quantum` it answers
+  skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
+  CA's certificate and a key the program read: the crate opens no file. Every failure is the one
+  error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
+  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). In every build, the
+  adapter `ml_dsa` answers whether the build carries ML-DSA-65, reads an ML-DSA-65 public key and
+  verifies with it, makes a signing key fresh or from its 32-byte seed, reads and builds an
+  ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
+  `ml_dsa::names` owns the `Subject` and `AltName` they take, and `ml_dsa` gives the PEM of what
+  they build. Without the feature `post-quantum` it answers
   "absent", and every operation that needs ML-DSA-65 fails saying so
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
   `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.

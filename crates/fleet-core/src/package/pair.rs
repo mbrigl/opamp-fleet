@@ -28,7 +28,9 @@ impl MlDsa65Key {
     /// Returns an error when `bytes` is not 1 952 bytes long, or when the build carries no
     /// ML-DSA-65. Otherwise every encoding of that length is a key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes).map(MlDsa65Key)
+        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes)
+            .map(MlDsa65Key)
+            .map_err(|e| e.to_string())
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.

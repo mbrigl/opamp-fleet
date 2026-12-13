@@ -1,6 +1,8 @@
 //! The subject and the subject alternative names of an ML-DSA-65 certificate or request, as
-//! `hivevm-pki`'s own types (DEV-post-quantum-in-tls-pki §4): a product names them in every build,
-//! and only a build with `post-quantum` encodes them, with `x509-cert`.
+//! `hivevm-pki`'s own types: a caller names them in every build, and only a build with
+//! `post-quantum` encodes them, with `x509-cert`.
+
+// DEV-post-quantum-in-tls-pki §4.
 
 use std::net::IpAddr;
 
@@ -41,10 +43,10 @@ impl Subject {
     /// # Errors
     /// Returns an error when `value` holds a character a `PrintableString` cannot: one outside
     /// the letters, the digits, the space and `'()+,-./:=?` of X.680.
-    pub fn push_printable(&mut self, oid: &str, value: &str) -> Result<(), String> {
+    pub fn push_printable(&mut self, oid: &str, value: &str) -> Result<(), crate::Error> {
         let printable = |c: char| c.is_ascii_alphanumeric() || " '()+,-./:=?".contains(c);
         if !value.chars().all(printable) {
-            return Err(format!("{value:?} is no PrintableString"));
+            return Err(crate::Error::NotPrintable(value.to_string()));
         }
         self.attributes.push(Attribute {
             oid: oid.to_string(),
@@ -82,9 +84,11 @@ impl AltName {
     ///
     /// # Errors
     /// Returns the text `x509-cert` refuses such a string with.
-    pub fn encodable(&self) -> Result<(), String> {
+    pub fn encodable(&self) -> Result<(), crate::Error> {
         match self {
-            AltName::Dns(text) | AltName::Uri(text) if !text.is_ascii() => Err(NOT_IA5.to_string()),
+            AltName::Dns(text) | AltName::Uri(text) if !text.is_ascii() => {
+                Err(crate::Error::Name(NOT_IA5.to_string()))
+            }
             _ => Ok(()),
         }
     }
@@ -105,7 +109,9 @@ mod tests {
             .expect("printable");
         for refused in ["Ö", "a@b", "a_b", "a*b", "tab\t"] {
             assert_eq!(
-                subject.push_printable("2.5.4.6", refused),
+                subject
+                    .push_printable("2.5.4.6", refused)
+                    .map_err(|e| e.to_string()),
                 Err(format!("{refused:?} is no PrintableString"))
             );
         }
@@ -120,11 +126,15 @@ mod tests {
     #[test]
     fn a_dns_name_or_uri_is_ascii_alone() {
         assert_eq!(
-            AltName::Uri("urn:x:ö".to_string()).encodable(),
+            AltName::Uri("urn:x:ö".to_string())
+                .encodable()
+                .map_err(|e| e.to_string()),
             Err(NOT_IA5.to_string())
         );
         assert_eq!(
-            AltName::Dns("bü.example".to_string()).encodable(),
+            AltName::Dns("bü.example".to_string())
+                .encodable()
+                .map_err(|e| e.to_string()),
             Err(NOT_IA5.to_string())
         );
         assert!(AltName::Dns("gw.example.com".to_string())

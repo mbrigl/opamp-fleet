@@ -18,8 +18,9 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # (DEV-ten-crates-drivers-apart §24).
 [features]
 # What signs a certificate: the random serial, the clock skew, the leaf by its role, the authority
-# loaded from a CA's certificate and key file, and with `post-quantum` the ML-DSA-65 `Authority`
-# and `Leaf`. The Server and the operator tool turn it on; the Client must not, outside its tests.
+# made from a CA's certificate and a key the program read (DEV-ten-crates-drivers-apart §27), and
+# with `post-quantum` the ML-DSA-65 `Authority` and `Leaf`. The Server and the operator tool turn
+# it on; the Client must not, outside its tests.
 issue = ["dep:time"]
 # ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-agent-plane-ml-dsa-chains
 # §1, §3). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
@@ -39,12 +40,10 @@ ring.workspace = true
 time = { workspace = true, optional = true }
 # Every PEM or DER copy of a private key is wiped on drop (SEC-secrets-wiped-client-copies-locked).
 zeroize.workspace = true
+# The error enum of the crate (DEV-ten-crates-drivers-apart §31).
+thiserror.workspace = true
 # ML-DSA-65 of FIPS 204, only with `post-quantum`.
 ml-dsa = { workspace = true, optional = true }
 # Every ML-DSA certificate is built and every ML-DSA request read with `x509-cert`, which rcgen
 # cannot on ring. Only with `post-quantum`.
 x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
-
-[dev-dependencies]
-# A CA's files written for the test that loads them.
-tempfile = "3"

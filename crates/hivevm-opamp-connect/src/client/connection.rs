@@ -154,7 +154,11 @@ impl Connection {
     }
 
     fn connector(&self) -> Result<Option<Connector>, String> {
-        Ok(self.tls.rustls_config().map_err(|e| e.to_string())?.map(Connector::Rustls))
+        Ok(self
+            .tls
+            .rustls_config()
+            .map_err(|e| e.to_string())?
+            .map(Connector::Rustls))
     }
 
     fn ws_settings(&self) -> Result<ws::Settings, String> {

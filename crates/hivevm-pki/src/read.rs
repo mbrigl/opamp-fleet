@@ -1,30 +1,31 @@
-//! A client certificate read with `x509-parser`: the adapter the Server's admission and a
-//! Gateway's downstream admission read a peer's certificate through, so both take and name one
-//! alike. In a build with `post-quantum` a CA's signature and a proof's signature verify with
-//! ML-DSA-65 too, and a certificate of ML-DSA-44 or ML-DSA-87 is not taken
-//! (SEC-agent-plane-ml-dsa-chains §1, §14).
+//! A client certificate read with `x509-parser`: the reader every admission of a peer's
+//! certificate goes through, so each takes and names one alike. In a build with `post-quantum` a
+//! CA's signature and a proof's signature verify with ML-DSA-65 too, and a certificate of
+//! ML-DSA-44 or ML-DSA-87 is not taken.
+
+// SEC-agent-plane-ml-dsa-chains §1, §14.
 
 use x509_parser::prelude::{FromDer as _, SubjectPublicKeyInfo, X509Certificate};
 
-use super::{name_hash, normalize_serial, MAX_SERIAL_OCTETS};
+use super::{name_hash, normalize_serial, Error, MAX_SERIAL_OCTETS};
 
 /// What a certificate's serial past [`MAX_SERIAL_OCTETS`] is refused with.
 pub const SERIAL_TOO_LONG: &str = "the certificate's serial is longer than 20 octets";
 
 /// The certificate `der`, when it parses and its serial is at most 20 octets. A longer serial —
-/// only a foreign CA could issue one — could not be named by the register or a Gateway's list, so
-/// the certificate is not taken (RFC 5280 4.1.2.2, Q-2).
+/// only a foreign CA could issue one — could not be named by a register or a revocation list
+/// bounded on RFC 5280 4.1.2.2, so the certificate is not taken.
 ///
 /// In a build with `post-quantum`, a certificate whose key or signature is ML-DSA-44 or ML-DSA-87
-/// is not taken either (SEC-agent-plane-ml-dsa-chains §1).
+/// is not taken either.
 ///
 /// # Errors
 /// Returns why the certificate is not taken.
-pub fn certificate(der: &[u8]) -> Result<X509Certificate<'_>, String> {
-    let (_, certificate) = X509Certificate::from_der(der)
-        .map_err(|e| format!("the certificate does not parse: {e}"))?;
+// Q-2; SEC-agent-plane-ml-dsa-chains §1.
+pub fn certificate(der: &[u8]) -> Result<X509Certificate<'_>, Error> {
+    let (_, certificate) = X509Certificate::from_der(der).map_err(Error::CertificateUnparsed)?;
     if certificate.raw_serial().len() > MAX_SERIAL_OCTETS {
-        return Err(SERIAL_TOO_LONG.to_string());
+        return Err(Error::SerialTooLong);
     }
     #[cfg(feature = "post-quantum")]
     {
@@ -39,17 +40,17 @@ pub fn certificate(der: &[u8]) -> Result<X509Certificate<'_>, String> {
 
 /// Whether `signature` over `message` verifies with the key of `spki`: ECDSA P-256 or P-384 with
 /// the matching SHA-2, Ed25519, or RSA PKCS#1 with SHA-256, and in a build with `post-quantum`
-/// ML-DSA-65. What the key of a renewal proof's certificate signs is checked this way
-/// (CLT-modes-and-gateway §18, SEC-agent-plane-ml-dsa-chains §14).
+/// ML-DSA-65. What the key of a renewal proof's certificate signs is checked this way.
 ///
 /// # Errors
 /// Returns why it does not: a key of another algorithm, ML-DSA-44's and ML-DSA-87's named, or a
 /// signature that does not verify.
+// CLT-modes-and-gateway §18, SEC-agent-plane-ml-dsa-chains §14.
 pub fn verify(
     spki: &SubjectPublicKeyInfo<'_>,
     message: &[u8],
     signature: &[u8],
-) -> Result<(), String> {
+) -> Result<(), Error> {
     use ring::signature as sig;
     let key_oid = spki.algorithm.algorithm.to_id_string();
     #[cfg(feature = "post-quantum")]
@@ -67,14 +68,14 @@ pub fn verify(
         ("1.2.840.10045.2.1", Some("1.3.132.0.34")) => &sig::ECDSA_P384_SHA384_ASN1,
         ("1.3.101.112", _) => &sig::ED25519,
         ("1.2.840.113549.1.1.1", _) => &sig::RSA_PKCS1_2048_8192_SHA256,
-        _ => return Err(format!("a key of the algorithm {key_oid} is not taken")),
+        _ => return Err(Error::KeyAlgorithm(key_oid)),
     };
     sig::UnparsedPublicKey::new(algorithm, spki.subject_public_key.data.as_ref())
         .verify(message, signature)
-        .map_err(|_| "the signature does not verify".to_string())
+        .map_err(|_| Error::SignatureInvalid)
 }
 
-/// A certificate's issuer and serial as the Server's register and revocation list name it: the
+/// A certificate's issuer and serial as a register or a revocation list names it: the
 /// [`name_hash`] of its issuer, and its serial [normalized](normalize_serial).
 #[must_use]
 pub fn id(certificate: &X509Certificate<'_>) -> (String, String) {
@@ -98,8 +99,8 @@ impl Ca {
     ///
     /// # Errors
     /// Returns the parser's error; what the file means, and so the wording, is the caller's.
-    pub fn of(der: &[u8]) -> Result<Ca, String> {
-        let (_, certificate) = X509Certificate::from_der(der).map_err(|e| e.to_string())?;
+    pub fn of(der: &[u8]) -> Result<Ca, Error> {
+        let (_, certificate) = X509Certificate::from_der(der).map_err(Error::CaUnparsed)?;
         Ok(Ca {
             subject: certificate.subject().as_raw().to_vec(),
             name: certificate.subject().to_string(),
@@ -108,9 +109,10 @@ impl Ca {
     }
 
     /// Whether this CA issued `certificate` directly: named as its issuer and signed with its key.
-    /// A certificate from an intermediate below it is not, whatever the intermediate is named. In
-    /// a build with `post-quantum` an ML-DSA-65 CA's signature verifies too, over a certificate
-    /// signed with ML-DSA-65 and absent parameters (SEC-agent-plane-ml-dsa-chains §10).
+    /// A certificate from an intermediate below it is not, whatever the intermediate is named. In a
+    /// build with `post-quantum` an ML-DSA-65 CA's signature verifies too, over a certificate
+    /// signed with ML-DSA-65 and absent parameters.
+    // SEC-agent-plane-ml-dsa-chains §10.
     #[must_use]
     pub fn issued(&self, certificate: &X509Certificate<'_>) -> bool {
         certificate.issuer().as_raw() == self.subject.as_slice()
@@ -151,7 +153,7 @@ mod tests {
     fn a_certificate_with_a_serial_past_twenty_octets_is_not_taken() {
         assert!(certificate(&with_serial(20)).is_ok());
         let refused = certificate(&with_serial(21)).expect_err("21 octets");
-        assert_eq!(refused, SERIAL_TOO_LONG);
+        assert_eq!(refused.to_string(), SERIAL_TOO_LONG);
     }
 
     /// A CA issued what it signed under its own name, and not what another key signed under it.

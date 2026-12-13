@@ -3,7 +3,9 @@
 Keys, certificate signing requests and X.509 certificates for Rust, read with
 [x509-parser](https://crates.io/crates/x509-parser) and signed with
 [rcgen](https://crates.io/crates/rcgen) on [ring](https://crates.io/crates/ring). It names no
-product, reads no configuration format and opens no file but the CA files a caller names.
+product, reads no configuration format and opens no file: the program hands it the bytes of a
+key, a request or a certificate. Every failure is a `hivevm_pki::Error`, whose variants a program
+may match and word its own way.
 
 Without features it reads and verifies:
 
@@ -25,8 +27,8 @@ Two features add to it, and neither is on by default:
 
 - `issue` — `hivevm_pki::issue`: a random positive serial of 16 bytes, a life that starts five
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
-  certificate and key. A program that only reads certificates leaves it off and links no issuing
-  code.
+  certificate and a key the program read. A program that only reads certificates leaves it off
+  and links no issuing code.
 - `post-quantum` — what `hivevm_pki::ml_dsa` does: ML-DSA-65 of FIPS 204 with
   [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
   the public key verifies, a key made from its 32-byte seed or read in the PKCS#8 `seed` form,

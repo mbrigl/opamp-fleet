@@ -1,19 +1,22 @@
-//! Keys, certificate signing requests and X.509 certificates, named by nothing of any product
-//! that uses them (DEV-ten-crates-drivers-apart §24, §27): what a certificate is known by, its
-//! issuer and serial as a register or a revocation list names it, and the bound on its serial
-//! (SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment §11).
+//! Keys, certificate signing requests and X.509 certificates: what a certificate is known by, its
+//! issuer and serial as a register or a revocation list names it, and the bound on its serial.
 //!
 //! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and `issue`,
-//! only in a build with the feature `issue`, holds what every certificate it makes gets: its
-//! serial and how far its life starts before it is signed. [`key`] is a host or CA key of either
-//! kind, and [`csr`] decodes a request strictly and reads a URI it asks for. [`ml_dsa`] answers in
-//! every build whether the build carries ML-DSA-65, and reads and verifies with an ML-DSA-65 public
-//! key; only in a build with `post-quantum` does it read ML-DSA-65 requests and build ML-DSA-65
-//! certificates with `x509-cert` (SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki §4).
+//! only in a build with the feature `issue`, holds what every certificate it makes gets: its serial
+//! and how far its life starts before it is signed. [`key`] is a host or CA key of either kind, and
+//! [`csr`] decodes a request strictly and reads a URI it asks for. [`ml_dsa`] answers in every
+//! build whether the build carries ML-DSA-65, and reads and verifies with an ML-DSA-65 public key;
+//! only in a build with `post-quantum` does it read ML-DSA-65 requests and build ML-DSA-65
+//! certificates with `x509-cert`. Every failure is an [`Error`].
+
+// DEV-ten-crates-drivers-apart §24, §27; SEC-admission-bootstrap-ca-optional,
+// SEC-bootstrap-certificates-and-enrolment §11; SEC-agent-plane-ml-dsa-chains,
+// DEV-post-quantum-in-tls-pki §4.
 
 #![forbid(unsafe_code)]
 
 pub mod csr;
+mod error;
 #[cfg(feature = "issue")]
 pub mod issue;
 pub mod key;
@@ -22,8 +25,11 @@ pub mod read;
 
 use sha2::{Digest as _, Sha256};
 
-/// The most octets a serial has: RFC 5280 4.1.2.2's 20, the length the register and every
-/// Gateway's list are bounded on (Q-2).
+pub use error::Error;
+
+/// The most octets a serial has: RFC 5280 4.1.2.2's 20, so a register or a revocation list that
+/// names a certificate by its serial is bounded.
+// Q-2.
 pub const MAX_SERIAL_OCTETS: usize = 20;
 
 /// The most hex digits a serial has: [`MAX_SERIAL_OCTETS`] of them.

@@ -1253,7 +1253,7 @@ fn ca_on_token(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial()?);
+    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
     params.not_before = not_before;
     params.not_after = not_after;
     params
@@ -1437,7 +1437,7 @@ fn authority(
     params.distinguished_name = subject(organization, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    params.serial_number = Some(random_serial()?);
+    params.serial_number = Some(random_serial().map_err(|e| e.to_string())?);
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1509,7 +1509,7 @@ fn leaf(mut params: CertificateParams, ca: &Authority, days: u32) -> Result<Made
     let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
         .map_err(|e| format!("cannot make a key: {e}"))?;
     let (not_before, not_after, cut) = life(days, Some(ca.end))?;
-    let serial = issue::leaf(&mut params, Role::Server)?;
+    let serial = issue::leaf(&mut params, Role::Server).map_err(|e| e.to_string())?;
     params.not_before = not_before;
     params.not_after = not_after;
     let cert = params
@@ -1550,6 +1550,16 @@ fn cut_notice(made: &Made, ca: &Authority) -> Option<String> {
     })
 }
 
+/// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
+/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+fn read_key(key_file: &Path) -> Result<rcgen::KeyPair, String> {
+    let key_pem = std::fs::read_to_string(key_file)
+        .map(zeroize::Zeroizing::new)
+        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))?;
+    rcgen::KeyPair::from_pem(&key_pem)
+        .map_err(|e| format!("cannot read {}: {e}", key_file.display()))
+}
+
 /// Loads `<stem>.pem` and `<stem>-key.pem` from the offline directory as an authority.
 fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let cert_file = dir.join(format!("{stem}.pem"));
@@ -1558,7 +1568,10 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let der = hivevm_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let issuer = issue::authority(&cert_file, &der, issue::read_key(&key_file)?)?;
+    let issuer = issue::authority(&der, read_key(&key_file)?).map_err(|e| match e {
+        hivevm_pki::Error::NotACa(e) => format!("cannot use {} as a CA: {e}", cert_file.display()),
+        other => other.to_string(),
+    })?;
     let ending = read_ending(&cert_file)?;
     let (common_name, organization) = subject_of(&cert_file, der.as_ref())?;
     Ok(Authority {
@@ -1855,6 +1868,27 @@ fn same_file_system(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An offline CA whose key file is missing or holds no key, or whose certificate cannot serve
+    /// as a CA, is refused naming its file: the tool reads the key itself and hands it to
+    /// `hivevm-pki`, whose errors name no file.
+    /// Verifies: OPS-operator-program-fleetctl, DEV-ten-crates-drivers-apart
+    #[test]
+    fn an_offline_ca_is_refused_naming_its_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = rcgen::KeyPair::generate().expect("key");
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let cert = params.self_signed(&key).expect("self-signed");
+        std::fs::write(dir.path().join("ca.pem"), cert.pem()).expect("write");
+        let error = load_authority(dir.path(), "ca").err().expect("no key file");
+        assert!(error.contains("ca-key.pem"), "{error}");
+        std::fs::write(dir.path().join("ca-key.pem"), "not a key").expect("write");
+        let error = load_authority(dir.path(), "ca").err().expect("not a key");
+        assert!(error.contains("ca-key.pem"), "{error}");
+        std::fs::write(dir.path().join("ca-key.pem"), key.serialize_pem()).expect("write");
+        assert!(load_authority(dir.path(), "ca").is_ok());
+    }
 
     fn options(root: &Path) -> InitOptions {
         InitOptions {

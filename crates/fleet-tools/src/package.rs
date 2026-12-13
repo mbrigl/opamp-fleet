@@ -712,7 +712,11 @@ pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), Strin
     ring::rand::SystemRandom::new()
         .fill(seed.as_mut_slice())
         .map_err(|_| "cannot generate a key".to_string())?;
-    let public_key = hex::encode(MlDsaKey::from_seed(&seed)?.public_key());
+    let public_key = hex::encode(
+        MlDsaKey::from_seed(&seed)
+            .map_err(|e| e.to_string())?
+            .public_key(),
+    );
     Ok((seed, public_key))
 }
 
@@ -772,7 +776,7 @@ fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
             bytes.len()
         ));
     }
-    MlDsaKey::from_seed(&bytes)
+    MlDsaKey::from_seed(&bytes).map_err(|e| e.to_string())
 }
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
