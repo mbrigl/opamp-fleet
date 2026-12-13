@@ -44,9 +44,19 @@ if ! command -v cargo-fuzz >/dev/null; then
   exit 0
 fi
 
+# The longest input a run makes. Without -max_len, libFuzzer takes the larger of 4096 bytes and
+# the largest seed, so a target that asserts a read bound above that could never fail it. The
+# largest bound a target asserts is 64 KiB: the body body_decode decodes and the file pkcs12 opens.
+# connect_answer asserts 8 KiB and one read of 1 KiB past it, and enrolment_token_header 256
+# bytes. Twice the largest lets an input pass each bound by more than one read; a target that
+# asserts a larger bound raises it. -len_control=0 makes inputs of that length from the start of
+# the run: by default libFuzzer starts at the largest seed and grows the length by about one byte
+# for every 100 runs that find nothing new, some 6.5 million runs from a small seed to 64 KiB.
+max_len=$((128 * 1024))
+
 for target in "${targets[@]}"; do
   mkdir -p "fuzz/corpus/$target"
   cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$target" \
     "fuzz/corpus/$target" "fuzz/seeds/$target" \
-    -- -max_total_time="$seconds" -rss_limit_mb=2048
+    -- -max_total_time="$seconds" -rss_limit_mb=2048 -max_len="$max_len" -len_control=0
 done
