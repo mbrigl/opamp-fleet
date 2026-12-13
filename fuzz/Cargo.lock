@@ -979,7 +979,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-agent"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "async-trait",
  "axum",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-core"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "cryptoki",
  "git2",
@@ -1124,7 +1124,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-server"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1469,7 +1469,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hivevm-archive"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "flate2",
  "sevenz-rust2",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-nofollow"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "libc",
  "thiserror 2.0.21",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-opamp-connect"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "axum",
  "futures-util",
@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-pki"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "base64",
  "der 0.8.3",
@@ -1541,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-tls"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "hivevm-pki",
  "libcrux-ml-kem",
@@ -1555,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-transport"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "axum",
  "axum-server",
@@ -3215,7 +3215,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3272,7 +3272,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3774,10 +3774,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4609,7 +4609,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -742,7 +742,7 @@ None.
 - systemd, `StartLimitIntervalSec=` and `StartLimitBurst=`: a bounded number of tries in a window.
 - `packages_offer` in `crates/fleet-server/src/fleet/delivery.rs` and `aggregate_hash` in
   `crates/fleet-server/src/domain/packages.rs`, read for the gate of a second offer.
-- `crates/fleet-util/src/nofollow.rs`, read: `HeldDir::write` writes a temporary file, syncs it
+- `crates/hivevm-nofollow/src/lib.rs`, read: `HeldDir::write` writes a temporary file, syncs it
   and renames it over the name; `HeldDir::sync` syncs the directory on Unix and does nothing on
   Windows.
 - The tag `version/0.8.8`, `crates/fleet-agent/src/update/installer.rs`: the marker and the
