@@ -547,7 +547,7 @@ fn install(
         .bootstrap_password_file
         .as_deref()
         .map(|path| {
-            fleet_util::password::read_password_file(
+            fleet_agent::platform::storage::read_password_file(
                 path,
                 "--bootstrap-password-file",
                 &[&data_root, &layout_root],

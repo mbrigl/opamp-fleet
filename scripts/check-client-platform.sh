@@ -9,13 +9,13 @@
 # workspace crate it reaches through a normal or a build dependency, on any target. A crate the
 # Client gains is tested without an edit here, and one only the Server builds stays out, as does one
 # fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the Client
-# runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows path,
-# fleet-core is what the Client shares with the Server, hivevm-pki reads the certificates of both,
-# hivevm-tls builds the TLS and the HTTPS clients of both, and hivevm-transport holds the
-# connections both share, whose listener wakes its writers differently on each platform
-# (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart). hivevm-opamp-connect is built with
-# both of its features, as a Gateway serves its downstreams with its endpoint on hivevm-transport's
-# listener, which fleet-agent names with `server`; hivevm-opamp has no feature
+# runs on: hivevm-nofollow's no-follow file operations and hivevm-archive's unpackers have a Unix
+# and a Windows path, fleet-core is what the Client shares with the Server, hivevm-pki reads the
+# certificates of both, hivevm-tls builds the TLS and the HTTPS clients of both, and
+# hivevm-transport holds the connections both share, whose listener wakes its writers differently on
+# each platform (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart). hivevm-opamp-connect
+# is built with both of its features, as a Gateway serves its downstreams with its endpoint on
+# hivevm-transport's listener, which fleet-agent names with `server`; hivevm-opamp has no feature
 # (DEV-ten-crates-drivers-apart §3). fleet-tools is linted with them: every Client archive carries
 # `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The development dependencies
 # of the products turn on the post-quantum feature of hivevm-pki and hivevm-tls, as every release

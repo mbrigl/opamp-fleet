@@ -84,7 +84,7 @@ impl RecordingProxy {
         self.addr
     }
 
-    /// Its URL, as `[proxy] url` writes it.
+    /// Its URL, as a client names the proxy.
     pub fn url(&self) -> String {
         format!("http://{}", self.addr)
     }

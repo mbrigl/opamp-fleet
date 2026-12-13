@@ -11,14 +11,16 @@
 # workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
 # `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
 # `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and
-# hivevm-transport have no `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
+# `client` and with `server` (DEV-ten-crates-drivers-apart §3), and hivevm-archive, with no
+# feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
+# (DEV-post-quantum-in-tls-pki §2).
 #
 # The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
 # `issue` of hivevm-pki. A build of several packages unifies their features, and the Client's tests
-# turn `issue` on, so only the graph of the one package shows what its release build links. The
-# check runs in every scope.
+# turn `issue` on, so only the graph of the one package shows what its release build links. Nor
+# does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
+# operator tool turns on (DEV-ten-crates-drivers-apart §17). The checks run in every scope.
 #
 # hivevm-opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the normal
 # dependency graph of hivevm-opamp-connect, read for that package alone with `client` and `server`,
@@ -321,6 +323,13 @@ if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-pki' shows the path" >&2
   exit 1
 fi
+client_archive="$(grep -E '^hivevm-archive ' <<< "$client_graph" || true)"
+if grep -qE '\[([^]]*,)?pack(,[^]]*)?\]' <<< "$client_archive"; then
+  echo "the Client links a packer: the normal dependency graph of fleet-agent turns on 'pack' of" \
+    "hivevm-archive, which only the operator tool may (DEV-ten-crates-drivers-apart §17);" \
+    "'cargo tree -p fleet-agent -e normal,features -i hivevm-archive' shows the path" >&2
+  exit 1
+fi
 # The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
 # 'client-proxy-system' of hyper-util it turns on, stay off (CLT-proxy-tunnel-in-fleet-transport §8).
 if ! grep -qE '^reqwest ' <<< "$client_graph"; then
@@ -449,6 +458,11 @@ fi
 if in_scope hivevm-tls; then
   for feature in "" client post-quantum client,post-quantum; do
     cargo clippy -p hivevm-tls --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+  done
+fi
+if in_scope hivevm-archive; then
+  for feature in "" pack; do
+    cargo clippy -p hivevm-archive --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
 if in_scope hivevm-transport; then

@@ -186,6 +186,17 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "hivevm-archive",
+        &[
+            // The unpackers, with `tar`, `flate2`, `zip` and `sevenz-rust2`, writing to disk.
+            ("", Adapter),
+            // The packers of the same formats, behind `pack`.
+            ("pack", Adapter),
+            // The links a tree keeps: a value and its match.
+            ("tree", Core),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -203,6 +214,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host", Core),
             // The host a certificate names, read with `x509-parser`.
             ("host::read", Adapter),
+            // A bootstrap identity as PEM: a value a core module of the Client names.
+            ("identity", Core),
+            // A bootstrap identity opened through `pkcs12::file`.
+            ("identity::pkcs12", Adapter),
             ("naming", Core),
             ("package", Core),
             // The check of a package signature pair, with `ring` and `hivevm-pki`
@@ -214,27 +229,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // What the Server and the operator program do alike on a PKCS#11 token, with
             // `cryptoki` (SEC-admission-bootstrap-ca-optional).
             ("pkcs11", Adapter),
+            // The first line of a password file, read by a reader the program hands in.
+            ("password", Core),
             ("platform", Core),
             ("rate", Core),
             ("renewal", Core),
             // The shape of the Gateways' revocation list, which the Server writes and a Gateway reads.
             ("revocation_list", Core),
             ("version", Core),
-        ],
-    ),
-    (
-        "fleet-util",
-        &[
-            ("", Root),
-            // The unpackers, with `tar`, `flate2`, `zip` and `sevenz-rust2`, writing to disk.
-            ("archive", Adapter),
-            // A bootstrap identity as PEM: a value a core module of the Client names.
-            ("identity", Core),
-            // A bootstrap identity opened through `fleet_core::pkcs12::file`.
-            ("identity::pkcs12", Adapter),
-            // A password file read through `hivevm-nofollow`.
-            ("password", Adapter),
-            ("tree", Core),
         ],
     ),
     (
@@ -524,8 +526,8 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_tls", "hivevm-tls"),
     ("hivevm_transport", "hivevm-transport"),
     ("hivevm_nofollow", "hivevm-nofollow"),
+    ("hivevm_archive", "hivevm-archive"),
     ("fleet_core", "fleet-core"),
-    ("fleet_util", "fleet-util"),
 ];
 
 fn crates_dir() -> PathBuf {
@@ -1137,7 +1139,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         use crate::supervisor::ports::SupervisorContext;
         fn h() { std::time::Instant::now(); }
         use std::io::Write;
-        use fleet_util::tree::KeptLink;
+        use hivevm_archive::tree::KeptLink;
     "#;
     let found = plugin_breaks(
         "fleet-agent",
@@ -1506,7 +1508,7 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 
 /// The workspace crates each crate below the ends names, in any dependency table of its manifest
 /// (DEV-ten-crates-drivers-apart §26). The Server, the Client and the operator tool are not held
-/// here: `who_shares.rs` and `depends_on_neither_end.rs` hold what they may name.
+/// here; `depends_on_neither_end.rs` holds what the operator tool may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("hivevm-pki", &[]),
     ("hivevm-tls", &["hivevm-pki"]),
@@ -1517,11 +1519,8 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
         &["hivevm-opamp", "hivevm-tls", "hivevm-transport"],
     ),
     ("hivevm-nofollow", &[]),
+    ("hivevm-archive", &[]),
     ("fleet-core", &["hivevm-pki"]),
-    (
-        "fleet-util",
-        &["fleet-core", "hivevm-nofollow", "hivevm-pki"],
-    ),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
@@ -1531,6 +1530,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("hivevm_tls", "hivevm-tls"),
     ("hivevm_transport", "hivevm-transport"),
     ("hivevm_nofollow", "hivevm-nofollow"),
+    ("hivevm_archive", "hivevm-archive"),
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
@@ -2122,17 +2122,136 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
     );
 }
 
+/// The crates of the workspace, by directory under `crates/`, with their manifests, as the
+/// workspace's manifest lists them.
+fn members() -> Vec<(String, toml::Table)> {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    root["workspace"]["members"]
+        .as_array()
+        .expect("the workspace lists its members")
+        .iter()
+        .map(|member| {
+            let dir = member
+                .as_str()
+                .and_then(|m| m.strip_prefix("crates/"))
+                .unwrap_or_else(|| panic!("member {member} is not under crates/"))
+                .to_owned();
+            let manifest = read_manifest(crates_dir().join(&dir).join("Cargo.toml"));
+            (dir, manifest)
+        })
+        .collect()
+}
+
 /// The libraries held to the neutral surface, the error types and the re-exports, by crate
-/// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
-/// neutral and its errors are typed.
-const LIBRARIES_HELD: &[&str] = &[
-    "hivevm-nofollow",
-    "hivevm-opamp",
-    "hivevm-opamp-connect",
-    "hivevm-pki",
-    "hivevm-tls",
-    "hivevm-transport",
-];
+/// directory: every `hivevm-` crate of the workspace (DEV-ten-crates-drivers-apart §26, §27, §31).
+fn libraries() -> Vec<String> {
+    let libraries: Vec<String> = members()
+        .into_iter()
+        .map(|(dir, _)| dir)
+        .filter(|dir| dir.starts_with("hivevm-"))
+        .collect();
+    assert!(!libraries.is_empty(), "the workspace has libraries");
+    libraries
+}
+
+/// The programs and this project's shared crate, which publish nothing
+/// (DEV-ten-crates-drivers-apart §2, §16).
+const APPLICATION_CRATES: &[&str] = &["fleet-core", "fleet-server", "fleet-agent", "fleet-tools"];
+
+/// The library that keeps its own version, the Baseline's (DEV-ten-crates-drivers-apart §2).
+const OWN_VERSION: &str = "hivevm-opamp";
+
+/// What breaks the list of libraries and their versions among `members`, by crate: a crate that
+/// is neither a `hivevm-` library nor one of [`APPLICATION_CRATES`], a library that does not
+/// publish or does not take the workspace's version (but [`OWN_VERSION`]), and an application
+/// crate that publishes. `workspace_publish` is what `publish.workspace = true` resolves to.
+fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool) -> Vec<String> {
+    let mut faults = Vec::new();
+    for (dir, manifest) in members {
+        let package = manifest["package"].as_table().expect("a [package] table");
+        let name = package["name"].as_str().expect("a name");
+        let inherits = |key: &str| {
+            package
+                .get(key)
+                .and_then(toml::Value::as_table)
+                .and_then(|t| t.get("workspace"))
+                .and_then(toml::Value::as_bool)
+                == Some(true)
+        };
+        let publishes = match package.get("publish") {
+            Some(toml::Value::Boolean(publish)) => *publish,
+            _ if inherits("publish") => workspace_publish,
+            _ => true,
+        };
+        if name != dir {
+            faults.push(format!("crates/{dir}: is named {name}"));
+        }
+        if name.starts_with("hivevm-") {
+            if !publishes {
+                faults.push(format!("{name}: a library that does not publish"));
+            }
+            if name != OWN_VERSION && !inherits("version") {
+                faults.push(format!("{name}: a library without the workspace's version"));
+            }
+        } else if APPLICATION_CRATES.contains(&name) {
+            if publishes {
+                faults.push(format!("{name}: an application crate that publishes"));
+            }
+        } else {
+            faults.push(format!(
+                "{name}: neither a hivevm- library nor one of {APPLICATION_CRATES:?}"
+            ));
+        }
+    }
+    faults
+}
+
+/// Every crate of the workspace is a library named `hivevm-*` that publishes, or one of
+/// `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`, which publish nothing; and every
+/// library but `hivevm-opamp` takes the workspace's version (DEV-ten-crates-drivers-apart §2, §11,
+/// §16).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn every_crate_is_a_library_or_an_application_crate() {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    let workspace_publish = root["workspace"]["package"]
+        .get("publish")
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(true);
+    let faults = crate_list_faults(&members(), workspace_publish);
+    assert!(faults.is_empty(), "the list of crates breaks: {faults:#?}");
+}
+
+/// The check of the list finds a crate of neither kind, a library that does not publish or has a
+/// version of its own, and an application crate that publishes; it passes `hivevm-opamp`'s own
+/// version.
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_crate_list_check_finds_each_fault() {
+    let manifest = |text: &str| -> (String, toml::Table) {
+        let table: toml::Table = text.parse().expect("toml");
+        let name = table["package"]["name"].as_str().unwrap().to_owned();
+        (name, table)
+    };
+    let members = [
+        manifest("[package]\nname = \"fleet-extra\"\npublish.workspace = true"),
+        manifest("[package]\nname = \"hivevm-a\"\nversion.workspace = true\npublish = false"),
+        manifest("[package]\nname = \"hivevm-b\"\nversion = \"1.0.0\"\npublish = true"),
+        manifest("[package]\nname = \"hivevm-opamp\"\nversion = \"0.20.0\"\npublish = true"),
+        manifest("[package]\nname = \"fleet-core\"\npublish = true"),
+        manifest("[package]\nname = \"fleet-agent\"\npublish.workspace = true"),
+    ];
+    assert_eq!(
+        crate_list_faults(&members, false),
+        [
+            "fleet-extra: neither a hivevm- library nor one of [\"fleet-core\", \"fleet-server\", \
+             \"fleet-agent\", \"fleet-tools\"]",
+            "hivevm-a: a library that does not publish",
+            "hivevm-b: a library without the workspace's version",
+            "fleet-core: an application crate that publishes",
+        ]
+    );
+}
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
 /// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.
@@ -2161,6 +2280,9 @@ fn record_named_in(text: &str, categories: &BTreeSet<String>) -> Option<String> 
             return Some(format!("names {file}"));
         }
     }
+    if let Some(key) = configuration_key_in(text) {
+        return Some(format!("names {key}"));
+    }
     // An identifier is a category, a hyphen and a slug of at least two lowercase words.
     let words: Vec<&str> = text
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
@@ -2176,6 +2298,24 @@ fn record_named_in(text: &str, categories: &BTreeSet<String>) -> Option<String> 
                         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
             }))
         .then(|| format!("names {word}"))
+    })
+}
+
+/// The first configuration key `text` names in the form a TOML file writes it, `[table] key`: a
+/// table and a key of lowercase words. A link of rustdoc, `[`Item`]`, is no table.
+fn configuration_key_in(text: &str) -> Option<String> {
+    let word = |s: &str| {
+        let end = s
+            .find(|c: char| !(c.is_ascii_lowercase() || c == '_' || c == '.'))
+            .unwrap_or(s.len());
+        (end > 0 && s.starts_with(|c: char| c.is_ascii_lowercase())).then(|| s[..end].to_owned())
+    };
+    text.match_indices('[').find_map(|(at, _)| {
+        let rest = &text[at + 1..];
+        let table = word(rest)?;
+        let after = rest[table.len()..].strip_prefix("] ")?;
+        let key = word(after)?;
+        Some(format!("[{table}] {key}"))
     })
 }
 
@@ -2211,11 +2351,16 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// Every `pub fn` of the shipped code `src` whose error is not a type of its crate: a `String`, a
-/// `Box<dyn …>` or the standard library's `io::Error`, `io::Result` included, by the line of its
-/// name.
+/// Every `pub fn` of the shipped code `src`, a method of a `pub trait` included, whose error is not
+/// a type of its crate: a `String`, a `Box<dyn …>` or the standard library's `io::Error`,
+/// `io::Result` included, by the line of its name. A `Result<T>` takes its error from the alias
+/// `type Result<T> = …` the file declares.
 fn foreign_errors(src: &str) -> Vec<String> {
-    struct Fns(Vec<String>);
+    struct Fns {
+        /// The error of the file's own `type Result<T> = …`, as tokens without spaces.
+        alias: Option<String>,
+        found: Vec<String>,
+    }
     impl Fns {
         fn check(&mut self, vis: &syn::Visibility, sig: &syn::Signature) {
             if !matches!(vis, syn::Visibility::Public(_)) {
@@ -2246,13 +2391,12 @@ fn foreign_errors(src: &str) -> Vec<String> {
                 .collect();
             let shown = if module.first().is_some_and(|m| m == "io") {
                 "io::Result".to_owned()
+            } else if let Some(syn::GenericArgument::Type(error)) = args.args.iter().nth(1) {
+                spelled(error)
+            } else if let (true, Some(alias)) = (module.is_empty(), &self.alias) {
+                alias.clone()
             } else {
-                let Some(syn::GenericArgument::Type(error)) = args.args.iter().nth(1) else {
-                    return;
-                };
-                let mut shown = String::new();
-                source::spaced(error.to_token_stream(), &mut shown);
-                shown.split_whitespace().collect()
+                return;
             };
             if shown == "String"
                 || shown.starts_with("Box<dyn")
@@ -2260,7 +2404,7 @@ fn foreign_errors(src: &str) -> Vec<String> {
                 || shown == "io::Error"
                 || shown == "std::io::Error"
             {
-                self.0.push(format!(
+                self.found.push(format!(
                     "{}: pub fn {} returns {shown} as its error",
                     sig.ident.span().start().line,
                     sig.ident
@@ -2277,11 +2421,49 @@ fn foreign_errors(src: &str) -> Vec<String> {
             self.check(&item.vis, &item.sig);
             syn::visit::visit_impl_item_fn(self, item);
         }
+        fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+            for inner in &item.items {
+                if let syn::TraitItem::Fn(method) = inner {
+                    self.check(&item.vis, &method.sig);
+                }
+            }
+            syn::visit::visit_item_trait(self, item);
+        }
+    }
+    /// The type `ty` as tokens without spaces: `Box<dynstd::error::Error>`.
+    fn spelled(ty: &syn::Type) -> String {
+        let mut shown = String::new();
+        source::spaced(ty.to_token_stream(), &mut shown);
+        shown.split_whitespace().collect()
     }
     let file = source::shipped(src).expect("the source parses");
-    let mut found = Fns(Vec::new());
+    // The error of `type Result<T> = …Result<T, E>`, where the file declares it.
+    let alias = file.items.iter().find_map(|item| {
+        let syn::Item::Type(alias) = item else {
+            return None;
+        };
+        let syn::Type::Path(path) = alias.ty.as_ref() else {
+            return None;
+        };
+        let last = path.path.segments.last()?;
+        let syn::PathArguments::AngleBracketed(args) = &last.arguments else {
+            return None;
+        };
+        match args.args.iter().nth(1) {
+            Some(syn::GenericArgument::Type(error))
+                if alias.ident == "Result" && last.ident == "Result" =>
+            {
+                Some(spelled(error))
+            }
+            _ => None,
+        }
+    });
+    let mut found = Fns {
+        alias,
+        found: Vec::new(),
+    };
     syn::visit::Visit::visit_file(&mut found, &file);
-    found.0
+    found.found
 }
 
 /// The source files and the `README.md` of the library in `crates/<krate>`.
@@ -2302,7 +2484,7 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 fn a_library_documents_itself_without_this_project() {
     let categories = adr_categories();
     let mut found = Vec::new();
-    for krate in LIBRARIES_HELD {
+    for krate in &libraries() {
         let (files, readme) = library_files(krate);
         for file in files {
             let shown = file
@@ -2336,7 +2518,7 @@ fn a_library_documents_itself_without_this_project() {
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
-    for krate in LIBRARIES_HELD {
+    for krate in &libraries() {
         let (files, _) = library_files(krate);
         for file in files {
             let shown = file
@@ -2410,15 +2592,40 @@ fn reexported_dependencies(src: &str, dependencies: &BTreeSet<String>) -> Vec<St
     uses.found
 }
 
+/// The names the shipped code of `crates/<krate>` knows its dependencies by: the keys of its
+/// `[dependencies]` and of each target's, a renamed one (`name = { package = … }`) by its key, as
+/// code spells them.
+fn dependency_names(krate: &str) -> BTreeSet<String> {
+    let manifest = read_manifest(crates_dir().join(krate).join("Cargo.toml"));
+    let mut tables: Vec<&toml::Table> = manifest
+        .get("dependencies")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .collect();
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        tables.extend(
+            targets
+                .values()
+                .filter_map(|target| target.get("dependencies")?.as_table()),
+        );
+    }
+    tables
+        .into_iter()
+        .flat_map(|table| table.keys().map(|key| key.replace('-', "_")))
+        .collect()
+}
+
 /// No library re-exports a dependency's crate: a dependency's type in a signature is part of the
 /// interface, but a `pub use` of it would move the library's surface with each release of that
 /// dependency. A re-export of the library's own module stands (DEV-ten-crates-drivers-apart §26).
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn a_library_reexports_no_dependency() {
-    let dependencies = locked_crates();
+    let locked = locked_crates();
     let mut found = Vec::new();
-    for krate in LIBRARIES_HELD {
+    for krate in &libraries() {
+        let mut dependencies = locked.clone();
+        dependencies.extend(dependency_names(krate));
         let (files, _) = library_files(krate);
         for file in files {
             let shown = file
@@ -2441,6 +2648,7 @@ fn a_library_reexports_no_dependency() {
 
 /// The check of re-exports finds a `pub use` of a dependency, alone, in a group and with a leading
 /// `::`, and passes a re-export of the file's own module, a private `use` and test code.
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_reexport_check_finds_a_dependency() {
     let dependencies: BTreeSet<String> = ["zeroize", "tokio_tungstenite", "backoff"]
@@ -2465,10 +2673,12 @@ mod tests { pub use zeroize::Zeroizing; }
     );
 }
 
-/// The checks of a library's surface find a record identifier, a `docs/` link and a configuration
-/// file in doc comments, and a `String`, a boxed error and an `io::Error` of a `pub fn`; they pass a
-/// citation in a `//` comment, the protocol's name, a restricted `fn`, an error type of the crate
-/// and test code.
+/// The checks of a library's surface find a record identifier, a `docs/` link, a configuration
+/// file and a configuration key in doc comments, and a `String`, a boxed error and an `io::Error`
+/// of a `pub fn`, of a method of a `pub trait` and through the file's `Result` alias; they pass a
+/// citation in a `//` comment, the protocol's name, a link of rustdoc, a restricted `fn`, a private
+/// trait, an error type of the crate and test code.
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
     let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
@@ -2490,6 +2700,8 @@ mod tests {
     /// Verifies: DEV-ten-crates-drivers-apart
     pub fn t() -> Result<(), String> { Ok(()) }
 }
+pub trait T { fn m(&self) -> Result<(), String>; }
+trait U { fn n(&self) -> Result<(), String>; }
 "#;
     assert_eq!(
         record_in_docs(src, &categories),
@@ -2503,13 +2715,29 @@ mod tests {
         Some("names docs/")
     );
     assert_eq!(
+        record_named_in("Its URL, as `[proxy] url` writes it.", &categories).as_deref(),
+        Some("names [proxy] url")
+    );
+    assert_eq!(
+        record_named_in("[`S`], [the guide] and [`Self::f`] are links.", &categories),
+        None
+    );
+    assert_eq!(
         foreign_errors(src),
         [
             "4: pub fn f returns String as its error",
             "8: pub fn g returns Box<dynstd::error::Error> as its error",
             "10: pub fn i returns io::Result as its error",
             "11: pub fn j returns io::Error as its error",
+            "19: pub fn m returns String as its error",
         ]
+    );
+    let aliased = "type Result<T> = std::result::Result<T, String>;\n\
+                   pub fn a() -> Result<()> { Ok(()) }\n\
+                   pub fn b() -> std::result::Result<(), Error> { Ok(()) }\n";
+    assert_eq!(
+        foreign_errors(aliased),
+        ["2: pub fn a returns String as its error"]
     );
 }
 
@@ -3459,8 +3687,8 @@ const PRODUCTS: &[&str] = &[
     "hivevm-opamp-connect",
     "hivevm-transport",
     "hivevm-nofollow",
+    "hivevm-archive",
     "fleet-core",
-    "fleet-util",
     "fleet-server",
     "fleet-agent",
     "fleet-tools",

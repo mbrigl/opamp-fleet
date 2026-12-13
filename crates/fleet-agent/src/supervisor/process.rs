@@ -2253,7 +2253,7 @@ fn stage_executable(
     // directory — so it can be renamed into place instead of copied, which the staging path below
     // cannot assume and the Client's own update (whose artifact is not next to its destination)
     // has no equivalent for.
-    if fleet_util::archive::detect(artifact)? == fleet_util::archive::Kind::Raw
+    if hivevm_archive::detect(artifact).map_err(install::unpack_error)? == hivevm_archive::Kind::Raw
         && std::fs::rename(artifact, &temp).is_ok()
     {
         info!(artifact = %artifact.display(), "moved the package artifact into place");
@@ -2293,7 +2293,7 @@ fn stage_tree(
     artifact: &std::path::Path,
     root: &std::path::Path,
     program_path: &std::path::Path,
-    links: &[fleet_util::tree::KeptLink],
+    links: &[hivevm_archive::tree::KeptLink],
     archive_key: Option<&str>,
     group: Option<crate::supervisor::ports::ProcessAccountGroup>,
 ) -> Result<PathBuf, String> {
@@ -2312,7 +2312,9 @@ fn stage_tree(
     created.map_err(|e| format!("cannot create {}: {e}", staging.display()))?;
 
     let unpack = |staging: &std::path::Path| -> Result<(), String> {
-        if fleet_util::archive::detect(artifact)? == fleet_util::archive::Kind::Raw {
+        if hivevm_archive::detect(artifact).map_err(install::unpack_error)?
+            == hivevm_archive::Kind::Raw
+        {
             let program = staging.join(program_path);
             if let Some(parent) = program.parent() {
                 std::fs::create_dir_all(parent)
@@ -2324,7 +2326,8 @@ fn stage_tree(
             return Ok(());
         }
         let summary =
-            fleet_util::archive::extract_tree(artifact, program_path, links, staging, archive_key)?;
+            hivevm_archive::extract_tree(artifact, program_path, links, staging, archive_key)
+                .map_err(install::unpack_error)?;
         info!(archive = %artifact.display(), files = summary.files, bytes = summary.bytes, skipped = summary.skipped, "unpacked the package tree");
         Ok(())
     };

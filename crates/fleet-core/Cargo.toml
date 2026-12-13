@@ -39,17 +39,21 @@ time.workspace = true
 # What the Server and the operator program do alike on a PKCS#11 token (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5),
 # behind the `pkcs11` feature: only those two turn it on, so the Client does not build it.
 cryptoki = { workspace = true, optional = true }
+# A password read from a file and a bootstrap identity's key are held in buffers wiped on drop
+# (SEC-secrets-wiped-client-copies-locked).
+zeroize.workspace = true
 
 [features]
 pkcs11 = ["dep:cryptoki"]
 
 [dev-dependencies]
+# The password file a test reads.
+tempfile = "3"
 # The tests of the bootstrap file build files of other shapes with `p12-keystore` and read their
 # structure with `pkcs12` and `der`; the key a file opens to is held in a `zeroize` buffer.
 p12-keystore.workspace = true
 pkcs12.workspace = true
 der.workspace = true
-zeroize.workspace = true
 # The tests sign the Ed25519 half of what the pair check verifies with `ring`.
 ring.workspace = true
 # The ML-DSA-65 test that needs both crates issues its certificates with `hivevm-pki`, on its own

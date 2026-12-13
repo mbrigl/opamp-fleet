@@ -326,7 +326,7 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     let key = read(crate::connection::tls::LEFT_KEY_FILE)
         .map_err(|e| format!("cannot read {}: {e}", key_path.display()))?;
     Ok(Some(
-        fleet_util::identity::BootstrapIdentity {
+        fleet_core::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(
                 &state_dir.join(crate::connection::tls::LEFT_CERT_FILE),
                 cert,
@@ -574,7 +574,7 @@ fn read_once(
         })?;
     }
     config.bootstrap_identity = Some(match bootstrap {
-        Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
+        Bootstrap::Pair { cert, key } => fleet_core::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(cert, read(cert)?.to_vec())?,
             key_pem: crate::connection::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
         }
@@ -1245,7 +1245,7 @@ mod tests {
         std::fs::write(&copy, &ca).expect("ca");
         let config = config(account.path(), &copy);
 
-        let password = fleet_util::password::read_password_file(
+        let password = crate::platform::storage::read_password_file(
             &password_file,
             "--bootstrap-password-file",
             &[],

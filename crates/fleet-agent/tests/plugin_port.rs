@@ -9,7 +9,7 @@
 //! dependency.
 //!
 //! Why it lives here: the rule binds the Client's port, so `cargo test -p fleet-agent` decides it
-//! ("A test runs with the crate it decides" in `docs/CONVENTIONS.md`). It reads `fleet-util`'s
+//! ("A test runs with the crate it decides" in `docs/CONVENTIONS.md`). It reads `hivevm-archive`'s
 //! `tree.rs` by path, as the port embeds its `KeptLink`.
 
 use std::fs;
@@ -92,7 +92,7 @@ fn the_port_carries_no_host_resource() {
     };
     let mut names = path_names(&read("fleet-agent/src/supervisor/port.rs"), None);
     names.extend(path_names(
-        &read("fleet-util/src/tree.rs"),
+        &read("hivevm-archive/src/tree.rs"),
         Some("KeptLink"),
     ));
     assert!(names.iter().any(|n| n == "Manifest"), "the port is read");

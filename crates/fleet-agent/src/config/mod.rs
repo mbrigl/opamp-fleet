@@ -603,8 +603,8 @@ pub struct HeldBootstrapIdentity {
 }
 
 /// The key's buffer moves into the locked one; nothing is copied.
-impl From<fleet_util::identity::BootstrapIdentity> for HeldBootstrapIdentity {
-    fn from(identity: fleet_util::identity::BootstrapIdentity) -> Self {
+impl From<fleet_core::identity::BootstrapIdentity> for HeldBootstrapIdentity {
+    fn from(identity: fleet_core::identity::BootstrapIdentity) -> Self {
         HeldBootstrapIdentity {
             cert_pem: identity.cert_pem,
             key_pem: crate::platform::locked::Locked::from_zeroizing(

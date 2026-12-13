@@ -52,12 +52,12 @@ workspace() {
   mkdir -p "$w"
   member "$w" hivevm-opamp
   member "$w" fleet-core
-  member "$w" fleet-util dependencies fleet-core
+  member "$w" fleet-unpack dependencies fleet-core
   member "$w" fleet-store
   member "$w" fleet-server dependencies fleet-core dependencies hivevm-opamp dependencies fleet-store
-  member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
+  member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-unpack \
     dev-dependencies fleet-server
-  member "$w" fleet-tools dependencies fleet-util dependencies fleet-core \
+  member "$w" fleet-tools dependencies fleet-unpack dependencies fleet-core \
     dev-dependencies fleet-agent
   echo "$w"
 }
@@ -93,40 +93,40 @@ listed() {
 w="$(workspace plain)"
 close "$w"
 listed "the Client's crates, without the Server's or what fleet-agent only tests with" "$w" \
-  fleet-agent fleet-core fleet-util hivevm-opamp
+  fleet-agent fleet-core fleet-unpack hivevm-opamp
 
 w="$(workspace gained)"
 member "$w" fleet-new
-member "$w" fleet-util dependencies fleet-core dependencies fleet-new
+member "$w" fleet-unpack dependencies fleet-core dependencies fleet-new
 close "$w"
 listed "a crate the Client gains through another of its crates is tested" "$w" \
-  fleet-agent fleet-core fleet-new fleet-util hivevm-opamp
+  fleet-agent fleet-core fleet-new fleet-unpack hivevm-opamp
 
 w="$(workspace windows)"
 member "$w" fleet-win
-member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
+member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-unpack \
   "target.'cfg(windows)'.dependencies" fleet-win
 close "$w"
 listed "a crate the Client builds on one target only is tested" "$w" \
-  fleet-agent fleet-core fleet-util fleet-win hivevm-opamp
+  fleet-agent fleet-core fleet-unpack fleet-win hivevm-opamp
 
 w="$(workspace build)"
 member "$w" fleet-build
 member "$w" hivevm-opamp build-dependencies fleet-build
 close "$w"
 listed "a crate a Client crate's build script needs is tested" "$w" \
-  fleet-agent fleet-build fleet-core fleet-util hivevm-opamp
+  fleet-agent fleet-build fleet-core fleet-unpack hivevm-opamp
 
 w="$(workspace dev)"
 member "$w" fleet-fixture
-member "$w" fleet-util dependencies fleet-core dev-dependencies fleet-fixture
+member "$w" fleet-unpack dependencies fleet-core dev-dependencies fleet-fixture
 close "$w"
-listed "a crate a Client crate only tests with is not" "$w" fleet-agent fleet-core fleet-util hivevm-opamp
+listed "a crate a Client crate only tests with is not" "$w" fleet-agent fleet-core fleet-unpack hivevm-opamp
 
 # This repository: the four crates the Client builds from today, not the Server's, and no crate
 # from a registry.
 out="$(bash "$CHECK" --list 2> "$work/stderr")" || sed 's/^/    /' "$work/stderr" >&2
-for c in fleet-agent fleet-util hivevm-opamp fleet-core; do
+for c in fleet-agent hivevm-archive hivevm-opamp fleet-core; do
   check "this workspace's list holds $c" grep -qx "$c" <<< "$out"
 done
 check "this workspace's list holds hivevm-pki, which the Client reads certificates with" \
@@ -190,7 +190,7 @@ ran() {
 w="$(workspace defaults)"
 member "$w" hivevm-pki
 member "$w" hivevm-tls
-member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-util \
+member "$w" fleet-agent dependencies hivevm-opamp dependencies fleet-core dependencies fleet-unpack \
   dependencies hivevm-pki dependencies hivevm-tls dev-dependencies fleet-server
 close "$w"
 

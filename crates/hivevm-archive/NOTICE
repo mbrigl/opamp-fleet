@@ -1,0 +1,4 @@
+hivevm-archive — the unpackers and packers of a program's archive: .tar.gz, .7z and .zip
+Copyright 2026 Markus Brigl
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).

@@ -26,8 +26,8 @@ pub use fleet_core::version::written_as_semver;
 /// Plugin names neither the type's crate nor a re-export of it. A `const fn`, so a kind builds its
 /// list in a `const` block.
 #[must_use]
-pub const fn kept_link(path: &'static str, target: &'static str) -> fleet_util::tree::KeptLink {
-    fleet_util::tree::KeptLink { path, target }
+pub const fn kept_link(path: &'static str, target: &'static str) -> hivevm_archive::tree::KeptLink {
+    hivevm_archive::tree::KeptLink { path, target }
 }
 
 /// A future a [`Host`] function or an [`Instance`] handler returns.
@@ -571,7 +571,7 @@ pub struct KindDefaults {
     /// the tree and its exact target: the only links the tree's install creates, and the only
     /// links leading out that `opamp-fleetctl` packs
     /// (PKG-signed-packages-and-delivery §57). Empty for nearly every kind.
-    pub tree_links: &'static [fleet_util::tree::KeptLink],
+    pub tree_links: &'static [hivevm_archive::tree::KeptLink],
     /// The Agent *type* this kind presents (CLT-agent-and-gateway-measures). `None` falls back to the program's file
     /// name, which is what the block already said.
     pub service_name: Option<&'static str>,

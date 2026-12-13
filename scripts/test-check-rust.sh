@@ -67,7 +67,7 @@ mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/conf
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
-members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -77,11 +77,11 @@ for m in "${members[@]}"; do
   mkdir -p "$repo/crates/$m/src" "$repo/crates/$m/tests"
   printf '[package]\nname = "%s"\n' "$m" > "$repo/crates/$m/Cargo.toml"
   case "$m" in
-    fleet-util) ;;
+    hivevm-archive) ;;
     hivevm-opamp | fleet-core) printf '\n[dependencies]\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-opamp-connect) printf '\n[features]\nclient = []\nserver = []\n\n[dependencies]\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
-    hivevm-pki) printf '\n[features]\nissue = []\npost-quantum = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
+    hivevm-pki) printf '\n[features]\nissue = []\npost-quantum = []\npkcs12 = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-tls) printf '\n[features]\nclient = []\npost-quantum = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-transport) printf '\n[features]\nresponse = []\nclient = []\nserver = []\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
@@ -107,9 +107,9 @@ printf '//! Structural: reads a manifest.\n' > "$repo/crates/hivevm-pki/tests/pk
 printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-core/tests/later.rs"
 # shellcheck disable=SC2016 # the backticks are the comment's
 printf '//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.\n' \
-  > "$repo/crates/fleet-util/tests/fixture.rs"
+  > "$repo/crates/hivevm-archive/tests/fixture.rs"
 printf '[package]\nname = "fuzz"\n\n[dependencies]\n' > "$repo/fuzz/Cargo.toml"
-for m in hivevm-opamp fleet-agent fleet-server hivevm-tls hivevm-pki fleet-core fleet-util; do
+for m in hivevm-opamp fleet-agent fleet-server hivevm-tls hivevm-pki fleet-core hivevm-archive; do
   printf '%s = { path = "../crates/%s" }\n' "$m" "$m" >> "$repo/fuzz/Cargo.toml"
 done
 : > "$repo/Cargo.lock"
@@ -132,14 +132,14 @@ done
   echo "1hivevm-transport v0.1.0 (@ROOT@/crates/hivevm-transport)"
   echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "1hivevm-pki v0.1.0 (@ROOT@/crates/hivevm-pki)"
-  echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
+  echo "0hivevm-archive v0.8.11 (@ROOT@/crates/hivevm-archive)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
   for d in hivevm-pki hivevm-tls hivevm-transport fleet-core hivevm-opamp hivevm-opamp-connect fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
-  for d in hivevm-pki hivevm-tls hivevm-transport fleet-core fleet-util hivevm-opamp hivevm-opamp-connect fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in hivevm-pki hivevm-tls hivevm-transport fleet-core hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
-  for d in hivevm-pki hivevm-tls fleet-core fleet-util hivevm-opamp hivevm-opamp-connect fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in hivevm-pki hivevm-tls fleet-core hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
 } > "$work/graph"
 # The default graph and that with the programs' feature, as the graph check reads them: an older
 # x509-cert through another crate, and the version hivevm-pki takes with the feature, here through
@@ -230,8 +230,8 @@ whole=(
   "$TRANSPORT_QUERY"
   "nextest run --workspace --locked --retries 0"
   "test --workspace --locked --doc"
-  "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
-  "test -p hivevm-pki --locked --no-default-features --features issue --doc"
+  "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
+  "test -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --doc"
   "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
   "test -p hivevm-tls --locked --no-default-features --features client --doc"
   "test -p fleet-server --test pkcs11 --locked -- --nocapture"
@@ -242,11 +242,14 @@ whole=(
 for f in "" client server; do
   whole+=("clippy -p hivevm-opamp-connect --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
-for f in "" issue post-quantum issue,post-quantum; do
+for f in "" issue post-quantum issue,post-quantum pkcs12; do
   whole+=("clippy -p hivevm-pki --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
 for f in "" client post-quantum client,post-quantum; do
   whole+=("clippy -p hivevm-tls --all-targets --locked --no-default-features --features $f -- -D warnings")
+done
+for f in "" pack; do
+  whole+=("clippy -p hivevm-archive --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
 for f in "" response client server; do
   whole+=("clippy -p hivevm-transport --all-targets --locked --no-default-features --features $f -- -D warnings")
@@ -385,13 +388,13 @@ while IFS='|' read -r crate affected; do
   not_ran "$name" "build --workspace --locked"
   not_ran "$name" "nextest run --workspace --locked --retries 0"
 done <<'TABLE'
-hivevm-pki|hivevm-pki hivevm-tls hivevm-opamp-connect fleet-core fleet-util fleet-server fleet-agent fleet-tools
+hivevm-pki|hivevm-pki hivevm-tls hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools
 hivevm-tls|hivevm-tls hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-transport|hivevm-transport hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-opamp|hivevm-opamp hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-opamp-connect|hivevm-opamp-connect fleet-server fleet-agent fleet-tools
-fleet-core|fleet-core fleet-util fleet-server fleet-agent fleet-tools
-fleet-util|fleet-util fleet-server fleet-agent fleet-tools
+fleet-core|fleet-core hivevm-archive fleet-server fleet-agent fleet-tools
+hivevm-archive|hivevm-archive fleet-server fleet-agent fleet-tools
 fleet-server|fleet-server fleet-agent fleet-tools
 fleet-agent|fleet-server fleet-agent fleet-tools
 fleet-tools|fleet-tools
@@ -441,12 +444,12 @@ done
 
 # A test that reads the tree without a mark or a reason ends a scoped run as it ends a whole one.
 branch docs/a.md
-mkdir -p "$repo/crates/fleet-util/tests"
-printf '//! Reads.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' > "$repo/crates/fleet-util/tests/unmarked.rs"
+mkdir -p "$repo/crates/hivevm-archive/tests"
+printf '//! Reads.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' > "$repo/crates/hivevm-archive/tests/unmarked.rs"
 rust --changed
 check "an unmarked test that reads the tree fails a scoped run" test "$RC" -ne 0
-check "an unmarked test that reads the tree is named" grep -qF "crates/fleet-util/tests/unmarked.rs" <<< "$OUT"
-rm "$repo/crates/fleet-util/tests/unmarked.rs"
+check "an unmarked test that reads the tree is named" grep -qF "crates/hivevm-archive/tests/unmarked.rs" <<< "$OUT"
+rm "$repo/crates/hivevm-archive/tests/unmarked.rs"
 
 # The first structural test that fails ends the run: a change they refuse fails without the build.
 branch crates/fleet-tools/src/lib.rs
@@ -461,12 +464,12 @@ reads+='    std::fs::read_to_string(p.join("src/lib.rs")).unwrap()\n}\n'
 for header in '//! Reads the source.\n' '//! Reads the source.\n//!\n//! Not structural:\n'; do
   branch crates/fleet-tools/src/lib.rs
   # shellcheck disable=SC2059 # the header and the body are formats of their own
-  printf "$header$reads" > "$repo/crates/fleet-util/tests/reads_source.rs"
+  printf "$header$reads" > "$repo/crates/hivevm-archive/tests/reads_source.rs"
   rust
   name="a test that reads the tree without the mark"
   [[ "$header" == *Not* ]] && name="a test that reads the tree, left out without a reason,"
   check "$name fails the whole run" test "$RC" -ne 0
-  check "$name is named" grep -qF "crates/fleet-util/tests/reads_source.rs" <<< "$OUT"
+  check "$name is named" grep -qF "crates/hivevm-archive/tests/reads_source.rs" <<< "$OUT"
   check "$name ends the run before any cargo run" test "$CALLS" = "nextest --version"
 done
 
@@ -484,7 +487,7 @@ branch crates/fleet-tools/src/lib.rs
 rust
 name="the whole run"
 check "$name: no second pass with the feature" test "$(second_pass)" -eq 0
-ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
+ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 # The programs' default build is the plain build of the selection, which takes no development
 # dependency (DEV-post-quantum-in-tls-pki §6): no check of the programs of their own.
@@ -507,7 +510,7 @@ while IFS='|' read -r crate programs; do
 done <<'TABLE'
 hivevm-pki|fleet-agent fleet-server fleet-tools
 hivevm-tls|fleet-agent fleet-server fleet-tools
-fleet-util|fleet-agent fleet-server fleet-tools
+hivevm-archive|fleet-agent fleet-server fleet-tools
 fleet-server|fleet-agent fleet-server fleet-tools
 fleet-tools|fleet-tools
 TABLE
@@ -528,11 +531,11 @@ rust --changed
 check "a change to hivevm-opamp: the reader of fleet-tools runs in the default pass, not on its own" \
   test "$(grep -cxF "test --workspace --locked --test reader" <<< "$CALLS")" -eq 0
 sed '/^0fleet-tools /q' "$work/graph" > "$work/graph-no-tools"
-branch crates/fleet-util/src/lib.rs
+branch crates/hivevm-archive/src/lib.rs
 GRAPH="$work/graph-no-tools" rust --changed
-check "a change to fleet-util over that resolve leaves fleet-tools out" \
-  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-util fleet-server fleet-agent; CI runs the whole workspace."
-ran "a change to fleet-util over a graph without fleet-tools' dependency on it" \
+check "a change to hivevm-archive over that resolve leaves fleet-tools out" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: hivevm-archive fleet-server fleet-agent; CI runs the whole workspace."
+ran "a change to hivevm-archive over a graph without fleet-tools' dependency on it" \
   "test --workspace --locked --test reader"
 
 # fleet-tools alone: its token test, and neither the hivevm-opamp-connect lints, the kind lints, the
@@ -624,7 +627,7 @@ for crate in fleet-core hivevm-opamp hivevm-transport hivevm-opamp-connect; do
   check "$name: the feature of $crate is named nowhere" \
     test "$(grep -c "$crate/post-quantum" <<< "$CALLS")" -eq 0
 done
-not_ran "a change to fleet-core" "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
+not_ran "a change to fleet-core" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
 
 # A document alone: none of them.
 branch docs/a.md
@@ -640,17 +643,17 @@ not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir tar
 branch crates/hivevm-pki/src/lib.rs
 rust --changed
 name="a change to hivevm-pki"
-for f in "" issue post-quantum issue,post-quantum; do
+for f in "" issue post-quantum issue,post-quantum pkcs12; do
   ran "$name" "clippy -p hivevm-pki --all-targets --locked --no-default-features --features $f -- -D warnings"
 done
 # Its tests and doctests without the feature, which every test build of the workspace turns on
 # (DEV-post-quantum-in-tls-pki §6); a change to fleet-tools alone runs neither.
-ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
-ran "$name" "test -p hivevm-pki --locked --no-default-features --features issue --doc"
+ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
+ran "$name" "test -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --doc"
 branch crates/fleet-tools/src/lib.rs
 rust --changed
-not_ran "a change to fleet-tools" "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
-not_ran "a change to fleet-tools" "test -p hivevm-pki --locked --no-default-features --features issue --doc"
+not_ran "a change to fleet-tools" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
+not_ran "a change to fleet-tools" "test -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --doc"
 not_ran "a change to fleet-tools" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 not_ran "a change to fleet-tools" "test -p hivevm-tls --locked --no-default-features --features client --doc"
 check "a change to fleet-tools: no hivevm-pki feature lint" \
@@ -671,7 +674,7 @@ done
 # workspace turns on (DEV-post-quantum-in-tls-pki §6); hivevm-pki's run is not its own.
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 ran "$name" "test -p hivevm-tls --locked --no-default-features --features client --doc"
-not_ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0"
+not_ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
 check "$name: no hivevm-pki feature lint" \
   test "$(grep -c '^clippy -p hivevm-pki --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
 ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
@@ -756,6 +759,21 @@ for features in "" "post-quantum" "issued-elsewhere"; do
   CLIENT_PKI="hivevm-pki v0.1.0 (/x/crates/hivevm-pki) [$features]
 hivevm-pki v0.1.0 (/x/crates/hivevm-pki) [$features] (*)" rust
   check "the Client's graph with hivevm-pki's [$features]: the check passes" test "$RC" -eq 0
+done
+# The same graph fails the run when it turns on `pack` of hivevm-archive, which only the operator
+# tool may; the unpackers alone pass.
+for features in "pack" "default,pack"; do
+  branch crates/fleet-tools/src/lib.rs
+  CLIENT_PKI="hivevm-archive v0.1.0 (/x/crates/hivevm-archive) [$features]" rust
+  name="the Client's graph turns on hivevm-archive's [$features]"
+  check "$name: the check fails" test "$RC" -ne 0
+  check "$name: it says the Client links a packer" grep -qF "the Client links a packer" <<< "$OUT"
+  not_ran "$name" "nextest run --workspace --locked --retries 0"
+done
+for features in "" "default" "packed"; do
+  branch crates/fleet-tools/src/lib.rs
+  CLIENT_PKI="hivevm-archive v0.1.0 (/x/crates/hivevm-archive) [$features]" rust
+  check "the Client's graph with hivevm-archive's [$features]: the check passes" test "$RC" -eq 0
 done
 # A 'cargo tree' that fails gives no graph, and that must not read as a Client free of `issue`.
 branch crates/fleet-tools/src/lib.rs
@@ -1036,6 +1054,7 @@ cp "$ROOT/rust-toolchain.toml" "$real/"
 crate "$real/crates/hivevm-pki" hivevm-pki <<TOML
 [features]
 issue = []
+pkcs12 = []
 post-quantum = ["dep:ml-dsa", "dep:x509-cert"]
 
 [dependencies]
@@ -1073,9 +1092,9 @@ crate "$real/crates/fleet-core" fleet-core <<TOML
 hivevm-pki = { path = "../hivevm-pki" }
 p12-keystore = { path = "$ext/p12-keystore" }
 TOML
-crate "$real/crates/fleet-util" fleet-util <<'TOML'
-[dependencies]
-fleet-core = { path = "../fleet-core" }
+crate "$real/crates/hivevm-archive" hivevm-archive <<'TOML'
+[features]
+pack = []
 TOML
 # The programs' feature forwards to hivevm-pki's and hivevm-tls's, and their development
 # dependencies turn it on, as DEV-post-quantum-in-tls-pki §3 and §6 decide.
@@ -1106,7 +1125,7 @@ $fwd
 hivevm-pki = { path = "../hivevm-pki" }
 hivevm-tls = { path = "../hivevm-tls", features = ["client"] }
 fleet-core = { path = "../fleet-core" }
-fleet-util = { path = "../fleet-util" }
+hivevm-archive = { path = "../hivevm-archive" }
 hivevm-opamp-connect = { path = "../hivevm-opamp-connect", features = ["client"] }
 reqwest = { path = "$ext/reqwest" }
 
@@ -1121,7 +1140,7 @@ $fwd
 hivevm-pki = { path = "../hivevm-pki", features = ["issue"] }
 hivevm-tls = { path = "../hivevm-tls", features = ["client"] }
 fleet-core = { path = "../fleet-core" }
-fleet-util = { path = "../fleet-util" }
+hivevm-archive = { path = "../hivevm-archive" }
 
 $dev
 fleet-agent = { path = "../fleet-agent" }
@@ -1183,7 +1202,7 @@ check "$name: the check passes" test "$RC" -eq 0
 ((RC == 0)) || tail -n 20 <<< "$OUT" | sed 's/^/    /' >&2
 check "$name: it runs the graph with the programs' feature" grep -qxF -- "$PQ_QUERY" <<< "$CALLS"
 check "$name: it runs hivevm-pki's tests without the feature" \
-  grep -qxF "nextest run -p hivevm-pki --locked --no-default-features --features issue --retries 0" <<< "$CALLS"
+  grep -qxF "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0" <<< "$CALLS"
 # The graph with the programs' feature has it on where they forward it, and the default graph not.
 read -r -a query <<< "$PQ_QUERY"
 pq_graph="$(real_env "$real_cargo" "${query[@]}" 2>&1)"

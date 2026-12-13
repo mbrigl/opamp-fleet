@@ -75,16 +75,17 @@ is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Build, Test & Run
 
-One Cargo workspace on Rust stable, which the Dev Container provides; its ten crates are described
-in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of the build,
-test and run commands, for humans and agents alike. [`scripts/check-rust.sh`](scripts/check-rust.sh)
-runs the build, test and lint commands and the first three rows of the table below, locally through
-`scripts/check-all.sh` before every push and in CI as the `rust` job of
-[`checks.yml`](.github/workflows/checks.yml); [`ci.yml`](.github/workflows/ci.yml) release-builds
-the Client for Linux, Windows and macOS and the Server for Linux. `check-rust.sh` runs the
-structural tests first, each as `cargo test --workspace --test <name>`, then the build, the tests
-and the lints. A structural test is a file of `crates/*/tests/` whose first line begins
-`//! Structural:`. A change those tests refuse thus fails before the workspace's build.
+One Cargo workspace on Rust stable, which the Dev Container provides; its eleven crates are
+described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of
+the build, test and run commands, for humans and agents alike.
+[`scripts/check-rust.sh`](scripts/check-rust.sh) runs the build, test and lint commands and the
+first three rows of the table below, locally through `scripts/check-all.sh` before every push and in
+CI as the `rust` job of [`checks.yml`](.github/workflows/checks.yml);
+[`ci.yml`](.github/workflows/ci.yml) release-builds the Client for Linux, Windows and macOS and the
+Server for Linux. `check-rust.sh` runs the structural tests first, each as `cargo test --workspace
+--test <name>`, then the build, the tests and the lints. A structural test is a file of
+`crates/*/tests/` whose first line begins `//! Structural:`. A change those tests refuse thus fails
+before the workspace's build.
 
 Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `--changed` on to
 `check-rust.sh`. It then checks only the affected crates: the crates the branch changed and every

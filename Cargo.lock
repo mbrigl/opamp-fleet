@@ -1152,9 +1152,9 @@ dependencies = [
  "flate2",
  "fleet-core",
  "fleet-server",
- "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-archive",
  "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
@@ -1218,6 +1218,7 @@ dependencies = [
  "serde",
  "sha2",
  "syn 3.0.10",
+ "tempfile",
  "time",
  "toml",
  "x509-parser",
@@ -1292,8 +1293,8 @@ dependencies = [
  "fleet-agent",
  "fleet-core",
  "fleet-server",
- "fleet-util",
  "hex",
+ "hivevm-archive",
  "hivevm-nofollow",
  "hivevm-pki",
  "hivevm-tls",
@@ -1313,27 +1314,6 @@ dependencies = [
  "toml",
  "x509-parser",
  "zeroize",
-]
-
-[[package]]
-name = "fleet-util"
-version = "0.8.13"
-dependencies = [
- "flate2",
- "fleet-core",
- "hivevm-nofollow",
- "hivevm-pki",
- "proc-macro2",
- "quote",
- "rcgen",
- "sevenz-rust2",
- "syn 3.0.10",
- "tar",
- "tempfile",
- "toml",
- "tracing",
- "zeroize",
- "zip",
 ]
 
 [[package]]
@@ -1653,6 +1633,19 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hivevm-archive"
+version = "0.8.13"
+dependencies = [
+ "flate2",
+ "sevenz-rust2",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zip",
+]
 
 [[package]]
 name = "hivevm-nofollow"

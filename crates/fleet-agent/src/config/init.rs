@@ -261,7 +261,7 @@ impl Beside {
                 };
                 // Beside the program or in `--fleet-files`: the administrator's path.
                 let bytes = read_pkcs12(file, &Offered::default(), (roots, &config.state_dir))?;
-                let identity = fleet_util::identity::pkcs12::open(file, &bytes, password)
+                let identity = fleet_core::identity::pkcs12::open(file, &bytes, password)
                     .map_err(|e| format!("{}: {e} (--bootstrap-password-file)", file.display()))?;
                 Ok(Some(Bootstrap::Pkcs12 {
                     file: file.clone(),
@@ -417,7 +417,7 @@ pub enum Bootstrap {
     /// A `bootstrap.p12`, opened under its password: the identity is held in memory only.
     Pkcs12 {
         file: PathBuf,
-        identity: fleet_util::identity::BootstrapIdentity,
+        identity: fleet_core::identity::BootstrapIdentity,
     },
 }
 
@@ -1015,7 +1015,7 @@ pub fn run_given(
     let password = proxy
         .and_then(|proxy| proxy.basic.as_ref())
         .map(|(_, file)| {
-            fleet_util::password::read_password_file(file, "--proxy-password-file", roots)
+            crate::platform::storage::read_password_file(file, "--proxy-password-file", roots)
         })
         .transpose()?;
     // A new file is never written short of what the fleet files say
@@ -1553,7 +1553,7 @@ fn ask_bootstrap(
             }
         };
         if let Some(password) = password {
-            let identity = fleet_util::identity::pkcs12::open(&cert, &bytes, password)
+            let identity = fleet_core::identity::pkcs12::open(&cert, &bytes, password)
                 .map_err(|e| format!("{}: {e} (--bootstrap-password-file)", cert.display()))?;
             return Ok(Bootstrap::Pkcs12 {
                 file: cert,
@@ -1569,7 +1569,7 @@ fn ask_bootstrap(
                     .interact()
                     .map_err(prompt_failed)?,
             );
-            match fleet_util::identity::pkcs12::open(&cert, &bytes, &typed) {
+            match fleet_core::identity::pkcs12::open(&cert, &bytes, &typed) {
                 Ok(identity) => {
                     return Ok(Bootstrap::Pkcs12 {
                         file: cert,
@@ -1844,7 +1844,7 @@ fn prompt_failed(e: dialoguer::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fleet_util::password::read_password_file;
+    use crate::platform::storage::read_password_file;
 
     /// The baseline: everything optional declined, except the self-update consent, which since
     /// CLT-self-update-one-lifecycle is what declining nothing means.

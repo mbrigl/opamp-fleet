@@ -1,0 +1,46 @@
+[package]
+name = "hivevm-archive"
+description = "The unpackers of a program's archive — .tar.gz, .7z (encrypted with a key) and .zip — that write one member or a whole tree within bounds, refuse links and paths that leave the tree, and, behind a feature, the packers of the same formats"
+# The application's version (DEV-ten-crates-drivers-apart §2).
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["archive", "tar", "7z", "zip", "unpack"]
+categories = ["compression", "filesystem"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+# No feature is on by default: a default build unpacks and packs nothing (DEV-ten-crates-drivers-apart
+# §17).
+[features]
+# The packers of a `.tar.gz` and of a `.7z`, encrypted with a key where one is given. A program
+# that only unpacks leaves it off, so it links no packer.
+pack = ["sevenz-rust2/compress"]
+
+[dependencies]
+# The unpackers of an artifact: `.tar.gz`, `.7z` (an encrypted one with a key) and `.zip`
+# (PKG-signed-packages-and-delivery).
+flate2.workspace = true
+tar.workspace = true
+sevenz-rust2.workspace = true
+zip.workspace = true
+# The members of a tree left unwritten are named at debug level.
+tracing.workspace = true
+# The errors of the unpackers and the packers (DEV-ten-crates-drivers-apart §31).
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+# Tests build the `.7z` fixtures they then open; an unpacking build itself only decompresses.
+sevenz-rust2 = { workspace = true, features = ["compress"] }
+
+# docs.rs shows every part, each marked with the feature it needs.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }

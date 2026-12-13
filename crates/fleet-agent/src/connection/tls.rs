@@ -280,11 +280,11 @@ mod tests {
         .expect("write");
         let bytes = std::fs::read(&p12).expect("read");
         assert_eq!(
-            fleet_util::identity::pkcs12::open(&p12, &bytes, "not the password"),
+            fleet_core::identity::pkcs12::open(&p12, &bytes, "not the password"),
             Err(OpenError::WrongPassword)
         );
         let identity =
-            fleet_util::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
+            fleet_core::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(
             hivevm_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
             cert.der().as_ref()
@@ -329,13 +329,13 @@ mod tests {
     /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
-        use fleet_util::identity::BootstrapIdentity;
+        use fleet_core::identity::BootstrapIdentity;
         fn bootstrap_key(identity: BootstrapIdentity) -> Zeroizing<Vec<u8>> {
             identity.key_pem
         }
         let reads_key: fn(&Path) -> Result<Zeroizing<Vec<u8>>, String> = key_file;
         let reads_password = |path: &Path| -> Result<Zeroizing<String>, String> {
-            fleet_util::password::read_password_file(path, "--flag", &[])
+            crate::platform::storage::read_password_file(path, "--flag", &[])
         };
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -372,7 +372,7 @@ mod tests {
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;
-        use fleet_util::identity::BootstrapIdentity;
+        use fleet_core::identity::BootstrapIdentity;
         fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
             config.bootstrap_identity.map(|identity| identity.key_pem)
         }

@@ -599,7 +599,7 @@ fn forward_shutdown(mut global: Shutdown, stop_tx: watch::Sender<bool>) {
 fn install_target(
     program_path: Option<std::path::PathBuf>,
     member: Option<&'static str>,
-    links: &'static [fleet_util::tree::KeptLink],
+    links: &'static [hivevm_archive::tree::KeptLink],
     supervisor_dir: &std::path::Path,
     program: &std::path::Path,
 ) -> crate::supervisor::ports::InstallTarget {

@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Ten crates in one workspace
+Eleven crates in one workspace
 ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -273,6 +273,16 @@ Ten crates in one workspace
   wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
   The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
   each of the Client's `*at` calls is in one of the two.
+- **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
+  nothing of this project, naming no workspace crate
+  ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
+  [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)): a `.tar.gz`, a
+  `.7z`, encrypted with a key or not, and a `.zip`, one member or a whole tree, within bounds, and
+  the 7z Unix-mode convention, in its root; the links a tree keeps, which `opamp-fleetctl` packs
+  and the Client creates (`tree`), though no kind on `main` states one yet; and, behind its
+  feature `pack`, which only the operator tool turns on, the packers of a `.tar.gz` and a `.7z`
+  (`pack`). Its errors name no setting of this project: the Client and the tool word a missing or
+  wrong key as `[packages] archive_key`.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
@@ -293,7 +303,9 @@ Ten crates in one workspace
   the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
-  reads (`revocation_list`),
+  reads (`revocation_list`), the reading of a password file by a reader the program hands in
+  (`password`), and a bootstrap identity as PEM (`identity`), opened from a PKCS#12 file by the
+  adapter `identity::pkcs12` — the last two shared by the Client and the operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
   `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment)
@@ -305,14 +317,6 @@ Ten crates in one workspace
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
-- **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
-  the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
-  kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
-  no kind on `main` states one yet, the reader of a password file (`password`), through
-  `hivevm-nofollow`, and a bootstrap identity as PEM (`identity`), opened from a PKCS#12 file by
-  the adapter `identity::pkcs12` through `hivevm-pki`'s `pkcs12`. A test decides from who names a
-  module whether it belongs here or in `fleet-core`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`.
@@ -339,12 +343,12 @@ Ten crates in one workspace
   names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `hivevm-tls` and names neither `hivevm-opamp` nor
   `hivevm-opamp-connect`. The crate
-  depends on neither end: what it shares with the Client — the 7z Unix-mode convention
-  (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
-  keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
-  the reader of a password file (`password::read_password_file`) — it takes from `fleet-util`, and
-  the reads of an administrator's file (`read_privileged` with `Named`) and its private
-  directories from `hivevm-nofollow`.
+  depends on neither end: what it shares with the Client — the packers and the unpackers it reads
+  each `.7z` back with, and the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`) —
+  it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) and
+  the reading of a password file (`password::read_password_file`) from `fleet-core`, and the
+  reads of an administrator's file (`read_privileged` with `Named`) and its private directories
+  from `hivevm-nofollow`.
 
 Inside the Server and the Client the code is ports and adapters
 ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md)): a **core** that holds the domain and owns

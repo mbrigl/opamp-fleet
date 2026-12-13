@@ -1287,7 +1287,15 @@ fn p12_password(
     file: &Path,
 ) -> Result<Zeroizing<String>, String> {
     if let Some(path) = password_file {
-        return fleet_util::password::read_password_file(path, "--password-file", &[]);
+        return fleet_core::password::read_password_file(path, "--password-file", |path, limit| {
+            hivevm_nofollow::read_privileged(
+                path,
+                &[],
+                None,
+                hivevm_nofollow::Named::ByAdministrator,
+                limit,
+            )
+        });
     }
     if !terminal {
         return Err(
@@ -1323,7 +1331,7 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
     )
     .map_err(|e| e.to_string())?;
     let identity =
-        fleet_util::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
+        fleet_core::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
             hivevm_pki::pkcs12::OpenError::WrongPassword => {
                 format!("{}: the password does not open it", file.display())
             }

@@ -1,6 +1,6 @@
 //! The production code of a crate, read as a syntax tree: the reader this crate's structural tests
 //! share, and which `crates/fleet-core/tests/dependency_direction.rs` includes by `#[path]`. The
-//! cut is a copy of the one in `crates/fleet-util/tests/who_shares.rs`.
+//! cut is the one every structural test of the workspace takes.
 
 use std::path::{Path, PathBuf};
 

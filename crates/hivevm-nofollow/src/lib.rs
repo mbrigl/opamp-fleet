@@ -169,8 +169,8 @@ impl HeldDir {
         owner: Option<(u32, u32)>,
     ) -> Result<(), Error> {
         check_name(name)?;
-        // `~` is in no name a config-map entry is stored under (`storage::entry_file_name`), so
-        // the temporary name never collides with a file this directory is meant to hold.
+        // The temporary name is the name with `~` appended: a caller that names no file of this
+        // directory with a trailing `~` has no file the temporary one collides with.
         let temporary = format!("{name}~");
         sys::write(self, name, &temporary, contents, mode, owner).map_err(Error::from)
     }

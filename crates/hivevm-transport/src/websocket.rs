@@ -1,4 +1,4 @@
-//! The configuration of every WebSocket the Server's endpoint and the Client's socket open, with
+//! The configuration of every WebSocket a server's endpoint and a client's socket open, with
 //! `tungstenite`: one place, so the two ends cannot drift apart.
 
 // DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits.
@@ -19,7 +19,7 @@ pub(crate) const READ_BUFFER_SIZE: usize = 4 * 1024;
 /// The configuration of every WebSocket either end opens: the receive limit, the per-frame cap
 /// moved with it, and the [`READ_BUFFER_SIZE`]. Left at its default, the per-frame cap would refuse
 /// messages *below* the configured limit, which is the limit's business, not the framing's. One
-/// function, so the Server's endpoint and the Client's socket cannot drift apart.
+/// function, so a server's endpoint and a client's socket cannot drift apart.
 // DEV-ten-crates-drivers-apart.
 pub(crate) fn websocket_config(limit: usize) -> WebSocketConfig {
     WebSocketConfig::default()

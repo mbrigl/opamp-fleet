@@ -111,7 +111,8 @@ repo() {
   printf '[toolchain]\nchannel = "1.99.0"\ncomponents = ["rustfmt", "clippy"]\n' > "$dir/rust-toolchain.toml"
   printf '[workspace]\nresolver = "2"\n\n[profile.release]\noverflow-checks = true\n' > "$dir/Cargo.toml"
   devcontainer "$dir" '"deny": "cargo install --locked cargo-deny@0.20.2"'
-  for crate_root in crates/hivevm-opamp/src/lib.rs crates/hivevm-opamp-connect/src/lib.rs \
+  for crate_root in crates/hivevm-archive/src/lib.rs crates/hivevm-opamp/src/lib.rs \
+                    crates/hivevm-opamp-connect/src/lib.rs \
                     crates/hivevm-pki/src/lib.rs crates/hivevm-tls/src/lib.rs \
                     crates/hivevm-transport/src/lib.rs crates/fleet-core/src/lib.rs \
                     crates/fleet-server/src/lib.rs crates/fleet-tools/src/main.rs; do

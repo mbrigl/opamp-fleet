@@ -930,9 +930,9 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
   `the_ui_and_the_enrolment_api_share_their_names` and
   `the_ui_asks_for_a_bootstrap_password_of_8_to_128_characters`.
-- [`crates/fleet-util/src/identity/pkcs12.rs`](../../crates/fleet-util/src/identity/pkcs12.rs):
+- [`crates/fleet-core/src/identity/pkcs12.rs`](../../crates/fleet-core/src/identity/pkcs12.rs):
   `a_bootstrap_file_opens_under_its_password_alone`.
-- [`crates/fleet-util/src/password.rs`](../../crates/fleet-util/src/password.rs):
+- [`crates/fleet-core/src/password.rs`](../../crates/fleet-core/src/password.rs):
   `a_password_file_gives_its_first_line_and_refuses_the_rest`.
 
 `one_bootstrap_certificate_holds_at_most_its_share` in

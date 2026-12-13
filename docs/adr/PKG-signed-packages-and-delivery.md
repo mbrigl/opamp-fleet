@@ -1933,13 +1933,14 @@ Each test below carries a `Verifies:` marker citing this decision
   - `a_slow_download_is_reported_as_downloading_with_progress` in
     [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
 - The archive key (clause 54): `an_encrypted_7z_opens_with_the_key_and_not_without_it` in
-  [`archive.rs`](../../crates/fleet-util/src/archive.rs).
+  [`crates/hivevm-archive/src/lib.rs`](../../crates/hivevm-archive/src/lib.rs).
   `redaction_masks_every_spelling_of_a_secret_value` and
   `redaction_replaces_text_that_does_not_parse_whole` in
   [`config/file.rs`](../../crates/fleet-agent/src/config/file.rs) show the masking of a secret
   in the configuration the Client reports.
 - Containers, single file and tree (clauses 53 to 57, 62), in
-  [`archive.rs`](../../crates/fleet-util/src/archive.rs) unless named otherwise:
+  [`crates/hivevm-archive/src/lib.rs`](../../crates/hivevm-archive/src/lib.rs) unless named
+  otherwise:
   - detection (clause 53): `detects_gzip_by_its_leading_bytes_and_anything_else_as_raw`,
     `detects_a_7z_by_its_signature` and `detects_a_zip_by_its_signature_and_an_empty_one_too`;
   - the single member (clause 55): `an_escaping_member_path_still_lands_only_where_we_put_it`,
@@ -1968,7 +1969,7 @@ Each test below carries a `Verifies:` marker citing this decision
     `a_hidden_record_past_the_bound_refuses_the_archive` (clauses 55, 57),
     `a_tree_keeps_the_modes_the_archive_carried` and `a_hostile_zip_member_refuses_the_archive`;
     with `only_the_named_path_with_the_named_target_is_kept` in
-    [`crates/fleet-util/src/tree.rs`](../../crates/fleet-util/src/tree.rs);
+    [`crates/hivevm-archive/src/tree.rs`](../../crates/hivevm-archive/src/tree.rs);
   - the zip container (clause 62):
     `extracts_the_named_member_from_a_zip_wherever_the_archive_keeps_it`,
     `a_zip_tree_lands_whole_with_the_wrapper_directory_dropped` and

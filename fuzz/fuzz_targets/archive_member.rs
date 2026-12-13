@@ -3,7 +3,7 @@
 //! Verifies: Q-2
 #![no_main]
 
-use fleet_util::archive;
+use hivevm_archive as archive;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

@@ -1043,9 +1043,10 @@ dependencies = [
  "clap",
  "dialoguer",
  "fleet-core",
- "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-archive",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1086,15 +1087,10 @@ name = "fleet-core"
 version = "0.8.13"
 dependencies = [
  "cryptoki",
- "der 0.8.3",
  "git2",
  "hex",
  "hivevm-pki",
- "p12-keystore",
- "pkcs12",
- "pkcs5",
  "rcgen",
- "ring",
  "serde",
  "sha2",
  "time",
@@ -1109,7 +1105,7 @@ dependencies = [
  "fleet-agent",
  "fleet-core",
  "fleet-server",
- "fleet-util",
+ "hivevm-archive",
  "hivevm-opamp",
  "hivevm-pki",
  "hivevm-tls",
@@ -1141,6 +1137,7 @@ dependencies = [
  "fleet-core",
  "futures-util",
  "hex",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1172,21 +1169,6 @@ dependencies = [
  "webpki-roots 1.0.12",
  "x509-parser",
  "zeroize",
-]
-
-[[package]]
-name = "fleet-util"
-version = "0.8.13"
-dependencies = [
- "base64",
- "flate2",
- "fleet-core",
- "libc",
- "sevenz-rust2",
- "tar",
- "tracing",
- "zeroize",
- "zip",
 ]
 
 [[package]]
@@ -1486,6 +1468,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hivevm-archive"
+version = "0.8.13"
+dependencies = [
+ "flate2",
+ "sevenz-rust2",
+ "tar",
+ "thiserror 2.0.21",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "hivevm-nofollow"
+version = "0.8.13"
+dependencies = [
+ "libc",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "hivevm-opamp"
 version = "0.20.0"
 dependencies = [
@@ -1508,6 +1511,7 @@ dependencies = [
  "prost",
  "reqwest",
  "rustls",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -1518,11 +1522,17 @@ dependencies = [
 name = "hivevm-pki"
 version = "0.8.13"
 dependencies = [
+ "base64",
+ "der 0.8.3",
  "hex",
  "ml-dsa",
+ "p12-keystore",
+ "pkcs12",
+ "pkcs5",
  "rcgen",
  "ring",
  "sha2",
+ "thiserror 2.0.21",
  "time",
  "x509-cert 0.3.1",
  "x509-parser",
@@ -1538,6 +1548,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "thiserror 2.0.21",
  "webpki-roots 1.0.12",
  "zeroize",
 ]
@@ -1556,6 +1567,7 @@ dependencies = [
  "ring",
  "rustls",
  "socket2",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tracing",

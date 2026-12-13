@@ -2,9 +2,9 @@
 //!
 //! The operator tool depends on neither end (DEV-ten-crates-drivers-apart §22).
 //!
-//! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
-//! table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp` or
-//! `hivevm-opamp-connect` either: the tool speaks no OpAMP, and builds its HTTPS clients with
+//! What it shares with the Client is in the libraries and `fleet-core`, so its `[dependencies]`, in
+//! every target table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp`
+//! or `hivevm-opamp-connect` either: the tool speaks no OpAMP, and builds its HTTPS clients with
 //! `hivevm-tls`. Its `[dev-dependencies]` may name all of them: the end-to-end tests run the real
 //! Server and the real Client in-process, and a development dependency links into no artifact. It
 //! names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
@@ -76,7 +76,7 @@ fn the_operator_tool_depends_on_neither_end() {
 #[test]
 fn an_end_in_any_shipped_table_is_found() {
     assert!(ends_named(
-        "[dependencies]\nfleet-util = { path = \"x\" }\n[dev-dependencies]\nfleet-agent = { path = \"y\" }\nfleet-server = { path = \"z\" }\n"
+        "[dependencies]\nfleet-core = { path = \"x\" }\n[dev-dependencies]\nfleet-agent = { path = \"y\" }\nfleet-server = { path = \"z\" }\n"
     )
     .is_empty());
     assert_eq!(
@@ -201,7 +201,7 @@ fn a_chain_through_another_package_is_followed() {
     let dev = serde_json::json!([{ "kind": "dev", "target": null }]);
     let metadata = serde_json::json!({
         "packages": [
-            { "id": "t", "name": "fleet-tools" }, { "id": "u", "name": "fleet-util" },
+            { "id": "t", "name": "fleet-tools" }, { "id": "u", "name": "fleet-core" },
             { "id": "s", "name": "fleet-server" }, { "id": "a", "name": "fleet-agent" }
         ],
         "resolve": { "nodes": [
@@ -219,8 +219,8 @@ fn a_chain_through_another_package_is_followed() {
     assert_eq!(
         names,
         [
-            "fleet-util: fleet-tools → fleet-util",
-            "fleet-server: fleet-tools → fleet-util → fleet-server"
+            "fleet-core: fleet-tools → fleet-core",
+            "fleet-server: fleet-tools → fleet-core → fleet-server"
         ]
     );
 }
@@ -324,7 +324,7 @@ fn the_transport_is_read_out_of_a_tree() {
                 2reqwest v0.13.5 [gzip] (*)\n\
                 2tokio-tungstenite v0.30.0 []\n\
                 3tungstenite v0.30.0 []\n\
-                1fleet-util v0.8.11 (/z) []\n\
+                1fleet-core v0.8.11 (/z) []\n\
                 2axum v0.8.0 []\n";
     assert_eq!(
         transport_in_tree(tree),

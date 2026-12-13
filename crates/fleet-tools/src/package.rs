@@ -6,7 +6,7 @@
 //! the Client with the `ring` provider. A signature therefore holds only for the type and version
 //! it was made for. This tool produces exactly that format — a
 //! `keygen`/`sign` counterpart to the Client's verify. `pack` is the same idea one step earlier:
-//! it writes container formats [`fleet_util::archive`] can open, with the member named the way the
+//! it writes container formats [`hivevm_archive`] can open, with the member named the way the
 //! Supervisor will look for it, and its tests open what it wrote with that same module.
 //!
 //! It is part of the operator tool, which lives in its own crate for that reason
@@ -203,7 +203,7 @@ pub enum Format {
 /// and find the member" — a container the Client cannot open would be discovered on a host, at
 /// rollout time, as a failed install on every matched Agent. So `pack` reads back each `.7z` it
 /// writes before it prints the SHA-256, and the tests open every container it writes.
-use fleet_util::archive;
+use hivevm_archive as archive;
 
 impl Command {
     /// The ML-DSA option this command was given, which a build without ML-DSA-65 refuses
@@ -395,11 +395,12 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
                                     (use --format 7z)"
                             .to_string());
                     }
-                    pack_tar_gz(&program, &member, &out)?;
+                    archive::pack::tar_gz(&program, &member, &out).map_err(|e| e.to_string())?;
                 }
                 Format::SevenZ => {
                     let archive_key = archive_key.as_deref().map(String::as_str);
-                    pack_7z(&program, &member, &out, archive_key)?;
+                    archive::pack::seven_z(&program, &member, &out, archive_key)
+                        .map_err(|e| e.to_string())?;
                     read_back_7z(&program, &member, &out, archive_key)?;
                 }
             }
@@ -425,98 +426,7 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
     }
 }
 
-/// Writes a `.tar.gz` holding `program` under the single entry `member`.
-///
-/// Every field that would otherwise carry the packing host's state — modification time, owner,
-/// group — is zeroed, so packing the same program twice produces the same bytes and therefore the
-/// same SHA-256. In a system where a hash decides whether anything is distributed at all, an
-/// artifact that differs only by when it was built is a rollout nobody asked for.
-fn pack_tar_gz(program: &Path, member: &str, out: &Path) -> Result<(), String> {
-    let mut source = std::fs::File::open(program)
-        .map_err(|e| format!("cannot read {}: {e}", program.display()))?;
-    let size = source
-        .metadata()
-        .map_err(|e| format!("cannot stat {}: {e}", program.display()))?
-        .len();
-    let file =
-        std::fs::File::create(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
-    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
-        file,
-        flate2::Compression::default(),
-    ));
-
-    let mut header = tar::Header::new_gnu();
-    header.set_size(size);
-    // The Client sets the mode itself when it installs (0o755), but an artifact is also something
-    // an operator unpacks by hand to check — so it carries an executable mode of its own.
-    header.set_mode(0o755);
-    header.set_mtime(0);
-    header.set_uid(0);
-    header.set_gid(0);
-    header.set_entry_type(tar::EntryType::Regular);
-    builder
-        .append_data(&mut header, member, &mut source)
-        .map_err(|e| format!("cannot write {}: {e}", out.display()))?;
-    builder
-        .into_inner()
-        .map_err(|e| format!("cannot finish {}: {e}", out.display()))?
-        .finish()
-        .map_err(|e| format!("cannot finish {}: {e}", out.display()))?;
-    Ok(())
-}
-
-/// Writes a `.7z` holding `program` under the single entry `member`, AES-256 encrypted when a key
-/// is given.
-///
-/// Unlike the `.tar.gz` above this is **not** reproducible: encryption draws a fresh salt every
-/// time, so two runs over the same program yield different bytes. Take the SHA-256 from the
-/// artifact actually uploaded — which is what this command prints.
-fn pack_7z(
-    program: &Path,
-    member: &str,
-    out: &Path,
-    archive_key: Option<&str>,
-) -> Result<(), String> {
-    let source = std::fs::File::open(program)
-        .map_err(|e| format!("cannot read {}: {e}", program.display()))?;
-    let mut writer = sevenz_rust2::ArchiveWriter::create(out)
-        .map_err(|e| format!("cannot write {}: {e}", out.display()))?;
-    if let Some(key) = archive_key {
-        // AES first, then the compressor — the order the crate's own encryption tests use.
-        writer.set_content_methods(vec![
-            sevenz_rust2::encoder_options::AesEncoderOptions::new(sevenz_rust2::Password::from(
-                key,
-            ))
-            .into(),
-            sevenz_rust2::encoder_options::Lzma2Options::default().into(),
-        ]);
-    }
-    // `mut` is used only by the Unix block below; on Windows there is nothing to set.
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut entry = sevenz_rust2::ArchiveEntry::new_file(member);
-    // The member is a program, so it is marked executable — `7z x` on Linux or macOS then yields
-    // something that runs, without a `chmod +x` nobody documented. The tar path has always done
-    // this; a `.7z` says it through 7-Zip's Unix-attribute convention instead of a tar mode field.
-    //
-    // Only off Windows, which is 7-Zip's own rule: bit 15 means `FILE_ATTRIBUTE_INTEGRITY_STREAM`
-    // there, and the Windows build neither writes nor expects the Unix extension. It costs the
-    // release nothing — each artifact is packed on a runner of its own platform (OPS-releases-glibc-floor-installers), so the
-    // Linux and macOS ones carry the mode and `client.exe`, which has no use for it, does not.
-    #[cfg(unix)]
-    {
-        entry.has_windows_attributes = true;
-        entry.windows_attributes = archive::unix_mode_attributes(0o755);
-    }
-    writer
-        .push_archive_entry(entry, Some(source))
-        .map_err(|e| format!("cannot pack {}: {e}", program.display()))?;
-    writer
-        .finish()
-        .map_err(|e| format!("cannot finish {}: {e}", out.display()))?;
-    Ok(())
-}
-
-/// Opens the `.7z` just written at `out` as a Client does — through `fleet_util::archive`, with the
+/// Opens the `.7z` just written at `out` as a Client does — through `hivevm_archive`, with the
 /// same key — and checks that it yields the program. No SHA-256 is printed for an artifact that
 /// fails, and one that is at fault itself is deleted, so no Client is offered one it cannot
 /// install.
@@ -598,6 +508,22 @@ enum ReadBack {
     Local(String),
 }
 
+/// What the tool says when the artifact it wrote does not unpack: the archive's own words, but
+/// where the key is at fault, which names the setting a Client takes it in, `[packages]
+/// archive_key`.
+fn unpack_error(error: archive::ArchiveError) -> String {
+    let wrong_key =
+        "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+    match error {
+        archive::ArchiveError::KeyRequired => {
+            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
+        }
+        archive::ArchiveError::WrongKey(None) => wrong_key.to_string(),
+        archive::ArchiveError::WrongKey(Some(reason)) => format!("{wrong_key} ({reason})"),
+        other => other.to_string(),
+    }
+}
+
 /// Unpacks `member` from the artifact at `out` into `file`, which is open at `unpacked`, and
 /// compares it with `program`.
 fn yields_program(
@@ -608,7 +534,8 @@ fn yields_program(
     unpacked: &Path,
     archive_key: Option<&str>,
 ) -> Result<(), ReadBack> {
-    archive::extract(out, member, &mut file, archive_key).map_err(ReadBack::Artifact)?;
+    archive::extract(out, member, &mut file, archive_key)
+        .map_err(|e| ReadBack::Artifact(unpack_error(e)))?;
     drop(file);
     let yielded = sha256_file(unpacked).map_err(ReadBack::Local)?;
     if yielded != sha256_file(program).map_err(ReadBack::Local)? {
@@ -873,7 +800,7 @@ mod tests {
     fn repack(out: &Path, content: &[u8], key: &str) {
         let program = out.with_file_name("repacked-promtail");
         std::fs::write(&program, content).expect("write the program");
-        pack_7z(&program, "promtail", out, Some(key)).expect("repack");
+        archive::pack::seven_z(&program, "promtail", out, Some(key)).expect("repack");
         std::fs::remove_file(&program).expect("remove the program");
     }
 
@@ -1032,11 +959,14 @@ mod tests {
 
         // The Client refuses the wrong key rather than installing something it could not read.
         let mut out = std::fs::File::create(dir.path().join("nope")).expect("create");
-        let wrong = archive::extract(&artifact, "promtail", &mut out, Some("wrong"))
-            .expect_err("the wrong key");
+        let wrong = unpack_error(
+            archive::extract(&artifact, "promtail", &mut out, Some("wrong"))
+                .expect_err("the wrong key"),
+        );
         assert!(wrong.contains("archive_key is wrong"), "{wrong}");
-        let none =
-            archive::extract(&artifact, "promtail", &mut out, None).expect_err("no key at all");
+        let none = unpack_error(
+            archive::extract(&artifact, "promtail", &mut out, None).expect_err("no key at all"),
+        );
         assert!(none.contains("the archive is encrypted"), "{none}");
     }
 
@@ -1231,7 +1161,8 @@ mod tests {
         // And the file name it was built from is *not* what the archive holds.
         let mut out = std::fs::File::create(dir.path().join("nope")).expect("create");
         let missing = archive::extract(&artifact, "promtail-3.0.0-linux-amd64", &mut out, None)
-            .expect_err("only the configured member name is in the archive");
+            .expect_err("only the configured member name is in the archive")
+            .to_string();
         assert!(missing.contains("holds no member named"), "{missing}");
     }
 
