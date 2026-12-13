@@ -25,6 +25,7 @@ its evidence and the date of the revision that found it.
   measures to read for the second revision running.
   2026-12-10: the `Measures:` lines of #274, #275, #287, #289 and #290 read `tokens -`, and #283,
   which landed five tickets, has none. Step 6 had no tokens to read for the third revision running.
+  2026-12-13: the `Measures:` lines of #300 to #310 read `tokens -`, the fifth revision running.
   Drafted: 2026-12-10
 - 2026-12-10, record: accepted ADRs link source files by path, so each move of a file breaks
   their links and needs a human instruction to repoint the targets. Evidence: tickets 02 and 03 of
@@ -32,6 +33,9 @@ its evidence and the date of the revision that found it.
   #291 repointed the links of six ADRs on the instruction of 2026-12-09 (290d2fc55). Their
   *Applies to* stay stale until a normalization, so the binding sensor gives a session on a moved
   file only the new crate's record (DEV-ten-crates-drivers-apart §28).
+  2026-12-13: #310 repointed the links of three ADRs and a prose test path of
+  OPS-operator-program-fleetctl on the instruction of 2026-12-13, and kept the PKCS#12 codec's
+  tests in `fleet-core` behind wrappers because ADRs cite them by path.
   Drafted: 2026-12-10
 - 2026-12-10, review or check: the hand-off of #287 says "ARCHITECTURE.md: updated for the
   enrolment listener", but the overview named neither the enrolment listener nor the admission by
@@ -105,6 +109,15 @@ its evidence and the date of the revision that found it.
   timeout of 20 seconds, which a working Chromium passed beside the rest of the suite, and CI was
   red on all four browser tests (f9257a1e6, #299). A convention could have a test helper name
   each bound a dependency waits on, as its own waits name theirs.
+
+- 2026-12-13, check: the targeted checks of the sessions that worked `libraries-by-concern`
+  compiled neither the fuzz targets nor the Client off Unix. The first check-all of #310 failed on
+  `fuzz/fuzz_targets/ml_dsa_csr.rs`, which compared an error no longer `PartialEq`, and its first
+  push on a parameter unused off Unix ("Client on its platform"). A change of a public type could
+  name the fuzz targets that read it among its targeted checks.
+- 2026-12-13, check: `a_library_documents_itself_without_this_project` does not read this
+  project's roles, the Server and the Client, in a library's doc comments; the first review of
+  #310 found such comments (a lesser finding).
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
