@@ -127,7 +127,7 @@ ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
 # ML-KEM-768 of the hybrid TLS key exchange X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §4):
 # Cryspen's pure-Rust implementation with hax/F* proofs; its build scripts choose SIMD paths and
 # compile no C. Only ML-KEM-768, and without its `rand` feature: the randomness comes from ring.
-libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
+libcrux-ml-kem = { version = "0.0.13", default-features = false, features = ["mlkem768"] }
 # Operators' Basic passwords are kept as Argon2id hashes, never in clear (SEC-admission-bootstrap-ca-optional); the
 # RustCrypto implementation, pure Rust, no system library.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
