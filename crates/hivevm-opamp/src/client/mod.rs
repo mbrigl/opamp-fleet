@@ -23,30 +23,30 @@ pub mod protocol;
 /// two of these at once.
 #[allow(async_fn_in_trait)]
 pub trait Session {
-    /// Every Agent's full snapshot — after a (re)connect, when the Server may know nothing.
+    /// Every Agent's full snapshot — after a (re)connect, when the server may know nothing.
     fn connected(&mut self) -> Vec<AgentToServer>;
 
     /// A routine report per Agent: the heartbeat on a WebSocket, one poll on plain HTTP.
     fn routine(&mut self) -> Vec<AgentToServer>;
 
-    /// What the Agents owe the Server now.
+    /// What the Agents owe the server now.
     fn owed(&mut self) -> Vec<AgentToServer>;
 
-    /// One reply. `Some` asks the driver to stay away that long first — the Server is throttling.
+    /// One reply. `Some` asks the driver to stay away that long first — the server is throttling.
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration>;
 
     /// What the replies left to do, run once they are handled; the driver goes on as it says.
     async fn after_reply<S: ReportSink>(&mut self, sink: &mut S) -> AfterReply;
 
-    /// Resolves when something changed that the Server should hear about now.
+    /// Resolves when something changed that the server should hear about now.
     async fn changed(&mut self);
 
-    /// An exchange was lost: the Server may be missing state, so the next reports are full ones.
+    /// An exchange was lost: the server may be missing state, so the next reports are full ones.
     fn exchange_failed(&mut self);
 
     /// A connection ended and the driver goes on to open the next one. Nothing has to be done:
     /// the next connection begins with [`connected`](Self::connected). For an application that
-    /// tracks whether it hears from the Server.
+    /// tracks whether it hears from the server.
     fn disconnected(&mut self) {}
 
     /// The connection is ending: stop what the Agents run, before their goodbyes go out. Also

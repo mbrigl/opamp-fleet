@@ -2278,12 +2278,39 @@ fn adr_categories() -> BTreeSet<String> {
         .collect()
 }
 
+/// This project's roles as its documents write them: capitalised, after the article. In lower
+/// case the words are generic, a server or a client of the protocol, and stand.
+const PROJECT_ROLES: &[&str] = &["Server", "Client"];
+
+/// The first of [`PROJECT_ROLES`] `text` names as this project writes it: `the Server`,
+/// `The Client`, `the Servers`, `the Client's`, a whole word after the article. A code span or a
+/// link, as `` the `Client` ``, names a type, not the role; a quotation,
+/// `*"the Server MUST …"*`, is the protocol's words, not this project's.
+fn role_in(text: &str) -> Option<String> {
+    // Every other piece between straight double quotes is quoted.
+    let unquoted: String = text.split('"').step_by(2).collect::<Vec<_>>().join(" ");
+    let words: Vec<&str> = unquoted.split_whitespace().collect();
+    words.windows(2).find_map(|pair| {
+        let shown = pair[1].trim_end_matches(|c: char| ".,;:!?)*".contains(c));
+        let word = shown
+            .strip_suffix("'s")
+            .or_else(|| shown.strip_suffix('s'))
+            .unwrap_or(shown);
+        (matches!(pair[0], "the" | "The") && PROJECT_ROLES.contains(&word))
+            .then(|| format!("{} {shown}", pair[0]))
+    })
+}
+
 /// What `text` names of this project that a library's documentation must not: an identifier of
-/// the record, a link into `docs/`, this project's name or one of its configuration files.
+/// the record, a link into `docs/`, this project's name, one of its configuration files or one of
+/// its roles.
 fn record_named_in(text: &str, categories: &BTreeSet<String>) -> Option<String> {
     let lower = text.to_lowercase();
     if let Some(name) = PROJECT_NAMES.iter().find(|name| lower.contains(*name)) {
         return Some(format!("names {name}"));
+    }
+    if let Some(role) = role_in(text) {
+        return Some(format!("names the role {role:?}"));
     }
     for file in ["server.toml", "supervisor.toml", "docs/"] {
         if text.contains(file) {
@@ -2341,7 +2368,11 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
                         (trees.get(i + 1), trees.get(i + 2))
                     {
                         if eq.as_char() == '=' {
-                            out.push((text.to_string(), text.span().start().line));
+                            // The comment's own text, its quotes unescaped.
+                            let shown = text.to_string();
+                            let value = syn::parse_str::<syn::LitStr>(&shown)
+                                .map_or(shown, |literal| literal.value());
+                            out.push((value, text.span().start().line));
                         }
                     }
                 }
@@ -2353,9 +2384,16 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
     let file = source::shipped(src).expect("the source parses");
     let mut texts = Vec::new();
     docs(file.to_token_stream(), &mut texts);
+    // A quotation may run over the lines of one comment: a line that follows one that left it
+    // open is read from inside it.
+    let mut open: Option<usize> = None;
     texts
         .into_iter()
         .filter_map(|(text, line)| {
+            let inside = open.is_some_and(|last| last + 1 == line);
+            let quotes = text.matches('"').count() % 2 == 1;
+            open = (inside != quotes).then_some(line);
+            let text = if inside { format!("\"{text}") } else { text };
             record_named_in(&text, categories).map(|why| format!("{line}: {why}"))
         })
         .collect()
@@ -2487,7 +2525,8 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 
 /// A library's rustdoc and `README.md` explain it without this project's record: no doc comment
 /// of its shipped code and no line of its `README.md` names an identifier of the record, a link
-/// into `docs/`, this project's name, `server.toml` or `supervisor.toml`. Why the library chose
+/// into `docs/`, this project's name, `server.toml` or `supervisor.toml`, or a role of this
+/// project, "the Server" or "the Client". Why the library chose
 /// something stays in a `//` comment beside the item (DEV-ten-crates-drivers-apart §27).
 /// Verifies: DEV-ten-crates-drivers-apart, Q-8
 #[test]
@@ -2857,10 +2896,11 @@ mod tests { pub use zeroize::Zeroizing; }
 }
 
 /// The checks of a library's surface find a record identifier, a `docs/` link, a configuration
-/// file and a configuration key in doc comments, and a `String`, a boxed error and an `io::Error`
-/// of a `pub fn`, of a method of a `pub trait` and through the file's `Result` alias; they pass a
-/// citation in a `//` comment, the protocol's name, a link of rustdoc, a restricted `fn`, a private
-/// trait, an error type of the crate and test code.
+/// file, a configuration key and a role of this project in doc comments, and a `String`, a boxed
+/// error and an `io::Error` of a `pub fn`, of a method of a `pub trait` and through the file's
+/// `Result` alias; they pass a citation in a `//` comment, the protocol's name, a link of rustdoc,
+/// a role's word in lower case, in code or in a quotation, also one over two lines, a restricted
+/// `fn`, a private trait, an error type of the crate and test code.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
@@ -2885,12 +2925,16 @@ mod tests {
 }
 pub trait T { fn m(&self) -> Result<(), String>; }
 trait U { fn n(&self) -> Result<(), String>; }
+/// As the protocol asks, *"back off to spare the
+/// Server"* — and then the Client waits.
+pub fn w() {}
 "#;
     assert_eq!(
         record_in_docs(src, &categories),
         [
             "1: names DEV-ten-crates-drivers-apart",
             "3: names server.toml",
+            "22: names the role \"the Client\"",
         ]
     );
     assert_eq!(
@@ -2904,6 +2948,29 @@ trait U { fn n(&self) -> Result<(), String>; }
     assert_eq!(
         record_named_in("[`S`], [the guide] and [`Self::f`] are links.", &categories),
         None
+    );
+    // A role of this project, capitalised after the article, plural and possessive too; the
+    // generic words in lower case, or without the article, stand.
+    for (text, role) in [
+        ("Sends what the Server asks for.", Some("the Server")),
+        ("The Client reconnects.", Some("The Client")),
+        ("Every connection of the Clients.", Some("the Clients")),
+        ("the Server's certificate", Some("the Server's")),
+        ("The Baseline: *\"the Server MUST respond\"*.", None),
+        (
+            "As quoted, *\"the Client SHOULD\"*, the Server answers.",
+            Some("the Server"),
+        ),
+        ("Connects to the server; a client of OpAMP.", None),
+        ("A Server and a Client of the protocol.", None),
+        ("See [`Server`] and the `Client` trait.", None),
+        ("the Serverless mode", None),
+    ] {
+        assert_eq!(role_in(text).as_deref(), role, "{text}");
+    }
+    assert_eq!(
+        record_named_in("Answers the Server.", &categories).as_deref(),
+        Some("names the role \"the Server\"")
     );
     assert_eq!(
         foreign_errors(src),

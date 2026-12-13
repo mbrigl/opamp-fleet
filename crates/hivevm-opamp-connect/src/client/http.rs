@@ -138,8 +138,8 @@ pub async fn run<S: Session, X: StopSignal>(
 }
 
 /// This transport's way of putting reports on the wire — one exchange each — for jobs that report
-/// while they run. The Server's replies are discarded: an interim progress report asks nothing, and
-/// anything the Server wants to say is picked up by the polling loop that resumes right after.
+/// while they run. The server's replies are discarded: an interim progress report asks nothing, and
+/// anything the server wants to say is picked up by the polling loop that resumes right after.
 struct PollSink<'a> {
     client: &'a reqwest::Client,
     endpoint: &'a str,
@@ -244,21 +244,21 @@ async fn exchange(
 /// The header the Baseline asks a plain-HTTP Client to set, alongside the body's own field.
 const INSTANCE_UID_HEADER: &str = "OpAMP-Instance-UID";
 
-/// The Baseline's *"minimum recommended retry interval"* when the Server throttles without saying
+/// The Baseline's *"minimum recommended retry interval"* when the server throttles without saying
 /// for how long.
 const MIN_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 /// How an exchange failed, because the three cases are answered differently.
 pub enum Exchange {
-    /// The exchange was lost — the Server may be missing state, so the next report is a full one.
+    /// The exchange was lost — the server may be missing state, so the next report is a full one.
     Failed(String),
-    /// The Server is throttling: wait, then carry on. Not a lost exchange; nothing was processed,
+    /// The server is throttling: wait, then carry on. Not a lost exchange; nothing was processed,
     /// and nothing about the Agent's state changed.
     Throttled {
         status: reqwest::StatusCode,
         after: Duration,
     },
-    /// The Server refused this report and it must not be sent again as it stands.
+    /// The server refused this report and it must not be sent again as it stands.
     Refused(String),
 }
 
@@ -281,7 +281,7 @@ impl std::fmt::Display for Exchange {
 
 /// The refusal of a body past `limit`, stated or grown, in the driver's words.
 ///
-/// The Baseline requires the Client to enforce the limit on what it *receives*, after any
+/// The Baseline requires the client to enforce the limit on what it *receives*, after any
 /// decompression — so `hivevm_transport::response::read_within` takes the body chunk by chunk
 /// (reqwest has already inflated gzip by then) and abandons it the moment it grows too big, rather
 /// than buffering it whole and measuring it afterwards, which is the allocation the limit exists

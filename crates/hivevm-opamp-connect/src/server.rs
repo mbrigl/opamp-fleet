@@ -1,4 +1,4 @@
-//! One OpAMP server endpoint, for every surface that speaks the Server side of the protocol. Behind
+//! One OpAMP server endpoint, for every surface that speaks the server side of the protocol. Behind
 //! the `server` feature.
 //!
 //! This crate carries the communication and nothing else: it tells a WebSocket upgrade from a

@@ -27,7 +27,7 @@ use super::ConnectionError;
 pub struct Settings {
     /// `ws://` or `wss://`.
     pub endpoint: String,
-    /// Sent with every upgrade request — the `Authorization` header, typically, which the Server
+    /// Sent with every upgrade request — the `Authorization` header, typically, which the server
     /// checks before the WebSocket comes up.
     pub headers: HeaderMap,
     /// The TLS configuration for `wss://`; `None` takes the transport's default.
@@ -42,7 +42,7 @@ pub struct Settings {
     pub proxy: Option<Proxy>,
 }
 
-/// How long a reconnect on verified settings waits for the Server to answer the close of the
+/// How long a reconnect on verified settings waits for the server to answer the close of the
 /// connection it leaves.
 const CLOSE_ANSWER: Duration = Duration::from_millis(1500);
 
@@ -68,7 +68,7 @@ pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
 enum Served {
     Stopped,
     ConnectionLost,
-    /// The Server answered `Unavailable` and the connection was closed to honour it: the Client
+    /// The server answered `Unavailable` and the connection was closed to honour it: the client
     /// stays away the wait it named, as after a refused upgrade, and draws nothing on top.
     /// `answered` says whether a reply was handled on the connection before it.
     Throttled {
