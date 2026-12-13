@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/fleet-util/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
+- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/hivevm-archive/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
 
 ## Context
 
@@ -100,8 +100,8 @@ The forces:
   the packer packs the Client's archives.
 - **Some places want a PEM pair while only a `bootstrap.p12` is at hand:** a host whose install is
   fed the pair, a tool that reads PEM only, an operator who wants to see what the file holds. The
-  Client's install reads the file with a bounded reader in `fleet-util`, on the PKCS#12 code of
-  `fleet-core`
+  Client's install reads the file with a bounded reader in `fleet-core`, on the PKCS#12 codec of
+  `hivevm-pki`
   ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). The
   operator program depends on both crates already.
 - **Some upstreams ship no artifact a Client can run as shipped.** The operator program unpacks
@@ -157,8 +157,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - `crates/fleet-tools` has no library and one binary, `opamp-fleetctl`.
    - It keeps the dependency direction of
      [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md).
-   - It uses the items of the internal crates `fleet-core` and `fleet-util`. It depends on neither
-     end. Nothing depends on it.
+   - It uses the items of the internal crate `fleet-core` and of the libraries `hivevm-pki`,
+     `hivevm-tls`, `hivevm-transport`, `hivevm-nofollow` and `hivevm-archive`. It depends on
+     neither end. Nothing depends on it.
    - The program is `src/main.rs`, which parses the command line. Each command tree has one
      module, `src/package.rs` and `src/pki.rs`. The release fetcher behind `package fetch` is
      `src/fetch.rs`.
@@ -199,8 +200,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - The `pki` commands use `rcgen` with the features
      [SEC-bootstrap-certificates-and-enrolment §13](SEC-bootstrap-certificates-and-enrolment.md)
      states for issuance, and `time`.
-   - `p12-extract` also reads through `fleet_util::identity::pkcs12::open`, the reader the
-     Client's install uses. That reader reads through `fleet_core::pkcs12::file` and `p12-keystore`
+   - `p12-extract` also reads through `fleet_core::identity::pkcs12::open`, the reader the
+     Client's install uses. That reader reads through `fleet_core::pkcs12::file` and the codec of
+     `hivevm-pki` on `p12-keystore`
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
    - `pki token-init` and `pki bootstrap-ca --pkcs11-module` reach a PKCS#11 token through
      `cryptoki`. The Server uses the same wrapper for the same token
@@ -471,7 +473,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 
 24. **`p12-extract` reads what the Client's install reads.**
     - `opamp-fleetctl pki p12-extract <file> --out <dir>` opens `<file>` with
-      `fleet_util::identity::pkcs12::open`, the reader the Client's install uses.
+      `fleet_core::identity::pkcs12::open`, the reader the Client's install uses.
     - It therefore takes exactly the bootstrap PKCS#12 files that two clauses describe:
       - [SEC-bootstrap-certificates-and-enrolment §4](SEC-bootstrap-certificates-and-enrolment.md),
         by the file's form;
@@ -533,7 +535,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
         ([PKG-signed-packages-and-delivery §57](PKG-signed-packages-and-delivery.md)).
       - A link at a named path with another target leads out and fails the repack, as the bullet
         above states. So does every link the kind does not name.
-      - The shared rule is `fleet_util::tree::is_kept`.
+      - The shared rule is `hivevm_archive::tree::is_kept`.
     - **A link that names nothing inside the tree is dropped.**
     - **A link leading back up the tree is not followed,** the root of the tree included. A link to
       a directory the walk is already inside is packed as that name and not descended into.
@@ -755,7 +757,7 @@ None.
 - **`p12-extract` opens the file with the Client's own reader, depending on `fleet-agent`.** It
   links the whole Client into the operator program
   ([DEV-ten-crates-drivers-apart §22](DEV-ten-crates-drivers-apart.md)). The same reader lives in
-  `fleet-util`, which both use.
+  `fleet-core`, which both use.
 - **`p12-extract` writes the key encrypted (PKCS#8 `ENCRYPTED PRIVATE KEY`).** The key stays
   protected at rest. But the Client's install reads the pair in the clear
   ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and neither `rustls`

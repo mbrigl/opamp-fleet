@@ -126,12 +126,12 @@ will ask those two crates at run time what the build can do.
      `hivevm-pki`.
    - `x509-cert` must stay an optional dependency of `hivevm-pki`.
 2. **The products carry no post-quantum code switch.** The products are `hivevm-opamp`,
-   `hivevm-opamp-connect`, `hivevm-transport`, `fleet-core`, `fleet-util`, `fleet-server`,
-   `fleet-agent` and `fleet-tools`.
+   `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-nofollow`, `hivevm-archive`, `fleet-core`,
+   `fleet-server`, `fleet-agent` and `fleet-tools`.
    - No source, test, example or build script of a product may name `feature = "post-quantum"`,
      in `cfg`, `cfg!` or `cfg_attr`.
-   - `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`, `fleet-core` and `fleet-util` must
-     declare no `post-quantum` feature.
+   - `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-nofollow`,
+     `hivevm-archive` and `fleet-core` must declare no `post-quantum` feature.
    - No product may name `ml-dsa`, `x509-cert` or `libcrux-ml-kem` as a normal or build
      dependency.
    - No test target of a product may carry `required-features` with `post-quantum`.
