@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-12, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-13, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -662,8 +662,8 @@ nowhere and the test does not exempt it.
   `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
   [DEV-ui-tests-drive-headless-chromium](adr/DEV-ui-tests-drive-headless-chromium.md). A new test of
   the UI copies `ui_agents.rs`. The unit tests of `operator_plane::api::ui_contrast` read the
-  colours of `ui.css`, light and dark, and compute the contrast of each text on the surface it is
-  written on.
+  colours of `ui.css`, light and dark, and compute the contrast of each text, and of the focus
+  ring, on the surface it is drawn on.
 - **Client supervision** — `supervisor::port` is the Plugin port, plain data and asynchronous
   calls: a Plugin states its manifest and makes an instance per Supervisor, an event handler that
   acts only through the host functions it is handed
