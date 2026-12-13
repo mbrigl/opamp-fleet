@@ -55,7 +55,7 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* An effective configuration's colours (SRV-ui-colours-with-shiki): keys in ink, values in the namespace hues
-     no state uses, comments muted, so neither a state nor the selection's clay appears. */
+     no state uses, comments muted, so neither a state nor the accent appears. */
   --shiki-foreground: #141413;
   --shiki-background: #faf9f5;
   --shiki-token-keyword: #141413;
@@ -181,7 +181,7 @@ body {
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
 
 /* Tabs: a segmented control. The managements are places, not actions, so the active one is
-   lifted out of its track rather than coloured; clay stays reserved for what is selected
+   lifted out of its track rather than coloured; the accent stays for what is picked or acted on
    *within* a section. */
 .tabs {
   display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 24px; max-width: 100%; overflow-x: auto;
@@ -288,8 +288,8 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr.agent { cursor: pointer; }
 tbody tr.agent.current td, tbody tr.detail td { border-bottom: 0; }
 tbody tr.detail.last td { border-bottom: 1px solid var(--border); }
-/* The current Agent: clay, because it is what is being looked at — the accent, not the
-   primary — as a bar on the row's edge and a wash barely off the panel, so no cell content has
+/* The current Agent: the accent, because it is what is being looked at, as a bar on the
+   row's edge and a wash barely off the panel, so no cell content has
    to change colour and the chips on it keep their own. Its detail rows share the wash, so the
    group reads as one. */
 tbody tr.agent.current td, tbody tr.detail td { background: var(--row-current); }
@@ -329,7 +329,7 @@ td .sub, .uid { font-family: var(--mono); }
 th.status, td.status { width: 180px; min-width: 180px; }
 .pill.solid-green { background: var(--ok-bg); color: var(--ok-fg); box-shadow: none; }
 /* The badge that heads a detail row. The accent, because these rows exist only under the
-   current Agent — the same clay that marks its row as the one being looked at. */
+   current Agent — the same accent that marks its row as the one being looked at. */
 .pill.violet { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
 .pill.green { background: var(--soft-green-bg); color: var(--soft-green-fg); }
 .pill.gray { background: var(--soft-gray-bg); color: var(--soft-gray-fg); }
