@@ -375,12 +375,12 @@ impl PackagesConfig {
         };
         let key = hex::decode(text.trim())
             .map_err(|e| format!("[packages] verification_key is not valid hex: {e}"))?;
-        if key.len() != ring::signature::ED25519_PUBLIC_KEY_LEN {
+        if key.len() != hivevm_pki::read::ED25519_PUBLIC_KEY_LEN {
             return Err(format!(
                 "[packages] verification_key must be the {} bytes of an Ed25519 public key \
                  ({} hex characters), not {} bytes",
-                ring::signature::ED25519_PUBLIC_KEY_LEN,
-                ring::signature::ED25519_PUBLIC_KEY_LEN * 2,
+                hivevm_pki::read::ED25519_PUBLIC_KEY_LEN,
+                hivevm_pki::read::ED25519_PUBLIC_KEY_LEN * 2,
                 key.len()
             ));
         }
@@ -656,9 +656,7 @@ impl Ed25519Verifier {
 
 impl crate::domain::packages::SignatureVerifier for Ed25519Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
-        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &self.0)
-            .verify(statement, signature)
-            .is_ok()
+        hivevm_pki::read::ed25519_verifies(&self.0, statement, signature)
     }
 }
 
@@ -1998,7 +1996,7 @@ mod tests {
             .verification_key_ml_dsa()
             .expect("unset")
             .is_none());
-        let key = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let key = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let cfg: ServerConfig = toml::from_str(&format!(
             "[packages]\nverification_key_ml_dsa = \"{key}\"\n"
         ))
@@ -2009,7 +2007,7 @@ mod tests {
                 .expect("well-formed")
                 .expect("set")
                 .to_bytes(),
-            vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]
+            vec![0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN]
         );
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2033,7 +2031,7 @@ mod tests {
     fn without_ml_dsa_65_an_ml_dsa_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
         assert_eq!(cfg.packages.check_ml_dsa_key(false), Ok(()));
-        let key = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let key = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let cfg: ServerConfig = toml::from_str(&format!(
             "[packages]\nverification_key_ml_dsa = \"{key}\"\n"
         ))

@@ -119,12 +119,12 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
                     path.display()
                 ));
             }
-            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+            if ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
                 return Err(format!(
                     "invalid signature_ml_dsa_hex in {}: {} bytes, not {}",
                     path.display(),
                     ml_dsa.len(),
-                    fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                    hivevm_pki::ML_DSA_65_SIGNATURE_LEN
                 ));
             }
         }

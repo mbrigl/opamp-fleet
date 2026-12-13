@@ -75,6 +75,20 @@ pub fn verify(
         .map_err(|_| Error::SignatureInvalid)
 }
 
+/// The length of a raw Ed25519 public key (RFC 8032).
+pub const ED25519_PUBLIC_KEY_LEN: usize = 32;
+
+/// Whether `signature` is an Ed25519 signature over `message` by the raw public key `public_key`,
+/// its 32 bytes (RFC 8032): the one Ed25519 check over a bare key, as a signed package, a signed
+/// list or any other statement signed outside a certificate is verified. A key or a signature of
+/// another length does not verify.
+#[must_use]
+pub fn ed25519_verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public_key)
+        .verify(message, signature)
+        .is_ok()
+}
+
 /// A certificate's issuer and serial as a register or a revocation list names it: the
 /// [`name_hash`] of its issuer, and its serial [normalized](normalize_serial).
 #[must_use]
@@ -154,6 +168,30 @@ mod tests {
         assert!(certificate(&with_serial(20)).is_ok());
         let refused = certificate(&with_serial(21)).expect_err("21 octets");
         assert_eq!(refused.to_string(), SERIAL_TOO_LONG);
+    }
+
+    /// RFC 8032's first test vector verifies: its key, the empty message and its signature; with
+    /// one bit of the signature, of the message or of the key flipped, it does not.
+    /// Verifies: DEV-ten-crates-drivers-apart
+    #[test]
+    fn an_ed25519_signature_verifies_with_its_key_and_not_with_a_bit_flipped() {
+        let key = hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+            .expect("hex");
+        let signature = hex::decode(
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e3\
+             9701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+        )
+        .expect("hex");
+        assert_eq!(key.len(), ED25519_PUBLIC_KEY_LEN);
+        assert!(ed25519_verifies(&key, b"", &signature));
+        let mut flipped = signature.clone();
+        flipped[0] ^= 0x01;
+        assert!(!ed25519_verifies(&key, b"", &flipped));
+        assert!(!ed25519_verifies(&key, b"\x00", &signature));
+        let mut other = key.clone();
+        other[31] ^= 0x01;
+        assert!(!ed25519_verifies(&other, b"", &signature));
+        assert!(!ed25519_verifies(&key[..31], b"", &signature));
     }
 
     /// A CA issued what it signed under its own name, and not what another key signed under it.

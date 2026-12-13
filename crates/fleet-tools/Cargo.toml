@@ -42,8 +42,9 @@ fleet-core = { workspace = true, features = ["pkcs11"] }
 # (DEV-ten-crates-drivers-apart §24). `keygen --ml-dsa`, `sign` and `floor` with `--ml-dsa-key`
 # make the ML-DSA-65 package key from its seed and sign with it, hedged, through `hivevm_pki::ml_dsa`
 # (PKG-signatures-hybrid-ml-dsa §4), and the ML-DSA-65 CAs and certificates of `pki` are built on
-# its subject and name types and written as its PEM (SEC-agent-plane-ml-dsa-chains §3).
-hivevm-pki = { workspace = true, features = ["issue"] }
+# its subject and name types and written as its PEM (SEC-agent-plane-ml-dsa-chains §3). With
+# `pkcs12`, the reason a bootstrap file does not open is told apart.
+hivevm-pki = { workspace = true, features = ["issue", "pkcs12"] }
 # PKG-signed-packages-and-delivery: `pack` writes the containers a Client can open, so it needs the *writers* — `compress`
 # for 7z, and the gzip/tar pair for `.tar.gz` and for the tree `opamp-fleetctl package fetch`
 # repacks.

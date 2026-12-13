@@ -7,12 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Only `fleet-core` of the workspace: the Server never links this crate, and the Client and the
-# operator tool both do (DEV-ten-crates-drivers-apart §16).
+# Only `fleet-core` and `hivevm-pki` of the workspace: the Server never links this crate, and the
+# Client and the operator tool both do (DEV-ten-crates-drivers-apart §16).
 [dependencies]
 # `identity::pkcs12::open` opens a bootstrap PKCS#12 file through `fleet_core::pkcs12::file`
 # (SEC-bootstrap-certificates-and-enrolment).
 fleet-core.workspace = true
+# The PEM blocks an opened bootstrap file is written as, and the reason it is not opened, from the
+# codec of `hivevm-pki` (DEV-ten-crates-drivers-apart §17).
+hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The unpackers of a package's artifact: `.tar.gz`, `.7z` (an encrypted one with the key from
 # `[packages] archive_key`) and `.zip` (PKG-signed-packages-and-delivery).
 flate2.workspace = true
@@ -20,8 +23,8 @@ tar.workspace = true
 sevenz-rust2.workspace = true
 zip.workspace = true
 tracing.workspace = true
-# A PEM block written from DER, in a buffer wiped on drop (SEC-secrets-wiped-client-copies-locked).
-base64.workspace = true
+# The bootstrap identity's key is held in a buffer wiped on drop
+# (SEC-secrets-wiped-client-copies-locked).
 zeroize.workspace = true
 
 # The file operations that follow no link go through the `*at` system calls on Unix

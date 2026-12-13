@@ -1,10 +1,10 @@
 //! What a certificate signing request asks for, read with `x509-parser`: the strict decode of a
 //! request and the reading of a URI it requests.
 //!
-//! A request arrives as PEM and is decoded once, strictly, by [`der`]: every proof, every claim and
-//! the key that is signed are then read from those same bytes. Two PEM readers can pick different
-//! blocks out of one input, and a proof read through one would then cover a key the other hands
-//! on to be signed.
+//! A request arrives as PEM and is decoded once, strictly, by [`der()`]: every proof, every claim
+//! and the key that is signed are then read from those same bytes. Two PEM readers can pick
+//! different blocks out of one input, and a proof read through one would then cover a key the
+//! other hands on to be signed.
 
 // DEV-ten-crates-drivers-apart §24.
 
@@ -52,7 +52,7 @@ pub fn der(csr_pem: &[u8]) -> Result<Vec<u8>, Error> {
     }
 }
 
-/// The text after `prefix` of the first SAN URI a certificate signing request (DER, from [`der`])
+/// The text after `prefix` of the first SAN URI a certificate signing request (DER, from [`der()`])
 /// asks for that starts with it, or `None` when it asks for none. Nothing is verified: this reads
 /// what a request carries.
 ///

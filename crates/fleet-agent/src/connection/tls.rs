@@ -264,7 +264,7 @@ mod tests {
     /// Verifies: SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {
-        use fleet_core::pkcs12::file::OpenError;
+        use hivevm_pki::pkcs12::OpenError;
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
         let cert = rcgen::CertificateParams::new(vec!["bootstrap".to_string()])

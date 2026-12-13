@@ -4,7 +4,8 @@
 
 // DEV-ten-crates-drivers-apart §31.
 
-use crate::ml_dsa::{PUBLIC_KEY_LEN, SEED_LEN};
+use crate::ml_dsa::SEED_LEN;
+use crate::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;
 
 /// The PEM label a certificate signing request is taken under.
 pub(crate) const REQUEST_LABEL: &str = "CERTIFICATE REQUEST";
@@ -132,6 +133,12 @@ pub enum Error {
     /// A certificate's start, its skew before now, is out of range.
     #[error("the certificate's start is out of range")]
     StartOutOfRange,
+    /// The private key to seal in a PKCS#12 file cannot be read.
+    #[error("the key: {0}")]
+    Pkcs12Key(String),
+    /// The certificate to seal in a PKCS#12 file cannot be read.
+    #[error("the certificate: {0}")]
+    Pkcs12Certificate(String),
     /// A certificate's life is out of the range a certificate can state.
     #[error("the certificate's life is out of range: {0}")]
     LifeOutOfRange(String),
@@ -139,7 +146,10 @@ pub enum Error {
 
 impl Error {
     /// What [`Error::Encode`] says of `what` failing for `reason`.
-    #[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
+    #[cfg_attr(
+        not(any(feature = "post-quantum", feature = "pkcs12")),
+        allow(dead_code)
+    )]
     pub(crate) fn encode(what: &'static str, reason: impl std::fmt::Display) -> Self {
         Self::Encode {
             what,

@@ -1210,7 +1210,6 @@ dependencies = [
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
- "pkcs5",
  "proc-macro2",
  "quote",
  "rcgen",
@@ -1317,9 +1316,9 @@ dependencies = [
 name = "fleet-util"
 version = "0.8.13"
 dependencies = [
- "base64 0.23.1",
  "flate2",
  "fleet-core",
+ "hivevm-pki",
  "libc",
  "proc-macro2",
  "quote",
@@ -1692,8 +1691,13 @@ dependencies = [
 name = "hivevm-pki"
 version = "0.8.13"
 dependencies = [
+ "base64 0.23.1",
+ "der 0.8.3",
  "hex",
  "ml-dsa",
+ "p12-keystore",
+ "pkcs12",
+ "pkcs5",
  "rcgen",
  "ring",
  "sha2",

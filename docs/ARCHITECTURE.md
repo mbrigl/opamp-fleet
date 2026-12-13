@@ -227,16 +227,21 @@ Ten crates in one workspace
   ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
-  serial without separators or leading zeros, and the 20-octet bound on it — read with
-  `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
-  (`read::Ca`) issued a certificate. `csr` decodes a request strictly, one PEM block and nothing
+  serial without separators or leading zeros, and the 20-octet bound on it, with the lengths of an
+  ML-DSA-65 public key and signature in every build — read with
+  `x509-parser` by the adapter `read`, which also verifies a signature, checks an Ed25519
+  signature over a raw public key (`read::ed25519_verifies`) and tells whether a CA (`read::Ca`)
+  issued a certificate. `csr` decodes a request strictly, one PEM block and nothing
   around it, and reads a URI it asks for. A host or CA key of either kind, with its PEM, public key,
   fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
   skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
   CA's certificate and a key the program read: the crate opens no file. Every failure is the one
   error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
-  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). In every build, the
+  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). Behind the feature
+  `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
+  within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
+  drop. In every build, the
   adapter `ml_dsa` answers whether the build carries ML-DSA-65, reads an ML-DSA-65 public key and
   verifies with it, makes a signing key fresh or from its 32-byte seed, reads and builds an
   ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
@@ -262,7 +267,7 @@ Ten crates in one workspace
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `hivevm-pki`'s `ml_dsa`, in
+  of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
   [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
@@ -278,8 +283,9 @@ Ten crates in one workspace
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
-  bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
-  `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
+  bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
+  `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment)
+  — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
@@ -293,11 +299,11 @@ Ten crates in one workspace
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
   reader of a password file (`password`), and a bootstrap identity as PEM (`identity`), opened
-  from a PKCS#12 file by the adapter `identity::pkcs12`. The Unix `*at` system calls of
-  `nofollow` are wrapped once in `nofollow::at`, which the Client's work by directory handle
-  calls too. The calls only the Client makes stay in its `platform::storage::handle`, and a test
-  decides that each of the Client's `*at` calls is in one of the two. A test decides from who names
-  a module whether it belongs here or in `fleet-core`.
+  from a PKCS#12 file by the adapter `identity::pkcs12` through `hivevm-pki`'s `pkcs12`. The Unix
+  `*at` system calls of `nofollow` are wrapped once in `nofollow::at`, which the Client's work by
+  directory handle calls too. The calls only the Client makes stay in its
+  `platform::storage::handle`, and a test decides that each of the Client's `*at` calls is in one
+  of the two. A test decides from who names a module whether it belongs here or in `fleet-core`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`.

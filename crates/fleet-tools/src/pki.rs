@@ -1323,10 +1323,10 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
     .map_err(|e| e.to_string())?;
     let identity =
         fleet_util::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
-            fleet_core::pkcs12::file::OpenError::WrongPassword => {
+            hivevm_pki::pkcs12::OpenError::WrongPassword => {
                 format!("{}: the password does not open it", file.display())
             }
-            fleet_core::pkcs12::file::OpenError::Invalid(why) => why,
+            hivevm_pki::pkcs12::OpenError::Invalid(why) => why,
         })?;
     write_all(&[Target {
         dir: out.to_path_buf(),
@@ -1980,7 +1980,7 @@ mod tests {
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn init_makes_the_package_signing_key_offline_and_names_its_public_half() {
-        use ring::signature::{Ed25519KeyPair, KeyPair as _, UnparsedPublicKey, ED25519};
+        use ring::signature::{Ed25519KeyPair, KeyPair as _};
         let root = tempfile::tempdir().expect("tempdir");
         init(&options(root.path())).expect("init");
         let offline = root.path().join("offline");
@@ -2001,9 +2001,14 @@ mod tests {
             .expect("verification_key");
         assert_eq!(named, public);
         let signature = keypair.sign(b"an artifact");
-        UnparsedPublicKey::new(&ED25519, hex::decode(named).expect("hex"))
-            .verify(b"an artifact", signature.as_ref())
-            .expect("the Client's check accepts it");
+        assert!(
+            hivevm_pki::read::ed25519_verifies(
+                &hex::decode(named).expect("hex"),
+                b"an artifact",
+                signature.as_ref()
+            ),
+            "the Client's check accepts it"
+        );
         assert!(
             files(&root.path().join("server"))
                 .iter()

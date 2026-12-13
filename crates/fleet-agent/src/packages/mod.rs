@@ -1102,9 +1102,9 @@ fn check_pair(statement: &[u8], pair: &[u8], key: &[u8], ml_dsa_key: &[u8]) -> R
 }
 
 fn check_signature(bytes: &[u8], signature: &[u8], key: &[u8]) -> Result<(), String> {
-    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-        .verify(bytes, signature)
-        .map_err(|_| {
+    hivevm_pki::read::ed25519_verifies(key, bytes, signature)
+        .then_some(())
+        .ok_or_else(|| {
             "the artifact's signature is invalid — it must cover the Agent type, the version and \
              the SHA-256 (opamp-fleetctl package sign --agent-type … --version …)"
                 .to_string()

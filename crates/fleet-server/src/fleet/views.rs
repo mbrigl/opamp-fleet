@@ -782,7 +782,7 @@ mod tests {
                 &id,
                 &linux(),
                 vec![1; 64],
-                Some(vec![2; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]),
+                Some(vec![2; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]),
             )
             .expect("the pair");
         assert!(view(&state, &both).package_signature_missing.is_none());

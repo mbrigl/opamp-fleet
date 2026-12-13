@@ -30,21 +30,19 @@ mod names;
 pub use names::{AltName, Subject};
 
 use crate::Error;
-
-/// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
-pub const PUBLIC_KEY_LEN: usize = 1952;
-
-/// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
-pub const SIGNATURE_LEN: usize = 3309;
+use crate::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;
 
 /// The length of the seed an ML-DSA-65 key is derived from, FIPS 204's `ξ`.
 pub const SEED_LEN: usize = 32;
 
-// The sizes above are FIPS 204's, held to `ml-dsa`'s own encodings at compile time.
+// The sizes of a key, a signature and a seed are FIPS 204's, held to `ml-dsa`'s own encodings
+// at compile time.
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65>>() == PUBLIC_KEY_LEN);
 #[cfg(feature = "post-quantum")]
-const _: () = assert!(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == SIGNATURE_LEN);
+const _: () = assert!(
+    size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == crate::ML_DSA_65_SIGNATURE_LEN
+);
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::Seed>() == SEED_LEN);
 
@@ -520,7 +518,11 @@ mod tests {
             .expect_err("hex")
             .to_string()
             .contains("hex"));
-        assert!(!verifies(&key, b"a message", &[0; SIGNATURE_LEN]));
+        assert!(!verifies(
+            &key,
+            b"a message",
+            &[0; crate::ML_DSA_65_SIGNATURE_LEN]
+        ));
     }
 
     /// Without the feature no signing key is made, fresh, from its 32-byte seed or read from a
@@ -580,7 +582,7 @@ mod tests {
             ABSENT
         );
         assert_eq!(
-            verify(&[0; 32], b"a message", &[0; SIGNATURE_LEN])
+            verify(&[0; 32], b"a message", &[0; crate::ML_DSA_65_SIGNATURE_LEN])
                 .expect_err("absent")
                 .to_string(),
             ABSENT
@@ -612,7 +614,7 @@ mod tests {
         let from_hex = PublicKey::from_hex(&hex::encode(&raw)).expect("from hex");
         assert_eq!(from_hex.to_bytes(), raw);
         let signature = signing.sign(b"a statement").expect("a signature");
-        assert_eq!(signature.len(), SIGNATURE_LEN);
+        assert_eq!(signature.len(), crate::ML_DSA_65_SIGNATURE_LEN);
         assert!(key.verifies(b"a statement", &signature));
         let mut flipped = signature.clone();
         flipped[7] ^= 1;

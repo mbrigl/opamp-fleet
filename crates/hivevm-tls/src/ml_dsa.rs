@@ -22,6 +22,9 @@ pub(crate) use linked::anchored_verifier;
 #[cfg(feature = "post-quantum")]
 pub(crate) use linked::{algorithms, KEYS};
 
+// A copy of `hivevm-pki`'s lengths, as this crate names `hivevm-pki` only behind `post-quantum`;
+// a test of a build with it holds the two equal (DEV-ten-crates-drivers-apart §25).
+
 /// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
 pub const PUBLIC_KEY_LEN: usize = 1952;
 

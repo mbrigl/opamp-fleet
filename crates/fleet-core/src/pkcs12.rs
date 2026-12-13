@@ -7,8 +7,8 @@
 //! (PBKDF2-HMAC-SHA-256, AES-256-CBC) and the file carries an HMAC-SHA-256 MAC, each at
 //! [`ITERATIONS`].
 //!
-//! This module is the rule — the name, the bounds, the password — and [`file`] writes and reads the
-//! file with `p12-keystore`, the one technology here.
+//! This module is the rule — the name, the bounds, the password — and [`file`](mod@file) writes and
+//! reads the file with `p12-keystore`, the one technology here.
 
 pub mod file;
 
@@ -29,6 +29,9 @@ pub const MAX_PASSWORD_CHARS: usize = 128;
 
 /// The PBKDF2 iterations of the encryption, and those of the MAC (SEC-bootstrap-certificates-and-enrolment §4).
 pub const ITERATIONS: u32 = 600_000;
+
+/// The friendly name and local key id the key and its certificate share inside the file.
+pub const ALIAS: &str = "bootstrap";
 
 /// Whether `password` is one the Server takes: 8 to 128 characters without a control character.
 ///

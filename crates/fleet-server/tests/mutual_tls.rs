@@ -1803,7 +1803,7 @@ async fn the_floor_pairs_are_admitted_as_the_floors_are() {
         },
     )
     .await;
-    let ml_dsa = [5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    let ml_dsa = [5u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
     served
         .state
         .floors()

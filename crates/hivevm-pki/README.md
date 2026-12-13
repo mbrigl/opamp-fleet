@@ -11,9 +11,11 @@ Without features it reads and verifies:
 
 - `hivevm_pki` — what a certificate is known by: the hash of its issuer's name (`name_hash`), its
   serial without separators or leading zeros (`normalize_serial`), and RFC 5280's bound of 20
-  octets on a serial.
+  octets on a serial; and FIPS 204's lengths of an ML-DSA-65 public key and signature
+  (`ML_DSA_65_PUBLIC_KEY_LEN`, `ML_DSA_65_SIGNATURE_LEN`).
 - `hivevm_pki::read` — a certificate taken only when its serial fits that bound, its issuer and
-  serial, a signature verified with its key, and whether a CA issued it directly.
+  serial, a signature verified with its key, and whether a CA issued it directly; and an Ed25519
+  signature checked over a raw 32-byte public key (`ed25519_verifies`).
 - `hivevm_pki::key` — a private key: read from and written to PKCS#8 PEM, its public key, its
   fingerprint, and a signature with it. Every decoded copy is wiped on drop.
 - `hivevm_pki::csr` — the strict decode of a PEM request, exactly one block and nothing around it,
@@ -23,12 +25,16 @@ Without features it reads and verifies:
   `post-quantum` the answer is "absent", reading a key or making one from its seed fails saying
   the build carries no ML-DSA-65, and nothing verifies.
 
-Two features add to it, and neither is on by default:
+Three features add to it, and none is on by default:
 
 - `issue` — `hivevm_pki::issue`: a random positive serial of 16 bytes, a life that starts five
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
   certificate and a key the program read. A program that only reads certificates leaves it off
   and links no issuing code.
+- `pkcs12` — `hivevm_pki::pkcs12`: a password-protected PKCS#12 file of one private key and its
+  certificate, sealed with PBES2 (PBKDF2-HMAC-SHA-256, AES-256-CBC) and an HMAC-SHA-256 MAC at the
+  iterations the caller names, and opened over bytes within the caller's bound; and `pem_block`,
+  one PEM block written from DER in a buffer wiped on drop.
 - `post-quantum` — what `hivevm_pki::ml_dsa` does: ML-DSA-65 of FIPS 204 with
   [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
   the public key verifies, a key made from its 32-byte seed or read in the PKCS#8 `seed` form,

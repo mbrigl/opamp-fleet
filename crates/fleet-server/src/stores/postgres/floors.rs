@@ -147,7 +147,7 @@ fn floor_of(row: &tokio_postgres::Row) -> Option<(String, Floor)> {
     }
     let mut ml_dsa: Option<Vec<u8>> = row.get(3);
     if let Some(half) = &ml_dsa {
-        if half.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+        if half.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
             tracing::warn!(
                 agent_type,
                 ed25519 = signature.len(),
@@ -255,7 +255,7 @@ mod tests {
     /// one and read back by a Server opened anew, answered with the stored floor to a write below
     /// it, and removed by a write without it (PKG-signatures-hybrid-ml-dsa §12).
     fn pair_contract(open: &dyn Fn() -> Box<dyn FloorStore>) {
-        let ml_dsa = vec![5; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+        let ml_dsa = vec![5; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
         let floors = PackageFloors::open(open()).expect("open");
         floors
             .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.clone()))
@@ -309,7 +309,7 @@ mod tests {
                 "otelcol",
                 "3.0.0",
                 vec![7; 64],
-                Some(vec![5; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]),
+                Some(vec![5; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]),
             )
             .expect("put");
         let text = std::fs::read_to_string(&file).expect("read");
@@ -354,7 +354,7 @@ mod tests {
         let store = PgFloorStore::new(database.clone());
         let floors =
             PackageFloors::open(Box::new(PgFloorStore::new(database.clone()))).expect("open");
-        let ml_dsa = vec![5; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+        let ml_dsa = vec![5; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
         floors
             .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.clone()))
             .expect("put");
@@ -383,7 +383,7 @@ mod tests {
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[test]
     fn a_floors_file_with_a_signature_of_another_length_is_refused() {
-        let ml_dsa = hex::encode([5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]);
+        let ml_dsa = hex::encode([5u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]);
         for (what, signature, half) in [
             (
                 "a pair's length alone",
@@ -436,7 +436,7 @@ mod tests {
             pair = "07".repeat(fleet_core::package::PAIR_LEN),
             short = "07".repeat(63),
             good = "07".repeat(64),
-            ml_dsa = "05".repeat(fleet_core::package::ML_DSA_65_SIGNATURE_LEN),
+            ml_dsa = "05".repeat(hivevm_pki::ML_DSA_65_SIGNATURE_LEN),
         ));
         let store = PgFloorStore::new(database.clone());
         let loaded = store.load().expect("load");

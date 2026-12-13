@@ -1,13 +1,16 @@
 //! Keys, certificate signing requests and X.509 certificates: what a certificate is known by, its
-//! issuer and serial as a register or a revocation list names it, and the bound on its serial.
+//! issuer and serial as a register or a revocation list names it, the bound on its serial, and the
+//! lengths of an ML-DSA-65 public key and signature, in every build.
 //!
-//! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and `issue`,
+//! This module is the rule. [`read`] reads it from a certificate with `x509-parser` and checks an
+//! Ed25519 signature over a raw public key, and `issue`,
 //! only in a build with the feature `issue`, holds what every certificate it makes gets: its serial
 //! and how far its life starts before it is signed. [`key`] is a host or CA key of either kind, and
 //! [`csr`] decodes a request strictly and reads a URI it asks for. [`ml_dsa`] answers in every
 //! build whether the build carries ML-DSA-65, and reads and verifies with an ML-DSA-65 public key;
 //! only in a build with `post-quantum` does it read ML-DSA-65 requests and build ML-DSA-65
-//! certificates with `x509-cert`. Every failure is an [`Error`].
+//! certificates with `x509-cert`. `pkcs12`, only in a build with the feature `pkcs12`, seals a
+//! certificate and its key in a PKCS#12 file and opens one. Every failure is an [`Error`].
 
 // DEV-ten-crates-drivers-apart §24, §27; SEC-admission-bootstrap-ca-optional,
 // SEC-bootstrap-certificates-and-enrolment §11; SEC-agent-plane-ml-dsa-chains,
@@ -21,6 +24,8 @@ mod error;
 pub mod issue;
 pub mod key;
 pub mod ml_dsa;
+#[cfg(feature = "pkcs12")]
+pub mod pkcs12;
 pub mod read;
 
 use sha2::{Digest as _, Sha256};
@@ -34,6 +39,12 @@ pub const MAX_SERIAL_OCTETS: usize = 20;
 
 /// The most hex digits a serial has: [`MAX_SERIAL_OCTETS`] of them.
 pub const MAX_SERIAL_HEX: usize = 2 * MAX_SERIAL_OCTETS;
+
+/// The length of an ML-DSA-65 public key (FIPS 204, Table 2), in every build.
+pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
+
+/// The length of an ML-DSA-65 signature (FIPS 204, Table 2), in every build.
+pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
 
 /// The SHA-256 of a DER-encoded name, hex: how a certificate's issuer and a CA's subject are
 /// named, so no text form of a name can fail to match.

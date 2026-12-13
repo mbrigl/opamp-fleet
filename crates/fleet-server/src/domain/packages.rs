@@ -1039,15 +1039,15 @@ impl PackageStore {
             ));
         }
         if let Some(ml_dsa) = &signature_ml_dsa {
-            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+            if ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN {
                 return Err(PackageError::refused(
                     Refusal::Invalid,
                     format!(
                         "the ML-DSA-65 signature (signature_ml_dsa) must be the {} bytes of one \
                          ({} hex characters, as `opamp-fleetctl package sign --ml-dsa-key` \
                          prints it), not {} bytes",
-                        fleet_core::package::ML_DSA_65_SIGNATURE_LEN,
-                        fleet_core::package::ML_DSA_65_SIGNATURE_LEN * 2,
+                        hivevm_pki::ML_DSA_65_SIGNATURE_LEN,
+                        hivevm_pki::ML_DSA_65_SIGNATURE_LEN * 2,
                         ml_dsa.len()
                     ),
                 ));
@@ -2150,8 +2150,8 @@ mod tests {
     }
 
     /// The ML-DSA-65 stand-in of [`sign_all`]: the store offers a pair it has not checked.
-    const ML_DSA: [u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN] =
-        [2; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    const ML_DSA: [u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN] =
+        [2; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
 
     /// The signature the offer to `description` carries.
     fn offered_signature(

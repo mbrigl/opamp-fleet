@@ -3522,7 +3522,7 @@ async fn put_floor(
 async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
     let dir = tempfile::tempdir().expect("tempdir");
     let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
-    let ml_dsa = vec![5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    let ml_dsa = vec![5u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
     let floors = server.state.floors().expect("armed").clone();
     floors
         .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.clone()))
@@ -3598,7 +3598,7 @@ async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
 async fn a_floor_is_put_with_an_ml_dsa_signature() {
     let dir = tempfile::tempdir().expect("tempdir");
     let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
-    let ml_dsa = hex::encode([5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]);
+    let ml_dsa = hex::encode([5u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]);
     let put = |server: &TestServer, version: &str, ml_dsa: &str| {
         reqwest::Client::new()
             .put(format!(

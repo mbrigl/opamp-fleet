@@ -724,7 +724,7 @@ fn read_certificates(
     Ok(certificates
         .iter()
         .flat_map(|der| {
-            fleet_util::identity::pem_block("CERTIFICATE", der)
+            hivevm_pki::pkcs12::pem_block("CERTIFICATE", der)
                 .as_bytes()
                 .to_vec()
         })
@@ -1532,7 +1532,7 @@ fn ask_bootstrap(
     password: Option<&str>,
     account: (&[&Path], &Path),
 ) -> Result<Bootstrap, String> {
-    use fleet_core::pkcs12::file::OpenError;
+    use hivevm_pki::pkcs12::OpenError;
     let mut cert_default = cert_default;
     loop {
         let cert = ask_path(
@@ -2483,7 +2483,7 @@ mod tests {
 
     /// The hex of an ML-DSA-65 public key: every encoding of its length is one.
     fn ml_dsa_hex() -> String {
-        hex::encode([0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN])
+        hex::encode([0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN])
     }
 
     /// With `package-signing-key-ml-dsa.pub` beside `package-signing-key.pub`, `--endpoint`
@@ -2513,7 +2513,7 @@ mod tests {
         );
         assert_eq!(
             loaded.package_key_ml_dsa,
-            Some(vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]),
+            Some(vec![0xab; hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN]),
             "the key the Client reports opamp_fleet.package.signature for"
         );
 

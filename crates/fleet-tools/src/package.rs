@@ -1297,16 +1297,17 @@ mod tests {
 
         // The exact check from fleet_agent::packages::verify — raw Ed25519, public key, over the
         // bytes.
-        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &public)
-            .verify(&bytes, &signature)
-            .expect("the client verifier accepts the tool's signature");
+        assert!(
+            hivevm_pki::read::ed25519_verifies(&public, &bytes, &signature),
+            "the client verifier accepts the tool's signature"
+        );
 
         // A tampered artifact is rejected — the signature is over the content, not just present.
-        assert!(
-            ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &public)
-                .verify(b"tampered", &signature)
-                .is_err()
-        );
+        assert!(!hivevm_pki::read::ed25519_verifies(
+            &public,
+            b"tampered",
+            &signature
+        ));
     }
 
     /// `keygen --ml-dsa` writes the 32-byte seed owner-only and never over a file; `sign
@@ -1556,18 +1557,19 @@ mod tests {
             .to_vec();
         let signature = hex::decode(floor_signature(&keyfile, "otelcol", "2.0.0").expect("signed"))
             .expect("hex");
-        let key = ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &public);
-        key.verify(
-            &fleet_core::package::floor_statement("otelcol", "2.0.0"),
-            &signature,
-        )
-        .expect("the floor verifies");
-        assert!(key
-            .verify(
-                &fleet_core::package::floor_statement("otelcol", "2.0.1"),
-                &signature
-            )
-            .is_err());
+        assert!(
+            hivevm_pki::read::ed25519_verifies(
+                &public,
+                &fleet_core::package::floor_statement("otelcol", "2.0.0"),
+                &signature,
+            ),
+            "the floor verifies"
+        );
+        assert!(!hivevm_pki::read::ed25519_verifies(
+            &public,
+            &fleet_core::package::floor_statement("otelcol", "2.0.1"),
+            &signature
+        ));
 
         let refused = floor_signature(&dir.path().join("no-such.key"), "otelcol", "2.0")
             .expect_err("2.0 is not SemVer");

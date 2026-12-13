@@ -8,11 +8,11 @@
 # The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
 # builds it with every feature any crate asks for, so only a build of each feature on its own shows
 # that it stands alone (DEV-ten-crates-drivers-apart §3); hivevm-opamp has no feature, and the
-# workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with `post-quantum`
-# and with both, hivevm-tls, with no feature, with `client`, with `post-quantum` and with both, and
-# hivevm-transport, with no feature, with `response`, with `client` and with `server`
-# (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and hivevm-transport have no
-# `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
+# workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
+# `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
+# `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
+# `client` and with `server` (DEV-ten-crates-drivers-apart §3). hivevm-opamp-connect and
+# hivevm-transport have no `post-quantum` feature (DEV-post-quantum-in-tls-pki §2).
 #
 # The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
@@ -411,9 +411,10 @@ fi
 # turn on in every test build of the workspace: each package alone, so nothing unifies the feature
 # on (DEV-post-quantum-in-tls-pki §6).
 if in_scope hivevm-pki; then
-  env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features --features issue \
-    --retries 0
-  env "${unnamed[@]}" cargo test -p hivevm-pki --locked --no-default-features --features issue --doc
+  env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features \
+    --features issue,pkcs12 --retries 0
+  env "${unnamed[@]}" cargo test -p hivevm-pki --locked --no-default-features \
+    --features issue,pkcs12 --doc
 fi
 if in_scope hivevm-tls; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-tls --locked --no-default-features --features client \
@@ -441,7 +442,7 @@ if in_scope hivevm-opamp-connect; then
   done
 fi
 if in_scope hivevm-pki; then
-  for feature in "" issue post-quantum issue,post-quantum; do
+  for feature in "" issue post-quantum issue,post-quantum pkcs12; do
     cargo clippy -p hivevm-pki --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi

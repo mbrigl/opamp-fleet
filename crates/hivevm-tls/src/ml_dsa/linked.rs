@@ -296,6 +296,14 @@ mod tests {
     use super::super::{PUBLIC_KEY_LEN, SIGNATURE_LEN};
     use super::*;
 
+    /// This crate's ML-DSA-65 lengths are `hivevm-pki`'s, the one source of them.
+    /// Verifies: DEV-ten-crates-drivers-apart, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn the_ml_dsa_65_lengths_are_those_of_hivevm_pki() {
+        assert_eq!(PUBLIC_KEY_LEN, hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
+        assert_eq!(SIGNATURE_LEN, hivevm_pki::ML_DSA_65_SIGNATURE_LEN);
+    }
+
     /// What a PKCS#8 file of an ML-DSA-65 key in the `seed` form holds before its seed: the version
     /// 0, the algorithm identifier of RFC 9881 with absent parameters, and the `[0]` tag of a
     /// 32-byte seed inside the private key's octet string.

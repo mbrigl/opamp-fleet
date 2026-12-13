@@ -46,8 +46,9 @@ hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on
-# (DEV-ten-crates-drivers-apart §24).
-hivevm-pki.workspace = true
+# (DEV-ten-crates-drivers-apart §24). With `pkcs12`, a bootstrap file's certificate is written as
+# PEM and the reason it does not open is told apart.
+hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
 # password-file reader and the bootstrap identity (DEV-ten-crates-drivers-apart).
 fleet-util.workspace = true

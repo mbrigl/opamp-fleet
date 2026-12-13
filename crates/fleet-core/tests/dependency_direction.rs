@@ -101,6 +101,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
             // build; with `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // A certificate and its key sealed in and opened from a PKCS#12 file, and DER framed as
+            // PEM, with `p12-keystore`, only with `pkcs12`.
+            ("pkcs12", Adapter),
             // The subject and the subject alternative names an ML-DSA-65 request and CA take, in
             // every build and with no dependency (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa::names", Adapter),
@@ -1497,7 +1500,7 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
         &["hivevm-opamp", "hivevm-tls", "hivevm-transport"],
     ),
     ("fleet-core", &["hivevm-pki"]),
-    ("fleet-util", &["fleet-core"]),
+    ("fleet-util", &["fleet-core", "hivevm-pki"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and

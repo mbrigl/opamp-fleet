@@ -49,16 +49,10 @@ pub const SIGNATURE_HYBRID: &str = "ed25519+ml-dsa-65";
 /// The length of an Ed25519 signature (RFC 8032).
 pub const ED25519_SIGNATURE_LEN: usize = 64;
 
-/// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
-pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
-
-/// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
-pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
-
 /// The length of the pair an Agent with [`SIGNATURE_HYBRID`] is offered: the Ed25519 signature,
 /// then the ML-DSA-65 one (PKG-signatures-hybrid-ml-dsa §8). The sizes are fixed, so the split
 /// needs no length field.
-pub const PAIR_LEN: usize = ED25519_SIGNATURE_LEN + ML_DSA_65_SIGNATURE_LEN;
+pub const PAIR_LEN: usize = ED25519_SIGNATURE_LEN + hivevm_pki::ML_DSA_65_SIGNATURE_LEN;
 
 /// The Ed25519 and the ML-DSA-65 halves of a pair, or `None` when `pair` is not the
 /// [`PAIR_LEN`] bytes of one (PKG-signatures-hybrid-ml-dsa §8).
@@ -68,17 +62,18 @@ pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 /// The raw ML-DSA-65 public key of its hex form, as `verification_key_ml_dsa` takes it
-/// (PKG-signatures-hybrid-ml-dsa §5). Every encoding of [`ML_DSA_65_PUBLIC_KEY_LEN`] bytes is a
-/// key, so the length is the whole check; `pair::MlDsa65Key` decodes it.
+/// (PKG-signatures-hybrid-ml-dsa §5). Every encoding of [`hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN`]
+/// bytes is a key, so the length is the whole check; `pair::MlDsa65Key` decodes it.
 ///
 /// # Errors
 /// Returns what is wrong with it: not hex, or not the 1 952 bytes of an ML-DSA-65 key.
 pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, String> {
+    use hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;
     let bytes = hex::decode(text.trim()).map_err(|e| format!("not valid hex: {e}"))?;
-    if bytes.len() != ML_DSA_65_PUBLIC_KEY_LEN {
+    if bytes.len() != PUBLIC_KEY_LEN {
         return Err(format!(
-            "an ML-DSA-65 public key is {ML_DSA_65_PUBLIC_KEY_LEN} bytes ({} hex characters), not {}",
-            ML_DSA_65_PUBLIC_KEY_LEN * 2,
+            "an ML-DSA-65 public key is {PUBLIC_KEY_LEN} bytes ({} hex characters), not {}",
+            PUBLIC_KEY_LEN * 2,
             bytes.len()
         ));
     }
