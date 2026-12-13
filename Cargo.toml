@@ -155,7 +155,7 @@ x509-parser = "0.18"
 # legacy RC2 and 3DES schemes are not linked. `pkcs12`, `pkcs5` and `der` read the file's structure,
 # so the Client refuses what `p12-keystore` would accept beyond PBES2 with PBKDF2-HMAC-SHA-2 and
 # AES-CBC under a SHA-2 MAC — the same versions it already pulls in.
-p12-keystore = { version = "=0.4.1", default-features = false }
+p12-keystore = { version = "=0.4.2", default-features = false }
 pkcs12 = "=0.2.0-rc.0"
 pkcs5 = { version = "0.8", features = ["pbes2"] }
 der = "0.8"
