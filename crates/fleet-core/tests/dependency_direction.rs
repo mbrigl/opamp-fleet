@@ -2795,13 +2795,26 @@ fn cfg_holds(attrs: &[syn::Attribute], features: &BTreeSet<String>) -> bool {
                 } else if list.path.is_ident("any") {
                     nested.iter().any(|meta| holds(meta, features))
                 } else if list.path.is_ident("not") {
-                    !nested.iter().all(|meta| holds(meta, features))
+                    // `not` of a platform holds on the other platforms, so only a feature flips.
+                    !nested.iter().any(names_feature)
+                        || !nested.iter().all(|meta| holds(meta, features))
                 } else {
                     true
                 }
             }
             syn::Meta::Path(path) => !path.is_ident("test"),
             syn::Meta::NameValue(_) => true,
+        }
+    }
+    fn names_feature(meta: &syn::Meta) -> bool {
+        match meta {
+            syn::Meta::NameValue(pair) => pair.path.is_ident("feature"),
+            syn::Meta::List(list) => list
+                .parse_args_with(
+                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                )
+                .is_ok_and(|nested| nested.iter().any(names_feature)),
+            syn::Meta::Path(_) => false,
         }
     }
     attrs
@@ -2929,9 +2942,9 @@ fn errors_leaving_causes(src: &str, features: &BTreeSet<String>) -> BTreeSet<Str
 }
 
 /// The libraries a build of `krate` alone compiles, by crate directory, each with the features it
-/// has on: those `krate` and `fleet-core` ask for, and those each library asks of another, to the
-/// end. Cargo unifies features over what one build compiles, so a program's list compiles only
-/// against these.
+/// has on: those `krate` and `fleet-core` ask for, with each of their own features on, and those
+/// each library asks of another, to the end. Cargo unifies features over what one build
+/// compiles, so a program's list compiles only against these.
 fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     fn dependency_tables(manifest: &toml::Table) -> Vec<&toml::Table> {
         let mut tables: Vec<&toml::Table> = manifest
@@ -2987,6 +3000,32 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     for seed in seeds {
         for (library, _, features) in asked(&manifests[seed], &inherited) {
             built.entry(library).or_default().extend(features);
+        }
+        // Each feature of the printing crate, on, as a release artifact builds it: what a feature
+        // asks of a library is compiled into that artifact.
+        let own = manifests[seed]
+            .get("features")
+            .and_then(toml::Value::as_table);
+        for item in own
+            .into_iter()
+            .flat_map(|table| table.values())
+            .filter_map(toml::Value::as_array)
+            .flatten()
+            .filter_map(toml::Value::as_str)
+        {
+            let (dep, feature) = match item.strip_prefix("dep:") {
+                Some(dep) => (dep, None),
+                None => match item.split_once('/') {
+                    Some((dep, feature)) => (dep.trim_end_matches('?'), Some(feature)),
+                    None => continue,
+                },
+            };
+            if dep.starts_with("hivevm-") {
+                built
+                    .entry(dep.to_owned())
+                    .or_default()
+                    .extend(feature.map(ToOwned::to_owned));
+            }
         }
     }
     loop {
@@ -3048,10 +3087,16 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     }
 }
 
-/// The library types the shipped code `src` names, as `(crate, type)`: the first segment of each
-/// path that starts at a `hivevm_` crate, and its last, in a `use` or anywhere else.
+/// The library types the `leaves_cause` functions of the shipped code `src` claim, as
+/// `(crate, type)`: a path in one of them that starts at a `hivevm_` crate gives its first
+/// segment and its last, and one that starts at a name a `use` of the file brings in from such a
+/// crate gives what that `use` names.
 fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
-    fn uses(tree: &syn::UseTree, krate: Option<&str>, out: &mut BTreeSet<(String, String)>) {
+    fn uses(
+        tree: &syn::UseTree,
+        krate: Option<&str>,
+        out: &mut BTreeMap<String, (String, String)>,
+    ) {
         match tree {
             syn::UseTree::Path(path) => {
                 let name = path.ident.to_string();
@@ -3059,12 +3104,16 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
             }
             syn::UseTree::Name(name) => {
                 if let Some(krate) = krate {
-                    out.insert((krate.to_owned(), name.ident.to_string()));
+                    let ty = name.ident.to_string();
+                    out.insert(ty.clone(), (krate.to_owned(), ty));
                 }
             }
             syn::UseTree::Rename(rename) => {
                 if let Some(krate) = krate {
-                    out.insert((krate.to_owned(), rename.ident.to_string()));
+                    out.insert(
+                        rename.rename.to_string(),
+                        (krate.to_owned(), rename.ident.to_string()),
+                    );
                 }
             }
             syn::UseTree::Glob(_) => {}
@@ -3075,26 +3124,49 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
             }
         }
     }
-    struct Names(BTreeSet<(String, String)>);
-    impl<'ast> syn::visit::Visit<'ast> for Names {
+    struct Uses(BTreeMap<String, (String, String)>);
+    impl<'ast> syn::visit::Visit<'ast> for Uses {
         fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
             uses(&item.tree, None, &mut self.0);
         }
+    }
+    struct Claims<'u> {
+        uses: &'u BTreeMap<String, (String, String)>,
+        inside: bool,
+        found: BTreeSet<(String, String)>,
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Claims<'_> {
+        fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+            let outer = self.inside;
+            self.inside = item.sig.ident.to_string().ends_with("leaves_cause");
+            syn::visit::visit_item_fn(self, item);
+            self.inside = outer;
+        }
         fn visit_path(&mut self, path: &'ast syn::Path) {
-            if let (Some(first), Some(last)) = (path.segments.first(), path.segments.last()) {
-                if path.segments.len() > 1 {
-                    self.0
-                        .insert((first.ident.to_string(), last.ident.to_string()));
+            if let (true, Some(first), Some(last)) =
+                (self.inside, path.segments.first(), path.segments.last())
+            {
+                let head = first.ident.to_string();
+                if path.segments.len() > 1 && head.starts_with("hivevm_") {
+                    self.found.insert((head, last.ident.to_string()));
+                } else if let Some(claim) = self.uses.get(&head) {
+                    self.found.insert(claim.clone());
                 }
             }
             syn::visit::visit_path(self, path);
         }
     }
     let file = source::shipped(src).expect("the source parses");
-    let mut names = Names(BTreeSet::new());
-    syn::visit::Visit::visit_file(&mut names, &file);
-    names
-        .0
+    let mut imported = Uses(BTreeMap::new());
+    syn::visit::Visit::visit_file(&mut imported, &file);
+    let mut claims = Claims {
+        uses: &imported.0,
+        inside: false,
+        found: BTreeSet::new(),
+    };
+    syn::visit::Visit::visit_file(&mut claims, &file);
+    claims
+        .found
         .into_iter()
         .filter(|(krate, _)| krate.starts_with("hivevm_"))
         .collect()
@@ -3122,8 +3194,11 @@ fn a_crate_claims_every_library_error_that_leaves_a_cause() {
     let core = fs::read_to_string(crates_dir().join("fleet-core/src/error.rs")).unwrap();
     let mut found = Vec::new();
     for (printer, list) in CAUSE_PRINTERS {
-        let mut claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
-        claimed.extend(claimed_errors(&core));
+        let text = fs::read_to_string(crates_dir().join(list)).unwrap();
+        let mut claimed = claimed_errors(&text);
+        if text.contains("pki_leaves_cause") {
+            claimed.extend(claimed_errors(&core));
+        }
         let mut leaving = BTreeSet::new();
         for (library, features) in libraries_built_with(printer) {
             let src = crates_dir().join(&library).join("src");
@@ -3158,8 +3233,9 @@ fn a_crate_claims_every_library_error_that_leaves_a_cause() {
 
 /// The claim check finds a public error with a source by `#[source]`, `#[from]`, a field named
 /// `source` and a hand-written `source()`; it passes one only transparent, a private one, one
-/// without a source, and one or a module a feature that is off leaves out; it reads a claim from
-/// a `use`, a renamed `use` and a path.
+/// without a source, and one or a module a feature that is off leaves out, but not one a platform
+/// leaves out; it reads a claim from a `use`, a renamed `use` and a path in a `leaves_cause`, and
+/// none from another function.
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_claim_check_finds_an_unclaimed_library_error() {
@@ -3213,6 +3289,10 @@ pub mod client {
 }
 #[cfg(feature = "server")]
 pub mod server;
+#[cfg(not(unix))]
+#[derive(Debug, thiserror::Error)]
+#[error("cannot lock")]
+pub struct Elsewhere(#[source] std::io::Error);
 "#;
     let none = BTreeSet::new();
     let client: BTreeSet<String> = ["client".to_owned()].into();
@@ -3221,11 +3301,19 @@ pub mod server;
     };
     assert_eq!(
         errors_leaving_causes(library, &none),
-        all(&["ByHand", "From", "Named", "Wraps"])
+        all(&["ByHand", "Elsewhere", "From", "Named", "Wraps"])
     );
     assert_eq!(
         errors_leaving_causes(library, &client),
-        all(&["ByHand", "From", "Gated", "Inside", "Named", "Wraps"])
+        all(&[
+            "ByHand",
+            "Elsewhere",
+            "From",
+            "Gated",
+            "Inside",
+            "Named",
+            "Wraps"
+        ])
     );
     assert_eq!(modules_left_out(library, "", &client), ["server"]);
     assert_eq!(
@@ -3237,8 +3325,12 @@ pub mod server;
         .into();
     let list = r#"use hivevm_x::Wraps;
 use hivevm_x::{From as Parsed};
+use hivevm_x::ByHand;
 fn leaves_cause(error: &(dyn std::error::Error + 'static)) -> bool {
     error.is::<Wraps>() || error.is::<Parsed>() || error.is::<hivevm_x::module::Named>()
+}
+fn with_causes(error: &ByHand) -> String {
+    format!("{error}: {}", hivevm_x::ByHand::detail())
 }
 "#;
     assert_eq!(
