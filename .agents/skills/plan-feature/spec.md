@@ -21,7 +21,9 @@
 <!-- What the system does today that this changes, what must stay as it is, and which tests pin
      it. Where none does, the first ticket writes them (AGENTS.md
      [§5](../../../AGENTS.md#5-quality-bar--definition-of-done)). How existing data and callers get
-     from the old behaviour to the new. "Greenfield, nothing exists yet" is an answer. -->
+     from the old behaviour to the new. A spec that removes a check weighs one removal at the end
+     against a removal staged ticket by ticket, and states its choice. "Greenfield, nothing exists
+     yet" is an answer. -->
 
 ## Goals served
 
