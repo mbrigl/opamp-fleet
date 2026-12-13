@@ -302,10 +302,10 @@ fn copy(from: &Path, target: Target<'_>, database: &Database) -> Result<Report, 
         Target::Dir(to) => Some(to),
     };
     if let Some(to) = to {
-        fs::create_private_dir(to)?;
+        fs::private_dir(to)?;
         let blobs = from.join(fs::BLOBS);
         let target = to.join(fs::BLOBS);
-        fs::create_private_dir(&target)?;
+        fs::private_dir(&target)?;
         if blobs.is_dir() {
             for (name, path) in read_dir(&blobs)? {
                 // What a crash left of an upload is no blob, and stays where it is.

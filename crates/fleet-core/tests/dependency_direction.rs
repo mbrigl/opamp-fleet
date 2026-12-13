@@ -178,6 +178,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "hivevm-nofollow",
+        &[
+            // The file operations that follow no link, with `libc` on Unix and the standard
+            // library's Windows extensions (CLT-accounts-network-and-sysusers).
+            ("", Adapter),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -224,9 +232,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("identity", Core),
             // A bootstrap identity opened through `fleet_core::pkcs12::file`.
             ("identity::pkcs12", Adapter),
-            // The file operations that follow no link, with `libc` on Unix.
-            ("nofollow", Adapter),
-            // A password file read through `nofollow`.
+            // A password file read through `hivevm-nofollow`.
             ("password", Adapter),
             ("tree", Core),
         ],
@@ -517,6 +523,7 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_pki", "hivevm-pki"),
     ("hivevm_tls", "hivevm-tls"),
     ("hivevm_transport", "hivevm-transport"),
+    ("hivevm_nofollow", "hivevm-nofollow"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];
@@ -1509,8 +1516,12 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
         "hivevm-opamp-connect",
         &["hivevm-opamp", "hivevm-tls", "hivevm-transport"],
     ),
+    ("hivevm-nofollow", &[]),
     ("fleet-core", &["hivevm-pki"]),
-    ("fleet-util", &["fleet-core", "hivevm-pki"]),
+    (
+        "fleet-util",
+        &["fleet-core", "hivevm-nofollow", "hivevm-pki"],
+    ),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
@@ -1519,6 +1530,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("hivevm_pki", "hivevm-pki"),
     ("hivevm_tls", "hivevm-tls"),
     ("hivevm_transport", "hivevm-transport"),
+    ("hivevm_nofollow", "hivevm-nofollow"),
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
@@ -2114,6 +2126,7 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
 /// directory (DEV-ten-crates-drivers-apart §26, §27, §31). Each library joins once its rustdoc is
 /// neutral and its errors are typed.
 const LIBRARIES_HELD: &[&str] = &[
+    "hivevm-nofollow",
     "hivevm-opamp",
     "hivevm-opamp-connect",
     "hivevm-pki",
@@ -2198,9 +2211,10 @@ fn record_in_docs(src: &str, categories: &BTreeSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// Every `pub fn` of the shipped code `src` whose error is a `String` or a `Box<dyn …>`, by the
-/// line of its name.
-fn string_errors(src: &str) -> Vec<String> {
+/// Every `pub fn` of the shipped code `src` whose error is not a type of its crate: a `String`, a
+/// `Box<dyn …>` or the standard library's `io::Error`, `io::Result` included, by the line of its
+/// name.
+fn foreign_errors(src: &str) -> Vec<String> {
     struct Fns(Vec<String>);
     impl Fns {
         fn check(&mut self, vis: &syn::Visibility, sig: &syn::Signature) {
@@ -2222,13 +2236,30 @@ fn string_errors(src: &str) -> Vec<String> {
             if last.ident != "Result" {
                 return;
             }
-            let Some(syn::GenericArgument::Type(error)) = args.args.iter().nth(1) else {
-                return;
+            let module: Vec<String> = path
+                .path
+                .segments
+                .iter()
+                .rev()
+                .skip(1)
+                .map(|segment| segment.ident.to_string())
+                .collect();
+            let shown = if module.first().is_some_and(|m| m == "io") {
+                "io::Result".to_owned()
+            } else {
+                let Some(syn::GenericArgument::Type(error)) = args.args.iter().nth(1) else {
+                    return;
+                };
+                let mut shown = String::new();
+                source::spaced(error.to_token_stream(), &mut shown);
+                shown.split_whitespace().collect()
             };
-            let mut shown = String::new();
-            source::spaced(error.to_token_stream(), &mut shown);
-            let shown: String = shown.split_whitespace().collect();
-            if shown == "String" || shown.starts_with("Box<dyn") {
+            if shown == "String"
+                || shown.starts_with("Box<dyn")
+                || shown == "io::Result"
+                || shown == "io::Error"
+                || shown == "std::io::Error"
+            {
                 self.0.push(format!(
                     "{}: pub fn {} returns {shown} as its error",
                     sig.ident.span().start().line,
@@ -2314,7 +2345,7 @@ fn a_library_returns_errors_of_its_own_types() {
                 .display()
                 .to_string();
             found.extend(
-                string_errors(&fs::read_to_string(&file).unwrap())
+                foreign_errors(&fs::read_to_string(&file).unwrap())
                     .into_iter()
                     .map(|why| format!("{shown}:{why}")),
             );
@@ -2435,10 +2466,11 @@ mod tests { pub use zeroize::Zeroizing; }
 }
 
 /// The checks of a library's surface find a record identifier, a `docs/` link and a configuration
-/// file in doc comments, and a `String` and a boxed error of a `pub fn`; they pass a citation in a
-/// `//` comment, the protocol's name, a restricted `fn` and test code.
+/// file in doc comments, and a `String`, a boxed error and an `io::Error` of a `pub fn`; they pass a
+/// citation in a `//` comment, the protocol's name, a restricted `fn`, an error type of the crate
+/// and test code.
 #[test]
-fn the_surface_checks_find_a_citation_and_a_string_error() {
+fn the_surface_checks_find_a_citation_and_a_foreign_error() {
     let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
     let src = r#"//! Reads OpAMP frames (DEV-ten-crates-drivers-apart §27).
 // SEC-tls13-bounded-input-capped-waits §4: why the bound is what it is.
@@ -2449,6 +2481,9 @@ impl S {
     /// Bounded as SEC-x says, a word that is no identifier.
     pub fn g(&self) -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
     pub(crate) fn h() -> Result<(), String> { Ok(()) }
+    pub fn i() -> std::io::Result<()> { Ok(()) }
+    pub fn j() -> Result<(), io::Error> { Ok(()) }
+    pub fn k() -> Result<(), Error> { Ok(()) }
 }
 #[cfg(test)]
 mod tests {
@@ -2468,10 +2503,12 @@ mod tests {
         Some("names docs/")
     );
     assert_eq!(
-        string_errors(src),
+        foreign_errors(src),
         [
             "4: pub fn f returns String as its error",
             "8: pub fn g returns Box<dynstd::error::Error> as its error",
+            "10: pub fn i returns io::Result as its error",
+            "11: pub fn j returns io::Error as its error",
         ]
     );
 }
@@ -3421,6 +3458,7 @@ const PRODUCTS: &[&str] = &[
     "hivevm-opamp",
     "hivevm-opamp-connect",
     "hivevm-transport",
+    "hivevm-nofollow",
     "fleet-core",
     "fleet-util",
     "fleet-server",

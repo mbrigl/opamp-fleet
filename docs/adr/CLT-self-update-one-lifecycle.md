@@ -991,4 +991,4 @@ cut that no test reaches.
   `cargo test` does not have.
 - No test can cut power between the rename and the directory sync (clause 18). The review checks
   that every write of the record goes through `HeldDir::write` and `HeldDir::sync` of
-  [`crates/fleet-util/src/nofollow.rs`](../../crates/fleet-util/src/nofollow.rs).
+  [`crates/hivevm-nofollow/src/lib.rs`](../../crates/hivevm-nofollow/src/lib.rs).

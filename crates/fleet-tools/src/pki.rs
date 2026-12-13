@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use fleet_core::naming;
 // The serial and the start every certificate gets, as the client CA's (OPS-operator-program-fleetctl §5).
+use hivevm_nofollow::{create_private_dir, Existing};
 use hivevm_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,
@@ -1313,11 +1314,11 @@ fn p12_password(
 pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String>, String> {
     // Read as the install reads an administrator's path, here with no directory of a service's
     // account to refuse a link in.
-    let bytes = fleet_util::nofollow::read_privileged(
+    let bytes = hivevm_nofollow::read_privileged(
         file,
         &[],
         None,
-        fleet_util::nofollow::Named::ByAdministrator,
+        hivevm_nofollow::Named::ByAdministrator,
         fleet_core::pkcs12::MAX_FILE_BYTES,
     )
     .map_err(|e| e.to_string())?;
@@ -1714,9 +1715,10 @@ fn write_all(targets: &[Target]) -> Result<(), String> {
     }
     let mut staged = Vec::new();
     for target in targets {
-        create_private_dir(&target.dir)?;
+        // A directory the operator named is left as it is; what is created is `0700`.
+        create_private_dir(&target.dir, Existing::Keep).map_err(|e| e.to_string())?;
         let temp = target.dir.join(format!(".pki-{}", hex::encode(nonce()?)));
-        create_private_dir(&temp)?;
+        create_private_dir(&temp, Existing::Keep).map_err(|e| e.to_string())?;
         for file in &target.files {
             write_file(&temp.join(file.name), &file.contents, file.key)?;
         }
@@ -1740,27 +1742,6 @@ fn nonce() -> Result<[u8; 8], String> {
         .fill(&mut bytes)
         .map_err(|_| "no secure random source".to_string())?;
     Ok(bytes)
-}
-
-/// Creates `dir` and its missing parents; the ones it creates are `0700`.
-fn create_private_dir(dir: &Path) -> Result<(), String> {
-    if dir.is_dir() {
-        return Ok(());
-    }
-    if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
-        create_private_dir(parent)?;
-    }
-    // `mut` is used only by the Unix block below; on Windows there is nothing to set.
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
-    builder
-        .create(dir)
-        .map_err(|e| format!("cannot create {}: {e}", dir.display()))
 }
 
 /// Writes the private key `contents` at `path` by the rule [`write_all`] keeps (OPS-operator-program-fleetctl §15):

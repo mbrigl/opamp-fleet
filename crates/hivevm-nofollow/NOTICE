@@ -1,0 +1,4 @@
+hivevm-nofollow — file operations that follow no link at the names they touch
+Copyright 2026 Markus Brigl
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).

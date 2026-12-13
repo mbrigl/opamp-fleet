@@ -1,21 +1,21 @@
-//! Structural: reads the Client's and `fleet-util`'s sources.
+//! Structural: reads the Client's and `hivevm-nofollow`'s sources.
 //!
-//! The Client's `*at` system calls have two homes (the `fleet-util` bullet of
+//! The Client's `*at` system calls have two homes (the `hivevm-nofollow` bullet of
 //! `docs/ARCHITECTURE.md`).
 //!
-//! What it decides: the Unix `*at` system calls of `nofollow` are wrapped once in
-//! `fleet_util::nofollow::at`, and the calls only the Client makes stay in its
+//! What it decides: the Unix `*at` system calls of `hivevm-nofollow` are wrapped once in
+//! `hivevm_nofollow::at`, and the calls only the Client makes stay in its
 //! `platform::storage::handle`.
 //! Every walk by directory handle goes through one of the two, so a call that follows no link is
 //! written, and reviewed, in one place. This test reads the sources of `fleet-agent` and
-//! `fleet-util`, test code and every `cfg` branch included, as a syntax tree, and fails on each
-//! `libc::` `*at` call outside those two modules, and on each `*at` name a `use` imports from
+//! `hivevm-nofollow`, test code and every `cfg` branch included, as a syntax tree, and fails on
+//! each `libc::` `*at` call outside those two modules, and on each `*at` name a `use` imports from
 //! `libc` there. Tokens inside a macro's arguments are read too; comments and literals are no
 //! tokens.
 //!
-//! Why it lives here: the rule binds the Client's walks, and `fleet-util`'s `nofollow::at` only as
-//! the Client's other home, so `cargo test -p fleet-agent` has to decide it. It reads
-//! `fleet-util`'s sources by path, as the Client depends on that crate.
+//! Why it lives here: the rule binds the Client's walks, and `hivevm_nofollow::at` only as the
+//! Client's other home, so `cargo test -p fleet-agent` has to decide it. It reads
+//! `hivevm-nofollow`'s sources by path, as the Client depends on that crate.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ use syn::Item;
 /// Each crate read, and the module of it that holds its `*at` calls.
 const HOMES: [(&str, &[&str]); 2] = [
     ("fleet-agent", &["platform", "storage", "handle"]),
-    ("fleet-util", &["nofollow", "at"]),
+    ("hivevm-nofollow", &["at"]),
 ];
 
 /// The functions of `libc` on Linux and macOS that take a directory handle with a name. A list
@@ -194,7 +194,7 @@ fn the_clients_at_calls_are_in_its_handle_layer_or_in_nofollow_at() {
     assert!(seen > 0, "no `*at` call found: the reader reads nothing");
     assert!(
         misplaced.is_empty(),
-        "`*at` system calls outside `platform::storage::handle` and `fleet_util::nofollow::at`; \
+        "`*at` system calls outside `platform::storage::handle` and `hivevm_nofollow::at`; \
          move each into one of them:\n{}",
         misplaced.join("\n")
     );

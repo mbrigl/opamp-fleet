@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 /// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
 ///
@@ -402,7 +402,7 @@ pub fn create_state_dir(dir: &Path, roots: &[&Path]) -> Result<(), String> {
     };
     // The root's own name is the administrator's (CLT-accounts-network-and-sysusers §13).
     std::fs::create_dir_all(root).map_err(refused)?;
-    let mut held = HeldDir::open_root(root).map_err(refused)?;
+    let mut held = HeldDir::open_root(root).map_err(|e| refused(e.into()))?;
     for component in rest.components() {
         let std::path::Component::Normal(name) = component else {
             return Err(format!(
@@ -414,7 +414,7 @@ pub fn create_state_dir(dir: &Path, roots: &[&Path]) -> Result<(), String> {
         let name = name
             .to_str()
             .ok_or_else(|| format!("the state directory {} is not a UTF-8 path", dir.display()))?;
-        held = held.dir(name, 0o755).map_err(refused)?;
+        held = held.dir(name, 0o755).map_err(|e| refused(e.into()))?;
     }
     Ok(())
 }
@@ -595,7 +595,7 @@ fn move_running_out(root: &HeldDir, running: &Path) -> Result<(), String> {
 /// Removes every entry of `dir`, a directory after what it holds, a link as a link. Pushes each
 /// entry it failed to remove onto `failed`, and returns whether `dir` is empty now.
 fn empty(dir: &HeldDir, failed: &mut Vec<String>) -> bool {
-    use fleet_util::nofollow::Kind;
+    use hivevm_nofollow::Kind;
     let entries = match dir.list() {
         Ok(entries) => entries,
         Err(e) => {
@@ -614,12 +614,12 @@ fn empty(dir: &HeldDir, failed: &mut Vec<String>) -> bool {
                         emptied = false;
                         continue;
                     }
-                    dir.remove_dir(&name)
+                    dir.remove_dir(&name).map_err(std::io::Error::from)
                 }
-                Err(e) => Err(e),
+                Err(e) => Err(e.into()),
             },
             Kind::Link => remove_link(dir, &name),
-            Kind::File | Kind::Other => dir.remove(&name),
+            Kind::File | Kind::Other => dir.remove(&name).map_err(std::io::Error::from),
         };
         match removed {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -638,9 +638,9 @@ fn remove_link(dir: &HeldDir, name: &str) -> std::io::Result<()> {
     let removed = dir.remove(name);
     #[cfg(windows)]
     if removed.is_err() {
-        return dir.remove_dir(name);
+        return Ok(dir.remove_dir(name)?);
     }
-    removed
+    Ok(removed?)
 }
 
 /// Removes the emptied root's own name: a link as a link, a directory as an empty directory.
@@ -665,6 +665,7 @@ pub(crate) fn write_manifest(
         manifest(written_by, version, sha256).as_bytes(),
         0o644,
     )
+    .map_err(std::io::Error::from)
 }
 
 fn manifest(written_by: &str, version: &str, sha256: &str) -> String {

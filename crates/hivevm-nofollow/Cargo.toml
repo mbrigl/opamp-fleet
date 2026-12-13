@@ -1,0 +1,29 @@
+[package]
+name = "hivevm-nofollow"
+description = "File operations that follow no link at the names they touch: a directory held by its handle, files read within a bound into a wiped buffer and written whole by a rename, the `*at` system calls on Unix and reparse points refused on Windows, and a private directory created owner-only"
+# The application's version (DEV-ten-crates-drivers-apart §2).
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["filesystem", "symlink", "nofollow", "openat", "security"]
+categories = ["filesystem"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+[dependencies]
+# A file read whole is held in a buffer wiped when it is dropped
+# (SEC-secrets-wiped-client-copies-locked).
+zeroize.workspace = true
+# The error of a private directory's creation (DEV-ten-crates-drivers-apart §31).
+thiserror.workspace = true
+
+# The file operations that follow no link go through the `*at` system calls on Unix
+# (CLT-accounts-network-and-sysusers).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

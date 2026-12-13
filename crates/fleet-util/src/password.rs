@@ -6,7 +6,7 @@ use std::path::Path;
 /// The password a password file holds: its first line, without its `\n` or `\r\n` and without a
 /// leading UTF-8 byte order mark (SEC-bootstrap-certificates-and-enrolment §18).
 /// The file is read once and left as it is: the administrator's path, read as
-/// [`crate::nofollow::read_privileged`] reads one with `roots` as the service's account's, and a
+/// [`hivevm_nofollow::read_privileged`] reads one with `roots` as the service's account's, and a
 /// file of more than 4 KiB is refused (CLT-accounts-network-and-sysusers §11). `flag` is the option that named it,
 /// such as the Client's `--bootstrap-password-file`, for the error. The file's bytes and the
 /// password are held in buffers wiped when they are dropped
@@ -20,11 +20,11 @@ pub fn read_password_file(
     roots: &[&Path],
 ) -> Result<zeroize::Zeroizing<String>, String> {
     const LIMIT: u64 = 4096;
-    let bytes = crate::nofollow::read_privileged(
+    let bytes = hivevm_nofollow::read_privileged(
         path,
         roots,
         None,
-        crate::nofollow::Named::ByAdministrator,
+        hivevm_nofollow::Named::ByAdministrator,
         LIMIT,
     )
     .map_err(|e| format!("{flag}: {e}"))?;

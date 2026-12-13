@@ -28,7 +28,7 @@ pub const SETTINGS_FILE: &str = "connection-settings.pb";
 /// once; a failed rewrite is warned about and never fails the load.
 pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
     let path = state_dir.join(SETTINGS_FILE);
-    let bytes = fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES).ok()?;
+    let bytes = hivevm_nofollow::read(&path, hivevm_nofollow::MAX_READ_BYTES).ok()?;
     match ConnectionSettingsOffers::decode(bytes.as_slice()) {
         Ok(mut stored) => {
             if let Some(headers) = stored.opamp.as_mut().and_then(|s| s.headers.take()) {
@@ -80,11 +80,9 @@ pub fn store(
         group,
         crate::platform::storage::Shared::Traversed,
     )?;
-    fleet_util::nofollow::HeldDir::open(state_dir)?.write(
-        SETTINGS_FILE,
-        &settings.encode_to_vec(),
-        0o600,
-    )
+    hivevm_nofollow::HeldDir::open(state_dir)?
+        .write(SETTINGS_FILE, &settings.encode_to_vec(), 0o600)
+        .map_err(std::io::Error::from)
 }
 
 /// Folds a verified offer over what was already in force.

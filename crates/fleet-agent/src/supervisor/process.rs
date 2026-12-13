@@ -2373,7 +2373,7 @@ fn share_staged(
             handle::open_beneath(
                 staging,
                 staging,
-                fleet_util::nofollow::at::DIRECTORY,
+                hivevm_nofollow::at::DIRECTORY,
                 None,
                 handle::own(),
             )

@@ -293,7 +293,7 @@ fn complete_withdrawal(
         match std::fs::symlink_metadata(root) {
             Ok(meta) if meta.is_file() => {}
             Ok(_) => held.push(
-                fleet_util::nofollow::HeldDir::open_root(root)
+                hivevm_nofollow::HeldDir::open_root(root)
                     .map_err(|e| format!("cannot hold {}: {e}", root.display()))?,
             ),
             Err(_) => {}
@@ -631,7 +631,7 @@ fn install(
                 &absolute(file)?,
                 "--enrolment-token-file",
                 (&[&data_root, &layout_root], None),
-                fleet_util::nofollow::Named::ByAdministrator,
+                hivevm_nofollow::Named::ByAdministrator,
             )?),
             _ => None,
         };
@@ -1153,8 +1153,8 @@ fn ask(
 /// could rename the root away and put a junction at its name: a root that is a reparse point is
 /// refused, and the held handle keeps it in place (CLT-accounts-network-and-sysusers). On Unix the root's name lies
 /// in a directory only root writes, and holding it costs nothing.
-fn hold_data_root(data_root: &Path) -> Result<Option<fleet_util::nofollow::HeldDir>, String> {
-    match fleet_util::nofollow::HeldDir::open_root(data_root) {
+fn hold_data_root(data_root: &Path) -> Result<Option<hivevm_nofollow::HeldDir>, String> {
+    match hivevm_nofollow::HeldDir::open_root(data_root) {
         Ok(held) => Ok(Some(held)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("cannot open {}: {e}", data_root.display())),

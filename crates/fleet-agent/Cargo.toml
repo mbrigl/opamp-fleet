@@ -49,9 +49,12 @@ fleet-core.workspace = true
 # (DEV-ten-crates-drivers-apart §24). With `pkcs12`, a bootstrap file's certificate is written as
 # PEM and the reason it does not open is told apart.
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
-# What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
-# password-file reader and the bootstrap identity (DEV-ten-crates-drivers-apart).
+# What the Client shares with the operator tool: the unpackers, the password-file reader and the
+# bootstrap identity (DEV-ten-crates-drivers-apart).
 fleet-util.workspace = true
+# The file operations that follow no link and the private directories of the state
+# (DEV-ten-crates-drivers-apart §17, CLT-accounts-network-and-sysusers).
+hivevm-nofollow.workspace = true
 # CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
 # CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.

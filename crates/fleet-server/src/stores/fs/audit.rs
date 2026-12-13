@@ -25,7 +25,7 @@ impl FsAuditStore {
     /// files.
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::AUDIT);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         // The directory's own name, durable before the first file in it is (SEC-append-only-audit-record).
         super::sync_dir_of(&dir)?;
         for (name, path) in super::entries(&dir)? {

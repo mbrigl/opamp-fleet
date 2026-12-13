@@ -2197,7 +2197,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("dir");
         let header = "opamp-fleet-gateway-bindings 1\n";
         let write = |contents: &str| {
-            fleet_util::nofollow::HeldDir::open(&dir)
+            hivevm_nofollow::HeldDir::open(&dir)
                 .expect("held")
                 .write(store::NAME, contents.as_bytes(), 0o600)
                 .expect("write");
@@ -2326,8 +2326,8 @@ mod tests {
         let (uid, other) = (InstanceUid::default(), InstanceUid::default());
         let end = cache::end_of(&owner).expect("end");
         let host = cache::speaker_of(&owner).expect("host");
-        let held = fleet_util::nofollow::HeldDir::create(&dir.path().join(cache::DIR), 0o700)
-            .expect("dir");
+        let held =
+            hivevm_nofollow::HeldDir::create(&dir.path().join(cache::DIR), 0o700).expect("dir");
         let lines: Vec<String> = [
             policy::Change::Ends(host.clone(), end),
             policy::Change::Bound(uid, host),
@@ -2375,7 +2375,7 @@ mod tests {
 
     /// What the store under `state` reads back to.
     fn stored(state: &std::path::Path) -> policy::Bindings {
-        let held = fleet_util::nofollow::HeldDir::open(&state.join(cache::DIR)).expect("held");
+        let held = hivevm_nofollow::HeldDir::open(&state.join(cache::DIR)).expect("held");
         policy::Bindings::replay(store::load(&held).expect("load")).expect("replay")
     }
 

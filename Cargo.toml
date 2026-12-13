@@ -11,11 +11,13 @@
 # The listener and the connect every end shares, below any protocol, are in `hivevm-transport`,
 # publishable and named by nothing of this project too; a build of it without a feature is the
 # loopback rule and has no dependency (DEV-ten-crates-drivers-apart §29).
+# The file operations that follow no link are in `hivevm-nofollow`, publishable and named by nothing
+# of this project too (DEV-ten-crates-drivers-apart §17).
 # One workspace, one lockfile, one pinned toolchain (`rust-toolchain.toml`), so both ends
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.13"
@@ -31,6 +33,7 @@ hivevm-opamp-connect = { path = "crates/hivevm-opamp-connect", version = "0.8" }
 hivevm-pki = { path = "crates/hivevm-pki", version = "0.8" }
 hivevm-tls = { path = "crates/hivevm-tls", version = "0.8" }
 hivevm-transport = { path = "crates/hivevm-transport", version = "0.8" }
+hivevm-nofollow = { path = "crates/hivevm-nofollow", version = "0.8" }
 fleet-core = { path = "crates/fleet-core" }
 fleet-util = { path = "crates/fleet-util" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }

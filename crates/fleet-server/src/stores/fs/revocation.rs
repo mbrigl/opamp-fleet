@@ -69,8 +69,8 @@ impl FsLedgerStore {
     pub fn open(root: &Path) -> Result<Self, String> {
         let certificates = root.join(super::CERTIFICATES);
         let hosts = root.join(super::HOSTS);
-        super::create_private_dir(&certificates)?;
-        super::create_private_dir(&hosts)?;
+        super::private_dir(&certificates)?;
+        super::private_dir(&hosts)?;
         Ok(FsLedgerStore {
             certificates,
             revocations: root.join(super::REVOCATIONS),

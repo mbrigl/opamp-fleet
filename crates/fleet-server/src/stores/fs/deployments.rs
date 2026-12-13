@@ -21,7 +21,7 @@ impl FsDeploymentBackend {
     /// Opens the store in the data directory `root`, creating `deployments/` owner-only.
     pub fn open(root: &std::path::Path) -> Result<Self, String> {
         let dir = root.join(super::DEPLOYMENTS);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsDeploymentBackend { dir })
     }
 

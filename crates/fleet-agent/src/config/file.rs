@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, SECRET_KEYS};
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 impl ClientConfig {
     /// Loads the file, or the defaults when it does not exist. A file that exists but does not
@@ -326,12 +326,12 @@ pub(crate) fn held_file(path: &Path) -> Result<(HeldDir, &str), String> {
 }
 
 /// The bytes of the configuration at `path`, read through its held directory and never through a
-/// link at its name, at most [`fleet_util::nofollow::MAX_READ_BYTES`] of it, in a buffer sized before
+/// link at its name, at most [`hivevm_nofollow::MAX_READ_BYTES`] of it, in a buffer sized before
 /// it reads and wiped when it is dropped: the file may hold `[packages] archive_key`
 /// (SEC-secrets-wiped-client-copies-locked).
 pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     let (dir, name) = held_file(path)?;
-    dir.read(name, fleet_util::nofollow::MAX_READ_BYTES)
+    dir.read(name, hivevm_nofollow::MAX_READ_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
@@ -372,7 +372,9 @@ impl ClientConfig {
     /// is empty.
     pub fn read_proxy_password(&mut self) -> Result<(), String> {
         match &mut self.proxy {
-            Some(proxy) => proxy.read_password_by(fleet_util::nofollow::read),
+            Some(proxy) => proxy.read_password_by(|path, limit| {
+                hivevm_nofollow::read(path, limit).map_err(Into::into)
+            }),
             None => Ok(()),
         }
     }
@@ -418,15 +420,15 @@ impl ClientConfig {
                 path.display()
             )
         };
-        let (dir, name) = match fleet_util::nofollow::held_parent(path) {
+        let (dir, name) = match hivevm_nofollow::held_parent(path) {
             Ok(held) => held,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(named(e)),
+            Err(e) => return Err(named(e.into())),
         };
         match dir.remove(name) {
             Ok(()) => Ok(Some(path.to_path_buf())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(named(e)),
+            Err(e) => Err(named(e.into())),
         }
     }
 }
@@ -513,7 +515,7 @@ fn check_token_file_dacl(path: &Path, file: &std::fs::File) -> Result<(), String
 /// [`ENROLMENT_TOKEN_LIMIT`] bytes, in a buffer wiped when it is dropped.
 fn read_enrolment_token_file(path: &Path) -> Result<zeroize::Zeroizing<String>, String> {
     let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
-    let (dir, name) = fleet_util::nofollow::held_parent(path).map_err(|e| named(e.to_string()))?;
+    let (dir, name) = hivevm_nofollow::held_parent(path).map_err(|e| named(e.to_string()))?;
     let file = dir.open_file(name).map_err(|e| named(e.to_string()))?;
     let meta = file.metadata().map_err(|e| named(e.to_string()))?;
     if !meta.is_file() {
@@ -529,7 +531,7 @@ fn read_enrolment_token_file(path: &Path) -> Result<zeroize::Zeroizing<String>, 
     check_token_file_access(path, &meta, unsafe { libc::geteuid() })?;
     #[cfg(windows)]
     check_token_file_dacl(path, &file)?;
-    let bytes = fleet_util::nofollow::read_opened(file, ENROLMENT_TOKEN_LIMIT)
+    let bytes = hivevm_nofollow::read_opened(file, ENROLMENT_TOKEN_LIMIT)
         .map_err(|e| named(e.to_string()))?;
     enrolment_token_in(path, &bytes)
 }
@@ -847,7 +849,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("supervisor.toml");
         let mut text = String::from("endpoint = 'ws://127.0.0.1:4320/v1/opamp'\n");
-        let bound = fleet_util::nofollow::MAX_READ_BYTES;
+        let bound = hivevm_nofollow::MAX_READ_BYTES;
         text.push_str(&"#".repeat(usize::try_from(bound).expect("bound")));
         std::fs::write(&path, text).expect("write");
 

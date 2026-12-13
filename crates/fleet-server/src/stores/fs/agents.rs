@@ -184,8 +184,8 @@ impl FsAgentStore {
     pub fn open(root: &std::path::Path) -> Result<Self, String> {
         let dir = root.join(super::AGENTS);
         let configurations = root.join(super::CONFIGURATIONS);
-        super::create_private_dir(&dir)?;
-        super::create_private_dir(&configurations)?;
+        super::private_dir(&dir)?;
+        super::private_dir(&configurations)?;
         Ok(FsAgentStore {
             dir,
             configurations,

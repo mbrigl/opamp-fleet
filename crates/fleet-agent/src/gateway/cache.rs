@@ -43,7 +43,7 @@ use crate::gateway::store::{self, Journal};
 use crate::observability::telemetry::{DownloadAnswer, Refusal};
 use crate::packages::{Patience, Receiver, Resuming};
 use crate::shutdown::Shutdown;
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 /// The cache's directory under the Client's `state_dir`.
 pub const DIR: &str = "gateway-packages";
@@ -1370,20 +1370,22 @@ impl PackageCache {
         self.reserve(&artifact.hash, need)
             .await
             .map_err(Failure::Other)?;
-        tokio::fs::create_dir_all(&self.dir)
-            .await
-            .map_err(|e| Failure::Other(format!("cannot create {}: {e}", self.dir.display())))?;
         // Owner-only, as a Client's own staging directory: what is held here is installed by the
         // Agents behind this Gateway.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            tokio::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700))
-                .await
-                .map_err(|e| {
-                    Failure::Other(format!("cannot restrict {}: {e}", self.dir.display()))
-                })?;
-        }
+        let dir = self.dir.clone();
+        tokio::task::spawn_blocking(move || {
+            hivevm_nofollow::create_private_dir(&dir, hivevm_nofollow::Existing::Narrow).map_err(
+                |e| match e {
+                    hivevm_nofollow::PrivateDirError::Create { error, .. } => {
+                        format!("cannot create {}: {error}", dir.display())
+                    }
+                    other => other.to_string(),
+                },
+            )
+        })
+        .await
+        .map_err(|e| Failure::Other(format!("cannot create {}: {e}", self.dir.display())))?
+        .map_err(Failure::Other)?;
         Ok(need)
     }
 

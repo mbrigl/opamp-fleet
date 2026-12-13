@@ -350,9 +350,9 @@ pub fn read_enrolment_token(
     path: &Path,
     flag: &str,
     (roots, state_dir): (&[&Path], Option<&Path>),
-    named_by: fleet_util::nofollow::Named,
+    named_by: hivevm_nofollow::Named,
 ) -> Result<crate::platform::locked::Locked<String>, String> {
-    let bytes = fleet_util::nofollow::read_privileged(
+    let bytes = hivevm_nofollow::read_privileged(
         path,
         roots,
         state_dir,
@@ -523,11 +523,11 @@ impl Offered {
 
     /// Whose word `path` is: the file's where it is a path offered, the administrator's else.
     #[must_use]
-    pub fn naming(&self, path: &Path) -> fleet_util::nofollow::Named {
+    pub fn naming(&self, path: &Path) -> hivevm_nofollow::Named {
         if self.0.iter().any(|offered| offered == path) {
-            fleet_util::nofollow::Named::ByAccountFile
+            hivevm_nofollow::Named::ByAccountFile
         } else {
-            fleet_util::nofollow::Named::ByAdministrator
+            hivevm_nofollow::Named::ByAdministrator
         }
     }
 }
@@ -705,9 +705,9 @@ fn read_certificates(
     path: &Path,
     roots: &[&Path],
     state_dir: Option<&Path>,
-    named_by: fleet_util::nofollow::Named,
+    named_by: hivevm_nofollow::Named,
 ) -> Result<Vec<u8>, String> {
-    let bytes = fleet_util::nofollow::read_privileged(
+    let bytes = hivevm_nofollow::read_privileged(
         path,
         roots,
         state_dir,
@@ -1095,10 +1095,7 @@ pub fn run_given(
 ///
 /// # Errors
 /// Returns an error naming the copy when it cannot be written.
-fn copy_proxy_password(
-    password: &str,
-    copy: &Path,
-) -> Result<fleet_util::nofollow::HeldDir, String> {
+fn copy_proxy_password(password: &str, copy: &Path) -> Result<hivevm_nofollow::HeldDir, String> {
     let dir = copy
         .parent()
         .ok_or_else(|| format!("{} names no directory", copy.display()))?;
@@ -1177,7 +1174,7 @@ fn forget_enrolment_token(
     {
         return Ok(None);
     }
-    let held = match fleet_util::nofollow::HeldDir::open(state_dir) {
+    let held = match hivevm_nofollow::HeldDir::open(state_dir) {
         Ok(held) => held,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
@@ -1593,7 +1590,7 @@ fn ask_bootstrap(
 }
 
 /// The bootstrap PKCS#12 file at `path`, read by a privileged step as
-/// [`fleet_util::nofollow::read_privileged`] reads it, at most [`fleet_core::pkcs12::MAX_FILE_BYTES`]
+/// [`hivevm_nofollow::read_privileged`] reads it, at most [`fleet_core::pkcs12::MAX_FILE_BYTES`]
 /// of it, with `account` — the roots and the state directory — as the service's account's
 /// (CLT-accounts-network-and-sysusers §11). Where `path` is one `offered` names, the questionnaire offered it from a
 /// file the account may write, and a link at its name is refused wherever it lies. Any other path
@@ -1606,7 +1603,7 @@ fn read_pkcs12(
     offered: &Offered,
     (roots, state_dir): (&[&Path], &Path),
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
-    fleet_util::nofollow::read_privileged(
+    hivevm_nofollow::read_privileged(
         path,
         roots,
         Some(state_dir),
@@ -4184,14 +4181,14 @@ mod tests {
             read_enrolment_token(path, "--enrolment-token-file", (&[], None), named)
         };
         std::fs::write(&file, "ofe1.aWQ.c2VjcmV0\nsecond\n").expect("write");
-        let token = read(&file, fleet_util::nofollow::Named::ByAdministrator).expect("read");
+        let token = read(&file, hivevm_nofollow::Named::ByAdministrator).expect("read");
         assert_eq!(token.as_str(), "ofe1.aWQ.c2VjcmV0");
         for text in [
             format!("ofe1.aWQ.{}\n", "c".repeat(300)),
             "c2VjcmV0\n".to_string(),
         ] {
             std::fs::write(&file, &text).expect("write");
-            let err = read(&file, fleet_util::nofollow::Named::ByAdministrator).expect_err(&text);
+            let err = read(&file, hivevm_nofollow::Named::ByAdministrator).expect_err(&text);
             assert!(err.contains("--enrolment-token-file"), "{err}");
             assert!(!err.contains("c2Vj") && !err.contains("cccc"), "{err}");
         }
@@ -4200,9 +4197,9 @@ mod tests {
             let link = dir.path().join("link");
             std::fs::write(&file, "ofe1.aWQ.c2VjcmV0\n").expect("write");
             std::os::unix::fs::symlink(&file, &link).expect("link");
-            read(&link, fleet_util::nofollow::Named::ByAdministrator)
+            read(&link, hivevm_nofollow::Named::ByAdministrator)
                 .expect("an administrator's link is followed");
-            read(&link, fleet_util::nofollow::Named::ByAccountFile)
+            read(&link, hivevm_nofollow::Named::ByAccountFile)
                 .expect_err("a link at a file the configuration offered");
         }
     }

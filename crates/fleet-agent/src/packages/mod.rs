@@ -907,15 +907,14 @@ impl Receiver for Staging<'_> {
 /// Owner-only closes it — the predictable `<name>.staged` filename is then harmless, since no other
 /// user can reach the directory to race it.
 fn prepare_staging(staging_dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(staging_dir)
-        .map_err(|e| format!("cannot create {}: {e}", staging_dir.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(staging_dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("cannot restrict {}: {e}", staging_dir.display()))?;
-    }
-    Ok(())
+    hivevm_nofollow::create_private_dir(staging_dir, hivevm_nofollow::Existing::Narrow).map_err(
+        |e| match e {
+            hivevm_nofollow::PrivateDirError::Create { error, .. } => {
+                format!("cannot create {}: {error}", staging_dir.display())
+            }
+            other => other.to_string(),
+        },
+    )
 }
 
 /// The size and the SHA-256 of the whole file at `path`, read off the async workers

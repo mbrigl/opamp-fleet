@@ -7,8 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Only `fleet-core` and `hivevm-pki` of the workspace: the Server never links this crate, and the
-# Client and the operator tool both do (DEV-ten-crates-drivers-apart §16).
+# Only `fleet-core`, `hivevm-nofollow` and `hivevm-pki` of the workspace: the Server never links
+# this crate, and the Client and the operator tool both do (DEV-ten-crates-drivers-apart §16).
 [dependencies]
 # `identity::pkcs12::open` opens a bootstrap PKCS#12 file through `fleet_core::pkcs12::file`
 # (SEC-bootstrap-certificates-and-enrolment).
@@ -26,11 +26,9 @@ tracing.workspace = true
 # The bootstrap identity's key is held in a buffer wiped on drop
 # (SEC-secrets-wiped-client-copies-locked).
 zeroize.workspace = true
-
-# The file operations that follow no link go through the `*at` system calls on Unix
+# `password` reads a password file through no link at its name
 # (CLT-accounts-network-and-sysusers).
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
+hivevm-nofollow.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

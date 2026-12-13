@@ -10,8 +10,8 @@
 //! two crates belongs. Comments and literals are no tokens, so they name nothing. It also refuses
 //! a `pub use` of a `fleet_util::` item and an alias of the crate, `self as` in a group included,
 //! so an item has one path in use; a manifest of the Server that names `fleet-util`; and a manifest
-//! of `fleet-util` that names a workspace crate but `fleet-core` and `hivevm-pki`, whose PKCS#12
-//! codec it opens a bootstrap file with until the crate is dissolved
+//! of `fleet-util` that names a workspace crate but `fleet-core`, `hivevm-nofollow` and
+//! `hivevm-pki`, whose PKCS#12 codec it opens a bootstrap file with until the crate is dissolved
 //! (DEV-ten-crates-drivers-apart §16, §17). The tests of a crate are not read: the tool's
 //! end-to-end tests run the Client.
 
@@ -40,7 +40,7 @@ const CRATES: [&str; 5] = [
 ];
 
 /// The workspace crates a manifest of `fleet-util` may name.
-const UTIL_NAMES: [&str; 2] = ["fleet-core", "hivevm-pki"];
+const UTIL_NAMES: [&str; 3] = ["fleet-core", "hivevm-nofollow", "hivevm-pki"];
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -700,7 +700,7 @@ impl Workspace {
             if workspace.contains(&package) && !UTIL_NAMES.contains(&package.as_str()) {
                 wrong.push(format!(
                     "crates/fleet-util/Cargo.toml: names {package}, a workspace crate but \
-                     fleet-core and hivevm-pki"
+                     fleet-core, hivevm-nofollow and hivevm-pki"
                 ));
             }
         }
@@ -1133,7 +1133,8 @@ fn a_re_export_of_a_util_item_or_an_alias_of_the_crate_fails() {
 }
 
 /// A manifest of `fleet-server` that names `fleet-util` fails, naming the manifest, and so does
-/// a manifest of `fleet-util` that names a workspace crate but `fleet-core` and `hivevm-pki`.
+/// a manifest of `fleet-util` that names a workspace crate but `fleet-core`, `hivevm-nofollow` and
+/// `hivevm-pki`.
 #[test]
 fn a_manifest_that_names_the_wrong_crate_fails() {
     let fixture = Fixture::new();
@@ -1154,8 +1155,8 @@ fn a_manifest_that_names_the_wrong_crate_fails() {
     assert_eq!(
         fixture.misplaced(),
         [
-            "crates/fleet-util/Cargo.toml: names fleet-agent, a workspace crate but fleet-core and \
-             hivevm-pki"
+            "crates/fleet-util/Cargo.toml: names fleet-agent, a workspace crate but fleet-core, \
+             hivevm-nofollow and hivevm-pki"
         ]
     );
 }

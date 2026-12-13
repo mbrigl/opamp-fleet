@@ -22,7 +22,7 @@ impl FsPackageBackend {
     /// fleet installs is not another local user's business on the Server host.
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::PACKAGES);
-        super::create_private_dir(&dir)?;
+        super::private_dir(&dir)?;
         Ok(FsPackageBackend { dir })
     }
 

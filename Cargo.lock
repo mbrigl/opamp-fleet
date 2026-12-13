@@ -1155,6 +1155,7 @@ dependencies = [
  "fleet-util",
  "futures-util",
  "hex",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1240,6 +1241,7 @@ dependencies = [
  "fleet-core",
  "futures-util",
  "hex",
+ "hivevm-nofollow",
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
@@ -1292,6 +1294,7 @@ dependencies = [
  "fleet-server",
  "fleet-util",
  "hex",
+ "hivevm-nofollow",
  "hivevm-pki",
  "hivevm-tls",
  "hivevm-transport",
@@ -1318,8 +1321,8 @@ version = "0.8.13"
 dependencies = [
  "flate2",
  "fleet-core",
+ "hivevm-nofollow",
  "hivevm-pki",
- "libc",
  "proc-macro2",
  "quote",
  "rcgen",
@@ -1650,6 +1653,16 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hivevm-nofollow"
+version = "0.8.13"
+dependencies = [
+ "libc",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zeroize",
+]
 
 [[package]]
 name = "hivevm-opamp"

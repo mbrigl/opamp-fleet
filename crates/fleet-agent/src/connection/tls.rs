@@ -172,7 +172,7 @@ pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, St
 
 /// A file `[tls]` names, read by its path: the run-time Client's own files, which its operator
 /// may reach through a link. A privileged enrolment reads them through
-/// [`fleet_util::nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
+/// [`hivevm_nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     read_bounded(path)
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -200,7 +200,7 @@ pub(crate) fn read_bounded(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     open.read(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::custom_flags(&mut open, libc::O_NONBLOCK);
-    fleet_util::nofollow::read_opened(open.open(path).map_err(|e| e.to_string())?, MAX_PEM_BYTES)
+    hivevm_nofollow::read_opened(open.open(path).map_err(|e| e.to_string())?, MAX_PEM_BYTES)
         .map_err(|e| e.to_string())
 }
 
@@ -219,7 +219,7 @@ fn not_regular() -> String {
 /// A file of the state directory, never read through a link: an install reads it as root, and the
 /// directory belongs to the service's account (CLT-accounts-network-and-sysusers).
 fn state_file(path: &Path) -> Result<Vec<u8>, String> {
-    fleet_util::nofollow::read(path, MAX_PEM_BYTES)
+    hivevm_nofollow::read(path, MAX_PEM_BYTES)
         .map(|mut bytes| std::mem::take(&mut *bytes))
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }

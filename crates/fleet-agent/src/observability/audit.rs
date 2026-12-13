@@ -22,7 +22,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use fleet_core::audit_chain::{line_hash, GENESIS};
-use fleet_util::nofollow::{HeldDir, Kind};
+use hivevm_nofollow::{HeldDir, Kind};
 use serde_json::{Map, Value};
 
 /// The record's directory in the state directory.
@@ -243,7 +243,7 @@ fn tail_of_file(dir: &HeldDir, n: u64) -> io::Result<(Vec<u8>, bool)> {
     let mut file = match dir.open_file(&file_name(n)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), true)),
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.into()),
     };
     let size = file.metadata()?.len();
     let mut start = size.saturating_sub(TAIL_BYTES);
@@ -372,7 +372,7 @@ fn size_of(dir: &HeldDir, n: u64) -> io::Result<u64> {
     match dir.open_file(&file_name(n)) {
         Ok(file) => Ok(file.metadata()?.len()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
-        Err(e) => Err(e),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -519,6 +519,7 @@ pub fn verify(state_dir: &Path) -> Result<Verified, String> {
     for n in numbers {
         let mut bytes = Vec::new();
         dir.open_file(&file_name(n))
+            .map_err(io::Error::from)
             .and_then(|mut file| file.read_to_end(&mut bytes))
             .map_err(|e| format!("{}: {e}", dir.path().join(file_name(n)).display()))?;
         files.push((n, bytes));
@@ -683,6 +684,7 @@ pub(crate) fn entries(state_dir: &Path) -> Vec<Value> {
         .flat_map(|n| {
             let mut bytes = Vec::new();
             dir.open_file(&file_name(n))
+                .map_err(io::Error::from)
                 .and_then(|mut file| file.read_to_end(&mut bytes))
                 .expect("read the record");
             lines_of(&bytes, true)

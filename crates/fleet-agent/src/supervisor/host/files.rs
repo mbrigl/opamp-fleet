@@ -10,7 +10,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use fleet_util::nofollow::{HeldDir, Kind};
+use hivevm_nofollow::{HeldDir, Kind};
 
 use crate::supervisor::port::{EntryKind, Failure, FailureKind, Root, RootPath, Value};
 use crate::supervisor::ports::{InstallTarget, ProcessAccountGroup, SupervisorContext};
@@ -117,7 +117,7 @@ impl Roots {
     /// (CLT-accounts-network-and-sysusers §21).
     fn held_root(&self, root: Root) -> io::Result<HeldDir> {
         match root {
-            Root::Config | Root::Program => HeldDir::open(self.root(root)),
+            Root::Config | Root::Program => HeldDir::open(self.root(root)).map_err(io::Error::from),
             Root::Data => {
                 crate::platform::storage::create_data_dir(
                     &self.supervisor_dir,
@@ -125,9 +125,9 @@ impl Roots {
                     &self.data,
                     self.group,
                 )?;
-                HeldDir::open(&self.data)
+                HeldDir::open(&self.data).map_err(io::Error::from)
             }
-            Root::State => HeldDir::create(&self.state, 0o700),
+            Root::State => HeldDir::create(&self.state, 0o700).map_err(io::Error::from),
         }
     }
 
@@ -159,14 +159,14 @@ impl Roots {
         let (held, name) = self.parent(file)?;
         held.read(&name, READ_LIMIT)
             .map(|content| content.to_vec())
-            .map_err(|e| failed("read", file, &e))
+            .map_err(|e| failed("read", file, &e.into()))
     }
 
     pub(super) fn write(&self, file: &RootPath, contents: &[u8]) -> Result<(), Failure> {
         writable(file)?;
         let (held, name) = self.parent(file)?;
         held.write(&name, contents, file_mode(file.root))
-            .map_err(|e| failed("write", file, &e))
+            .map_err(|e| failed("write", file, &e.into()))
     }
 
     /// Renames within one directory: a rename across directories would need two held parents,
@@ -195,7 +195,7 @@ impl Roots {
             .walk(from.root, &from_names)
             .map_err(|e| failed("reach", from, &e))?;
         held.rename(&from_name, &to_name)
-            .map_err(|e| failed("rename", from, &e))
+            .map_err(|e| failed("rename", from, &e.into()))
     }
 
     /// Removes a file, or an empty directory.
@@ -204,7 +204,7 @@ impl Roots {
         let (held, name) = self.parent(file)?;
         held.remove(&name)
             .or_else(|first| held.remove_dir(&name).map_err(|_| first))
-            .map_err(|e| failed("remove", file, &e))
+            .map_err(|e| failed("remove", file, &e.into()))
     }
 
     pub(super) fn list(&self, dir: &RootPath) -> Result<Vec<(String, EntryKind)>, Failure> {
@@ -212,7 +212,7 @@ impl Roots {
         let held = self
             .walk(dir.root, &names)
             .map_err(|e| failed("reach", dir, &e))?;
-        let entries = held.list().map_err(|e| failed("list", dir, &e))?;
+        let entries = held.list().map_err(|e| failed("list", dir, &e.into()))?;
         Ok(entries
             .into_iter()
             .map(|(name, kind)| {
@@ -251,7 +251,7 @@ impl Roots {
         for name in &names {
             held = held
                 .dir(name, PRIVATE_DIR_MODE)
-                .map_err(|e| failed("create", dir, &e))?;
+                .map_err(|e| failed("create", dir, &e.into()))?;
         }
         Ok(())
     }
@@ -329,7 +329,7 @@ fn shown(file: &RootPath) -> String {
 /// Why `what` failed on `file`, of the kind a Plugin tells it by, without the host path an I/O
 /// error carries.
 fn failed(what: &str, file: &RootPath, e: &io::Error) -> Failure {
-    let (kind, reason) = if fleet_util::nofollow::is_refused_link(e) {
+    let (kind, reason) = if hivevm_nofollow::is_refused_link(e) {
         (
             FailureKind::Refused,
             "a link stands on the way, which no host function follows".to_string(),

@@ -22,7 +22,7 @@ use crate::connection::tls::{
     ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
 };
 use crate::observability::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
-use fleet_util::nofollow::HeldDir;
+use hivevm_nofollow::HeldDir;
 
 /// A certificate is renewed once it is this far through its validity — early enough that a Server
 /// that cannot sign for a while costs nothing, and that the attempt can fail twice before the
@@ -176,7 +176,7 @@ fn certifies(dir: &HeldDir, cert_pem: &[u8], key_name: &str) -> bool {
 #[must_use]
 pub fn pending_fingerprint(state_dir: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
-    let pem = fleet_util::nofollow::read(
+    let pem = hivevm_nofollow::read(
         &state_dir.join(PENDING_KEY_FILE),
         crate::connection::tls::MAX_PEM_BYTES,
     )
@@ -190,7 +190,7 @@ fn pending(config: &ClientConfig) -> Option<Vec<u8>> {
     if !config.state_dir.join(PENDING_KEY_FILE).exists() {
         return None;
     }
-    fleet_util::nofollow::read(
+    hivevm_nofollow::read(
         &config.state_dir.join(PENDING_CSR_FILE),
         crate::connection::tls::MAX_PEM_BYTES,
     )
@@ -219,7 +219,7 @@ fn needs_certificate(config: &ClientConfig) -> bool {
 
 /// Whether the stored certificate is at least [`RENEW_AFTER`] through its validity.
 fn renewal_due(cert_file: &Path) -> Result<bool, String> {
-    let pem = fleet_util::nofollow::read(cert_file, crate::connection::tls::MAX_PEM_BYTES)
+    let pem = hivevm_nofollow::read(cert_file, crate::connection::tls::MAX_PEM_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let Validity {
         not_before,

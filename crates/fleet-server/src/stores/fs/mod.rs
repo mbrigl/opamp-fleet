@@ -91,13 +91,13 @@ pub const DIRECTORIES: [&str; 9] = [
 /// Returns an error naming the path when a directory cannot be created, or when the data
 /// directory holds a file or directory the layout does not name.
 pub fn open_data_dir(root: &Path, filesystem_blobs: bool) -> Result<(), String> {
-    create_private_dir(root)?;
+    private_dir(root)?;
     check_layout(root)?;
     for dir in DIRECTORIES {
         if dir == BLOBS && !filesystem_blobs {
             continue;
         }
-        create_private_dir(&root.join(dir))?;
+        private_dir(&root.join(dir))?;
     }
     Ok(())
 }
@@ -130,7 +130,7 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
 /// Returns an error naming the path when a directory cannot be created, or when the data
 /// directory holds a record of the filesystem store or anything else.
 pub fn open_data_dir_beside_database(root: &Path) -> Result<(), String> {
-    create_private_dir(root)?;
+    private_dir(root)?;
     for (name, path) in entries(root)? {
         if (name == AUDIT || name == BLOBS) && path.is_dir() {
             continue;
@@ -145,7 +145,7 @@ pub fn open_data_dir_beside_database(root: &Path) -> Result<(), String> {
         }
         return Err(unknown(&path));
     }
-    create_private_dir(&root.join(BLOBS))
+    private_dir(&root.join(BLOBS))
 }
 
 thread_local! {
@@ -267,19 +267,18 @@ pub(crate) fn misnamed(path: &Path, holds: &str) -> String {
 
 /// Creates `dir` if it is missing and, on Unix, restricts it to its owner (`0700`) — whatever it
 /// holds may carry credentials, and other local users on the Server host have no business there.
-pub fn create_private_dir(dir: &Path) -> Result<(), String> {
+pub fn private_dir(dir: &Path) -> Result<(), String> {
     if read_only() {
         // Read in place: what is missing is read as empty, and no mode is changed.
         return Ok(());
     }
-    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    #[cfg(unix)]
+    hivevm_nofollow::create_private_dir(dir, hivevm_nofollow::Existing::Narrow).map_err(|e| match e
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("cannot restrict {}: {e}", dir.display()))?;
-    }
-    Ok(())
+        hivevm_nofollow::PrivateDirError::Restrict { error, .. } => {
+            format!("cannot restrict {}: {error}", dir.display())
+        }
+        e => format!("cannot create {}: {}", dir.display(), e.into_io()),
+    })
 }
 
 /// Replaces `path` with `bytes` by writing `<path>.tmp` beside it, owner-only (`0600`) on Unix, and
@@ -396,7 +395,7 @@ mod tests {
         let leftover = dir.path().join("enrolment.json.tmp");
         std::fs::write(&leftover, "{").expect("leftover");
         reading_only(|| {
-            create_private_dir(&missing).expect("nothing to create");
+            private_dir(&missing).expect("nothing to create");
             assert_eq!(entries(&missing).expect("empty"), Vec::new());
             assert_eq!(entries(dir.path()).expect("listed"), Vec::new());
             let target = dir.path().join("revocations.json");
@@ -409,7 +408,7 @@ mod tests {
         assert!(!dir.path().join("revocations.json.tmp").exists());
         entries(dir.path()).expect("listed");
         assert!(!leftover.exists(), "outside, the leftover is removed");
-        create_private_dir(&missing).expect("created");
+        private_dir(&missing).expect("created");
         assert!(missing.is_dir());
     }
 
