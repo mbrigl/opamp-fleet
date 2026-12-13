@@ -513,14 +513,11 @@ enum ReadBack {
 /// where the key is at fault, which names the setting a Client takes it in, `[packages]
 /// archive_key`.
 fn unpack_error(error: archive::ArchiveError) -> String {
-    let wrong_key =
-        "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+    use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     match error {
-        archive::ArchiveError::KeyRequired => {
-            "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
-        }
-        archive::ArchiveError::WrongKey(None) => wrong_key.to_string(),
-        archive::ArchiveError::WrongKey(Some(reason)) => format!("{wrong_key} ({reason})"),
+        archive::ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
+        archive::ArchiveError::WrongKey(None) => ARCHIVE_KEY_WRONG.to_string(),
+        archive::ArchiveError::WrongKey(Some(reason)) => format!("{ARCHIVE_KEY_WRONG} ({reason})"),
         other => crate::error::with_causes(&other),
     }
 }
