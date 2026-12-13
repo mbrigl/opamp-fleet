@@ -3090,7 +3090,8 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// The library types the `leaves_cause` functions of the shipped code `src` claim, as
 /// `(crate, type)`: a path in one of them that starts at a `hivevm_` crate gives its first
 /// segment and its last, and one that starts at a name a `use` of the file brings in from such a
-/// crate gives what that `use` names.
+/// crate gives what that `use` names. A call of `fleet_core`'s `pki_leaves_cause` in one of them
+/// stands as the claim `("fleet_core", "pki_leaves_cause")`.
 fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     fn uses(
         tree: &syn::UseTree,
@@ -3147,7 +3148,10 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
                 (self.inside, path.segments.first(), path.segments.last())
             {
                 let head = first.ident.to_string();
-                if path.segments.len() > 1 && head.starts_with("hivevm_") {
+                if last.ident == "pki_leaves_cause" {
+                    self.found
+                        .insert(("fleet_core".to_owned(), last.ident.to_string()));
+                } else if path.segments.len() > 1 && head.starts_with("hivevm_") {
                     self.found.insert((head, last.ident.to_string()));
                 } else if let Some(claim) = self.uses.get(&head) {
                     self.found.insert(claim.clone());
@@ -3168,7 +3172,7 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     claims
         .found
         .into_iter()
-        .filter(|(krate, _)| krate.starts_with("hivevm_"))
+        .filter(|(krate, _)| krate.starts_with("hivevm_") || krate == "fleet_core")
         .collect()
 }
 
@@ -3194,9 +3198,8 @@ fn a_crate_claims_every_library_error_that_leaves_a_cause() {
     let core = fs::read_to_string(crates_dir().join("fleet-core/src/error.rs")).unwrap();
     let mut found = Vec::new();
     for (printer, list) in CAUSE_PRINTERS {
-        let text = fs::read_to_string(crates_dir().join(list)).unwrap();
-        let mut claimed = claimed_errors(&text);
-        if text.contains("pki_leaves_cause") {
+        let mut claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
+        if claimed.contains(&("fleet_core".to_owned(), "pki_leaves_cause".to_owned())) {
             claimed.extend(claimed_errors(&core));
         }
         let mut leaving = BTreeSet::new();

@@ -3690,7 +3690,9 @@ mod tests {
                 Knobs::default(),
             )
         };
-        // Both opens wait at the lock, held on a thread of its own, until both have asked for it.
+        // Both opens take their turns while the lock is held on a thread of its own. A turn is
+        // this store's alone, so another test of the process that opens a store meanwhile does
+        // not move it.
         let (hold, held) = std::sync::mpsc::channel();
         let (release, released) = std::sync::mpsc::channel::<()>();
         let holder = std::thread::spawn(move || {
@@ -3699,21 +3701,28 @@ mod tests {
             released.recv().expect("released");
         });
         held.recv().expect("the lock is held");
-        let asked = |more: usize| {
-            let since = OPENS.load(std::sync::atomic::Ordering::SeqCst);
+        let store = dir.path().join(DIR);
+        let turn = || {
+            turns()
+                .iter()
+                .find(|(owned, _)| *owned == store)
+                .map(|(_, turn)| *turn)
+        };
+        let taken = |after: Option<u64>| {
             tokio::time::timeout(DEADLINE, async move {
-                while OPENS.load(std::sync::atomic::Ordering::SeqCst) < since + more {
-                    // timed: the waiter's own poll of what the blocking pool counts
+                while turn() == after {
+                    // timed: the waiter's own poll of the turn an open takes
                     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                 }
             })
         };
-        let wait = asked(1);
         let older = tokio::spawn(open());
-        wait.await.expect("the older open waits at the lock");
-        let wait = asked(1);
+        taken(None).await.expect("the older open takes its turn");
+        let older_turn = turn();
         let newer = tokio::spawn(open());
-        wait.await.expect("the newer open waits at the lock");
+        taken(older_turn)
+            .await
+            .expect("the newer open takes its turn");
         release.send(()).expect("release");
         holder.join().expect("the holder ends");
         let older = tokio::time::timeout(DEADLINE, older)
