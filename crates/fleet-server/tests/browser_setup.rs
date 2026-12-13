@@ -4,7 +4,8 @@
 //! Dev Container installs Debian's `chromium` with its other system packages (§5), and the helper
 //! `tests/browser/mod.rs` names the executable to chromiumoxide itself, starts Chromium with
 //! `--no-sandbox` and a profile directory of its own, and keeps chromiumoxide's default arguments
-//! (§4).
+//! (§4). The helper also names each bound chromiumoxide would default, as the convention "A test
+//! helper names each bound a dependency waits on" of `docs/CONVENTIONS.md` asks.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -166,4 +167,52 @@ fn the_helper_rule_finds_detection_and_dropped_arguments() {
             "{expected} not found in {broken:#?}"
         );
     }
+}
+
+/// The bounds chromiumoxide defaults that the helper source `src` leaves to it.
+fn defaulted_bounds(src: &str) -> Vec<String> {
+    let file = syn::parse_file(src).expect("the helper parses");
+    let mut named = Named::default();
+    named.visit_file(&file);
+    ["launch_timeout", "request_timeout"]
+        .into_iter()
+        .filter(|method| !named.methods.contains(*method))
+        .map(|method| format!("calls no `{method}`: it leaves chromiumoxide's default bound"))
+        .collect()
+}
+
+/// The helper names each bound chromiumoxide would default: the browser's start and one
+/// DevTools request. chromiumoxide's 20 seconds of start were reached by a browser that works,
+/// beside the rest of the suite in CI (f9257a1e6).
+#[test]
+fn the_browser_helper_names_each_bound_chromiumoxide_defaults() {
+    let path = root().join("crates/fleet-server/tests/browser/mod.rs");
+    let src = std::fs::read_to_string(&path).expect("read the browser tests' helper");
+    let defaulted = defaulted_bounds(&src);
+    assert!(
+        defaulted.is_empty(),
+        "the browser tests' helper leaves a bound to chromiumoxide: {defaulted:#?}"
+    );
+}
+
+/// The bound rule finds a helper that names neither bound, and a word in a comment names none;
+/// a helper that calls both passes.
+#[test]
+fn the_bound_rule_finds_a_defaulted_bound() {
+    let src = "// launch_timeout request_timeout\n\
+               fn start() { let c = BrowserConfig::builder().build(); }\n";
+    assert_eq!(
+        defaulted_bounds(src),
+        [
+            "calls no `launch_timeout`: it leaves chromiumoxide's default bound",
+            "calls no `request_timeout`: it leaves chromiumoxide's default bound",
+        ]
+    );
+    let src = "fn start() {\n\
+               let c = BrowserConfig::builder()\n\
+               .launch_timeout(START_BOUND)\n\
+               .request_timeout(REQUEST_BOUND)\n\
+               .build();\n\
+               }\n";
+    assert!(defaulted_bounds(src).is_empty());
 }
