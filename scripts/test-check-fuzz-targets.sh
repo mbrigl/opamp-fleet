@@ -5,7 +5,8 @@
 # Each case writes a fuzz/Cargo.toml, a .github/workflows/fuzz.yml and fuzz/seeds/ of its own
 # under a temporary directory, runs the check against it, and asserts the exit code and, for a
 # failing case, the target and the place the message names. Two targets in all three places pass;
-# every other case leaves one of them out of one place.
+# every other case but the last leaves one of them out of one place. The last ones write a seed:
+# one that '.gitattributes' marks binary passes, and one git would convert fails, named.
 #
 # Inputs: scripts/check-fuzz-targets.sh scripts/lib/
 #
@@ -38,6 +39,7 @@ repo() {
     printf '    env:\n      SECONDS_PER_TARGET: 60\n    steps:\n      - run: echo\n'
   } > "$d/.github/workflows/fuzz.yml"
   for t in $4; do mkdir -p "$d/fuzz/seeds/$t"; done
+  git -C "$d" init -q
   echo "$d"
 }
 
@@ -79,5 +81,24 @@ expect fail "a workflow whose matrix lists no target" "$d" "no matrix 'target:' 
 d="$(repo no-workflow "pem" "pem" "pem")"
 rm "$d/.github/workflows/fuzz.yml"
 expect fail "a repository without the fuzz workflow" "$d" ".github/workflows/fuzz.yml: not found"
+
+d="$(repo seed-binary "pem" "pem" "pem")"
+printf 'HTTP/1.1 200 OK\r\n\r\n' > "$d/fuzz/seeds/pem/answer"
+printf 'fuzz/seeds/** binary\n' > "$d/.gitattributes"
+expect pass "a seed that .gitattributes marks binary" "$d"
+
+printf '* text=auto eol=lf\n' > "$d/.gitattributes"
+expect fail "a seed git would convert, named" "$d" \
+  "fuzz/seeds/pem/answer: git reads it as 'text: auto'"
+
+printf '* text=auto eol=lf\nfuzz/seeds/** binary\n*.txt text\n' > "$d/.gitattributes"
+printf 'a note\n' > "$d/fuzz/seeds/pem/note.txt"
+expect fail "a later line that sets text on one seed again" "$d" \
+  "fuzz/seeds/pem/note.txt: git reads it as 'text: set'"
+
+d="$work/no-git"
+cp -R "$work/same" "$d" && rm -rf "$d/.git"
+mkdir -p "$d/fuzz/seeds/pem" && printf 'x' > "$d/fuzz/seeds/pem/seed"
+expect fail "a root that is no git repository" "$d" "is no git repository"
 
 summary "Fuzz target check self-test"

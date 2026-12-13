@@ -8,10 +8,15 @@
 # starts without seeds. The rule is this check; no ADR holds it (specification Q-2 asks for the
 # fuzzing itself).
 #
+# It also holds that a seed keeps its bytes: a seed is the exact input a parser reads, and git
+# would turn the CRLF of an answer of HTTP into LF on the way in under 'text=auto', as it did with
+# the seeds of connect_answer until '.gitattributes' marked fuzz/seeds/ binary. Each file under
+# fuzz/seeds/, tracked or not, must read 'text: unset' from 'git check-attr'.
+#
 # The matrix list is read in its block form, one '- name' per line under 'target:'. A repository
 # without fuzz/Cargo.toml has nothing to check.
 #
-# Pure bash + coreutils/sed/awk. Usage:
+# Pure bash + git + coreutils/sed/awk/find. Usage:
 #     scripts/check-fuzz-targets.sh [--root <dir>]
 # The root defaults to this repository; scripts/test-check-fuzz-targets.sh passes fixtures.
 # Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or a
@@ -70,6 +75,18 @@ if [[ -d "$ROOT/$seeds" ]]; then
   for dir in "$ROOT/$seeds"/*/; do
     [[ -d "$dir" ]] && dir="${dir%/}" && in_seeds+=("${dir##*/}")
   done
+fi
+
+# A seed git would convert: each file whose attribute 'text' is anything but unset.
+if [[ -d "$ROOT/$seeds" ]]; then
+  if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    while IFS= read -r -d '' path && IFS= read -r -d '' _ && IFS= read -r -d '' value; do
+      [[ "$value" == unset ]] \
+        || add_error "$path: git reads it as 'text: $value' and may convert its line ends — mark $seeds/ binary in .gitattributes"
+    done < <(cd "$ROOT" && find "$seeds" -type f -print0 | git check-attr -z --stdin text)
+  else
+    add_error "$ROOT is no git repository — the attributes of the seeds cannot be read"
+  fi
 fi
 
 # The places that lack a name, once for each name any of them holds.
