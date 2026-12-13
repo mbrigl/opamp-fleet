@@ -17,6 +17,15 @@ carries a date once its tag exists.
 
 ## [0.8.14]
 
+### Fixed
+
+- **A Gateway restarted while it starts opens its store and carries its Agents.** New connection
+  settings restart a Client's Gateway; when that came while the Gateway was still opening the
+  store of its bindings, the open it left went on and the new one emptied the directory under it.
+  The store's rewrite then failed, and the Gateway refused every Agent behind it until the Client
+  was restarted. The second open now waits for the first
+  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). **What to do:** nothing.
+
 ## [0.8.13] - 2026-12-13
 
 ### Changed
