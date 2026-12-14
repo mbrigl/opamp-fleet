@@ -523,7 +523,7 @@ pub(super) fn query_page(database: &Database, query: &PageQuery<'_>) -> Result<A
 }
 
 /// The Host a query asks for alone, with no other filter: the read the Server makes of the Agents
-/// behind a Gateway (clause 9), answered without the derived columns.
+/// behind a Gateway (API-lists-paged-by-cursor §9), answered without the derived columns.
 fn arrived_over_alone<'a>(query: &PageQuery<'a>) -> Option<&'a str> {
     let host = query.filter.arrived_over.as_deref()?;
     let alone = AgentFilter {

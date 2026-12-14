@@ -379,12 +379,14 @@ mod tests {
         ));
     }
 
-    /// A PEM block is the label's frame around the base64 of the DER, 64 characters a line.
+    /// A PEM block is the label's frame around the base64 of the DER, 64 characters a line, and
+    /// is handed back in a `Zeroizing` buffer, since it frames a key as often as a certificate
+    /// (SEC-client-secrets-kept-close §2).
     /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_pem_block_frames_its_der_in_lines_of_64() {
         let der = vec![0xA5_u8; 100];
-        let pem = pem_block("CERTIFICATE", &der);
+        let pem: Zeroizing<String> = pem_block("CERTIFICATE", &der);
         let lines: Vec<&str> = pem.lines().collect();
         assert_eq!(lines.first(), Some(&"-----BEGIN CERTIFICATE-----"));
         assert_eq!(lines.last(), Some(&"-----END CERTIFICATE-----"));
