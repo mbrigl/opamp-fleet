@@ -27,7 +27,7 @@ use time::{Duration, OffsetDateTime};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
 
-/// The ML-DSA-65 CAs and server certificate (SEC-agent-plane-ml-dsa-chains §16 to §18).
+/// The ML-DSA-65 CAs and server certificate (SEC-post-quantum-hybrid §45 to §47).
 mod ml_dsa;
 
 /// How long the server CA and the client CA live unless told otherwise (OPS-operator-program-fleetctl §13).
@@ -88,7 +88,7 @@ pub enum Command {
         /// both client CAs, the fragments naming the _ml_dsa keys; and the second, ML-DSA-65
         /// package signing key, its seed as package-signing-key-ml-dsa.seed and its public key as
         /// package-signing-key-ml-dsa.pub into --offline-dir, named in supervisor.toml.fragment
-        /// (SEC-agent-plane-ml-dsa-chains §16, PKG-signatures-hybrid-ml-dsa §5).
+        /// (SEC-post-quantum-hybrid §45, SEC-post-quantum-hybrid §20).
         #[arg(long)]
         ml_dsa: bool,
     },
@@ -113,7 +113,7 @@ pub enum Command {
         bootstrap_ca_days: u32,
         /// Make the ML-DSA-65 client CA too, as files: client-ca-ml-dsa.pem,
         /// client-ca-ml-dsa-key.pem and client-cas.pem, which holds both client CAs
-        /// (SEC-agent-plane-ml-dsa-chains §16).
+        /// (SEC-post-quantum-hybrid §45).
         #[arg(long)]
         ml_dsa: bool,
     },
@@ -135,7 +135,7 @@ pub enum Command {
         #[arg(long, default_value_t = SERVER_DAYS)]
         days: u32,
         /// Sign an ML-DSA-65 certificate with the ML-DSA server CA instead, as server-ml-dsa.pem
-        /// and server-ml-dsa-key.pem (SEC-agent-plane-ml-dsa-chains §17).
+        /// and server-ml-dsa-key.pem (SEC-post-quantum-hybrid §46).
         #[arg(long)]
         ml_dsa: bool,
     },
@@ -263,7 +263,7 @@ impl Organization {
 
 impl Command {
     /// The ML-DSA option this command was given, which a build without ML-DSA-65 refuses
-    /// (SEC-agent-plane-ml-dsa-chains §3, PKG-signatures-hybrid-ml-dsa §14).
+    /// (SEC-post-quantum-hybrid §32, SEC-post-quantum-hybrid §29).
     fn ml_dsa_option(&self) -> Option<&'static str> {
         match self {
             Command::Init { ml_dsa: true, .. } => Some("pki init --ml-dsa"),
@@ -282,8 +282,8 @@ impl Command {
 /// Returns the message to print when an ML-DSA option is given to a build without ML-DSA-65, an
 /// option is invalid, a file exists or cannot be read, or writing fails.
 pub fn run(command: Command, ml_dsa_65: bool) -> Result<u8, String> {
-    // Refused before anything is read or made (PKG-signatures-hybrid-ml-dsa §14,
-    // SEC-agent-plane-ml-dsa-chains §3).
+    // Refused before anything is read or made (SEC-post-quantum-hybrid §29,
+    // SEC-post-quantum-hybrid §32).
     crate::package::refuse_ml_dsa(command.ml_dsa_option(), ml_dsa_65)?;
     let lines = match command {
         Command::Init {
@@ -451,11 +451,11 @@ pub struct TokenInitOptions {
     /// The client CA's life.
     pub ca_days: u32,
     pub bootstrap_ca_days: u32,
-    /// Make the ML-DSA client CA too, as files (SEC-agent-plane-ml-dsa-chains §16).
+    /// Make the ML-DSA client CA too, as files (SEC-post-quantum-hybrid §45).
     pub ml_dsa: bool,
 }
 
-/// What `pki add-ml-dsa` is asked for (SEC-agent-plane-ml-dsa-chains §18).
+/// What `pki add-ml-dsa` is asked for (SEC-post-quantum-hybrid §47).
 pub struct AddMlDsaOptions {
     pub offline_dir: PathBuf,
     pub server_dir: PathBuf,
@@ -480,7 +480,7 @@ pub const AUDIT_LABEL: &str = "audit";
 
 /// One file a command writes: its name in the target directory, its contents, and whether it is a
 /// private key. The contents are wiped when they are dropped, a key's as every file's
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 struct File {
     name: &'static str,
     contents: Zeroizing<Vec<u8>>,
@@ -521,7 +521,7 @@ fn init(options: &InitOptions) -> Result<Vec<String>, String> {
 /// offline, the server CA's key and the package signing key. Returns the lines
 /// to print. With `ml_dsa` it makes the ML-DSA-65 package signing key too, its seed and its
 /// public key beside the Ed25519 ones offline, and names the public key in the host's fragment
-/// (PKG-signatures-hybrid-ml-dsa §5).
+/// (SEC-post-quantum-hybrid §20).
 ///
 /// # Errors
 /// Returns the message to print when an option is invalid, a file exists, or writing fails.
@@ -572,7 +572,7 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         &Organization::default(),
         options.server_days,
     )?;
-    // The ML-DSA set beside the classical one (SEC-agent-plane-ml-dsa-chains §16).
+    // The ML-DSA set beside the classical one (SEC-post-quantum-hybrid §45).
     let set = if ml_dsa {
         Some(ml_dsa_set(
             product,
@@ -656,7 +656,7 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
     }
     let mut offline_files = Vec::new();
     // `server-ca.pem` holds both server CAs, the classical one first; `client-cas.pem` both
-    // client CAs (SEC-agent-plane-ml-dsa-chains §16).
+    // client CAs (SEC-post-quantum-hybrid §45).
     let server_cas = match &set {
         Some(set) => {
             server_files.extend([
@@ -752,11 +752,11 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
 }
 
 // ---------------------------------------------------------------------------------------------
-// The ML-DSA-65 set (SEC-agent-plane-ml-dsa-chains §16 to §18)
+// The ML-DSA-65 set (SEC-post-quantum-hybrid §45 to §47)
 // ---------------------------------------------------------------------------------------------
 
 /// The ML-DSA files, each named as its classical twin with `-ml-dsa` before the extension, and
-/// the bundles (SEC-agent-plane-ml-dsa-chains §16).
+/// the bundles (SEC-post-quantum-hybrid §45).
 const SERVER_CA_ML_DSA: &str = "server-ca-ml-dsa.pem";
 const SERVER_CA_ML_DSA_KEY: &str = "server-ca-ml-dsa-key.pem";
 const CLIENT_CA_ML_DSA: &str = "client-ca-ml-dsa.pem";
@@ -838,7 +838,7 @@ fn bundle(parts: &[&str]) -> String {
     all
 }
 
-/// The `[tls]` keys of the Server's ML-DSA chain, under `dir` (SEC-agent-plane-ml-dsa-chains §6).
+/// The `[tls]` keys of the Server's ML-DSA chain, under `dir` (SEC-post-quantum-hybrid §35).
 fn tls_ml_dsa_keys(dir: &Path) -> String {
     format!(
         "cert_file_ml_dsa = {}\nkey_file_ml_dsa = {}\n",
@@ -847,7 +847,7 @@ fn tls_ml_dsa_keys(dir: &Path) -> String {
     )
 }
 
-/// The `[client_ca]` keys of the ML-DSA client CA, under `dir` (SEC-agent-plane-ml-dsa-chains §6).
+/// The `[client_ca]` keys of the ML-DSA client CA, under `dir` (SEC-post-quantum-hybrid §35).
 fn client_ca_ml_dsa_keys(dir: &Path) -> String {
     format!(
         "cert_file_ml_dsa = {}\nkey_file_ml_dsa = {}\n",
@@ -856,7 +856,7 @@ fn client_ca_ml_dsa_keys(dir: &Path) -> String {
     )
 }
 
-/// `pki server-cert --ml-dsa` (SEC-agent-plane-ml-dsa-chains §17): an ML-DSA-65 server
+/// `pki server-cert --ml-dsa` (SEC-post-quantum-hybrid §46): an ML-DSA-65 server
 /// certificate from the offline ML-DSA server CA, as `server-ml-dsa.pem` and
 /// `server-ml-dsa-key.pem`.
 ///
@@ -898,7 +898,7 @@ pub fn server_cert_ml_dsa(
     Ok(lines)
 }
 
-/// `pki add-ml-dsa` (SEC-agent-plane-ml-dsa-chains §18): the ML-DSA server CA into the offline
+/// `pki add-ml-dsa` (SEC-post-quantum-hybrid §47): the ML-DSA server CA into the offline
 /// directory with `server-cas.pem`, the existing server CAs and the new one; the ML-DSA client CA
 /// and the ML-DSA server certificate into the Server's directory with `client-cas.pem`, the
 /// existing client CAs and the new one; and a fragment for each side. Overwrites nothing.
@@ -1077,7 +1077,7 @@ pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
         )?;
     }
     // The ML-DSA client CA is a file, made before the token is touched
-    // (SEC-agent-plane-ml-dsa-chains §5, §16).
+    // (SEC-post-quantum-hybrid §34, §45).
     let ml_dsa_ca = options
         .ml_dsa
         .then(|| ml_dsa_client_ca(&options.product, &options.organization, options.ca_days))
@@ -1169,7 +1169,7 @@ fn write_token_init(
         cert("token.toml.fragment", &fragment),
     ];
     // The ML-DSA client CA's key is a file, and client-cas.pem holds both client CAs
-    // (SEC-agent-plane-ml-dsa-chains §5, §16).
+    // (SEC-post-quantum-hybrid §34, §45).
     if let Some((cert_pem, key_pem)) = ml_dsa_ca {
         files.extend([
             cert(CLIENT_CA_ML_DSA, cert_pem),
@@ -1305,7 +1305,7 @@ fn p12_password(
         );
     }
     // `dialoguer` hands back a plain copy of what it held wiped; it moves into a buffer wiped on
-    // drop here (SEC-secrets-wiped-client-copies-locked).
+    // drop here (SEC-client-secrets-kept-close).
     dialoguer::Password::new()
         .with_prompt(format!("Password of {}", file.display()))
         .interact()
@@ -1395,7 +1395,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
         ));
     }
     // Every CA of the bundle, and the ML-DSA server CA that `add-ml-dsa` keeps beside it
-    // (SEC-agent-plane-ml-dsa-chains §16, §18; OPS-operator-program-fleetctl §6).
+    // (SEC-post-quantum-hybrid §45, §47; OPS-operator-program-fleetctl §6).
     let mut seen = Vec::new();
     let mut endings = Vec::new();
     for file in [file, offline_dir.join(SERVER_CA_ML_DSA)] {
@@ -1434,7 +1434,7 @@ pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> u8 {
 
 /// A self-signed CA (OPS-operator-program-fleetctl §9 and §18): `CA:TRUE` with a path length of 0,
 /// `keyCertSign` and `cRLSign`, named O, OU and CN. Returns its certificate and key as PEM, the
-/// key wiped when it is dropped (SEC-secrets-wiped-client-copies-locked), and the authority that
+/// key wiped when it is dropped (SEC-client-secrets-kept-close), and the authority that
 /// signs with it.
 fn authority(
     common_name: &str,
@@ -1564,7 +1564,7 @@ fn cut_notice(made: &Made, ca: &Authority) -> Option<String> {
 }
 
 /// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
-/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+/// and `ring` keep of it is theirs (SEC-client-secrets-kept-close).
 fn read_key(key_file: &Path) -> Result<rcgen::KeyPair, String> {
     let key_pem = std::fs::read_to_string(key_file)
         .map(zeroize::Zeroizing::new)
@@ -1687,7 +1687,7 @@ fn cert(name: &'static str, contents: &str) -> File {
     }
 }
 
-/// A key file, copied from a buffer that is itself wiped (SEC-secrets-wiped-client-copies-locked).
+/// A key file, copied from a buffer that is itself wiped (SEC-client-secrets-kept-close).
 fn key(name: &'static str, contents: &str) -> File {
     File {
         name,
@@ -2017,8 +2017,8 @@ mod tests {
     /// With `--ml-dsa`, `init` makes the ML-DSA-65 key pair offline beside the Ed25519 one: the
     /// seed owner-only, the public key as `package-signing-key-ml-dsa.pub`, named in the host's
     /// fragment, and what the seed signs verifies under it; nothing reaches the Server's side, and
-    /// without the flag nothing names it (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// without the flag nothing names it (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn init_with_ml_dsa_makes_the_second_key_pair_into_the_fleet_files() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2578,7 +2578,7 @@ mod tests {
 
     /// The passwords and keys these tools read and write are held in buffers wiped when they are
     /// dropped: were any of them a plain buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_tools_hold_passwords_and_keys_in_zeroizing_buffers() {
         fn contents(file: File) -> Zeroizing<Vec<u8>> {
@@ -2971,7 +2971,7 @@ mod tests {
     /// `init --ml-dsa` writes the classical and the ML-DSA files into both directories:
     /// `server-ca.pem` holds both server CAs, the classical one first, `client-cas.pem` both
     /// client CAs, and the fragments name the `_ml_dsa` keys; every key is `0600`.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn init_with_ml_dsa_makes_the_ml_dsa_set_beside_the_classical_one() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3073,7 +3073,7 @@ mod tests {
 
     /// `server-cert --ml-dsa` signs an ML-DSA-65 `serverAuth` leaf with the ML-DSA server CA,
     /// with the names asked for and the loopback addresses, ending no later than its CA.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn server_cert_with_ml_dsa_signs_an_ml_dsa_leaf_of_the_ml_dsa_server_ca() {
         use x509_parser::extensions::GeneralName;
@@ -3163,7 +3163,7 @@ mod tests {
     /// are built on `hivevm-pki`'s own subject and name types: the subject an O, an OU and a CN as
     /// `UTF8String`s, and the DNS name, the IP address and both loopback addresses in that order.
     /// Its CA's subject is held the same way.
-    /// Verifies: OPS-operator-program-fleetctl, DEV-post-quantum-in-tls-pki
+    /// Verifies: OPS-operator-program-fleetctl, SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_server_certificate_keeps_the_encoding_of_its_names() {
         use x509_parser::extensions::ParsedExtension;
@@ -3235,7 +3235,7 @@ mod tests {
     /// `add-ml-dsa` over an existing fleet writes the ML-DSA set, `server-cas.pem` and
     /// `client-cas.pem` with the existing CAs first, and both fragments; it changes no existing
     /// file, and `pki status` then lists both server CAs.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn add_ml_dsa_adds_the_set_to_an_existing_fleet() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3328,7 +3328,7 @@ mod tests {
 
     /// `pki status` over an offline directory whose `server-ca.pem` holds both server CAs prints
     /// the end of both.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn status_prints_the_end_of_both_server_cas_of_the_bundle() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3353,7 +3353,7 @@ mod tests {
 
     /// `add-ml-dsa`, `token-init --ml-dsa` and `server-cert --ml-dsa` refuse a file they would
     /// write that exists, before anything is written, naming the file.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_ml_dsa_commands_overwrite_nothing() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3415,7 +3415,7 @@ mod tests {
 
     /// With `--ml-dsa`, a product whose ML-DSA leaf would carry a common name past 64
     /// characters is refused before anything is made; 38 characters pass.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_product_too_long_for_the_ml_dsa_names_is_refused() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3438,7 +3438,7 @@ mod tests {
     /// Where the build carries no ML-DSA-65, passed as absent, `token-init --ml-dsa`,
     /// `server-cert --ml-dsa` and `add-ml-dsa` parse and are refused naming the feature, before
     /// anything is written.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_the_ml_dsa_commands_are_refused() {
         #[derive(clap::Parser)]
@@ -3471,7 +3471,7 @@ mod tests {
             let parsed = Pki::try_parse_from(line.split_whitespace())
                 .unwrap_or_else(|e| panic!("{line}: {e}"));
             let error = run(parsed.command, false).expect_err(option);
-            // Today's text, verbatim (DEV-post-quantum-in-tls-pki §5).
+            // Today's text, verbatim (SEC-post-quantum-hybrid §5).
             assert_eq!(
                 error,
                 format!(

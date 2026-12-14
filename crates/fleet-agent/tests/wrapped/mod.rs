@@ -148,7 +148,7 @@ pub async fn wait_for_running_version(harness: &mut Harness) -> (String, u32) {
             ProcessEvent::Pid(Some(reported)) => pid = Some(reported),
             ProcessEvent::Description(description) => {
                 // What a kind reports of its process is the process's own `service.*` alone;
-                // where it runs is the Supervisor's to state (CLT-agent-and-gateway-measures).
+                // where it runs is the Supervisor's to state (CLT-client-measures).
                 for attribute in description
                     .identifying_attributes
                     .iter()

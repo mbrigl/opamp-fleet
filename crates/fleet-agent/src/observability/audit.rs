@@ -1,4 +1,4 @@
-//! The Client's record of its own security decisions (SEC-client-audit-record-chained).
+//! The Client's record of its own security decisions (SEC-audit-records-chained).
 //!
 //! Each decision appends one JSON line to `<state dir>/audit/audit.<n>.jsonl`. The line names the
 //! SHA-256 of the line before it as written, so an edited, removed or cut-off line shows when the
@@ -88,7 +88,7 @@ impl Entry {
 }
 
 /// The record of the state directory, as the port the Agents' decisions reach it through
-/// (SEC-client-audit-record-chained §1).
+/// (SEC-audit-records-chained §18).
 #[derive(Debug, Clone)]
 pub struct AuditFile {
     state_dir: std::path::PathBuf,
@@ -157,13 +157,13 @@ const LIMITS: Limits = Limits {
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// Records `entry` in the record of the state directory `state_dir`. A failed write logs a
-/// warning and returns all the same: the decision stands (SEC-client-audit-record-chained §6).
+/// warning and returns all the same: the decision stands (SEC-audit-records-chained §23).
 pub fn record(state_dir: &Path, entry: Entry) {
     write_or_warn(state_dir, LIMITS, Some(entry));
 }
 
 /// Takes the record up at the Client's start: a torn last line is closed and named by an
-/// `audit.chain_broken` entry now (SEC-client-audit-record-chained §4). Nothing is written
+/// `audit.chain_broken` entry now (SEC-audit-records-chained §21). Nothing is written
 /// otherwise.
 pub fn open(state_dir: &Path) {
     write_or_warn(state_dir, LIMITS, None);
@@ -337,7 +337,7 @@ struct Chain {
 
 impl Chain {
     /// Renders `entry` as the next line into `out`, and emits it as a `tracing` event with the
-    /// target `audit` (SEC-client-audit-record-chained §6).
+    /// target `audit` (SEC-audit-records-chained §23).
     fn push(&mut self, out: &mut Vec<u8>, entry: Entry) {
         self.seq += 1;
         let mut line = Map::new();
@@ -394,7 +394,7 @@ fn write_to(dir: &HeldDir, n: u64, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Repairs a torn end, closes a full file, drops the oldest files past the bound, and appends
-/// `entry`, in that order (SEC-client-audit-record-chained §3 and §4).
+/// `entry`, in that order (SEC-audit-records-chained §20 and §21).
 fn append(state_dir: &Path, limits: Limits, entry: Option<Entry>) -> io::Result<()> {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = HeldDir::open(state_dir)?.dir(DIR, 0o700)?;
@@ -498,7 +498,7 @@ pub struct Verified {
 }
 
 /// Walks the record of the state directory `state_dir` from the first file kept
-/// (SEC-client-audit-record-chained §5). A record not yet written holds, with no entry.
+/// (SEC-audit-records-chained §22). A record not yet written holds, with no entry.
 ///
 /// # Errors
 /// Names the first file and line that break the chain, or the file that cannot be read.
@@ -718,7 +718,7 @@ mod tests {
 
     /// Each entry holds its `seq`, its time, its event, its outcome and its Agent, and names the
     /// hash of the line before it; the first names 64 zeros. A text field is cut at 256 bytes.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn each_entry_chains_on_the_one_before() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -761,7 +761,7 @@ mod tests {
 
     /// Only a name in canonical decimal is a file of the record: a stray copy whose number has a
     /// leading zero or a sign is not read as the file of that number a second time.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_name_with_a_leading_zero_or_a_sign_is_no_file_of_the_record() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -782,7 +782,7 @@ mod tests {
 
     /// A file past the bound is closed, and the next entry starts the next file, chained on the
     /// last line of the one before.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_full_file_hands_the_chain_to_the_next() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -805,7 +805,7 @@ mod tests {
 
     /// Past the bound on the files, the oldest goes, and its removal is an entry that names the
     /// file and its last hash; the record still verifies from the first file kept.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn dropping_the_oldest_file_is_on_the_record() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -837,7 +837,7 @@ mod tests {
     /// A last line a crash cut short is kept and closed with a newline at the start, and the
     /// entry after it records `audit.chain_broken`, chained on the torn line and naming the last
     /// whole entry; the record verifies.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_torn_last_line_is_kept_and_closed_by_a_chain_broken_entry() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -869,7 +869,7 @@ mod tests {
 
     /// An edited line, a removed line, and a torn line no repair follows each break the chain,
     /// and the walk names the file and the line where it breaks.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn verify_names_the_first_line_that_breaks_the_chain() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -910,7 +910,7 @@ mod tests {
     }
 
     /// A record that cannot be written logs a warning, and the caller goes on.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_failed_write_is_a_warning() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -928,7 +928,7 @@ mod tests {
 
     /// The port an Agent's decisions reach the record through writes each refusal as an entry,
     /// naming the Supervisor, or the Client where it names none.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn an_agents_refusals_are_written_through_the_port() {
         use crate::supervisor::ports::AuditRecord as _;

@@ -1,8 +1,8 @@
-//! The Operator plane's use cases (SRV-server-grouped-by-concern §4): every operation the REST API,
+//! The Operator plane's use cases (SRV-server-grouped-and-ranked §4): every operation the REST API,
 //! the bundled UI and any later Operator-plane endpoint read and change, as the methods of one
 //! type, [`OperatorCases`]. `api` carries HTTP and JSON and calls these methods and nothing else
 //! that holds state; the core's values, records, views and errors cross unchanged. Audit and the
-//! throttle stay in the core and are reached here (SRV-server-grouped-by-concern §4).
+//! throttle stay in the core and are reached here (SRV-server-grouped-and-ranked §4).
 //!
 //! The plane's credential check is [`OperatorAuth`]; the root builds it from `[rest.auth]` and
 //! hands it to [`OperatorCases`] with the fleet's state.
@@ -51,7 +51,7 @@ impl OperatorAuth {
         Ok(OperatorAuth(Arc::new(auth.credentials()?), None, None))
     }
 
-    /// Records refused sign-ins in `audit` (SEC-append-only-audit-record §1).
+    /// Records refused sign-ins in `audit` (SEC-audit-records-chained §1).
     #[must_use]
     pub fn with_audit(mut self, audit: Option<Arc<dyn Audit>>) -> Self {
         self.2 = audit;
@@ -104,7 +104,7 @@ impl OperatorCases {
 
     /// Checks the credential a request carries, after the peer address's back-off. A refusal and
     /// a throttled attempt are recorded as refusals, named by `operator`, the user name of the
-    /// request's Basic header and never its password (SEC-append-only-audit-record §1).
+    /// request's Basic header and never its password (SEC-audit-records-chained §1).
     pub async fn sign_in(
         &self,
         peer: Option<IpAddr>,
@@ -163,7 +163,7 @@ impl OperatorCases {
     }
 
     /// Records `entry` before the act it names runs; an act that cannot be recorded does not run
-    /// (SEC-append-only-audit-record §1 and §5). Without a record there is nothing to refuse.
+    /// (SEC-audit-records-chained §1 and §5). Without a record there is nothing to refuse.
     ///
     /// # Errors
     /// [`Unavailable`] when the record cannot take the entry now.
@@ -173,7 +173,7 @@ impl OperatorCases {
             .map_or(Ok(()), |audit| audit.record(entry))
     }
 
-    /// Records what an operator act did, beside the act itself (SEC-append-only-audit-record §1), and drops it where
+    /// Records what an operator act did, beside the act itself (SEC-audit-records-chained §1), and drops it where
     /// the record cannot take it by then: the act was recorded before it ran. What it still records
     /// grants trust, so a restore that misses it errs toward withdrawing. The acts a restore repeats,
     /// which withdraw trust, hold their entry's place before they run instead
@@ -185,7 +185,7 @@ impl OperatorCases {
     }
 
     /// Holds a place in the record for the entry of an act about to run, which says what the act did
-    /// once it has (SEC-append-only-audit-record §5): without one the act does not run, and is
+    /// once it has (SEC-audit-records-chained §5): without one the act does not run, and is
     /// answered `503`. `None` where the Server keeps no record.
     ///
     /// # Errors
@@ -409,7 +409,7 @@ impl OperatorCases {
     }
 
     /// The state of the ML-DSA-65 signature of `floor`, the floor of `agent_type`
-    /// (PKG-signatures-hybrid-ml-dsa §6); `None` where floors are not configured.
+    /// (SEC-post-quantum-hybrid §21); `None` where floors are not configured.
     #[must_use]
     pub fn floor_ml_dsa_state(&self, agent_type: &str, floor: &Floor) -> Option<SignatureState> {
         self.state
@@ -573,7 +573,7 @@ impl OperatorCases {
     }
 
     /// The Gateway a waiting enrolment request came through, where it came through one, which every
-    /// audit entry of the request names (CLT-modes-and-gateway §25).
+    /// audit entry of the request names (CLT-modes-and-gateway-bounds §25).
     #[must_use]
     pub fn enrolment_gateway(&self, id: &str) -> Option<String> {
         self.state
@@ -614,8 +614,8 @@ impl OperatorCases {
         self.state.enrolment_tokens().is_some()
     }
 
-    /// Issues an enrolment token (SEC-enrolment-by-token §3); `None` where this Server opens no
-    /// enrolment listener.
+    /// Issues an enrolment token (SEC-enrolment-bootstrap-or-token §11); `None` where this Server
+    /// opens no enrolment listener.
     pub fn issue_enrolment_token(
         &self,
         subject: &crate::trust::bootstrap::Subject,
@@ -636,8 +636,8 @@ impl OperatorCases {
             .map(|tokens| tokens.withdraw(id))
     }
 
-    /// Every enrolment token, never with a secret (SEC-enrolment-by-token §3); `None` where this
-    /// Server opens no enrolment listener.
+    /// Every enrolment token, never with a secret (SEC-enrolment-bootstrap-or-token §11); `None`
+    /// where this Server opens no enrolment listener.
     pub fn enrolment_tokens(
         &self,
     ) -> Option<Result<Vec<crate::trust::enrolment_token::Token>, String>> {
@@ -645,7 +645,8 @@ impl OperatorCases {
     }
 
     /// Deletes the enrolment token `id` once `recorded` has put it on the audit record
-    /// (SEC-enrolment-by-token §3); `None` where this Server opens no enrolment listener.
+    /// (SEC-enrolment-bootstrap-or-token §11); `None` where this Server opens no enrolment
+    /// listener.
     pub fn delete_enrolment_token(
         &self,
         id: &str,

@@ -10,7 +10,7 @@
 //! stack, so every handler can call it, and [`BodyError`] names the fault rather than the status
 //! code: one endpoint answers `413` or `415`, and a hop chooses its status codes itself.
 
-// DEV-ten-crates-drivers-apart; CLT-modes-and-gateway.
+// DEV-ten-crates-drivers-apart; CLT-modes-and-gateway-bounds.
 
 use std::io::Read as _;
 

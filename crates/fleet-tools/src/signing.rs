@@ -7,7 +7,7 @@
 //!
 //! Signed with the Ed25519 key alone, the file stays `opamp-fleet-signing-v1`. Signed with the
 //! ML-DSA-65 key beside it, it becomes `opamp-fleet-signing-v2`: the same file with
-//! `signature_ml_dsa` beside `signature` in each entry (PKG-signatures-hybrid-ml-dsa §13).
+//! `signature_ml_dsa` beside `signature` in each entry (SEC-post-quantum-hybrid §28).
 //!
 //! What it does **not** do is check a hash against anything: the hashes are the Server's, and
 //! comparing them with upstream's checksums or with the files is the operator's duty (PKG-signed-packages-and-delivery §23).
@@ -23,7 +23,7 @@ use std::path::Path;
 pub const FORMAT: &str = "opamp-fleet-signing-v1";
 
 /// The format of a file signed with both keys: [`FORMAT`] with `signature_ml_dsa` beside
-/// `signature` in each entry (PKG-signatures-hybrid-ml-dsa §13).
+/// `signature` in each entry (SEC-post-quantum-hybrid §28).
 pub const FORMAT_V2: &str = "opamp-fleet-signing-v2";
 
 /// A signing file is a handful of lines per platform; anything near this is not one.
@@ -51,7 +51,7 @@ struct Entry {
     sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
-    /// The ML-DSA-65 signature, hex, of a [`FORMAT_V2`] file (PKG-signatures-hybrid-ml-dsa §13).
+    /// The ML-DSA-65 signature, hex, of a [`FORMAT_V2`] file (SEC-post-quantum-hybrid §28).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_ml_dsa: Option<String>,
 }
@@ -67,7 +67,7 @@ pub fn read(path: &Path) -> Result<SigningFile, String> {
 
 /// Reads and checks a signing file to sign with both keys: [`FORMAT`] or [`FORMAT_V2`], every
 /// hash's shape, every ML-DSA-65 signature's shape, and no platform twice
-/// (PKG-signatures-hybrid-ml-dsa §13).
+/// (SEC-post-quantum-hybrid §28).
 ///
 /// # Errors
 /// Returns what is wrong with the file, naming the entry; nothing has been signed when it does.
@@ -190,7 +190,7 @@ impl SigningFile {
     }
 
     /// Signs every entry's statement with both keys and makes the file [`FORMAT_V2`]
-    /// (PKG-signatures-hybrid-ml-dsa §13), replacing the signatures an entry already carried.
+    /// (SEC-post-quantum-hybrid §28), replacing the signatures an entry already carried.
     /// The ML-DSA-65 signing is hedged, so signing again gives another valid signature.
     ///
     /// # Errors
@@ -388,8 +388,8 @@ mod tests {
 
     /// A v1 file signed with the Ed25519 key alone comes out exactly as before the second key
     /// existed: the same format, the same fields in the same order, no `signature_ml_dsa`, byte
-    /// for byte (PKG-signatures-hybrid-ml-dsa §13).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, PKG-signed-packages-and-delivery
+    /// for byte (SEC-post-quantum-hybrid §28).
+    /// Verifies: SEC-post-quantum-hybrid, PKG-signed-packages-and-delivery
     #[test]
     fn a_v1_file_signed_with_the_ed25519_key_alone_is_written_byte_for_byte_as_before() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -423,8 +423,8 @@ mod tests {
 
     /// With both keys, a v1 file comes back as v2 with both signatures in every entry, and each
     /// pair verifies over that entry's statement as the Client checks it, and over no other
-    /// entry's. A v2 file reads and signs again (PKG-signatures-hybrid-ml-dsa §3 and §13).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// entry's. A v2 file reads and signs again (SEC-post-quantum-hybrid §18 and §28).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn with_both_keys_every_entry_carries_both_signatures_and_the_file_is_v2() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -480,7 +480,7 @@ mod tests {
     /// A v2 file whose `signature_ml_dsa` is not the hex of an ML-DSA-65 signature, or a v1 file
     /// that carries one, is refused at reading, naming the entry — nothing in it reaches a key.
     /// Without the ML-DSA-65 key, a v2 file is refused naming `--ml-dsa-key`.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_malformed_ml_dsa_signature_is_refused_naming_the_entry_before_anything_is_signed() {
         let dir = tempfile::tempdir().expect("tempdir");

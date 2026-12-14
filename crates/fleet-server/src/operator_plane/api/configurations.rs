@@ -126,7 +126,7 @@ pub(super) async fn get_configuration(
     put,
     path = "/api/v1/configurations/{name}",
     tag = "configurations",
-    params(("name" = String, Path, description = "The Configuration's name (CLT-installed-service-capped-log grammar)")),
+    params(("name" = String, Path, description = "The Configuration's name (CLT-installed-service-and-layout grammar)")),
     request_body = ConfigurationSpec,
     responses(
         (status = 200, description = "The stored Configuration — distributed to nobody until a Deployment holding it is rolled out", body = ConfigurationView),

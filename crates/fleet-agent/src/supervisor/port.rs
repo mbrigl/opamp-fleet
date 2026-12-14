@@ -250,7 +250,7 @@ pub struct Manifest {
     pub own_process_group: bool,
     /// Whether its Managed Process is handed the Supervisor Endpoint token. `false` declares a
     /// program that never connects to its Endpoint, so the token would serve no connection and
-    /// reach whatever the program starts (CLT-modes-and-gateway §28).
+    /// reach whatever the program starts (CLT-modes-and-gateway-bounds §39).
     pub endpoint_token: bool,
     /// The directories its agent writes into, relative to the [`Root::Data`] root: the core
     /// creates them before every spawn (§6).
@@ -444,7 +444,7 @@ pub trait Plugin: Send + Sync {
     fn check(&self, name: &str, settings: toml::Table) -> Result<(), String>;
 
     /// What a Server-delivered block of this kind may not say beyond the generic rule on `env`
-    /// and `args` (CLT-server-manages-set-and-logging §11). By default a kind names no file.
+    /// and `args` (CLT-supervisor-set-and-log-level §7). By default a kind names no file.
     ///
     /// # Errors
     /// Returns the reason the delivered block is refused.
@@ -572,7 +572,7 @@ pub struct KindDefaults {
     /// links leading out that `opamp-fleetctl` packs
     /// (PKG-signed-packages-and-delivery §57). Empty for nearly every kind.
     pub tree_links: &'static [hivevm_archive::tree::KeptLink],
-    /// The Agent *type* this kind presents (CLT-agent-and-gateway-measures). `None` falls back to the program's file
+    /// The Agent *type* this kind presents (CLT-client-measures). `None` falls back to the program's file
     /// name, which is what the block already said.
     pub service_name: Option<&'static str>,
     /// What this kind corrects about the fleet's timing policy, and whether its block may state
@@ -581,8 +581,9 @@ pub struct KindDefaults {
     /// states the kind's own corrections, each `None` meaning "the fleet's number is right".
     pub timing: Option<KindTiming>,
     /// Whether a block of this kind may pin the Supervisor Endpoint's port. The Endpoint is bound
-    /// for every Supervisor (CLT-modes-and-gateway); pinning it only means something where a Managed Process
-    /// connects to it, which in practice is a Collector carrying the `opampextension`.
+    /// for every Supervisor (CLT-modes-and-gateway-bounds); pinning it only means something where a
+    /// Managed Process connects to it, which in practice is a Collector carrying the
+    /// `opampextension`.
     pub endpoint_port: bool,
 }
 

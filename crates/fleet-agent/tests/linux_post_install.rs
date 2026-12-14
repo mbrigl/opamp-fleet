@@ -37,7 +37,7 @@ fn printed(script: &str) -> Vec<&str> {
 /// startup rule (`ClientConfig::transport`, which `ClientConfig::load` applies) refuses plaintext
 /// off the loopback literals, so a `ws://` or `http://localhost` example would teach a value the
 /// service then refuses. A placeholder host stands in for the operator's Server.
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
 #[test]
 fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
     let script = post_install();
@@ -66,8 +66,8 @@ fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
 /// install finds the bootstrap identity it enrols with. The manual alternative names the identity,
 /// `[tls] cert_file` and `key_file`, and nothing the Client does not read; a password it names is
 /// a `bootstrap.p12`'s, never a credential (CLT-accounts-network-and-sysusers §9).
-/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-accounts-network-and-sysusers
-/// Verifies: CLT-installed-service-capped-log
+/// Verifies: SEC-enrolment-bootstrap-or-token, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout
 #[test]
 fn the_post_install_steps_ask_for_the_client_identity() {
     let script = post_install();

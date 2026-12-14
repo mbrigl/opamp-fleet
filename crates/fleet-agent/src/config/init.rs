@@ -1,5 +1,5 @@
 //! The configuration file the questionnaire writes and edits — `service install --interactive`
-//! and `service config` (CLT-installed-service-capped-log).
+//! and `service config` (CLT-installed-service-and-layout).
 //!
 //! A release artifact is the bare binary (OPS-releases-glibc-floor-installers), so a fresh host has nothing to copy from, and
 //! [`ClientConfig::load`](crate::config::ClientConfig::load) answers a missing file with the
@@ -7,7 +7,7 @@
 //! This module is the way out of that state: it asks the handful of questions a fresh host cannot
 //! answer for itself, offering what the file already holds as each default, and writes the file
 //! or edits the keys it asked about. The bootstrap identity it asks for on a host not yet enrolled —
-//! a PEM pair, or a `bootstrap.p12` and its password (SEC-bootstrap-certificates-and-enrolment) — is handed back, not written:
+//! a PEM pair, or a `bootstrap.p12` and its password (SEC-enrolment-bootstrap-or-token) — is handed back, not written:
 //! [`enrol`](crate::service::enrol) carries the host to its first certificate with it.
 //!
 //! The split here is deliberate. [`ask`] is the only part that touches a terminal; [`render`] and
@@ -24,29 +24,29 @@ use dialoguer::{Input, Password};
 use crate::config::{ClientConfig, ProxyConfig};
 
 /// The file name written inside the install root when the operator named no `--config` path
-/// (CLT-installed-service-capped-log): one rule for systemd, launchd, and the SCM instead of an `/etc` vs `/Library` vs
+/// (CLT-installed-service-and-layout): one rule for systemd, launchd, and the SCM instead of an `/etc` vs `/Library` vs
 /// `%ProgramData%` policy per platform.
 pub const FILE_NAME: &str = "supervisor.toml";
 
-/// The name the questionnaire copies the answered Server CA to, beside [`FILE_NAME`] (SEC-bootstrap-certificates-and-enrolment),
-/// and the name the install looks for beside its program (CLT-installed-service-capped-log).
+/// The name the questionnaire copies the answered Server CA to, beside [`FILE_NAME`] (SEC-enrolment-bootstrap-or-token),
+/// and the name the install looks for beside its program (CLT-installed-service-and-layout).
 pub const SERVER_CA_FILE: &str = "server-ca.pem";
 
-/// The bootstrap certificate the install looks for beside its program (CLT-installed-service-capped-log).
+/// The bootstrap certificate the install looks for beside its program (CLT-installed-service-and-layout).
 pub const BOOTSTRAP_CERT_FILE: &str = "bootstrap.pem";
 
-/// The bootstrap certificate's private key the install looks for beside its program (CLT-installed-service-capped-log).
+/// The bootstrap certificate's private key the install looks for beside its program (CLT-installed-service-and-layout).
 pub const BOOTSTRAP_KEY_FILE: &str = "bootstrap-key.pem";
 
-/// The package verification key, in hex, the install looks for beside its program (CLT-installed-service-capped-log).
+/// The package verification key, in hex, the install looks for beside its program (CLT-installed-service-and-layout).
 pub const VERIFICATION_KEY_FILE: &str = "package-signing-key.pub";
 
 /// The ML-DSA-65 package verification key, in hex, the install looks for beside
-/// [`VERIFICATION_KEY_FILE`] (PKG-signatures-hybrid-ml-dsa §5).
+/// [`VERIFICATION_KEY_FILE`] (SEC-post-quantum-hybrid §20).
 pub const VERIFICATION_KEY_ML_DSA_FILE: &str = "package-signing-key-ml-dsa.pub";
 
 /// The bootstrap certificate and its key in one password-protected file, which the install looks
-/// for beside its program (SEC-bootstrap-certificates-and-enrolment §14).
+/// for beside its program (SEC-enrolment-bootstrap-or-token §25).
 pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
 
 /// The copy of `--proxy-password-file` an install writes beside the configuration, which
@@ -54,7 +54,7 @@ pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
 pub const PROXY_PASSWORD_FILE: &str = "proxy-password";
 
 /// The fleet's files that lie beside the program the install runs from, or in the directory
-/// `--fleet-files` names (SEC-bootstrap-certificates-and-enrolment §14): the questionnaire's defaults, and what a
+/// `--fleet-files` names (SEC-enrolment-bootstrap-or-token §25): the questionnaire's defaults, and what a
 /// non-interactive install takes without a question.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Beside {
@@ -65,7 +65,7 @@ pub struct Beside {
     /// The content of `package-signing-key.pub`, when it is a key.
     pub verification_key: Option<String>,
     /// The content of `package-signing-key-ml-dsa.pub` when it is a key beside the Ed25519 one,
-    /// or why the install must not go on (PKG-signatures-hybrid-ml-dsa §5).
+    /// or why the install must not go on (SEC-post-quantum-hybrid §20).
     verification_key_ml_dsa: Option<Result<String, String>>,
     /// What was there and not taken, each said once by the install.
     pub warnings: Vec<String>,
@@ -83,7 +83,7 @@ impl Beside {
     }
 
     /// What lies in the directory `--fleet-files` names, looked in instead of beside the program
-    /// (SEC-bootstrap-certificates-and-enrolment §14).
+    /// (SEC-enrolment-bootstrap-or-token §25).
     ///
     /// # Errors
     /// Returns an error naming the flag when `dir` is not a readable directory.
@@ -98,7 +98,7 @@ impl Beside {
     }
 
     /// What lies in `dir` under the fleet's file names. `ml_dsa_65` is whether the build carries
-    /// ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki §5).
+    /// ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (SEC-post-quantum-hybrid §5).
     #[must_use]
     pub fn in_dir(dir: &Path, ml_dsa_65: bool) -> Self {
         let file = |name: &str| Some(dir.join(name)).filter(|path| path.is_file());
@@ -115,7 +115,7 @@ impl Beside {
             }
             (None, None) => None,
         };
-        // Two identities would leave the install to guess which one is meant (SEC-bootstrap-certificates-and-enrolment §14).
+        // Two identities would leave the install to guess which one is meant (SEC-enrolment-bootstrap-or-token §25).
         let bootstrap = match (file(BOOTSTRAP_P12_FILE), pair) {
             (Some(p12), None)
                 if file(BOOTSTRAP_CERT_FILE).is_none() && file(BOOTSTRAP_KEY_FILE).is_none() =>
@@ -163,10 +163,10 @@ impl Beside {
             }
         });
         // Never dropped with a warning: a host installed without it would take a package signed
-        // with Ed25519 alone, which the fleet files said it must not (PKG-signatures-hybrid-ml-dsa §5).
+        // with Ed25519 alone, which the fleet files said it must not (SEC-post-quantum-hybrid §20).
         let verification_key_ml_dsa = file(VERIFICATION_KEY_ML_DSA_FILE).map(|path| {
             // Nor taken by a build that cannot check the second signature: the host would be
-            // installed on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
+            // installed on Ed25519 alone (SEC-post-quantum-hybrid §29).
             if !ml_dsa_65 {
                 return Err(format!(
                     "{} lies there, and this Client is built without the post-quantum feature, \
@@ -205,7 +205,7 @@ impl Beside {
     }
 
     /// The hex ML-DSA-65 key of `package-signing-key-ml-dsa.pub`, `None` where there is none
-    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// (SEC-post-quantum-hybrid §20).
     ///
     /// # Errors
     /// Returns an error naming the files when the key lies there without the Ed25519 key, or the
@@ -217,7 +217,7 @@ impl Beside {
             .transpose()
     }
 
-    /// The bootstrap identity a non-interactive install enrols with (SEC-bootstrap-certificates-and-enrolment §18): the one
+    /// The bootstrap identity a non-interactive install enrols with (SEC-enrolment-bootstrap-or-token §29): the one
     /// beside the program, when `config` reaches its Server over TLS and its state directory
     /// holds no issued certificate. A `bootstrap.p12` is opened here, with `password` — what
     /// `--bootstrap-password-file` read — so a file that does not open stops the install before
@@ -286,16 +286,16 @@ impl Beside {
 }
 
 /// What the questionnaire writes into the file. Everything else in `supervisor.toml` has a default
-/// that is right on a fresh host, and is written as a comment rather than as a value (SEC-bootstrap-certificates-and-enrolment).
+/// that is right on a fresh host, and is written as a comment rather than as a value (SEC-enrolment-bootstrap-or-token).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answers {
-    /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-bounded-input-capped-waits).
+    /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-transports-bounded).
     pub endpoint: String,
-    /// The operator's name for this Client, reported as `service.instance.name` (CLT-agent-and-gateway-measures) — which
+    /// The operator's name for this Client, reported as `service.instance.name` (CLT-client-measures) — which
     /// of the fleet's Clients this is. Not its `service.name`: that is the Agent *type*, the
-    /// constant `supervisor` (CLT-installed-service-capped-log), the same on every host and nothing to ask about.
+    /// constant `supervisor` (CLT-installed-service-and-layout), the same on every host and nothing to ask about.
     pub name: String,
-    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint (SEC-tls13-bounded-input-capped-waits).
+    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint (SEC-tls13-transports-bounded).
     /// The questionnaire always asks for it there; `None` for a loopback `ws://` / `http://`
     /// endpoint, or where no question was put — a packaged install.
     pub ca_file: Option<PathBuf>,
@@ -310,13 +310,13 @@ pub struct Answers {
     /// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §10); `None` writes none, and an edit
     /// removes the section.
     pub proxy: Option<ProxyAnswer>,
-    /// `[enrolment]` (SEC-enrolment-by-token §6): the host enrols by a token; `None` writes none,
-    /// and an edit removes the section.
+    /// `[enrolment]` (SEC-enrolment-bootstrap-or-token §31): the host enrols by a token; `None`
+    /// writes none, and an edit removes the section.
     pub enrolment: Option<EnrolmentAnswer>,
 }
 
-/// `[enrolment]` as an install answers it (SEC-enrolment-by-token §6): the enrolment listener,
-/// and where the copy of the token lies, in the state directory, readable by the Client's
+/// `[enrolment]` as an install answers it (SEC-enrolment-bootstrap-or-token §31): the enrolment
+/// listener, and where the copy of the token lies, in the state directory, readable by the Client's
 /// account alone. The token itself is held apart, in [`Written::enrolment_token`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnrolmentAnswer {
@@ -346,9 +346,9 @@ impl EnrolmentAnswer {
 
 /// The enrolment token in the first line of the file at `path`, read once by a privileged step as
 /// the administrator's file, through no link the service's account placed in `roots`, at most 256
-/// bytes of it (SEC-enrolment-by-token §6, CLT-accounts-network-and-sysusers §11). `named_by` says
-/// whose word the path is. `flag` names the option or the question that gave it. The token never
-/// appears in an error.
+/// bytes of it (SEC-enrolment-bootstrap-or-token §31, CLT-accounts-network-and-sysusers §11).
+/// `named_by` says whose word the path is. `flag` names the option or the question that gave it.
+/// The token never appears in an error.
 ///
 /// # Errors
 /// Returns an error naming `flag` and the file when it cannot be read or holds no token.
@@ -404,7 +404,7 @@ impl ProxyAnswer {
     }
 }
 
-/// A bootstrap identity found on this host, not yet opened (SEC-bootstrap-certificates-and-enrolment §14).
+/// A bootstrap identity found on this host, not yet opened (SEC-enrolment-bootstrap-or-token §25).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BootstrapFiles {
     /// `bootstrap.pem` and `bootstrap-key.pem`.
@@ -415,7 +415,7 @@ pub enum BootstrapFiles {
 
 /// The bootstrap identity (SEC-admission-bootstrap-ca-optional) the Client enrols with. Asked for only while the Client is
 /// not enrolled, and never copied or written into the file: the questionnaire's enrolment presents
-/// it once, to obtain the certificate the Server issues (SEC-bootstrap-certificates-and-enrolment §16).
+/// it once, to obtain the certificate the Server issues (SEC-enrolment-bootstrap-or-token §27).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Bootstrap {
     /// The bootstrap certificate and its private key, PEM, where they lie on this host.
@@ -464,7 +464,8 @@ pub struct Written {
     pub proxy_password_copy: Option<PathBuf>,
     /// The enrolment token this run answered, read once and held locked: the install writes it
     /// into the state directory, which `[enrolment] token_file` names, once that directory is
-    /// cut off from other users, and the service enrols with it (SEC-enrolment-by-token §6).
+    /// cut off from other users, and the service enrols with it (SEC-enrolment-bootstrap-or-token
+    /// §31).
     pub enrolment_token: Option<crate::platform::locked::Locked<String>>,
 }
 
@@ -538,16 +539,16 @@ impl Offered {
     }
 }
 
-/// Ask, write, and report — the whole of `--interactive` and `service config` (CLT-installed-service-capped-log).
+/// Ask, write, and report — the whole of `--interactive` and `service config` (CLT-installed-service-and-layout).
 ///
 /// `current` is what the file at `path` holds, or the defaults where there is none yet, and offers
 /// each question its default; where it holds nothing, what lies `beside` the program does
-/// (SEC-bootstrap-certificates-and-enrolment §16). A new file is rendered whole; an existing one is edited in place,
+/// (SEC-enrolment-bootstrap-or-token §27). A new file is rendered whole; an existing one is edited in place,
 /// the asked keys changed and everything else — comments, `[[supervisor]]` blocks, the
 /// self-update consent — kept as written. `enrolled` says whether the state directory already
 /// holds an issued certificate, in which case no bootstrap identity is asked for. `password` is
 /// what `--bootstrap-password-file` read, which opens an answered `bootstrap.p12` instead of a
-/// question (SEC-bootstrap-certificates-and-enrolment §16).
+/// question (SEC-enrolment-bootstrap-or-token §27).
 ///
 /// The answered CA is copied beside the file first, and the file names the copy
 /// ([`copy_ca_beside`]). `account` is the roots and the state directory, which the service's
@@ -594,7 +595,7 @@ pub fn run(
     if existing {
         // The file may hold `[packages] archive_key`: the text read and the text written are wiped
         // when they are dropped; what `toml_edit` keeps while it edits is its own
-        // (SEC-secrets-wiped-client-copies-locked).
+        // (SEC-client-secrets-kept-close).
         let bytes = crate::config::file::read_held(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| format!("cannot read {}: not UTF-8 text", path.display()))?;
@@ -650,7 +651,7 @@ fn report_copy(answered: &Answered) {
 /// The configuration then depends on nothing outside its own directory for its trust: the copy
 /// survives the removal of wherever the operator brought the CA from, and it lives where the file
 /// and the state do — in the data root, which the install hands over and an uninstall keeps
-/// (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). It is written owner-only to a temporary name and renamed into place, so
+/// (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers). It is written owner-only to a temporary name and renamed into place, so
 /// a later answer replaces a copy left by an earlier one, and an answer that already names the
 /// copy — the default an edit offers — is read before anything is written there.
 ///
@@ -740,7 +741,7 @@ fn read_certificates(
 /// Replace the configuration at `path` with `contents`, keeping who owns it.
 ///
 /// Through a temporary name and a rename, so a Client starting meanwhile reads the old file or the
-/// new one, never half of either. The new file is owner-only like the one it replaces (CLT-installed-service-capped-log §25),
+/// new one, never half of either. The new file is owner-only like the one it replaces (CLT-installed-service-and-layout §25),
 /// and on Unix it is given back to the old file's owner: the file of a service that
 /// runs as its own account belongs to that account (CLT-accounts-network-and-sysusers §1), and the administrator
 /// editing it must not take it away. The owner is set on the new file before the rename, never on
@@ -802,7 +803,7 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
             {
                 packages.remove("verification_key");
                 // Alone it would fail the start; without the Ed25519 key nothing is installed
-                // anyway (PKG-signatures-hybrid-ml-dsa §5).
+                // anyway (SEC-post-quantum-hybrid §20).
                 packages.remove("verification_key_ml_dsa");
             }
         }
@@ -840,7 +841,7 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
     match &answers.enrolment {
         Some(enrolment) => {
             // A token and a bootstrap pair are two ways in, and the Client refuses both
-            // (SEC-enrolment-by-token §6): the pair a hand-written file names goes.
+            // (SEC-enrolment-bootstrap-or-token §31): the pair a hand-written file names goes.
             if let Some(tls) = doc
                 .get_mut("tls")
                 .and_then(toml_edit::Item::as_table_like_mut)
@@ -864,7 +865,7 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
 
 /// The ML-DSA-65 key the questionnaire takes from the fleet files, unasked: only where the
 /// answered Ed25519 key is the one beside it, and the file names no ML-DSA-65 key of its own,
-/// which an edit keeps (PKG-signatures-hybrid-ml-dsa §5). A key of 3 904 hex digits is no
+/// which an edit keeps (SEC-post-quantum-hybrid §20). A key of 3 904 hex digits is no
 /// question to put to an operator.
 ///
 /// # Errors
@@ -906,7 +907,7 @@ fn ml_dsa_taken(
 }
 
 /// `text` with `[packages] verification_key_ml_dsa` set to `key`, everything else kept as
-/// written (PKG-signatures-hybrid-ml-dsa §5).
+/// written (SEC-post-quantum-hybrid §20).
 ///
 /// # Errors
 /// Returns an error if the text is not TOML, or names `[packages]` as something other than a
@@ -931,19 +932,19 @@ fn table<'a>(
 }
 
 /// Write the first configuration from an endpoint *given* rather than asked for — the whole of
-/// `--endpoint` (SEC-bootstrap-certificates-and-enrolment §17).
+/// `--endpoint` (SEC-enrolment-bootstrap-or-token §28).
 ///
-/// This is the half of CLT-installed-service-capped-log a packaged install can reach. An MSI dialog and a `%post` script
+/// This is the half of CLT-installed-service-and-layout a packaged install can reach. An MSI dialog and a `%post` script
 /// both have an answer and no terminal, and [`run`] is deliberately an error without one; the file
 /// they need is the same file, rendered by the same [`render`] and created by the same
 /// [`write_new`], so the never-overwrite rule and the `0600` mode are not restated here.
 ///
 /// The endpoint and the self-update consent are taken, and for a `wss://` / `https://` endpoint
 /// the Server CA and the verification key that lie `beside` the program, the CA copied beside the
-/// file as the questionnaire's answer would be (SEC-bootstrap-certificates-and-enrolment §17). The client identity comes from
+/// file as the questionnaire's answer would be (SEC-enrolment-bootstrap-or-token §28). The client identity comes from
 /// an enrolment an operator approves, which the install runs with a bootstrap pair beside the
-/// program (SEC-bootstrap-certificates-and-enrolment §18); a file written without one fails the install's validation and
-/// stays on disk to be completed (CLT-installed-service-capped-log).
+/// program (SEC-enrolment-bootstrap-or-token §29); a file written without one fails the install's validation and
+/// stays on disk to be completed (CLT-installed-service-and-layout).
 ///
 /// Returns the copy it wrote and what it answered; a file it kept answers nothing, and the
 /// endpoint named over it is returned for the enrolment to hold the file to.
@@ -975,7 +976,7 @@ pub fn run_with_endpoint(
 ///
 /// With `enrolment`, a new file holds `[enrolment]`, naming the enrolment listener and the copy of
 /// the token in the state directory, which the install writes later
-/// (SEC-enrolment-by-token §6). A kept file takes neither.
+/// (SEC-enrolment-bootstrap-or-token §31). A kept file takes neither.
 ///
 /// # Errors
 /// Returns an error if the endpoint or the proxy options are not ones the loader would accept,
@@ -1025,7 +1026,7 @@ pub fn run_given(
         })
         .transpose()?;
     // A new file is never written short of what the fleet files say
-    // (PKG-signatures-hybrid-ml-dsa §5).
+    // (SEC-post-quantum-hybrid §20).
     let ml_dsa = beside.verification_key_ml_dsa()?;
     let endpoint = endpoint.trim().to_string();
     // Trust and package keys belong to a Server reached over TLS; a loopback `ws://` has neither.
@@ -1042,7 +1043,7 @@ pub fn run_given(
     if let Some(key) = &answers.verification_key {
         println!("took the package verification key {key} from beside the program");
     }
-    // Beside the Ed25519 key, which it was checked to stand beside (PKG-signatures-hybrid-ml-dsa §5).
+    // Beside the Ed25519 key, which it was checked to stand beside (SEC-post-quantum-hybrid §20).
     let ml_dsa = ml_dsa.filter(|_| tls);
     if ml_dsa.is_some() {
         println!("took the ML-DSA-65 package verification key from beside the program");
@@ -1107,7 +1108,7 @@ fn copy_proxy_password(password: &str, copy: &Path) -> Result<hivevm_nofollow::H
         .ok_or_else(|| format!("{} names no directory", copy.display()))?;
     let held = crate::config::file::held_dir(dir)?;
     // Sized before it is filled, so no growth leaves an unwiped copy behind
-    // (SEC-secrets-wiped-client-copies-locked §2).
+    // (SEC-client-secrets-kept-close §2).
     let mut contents = zeroize::Zeroizing::new(String::with_capacity(password.len() + 1));
     contents.push_str(password);
     contents.push('\n');
@@ -1158,8 +1159,8 @@ fn forget_proxy_password(
 
 /// Deletes the copy of the enrolment token an install wrote into `state_dir`, where the
 /// configuration `current` names it and `answers` no longer do: an edit that drops `[enrolment]`
-/// leaves no token behind (SEC-enrolment-by-token §6). The file is deleted through its held
-/// directory, never through a link at its name. Returns the path deleted.
+/// leaves no token behind (SEC-enrolment-bootstrap-or-token §31). The file is deleted through its
+/// held directory, never through a link at its name. Returns the path deleted.
 ///
 /// # Errors
 /// Returns an error naming the copy when it cannot be deleted.
@@ -1194,7 +1195,7 @@ fn forget_enrolment_token(
 
 /// Says what a kept configuration does not take from `package-signing-key-ml-dsa.pub`: a kept
 /// file is never failed on nor changed, so a host installed before moves only by an edit
-/// (PKG-signatures-hybrid-ml-dsa §5).
+/// (SEC-post-quantum-hybrid §20).
 fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
     match beside.verification_key_ml_dsa() {
         Ok(None) => {}
@@ -1229,7 +1230,7 @@ fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
 
 /// Whether a configuration is already there — in which case an installer's answer keeps it.
 ///
-/// CLT-installed-service-capped-log's rule is that a file somebody answered or edited is never overwritten by a later
+/// CLT-installed-service-and-layout's rule is that a file somebody answered or edited is never overwritten by a later
 /// install, and a packaged re-install is exactly the later install it had in mind. A leftover
 /// `[auth]` in it is no reason to fail or to warn: the Client ignores the section.
 fn keeping_existing(path: &Path) -> bool {
@@ -1243,7 +1244,7 @@ fn keeping_existing(path: &Path) -> bool {
 /// Put the questions to the operator, each offering what `current` holds as its default. The only
 /// function here that reads a terminal.
 ///
-/// The bootstrap identity is asked for only when `enrolled` is `false` (SEC-bootstrap-certificates-and-enrolment §16), and
+/// The bootstrap identity is asked for only when `enrolled` is `false` (SEC-enrolment-bootstrap-or-token §27), and
 /// comes back beside the answers rather than in them: it is enrolled with, not written.
 ///
 /// # Errors
@@ -1290,12 +1291,12 @@ pub fn ask(
     };
 
     // The bootstrap identity (SEC-admission-bootstrap-ca-optional) a host not yet enrolled enrols with: a PEM certificate and
-    // its key, or a PKCS#12 file and its password (SEC-bootstrap-certificates-and-enrolment §16). There is no answer without
-    // one, and no question asks for a credential (SEC-bootstrap-certificates-and-enrolment) — the password opens a file on this
+    // its key, or a PKCS#12 file and its password (SEC-enrolment-bootstrap-or-token §27). There is no answer without
+    // one, and no question asks for a credential (SEC-enrolment-bootstrap-or-token) — the password opens a file on this
     // host and is sent nowhere. An enrolled host renews what it was issued and is not asked.
     //
-    // An enrolment token is the second way in (SEC-enrolment-by-token §6): chosen, the token file
-    // and the enrolment listener are asked, and no bootstrap identity.
+    // An enrolment token is the second way in (SEC-enrolment-bootstrap-or-token §31): chosen, the
+    // token file and the enrolment listener are asked, and no bootstrap identity.
     let (bootstrap, enrolment, token) = if enrolled {
         println!("enrolled: this Client holds a certificate the Server issued");
         (None, None, None)
@@ -1357,7 +1358,7 @@ pub type Asked = (
 );
 
 /// The two ways in, as words the operator types: the bootstrap certificate, or an enrolment
-/// token (SEC-enrolment-by-token §6).
+/// token (SEC-enrolment-bootstrap-or-token §31).
 const WAYS_IN: [&str; 2] = ["certificate", "token"];
 
 /// Whether the operator chooses to enrol by an enrolment token rather than a bootstrap
@@ -1396,7 +1397,7 @@ pub fn is_way_in(answer: &str) -> Option<bool> {
 
 /// The enrolment token's file, read at once and asked again until it holds a token, and the
 /// enrolment listener, each offering what `[enrolment]` holds. The answer names the copy in the
-/// state directory, `account.1`, which the install writes (SEC-enrolment-by-token §6).
+/// state directory, `account.1`, which the install writes (SEC-enrolment-bootstrap-or-token §31).
 fn ask_token(
     current: &ClientConfig,
     offered: &Offered,
@@ -1574,7 +1575,7 @@ fn ask_bootstrap(
         }
         loop {
             // `dialoguer` hands back a plain copy of what it held wiped; it moves into a buffer
-            // wiped on drop here (SEC-secrets-wiped-client-copies-locked).
+            // wiped on drop here (SEC-client-secrets-kept-close).
             let typed = zeroize::Zeroizing::new(
                 Password::new()
                     .with_prompt(format!("Password of {}", cert.display()))
@@ -1626,7 +1627,7 @@ fn read_pkcs12(
 }
 
 /// Whether an answered path is read as PKCS#12: by its extension, `.p12` or `.pfx` in any case
-/// (SEC-bootstrap-certificates-and-enrolment §16).
+/// (SEC-enrolment-bootstrap-or-token §27).
 #[must_use]
 pub fn is_pkcs12_path(path: &Path) -> bool {
     path.extension()
@@ -1652,8 +1653,8 @@ fn ask_path(prompt: &str, default: Option<String>) -> Result<PathBuf, String> {
     Ok(PathBuf::from(answer.trim()))
 }
 
-/// The default of each question: what the configuration holds (CLT-installed-service-capped-log §24), else what
-/// lies beside the program (SEC-bootstrap-certificates-and-enrolment §16). On a fresh host `current` is the loader's
+/// The default of each question: what the configuration holds (CLT-installed-service-and-layout §24), else what
+/// lies beside the program (SEC-enrolment-bootstrap-or-token §27). On a fresh host `current` is the loader's
 /// defaults, so the endpoint and name are suggested, and the files and the key are where the
 /// program found them.
 #[derive(Debug, PartialEq, Eq)]
@@ -1698,7 +1699,7 @@ impl Defaults {
 ///
 /// Values go through `toml`'s own string encoder rather than into `"{}"`: a name may contain a
 /// quote, and a Windows path is full of backslashes. The file has no `[auth]` section: the Client
-/// sends no credential (SEC-bootstrap-certificates-and-enrolment §16).
+/// sends no credential (SEC-enrolment-bootstrap-or-token §27).
 #[must_use]
 pub fn render(answers: &Answers) -> String {
     let mut out = String::new();
@@ -1815,7 +1816,7 @@ fn commented_top_level_keys() -> &'static str {
 /// "Do not overwrite" is a property of the create itself (`O_EXCL`, `CREATE_NEW`) rather than of
 /// a check that raced, and a link at the name is something that is there: it is refused, never
 /// followed. The mode is set in the same call for the same reason: the file names where the
-/// private key lies and may hold `[packages] archive_key` (CLT-installed-service-capped-log §25), before any later
+/// private key lies and may hold `[packages] archive_key` (CLT-installed-service-and-layout §25), before any later
 /// mode change could narrow it. The directory is held as
 /// [`held_dir`](crate::config::file::held_dir) holds it.
 ///
@@ -1895,8 +1896,8 @@ mod tests {
     /// What the questionnaire writes names no client identity — the bootstrap pair is enrolled
     /// with, not written — and the Client starts with it once the enrolment has put the issued
     /// certificate into the state directory, which an install does before it registers the
-    /// service (SEC-bootstrap-certificates-and-enrolment §16 and CLT-installed-service-capped-log §26).
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// service (SEC-enrolment-bootstrap-or-token §27 and CLT-installed-service-and-layout §26).
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_complete_answer_writes_a_file_the_client_starts_with() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1929,7 +1930,7 @@ mod tests {
 
     /// The questionnaire suggests the loader's default, and that default is one its own endpoint
     /// rule accepts: TLS, to the loopback literal — never a plaintext or a host-name answer.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_suggested_endpoint_is_tls_on_the_loopback() {
         let suggested = ClientConfig::default().endpoint;
@@ -1940,8 +1941,8 @@ mod tests {
 
     /// A packaged install has an endpoint and no terminal: the file it writes carries no identity,
     /// fails the validation the Client applies at startup, and stays on disk to be completed rather
-    /// than answered again (CLT-installed-service-capped-log).
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// than answered again (CLT-installed-service-and-layout).
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn installer_answers_alone_fail_validation_and_stay_on_disk() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1960,8 +1961,8 @@ mod tests {
     }
 
     /// The endpoint rule is the startup rule: plaintext only to a loopback literal, and the name
-    /// `localhost` is not one (CLT-installed-service-capped-log).
-    /// Verifies: CLT-installed-service-capped-log
+    /// `localhost` is not one (CLT-installed-service-and-layout).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_plaintext_endpoint_is_accepted_only_on_a_loopback_literal() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1987,7 +1988,7 @@ mod tests {
 
     /// The point of the whole exercise: what the questionnaire writes must load, and must load as
     /// the answers that were given.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_rendered_file_loads_as_what_was_answered() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2011,8 +2012,8 @@ mod tests {
     }
 
     /// No answer puts an `[auth]` section in the file: the questionnaire asks for no credential,
-    /// and the Client sends none (SEC-bootstrap-certificates-and-enrolment §16).
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// and the Client sends none (SEC-enrolment-bootstrap-or-token §27).
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rendered_file_has_no_auth_section() {
         let given = Answers {
@@ -2035,9 +2036,9 @@ mod tests {
         }
     }
 
-    /// SEC-bootstrap-certificates-and-enrolment §17: the packaged path has to produce a file the loader accepts, carrying the
+    /// SEC-enrolment-bootstrap-or-token §28: the packaged path has to produce a file the loader accepts, carrying the
     /// endpoint that was given — the same guarantee the questionnaire has, without a terminal.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_endpoint_given_is_written_and_loads() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2085,7 +2086,7 @@ mod tests {
 
     /// The file is validated *before* it exists, not after. An install that wrote an unusable file
     /// and then failed to load it would leave the operator fixing a file they never typed.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bad_endpoint_is_refused_before_anything_is_written() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2097,9 +2098,9 @@ mod tests {
         assert!(!path.exists(), "nothing may be left behind");
     }
 
-    /// CLT-installed-service-capped-log §24 holds on the packaged path too: a `.deb` reinstalled over a configured
+    /// CLT-installed-service-and-layout §24 holds on the packaged path too: a `.deb` reinstalled over a configured
     /// host must not eat what somebody answered into the first install, or edited since.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_endpoint_given_never_overwrites_an_existing_file() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2223,8 +2224,8 @@ mod tests {
         assert_eq!(loaded.self_update_package(), Some("supervisor"));
     }
 
-    /// The refusal that protects answers typed once (CLT-installed-service-capped-log).
-    /// Verifies: CLT-installed-service-capped-log
+    /// The refusal that protects answers typed once (CLT-installed-service-and-layout).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_existing_file_is_never_overwritten() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2239,9 +2240,9 @@ mod tests {
     }
 
     /// Without a terminal there is nobody to answer, and blocking a provisioning run forever is
-    /// the failure mode this refuses (CLT-installed-service-capped-log). Under `cargo test` stdin is not a tty, which is
+    /// the failure mode this refuses (CLT-installed-service-and-layout). Under `cargo test` stdin is not a tty, which is
     /// exactly the condition being asserted.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn interactive_without_a_terminal_fails_instead_of_blocking() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2259,7 +2260,7 @@ mod tests {
         assert!(!path.exists(), "nothing was written");
     }
 
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_file_is_not_readable_by_the_rest_of_the_machine() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2315,8 +2316,8 @@ mod tests {
     }
 
     /// The fleet's files are found by their exact names; half a bootstrap pair and a public key
-    /// file that holds no key are said and not taken (SEC-bootstrap-certificates-and-enrolment §14).
-    /// Verifies: CLT-installed-service-capped-log
+    /// file that holds no key are said and not taken (SEC-enrolment-bootstrap-or-token §25).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_fleets_files_are_found_beside_the_program_by_their_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2342,8 +2343,8 @@ mod tests {
         assert_eq!(beside.warnings.len(), 2, "{:?}", beside.warnings);
     }
 
-    /// Each default is what the file holds, else what lies beside the program (SEC-bootstrap-certificates-and-enrolment §16).
-    /// Verifies: CLT-installed-service-capped-log
+    /// Each default is what the file holds, else what lies beside the program (SEC-enrolment-bootstrap-or-token §27).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_default_is_what_the_file_holds_else_what_lies_beside_the_program() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2443,8 +2444,8 @@ mod tests {
 
     /// `--endpoint` writes the CA and the verification key it finds beside the program, the CA as
     /// a copy beside the file; a loopback `ws://` takes neither, and a file that exists is kept
-    /// (SEC-bootstrap-certificates-and-enrolment §17).
-    /// Verifies: CLT-installed-service-capped-log
+    /// (SEC-enrolment-bootstrap-or-token §28).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_endpoint_install_takes_the_ca_and_the_key_beside_the_program() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2498,8 +2499,8 @@ mod tests {
     /// With `package-signing-key-ml-dsa.pub` beside `package-signing-key.pub`, `--endpoint`
     /// writes both keys, and the Client that loads the file holds the key that makes every Agent
     /// report the hybrid attribute; a loopback `ws://` takes neither, and without the new file
-    /// nothing names it (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// nothing names it (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_endpoint_install_writes_both_package_keys_from_the_fleet_files() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2548,8 +2549,8 @@ mod tests {
 
     /// `package-signing-key-ml-dsa.pub` without a usable `package-signing-key.pub`, or holding no
     /// ML-DSA-65 key, fails an install that writes a new file before anything is written, naming
-    /// what is wrong (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// what is wrong (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_key_without_the_ed25519_key_or_malformed_fails_the_install() {
         let endpoint = "wss://fleet.example.com/v1/opamp";
@@ -2591,8 +2592,8 @@ mod tests {
     /// Without ML-DSA-65 in the build, the capability passed as absent,
     /// `package-signing-key-ml-dsa.pub` among the fleet files fails an install that writes a new
     /// file, naming the feature, before anything is written; a kept file stays as it is, the
-    /// install only warning (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// install only warning (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_the_ml_dsa_file_fails_a_new_install() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2628,8 +2629,8 @@ mod tests {
     /// Without ML-DSA-65 in the build, the capability passed as absent, the questionnaire's pure
     /// step refuses `package-signing-key-ml-dsa.pub` naming the feature, even beside the Ed25519
     /// key it was answered from; the questionnaire itself needs a terminal, and checks the same
-    /// before it asks (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// before it asks (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_the_questionnaire_refuses_the_ml_dsa_file() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2687,8 +2688,8 @@ mod tests {
     }
 
     /// A kept configuration is neither failed on nor changed by `package-signing-key-ml-dsa.pub`,
-    /// broken or not; the install only warns (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// broken or not; the install only warns (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_kept_configuration_is_left_byte_for_byte_whatever_the_ml_dsa_file_says() {
         let kept = "endpoint = \"wss://kept.example/v1/opamp\" # mine\n\n[packages]\n\
@@ -2717,8 +2718,8 @@ mod tests {
     }
 
     /// A key file with a UTF-8 byte order mark is read without it; UTF-16 text is named as such
-    /// and fails a new file (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// and fails a new file (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_key_file_with_a_byte_order_mark_is_read_and_utf16_is_named() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2763,8 +2764,8 @@ mod tests {
 
     /// The questionnaire takes the ML-DSA-65 key from the fleet files only beside the Ed25519 key
     /// it was answered from there, and only into a file that names none; an edit that removes the
-    /// Ed25519 key removes the ML-DSA-65 key with it (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Ed25519 key removes the ML-DSA-65 key with it (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_questionnaire_takes_the_ml_dsa_key_only_beside_the_ed25519_key_it_offered() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2823,8 +2824,8 @@ mod tests {
     }
 
     /// Unasked, the pair beside the program enrols a Client over TLS that holds no issued
-    /// certificate, and only such a one (SEC-bootstrap-certificates-and-enrolment §18).
-    /// Verifies: CLT-installed-service-capped-log
+    /// certificate, and only such a one (SEC-enrolment-bootstrap-or-token §29).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_unasked_install_enrols_with_the_pair_beside_the_program_until_enrolled() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2922,7 +2923,7 @@ mod tests {
 
     /// A bootstrap PKCS#12 file over its bound and a password file over 4 KiB are refused,
     /// naming the file and the bound, before they are read.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked, CLT-accounts-network-and-sysusers
+    /// Verifies: SEC-client-secrets-kept-close, CLT-accounts-network-and-sysusers
     #[test]
     fn a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2947,8 +2948,8 @@ mod tests {
     }
 
     /// A `bootstrap.p12` is found as a bootstrap identity; lying beside a file of the pair,
-    /// neither is taken; `--fleet-files` names a directory that must be one (SEC-bootstrap-certificates-and-enrolment §14).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// neither is taken; `--fleet-files` names a directory that must be one (SEC-enrolment-bootstrap-or-token §25).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_p12_is_found_alone_and_never_beside_the_pair() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3009,8 +3010,8 @@ mod tests {
 
     /// Unasked, a `bootstrap.p12` enrols with the password `--bootstrap-password-file` gives, and
     /// fails the install without it, under a password that does not open it, or when the flag has
-    /// no file to open (SEC-bootstrap-certificates-and-enrolment §18).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// no file to open (SEC-enrolment-bootstrap-or-token §29).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_unasked_install_opens_a_bootstrap_p12_with_the_password_file_or_fails() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -3063,8 +3064,8 @@ mod tests {
     }
 
     /// The password is the file's first line without its line ending; an empty one is refused
-    /// (SEC-bootstrap-certificates-and-enrolment §18). `.p12` and `.pfx` are read as PKCS#12 (clause 8).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// (SEC-enrolment-bootstrap-or-token §29). `.p12` and `.pfx` are read as PKCS#12 (clause 8).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_password_file_gives_its_first_line_and_a_p12_path_is_known_by_its_extension() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3103,7 +3104,7 @@ mod tests {
 
     /// The answered CA lands beside the configuration under a fixed name, owner-only, and the
     /// rendered file names the copy — so it loads with the original gone.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_answered_ca_is_copied_beside_the_configuration() {
         let from = tempfile::tempdir().expect("tempdir");
@@ -3157,7 +3158,7 @@ mod tests {
     /// The default an edit offers for the CA is the copy itself: answering it reads the file
     /// before the copy is written, so it is kept rather than truncated. A copy left by an earlier
     /// answer is replaced by a new one.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_copy_onto_itself_keeps_the_file_and_an_old_copy_is_replaced() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3373,8 +3374,8 @@ mod tests {
 
     /// An edit changes the keys the questionnaire asked about and nothing else: the operator's
     /// comments, a `[[supervisor]]` block, the self-update consent and a key not asked about stay
-    /// byte for byte (CLT-installed-service-capped-log §24).
-    /// Verifies: CLT-installed-service-capped-log
+    /// byte for byte (CLT-installed-service-and-layout §24).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_edit_changes_the_asked_keys_and_keeps_the_rest() {
         let before = "# my notes\n\
@@ -3433,7 +3434,7 @@ mod tests {
 
     /// An edit of a file that has no `[tls]` or `[packages]` yet adds them as tables, and the
     /// file still loads — the top-level keys stay top-level.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_edit_adds_what_the_file_did_not_have_and_it_loads() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3456,8 +3457,8 @@ mod tests {
     }
 
     /// Every question offers what the file holds; a fresh host gets the loader's defaults, which
-    /// suggest an endpoint and a name and no file or key (CLT-installed-service-capped-log §24).
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// suggest an endpoint and a name and no file or key (CLT-installed-service-and-layout §24).
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_defaults_are_what_the_file_holds() {
         let fresh = Defaults::of(&ClientConfig::default(), &Beside::default());
@@ -3508,8 +3509,8 @@ mod tests {
 
     /// The bootstrap pair is asked for while the state directory holds no issued certificate, and
     /// not after — a bootstrap certificate the file names does not count as enrolled, the issued
-    /// pair alone does (SEC-bootstrap-certificates-and-enrolment §16). `ask` reads exactly this predicate.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// pair alone does (SEC-enrolment-bootstrap-or-token §27). `ask` reads exactly this predicate.
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_bootstrap_pair_is_asked_only_before_enrolment() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3537,7 +3538,7 @@ mod tests {
         assert!(config.is_enrolled());
     }
 
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_endpoint_is_validated_by_the_loaders_own_rule() {
         assert!(validate_endpoint("wss://fleet.example.com/v1/opamp").is_ok());
@@ -3546,7 +3547,7 @@ mod tests {
         assert!(err.contains("must start with"), "{err}");
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-capped-log
+    /// Verifies: SEC-enrolment-bootstrap-or-token, CLT-installed-service-and-layout
     #[test]
     fn the_server_ca_is_asked_for_where_tls_applies() {
         assert!(is_tls_endpoint("wss://x/v1/opamp"));
@@ -4022,8 +4023,9 @@ mod tests {
 
     /// `service install --endpoint` with an enrolment answer writes `[enrolment]` naming the
     /// enrolment listener and the copy in the state directory, and the file loads, needing no
-    /// pair; a kept file takes none of it. Neither reads a token (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// pair; a kept file takes none of it. Neither reads a token (SEC-enrolment-bootstrap-or-token
+    /// §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_endpoint_install_writes_the_enrolment_and_a_kept_file_takes_none() {
         let data = tempfile::tempdir().expect("data");
@@ -4080,8 +4082,9 @@ mod tests {
     }
 
     /// An enrolment listener in plaintext off the loopback is refused before anything is written,
-    /// naming `[enrolment] endpoint`; on a loopback literal it is taken (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// naming `[enrolment] endpoint`; on a loopback literal it is taken
+    /// (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_plaintext_enrolment_endpoint_off_the_loopback_is_refused_naming_the_key() {
         let state = Path::new("/var/lib/opamp-fleet/state");
@@ -4100,8 +4103,8 @@ mod tests {
     /// The questionnaire's token answer is written into an existing file and taken back out: an
     /// edit with it sets `[enrolment]` and drops a hand-written bootstrap pair, the CA kept; an
     /// edit without it removes the section and deletes the copy in the state directory, never a
-    /// file elsewhere. The way in is chosen by its word (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// file elsewhere. The way in is chosen by its word (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_questionnaire_writes_the_token_answer_and_takes_it_back() {
         assert_eq!(is_way_in(" Token "), Some(true));
@@ -4182,9 +4185,9 @@ mod tests {
 
     /// The install reads the token file given once, its first line alone, held locked; a file
     /// over 256 bytes, one that holds no token, and a link at a file the configuration offered
-    /// are refused, naming the flag and never the token (SEC-enrolment-by-token §6,
+    /// are refused, naming the flag and never the token (SEC-enrolment-bootstrap-or-token §31,
     /// CLT-accounts-network-and-sysusers §11).
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_install_reads_the_token_file_once_bounded_and_through_no_offered_link() {
         let dir = tempfile::tempdir().expect("dir");

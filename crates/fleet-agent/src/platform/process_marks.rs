@@ -1,5 +1,5 @@
 //! The marks every process of the Client sets on itself at its start, which keep its memory out of
-//! core dumps and out of reach of its account's processes (SEC-client-out-of-core-dumps).
+//! core dumps and out of reach of its account's processes (SEC-client-secrets-kept-close).
 //!
 //! - On Linux the process is not dumpable: it writes no core dump, and no process of its account
 //!   without `CAP_SYS_PTRACE` attaches to it or reads its memory under `/proc`.
@@ -20,8 +20,8 @@ static FAILED: OnceLock<Vec<String>> = OnceLock::new();
 static FOUND: OnceLock<libc::rlimit> = OnceLock::new();
 
 /// Marks this process not dumpable on Linux and sets its soft core limit to zero on Linux and
-/// macOS (SEC-client-out-of-core-dumps §1 to §3). What fails is kept for [`log_failures`]: the log
-/// is not up yet when `main` calls this. Nothing on Windows, which writes no dump of a service
+/// macOS (SEC-client-secrets-kept-close §8 to §10). What fails is kept for [`log_failures`]: the
+/// log is not up yet when `main` calls this. Nothing on Windows, which writes no dump of a service
 /// unless an administrator turns it on.
 pub fn mark() {
     #[cfg_attr(not(unix), allow(unused_mut))]
@@ -37,7 +37,7 @@ pub fn mark() {
     let _ = FAILED.set(failed);
 }
 
-/// Logs a warning for each mark that failed at the start (SEC-client-out-of-core-dumps §4).
+/// Logs a warning for each mark that failed at the start (SEC-client-secrets-kept-close §11).
 pub fn log_failures() {
     for call in FAILED.get().into_iter().flatten() {
         tracing::warn!(
@@ -47,7 +47,7 @@ pub fn log_failures() {
     }
 }
 
-/// Marks this process not dumpable (SEC-client-out-of-core-dumps §2): no core dump, and no process
+/// Marks this process not dumpable (SEC-client-secrets-kept-close §9): no core dump, and no process
 /// of its account without `CAP_SYS_PTRACE` attaches to it, reads or writes its memory, or takes its
 /// descriptors, whatever `kernel.yama.ptrace_scope` says. The programs it starts are dumpable as
 /// usual, since `execve(2)` resets the mark. The second service checks the mark before it listens
@@ -61,8 +61,8 @@ fn mark_not_dumpable() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sets the soft core limit to zero and leaves the hard one as found (SEC-client-out-of-core-dumps
-/// §3), keeping what it found for the programs this process starts.
+/// Sets the soft core limit to zero and leaves the hard one as found (SEC-client-secrets-kept-close
+/// §10), keeping what it found for the programs this process starts.
 #[cfg(unix)]
 fn zero_the_core_limit() -> std::io::Result<()> {
     let found = core_limit()?;
@@ -93,8 +93,8 @@ fn core_limit() -> std::io::Result<libc::rlimit> {
 }
 
 /// Starts the program of `command`, a Managed Process, with the soft core limit this process found
-/// at its start rather than the zero [`mark`] set (SEC-client-out-of-core-dumps §5). Nothing where
-/// that limit was zero already or nothing was found: the program then inherits it as it is.
+/// at its start rather than the zero [`mark`] set (SEC-client-secrets-kept-close §12). Nothing
+/// where that limit was zero already or nothing was found: the program then inherits it as it is.
 ///
 /// The limit is set between `fork` and `exec`, never above the hard limit. A call that fails there
 /// leaves the program the zero limit and starts it all the same: a core limit is no reason to keep

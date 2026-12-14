@@ -65,7 +65,8 @@ pub struct PersistedAgent {
     pub connection_settings_status: Option<ConnectionSettingsStatus>,
     pub package_statuses: Option<PackageStatuses>,
     pub available_components: Option<AvailableComponents>,
-    /// The transport the last report arrived on — informational, never a routing key (CLT-modes-and-gateway).
+    /// The transport the last report arrived on — informational, never a routing key
+    /// (CLT-modes-and-gateway-bounds).
     pub transport: Transport,
     pub last_seen_ms: u64,
     /// A queued restart is operator intent and survives like any other (SRV-fleet-record-agents-hosts).

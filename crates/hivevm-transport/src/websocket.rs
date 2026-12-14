@@ -1,7 +1,7 @@
 //! The configuration of every WebSocket a server's endpoint and a client's socket open, with
 //! `tungstenite`: one place, so the two ends cannot drift apart.
 
-// DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits.
+// DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded.
 
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
@@ -37,7 +37,7 @@ mod tests {
     /// stays at its defaults. That `hivevm-opamp-connect`'s endpoint builds its configuration
     /// nowhere else is held in `hivevm-opamp-connect`, and that the opening of a client's WebSocket
     /// does is held here, each beside the sources it reads.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn every_websocket_reads_into_a_small_buffer_under_the_configured_limit() {
         let default = WebSocketConfig::default();
@@ -61,7 +61,7 @@ mod tests {
     /// configuration nowhere but from [`websocket_config`]. This is the half of the
     /// configuration's test that reads the sources of this crate
     /// (DEV-ten-crates-drivers-apart §29).
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {
         let source = include_str!("client/ws.rs");

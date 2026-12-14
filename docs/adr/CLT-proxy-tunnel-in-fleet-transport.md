@@ -61,22 +61,22 @@ layer leaves `hivevm-opamp` for `hivevm-transport`, and that the proxy lands the
 **Forces from the ADRs in force:**
 
 - TLS stays end to end: TLS 1.3 on the `ring` provider
-  ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)), mutual TLS
+  ([SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md)), mutual TLS
   ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)), and the ML-DSA
-  anchor rule ([SEC-agent-plane-ml-dsa-chains §11](SEC-agent-plane-ml-dsa-chains.md)). A proxy that
+  anchor rule ([SEC-post-quantum-hybrid §40](SEC-post-quantum-hybrid.md)). A proxy that
   terminates TLS cannot present the Server's chain to a Client that trusts only its `[tls]
   ca_file`, nor the Client's certificate to the Server.
 - Plaintext stays on the loopback IP literals
-  ([SEC-tls13-bounded-input-capped-waits §6](SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded §11](SEC-tls13-transports-bounded.md),
   `hivevm_transport::loopback::check_url`).
 - Opening a WebSocket is bounded address by address
-  ([API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md)).
+  ([SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md)).
 - `hivevm_opamp_connect::client::Connection` is the one description a connection is built from
   ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)). The `client`
   feature names its dependencies
   ([DEV-ten-crates-drivers-apart §3](DEV-ten-crates-drivers-apart.md)).
 - A password the Client keeps beyond one call is held in its locked buffer
-  ([SEC-secrets-wiped-client-copies-locked §5](SEC-secrets-wiped-client-copies-locked.md)).
+  ([SEC-client-secrets-kept-close §5](SEC-client-secrets-kept-close.md)).
 - `cargo deny` bans `aws-lc-rs`, `aws-lc-sys`, `openssl` and `native-tls`, and admits a list of
   permissive licences.
 - No custom protocol extension: the proxy is ordinary HTTP of RFC 9110, outside OpAMP.
@@ -86,10 +86,10 @@ record it touches is read beside it. The `Narrows` field serves a clause of a `N
 and no `NUC-` clause is touched.
 
 - [SEC-connection-settings-never-plaintext §8](SEC-connection-settings-never-plaintext.md) and
-  [CLT-agent-and-gateway-measures §39](CLT-agent-and-gateway-measures.md) refuse an offered
+  [CLT-client-measures §46](CLT-client-measures.md) refuse an offered
   `proxy`, for the reason clause 8 below gives; the first cites it, and the second refuses as the
   first does.
-- [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md) resolves the endpoint's
+- [SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md) resolves the endpoint's
   name. Through a proxy the Client resolves the proxy's name instead, and the proxy resolves the
   endpoint's. The bounds stay the same, per address of the proxy (clause 6).
 - [DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md) lists what the
@@ -187,7 +187,7 @@ We will tunnel each connection the Client opens off the loopback through the HTT
      handshake that follows authenticates the Server as on a direct connection. The human accepted
      this on 2026-12-07.
    - On a WebSocket, the Client resolves the proxy's name within one interval of
-     [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md). It tries each address
+     [SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md). It tries each address
      of the proxy in turn.
    - The TCP connection, the `CONNECT` exchange, the TLS handshake and the upgrade to one address
      of the proxy together get one interval.
@@ -201,11 +201,11 @@ We will tunnel each connection the Client opens off the loopback through the HTT
    - The Client reads the password from the first line of `password_file` at start.
    - An inline `password` in `[proxy]` fails the start, naming `password_file`.
    - The Client holds the password in its locked buffer
-     ([SEC-secrets-wiped-client-copies-locked §5](SEC-secrets-wiped-client-copies-locked.md)) for
+     ([SEC-client-secrets-kept-close §5](SEC-client-secrets-kept-close.md)) for
      the life of the process.
    - `hivevm-transport` holds the `Proxy-Authorization` value in a `Zeroizing` buffer. The copy
      `reqwest` keeps is a library's
-     ([SEC-secrets-wiped-client-copies-locked §4](SEC-secrets-wiped-client-copies-locked.md)).
+     ([SEC-client-secrets-kept-close §4](SEC-client-secrets-kept-close.md)).
    - The Client sends a credential only to a proxy whose host is a loopback IP literal (Q-1). A
      `username` with any other proxy host fails the start, naming `[proxy] username` and the
      loopback rule.

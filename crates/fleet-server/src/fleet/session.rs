@@ -3,7 +3,7 @@
 //! settings it is offered, a goodbye and a forget. Its entry points are methods of `AppState`.
 //!
 //! `approval`, which issues a certificate within the round, ranks below `session` and shares some of
-//! the round's parts (SRV-fleet-contexts-call-by-rank): the persist path that writes what changed
+//! the round's parts (SRV-server-grouped-and-ranked): the persist path that writes what changed
 //! stands in `ownership`, the answers every refused report gets in `approval`, and the end a report
 //! answers with (`Ending`) and `compose_settings_offer`, which composes one offer message with its
 //! hash, in the module root. `settings_offer`, which builds the offer, stays here.
@@ -49,7 +49,7 @@ impl AppState {
     /// Forgets everything this Server knows about one Agent (SRV-fleet-record-agents-hosts): the record is dropped and
     /// the row leaves the fleet view. Nothing reaches the host — no process is stopped and no
     /// certificate revoked, since a certificate here proves fleet membership and its host, never
-    /// which Agent is speaking (SEC-bootstrap-certificates-and-enrolment §11). A Client still running therefore reappears on its next
+    /// which Agent is speaking (SEC-enrolment-bootstrap-or-token §17). A Client still running therefore reappears on its next
     /// report, which this Server answers with `ReportFullState` as it does for any unknown Agent.
     /// The `instance_uid` is released from the Host it was bound to, so that report binds it to
     /// the host whose certificate carries it (SRV-fleet-record-agents-hosts §10).
@@ -194,7 +194,7 @@ impl AppState {
         }
     }
 
-    /// The control loop for one report, shared by both transports (SEC-tls13-bounded-input-capped-waits): update what we know,
+    /// The control loop for one report, shared by both transports (SEC-tls13-transports-bounded): update what we know,
     /// then answer with what the Agent still lacks — the config offer gated by the hash comparison.
     /// `conn` identifies the WebSocket connection that carried the report; `None` for plain HTTP.
     ///
@@ -214,7 +214,7 @@ impl AppState {
 
     /// [`process`](Self::process) for a connection that presented a certificate: the host it was
     /// issued to binds the Agents it reports for, and a CSR without a renewal proof renews it
-    /// unless its host is a Gateway's (SEC-bootstrap-certificates-and-enrolment §11, CLT-modes-and-gateway).
+    /// unless its host is a Gateway's (SEC-enrolment-bootstrap-or-token §17, CLT-modes-and-gateway-bounds).
     pub fn process_presented(
         &self,
         msg: AgentToServer,
@@ -285,7 +285,7 @@ impl AppState {
         let mut reply_flags = 0u64;
         let mut identification = None;
 
-        // An instance_uid belongs to the host whose certificate first reported it (SEC-bootstrap-certificates-and-enrolment §11):
+        // An instance_uid belongs to the host whose certificate first reported it (SEC-enrolment-bootstrap-or-token §17):
         // a certificate of another host does not speak for it, nor re-keys it. Such a
         // reporter is re-keyed — it gets an identity of its own, never the one it claimed. The
         // binding is made only once the report is admitted below.
@@ -607,7 +607,7 @@ impl AppState {
                     });
                 }
             }
-            // A re-key an Agent asks for keeps its host (SEC-bootstrap-certificates-and-enrolment §11).
+            // A re-key an Agent asks for keeps its host (SEC-enrolment-bootstrap-or-token §17).
             if let Some((old, new)) = rekeyed {
                 if let Err(e) = revocations.rebind(old.as_bytes(), new.as_bytes()) {
                     warn!(error = %e, "cannot move the host binding to the new instance_uid");
@@ -1101,7 +1101,7 @@ impl AppState {
         record: &AgentRecord,
         issued: Option<TlsCertificate>,
     ) -> Option<ConnectionSettingsOffers> {
-        // The own-telemetry destinations (CLT-agent-and-gateway-measures), offered only for the signals this Agent says
+        // The own-telemetry destinations (CLT-client-measures), offered only for the signals this Agent says
         // it can report — the protocol's negotiation rule, and an offer for a capability the peer
         // lacks is one nobody will ever act on.
         let telemetry = TelemetryOffer {
@@ -1441,8 +1441,8 @@ mod tests {
 
     /// Every `Unavailable` — a full enrolment queue, the record ceiling, an audit record that cannot
     /// be written — tells the Agent when to ask again, so it retries instead of giving up or
-    /// hammering (SEC-bootstrap-certificates-and-enrolment §9, SEC-append-only-audit-record §5).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
+    /// hammering (SEC-enrolment-bootstrap-or-token §14, SEC-audit-records-chained §5).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SEC-audit-records-chained, SEC-tls13-transports-bounded
     #[test]
     fn unavailable_tells_the_agent_when_to_retry() {
         let reply = unavailable(&[7; 16], "busy");

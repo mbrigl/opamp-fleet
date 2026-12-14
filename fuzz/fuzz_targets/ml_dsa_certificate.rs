@@ -1,5 +1,5 @@
 //! A client certificate as the Server's admission and a Gateway's read it, checked against an
-//! ML-DSA-65 CA (SEC-agent-plane-ml-dsa-chains §1, §10), from DER a peer chose. No input passes as
+//! ML-DSA-65 CA (SEC-post-quantum-hybrid §30, §39), from DER a peer chose. No input passes as
 //! issued by a CA whose key it never saw; a certificate read as a CA checks its own signature.
 //! Verifies: Q-2
 #![no_main]

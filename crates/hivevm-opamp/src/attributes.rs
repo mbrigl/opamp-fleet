@@ -11,22 +11,22 @@
 //! that quietly finds nothing, or a package that reaches nobody. As constants it is a name the
 //! compiler knows. That is the whole reason they live here rather than in each end.
 
-// DEV-ten-crates-drivers-apart; CLT-agent-and-gateway-measures; PKG-signed-packages-and-delivery.
+// DEV-ten-crates-drivers-apart; CLT-client-measures; PKG-signed-packages-and-delivery.
 
 use crate::proto::{any_value, AgentDescription, AnyValue, ArrayValue, KeyValue};
 
 /// The Agent *type*, such as a Collector distribution, never an operator's name for one. A package
 /// is matched against it.
-// CLT-agent-and-gateway-measures; PKG-signed-packages-and-delivery.
+// CLT-client-measures; PKG-signed-packages-and-delivery.
 pub const SERVICE_NAME: &str = "service.name";
 /// The namespace of the `service.*` keys, where an agent states its own attributes.
-// CLT-agent-and-gateway-measures.
+// CLT-client-measures.
 pub const SERVICE_PREFIX: &str = "service.";
 /// The Agent's identity, its instance uid.
-// CLT-agent-and-gateway-measures.
+// CLT-client-measures.
 pub const SERVICE_INSTANCE_ID: &str = "service.instance.id";
 /// The operator's name for one Agent.
-// CLT-agent-and-gateway-measures.
+// CLT-client-measures.
 pub const SERVICE_INSTANCE_NAME: &str = "service.instance.name";
 /// The namespace an Agent runs in, reported only where the environment uses one.
 pub const SERVICE_NAMESPACE: &str = "service.namespace";
@@ -93,7 +93,7 @@ pub fn reported<'a>(description: &'a AgentDescription, key: &str) -> Option<&'a 
 /// The Agent type an Agent reports: its `service.name`, read from the identifying attributes alone.
 /// A `service.name` among the non-identifying attributes is no type: the list, the filter, the
 /// Configurations and the Packages all read this one.
-// CLT-agent-and-gateway-measures §1.
+// CLT-client-measures §1.
 #[must_use]
 pub fn agent_type(description: &AgentDescription) -> Option<&str> {
     string_value(&description.identifying_attributes, SERVICE_NAME)
@@ -101,7 +101,7 @@ pub fn agent_type(description: &AgentDescription) -> Option<&str> {
 
 /// The version an Agent reports for itself: its `service.version`, read from the identifying
 /// attributes alone, where the Agent type is.
-// CLT-agent-and-gateway-measures §4.
+// CLT-client-measures §4.
 #[must_use]
 pub fn agent_version(description: &AgentDescription) -> Option<&str> {
     string_value(&description.identifying_attributes, SERVICE_VERSION)

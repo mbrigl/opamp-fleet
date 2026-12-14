@@ -1,5 +1,5 @@
 //! The link of an audit record's hash chain, which the Server's record and the Client's share
-//! (SEC-append-only-audit-record, SEC-client-audit-record-chained): each entry names the SHA-256 of
+//! (SEC-audit-records-chained): each entry names the SHA-256 of
 //! the line before it as written, and the first entry of a chain names 64 zeros.
 
 use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ mod tests {
     use super::*;
 
     /// The genesis is as long as a hash, and a line hashes to the SHA-256 of its bytes.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_line_hashes_to_its_sha256_and_the_genesis_is_as_long() {
         assert_eq!(GENESIS.len(), line_hash(b"").len());

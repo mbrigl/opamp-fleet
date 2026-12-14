@@ -48,13 +48,13 @@ than anywhere else, and none beats one that has stopped being true.
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 - **Clients** reach the Agent plane over OpAMP — WebSocket or plain HTTP — admitted by the client
   certificate in the TLS 1.3 handshake alone
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md),
   SEC-admission-bootstrap-ca-optional). A Client in Gateway Mode carries other Clients' Agents over
   its own upstream connections and refuses what the Server revoked
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
 - **Managed Processes** run on the Client's host under a Supervisor each; a Collector reports
   through its own `opampextension` to the Supervisor Endpoint, which admits only the process its
-  Supervisor started ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
+  Supervisor started ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
 - **Package downloads** come from the Server alone: every artifact is uploaded to it, and a
   Client fetches only from its own Server's origin, or from its Gateway. What arrives is checked
   against its hash and the operator's signature
@@ -100,7 +100,7 @@ Eleven crates in one workspace
   connection on which nothing arrived for one heartbeat interval: it derives the bounds from the
   heartbeat with `hivevm_opamp_connect::client::ws::silence_of` and reads its socket through
   `hivevm_transport::client::ws::Liveness`, which tells it when to ping and when to end
-  ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `hivevm_transport::client::Backoff`, and read a `Retry-After` with
   `hivevm_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
@@ -122,7 +122,7 @@ Eleven crates in one workspace
   through `hivevm-transport`'s `loopback` before it connects. `hivevm-opamp`, `hivevm-tls` and
   `hivevm-transport` are the workspace crates `hivevm-opamp-connect` names. It has no `post-quantum`
   feature, and its normal graph never names `hivevm-pki`
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
   `hivevm-tls` ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
@@ -141,10 +141,10 @@ Eleven crates in one workspace
   pings — and `server::pace`, the floor every body and WebSocket message it serves is held to. The
   same floor holds what it writes: the stream wrapper of each connection times its waiting bytes and
   ends a connection below the floor
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past the
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A connection past the
   rate, or past the cap where the listener answers, gets one `503` with a spread `Retry-After` over
   HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is closed on accept
-  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)). The
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The
   listener draws that spread, and the closing instants of a spread drain, from `random`, as the
   backoff of `client` draws its jitter. It puts the peer address, the peer certificate, its floor
   and the set of upgraded sessions into every request. `server::upgrade` is the paced WebSocket
@@ -155,19 +155,19 @@ Eleven crates in one workspace
   the listener's drain reaches the session, and holds the writes to the write floor. After its close
   frame it reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer
   sees the close rather than a reset. Every listener chooses the suite by its own order
-  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). A listener holds a
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A listener holds a
   second, ML-DSA identity and presents it to a peer that names its CA
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)) where
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)) where
   `ServerTls::rustls_config` is passed `hivevm-tls`'s answer that it loads ML-DSA-65; without it the
   identity is refused, naming the feature. The crate has no `post-quantum` feature
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind `client` or `server`,
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). Behind `client` or `server`,
   `websocket` is the one configuration of every WebSocket either side opens: the receive limit and a
   read buffer of 4 KiB, sized to an Agent's messages. It is private to the crate: the opening and
   the upgrade apply it. Behind `client`, `client::backoff` is the `Backoff` every reconnect and
   every retry of the Client waits along: exponential from one second to a minute with equal jitter,
   the first wait after a lost connection drawn over 30 seconds, and a wait a server names floored at
   the next step and capped at 300 seconds
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). The
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). The
   Supervisor's restarts of a Managed Process and the package downloads wait along it too.
   `client::ws` opens a WebSocket within one bound on the name's resolution and one on each address
   in turn, from a local address where the caller names one; it is the crate's one way to open a
@@ -214,14 +214,14 @@ Eleven crates in one workspace
   every build, `hivevm_tls::offers_x25519mlkem768` and `hivevm_tls::ml_dsa::available` answer
   whether the provider offers the hybrid and verifies and loads ML-DSA-65, and
   `hivevm_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
-  answers ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). With the
+  answers ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). With the
   `post-quantum` feature, `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's
   algorithms through `hivevm-pki`, and loads an ML-DSA-65 key and signs with it through
   `hivevm-pki`'s `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers
   `0x0905` alone and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its
   HTTPS clients take the rustls configuration it builds; its exempt form (`ClientTls::exempt`)
   offers and accepts what it would without the anchor
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
   ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
@@ -250,11 +250,11 @@ Eleven crates in one workspace
   `ml_dsa::names` owns the `Subject` and `AltName` they take, and `ml_dsa` gives the PEM of what
   they build. Without the feature `post-quantum` it answers
   "absent", and every operation that needs ML-DSA-65 fails saying so
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). Behind the feature,
   `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.
   Through it, `read` checks that an ML-DSA CA issued
   a certificate and verifies a renewal proof's ML-DSA-65 signature
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
   that turns `issue` on. `hivevm-pki` and `hivevm-tls` are the only crates whose code changes with
   `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
@@ -262,7 +262,7 @@ Eleven crates in one workspace
   and checks that the three programs compile without it. `dependency_direction.rs` holds the
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
   named by nothing of this project, naming no workspace crate
   ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
@@ -293,8 +293,7 @@ Eleven crates in one workspace
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md),
-  [DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)), the
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` through `hivevm-pki`'s — the URI that names a certificate's host and
   the host a certificate that names none is taken for (`host`), with the host a certificate names
@@ -313,7 +312,7 @@ Eleven crates in one workspace
   adapter `identity::pkcs12` — the last two shared by the Client and the operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
-  `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment)
+  `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token)
   — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
@@ -335,11 +334,11 @@ Eleven crates in one workspace
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
   of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa` makes the ML-DSA-65 CAs and
   server certificates through `hivevm_pki::ml_dsa`, on its `Subject` and `AltName` and as its PEM
-  (SEC-agent-plane-ml-dsa-chains), and `package` makes the ML-DSA-65 package key from its seed and
+  (SEC-post-quantum-hybrid), and `package` makes the ML-DSA-65 package key from its seed and
   signs with it there too. The crate names neither `ml-dsa` nor `x509-cert`, and no code of it
   changes with `post-quantum`: `main` passes `hivevm_pki::ml_dsa::available` to `package` and
   `pki`, which refuse every ML-DSA option where it answers "absent"
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `gpgv` verifies an
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). `gpgv` verifies an
   upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
   `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
   upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
@@ -451,7 +450,7 @@ nowhere and the test does not exempt it.
   in one transaction on its row, which raises the row's count of takes and announces the take where
   it replaced another holder, and an instance writes the presence of what it carries in batches. The
   contexts of `fleet` are ranked, and each names only those below it, while all share the one state
-  ([SRV-fleet-contexts-call-by-rank](adr/SRV-fleet-contexts-call-by-rank.md)). From the bottom:
+  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
   1. The module root of `fleet` keeps the state and the types of its parts (among them `Kept`, what
      an instance keeps of each Agent beside its record, which a forget drops and a re-key moves as
      one), the state's limits, the lease, the audit helpers, the capabilities the Server declares,
@@ -493,7 +492,7 @@ nowhere and the test does not exempt it.
      enrolling Agent is given, the issuing and renewal of a host certificate with the records of
      what was issued and signed, the mark of a host as a Gateway, which places every Agent again,
      and the answers a refused report gets, which `session` uses too
-     ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)) —
+     ([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)) —
      are the core module `fleet::approval`, behind the same `AppState` entry points.
   8. The round of an Agent's report — a report processed under the Agent's lock, its record
      created, taken or settled, the reply and the connection settings it is offered, a goodbye and a
@@ -505,7 +504,7 @@ nowhere and the test does not exempt it.
   `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its production code.
 - **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
   the modules its root declares, and each naming only the groups ranked below it
-  ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). From the bottom:
+  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
   `domain`, the values and ports without a plane, among them the ports of time in `domain::time` and
   the lease's proof in `domain::lease`; `trust`, admission, certificates and revocation, with the
   signing ports in `trust::signing` and the libraries' errors printed with their causes in
@@ -518,7 +517,7 @@ nowhere and the test does not exempt it.
   `operator_plane::sections`), and `config` composes them; the instance's open planes are
   `domain::lease`'s.
 - **Server use cases** — each plane reaches the core through one use-case module
-  ([SRV-server-grouped-by-concern](adr/SRV-server-grouped-by-concern.md)). `transport`, the Agent
+  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
   methods are the plane's operations: admission, a report, a certificate request, an enrolment, a
   download, and the Gateways' read of the revocation list. `api`, the REST API and the bundled UI,
@@ -535,26 +534,26 @@ nowhere and the test does not exempt it.
 - **Server listeners** — `tls` reads the `[tls]`, `[rest.tls]` and `[enrolment]` files into the
   material each plane serves with — the Agent plane requiring a client certificate in the handshake,
   the Operator plane asking for none and serving `[rest.tls]`'s certificate when the section is
-  present ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and
+  present ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)), and
   the enrolment listener serving the Agent plane's certificate and asking for no client certificate
-  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and tells a member's certificate, one
-  a CA of `client_ca_file` issued directly, from a bootstrap one; without `[enrolment]
-  bootstrap_ca_file` there is no bootstrap one, and any other fails admission
+  ([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)) — and tells a
+  member's certificate, one a CA of `client_ca_file` issued directly, from a bootstrap one; without
+  `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails admission
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). The enrolment
   listener is a third listener of an instance that opens the Agent plane, at `[enrolment]
   token_listen`, and opens no plane of its own. Where `hivevm-tls` answers that it loads ML-DSA-65,
   the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside the classical one,
   and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start take
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)); `tls` and the start take
   that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no CA
   apart; so does `ca`, which then reads no request as ML-DSA by its OID
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `tls` reads the files of both
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). `tls` reads the files of both
   planes on every instance, whichever it opens. An instance binds and serves the planes it opens and
   no other, and `listen` serves them on one handle with one drain and a connection cap each
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
   `listeners::listen::stalled_writes` records each connection a plane's listener cuts below the
   write floor as `write.stalled` in the audit record
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve` wires
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). `instance::serve` wires
   it to each plane under that plane's own name. `pki` is `server pki status` and the running
   Server's warnings before a certificate it depends on ends, every CA of a CA bundle read
   (OPS-operator-program-fleetctl).
@@ -565,17 +564,17 @@ nowhere and the test does not exempt it.
   `/v1/gateway/revocations` and every member the floors on `/v1/package-floors`
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and those
   signed with both keys on `/v1/package-floors/ml-dsa-65`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). On the enrolment listener,
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). On the enrolment listener,
   `agent_plane::transport::enrolment_router` serves `/v1/opamp` alone, and `AgentCases::admit_token`
   reads the `Authorization: Bearer` token before any body, then the window; the CSR of an admitted
   request is filed as an enrolment connection's is, under the token as its requester, and counts
   toward the token's `max_hosts` in the same step
-  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)). Three core modules hold the state
-  behind it: `enrolment`, the operator-opened window, the queue of requests an operator approves or
-  rejects through `operator_cases`, each requested by a bootstrap certificate or a token, and the
-  rejected keys, refused beyond the window; `enrolment_token`, the tokens the operator issues, lists
-  and deletes; and `throttle`, the per-address back-off after repeated failures, which both planes
-  and the enrolment listener use
+  ([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)). Three core modules
+  hold the state behind it: `enrolment`, the operator-opened window, the queue of requests an
+  operator approves or rejects through `operator_cases`, each requested by a bootstrap certificate
+  or a token, and the rejected keys, refused beyond the window; `enrolment_token`, the tokens the
+  operator issues, lists and deletes; and `throttle`, the per-address back-off after repeated
+  failures, which both planes and the enrolment listener use
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). `revocation`
   holds the register of issued certificates, the revocation list and the Hosts — each with the
   subject values of its certificate, its Gateway mark and the Agents bound to it — behind the
@@ -585,19 +584,19 @@ nowhere and the test does not exempt it.
   token buckets that bound how often an admitted host, an Agent behind a marked Gateway, and the
   Gateway as a whole are heard, in the bounded tables of `fleet_core::rate`; `agent_cases` takes a
   token for each message before anything else is done with it and for each download in its guard
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through; `audit_log`
   chains the entries by hash and `stores::fs::FsAuditStore` keeps them under `data_dir/audit/`
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)). An act a restore repeats by
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). An act a restore repeats by
   its entry — a revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a
   place in the writer's channel first, an `domain::audit::Permit`, and writes the entry into it once
   it has run. On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the
   lease's take opens it and closes the chains of the lapsed leases it removes, as each renewal does,
   and an orderly shutdown closes the instance's own
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)). Each entry names the lease
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). Each entry names the lease
   its decision was taken under (`taken_under`), and on PostgreSQL the writer keeps a batch whose
   write failed and tries it again first
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
   `stores::postgres::audit_prune` bounds it by `[audit] retain_days`: the task `main` starts with
   its `prune_daily` prunes at startup and once a day, the instance's own chain always and the closed
   chains while it holds the prune's advisory lock, recording each `audit.pruned` through the
@@ -608,7 +607,7 @@ nowhere and the test does not exempt it.
   lease's transaction writes, as an OTLP log record to the receiver it names: a queue of its own, a
   thread that sends through `opentelemetry-otlp` over the TLS 1.3 *ring* client and tries again
   until the receiver takes a batch, and the count of what the full queue dropped written back as
-  `audit.export_dropped` ([SEC-append-only-audit-record §15](adr/SEC-append-only-audit-record.md)).
+  `audit.export_dropped` ([SEC-audit-records-chained §15](adr/SEC-audit-records-chained.md)).
   With `[audit] key_label`, the writer signs a checkpoint of every chain's head at its start, each
   minute and at the shutdown's close. `checkpoint` owns the signer port `CheckpointSigner`, which
   the token key of `pkcs11` implements, and the port `CheckpointSource`, which answers the newest
@@ -619,14 +618,14 @@ nowhere and the test does not exempt it.
   signature. `AuditStore::append_checkpoint` writes it alone; on PostgreSQL it is written under a
   unique index and the compare-and-set of the head row of migration 17. `stores::checkpoint::Check`
   is what `server audit-verify --audit-key` runs over either store
-  ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
   key, which `ca` signs with the ML-DSA client CA where `hivevm-tls` answers that the build carries
   ML-DSA-65, is a renewal or a move a Host makes at once
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the
   process, and holds a place in the audit record before it signs
@@ -660,7 +659,7 @@ nowhere and the test does not exempt it.
   the Operator plane's own origin. Its JavaScript is tested in headless Chromium against the real
   Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the helper
   `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
-  [DEV-ui-tests-drive-headless-chromium](adr/DEV-ui-tests-drive-headless-chromium.md). A new test of
+  [DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md). A new test of
   the UI copies `ui_agents.rs`. The unit tests of `operator_plane::api::ui_contrast` read the
   colours of `ui.css`, light and dark, and compute the contrast of each text, and of the focus
   ring, on the surface it is drawn on.
@@ -712,7 +711,7 @@ nowhere and the test does not exempt it.
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), `AuditRecord`,
   which `observability::audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
   every Agent, for the refusals the Agent decides
-  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)), and `HostFacts`,
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)), and `HostFacts`,
   which `platform::host::SystemHost` implements from the platform. It answers each Server message in
   `handle` and leaves three channels and its description each to a submodule: `packages`,
   `remote_config`, `connection_settings`, and `description`, what the Agent reports about itself.
@@ -726,7 +725,7 @@ nowhere and the test does not exempt it.
   ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). It reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
-  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
+  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). A path
   a privileged step did not choose itself is resolved by `hivevm_nofollow::read_privileged`,
   described below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config::init`,
   `config::file`, `service/`, `connection::csr`, `connection::settings` and `connection::tls` to
@@ -758,7 +757,7 @@ nowhere and the test does not exempt it.
   directory, owner-only, and starts the service. The service's start reads it back once, at most
   64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
   (`with_left`), and deletes it once the certificate is stored
-  ([CLT-msi-enrols-in-one-step](adr/CLT-msi-enrols-in-one-step.md)). What else runs under the
+  ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). What else runs under the
   Client's or the process account — the self-update's and a Supervisor's program staging through
   `packages::install`, the Gateway's package cache, and the second service's purge on Windows, which
   goes by path — works by path in directories that account owns and no other account may write.
@@ -777,48 +776,49 @@ nowhere and the test does not exempt it.
   and `hivevm-tls` building blocks
   ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)). The Gateway's `revocations`
   keeps the list it fetches from its Server and refuses what that list names
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)), and its `floors` fetches both floors
-  routes and hands the hosts behind it, on each, what it last fetched from that route, behind the
-  same verdict ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)).
-  The Gateway's `cache` sees every offer `registry` hands down, fetches each artifact offered on the
-  Server's route once into the state directory, and serves it on the downstream download route to
-  the hosts it was offered to
-  ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). The route reads the
-  held file one chunk at a time, as the response asks for it, and holds no thread while its peer
-  waits. Which host the Gateway takes to speak for an `instance_uid` is decided in the core module
-  `gateway::policy`; the cache holds the bindings and keeps them across restarts in the journal
-  `gateway::store` reads and writes beside the artifacts; while that journal cannot be read the
-  Gateway carries no downstream Agent ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). With
-  a bootstrap CA the Gateway tells an enrolling peer from a member and relays its one plain-HTTP
-  enrolment request without a binding ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)), and its `floors` fetches
+  both floors routes and hands the hosts behind it, on each, what it last fetched from that route,
+  behind the same verdict
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)). The Gateway's
+  `cache` sees every offer `registry` hands down, fetches each artifact offered on the Server's
+  route once into the state directory, and serves it on the downstream download route to the hosts
+  it was offered to ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
+  The route reads the held file one chunk at a time, as the response asks for it, and holds no
+  thread while its peer waits. Which host the Gateway takes to speak for an `instance_uid` is
+  decided in the core module `gateway::policy`; the cache holds the bindings and keeps them across
+  restarts in the journal `gateway::store` reads and writes beside the artifacts; while that journal
+  cannot be read the Gateway carries no downstream Agent
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). With a bootstrap CA the
+  Gateway tells an enrolling peer from a member and relays its one plain-HTTP enrolment request
+  without a binding ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
   `gateway::rate` holds a token bucket per downstream host, or per enrolling peer's address, in a
   table of `fleet_core::rate`; the downstream endpoint and the download route take a token before
-  they do anything else ([CLT-gateway-rate-limits-hosts](adr/CLT-gateway-rate-limits-hosts.md)). The
+  they do anything else ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The
   downstream listener holds at most `[gateway] max_connections`. Past the cap it answers through
   `hivevm_transport::server::listen` and counts the refusal. `registry` hands a Server message to a
   downstream peer without waiting, and cuts a peer whose queue is full
-  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
 - **Client engine** — `engine` routes the Server's replies to the Agents over one connection
-  ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
-  (`observability::telemetry`) and the service runtime are adapters around it. `telemetry` exports
-  the Client's own measures, among them the time left on each certificate and a Gateway's cache size
-  and limit ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)). It counts
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The transports, the
+  Gateway, telemetry (`observability::telemetry`) and the service runtime are adapters around it.
+  `telemetry` exports the Client's own measures, among them the time left on each certificate and a
+  Gateway's cache size and limit ([CLT-client-measures](adr/CLT-client-measures.md)). It counts
   a Gateway's open connections, its refusals by reason and each answer of its download route by
   its result
-  ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](adr/CLT-client-measures.md)).
   `observability::span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
-  ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
   which `observability::logging` writes while it runs as a service. `logging` writes `logs/` through
   `CappedFile`, which keeps the parts within days, a size per part and a total size
-  ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)). Its panic hook,
+  ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). Its panic hook,
   installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
   The next run reports and counts it
-  ([CLT-panic-reported-after-restart](adr/CLT-panic-reported-after-restart.md)). `RemoteLevel`
+  ([CLT-panic-logged-ended-reported](adr/CLT-panic-logged-ended-reported.md)). `RemoteLevel`
   holds a log level an offer raised until its time runs out
-  ([CLT-log-level-raised-remotely](adr/CLT-log-level-raised-remotely.md)).
+  ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)).
   On Windows `service::windows` is the SCM
   runtime shim: it reports the service running and runs the same daemon body as the foreground.
   `service::manager` registers, starts, stops and deregisters the Client's
@@ -829,13 +829,13 @@ nowhere and the test does not exempt it.
   `service::manager::launchd` and `service::manager::scm`.
   `service uninstall --purge` then stops both services, deregisters them and removes the layout
   and data roots. A guard refuses roots that do not look like the registered install
-  ([CLT-uninstall-purges-guarded-roots](adr/CLT-uninstall-purges-guarded-roots.md)).
+  ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)).
   `service::layout` holds the layout root on Windows from the first write to the last
-  ([CLT-layout-root-held-on-windows](adr/CLT-layout-root-held-on-windows.md)). `service::run_as`
+  ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). `service::run_as`
   decides and checks the Client's account and the process account, and hands the roots over,
   leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
   accounts, recovery actions and required privileges, and puts `<root>\current` on the machine
-  `Path` ([CLT-windows-path-through-current](adr/CLT-windows-path-through-current.md)),
+  `Path` ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)),
   `service::windows_rights` restricts the data
   root, `service::run_as` also grants the process account its share of the layout and withdraws a
   former account's grants, and `service::withdrawal` keeps the record
@@ -844,13 +844,13 @@ nowhere and the test does not exempt it.
   `service install`, `uninstall`, `start` and `stop` is in `platform::win32`.
   `platform::process_marks` keeps every process of the program out of core dumps from its first
   line, and gives a Managed Process back the soft core limit it found
-  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `platform::locked` keeps
+  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). `platform::locked` keeps
   the Client's long-lived secrets in buffers locked against swap
-  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). It
+  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
   it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
   security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it
-  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `packages::update` is the Client updating itself
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
@@ -901,9 +901,9 @@ Configuration typed for the Client
 itself carries `[[supervisor]]` blocks, which `reconfigure` checks and writes into
 `supervisor.toml` before it starts or stops anything. Of the rest it reads only `[logging] level`,
 and never writes it
-([CLT-server-manages-set-and-logging](adr/CLT-server-manages-set-and-logging.md)). At start the
+([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)). At start the
 Client compares the blocks with the stored offer, and reports no applied set where they differ
-([CLT-supervisor-set-reconciled-at-start](adr/CLT-supervisor-set-reconciled-at-start.md)).
+([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)).
 
 **An Agent is placed under its Host.** Each Agent record names the Host it last arrived over — its
 own, or the Gateway's behind one. `fleet` derives from it, per Agent, what its effective description
@@ -924,21 +924,21 @@ then puts the Package into a Deployment with a Selector and releases it, togethe
 Configurations the Deployment holds. The Agent is offered the package
 with its entry's Ed25519 signature, or, when it reports `opamp_fleet.package.signature =
 ed25519+ml-dsa-65`, with both signatures, an entry without the ML-DSA-65 one being no candidate
-for it ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)); the Client
+for it ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)); the Client
 downloads it from its own Server's origin and nowhere else, and `transport` serves it only when
 `fleet` finds it
 offered to an Agent the certificate's host speaks for, by the test `packages` shares with the
 offer
 ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). It reads the
 artifact from the store one chunk at a time, as the response asks for it
-([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md));
+([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md));
 behind a Gateway the
 Client downloads it from the Gateway's cache, which `gateway` fetched once from the Server. The
 Client checks hash and signature in `packages`, and the
 Supervisor swaps the program, keeps the previous one for its grace period and rolls back if the
 new one does not stay up. A failed or refused offer is echoed from the Agent's
 `package-echo.json` after a restart too
-([CLT-supervisor-echo-outlasts-restarts](adr/CLT-supervisor-echo-outlasts-restarts.md)). A broken
+([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)). A broken
 download resumes within its attempt by `Range`, from the Server or a Gateway. The routes serve the
 range by the rule in `fleet_core::package`. The Client's download and the Gateway's fetch ask for
 it through one loop in `packages`
@@ -958,36 +958,36 @@ probation that commits or rolls back.
 `bootstrap` checks the subject and the life, records what was issued, and asks its
 `BootstrapSigner` port — the bootstrap CA with its key in `ca` — to make the key, sign, and
 seal both into the PKCS#12 file it keeps, the key's only way out
-([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)).
 A fresh host presents a bootstrap certificate while an operator has
 the enrolment window open — to the Server, or to a Gateway that relays its request — and proves it
-in its CSR ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md));
+in its CSR ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md));
 the request is filed under the fingerprint of the key it asks a certificate for and waits until
 an operator approves or rejects it — a rejected key stays refused beyond the window, and may be
 rejected before its request arrives — and the certificate it
 gets names a new host and carries the subject values `tls` read from the bootstrap certificate
 and `ca` checked again, never the CSR's; every renewal carries the predecessor's
-([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)).
 A host may instead ask with an enrolment token, which the Server shows once at its issue and
 keeps only as a hash: the token goes to the enrolment listener, never through a Gateway; its
 request waits in the same queue, and its certificate carries the token's subject values. A fleet
 whose hosts all enrol by token sets no bootstrap CA at all
-([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md),
+([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md),
 [SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 A renewal of a certificate the register holds takes its Host and subject values from the register,
 and is refused when the certificate carries another key than the register's entry. A certificate
 outside the register renews under the Host derived from its issuer and serial, never its SAN's
-([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 `service install` — asked through its questionnaire, or unasked with the bootstrap identity found
 beside the program or in `--fleet-files` — and `service config` do this before the service is
 registered: `service::enrol` runs the Client's own Agent over the ordinary `connection::transport`
 with the bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate
 is in the state directory
-([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)).
 With `--enrolment-token-file`, the install copies the token into the state directory and starts
 the service, and the service's start enrols with it (`service::enrol::with_token`) against
 `[enrolment] endpoint`, then deletes the token file once its issued certificate has connected
-([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)).
+([SEC-enrolment-bootstrap-or-token](adr/SEC-enrolment-bootstrap-or-token.md)).
 From then on the Client renews at two thirds of the certificate's life,
 proving with the old key which certificate it renews. A revocation closes the sessions it
 concerns at once, on every instance by its notification, and follows every renewal.
@@ -1025,8 +1025,7 @@ waits, and the Supervisor retries with backoff
 the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
-([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
-[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). Both scripts fetch
+([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). Both scripts fetch
 the release through the proxy their `--proxy` or `-Proxy` names. `install.sh` passes the proxy
 options on to `service install`; `install.ps1` passes them to the `.msi` as `PROXY`, `NOPROXY`,
 `PROXYUSERNAME` and `PROXYPASSWORDFILE`, which the `.msi` hands to `service install`

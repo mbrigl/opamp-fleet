@@ -31,7 +31,7 @@ tests of the three crates above hold.
 The human decided on 2026-12-09 to slim the local `post-quantum` pass to what the feature changes,
 and keep it local, rather than move the post-quantum code into one place first. On 2026-12-10 the
 human moved the code into one place after all
-([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)), and the pass went: one test build
+([SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md)), and the pass went: one test build
 carries the feature, and the tests of `hivevm-pki` and `hivevm-tls` run once more without it. Clause
 11 records that.
 
@@ -150,19 +150,20 @@ programs.
 11. **No `post-quantum` pass.** The script runs one pass, whose test build carries the feature
     through the products' development dependencies, whole or scoped, with `--changed` or without.
     What a default build changes is tested as
-    [DEV-post-quantum-in-tls-pki §6](DEV-post-quantum-in-tls-pki.md) says: the tests and doctests
+    [SEC-post-quantum-hybrid §6](SEC-post-quantum-hybrid.md) says: the tests and doctests
     of `hivevm-pki` and `hivevm-tls` without the feature, and each refusal of a product with the
     capability passed as absent.
 
 **Out of scope:**
 
-- how the tests run, which [DEV-tests-run-by-nextest](DEV-tests-run-by-nextest.md) decides;
+- how the tests run, which [DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)
+  decides;
 - the other checks of `scripts/check-all.sh` that run Cargo: the Client's platform check, the glibc
   floor, the stores, the interop and the G-20 checks;
 - what CI runs, which stays the whole workspace with every test, and both programs;
 - the fuzzing itself, which the Fuzz workflow runs;
 - where the `post-quantum` code lives and how many crates carry the feature, which
-  [DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md) decides.
+  [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) decides.
 
 ## Latitude
 
@@ -174,7 +175,7 @@ None.
   the build with the feature lists and the default build does not, read from two lists of
   `cargo nextest list`. It left a second build and lint of the workspace. On 2026-12-10 the human
   chose to move the code into one place instead
-  ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)), and the pass went.
+  ([SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md)), and the pass went.
 - **The tests of a `post-quantum` pass chosen by name, or by a list in the script.** A name or a
   list drifts from the code.
 - **Every test of the affected crates in a `post-quantum` pass,** as the local gate ran it until
@@ -243,7 +244,7 @@ None.
 - Positive: a push of documents, of scripts outside clause 3, or of `fleet-tools` alone builds
   neither program in its release profile.
 - Positive: CI still runs the whole workspace and both release builds, so
-  [PKG-signatures-hybrid-ml-dsa §14](PKG-signatures-hybrid-ml-dsa.md) still holds.
+  [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md) still holds.
 - Negative: `scripts/check-release-build.sh` needs the changed paths and the dependency graph, which
   only `scripts/check-rust.sh` read before. The two share a library for them, so a change to it
   runs both whole.

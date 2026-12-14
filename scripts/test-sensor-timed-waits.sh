@@ -3,7 +3,7 @@
 # Self-test of scripts/sensor-timed-waits.sh.
 #
 # Verifies: NUC-checks-are-bash
-# Verifies: DEV-timed-waits-need-reasons
+# Verifies: DEV-tests-nextest-events-chromium
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
 # applies a change as a later commit, runs the sensor against the pair, and asserts the exit code
@@ -360,7 +360,8 @@ commit "$d" "many sleeps"
 expect 0 "2500 sleeps, a list larger than an environment variable holds, are each listed" "$d" \
   "2500 timed wait(s)"
 
-# --- the cases of --require (DEV-timed-waits-need-reasons) ------------------------------------
+# --- the cases of --require (DEV-tests-nextest-events-chromium)
+# ------------------------------------
 
 d="$(repo require-sleep)"
 mkdir -p "$d/crates/x/tests"

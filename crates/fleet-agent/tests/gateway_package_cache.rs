@@ -1,8 +1,9 @@
-//! A Gateway's package cache (PKG-signed-packages-and-delivery §41–§46 and CLT-modes-and-gateway §15): the Gateway
-//! fetches each uploaded artifact it relays an offer of once, verifies it against the offered hash,
-//! and passes it on only to a downstream host whose Agent it relayed that offer to. Most tests run
-//! against an upstream the test controls, which counts and can hold back every fetch; the last one
-//! runs against the real Server on mutual TLS, with the Gateway's host marked.
+//! A Gateway's package cache (PKG-signed-packages-and-delivery §41–§46 and
+//! CLT-modes-and-gateway-bounds §15): the Gateway fetches each uploaded artifact it relays an offer
+//! of once, verifies it against the offered hash, and passes it on only to a downstream host whose
+//! Agent it relayed that offer to. Most tests run against an upstream the test controls, which
+//! counts and can hold back every fetch; the last one runs against the real Server on mutual TLS,
+//! with the Gateway's host marked.
 
 mod common {
     pub mod log;
@@ -464,7 +465,7 @@ async fn get(client: &reqwest::Client, gateway: SocketAddr, path: &str) -> reqwe
 }
 
 /// How long [`get`] waits before it asks again: the time the default bucket of a downstream host
-/// takes to gain one token (CLT-gateway-rate-limits-hosts), so asking at this pace never runs it out. It holds while
+/// takes to gain one token (CLT-modes-and-gateway-bounds), so asking at this pace never runs it out. It holds while
 /// [`spawn_gateway`] sets no `[gateway.rate_limit]` of its own.
 fn ask_again() -> Duration {
     Duration::from_secs(1) / fleet_agent::config::GatewayRateLimitConfig::default().messages_per_sec
@@ -662,7 +663,7 @@ async fn the_gateways_fetch_resumes() {
 
 /// A peer of another host, and a peer whose certificate names no host, are answered exactly as a
 /// request for an artifact nobody was offered: the Gateway does not say what it holds.
-/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway
+/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn another_host_and_a_certificate_naming_no_host_are_answered_as_for_an_artifact_not_held() {
     let upstream = Arc::new(Upstream::default());
@@ -809,7 +810,7 @@ async fn an_artifact_larger_than_the_cache_is_refused_and_not_fetched_again() {
 
 /// The download route admits as `/v1/opamp` does: while the Gateway holds no revocation list it
 /// answers `503`, on both.
-/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway
+/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn the_download_route_answers_503_while_the_gateway_holds_no_revocation_list() {
     let upstream = Arc::new(Upstream {
@@ -840,7 +841,7 @@ async fn the_download_route_answers_503_while_the_gateway_holds_no_revocation_li
 /// Host B reports host A's `instance_uid` while A waits for the Server's reply. The `instance_uid`
 /// is A's, bound by A's first report: B's report is answered `403` and never reaches the Server,
 /// the reply goes to A, and B is answered for the artifact exactly as for one nobody was offered.
-/// Verifies: CLT-modes-and-gateway, PKG-signed-packages-and-delivery
+/// Verifies: CLT-modes-and-gateway-bounds, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_host_reporting_another_hosts_instance_uid_before_the_reply_is_not_served() {
     let (messages, seen) = tokio::sync::watch::channel(0usize);
@@ -1066,7 +1067,7 @@ async fn a_body_without_content_length_is_cut_at_the_limit() {
 }
 
 /// A certificate the Server revoked is refused `401` on the download route, as on `/v1/opamp`.
-/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway
+/// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_revoked_certificate_is_refused_on_the_download_route() {
     let pki = Pki::new();

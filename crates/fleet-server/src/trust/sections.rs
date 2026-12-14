@@ -1,5 +1,5 @@
 //! The sections of the Server's configuration that `trust` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-by-concern §3): the listeners'
+//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the listeners'
 //! certificates, enrolment, the client CA and the PKCS#11 token, and how a secret is read from its
 //! file. [`crate::config`] composes them.
 
@@ -22,7 +22,7 @@ pub struct TlsConfig {
     /// named at startup.
     pub client_ca_file: Option<PathBuf>,
     /// The Agent plane's ML-DSA-65 chain, PEM, beside `cert_file`: presented to a peer that names
-    /// its CA and offers ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §6, §9). Set with
+    /// its CA and offers ML-DSA-65 (SEC-post-quantum-hybrid §35, §38). Set with
     /// `key_file_ml_dsa`, both or neither, and only in a build with `post-quantum`. The Operator
     /// plane never serves it.
     #[serde(default)]
@@ -33,7 +33,7 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
-    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
+    /// The ML-DSA pair, when it is named (SEC-post-quantum-hybrid §35).
     ///
     /// # Errors
     /// Returns an error naming the keys when one is named without the other.
@@ -67,12 +67,12 @@ pub struct EnrolmentConfig {
     pub bootstrap_ca_key_label: Option<String>,
     /// The most requests of one bootstrap certificate the pending queue holds at once, 1 to
     /// [`MAX_PENDING`](crate::trust::enrolment::MAX_PENDING)
-    /// (SEC-bootstrap-certificates-and-enrolment).
+    /// (SEC-enrolment-bootstrap-or-token).
     #[serde(default = "default_max_pending_per_bootstrap")]
     pub max_pending_per_bootstrap: usize,
     /// The address of the enrolment listener, where a host asks for enrolment with an enrolment
-    /// token and without a client certificate (SEC-enrolment-by-token §1). Absent, the Server
-    /// opens no enrolment listener and accepts no token.
+    /// token and without a client certificate (SEC-enrolment-bootstrap-or-token §9). Absent, the
+    /// Server opens no enrolment listener and accepts no token.
     #[serde(default)]
     pub token_listen: Option<SocketAddr>,
 }
@@ -95,22 +95,22 @@ pub struct ClientCaConfig {
     pub key_label: Option<String>,
     /// How long an issued certificate is valid. Short is the point: validity plus renewal bounds a
     /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-bootstrap-ca-optional).
-    /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-client-certificate-life-bounded).
+    /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-enrolment-bootstrap-or-token).
     #[serde(default = "default_validity_days")]
     pub validity_days: u32,
     /// The ML-DSA client CA's certificate, PEM: what the Server signs a request for an ML-DSA-65
-    /// key with (SEC-agent-plane-ml-dsa-chains §4, §6). Set with `key_file_ml_dsa`, both or
+    /// key with (SEC-post-quantum-hybrid §33, §35). Set with `key_file_ml_dsa`, both or
     /// neither, and only in a build with `post-quantum`. `validity_days` holds for it too.
     #[serde(default)]
     pub cert_file_ml_dsa: Option<PathBuf>,
     /// The ML-DSA client CA's key, a PKCS#8 PEM file in the `seed` form; never a label on the
-    /// token (SEC-agent-plane-ml-dsa-chains §5).
+    /// token (SEC-post-quantum-hybrid §34).
     #[serde(default)]
     pub key_file_ml_dsa: Option<PathBuf>,
 }
 
 impl ClientCaConfig {
-    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
+    /// The ML-DSA pair, when it is named (SEC-post-quantum-hybrid §35).
     ///
     /// # Errors
     /// Returns an error naming the keys when one is named without the other.
@@ -125,7 +125,7 @@ impl ClientCaConfig {
     /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose
     /// certificates expire before the Client would renew them, is a configuration error rather than
     /// a runtime surprise. `ml_dsa_65` is whether the build serves and signs ML-DSA-65, as the
-    /// start passes it (DEV-post-quantum-in-tls-pki §5).
+    /// start passes it (SEC-post-quantum-hybrid §5).
     pub(crate) fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         if self.validity_days == 0 {
             return Err("[client_ca] validity_days must be greater than zero".to_string());
@@ -187,7 +187,7 @@ pub struct Pkcs11Config {
 }
 
 /// What an `_ml_dsa` key is refused with in a build without ML-DSA-65, the `post-quantum` feature
-/// (SEC-agent-plane-ml-dsa-chains §6).
+/// (SEC-post-quantum-hybrid §35).
 #[must_use]
 pub fn ml_dsa_needs_the_feature(key: &str) -> String {
     format!(
@@ -203,7 +203,7 @@ pub fn ml_dsa_needs_the_feature(key: &str) -> String {
 /// as Kubernetes mounts a secret with `fsGroup` — and nothing for others, nor group write.
 /// Surrounding whitespace is dropped, and an empty secret is refused. The file's bytes and the
 /// secret are held in buffers wiped when they are dropped, on every path
-/// (SEC-secrets-wiped-client-copies-locked); a caller whose library takes an owned copy makes it at
+/// (SEC-client-secrets-kept-close); a caller whose library takes an owned copy makes it at
 /// that call.
 ///
 /// # Errors
@@ -251,17 +251,17 @@ fn default_max_pending_per_bootstrap() -> usize {
 /// A month: short enough that a certificate stolen unnoticed is good for weeks, not a quarter;
 /// long enough that a host offline for ten days still renews on its own, renewing at two thirds
 /// of the life (SEC-admission-bootstrap-ca-optional §8; the ten days correct its fortnight, as
-/// the Context of SEC-client-certificate-life-bounded says).
+/// the Context of SEC-enrolment-bootstrap-or-token says).
 fn default_validity_days() -> u32 {
     30
 }
 
 /// The longest life of a client certificate, classical or ML-DSA-65: Q-7's 90 days, held by a
-/// refusal at startup (SEC-client-certificate-life-bounded §1, §4). Not the bootstrap
+/// refusal at startup (SEC-enrolment-bootstrap-or-token §19, §22). Not the bootstrap
 /// certificate's cap, which has its own reason (OPS-operator-program-fleetctl §14).
 pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;
 
-/// An ML-DSA pair of `section`, both or neither (SEC-agent-plane-ml-dsa-chains §6).
+/// An ML-DSA pair of `section`, both or neither (SEC-post-quantum-hybrid §35).
 fn pair<'a>(
     section: &str,
     cert: Option<&'a PathBuf>,

@@ -1,7 +1,7 @@
 //! ML-DSA-65 CAs and the certificates they issue, built with `hivevm-pki` on its own subject and
-//! name types as the Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3,
-//! DEV-post-quantum-in-tls-pki §4), on the ML-DSA-65 the one test build carries
-//! (DEV-post-quantum-in-tls-pki §6): the unit tests of the Server, its integration tests and the
+//! name types as the Server's own ML-DSA client CA builds them (SEC-post-quantum-hybrid §32,
+//! SEC-post-quantum-hybrid §4), on the ML-DSA-65 the one test build carries
+//! (SEC-post-quantum-hybrid §6): the unit tests of the Server, its integration tests and the
 //! Client's interop test each take the part they need.
 #![allow(dead_code)]
 
@@ -102,7 +102,7 @@ impl MlDsaCa {
     }
 
     /// A host certificate naming `host` as the Server's signer does
-    /// (SEC-bootstrap-certificates-and-enrolment §11), living `life`.
+    /// (SEC-enrolment-bootstrap-or-token §17), living `life`.
     #[must_use]
     pub fn host_for(&self, host: &str, life: Duration) -> Issued {
         self.issue(
@@ -144,8 +144,8 @@ pub fn request(common_name: &str) -> (String, String) {
 }
 
 /// A request for a fresh ML-DSA-65 key that carries a renewal proof of the certificate
-/// `renewed_der`, signed by `sign` with that certificate's key (CLT-modes-and-gateway §18), PEM,
-/// and the new key, PEM.
+/// `renewed_der`, signed by `sign` with that certificate's key (CLT-modes-and-gateway-bounds §18),
+/// PEM, and the new key, PEM.
 #[must_use]
 pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (String, String) {
     use base64::Engine as _;

@@ -1,5 +1,5 @@
 //! A bootstrap identity opened from a bootstrap PKCS#12 file, the way the Client's install opens it
-//! (SEC-bootstrap-certificates-and-enrolment §15). The operator tool's `pki p12-extract` opens a file with the same reader
+//! (SEC-enrolment-bootstrap-or-token §26). The operator tool's `pki p12-extract` opens a file with the same reader
 //! (OPS-operator-program-fleetctl §24).
 
 use std::path::Path;
@@ -11,7 +11,7 @@ use hivevm_pki::pkcs12::{pem_block, OpenError};
 use super::BootstrapIdentity;
 
 /// The identity in `bytes`, the PKCS#12 file at `path`, under `password`, as PEM in memory
-/// (SEC-bootstrap-certificates-and-enrolment §15). The caller reads the file, through no link the service's account placed
+/// (SEC-enrolment-bootstrap-or-token §26). The caller reads the file, through no link the service's account placed
 /// and at most [`crate::pkcs12::MAX_FILE_BYTES`] of it
 /// (CLT-accounts-network-and-sysusers §11).
 ///
@@ -40,8 +40,8 @@ mod tests {
 
     /// A sealed bootstrap file opens to its certificate and key as PEM under its password; a
     /// wrong password is `WrongPassword`, and anything else is `Invalid`, naming the file
-    /// (SEC-bootstrap-certificates-and-enrolment §15).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// (SEC-enrolment-bootstrap-or-token §26).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_file_opens_under_its_password_alone() {
         let key = rcgen::KeyPair::generate().expect("key");

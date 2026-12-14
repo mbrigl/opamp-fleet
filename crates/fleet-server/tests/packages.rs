@@ -46,7 +46,7 @@ async fn spawn_with_packages() -> (TestServer, tempfile::TempDir) {
 }
 
 /// A host of the fleet on an Agent plane that requires a client certificate, as the binary serves
-/// it: its client presents a certificate naming the host (SEC-bootstrap-certificates-and-enrolment §11), so a download is
+/// it: its client presents a certificate naming the host (SEC-enrolment-bootstrap-or-token §17), so a download is
 /// tested for an offer (PKG-signed-packages-and-delivery).
 struct Member {
     client: reqwest::Client,
@@ -215,7 +215,7 @@ fn set_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     )
 }
 
-/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-bounded-input-capped-waits), which is where the
+/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-transports-bounded), which is where the
 /// `download_url` in an offer points and the one `/api/v1` route the Operator plane does not serve.
 fn download_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     format!(
@@ -430,10 +430,10 @@ async fn the_act_names_the_version_it_releases() {
     assert_eq!(served.as_ref(), b"old-binary");
 }
 
-/// SEC-tls13-bounded-input-capped-waits: the offered `download_url` is a path the Client resolves against **its own OpAMP
+/// SEC-tls13-transports-bounded: the offered `download_url` is a path the Client resolves against **its own OpAMP
 /// endpoint**, so the artifact has to be served by the listener the Agents already talk to — not by
 /// the Operator plane, which is where authentication is going and where no Agent will ever look.
-/// Verifies: PKG-signed-packages-and-delivery, SEC-tls13-bounded-input-capped-waits
+/// Verifies: PKG-signed-packages-and-delivery, SEC-tls13-transports-bounded
 #[tokio::test]
 async fn the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -574,8 +574,8 @@ async fn an_entry_needs_its_set_first() {
 
 /// The signature route takes the ML-DSA-65 signature beside the Ed25519 one and shows it on the
 /// entry; a write without it removes it, and one that is not hex or not 3 309 bytes is a `400`
-/// naming it (PKG-signatures-hybrid-ml-dsa §10).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// naming it (SEC-post-quantum-hybrid §25).
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn the_signature_route_takes_the_ml_dsa_signature_beside_the_ed25519_one() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -2057,8 +2057,8 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
 /// With `[packages] verification_key_ml_dsa` the signature route answers each entry's
 /// `signature_ml_dsa_state`: `valid` for an ML-DSA-65 signature over the statement, `invalid` for
 /// one over other bytes — stored all the same, because the Server only reports — and `missing`
-/// for an entry signed with Ed25519 alone (PKG-signatures-hybrid-ml-dsa §6 and §10).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// for an entry signed with Ed25519 alone (SEC-post-quantum-hybrid §21 and §25).
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stores_it() {
     use ring::rand::SecureRandom as _;
@@ -2916,8 +2916,8 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 /// An upload that stops arriving is answered `408` and leaves nothing staged behind: the floor
-/// on every body holds on the Operator plane's longest route too (SEC-tls13-bounded-input-capped-waits §18).
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// on every body holds on the Operator plane's longest route too (SEC-tls13-transports-bounded §24).
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -3169,7 +3169,7 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
 /// A member over its rate is answered `429` with `Retry-After: 30` and not served the artifact;
 /// once its bucket refills the download is served again, and the refusals counted no failure
 /// toward the failed-admission throttle, which here backs off after a single one.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
     hivevm_tls::install_ring_provider();
@@ -3517,7 +3517,7 @@ async fn put_floor(
 /// answers `GET /v1/package-floors` byte for byte as before, every floor with its Ed25519
 /// signature alone, and `GET /v1/package-floors/ml-dsa-65` with the floors that carry both, the
 /// others left out. A write without the ML-DSA-65 signature takes the floor off the second route.
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -3593,7 +3593,7 @@ async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
 /// `PUT /api/v1/package-floors/{agent_type}` takes `signature_ml_dsa` beside the signature: both
 /// are stored, outlive a restart and are listed with the floor's state; one that is not hex or not
 /// 3 309 bytes is refused naming it, and nothing changes.
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_floor_is_put_with_an_ml_dsa_signature() {
     let dir = tempfile::tempdir().expect("tempdir");

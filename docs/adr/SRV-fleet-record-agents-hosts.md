@@ -43,7 +43,7 @@ a live Agent bounces its process.
 **What a Host is.** The specification names the **Host**: what a client certificate the Server
 issued identifies, one Client installation that connects directly, a Gateway included. Its id is
 the SAN URI `urn:opamp-fleet:host:<id>` of its client certificate, and every renewal carries it on
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 
 - Every Agent reaching the Server over that certificate belongs to it. The Agents behind a Gateway
   belong to the Gateway's Host, because the Server sees only the Gateway's certificate.
@@ -112,7 +112,7 @@ We will hold the fleet record by these rules:
      of, unless the store holds `max_records` already.
      - The count is taken where the records are stored, in the step that creates the record.
      - So the Agent-record ceiling `max_agents` holds for every instance.
-       [SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md) counts
+       [SEC-tls13-transports-bounded §25](SEC-tls13-transports-bounded.md) counts
        it for the whole fleet.
      - A record stored already is answered as it is stored, and passes no bound.
    - `write_report(uid, &PersistedAgent)`: write the part of a stored record a report decides, as
@@ -290,7 +290,7 @@ We will hold the fleet record by these rules:
       - the subject values of the client certificate it was issued: country, state, locality,
         organization, organizational unit, organization identifier. Which of them a certificate
         carries is
-        [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)'s
+        [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)'s
         decision on carrying the bootstrap certificate's subject over; without it, none.
       - its Gateway mark;
       - the `instance_uid`s bound to it;
@@ -370,9 +370,9 @@ We will hold the fleet record by these rules:
     - A label whose key starts with `supervisor.` is refused (`400`) the same way, naming the key.
       That space is a Supervisor's own statement: the kinds its Client carries and the version of
       the Package it installed. See
-      [CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)
+      [CLT-client-measures §5](CLT-client-measures.md)
       and
-      [CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md).
+      [CLT-client-measures §10](CLT-client-measures.md).
       A label there would let a Selector match an Agent as if it stated one.
     - A label the record already holds in either space is ignored:
       - it enters no effective description (clause 18), so no Selector and no package match reads
@@ -431,7 +431,7 @@ We will hold the fleet record by these rules:
 - a Host for a machine the Server sees no certificate of;
 - labels or editable fields on a Host itself;
 - which subject values a certificate carries
-  ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
 - writing the host register incrementally instead of whole;
 - a global bound on the number of Hosts, which approvals and provisioned certificates already
   limit.
@@ -499,7 +499,7 @@ We will hold the fleet record by these rules:
 - **The Gateway adds the downstream host's id to what it forwards**, or **Gateway-set
   attributes.** This gives an exact, verified topology. But the Gateway would process instead of
   forward, which costs efficiency and the Gateway's simplicity
-  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The human rejected it.
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). The human rejected it.
 - **Virtual hosts behind a Gateway, keyed by Gateway and `host.id`.** They would give an
   approximate host list. Label inheritance covers the need without a second kind of Host, so the
   human dropped them.
@@ -528,9 +528,9 @@ We will hold the fleet record by these rules:
 - **Reserve `fleet.` alone, and match every label the record holds.** A label in the `supervisor.`
   space would then be set like any other and matched where the Agent reports no such key. That
   space is a Supervisor's own statement
-  ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)
+  ([CLT-client-measures §5](CLT-client-measures.md)
   and
-  [CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
+  [CLT-client-measures §10](CLT-client-measures.md)).
   A label there would let a Selector or a package match take an Agent for one that states a kind
   or a version it never stated.
 
@@ -570,7 +570,7 @@ We will hold the fleet record by these rules:
 - On the host a certificate names, renewal, and that a Gateway hides its downstream certificates:
   [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md);
   [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) on `supervisor.kind.*`;
-  [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md): `host.name`, `host.id`,
+  [CLT-client-measures](CLT-client-measures.md): `host.name`, `host.id`,
   `host.ip` and `host.mac` are reported attributes.
 - The code: `check_report` and `prune` in `crates/fleet-server/src/trust/revocation.rs`, the host
   minted at approval in `crates/fleet-server/src/fleet/approval.rs`, and `forget_agent` in

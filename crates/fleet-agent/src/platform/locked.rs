@@ -1,4 +1,4 @@
-//! The locked buffer of the Client's long-lived secrets (SEC-secrets-wiped-client-copies-locked): a
+//! The locked buffer of the Client's long-lived secrets (SEC-client-secrets-kept-close): a
 //! `Zeroizing` buffer whose pages are locked against swap while it holds the secret.
 //!
 //! [`Locked`] locks the pages of its buffer when the secret moves in: `mlock` on Unix,
@@ -32,7 +32,7 @@ pub enum SecretKind {
     /// The Basic password `[proxy] password_file` holds (CLT-proxy-tunnel-in-fleet-transport §7).
     ProxyPassword,
     /// The enrolment token `[enrolment] token_file` holds, held until the Client is enrolled
-    /// (SEC-enrolment-by-token §6).
+    /// (SEC-enrolment-bootstrap-or-token §31).
     EnrolmentToken,
 }
 
@@ -411,7 +411,7 @@ mod tests {
     /// A secret moved into the buffer is locked where it lies. At drop its bytes are wiped while
     /// the page is still locked, and the region is handed on to be unlocked after. That the page
     /// is unlocked then is `tests/locked_pages.rs`'s, a process no other locked buffer shares.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_locked_buffer_is_locked_while_held_and_unlocked_after_the_wipe() {
         let mut buffer = Locked::new(SecretKind::ArchiveKey, vec![0xA5_u8; 100]);
@@ -446,7 +446,7 @@ mod tests {
 
     /// A lock that fails keeps the secret, unlocked, and reports it once per process, naming the
     /// kind and, on Unix, the memory-lock limit.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_failed_lock_keeps_the_secret_and_reports_it() {
         fn refused(_: Region) -> io::Result<()> {
@@ -479,7 +479,7 @@ mod tests {
 
     /// Two buffers on one page keep it locked until the second is dropped. The regions lie where
     /// this process maps nothing, so no real page is counted.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_shared_page_is_unlocked_with_its_last_buffer() {
         fn granted(_: Region) -> io::Result<()> {

@@ -1,6 +1,6 @@
 //! A mutual TLS 1.3 handshake over pure ML-DSA-65 chains between two `hivevm-opamp` ends, in the
-//! one test build, whose `hivevm-tls` carries ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §1, §3, §9,
-//! §10, DEV-post-quantum-in-tls-pki §6): the tracer bullet of the certificates of H20. The ML-DSA
+//! one test build, whose `hivevm-tls` carries ML-DSA-65 (SEC-post-quantum-hybrid §30, §32, §38,
+//! §39, SEC-post-quantum-hybrid §6): the tracer bullet of the certificates of H20. The ML-DSA
 //! certificates are built with `x509-cert` and `ml-dsa`, which proves the builder before anything
 //! depends on it; the classical ones with `rcgen`.
 
@@ -212,7 +212,7 @@ fn connect(fleet: &Fleet, config: Arc<ClientConfig>) -> (ClientConnection, Serve
 /// A client that names the ML-DSA server CA and holds an ML-DSA client identity is shown the
 /// ML-DSA chain, and presents its own: both CertificateVerify messages are ML-DSA-65 and both
 /// chains are the ML-DSA ones.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn both_ends_authenticate_over_ml_dsa_65_chains() {
     let fleet = Fleet::new();
@@ -244,7 +244,7 @@ fn both_ends_authenticate_over_ml_dsa_65_chains() {
 
 /// A client that offers `0x0905` but names no ML-DSA CA is shown the classical chain: the
 /// offered schemes alone never choose it.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn offering_0x0905_without_naming_the_ca_is_shown_the_classical_chain() {
     let fleet = Fleet::new();
@@ -267,7 +267,7 @@ fn offering_0x0905_without_naming_the_ca_is_shown_the_classical_chain() {
 
 /// A classical client, whose provider knows no ML-DSA, is shown the classical chain and connects
 /// with its classical certificate as today.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn a_classical_client_connects_as_today() {
     let fleet = Fleet::new();
@@ -301,7 +301,7 @@ fn a_classical_client_connects_as_today() {
 /// A client that names the ML-DSA server CA but offers no `0x0905`, a classical stack holding
 /// this fleet's ML-DSA anchor among its roots, is shown the classical chain: naming the CA alone
 /// never chooses the ML-DSA chain either.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
     let fleet = Fleet::new();
@@ -330,7 +330,7 @@ fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
 
 /// A client whose ML-DSA certificate was issued by a CA the listener does not trust is refused,
 /// though it is signed with ML-DSA-65: the listener's roots decide, not the algorithm.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn an_ml_dsa_client_of_a_foreign_ca_is_refused() {
     let fleet = Fleet::new();

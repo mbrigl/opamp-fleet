@@ -50,7 +50,7 @@ pub async fn run<S: Session, X: StopSignal>(
     let mut reports = session.connected();
     let mut ended = Ended::Stopped;
     // Refusals in a row, `Unavailable` and throttling alike, wait at least the next step, so a
-    // Server that names no wait, or zero, is not polled at once (SEC-tls13-bounded-input-capped-waits §4); an exchange
+    // Server that names no wait, or zero, is not polled at once (SEC-tls13-transports-bounded §4); an exchange
     // that is answered starts the steps again.
     let mut refused = Backoff::new();
     'poll: loop {
@@ -304,7 +304,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-bounded-input-capped-waits); install the one
+    /// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-transports-bounded); install the one
     /// every binary installs, even though these exchanges are plaintext.
     fn install_ring_provider() {
         hivevm_tls::install_ring_provider();
@@ -474,7 +474,7 @@ mod tests {
     /// A Server that refuses every poll and names no wait is not polled at once: the waits grow
     /// along the backoff, 0.5 to 1 s, then 1 to 2 s, so 2.5 s hold three polls at most, where
     /// polling at once would send hundreds. Likewise after `503` with `Retry-After: 0`.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn refusals_that_name_no_wait_are_polled_at_growing_intervals() {
         let unavailable = {
@@ -634,7 +634,7 @@ mod tests {
     /// A response whose `Content-Length` states more than the limit is refused before its body
     /// arrives, and one without a length at the first chunk past the limit, though the server
     /// holds the connection open in both: the same words as a body read whole past the limit.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_response_past_the_limit_is_refused_without_waiting_for_its_end() {
         install_ring_provider();

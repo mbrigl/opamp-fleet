@@ -1,4 +1,4 @@
-//! Enrolment and the renewals after it, end to end (SEC-admission-bootstrap-ca-optional §8 and §10 and SEC-bootstrap-certificates-and-enrolment §9 and §10): the real
+//! Enrolment and the renewals after it, end to end (SEC-admission-bootstrap-ca-optional §8 and §10 and SEC-enrolment-bootstrap-or-token §14 and §16): the real
 //! Client binary enrols with a bootstrap certificate over mutual TLS, an operator approves its
 //! request, and it renews what it was issued — each step costing the register exactly one
 //! certificate.
@@ -41,7 +41,7 @@ async fn past(state: &AppState, after: u64) {
 /// A host enrols with a bootstrap certificate and an operator's approval, and then renews, over the
 /// WebSocket transport: the approval issues one certificate and the renewal one more. The request
 /// proves the bootstrap certificate it is queued under.
-/// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway
+/// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
 /// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() {
@@ -49,7 +49,7 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 }
 
 /// The same over plain HTTP polling.
-/// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway
+/// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
 /// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
@@ -222,10 +222,10 @@ async fn an_enrolment_needs_no_heartbeat() {
     .await;
 }
 
-/// The questionnaire's enrolment (SEC-bootstrap-certificates-and-enrolment §16) carries a host to its first certificate with
+/// The questionnaire's enrolment (SEC-enrolment-bootstrap-or-token §27) carries a host to its first certificate with
 /// the bootstrap pair where it lies: it returns once an operator approved the request, the issued
 /// certificate is in the state directory, and nothing was copied beside the configuration.
-/// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+/// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_nothing() {
     let served = Served::start(600).await;
@@ -392,8 +392,8 @@ async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
 
 /// A `bootstrap.p12` enrols as the pair does, from memory: the questionnaire's enrolment opens it
 /// under its password and stores the issued certificate, and the bootstrap key it decrypted is in
-/// no file it writes (SEC-bootstrap-certificates-and-enrolment §15 and §16).
-/// Verifies: SEC-bootstrap-certificates-and-enrolment
+/// no file it writes (SEC-enrolment-bootstrap-or-token §26 and §27).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
     const PASSWORD: &str = "a password of the operator";
@@ -481,13 +481,13 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
 /// with it: its request waits for the operator, who finds its key fingerprint in the Client's log,
 /// and the identity left stays until the issued certificate is stored. Then it is deleted, and
 /// only then does its Supervisor start: the stub it runs touches its marker
-/// (CLT-msi-enrols-in-one-step §4).
+/// (CLT-install-and-uninstall §14).
 ///
 /// The marker's absence while the request waits is read once the fingerprint is logged, which the
 /// connection writes after the Engine would have started a Supervisor. A start before the
 /// certificate would most often have touched it by then; one slower than the connection would
 /// slip past this read.
-/// Verifies: CLT-msi-enrols-in-one-step
+/// Verifies: CLT-install-and-uninstall
 #[tokio::test]
 async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
     let served = Served::start(600).await;
@@ -590,7 +590,8 @@ async fn enrol_and_renew(scheme: &str) {
             .map(|pending| pending.id.clone())
     })
     .await;
-    // The request proves the bootstrap certificate it was queued under (CLT-modes-and-gateway).
+    // The request proves the bootstrap certificate it was queued under
+    // (CLT-modes-and-gateway-bounds).
     let csr =
         std::fs::read(state_dir.join(fleet_agent::connection::tls::PENDING_CSR_FILE)).expect("csr");
     assert!(
@@ -680,8 +681,8 @@ fn token_file(dir: &Path, token: &str) -> std::path::PathBuf {
 /// enrols with the token, over `wss://` and over `https://`: its request is filed under the token,
 /// and once an operator approves it, the Client connects to the Agent plane with its issued
 /// certificate, its Agent appears in the fleet, and the token file is gone. The token never
-/// stands in the Client's log or state (SEC-enrolment-by-token §6).
-/// Verifies: SEC-enrolment-by-token
+/// stands in the Client's log or state (SEC-enrolment-bootstrap-or-token §31).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_enrols_by_its_token_and_then_connects_with_its_certificate() {
     for scheme in ["wss", "https"] {
@@ -740,8 +741,8 @@ async fn a_client_enrols_by_its_token_and_then_connects_with_its_certificate() {
 }
 
 /// A token file the Client cannot delete stays, and the Client says so in a warning naming it,
-/// and runs on with its issued certificate (SEC-enrolment-by-token §6).
-/// Verifies: SEC-enrolment-by-token
+/// and runs on with its issued certificate (SEC-enrolment-bootstrap-or-token §31).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
@@ -797,8 +798,8 @@ fn issued_by_the_client_ca(state_dir: &Path, dir: &Path) -> bool {
 /// A Server whose `[enrolment]` names `token_listen` and no `bootstrap_ca_file`
 /// (SEC-admission-bootstrap-ca-optional §17) enrols a Client by its token: once an operator
 /// approves, the Client holds a certificate of the client CA, and its next connection on the Agent
-/// plane is admitted as a member's (SEC-enrolment-by-token §5).
-/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token
+/// plane is admitted as a member's (SEC-enrolment-bootstrap-or-token §15).
+/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fleet_without_a_bootstrap_ca_enrols_by_token_and_admits_the_issued_certificate() {
     let served = Served::start_with_tokens_alone(600).await;
@@ -847,7 +848,7 @@ async fn a_fleet_without_a_bootstrap_ca_enrols_by_token_and_admits_the_issued_ce
 /// (SEC-admission-bootstrap-ca-optional §17). Over `https://`, whose poll of a second brings the
 /// rejection; the Server ends an enrolling WebSocket on its rejection, and the Client reconnects
 /// after a random delay of up to 30 s.
-/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token
+/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_request() {
     let served = Served::start_with_tokens_alone(600).await;
@@ -954,8 +955,8 @@ fn refused_start(config: &str, dir: &Path) -> String {
 
 /// The Client refuses to start on a token beside a bootstrap pair, naming the keys; on a token
 /// file over 256 bytes, or one others can read, naming the file; and on a plaintext enrolment
-/// endpoint off the loopback, naming `[enrolment] endpoint` (SEC-enrolment-by-token §6).
-/// Verifies: SEC-enrolment-by-token
+/// endpoint off the loopback, naming `[enrolment] endpoint` (SEC-enrolment-bootstrap-or-token §31).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[test]
 fn the_client_refuses_a_token_it_must_not_use_naming_why() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1027,8 +1028,8 @@ fn the_client_refuses_a_token_it_must_not_use_naming_why() {
 /// directory, writes the copy there readable by its owner alone, leaves the file given as it is,
 /// prints no token, and starts no service (CLT-accounts-network-and-sysusers §9). The Client then
 /// started as the operator's start of the service starts it enrols with the token, and deletes the
-/// copy once connected with its issued certificate (SEC-enrolment-by-token §6).
-/// Verifies: SEC-enrolment-by-token
+/// copy once connected with its issued certificate (SEC-enrolment-bootstrap-or-token §31).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
@@ -1157,8 +1158,8 @@ async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
 
 /// `service install` with an enrolment token and a bootstrap identity among the fleet's files
 /// fails before anything is written, naming the option and the bootstrap identity: the two are two
-/// ways in, and the install takes one (SEC-enrolment-by-token §6).
-/// Verifies: SEC-enrolment-by-token
+/// ways in, and the install takes one (SEC-enrolment-bootstrap-or-token §31).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[cfg(unix)]
 #[test]
 fn an_install_with_a_token_and_a_bootstrap_identity_writes_nothing() {

@@ -612,7 +612,7 @@ fn builder(
                 file,
             )?;
             // `object_store` takes the key as its own `String`: the copy is made at this call, and
-            // the one read is wiped when it is dropped (SEC-secrets-wiped-client-copies-locked §3
+            // the one read is wiped when it is dropped (SEC-client-secrets-kept-close §3
             // and §4).
             builder = builder
                 .with_access_key_id(key_id.clone())

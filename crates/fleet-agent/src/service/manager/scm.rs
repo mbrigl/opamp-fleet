@@ -1,6 +1,6 @@
-//! The Windows SCM backend of the service lifecycle (CLT-installed-service-capped-log): what the
+//! The Windows SCM backend of the service lifecycle (CLT-installed-service-and-layout): what the
 //! SCM is asked and reports, its command line, and the machine `Path` entry of a system install
-//! (CLT-windows-path-through-current).
+//! (CLT-install-and-uninstall).
 
 use super::*;
 
@@ -85,7 +85,7 @@ pub(super) fn command_line_arguments(line: &str) -> Vec<String> {
 }
 
 /// The `Path` entry a system registration put in place: the directory of the registered program,
-/// where that is the layout's `current` (CLT-windows-path-through-current). `None` where no
+/// where that is the layout's `current` (CLT-install-and-uninstall). `None` where no
 /// registration exists, and where it names another program.
 ///
 /// # Errors
@@ -104,7 +104,7 @@ pub(super) fn registered_path_entry(level: ServiceLevel) -> Result<Option<PathBu
         .map(Path::to_path_buf))
 }
 
-/// The machine `Path`, read and written as one value (CLT-windows-path-through-current).
+/// The machine `Path`, read and written as one value (CLT-install-and-uninstall).
 #[cfg(any(windows, test))]
 pub trait MachinePath {
     /// The value as stored.
@@ -120,7 +120,7 @@ pub trait MachinePath {
 }
 
 /// Adds `entry` to the machine `Path` where no entry equals it
-/// (CLT-windows-path-through-current §1).
+/// (CLT-install-and-uninstall §20).
 /// Returns a warning that names the entry where the change failed, and never fails itself: the
 /// service is registered all the same.
 #[cfg(any(windows, test))]
@@ -136,7 +136,7 @@ pub fn add_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
 }
 
 /// Removes every entry of the machine `Path` that equals `entry`, and nothing else
-/// (CLT-windows-path-through-current §2).
+/// (CLT-install-and-uninstall §21).
 /// Returns a warning that names the entry where the change failed, and never fails itself.
 #[cfg(any(windows, test))]
 #[must_use]
@@ -426,7 +426,7 @@ mod tests {
     /// The state directory the SCM's binary path name carries is read with the C runtime's
     /// splitting rules, by which `service-manager` quotes it: a path with spaces, a trailing
     /// backslash and an embedded quote come back as written.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it() {
         let line = r#"C:\ProgramData\opamp-fleet\current\supervisor.exe run --service --config "C:\Program Files\x\supervisor.toml" --state-dir "D:\fleet state\\""#;
@@ -482,7 +482,7 @@ mod tests {
 
     const CURRENT: &str = r"C:\ProgramData\opamp-fleet\current";
 
-    /// Verifies: CLT-windows-path-through-current
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn the_path_gains_current_once() {
         let entry = Path::new(CURRENT);
@@ -524,7 +524,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-windows-path-through-current
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn the_uninstall_removes_only_its_own_path_entry() {
         let entry = Path::new(CURRENT);
@@ -563,7 +563,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-windows-path-through-current
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_failed_path_change_is_a_warning() {
         let entry = Path::new(CURRENT);

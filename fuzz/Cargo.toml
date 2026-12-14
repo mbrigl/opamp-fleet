@@ -16,7 +16,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 hivevm-opamp = { path = "../crates/hivevm-opamp" }
 # With `post-quantum`, so the lengths of an ML-DSA-65 key and signature that `ml_dsa_verify`
-# splits its input by are built (SEC-agent-plane-ml-dsa-chains §3).
+# splits its input by are built (SEC-post-quantum-hybrid §32).
 hivevm-tls = { path = "../crates/hivevm-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
@@ -24,9 +24,9 @@ fleet-core = { path = "../crates/fleet-core" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
 # ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
 # `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
-# against (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
+# against (SEC-post-quantum-hybrid §32, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
 # the renewal proofs through this crate and has no `post-quantum` feature of its own
-# (DEV-post-quantum-in-tls-pki §2).
+# (SEC-post-quantum-hybrid §2).
 hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }
 hivevm-archive = { path = "../crates/hivevm-archive" }
 # With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source

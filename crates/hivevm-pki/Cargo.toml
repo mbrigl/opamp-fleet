@@ -24,10 +24,11 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 issue = ["dep:time"]
 # A password-protected PKCS#12 file of one key and its certificate, sealed and opened over bytes,
 # and one PEM block written from DER in a buffer wiped on drop (DEV-ten-crates-drivers-apart §17,
-# §24; SEC-bootstrap-certificates-and-enrolment §4 and §15).
+# §24; SEC-enrolment-bootstrap-or-token §4 and §26).
 pkcs12 = ["dep:p12-keystore", "dep:pkcs12", "dep:pkcs5", "dep:der", "dep:base64"]
-# ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-agent-plane-ml-dsa-chains
-# §1, §3). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
+# ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-post-quantum-hybrid
+# §30, §32). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on
+# drop.
 post-quantum = ["dep:ml-dsa", "dep:x509-cert", "ml-dsa/pkcs8", "ml-dsa/rand_core", "ml-dsa/zeroize"]
 
 [dependencies]
@@ -42,7 +43,7 @@ hex.workspace = true
 ring.workspace = true
 # The date type rcgen speaks, which the clock skew of an issued certificate is given in.
 time = { workspace = true, optional = true }
-# Every PEM or DER copy of a private key is wiped on drop (SEC-secrets-wiped-client-copies-locked).
+# Every PEM or DER copy of a private key is wiped on drop (SEC-client-secrets-kept-close).
 zeroize.workspace = true
 # The error enum of the crate (DEV-ten-crates-drivers-apart §31).
 thiserror.workspace = true

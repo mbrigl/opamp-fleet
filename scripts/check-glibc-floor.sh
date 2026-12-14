@@ -5,7 +5,7 @@
 # Named binaries are only checked: the Linux rows of .github/workflows/release.yml pass the two
 # they built. With none named, it first builds the Client with cargo-zigbuild for
 # x86_64-unknown-linux-gnu.2.28, with the post-quantum feature the release builds with
-# (PKG-signatures-hybrid-ml-dsa §14), as the 'release-build-glibc-floor' job of
+# (SEC-post-quantum-hybrid §29), as the 'release-build-glibc-floor' job of
 # .github/workflows/ci.yml does on every pull request. Without cargo-zigbuild or Zig, or off
 # x86_64 Linux, that build says so and skips, except in a CI run (CI=true), where it fails.
 #

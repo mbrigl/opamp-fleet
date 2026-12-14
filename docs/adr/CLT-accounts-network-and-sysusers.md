@@ -15,7 +15,7 @@ configurations. The account that starts a program is therefore the most a compro
 misconfigured Server reaches on a host.
 
 A Managed Process is code the Supervisor does not vouch for
-([CLT-agent-and-gateway-measures §8](CLT-agent-and-gateway-measures.md)).
+([CLT-client-measures §8](CLT-client-measures.md)).
 Under the Client's own account it reads everything the Client reads: the whole `state_dir` with
 the Client's private key `client-key.pem`, the `config/` of every other Supervisor, and the
 Client's environment through `/proc`. It can rewrite its own `program/` and so outlast the next
@@ -103,7 +103,7 @@ Forces:
 
 The enrolment that `service install` and `service config` run connects to the Server with the
 bootstrap identity the administrator provided
-([SEC-bootstrap-certificates-and-enrolment §16](SEC-bootstrap-certificates-and-enrolment.md)). Its
+([SEC-enrolment-bootstrap-or-token §27](SEC-enrolment-bootstrap-or-token.md)). Its
 endpoint and trust (`[tls] ca_file`) stand in `supervisor.toml`, which the questionnaire or
 `--endpoint` wrote. That file and the CA copy beside it lie in the data root, which the service's
 account owns (clause 1). Clause 11 keeps a privileged step from going through a link the account
@@ -124,9 +124,9 @@ Four runs enrol, and they differ in what the administrator said:
   Its defaults come from the file, and the administrator sees and confirms each.
 - **`service install --endpoint` writing a new file:** the administrator names the endpoint. The
   CA comes from beside the program
-  ([SEC-bootstrap-certificates-and-enrolment §17](SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token §28](SEC-enrolment-bootstrap-or-token.md)).
 - **`service install --endpoint` over an existing file:** the file is kept as it is
-  ([CLT-installed-service-capped-log §24](CLT-installed-service-capped-log.md)), so the service
+  ([CLT-installed-service-and-layout §24](CLT-installed-service-and-layout.md)), so the service
   runs with its endpoint, not the one named. The MSI's custom action runs this way on an upgrade
   that is given an endpoint. The Linux packages' `postinst` only prints the command for the
   administrator.
@@ -134,7 +134,7 @@ Four runs enrol, and they differ in what the administrator said:
   with a bootstrap identity beside the program enrols with what the file says.
 
 The `.msi`'s properties and the `service install` command lines it runs are decided by
-[CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md). This record keeps the rest of
+[CLT-install-and-uninstall §11](CLT-install-and-uninstall.md). This record keeps the rest of
 the MSI: its dialogs, its custom actions, its removal and its `UpgradeCode`.
 
 ## Decision
@@ -284,7 +284,7 @@ placed.
     | | delivers | after install | before removal |
     |---|---|---|---|
     | `.deb` / `.rpm` | `/usr/libexec/<PRODUCT_NAME>/supervisor` and `/usr/lib/sysusers.d/<PRODUCT_NAME>.conf` (clause 3) | the account `<PRODUCT_NAME>` where it is missing (clause 3), then `… service install --run-as <PRODUCT_NAME>` where no unit is registered, `… service install` where one is | `service stop`, then `service uninstall` |
-    | `.msi` | `INSTALLFOLDER\supervisor.exe` | the `service install` command line of [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md) | `service stop`, then `service uninstall` |
+    | `.msi` | `INSTALLFOLDER\supervisor.exe` | the `service install` command line of [CLT-install-and-uninstall §11](CLT-install-and-uninstall.md) | `service stop`, then `service uninstall` |
 
     - **No package ships a systemd unit, a `LaunchDaemon` or an MSI `ServiceInstall` element.** The
       `sysusers.d` entry of clause 3 is the one file beside the program. The packaging leaves
@@ -322,9 +322,9 @@ placed.
       owns outside the two roots, such as a Managed Process's output, would otherwise pass to
       whichever account later gets the same uid.
     - **The removal is the package's.** `service uninstall` itself deletes nothing
-      ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)), unless the
+      ([CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md)), unless the
       operator passes `--purge`
-      ([CLT-uninstall-purges-guarded-roots §2](CLT-uninstall-purges-guarded-roots.md)).
+      ([CLT-install-and-uninstall §24](CLT-install-and-uninstall.md)).
     - **Re-staging skips the write when the staged binary already holds the running bytes.**
       `service install` invoked through the symlink runs from the very file it would overwrite,
       and Linux refuses that (`ETXTBSY`).
@@ -358,7 +358,7 @@ placed.
      manifest. Staging skips the write when the staged binary already holds the same bytes,
      because an install arriving through the `PATH` symlink runs from that file.
    - **The state directory** is the one
-     [CLT-installed-service-capped-log §14](CLT-installed-service-capped-log.md) decides.
+     [CLT-installed-service-and-layout §14](CLT-installed-service-and-layout.md) decides.
    - **Absolute paths.** Every path is absolute at install time.
      - The registered command line is `run --service --config <abs> --state-dir <abs>`.
      - Where a process account is registered, `--agents-socket <abs> --process-uid <uid>` follows
@@ -373,7 +373,7 @@ placed.
    reloads the manager's configuration. The unit holds:
    - `[Unit]`:
      - `Description=<PRODUCT_NAME>`. The display name stays where
-       [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md) puts prose.
+       [CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md) puts prose.
      - Where a process account is registered, `Wants=<PRODUCT_NAME>-agents.service` and
        `After=<PRODUCT_NAME>-agents.service` (clause 17).
      - In the Client's unit always `Wants=network-online.target` and
@@ -384,7 +384,7 @@ placed.
        escaped, a `%` is written `%%` and a `$` is written `$$`. So any absolute path reaches the
        program as it was given.
      - `Restart=on-failure`, and `RestartSec=` set to the restart delay the SCM's recovery
-       actions use ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)).
+       actions use ([CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md)).
      - `User=` set to the account of clause 1, and the directives of clause 8.
    - `[Install]`: `WantedBy=multi-user.target`.
 
@@ -415,7 +415,7 @@ placed.
        the Client account's SID.
      - It starts automatically.
      - Like the Client's own entry, it carries the recovery actions of
-       [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md). That is one
+       [CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md). That is one
        restart after the restart delay, repeated for every failure, and run on a reported failure
        too.
      - It carries its display name and a Description.
@@ -457,7 +457,7 @@ placed.
      - `ProtectKernelLogs=`: `dmesg` readers need the kernel log.
      - `ProtectClock=`: it implies a device allow-list.
      - `ProtectHostname=`: a UTS namespace would freeze the host name the Client reports
-       ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)).
+       ([CLT-client-measures §5](CLT-client-measures.md)).
      - `ProtectProc=`: process inputs read other users' `/proc` entries.
      - `RestrictAddressFamilies=` and `SystemCallFilter=`: Managed Processes use netlink, raw and
        packet sockets and arbitrary system calls.
@@ -482,7 +482,7 @@ placed.
      succeeded, it starts again what ran before it. A first install finds nothing to stop and
      starts nothing.
    - An install that left a bootstrap identity for the service starts the service, so that it
-     enrols ([CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md)).
+     enrols ([CLT-install-and-uninstall §13](CLT-install-and-uninstall.md)).
 
     The post-install prints the two remaining steps:
 
@@ -495,12 +495,12 @@ placed.
       configuration that `service install` refuses to overwrite once it exists.
     - **The first step is `--interactive`, not `--endpoint` alone.** `--interactive` asks for the
       client identity and for the bootstrap identity found beside the program
-      ([SEC-bootstrap-certificates-and-enrolment §14](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token §25](SEC-enrolment-bootstrap-or-token.md)).
       The Client refuses at startup a configuration that holds only an endpoint. Printing
       `--endpoint` as the whole first step would present an unauthenticated Client as the default.
     - **The scripted form follows the two steps.** The post-install prints the scripted form of a
       packaged host's enrolment
-      ([SEC-bootstrap-certificates-and-enrolment §19](SEC-bootstrap-certificates-and-enrolment.md)):
+      ([SEC-enrolment-bootstrap-or-token §30](SEC-enrolment-bootstrap-or-token.md)):
       `--endpoint` with `--fleet-files`, and for a `bootstrap.p12` `--bootstrap-password-file`.
       This is the way to enrol without a terminal.
     - **The manual alternative names the identity and no credential.** The post-install also
@@ -563,11 +563,11 @@ placed.
         renumber.
     - **The properties.** Which properties the MSI takes, which dialog asks for each, and the
       `service install` command line each gives are decided by
-      [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
+      [CLT-install-and-uninstall §11](CLT-install-and-uninstall.md).
     - **`INSTALLFOLDER` is one directory the operator configures**, holding only the delivered
       payload. The layout and the state directory go to `%ProgramData%\<PRODUCT_NAME>`, and no
       root reaches the command line
-      ([CLT-installed-service-capped-log §12](CLT-installed-service-capped-log.md)). An uninstall
+      ([CLT-installed-service-and-layout §12](CLT-installed-service-and-layout.md)). An uninstall
       so empties the folder, and the configuration survives where Windows expects data.
     - **The properties are public.** All names are upper-case and listed `Secure`. Windows
       Installer resets private properties between the UI and execute sequences. `Secure` lets the
@@ -585,7 +585,7 @@ placed.
       - It is one action per set of flags, each under its condition on the properties, so that no
         flag passes an empty value. The loader rejects `--endpoint ""`, while no flag is the
         ordinary install that configures later. Which flags each carries is
-        [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
+        [CLT-install-and-uninstall §11](CLT-install-and-uninstall.md).
     - **Stop and unregister run only on a real removal.**
       - `service stop` and then `service uninstall` run best-effort, before `RemoveFiles`, under
         the condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE`.
@@ -598,7 +598,7 @@ placed.
       as an upgrade of 1.2.3 by it, and a new one strands every installed host. It is paired with
       `MajorUpgrade`, and the `ProductCode` is regenerated per build.
     - **The client identity.** What the MSI asks for it, and what `EndpointDlg` says of it, are
-      decided by [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
+      decided by [CLT-install-and-uninstall §11](CLT-install-and-uninstall.md).
 
 11. **No privileged step goes through a link the account can place.** The rule covers every
     read, write, rename, removal, mode change and change of the owning account by
@@ -631,7 +631,7 @@ placed.
       root's own, which clause 13 settles.
     - For one deeper beneath a root, the components between the root and its parent are followed
       too. The check of what lies beneath a root
-      ([CLT-installed-service-capped-log §15](CLT-installed-service-capped-log.md)) inspects them
+      ([CLT-installed-service-and-layout §15](CLT-installed-service-and-layout.md)) inspects them
       before the install writes anything.
 
 13. **On Windows, a data root or layout root that is a reparse point is refused, and the data root
@@ -640,7 +640,7 @@ placed.
     `FILE_SHARE_DELETE` from their first write to their last. On Linux and macOS a root's name
     lies in a directory only root writes, and is followed. This refusal is a check of its own. It
     stands beside the check of what lies beneath a root
-    ([CLT-installed-service-capped-log §15](CLT-installed-service-capped-log.md)), which does not
+    ([CLT-installed-service-and-layout §15](CLT-installed-service-and-layout.md)), which does not
     inspect the roots.
 
 14. **A file with a second hard link is skipped and named.** Another name for it may stand
@@ -939,14 +939,14 @@ placed.
 
     An install grants and withdraws the process account's rights in the data root, the layout
     root and the state directory alone. A Supervisors' root outside them is the operator's
-    ([CLT-installed-service-capped-log §16](CLT-installed-service-capped-log.md)). The install
+    ([CLT-installed-service-and-layout §16](CLT-installed-service-and-layout.md)). The install
     leaves it as it is and names it in a warning.
 
 22. **A program inherits nothing of the Client's.** Its environment is built in this order:
     - the second service's own environment;
     - the block's `env`, laid over it;
     - the Supervisor Endpoint's token, last
-      ([CLT-modes-and-gateway §28](CLT-modes-and-gateway.md)).
+      ([CLT-modes-and-gateway-bounds §39](CLT-modes-and-gateway-bounds.md)).
 
     On Linux and macOS the second service's own environment has `HOME`, `USER` and `LOGNAME` set
     to the process account's. On Windows it is the environment the SCM gives the second service
@@ -993,7 +993,7 @@ placed.
       - Otherwise `supervisor_dir` must not be or hold `state_dir`.
       - The Client refuses at startup a block that would break either rule. An offered set that
         carries one fails as a whole
-        ([CLT-server-manages-set-and-logging §2](CLT-server-manages-set-and-logging.md)).
+        ([CLT-supervisor-set-and-log-level §2](CLT-supervisor-set-and-log-level.md)).
     - **On every host.** The rule holds with a process account or without one. A purge of such a
       Supervisor would delete the Client's own entry. Its share would expose that entry to the
       process account's group.
@@ -1158,14 +1158,14 @@ placed.
 - macOS sandboxing, and an account of the macOS Client's own. Its first registration stays root,
   since macOS has no virtual account and a package would have to create an account there.
 - Account creation by the binary; directives for user-scope units; a confined SELinux policy
-  module ([CLT-installed-service-capped-log §12](CLT-installed-service-capped-log.md)).
+  module ([CLT-installed-service-and-layout §12](CLT-installed-service-and-layout.md)).
 - Moving a host that runs as root or `LocalSystem` to the unprivileged account automatically; an
   operator does that with `--run-as`. The MSI's command lines, which name no account and so take
   the default of clause 1.
 - The trust boundary an administrator crosses when running the account-owned binary through the
   `PATH` symlink (see *Consequences*).
 - Which directory is the state directory, and whether `supervisor.toml` may name it
-  ([CLT-installed-service-capped-log §14](CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout §14](CLT-installed-service-and-layout.md)).
 - The `[tls]` files and the CA an operator places outside the roots and the state directory.
   Clause 30 bounds how a privileged enrolment reads them.
 - A `[logging] dir` that clause 32 leaves as it is, which only the service's own run uses.
@@ -1195,7 +1195,7 @@ placed.
   account's (clause 21); `[tls] cert_file` and `key_file`, which an enrolment does not present
   while a bootstrap identity stands in; whether an unanswered run enrols at all.
 - The `.msi`'s properties, the command lines they give `service install`, and the client identity
-  in its dialog ([CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md)).
+  in its dialog ([CLT-install-and-uninstall §11](CLT-install-and-uninstall.md)).
 
 ## Latitude
 
@@ -1255,7 +1255,7 @@ None.
   `/opt/<PRODUCT_NAME>`, so the self-update would end. `NoNewPrivileges=` and `RestrictSUIDSGID=`
   are implied and cannot be turned off, which breaks `sudo` and setuid plugins. The persistent
   identity of the installed service rules it out too
-  ([CLT-installed-service-capped-log §13](CLT-installed-service-capped-log.md)). Rejected.
+  ([CLT-installed-service-and-layout §13](CLT-installed-service-and-layout.md)). Rejected.
 - **Only sandbox, and keep root.** This confines a root service a little. Under root the
   directives that would matter (`ProtectSystem=`, `NoNewPrivileges=`, `CapabilityBoundingSet=`)
   are the ones that break the agents root was kept for. The account is what bounds a

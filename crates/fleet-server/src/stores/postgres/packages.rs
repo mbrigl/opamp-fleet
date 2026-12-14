@@ -166,7 +166,7 @@ impl PackageBackend for PgPackageBackend {
     ) -> Result<Signed, PackageError> {
         let (id, platform) = (id.clone(), platform.clone());
         // The ML-DSA-65 signature in its nullable column, written as given
-        // (PKG-signatures-hybrid-ml-dsa §10): a write of the Ed25519 signature alone clears it.
+        // (SEC-post-quantum-hybrid §25): a write of the Ed25519 signature alone clears it.
         let (sha256, signature, signature_ml_dsa) = (
             hex::encode(content_hash),
             signature.map(<[u8]>::to_vec),
@@ -502,7 +502,7 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
             )));
         }
     }
-    // The ML-DSA-65 signature stands beside an Ed25519 one (PKG-signatures-hybrid-ml-dsa §10).
+    // The ML-DSA-65 signature stands beside an Ed25519 one (SEC-post-quantum-hybrid §25).
     // A Server of 0.8.10 on the same schema removes an Ed25519 signature and leaves the column
     // it does not know: such a half is read as absent, warned at every load that meets it, and
     // fails no load.
@@ -754,7 +754,7 @@ mod tests {
         assert_eq!(loaded(&*open()), [shown(&signed)]);
     }
 
-    /// The pair on either store (PKG-signatures-hybrid-ml-dsa §10): an entry's Ed25519 and
+    /// The pair on either store (SEC-post-quantum-hybrid §25): an entry's Ed25519 and
     /// ML-DSA-65 signatures are written and loaded back as the pair; a write of the Ed25519
     /// signature alone removes the ML-DSA-65 one; new bytes on the entry remove both.
     fn pair_contract(open: &dyn Fn() -> Box<dyn PackageBackend>) {
@@ -806,14 +806,14 @@ mod tests {
         assert_eq!(stored(&*open()), (None, None), "new bytes remove both");
     }
 
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, SRV-state-stores-contract-pair
+    /// Verifies: SEC-post-quantum-hybrid, SRV-state-stores-contract-pair
     #[test]
     fn the_pair_is_kept_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         pair_contract(&|| Box::new(FsPackageBackend::open(dir.path()).expect("open")));
     }
 
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, SRV-state-stores-contract-pair
+    /// Verifies: SEC-post-quantum-hybrid, SRV-state-stores-contract-pair
     #[test]
     fn the_pair_is_kept_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -842,8 +842,8 @@ mod tests {
 
     /// A row a Server of 0.8.10 leaves on the shared schema, its Ed25519 signature removed and the
     /// ML-DSA-65 one it does not know left behind, loads: the ML-DSA-65 half is read as absent
-    /// (PKG-signatures-hybrid-ml-dsa §10). Runs only where a database is named.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §25). Runs only where a database is named.
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_signature_an_older_server_left_alone_is_read_as_absent() {
         let Some(test) = TestDatabase::named() else {

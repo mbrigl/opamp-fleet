@@ -21,7 +21,7 @@
 
 // DEV-ten-crates-drivers-apart §5, §29.
 
-// SEC-tls13-bounded-input-capped-waits §18; SEC-writes-held-to-pace-floor §5.
+// SEC-tls13-transports-bounded §24; SEC-tls13-transports-bounded §31.
 
 use std::future::Future;
 use std::time::Duration;
@@ -159,7 +159,7 @@ impl Upgrade {
                 let upgraded = match on_upgrade.await {
                     Ok(upgraded) => {
                         // What waits for the peer from here is the session's
-                        // (SEC-writes-held-to-pace-floor §5).
+                        // (SEC-tls13-transports-bounded §31).
                         if let Some(WriteFloor(writes)) = &writes {
                             writes.upgraded();
                         }
@@ -351,7 +351,7 @@ where
     /// bounds end, not `cut`. The cut that ended the session may be what sent the close. Raced
     /// against the read, that cut would drop the socket at once, and a peer that still sends could
     /// read a reset instead of the close.
-    // SEC-writes-held-to-pace-floor §4.
+    // SEC-tls13-transports-bounded §30.
     pub async fn close(&mut self, frame: Option<CloseFrame>, cut: impl Future<Output = ()>) {
         tokio::select! {
             biased;
@@ -372,7 +372,7 @@ where
     /// and it is bound by [`CLOSE_DRAIN_TIME`] besides, so a peer that does not read holds the
     /// session for at most that and the drain's own bound. On a connection that ended without a
     /// close frame the send fails, and nothing follows it.
-    // SEC-writes-held-to-pace-floor §4.
+    // SEC-tls13-transports-bounded §30.
     pub async fn answer_close(&mut self, cut: impl Future<Output = ()>) {
         tokio::select! {
             biased;

@@ -47,10 +47,10 @@ enum Tree {
 
 fn main() -> ExitCode {
     // reqwest is built with `rustls-no-provider`, which refuses to construct a TLS client until a
-    // process-wide provider exists (SEC-tls13-bounded-input-capped-waits).
+    // process-wide provider exists (SEC-tls13-transports-bounded).
     hivevm_tls::install_ring_provider();
     // Whether this build carries ML-DSA-65: without it every ML-DSA option is refused
-    // (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5).
+    // (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid §5).
     let ml_dsa_65 = hivevm_pki::ml_dsa::available();
     let result = match Cli::parse().tree {
         Tree::Package(command) => package::run(command, ml_dsa_65).map(|()| 0),
@@ -110,13 +110,13 @@ mod tests {
         );
         assert!(
             Cli::try_parse_from(["opamp-fleetctl", "pki", "bootstrap-cert", "--out", "b"]).is_err(),
-            "the Server issues bootstrap certificates (SEC-bootstrap-certificates-and-enrolment)"
+            "the Server issues bootstrap certificates (SEC-enrolment-bootstrap-or-token)"
         );
     }
 
     /// `pki init --ml-dsa` asks for the ML-DSA-65 key pair, and a fleet needs none
-    /// (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn pki_init_takes_ml_dsa() {
         let init = |extra: &[&str]| {
@@ -152,8 +152,8 @@ mod tests {
     }
 
     /// `keygen --ml-dsa` writes the seed to its own default file, and both forms of `sign` take
-    /// `--ml-dsa-key` (PKG-signatures-hybrid-ml-dsa §4 and §13).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// `--ml-dsa-key` (SEC-post-quantum-hybrid §19 and §28).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn keygen_takes_ml_dsa_and_the_artifact_form_of_sign_takes_its_key() {
         let keygen = |args: &[&str]| {
@@ -199,8 +199,8 @@ mod tests {
 
     /// Where the build carries no ML-DSA-65, passed as absent, every ML-DSA option still parses
     /// and is then refused naming the option and the feature, before anything is read or written
-    /// (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_every_ml_dsa_option_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -240,7 +240,7 @@ mod tests {
                 Tree::Package(command) => package::run(command, false).expect_err(option),
                 Tree::Pki(command) => pki::run(command, false).expect_err(option),
             };
-            // Today's text, verbatim (DEV-post-quantum-in-tls-pki §5).
+            // Today's text, verbatim (SEC-post-quantum-hybrid §5).
             assert_eq!(
                 error,
                 format!(

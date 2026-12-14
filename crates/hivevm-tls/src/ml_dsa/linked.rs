@@ -9,7 +9,7 @@
 //! one for the readers of certificates and requests. A key is ML-DSA-65 alone: a public key, a
 //! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
 
-// DEV-post-quantum-in-tls-pki §1, §4; DEV-ten-crates-drivers-apart §25.
+// SEC-post-quantum-hybrid §1, §4; DEV-ten-crates-drivers-apart §25.
 
 use std::sync::{Arc, LazyLock};
 
@@ -113,7 +113,7 @@ impl KeyProvider for Keys {
             if let Some(key) = seed_of(pkcs8.secret_pkcs8_der()) {
                 let key = MlDsaKey::new(key)?;
                 // The PKCS#8 holds the seed in clear; it goes once the key is expanded
-                // (SEC-secrets-wiped-client-copies-locked).
+                // (SEC-client-secrets-kept-close).
                 drop(zeroize::Zeroizing::new(key_der));
                 return Ok(Arc::new(key));
             }
@@ -133,7 +133,7 @@ fn seed_of(pkcs8: &[u8]) -> Option<hivevm_pki::ml_dsa::MlDsaKey> {
 
 /// An ML-DSA-65 signing key of `hivevm-pki` and the DER of its public key. Its seed and its
 /// expanded key are wiped when the last signer that holds it is dropped.
-// SEC-secrets-wiped-client-copies-locked.
+// SEC-client-secrets-kept-close.
 struct MlDsaKey {
     key: Arc<hivevm_pki::ml_dsa::MlDsaKey>,
     spki: Vec<u8>,
@@ -209,7 +209,7 @@ impl Signer for MlDsaSigner {
 ///
 /// # Errors
 /// Returns an error when an ML-DSA CA cannot be trusted.
-// SEC-agent-plane-ml-dsa-chains §11.
+// SEC-post-quantum-hybrid §40.
 #[cfg(feature = "client")]
 pub(crate) fn anchored_verifier(
     anchors: &[rustls::pki_types::CertificateDer<'static>],
@@ -302,7 +302,7 @@ mod tests {
     use super::*;
 
     /// This crate's ML-DSA-65 lengths are `hivevm-pki`'s, the one source of them.
-    /// Verifies: DEV-ten-crates-drivers-apart, DEV-post-quantum-in-tls-pki
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-post-quantum-hybrid
     #[test]
     fn the_ml_dsa_65_lengths_are_those_of_hivevm_pki() {
         assert_eq!(PUBLIC_KEY_LEN, hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
@@ -348,7 +348,7 @@ mod tests {
 
     /// A signature by an ML-DSA-65 key verifies with the provider's algorithm; one flipped bit, a
     /// key of ML-DSA-44's or ML-DSA-87's length and a signature of their lengths do not.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_algorithm_verifies_ml_dsa_65_alone() {
         let (key, _) = key();
@@ -384,7 +384,7 @@ mod tests {
 
     /// The provider's algorithms keep `ring`'s and add ML-DSA-65 under `0x0905` alone; ML-DSA-44
     /// and ML-DSA-87 have neither an algorithm nor a scheme.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_provider_maps_0x0905_to_ml_dsa_65_beside_ring() {
         let ring = crate::ring().signature_verification_algorithms;
@@ -405,7 +405,7 @@ mod tests {
 
     /// An ML-DSA-65 key in the PKCS#8 `seed` form loads and signs with `0x0905`, and what it
     /// signs verifies under its public key; a classical key still loads through `ring`.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_seed_form_key_loads_and_signs_with_0x0905_and_a_classical_key_still_loads() {
         let (key, pkcs8) = key();
@@ -436,7 +436,7 @@ mod tests {
 
     /// A PKCS#8 key that is not ML-DSA-65 in the `seed` form, a truncated seed among them, is no
     /// ML-DSA key and goes to `ring`, which refuses it.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_key_not_in_the_seed_form_is_not_read_as_ml_dsa() {
         let (_, pkcs8) = key();
@@ -458,7 +458,7 @@ mod tests {
     /// the key it loads wipes on drop is held by
     /// `an_ml_dsa_key_round_trips_through_pem_and_is_known_by_its_public_key` in
     /// `crates/hivevm-pki/src/key.rs`.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_loaded_key_wipes_its_seed_and_expanded_key_on_drop() {
         fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>(_: &T) {}

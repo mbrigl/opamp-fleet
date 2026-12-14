@@ -168,7 +168,7 @@ mod tests {
 
     /// A compressed report after a gap in `sequence_num` asks for the full state; the next number
     /// does not, and a full report never does.
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
     #[test]
     fn a_compressed_report_after_a_gap_asks_for_the_full_state() {
         assert!(Sequence::of(Some(4), &report(6, false)).report_full_state);
@@ -275,7 +275,7 @@ mod tests {
 
     /// `Unavailable` carries the `instance_uid`, the capabilities, the message and the wait it is
     /// given, and a wait past `u64::MAX` nanoseconds saturates rather than wraps.
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
     #[test]
     fn unavailable_carries_its_fields_and_a_saturated_wait() {
         let reply = unavailable(&[7; 16], 0x3, "busy", Duration::from_secs(30));

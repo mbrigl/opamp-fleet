@@ -13,8 +13,8 @@
 //! What a listener writes is held to the same floor: while bytes wait for the peer, it must take
 //! [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the connection ends.
 
-// SEC-tls13-bounded-input-capped-waits §18; DEV-ten-crates-drivers-apart §5;
-// SEC-writes-held-to-pace-floor §1.
+// SEC-tls13-transports-bounded §24; DEV-ten-crates-drivers-apart §5;
+// SEC-tls13-transports-bounded §27.
 
 use std::collections::HashMap;
 use std::future::Future as _;
@@ -338,7 +338,7 @@ impl Messages {
 /// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
 /// pauses while the socket takes what it is offered, and while a body waits on its own source.
 /// One window below the floor cuts the whole connection.
-// SEC-writes-held-to-pace-floor §1, §2.
+// SEC-tls13-transports-bounded §27, §28.
 pub(crate) struct Writes {
     pace: Pace,
     peer: Option<SocketAddr>,
@@ -684,7 +684,7 @@ impl Writes {
     }
 
     /// Logs the cut and tells the application.
-    // SEC-writes-held-to-pace-floor §5.
+    // SEC-tls13-transports-bounded §31.
     fn tell(&self) {
         let write = if self.upgraded.load(Ordering::Acquire) {
             StalledWrite::WebSocket
@@ -755,7 +755,7 @@ const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 ///
 /// Over TLS it sits above the TLS stream, where the frames are plain. A connection that does not
 /// open with the HTTP/2 preface is passed through untouched.
-// SEC-writes-held-to-pace-floor §1.
+// SEC-tls13-transports-bounded §27.
 pub(crate) struct H2Meter<S> {
     inner: S,
     writes: Option<Arc<Writes>>,
@@ -1199,7 +1199,7 @@ pub(crate) fn slice_of(pace: Pace) -> usize {
 }
 
 /// Holds every response body to its connection's write floor.
-// SEC-writes-held-to-pace-floor §1.
+// SEC-tls13-transports-bounded §27.
 pub(crate) async fn responses(request: Request, next: Next) -> Response {
     let Some(WriteFloor(writes)) = request.extensions().get::<WriteFloor>().cloned() else {
         return next.run(request).await;
@@ -1312,7 +1312,7 @@ mod tests {
     /// What the socket took before any write waited is not credited to the first window: the
     /// floor counts from the first waiting byte. A connection that took megabytes and then stops
     /// taking is cut a window after its writes first wait, not two.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn bytes_taken_before_a_write_waits_do_not_count_for_its_first_window() {
         let pace = Pace {
@@ -1337,7 +1337,7 @@ mod tests {
     /// A body whose clock has run a whole window, and which then waits on its source before the
     /// connection's task judged the window, is judged on that task's next turn. The timer of the
     /// window's end has woken that task already. Its clock does not have to run again first.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn a_body_window_paused_after_its_end_is_judged_without_its_clock() {
         let pace = Pace {
@@ -1379,7 +1379,7 @@ mod tests {
     /// A response opens its stream with HEADERS that do not end it, and its stream ends once the
     /// whole DATA frame with END_STREAM is written, or a RST_STREAM is. Only DATA payload counts as
     /// bytes written to the peer, by stream: a PING's does not.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn http2_frames_open_and_end_their_streams() {
         let mut bytes = frame(H2Frames::HEADERS, 0x4, 1, &[0x88]);
@@ -1409,7 +1409,7 @@ mod tests {
 
     /// The peer's END_STREAM ends only its request: the response goes on, so only the peer's
     /// RST_STREAM ends a stream for the floor. Its HEADERS begin a stream.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_peers_end_stream_leaves_the_response_open() {
         let mut peer = H2Frames {
@@ -1475,7 +1475,7 @@ mod tests {
     /// size and moves with each change of it, and each window grows by WINDOW_UPDATE and shrinks
     /// by the DATA written. A responding stream is blocked while its window or the connection's is
     /// spent, and once blocked, the DATA written to it is counted for the floor.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn the_peers_windows_block_its_streams_as_h2_keeps_them() {
         let mut wire = Wire::new();
@@ -1543,7 +1543,7 @@ mod tests {
 
     /// A WINDOW_UPDATE the peer sends before the response begins counts toward the stream's
     /// window, and the meter keeps windows for no more streams than h2 lets the peer have open.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn the_meter_keeps_windows_for_the_streams_h2_keeps() {
         let mut wire = Wire::new();
@@ -1585,7 +1585,7 @@ mod tests {
     /// A stream whose body has ended while its last frames wait in h2 behind a spent window is held
     /// to the floor until its last frame is written: with no DATA written to it for a window, the
     /// connection is cut. A tail that drains before the window ends is not.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_stream_whose_body_ended_is_judged_until_its_last_frame_is_written() {
         let pace = Pace {
@@ -1625,7 +1625,7 @@ mod tests {
     /// A blocked stream whose body waits on its own source has nothing waiting for the peer: while
     /// a tail drains above the floor beside it, the connection is kept, though that stream is
     /// written nothing for a window.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_blocked_stream_whose_body_waits_on_its_source_is_borne() {
         let pace = Pace {
@@ -1655,7 +1655,7 @@ mod tests {
     /// A peer that strands one stream's tail is cut, however much it takes of another stream:
     /// each blocked stream is judged on its own DATA. A stream the peer's windows do not hold is
     /// not judged, whatever it is written.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_stranded_tail_is_cut_whatever_the_peer_takes_of_another_stream() {
         let pace = Pace {

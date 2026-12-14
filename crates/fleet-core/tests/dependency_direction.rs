@@ -16,12 +16,12 @@
 //! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
 //! crate of this project.
 //!
-//! The `post-quantum` feature of DEV-post-quantum-in-tls-pki: no product names it in code, only
+//! The `post-quantum` feature of SEC-post-quantum-hybrid: no product names it in code, only
 //! the programs declare it, as a forwarding to `hivevm-pki` and `hivevm-tls`, no product takes the
 //! crates behind it as a normal or build dependency or requires it of a test target, and production
 //! code passes each capability check the run-time answer of `hivevm-pki` or `hivevm-tls`.
 //!
-//! The driver of DEV-ui-tests-drive-headless-chromium §1: chromiumoxide is a dev-dependency of
+//! The driver of DEV-tests-nextest-events-chromium §12: chromiumoxide is a dev-dependency of
 //! `fleet-server` alone, without its default features and without `fetcher`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -99,16 +99,16 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
             ("key", Adapter),
             // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
-            // build; with `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
+            // build; with `post-quantum`, `ml-dsa` (SEC-post-quantum-hybrid §4).
             ("ml_dsa", Adapter),
             // A certificate and its key sealed in and opened from a PKCS#12 file, and DER framed as
             // PEM, with `p12-keystore`, only with `pkcs12`.
             ("pkcs12", Adapter),
             // The subject and the subject alternative names an ML-DSA-65 request and CA take, in
-            // every build and with no dependency (DEV-post-quantum-in-tls-pki §4).
+            // every build and with no dependency (SEC-post-quantum-hybrid §4).
             ("ml_dsa::names", Adapter),
             // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`,
-            // only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // only with `post-quantum` (SEC-post-quantum-hybrid).
             ("ml_dsa::linked", Adapter),
             // A certificate read and verified, with `x509-parser` and `ring`.
             ("read", Adapter),
@@ -123,13 +123,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // behind `client`.
             ("client", Adapter),
             // Whether the provider verifies and loads ML-DSA-65, and the issuer of a certificate
-            // read from DER, in every build (DEV-post-quantum-in-tls-pki §4).
+            // read from DER, in every build (SEC-post-quantum-hybrid §4).
             ("ml_dsa", Adapter),
             // ML-DSA-65 in the TLS provider, with rustls' traits and `hivevm-pki`'s key, only with
-            // `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // `post-quantum` (SEC-post-quantum-hybrid).
             ("ml_dsa::linked", Adapter),
             // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
-            // (SEC-key-exchange-hybrid-ml-kem).
+            // (SEC-post-quantum-hybrid).
             ("x25519_mlkem768", Adapter),
         ],
     ),
@@ -224,9 +224,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("naming", Core),
             ("package", Core),
             // The check of a package signature pair, with `ring` and `hivevm-pki`
-            // (PKG-signatures-hybrid-ml-dsa).
+            // (SEC-post-quantum-hybrid).
             ("package::pair", Adapter),
-            // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.
+            // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its binding to `p12-keystore`.
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),
             // What the Server and the operator program do alike on a PKCS#11 token, with
@@ -247,7 +247,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
-            // The root of a group (SRV-server-grouped-by-concern §2): it declares the group's
+            // The root of a group (SRV-server-grouped-and-ranked §2): it declares the group's
             // modules.
             ("domain", Core),
             ("trust", Core),
@@ -258,11 +258,11 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // What the binary runs as an instance: its lease, its planes and the revocations of
             // the other instances, wired together.
             ("instance", Root),
-            // The Agent plane's use cases (SRV-server-grouped-by-concern §4). It reads certificates
+            // The Agent plane's use cases (SRV-server-grouped-and-ranked §4). It reads certificates
             // and CSRs through `ca` and `tls` and waits on timers, as the code it took from
             // `transport` did, so it is no core module; what it may not name is `PLANE_REACH`'s.
             ("agent_plane::agent_cases", Adapter),
-            // The Operator plane's use cases (SRV-server-grouped-by-concern §4). It checks the
+            // The Operator plane's use cases (SRV-server-grouped-and-ranked §4). It checks the
             // plane's credential through `credentials` and reads the request's headers, as the
             // guard it took from `api` did, so it is no core module either.
             ("operator_plane::operator_cases", Adapter),
@@ -397,7 +397,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::restart", Core),
             ("packages::update", Core),
             // The Client's hash-chained record of its security decisions, in files of the state
-            // directory (SEC-client-audit-record-chained).
+            // directory (SEC-audit-records-chained).
             ("observability", Adapter),
             ("observability::audit", Adapter),
             ("cli", Adapter),
@@ -414,7 +414,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::floors", Adapter),
             ("gateway::policy", Core),
             ("gateway::pool", Adapter),
-            // The downstream hosts' buckets, read against the Gateway's clock (CLT-gateway-rate-limits-hosts).
+            // The downstream hosts' buckets, read against the Gateway's clock (CLT-modes-and-gateway-bounds).
             ("gateway::rate", Adapter),
             ("gateway::registry", Adapter),
             ("gateway::revocations", Adapter),
@@ -423,11 +423,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("platform::host", Adapter),
             ("packages::install", Adapter),
             // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
-            // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
+            // Unix and `VirtualLock` on Windows (SEC-client-secrets-kept-close).
             ("platform::locked", Adapter),
             ("observability::logging", Adapter),
             ("packages", Adapter),
-            // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
+            // The marks a process of the Client sets on itself at its start
+            // (SEC-client-secrets-kept-close).
             ("platform::process_marks", Adapter),
             ("reconfigure", Adapter),
             ("service", Adapter),
@@ -477,7 +478,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("package", Adapter),
             ("pki", Adapter),
             // The ML-DSA-65 CAs and server certificates, with `x509-cert` through
-            // `hivevm_pki::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // `hivevm_pki::ml_dsa`, only with `post-quantum` (SEC-post-quantum-hybrid).
             ("pki::ml_dsa", Adapter),
             ("signing", Adapter),
             ("token", Adapter),
@@ -486,7 +487,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 ];
 
 /// The external crates the core may name: data formats, codecs, the logging facade, the buffer a
-/// secret is wiped from on drop (SEC-secrets-wiped-client-copies-locked), and the derive of a
+/// secret is wiped from on drop (SEC-client-secrets-kept-close), and the derive of a
 /// library's error types (DEV-ten-crates-drivers-apart §31) — none of them reaches a file, a
 /// socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
@@ -553,7 +554,7 @@ fn roles_of(krate: &str) -> &'static [(&'static str, Role)] {
 }
 
 /// The adapters the core may name, as it names `zeroize`. The locked buffer of the Client's
-/// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-client-copies-locked):
+/// long-lived secrets is a buffer whose pages it locks (SEC-client-secrets-kept-close):
 /// the lock reaches no file, socket, process or clock, but it calls `libc` and Windows, so its
 /// module is an adapter.
 const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "platform::locked")];
@@ -1755,7 +1756,7 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
 }
 
 /// The features of chromiumoxide that turn on `fetcher`, the download of a browser
-/// (DEV-ui-tests-drive-headless-chromium §1): itself, its optional crate, and each feature that
+/// (DEV-tests-nextest-events-chromium §12): itself, its optional crate, and each feature that
 /// names a feature of that crate.
 const CHROMIUMOXIDE_FETCHING: &[&str] = &[
     "fetcher",
@@ -1766,7 +1767,7 @@ const CHROMIUMOXIDE_FETCHING: &[&str] = &[
     "zip8",
 ];
 
-/// What the manifest `manifest` of `krate` breaks of DEV-ui-tests-drive-headless-chromium §1:
+/// What the manifest `manifest` of `krate` breaks of DEV-tests-nextest-events-chromium §12:
 /// chromiumoxide named by another crate than `fleet-server` or in another table than its
 /// `[dev-dependencies]`, at the top or for a target, with its default features, or with a feature
 /// of [`CHROMIUMOXIDE_FETCHING`]. A dependency taken with `workspace = true` is read with its
@@ -1831,9 +1832,9 @@ fn chromiumoxide_breaks(krate: &str, manifest: &str, inherited: &toml::Table) ->
 
 /// chromiumoxide is a dev-dependency of `fleet-server` alone, without its default features and
 /// without `fetcher`, so no test downloads a browser and no product links the driver
-/// (DEV-ui-tests-drive-headless-chromium §1). The lockfile holds no `chromiumoxide_fetcher`,
+/// (DEV-tests-nextest-events-chromium §12). The lockfile holds no `chromiumoxide_fetcher`,
 /// whichever manifest would turn it on.
-/// Verifies: DEV-ui-tests-drive-headless-chromium
+/// Verifies: DEV-tests-nextest-events-chromium
 #[test]
 fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
     let inherited = workspace_dependencies();
@@ -1860,7 +1861,7 @@ fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
     );
     assert!(
         broken.is_empty(),
-        "chromiumoxide breaks DEV-ui-tests-drive-headless-chromium §1: {broken:#?}"
+        "chromiumoxide breaks DEV-tests-nextest-events-chromium §12: {broken:#?}"
     );
     assert!(
         !locked_crates().contains("chromiumoxide_fetcher"),
@@ -3487,7 +3488,7 @@ mod tests { pub use zeroize::Zeroizing; }
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
     let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
     let src = r#"//! Reads OpAMP frames (DEV-ten-crates-drivers-apart §27).
-// SEC-tls13-bounded-input-capped-waits §4: why the bound is what it is.
+// SEC-tls13-transports-bounded §4: why the bound is what it is.
 /// See [the record](../../docs/adr/README.md) and `server.toml`.
 pub fn f() -> Result<(), String> { Ok(()) }
 pub struct S;
@@ -3749,7 +3750,7 @@ fn no_adapter_names_the_composition_roots_kept_from_adapters() {
     );
 }
 
-/// What each module of a plane may not name in the Server (SRV-server-grouped-by-concern §4), by
+/// What each module of a plane may not name in the Server (SRV-server-grouped-and-ranked §4), by
 /// module, with its submodules: an endpoint module names neither the other plane's use cases nor the
 /// other plane's endpoints, a use-case module names neither the other plane's use cases nor an
 /// endpoint, and `answers`, which both endpoints use, names neither plane.
@@ -3790,7 +3791,7 @@ const PLANE_REACH: &[(&str, &[&str])] = &[
 ];
 
 /// The modules that reach no state, with their submodules: the endpoint modules, which reach it
-/// only through their own plane's use-case module (SRV-server-grouped-by-concern §4), and
+/// only through their own plane's use-case module (SRV-server-grouped-and-ranked §4), and
 /// `answers`, which both endpoints use.
 const STATELESS: &[&str] = &[
     "agent_plane::transport",
@@ -3799,7 +3800,7 @@ const STATELESS: &[&str] = &[
 ];
 
 /// The Server's types that hold state, and its ports, which no endpoint module names
-/// (SRV-server-grouped-by-concern §4). The list is kept by hand: a new type that holds state, or a
+/// (SRV-server-grouped-and-ranked §4). The list is kept by hand: a new type that holds state, or a
 /// new port, is added here when it is written.
 const STATE_HOLDERS: &[&str] = &[
     "AppState",
@@ -3878,7 +3879,7 @@ fn plane_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
 /// `agent_cases`, `api` through `operator_cases`, neither names the other plane's modules nor a
 /// type that holds state, and the use-case modules do not name each other.
 ///
-/// Verifies: SRV-server-grouped-by-concern
+/// Verifies: SRV-server-grouped-and-ranked
 #[test]
 fn each_plane_reaches_the_core_through_its_own_use_cases() {
     let reexports = reexports();
@@ -3920,7 +3921,7 @@ fn each_plane_reaches_the_core_through_its_own_use_cases() {
     );
 }
 
-/// The groups of the Server and their ranks, from the bottom (SRV-server-grouped-by-concern §1).
+/// The groups of the Server and their ranks, from the bottom (SRV-server-grouped-and-ranked §1).
 /// The two planes share a rank and never name each other.
 const SERVER_GROUPS: &[(&str, u8)] = &[
     ("domain", 1),
@@ -3933,7 +3934,7 @@ const SERVER_GROUPS: &[(&str, u8)] = &[
 ];
 
 /// The modules of the Server's crate root, which composes the groups and may name every one
-/// (SRV-server-grouped-by-concern §1 and §3).
+/// (SRV-server-grouped-and-ranked §1 and §3).
 const SERVER_ROOT: &[&str] = &[
     "",
     "main",
@@ -3955,7 +3956,7 @@ fn server_group(module: &str) -> Option<(&'static str, u8)> {
 }
 
 /// What the shipped code `src` of the Server's module `module` names of another group that
-/// SRV-server-grouped-by-concern refuses: a module below a group's interface, from a group or the
+/// SRV-server-grouped-and-ranked refuses: a module below a group's interface, from a group or the
 /// crate root (§2); a group of the same or a higher rank, or the crate root's modules and items,
 /// from a group (§3). Each finding is the module reached and the reason.
 fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
@@ -4003,9 +4004,9 @@ fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
 
 /// Every module of the Server belongs to a group or to the crate root; outside the tests, a group
 /// names of another group only its root and the modules the root declares, and only a group ranked
-/// below it, the listed exceptions aside.
+/// below it, with no exception.
 ///
-/// Verifies: SRV-server-grouped-by-concern
+/// Verifies: SRV-server-grouped-and-ranked
 #[test]
 fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
     let src = crates_dir().join("fleet-server").join("src");
@@ -4022,7 +4023,7 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
         if server_group(&module).is_none() && !SERVER_ROOT.contains(&module.as_str()) {
             homeless.push(module.clone());
         }
-        // No edge is excepted (SRV-server-grouped-by-concern §8).
+        // No edge is excepted (SRV-server-grouped-and-ranked §6).
         for (_, finding) in group_reach(&module, &fs::read_to_string(&file).unwrap()) {
             found.push(finding);
         }
@@ -4117,7 +4118,7 @@ fn the_plane_check_finds_what_a_plane_may_not_name() {
     );
 }
 
-/// The contexts of the Server's fleet core, from the bottom (SRV-fleet-contexts-call-by-rank §1):
+/// The contexts of the Server's fleet core, from the bottom (SRV-server-grouped-and-ranked §7):
 /// the module root first, each context naming only those before it. A submodule of a context
 /// takes the context's rank.
 const FLEET_RANKS: &[&str] = &[
@@ -4131,7 +4132,7 @@ const FLEET_RANKS: &[&str] = &[
     "fleet::session",
 ];
 
-/// The submodules of `fleet` that only the tests build, and so have no rank (§6).
+/// The submodules of `fleet` that only the tests build, and so have no rank (§12).
 const FLEET_TEST_ONLY: &[&str] = &["fleet::fixtures"];
 
 /// The context of `fleet` that `module` lies in: the root itself, or its submodule `module` is
@@ -4282,13 +4283,13 @@ fn fleet_root_imports(root: &[Located], reexports: &Reexports) -> BTreeMap<Strin
 }
 
 /// What the shipped code `src` of `module`, a ranked module of `fleet`, names at or above its own
-/// context's rank (SRV-fleet-contexts-call-by-rank §2 and §3): a method of `methods`, by the
+/// context's rank (SRV-server-grouped-and-ranked §8 and §9): a method of `methods`, by the
 /// context that defines it on `AppState`, called on `self`, `Self::` or `AppState::`; a path or a
 /// `use` that leads into such a context, through a re-export or not; and, in the root, a name its
 /// `use` declarations bring in from one, in `imports`. The root's own `pub use` declarations are
 /// not its code.
 ///
-/// Its limits, which review covers (SRV-fleet-contexts-call-by-rank, *Consequences*):
+/// Its limits, which review covers (SRV-server-grouped-and-ranked, *Consequences*):
 /// - it resolves `super::` from the file's module, so a `mod` with a body inside a context,
 ///   outside the tests, would have its paths resolved one level off; no context has one;
 /// - it collects methods from blocks written `impl AppState` or `impl … for AppState` alone, not
@@ -4373,7 +4374,7 @@ fn rank_breaches(
 /// defines at or above the caller's rank, and no path, `use` or name through the root that leads
 /// into one. Every submodule of `fleet` outside the tests has a rank.
 ///
-/// Verifies: SRV-fleet-contexts-call-by-rank
+/// Verifies: SRV-server-grouped-and-ranked
 #[test]
 fn each_fleet_context_names_only_the_contexts_ranked_below_it() {
     let reexports = reexports();
@@ -4512,7 +4513,7 @@ fn the_rank_check_finds_a_context_naming_one_above_it() {
 // ----------------------------------
 
 /// The products: every workspace crate but `hivevm-pki` and `hivevm-tls`, the two whose code
-/// changes with `post-quantum` (DEV-post-quantum-in-tls-pki §1, §2).
+/// changes with `post-quantum` (SEC-post-quantum-hybrid §1, §2).
 const PRODUCTS: &[&str] = &[
     "hivevm-opamp",
     "hivevm-opamp-connect",
@@ -4526,15 +4527,15 @@ const PRODUCTS: &[&str] = &[
 ];
 
 /// The programs, each with a `post-quantum` feature that forwards to [`FORWARDING`] and gates no
-/// code of its own (DEV-post-quantum-in-tls-pki §3).
+/// code of its own (SEC-post-quantum-hybrid §3).
 const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
 
 /// What a program's `post-quantum` feature names, and nothing else
-/// (DEV-post-quantum-in-tls-pki §3).
+/// (SEC-post-quantum-hybrid §3).
 const FORWARDING: &[&str] = &["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"];
 
 /// The crates only `hivevm-pki` and `hivevm-tls` take, behind the feature: no product names one as
-/// a normal or build dependency (DEV-post-quantum-in-tls-pki §2).
+/// a normal or build dependency (SEC-post-quantum-hybrid §2).
 const POST_QUANTUM_CRATES: &[&str] = &["ml-dsa", "x509-cert", "libcrux-ml-kem"];
 
 /// The line of each `feature = "post-quantum"` the Rust source `src` names, in a `cfg`, a `cfg!`, a
@@ -4576,7 +4577,7 @@ fn package_named<'a>(key: &'a str, value: &'a toml::Value, inherited: &'a toml::
         .unwrap_or(key)
 }
 
-/// What the manifest `manifest` of the product `krate` breaks of DEV-post-quantum-in-tls-pki: a
+/// What the manifest `manifest` of the product `krate` breaks of SEC-post-quantum-hybrid: a
 /// `post-quantum` feature on a crate that is no program, a program's feature that is not
 /// [`FORWARDING`], a crate of [`POST_QUANTUM_CRATES`] as a normal or build dependency, at the top
 /// or for a target, and a test, example or bench target that requires the feature.
@@ -4652,8 +4653,8 @@ fn manifest_breaks(krate: &str, manifest: &str, inherited: &toml::Table) -> Vec<
 }
 
 /// No source, test, example or build script of a product names `feature = "post-quantum"`
-/// (DEV-post-quantum-in-tls-pki §2).
-/// Verifies: DEV-post-quantum-in-tls-pki
+/// (SEC-post-quantum-hybrid §2).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn no_product_names_the_post_quantum_feature_in_code() {
     let mut found = Vec::new();
@@ -4678,15 +4679,15 @@ fn no_product_names_the_post_quantum_feature_in_code() {
     assert!(
         found.is_empty(),
         "a product names the post-quantum feature, which only hivevm-pki and hivevm-tls may \
-         (DEV-post-quantum-in-tls-pki §2): {found:#?}"
+         (SEC-post-quantum-hybrid §2): {found:#?}"
     );
 }
 
 /// The feature lives in `hivevm-pki` and `hivevm-tls`: every other workspace crate is a product;
 /// only the programs declare the feature, as the forwarding alone; no product takes `ml-dsa`,
 /// `x509-cert` or `libcrux-ml-kem` as a normal or build dependency; and no test target of one
-/// requires the feature (DEV-post-quantum-in-tls-pki §2, §3).
-/// Verifies: DEV-post-quantum-in-tls-pki
+/// requires the feature (SEC-post-quantum-hybrid §2, §3).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn the_products_declare_no_post_quantum_code_and_the_programs_only_forward() {
     let mut classified: BTreeSet<String> = PRODUCTS.iter().map(|p| p.to_string()).collect();
@@ -4728,7 +4729,7 @@ impl Answer {
 const CAPABILITY: &str = "ml_dsa_65";
 
 /// Every capability check of the products, by crate and function name, and the answer production
-/// code must pass it (DEV-post-quantum-in-tls-pki §5). A check is a function of shipped code with
+/// code must pass it (SEC-post-quantum-hybrid §5). A check is a function of shipped code with
 /// the parameter `ml_dsa_65: bool`; a new one fails until it is given its answer here, and an entry
 /// whose function is gone fails until it is removed. The checks of a package or floor signature
 /// and of `opamp-fleetctl`'s options take `hivevm-pki`'s answer; those of the TLS material, the
@@ -5137,9 +5138,9 @@ fn workspace_dependencies_of(krate: &str, inherited: &toml::Table) -> Vec<String
 
 /// Production code passes each capability check the run-time answer of `hivevm-pki` or `hivevm-tls`
 /// the check is due, never a literal, so a build without the feature refuses as today and one
-/// with it does not (DEV-post-quantum-in-tls-pki §5). Every check the products' shipped code
+/// with it does not (SEC-post-quantum-hybrid §5). Every check the products' shipped code
 /// defines has its answer in [`CAPABILITY_CHECKS`], and every entry there names a check.
-/// Verifies: DEV-post-quantum-in-tls-pki
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn production_passes_each_capability_check_its_run_time_answer() {
     let inherited = workspace_dependencies();
@@ -5188,7 +5189,7 @@ fn production_passes_each_capability_check_its_run_time_answer() {
     assert!(
         found.is_empty(),
         "production code passes a capability check something other than its run-time answer \
-         (DEV-post-quantum-in-tls-pki §5): {found:#?}"
+         (SEC-post-quantum-hybrid §5): {found:#?}"
     );
 }
 

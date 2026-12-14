@@ -8,12 +8,12 @@
 ## Context
 
 **A fleet that enrols by token alone needs no bootstrap CA.**
-[SEC-enrolment-by-token §1](SEC-enrolment-by-token.md) puts `token_listen` into the `[enrolment]`
-section of `server.toml`. Were `bootstrap_ca_file` required there, an operator who enrols every
-host by token would still have to make a bootstrap CA. The Agent plane would then trust that CA in
-every handshake, though no host ever presents a certificate from it. A root that nobody needs is
-still a root: whoever holds its key, or a certificate it issued, reaches the enrolment path of the
-Agent plane. Q-1, *Secure by default*, asks for no more trust than a configuration uses.
+[SEC-enrolment-bootstrap-or-token §9](SEC-enrolment-bootstrap-or-token.md) puts `token_listen` into
+the `[enrolment]` section of `server.toml`. Were `bootstrap_ca_file` required there, an operator who
+enrols every host by token would still have to make a bootstrap CA. The Agent plane would then trust
+that CA in every handshake, though no host ever presents a certificate from it. A root that nobody
+needs is still a root: whoever holds its key, or a certificate it issued, reaches the enrolment path
+of the Agent plane. Q-1, *Secure by default*, asks for no more trust than a configuration uses.
 
 **What the human decided on 2026-12-09.**
 
@@ -31,7 +31,7 @@ in its handshake. It asks that the Server admit an Agent only over an unrevoked 
 fleet's client CA, and that a certificate speak only for the Agents of its own host. The
 [specification](../SPECIFICATION.md)'s Strategy *Security before convenience* and Q-1 *Secure by
 default* ask for a refusal that names the setting wherever a configuration would weaken this. TLS
-([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)) protects the
+([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)) protects the
 channel and authenticates nobody.
 
 Q-2 asks that every wait, connection count and queue a peer can grow is capped. Admission keeps
@@ -47,7 +47,7 @@ with a bootstrap certificate the Server already trusts, and leaves the distribut
 certificate out of scope. The specification forbids the Server to hand a host the private key of
 its client certificate: that key is made on the host. The bootstrap key is the one key the Server
 makes, and it is good only to ask for enrolment
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 
 **The Agent plane.** The client certificate is issued per host, lives 30 days, is renewed
 automatically and can be revoked one at a time. It proves both that a peer belongs to the fleet
@@ -65,8 +65,9 @@ see *Alternatives considered*. Forces that shape admission:
   time with `AgentIdentification`. A certificate whose validity depended on matching it would die
   on a re-key the Server itself initiated.
 - **A Gateway terminates.** A Client in Gateway Mode reads OpAMP to fold many Agents onto few
-  connections ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)), so the certificate the Server
-  sees belongs to the Gateway. The Gateway's own handshake is what proves a downstream peer.
+  connections ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)), so the certificate
+  the Server sees belongs to the Gateway. The Gateway's own handshake is what proves a downstream
+  peer.
 - **A Client updates itself.** A Client may start with a `supervisor.toml` written for an earlier
   version, by the self-update of
   [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md), with nobody at the host.
@@ -99,7 +100,7 @@ Server MUST verify that the instance_uid field in AgentToServer message matches 
 the CSR fields"*, so an Agent cannot ask for a certificate in another Agent's name. It prescribes
 no field: the `instance_uid` may sit in *"one of the CSR fields (or part of the field)"*. The
 subject of an issued certificate is descriptive
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)): the
+([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)): the
 Server does not require it to match `instance_uid` and drops requested SANs. That alone would
 leave the conditional MUST unmet, since a CSR that *does* carry an `instance_uid` would be signed
 whatever it carries.
@@ -131,14 +132,14 @@ list:
   key (clause 10). A host that renewed shortly before its old certificate was revoked would carry
   on with the new one.
 - **A Gateway hides its downstream certificates.** The Server sees the Gateway's certificate on a
-  pooled upstream connection ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The downstream
-  certificate stays on the downstream hop, and nothing of the downstream Agent's proof reaches the
-  Server.
+  pooled upstream connection ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). The
+  downstream certificate stays on the downstream hop, and nothing of the downstream Agent's proof
+  reaches the Server.
 
 **The CA keys.** The certificate is worth only what the key that signs it is worth. The Server
 signs two kinds of certificate: as the local client CA it signs every host certificate (clause
 8), and as the bootstrap CA it issues bootstrap certificates on request
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 
 - A key kept as a file is a PKCS#8 PEM file that `opamp-fleetctl pki init` writes into the
   Server's directory and the Server reads unattended, unencrypted
@@ -211,7 +212,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 4. **What the Server offers reaches only admitted members.** The Server sends a
    connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
    whose certificate the client CA issued. An enrolment connection
-   ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md))
+   ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md))
    receives no offer but the certificate it asked for.
 5. **Client certificates on both transports, required in the TLS handshake.**
    - `[tls] client_ca_file` in `server.toml` is required. The Server refuses a configuration
@@ -220,7 +221,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      roots are the client CA and, while `[enrolment]` names a `bootstrap_ca_file`, the bootstrap CA
      (clause 17).
    - The client CA file may hold a classical and an ML-DSA client CA
-     ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §35](SEC-post-quantum-hybrid.md)).
    - A peer presenting no certificate, or one that chains to neither, fails the handshake and
      reaches no handler.
    - `PeerCertificate` carries the handshake's certificate into the request. `/v1/opamp` still
@@ -240,11 +241,11 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - The stored pair outranks the file, the same precedence persisted connection settings have.
      Deleting it reverts to what the operator wrote.
    - The Client writes the private key `0600` on Unix. On Windows it inherits the state
-     directory's ACL ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
+     directory's ACL ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)).
 8. **The Server signs CSRs as a local CA while `[client_ca]` is configured.**
    - `[client_ca]` names `cert_file`, `validity_days` and the CA's key.
    - `validity_days` defaults to 30. `0` is refused, and so is a value above 90
-     ([SEC-client-certificate-life-bounded §1](SEC-client-certificate-life-bounded.md)).
+     ([SEC-enrolment-bootstrap-or-token §19](SEC-enrolment-bootstrap-or-token.md)).
    - A month bounds what a certificate stolen unnoticed is good for. Renewal starts at two thirds
      of the life (clause 10), so a host has the last ten days of a 30-day certificate to renew on
      its own.
@@ -253,7 +254,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      the two keys.
    - `[client_ca]` may name an ML-DSA pair beside the classical key. The pair in its place waits
      for the deferred move of the fleet to ML-DSA
-     ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §35](SEC-post-quantum-hybrid.md)).
    - The key is its own, never the listener's, because the CA key is the fleet's trust anchor.
    - The Server declares `AcceptsConnectionSettingsRequest` only while the section is present.
    - A Client that holds no Server-issued certificate, or holds one in its renewal window,
@@ -263,9 +264,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - The Server signs a CSR at once on a connection whose certificate chains to the client CA. A
      CSR on an enrolment connection waits for an operator
-     ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+     ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
    - A move to ML-DSA waits for an operator too, once the deferred move of the fleet is under way
-     ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)), in two cases:
+     ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)), in two cases:
      - its chain is not rooted in an approved enrolment;
      - it is not the Host's first move.
    - The Server refuses a renewal of either kind when the register holds the renewed certificate
@@ -277,12 +278,12 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 9. **A bootstrap certificate carries a host to its first CSR, and an operator approves it.** The
    bootstrap CA issues it, never the client CA, and the Server tells it apart from an issued one by
    that issuer. The Server issues it
-   ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). Any
+   ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). Any
    number may be valid at once, one per customer, site or batch as the operator chooses, because
    none opens anything on its own. It needs an open enrolment window
    ([SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md)) and an operator's
    approval
-   ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+   ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
    A short validity limits its reach. Handing it to a host is the operator's job.
 10. **Renewal starts at two thirds of the validity, and the old certificate stays until the new
     one is proved.** The Client asks again once its certificate is two thirds through its life. It
@@ -299,15 +300,15 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       revocation list.
     - Where it holds the bootstrap CA's certificate, it admits a peer presenting a bootstrap
       certificate as an enrolling peer.
-    - [CLT-modes-and-gateway](CLT-modes-and-gateway.md) decides this admission and the Gateway's
-      downstream TLS keys.
+    - [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md) decides this admission and the
+      Gateway's downstream TLS keys.
     - The Server admits the Gateway. The Gateway's mark
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md))
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md))
       lets its certificate speak for the Agents it carries.
 12. **Admission is a fleet-wide trust boundary, and within it the host is the only bound between
     Agents.** A report's `instance_uid` is self-asserted. An admitted peer may report under any
     `instance_uid` its host speaks for
-    ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)),
+    ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)),
     and through a Gateway under any at all. Per-Agent authorization is not added: binding a
     certificate to one `instance_uid` breaks Server-initiated re-keying, certificate renewal and
     Gateway Mode. Operators who need isolation between mutually distrusting Agents put them behind
@@ -328,7 +329,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       `/api/v1/…`, `/api/v1/openapi.json`, `/api/v1/docs` and the UI at `/`. The browser prompts
       natively and re-sends the header, so the UI needs no login page, session or cookie.
     - On a LOOPBACK `listen` the section stays optional, and the plane's loopback default
-      ([SEC-tls13-bounded-input-capped-waits §8](SEC-tls13-bounded-input-capped-waits.md)) is what
+      ([SEC-tls13-transports-bounded §14](SEC-tls13-transports-bounded.md)) is what
       protects it.
     - The section leaves the Agent plane, the package download included, untouched.
 14. **A re-sent credential is not a cross-site licence.** The body-less `POST` acts on the Operator
@@ -343,8 +344,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     Agent's host. Every authenticated operator can do everything the plane offers.
 17. **Enrolment has a CA of its own, where hosts enrol by bootstrap certificate.**
     - `[enrolment]` in `server.toml` names `bootstrap_ca_file`, `token_listen`
-      ([SEC-enrolment-by-token §1](SEC-enrolment-by-token.md)), or both. A section with neither
-      fails startup, naming both keys.
+      ([SEC-enrolment-bootstrap-or-token §9](SEC-enrolment-bootstrap-or-token.md)), or both. A
+      section with neither fails startup, naming both keys.
     - `[enrolment] bootstrap_ca_file` names the CA that issues bootstrap certificates. Exactly one
       of `bootstrap_ca_key_file`, PKCS#8 PEM, or `bootstrap_ca_key_label`, a private key object on
       the `[pkcs11]` token, names its key.
@@ -368,8 +369,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       Server then answers `POST /api/v1/bootstrap-certificates` with `409`, naming the missing key.
     - Without `bootstrap_ca_file`, the Agent plane trusts the client CA alone, as without
       `[enrolment]`, and no bootstrap certificate passes its handshake. A host enrols by token on
-      the enrolment listener ([SEC-enrolment-by-token](SEC-enrolment-by-token.md)). The Server
-      answers `POST /api/v1/bootstrap-certificates` with `409`, naming `bootstrap_ca_file`.
+      the enrolment listener
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). The Server answers
+      `POST /api/v1/bootstrap-certificates` with `409`, naming `bootstrap_ca_file`.
     - Without `[enrolment]` no bootstrap certificate passes the handshake, and a host gets its
       first certificate from an operator.
 18. **The package download is reached with a client certificate.** Its route on the Agent plane
@@ -396,14 +398,14 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - On the Agent plane a `401` follows a handshake that succeeded: a revoked certificate, or a
       bootstrap certificate on the download route. So the throttle does not stop guessing. It
       bounds what a refused host that keeps retrying costs in handshakes, revocation lookups and
-      audit entries ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
+      audit entries ([SEC-audit-records-chained](SEC-audit-records-chained.md)).
 20. **Enrolment reaches the Server directly or through a Gateway, and the Server decides it.** A
     host enrols by connecting to the Server, or through a Gateway that holds the bootstrap CA's
     certificate. That Gateway admits it as an enrolling peer and relays its one CSR, which carries
     a bootstrap proof, and nothing else it sends
-    ([CLT-modes-and-gateway §24](CLT-modes-and-gateway.md)). The Server decides a relayed
-    enrolment as any other
-    ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). The
+    ([CLT-modes-and-gateway-bounds §24](CLT-modes-and-gateway-bounds.md)). The Server decides a
+    relayed enrolment as any other
+    ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). The
     Server signs as a renewal a CSR that a Gateway forwards from a peer that holds a client
     certificate. An operator may also provision a host with a client certificate.
 21. **No credential in `server.toml` authenticates on its own.**
@@ -423,7 +425,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     read as text whichever string type encodes it. It searches each requested SAN of a type that
     carries text: DNS name, URI, e-mail address. The Server reads a SAN for this check only, and
     still drops it from the certificate
-    ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+    ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 24. **The sender is the message's `instance_uid`.** The Server compares each claim byte for byte
     with the `instance_uid` of the `AgentToServer` that carries the CSR. It takes that value as the
     message states it, before any re-key the same message causes. On an enrolment connection it is
@@ -434,8 +436,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       enrolment queue.
     - The Server signs a CSR whose claims all match as any other.
     - The Server signs a CSR with no claim as clause 8 and the renewal proof
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)) decide. This project's Client sends such
-      a CSR.
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)) decide. This project's
+      Client sends such a CSR.
 26. **The Server gives every certificate it signs a random serial.** The serial is 16 bytes from the
     system's secure random source, with the top bit cleared so that the encoding stays positive.
     Two certificates from one key have two serials.
@@ -486,7 +488,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       handshake's client certificate from the client CA, checked against the list.
     - The route answers only a certificate whose host an operator marked as a Gateway
       (`PUT /api/v1/hosts/{host}/gateway`,
-      [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). It
+      [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). It
       answers any other `403`.
     - The body is JSON. It holds every certificate of the client CA that clause 28 revokes, by its
       own entry or a predecessor's. Each is named by the SHA-256 of its issuer's name and its
@@ -521,7 +523,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - Each signature is one `C_Sign` with `CKM_ECDSA` over the SHA-256 the Server computes. Its
       `r || s` is encoded as the DER `ECDSA-Sig-Value` X.509 asks for. That holds for every token
       key, because no ML-DSA key is on the token
-      ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md)).
+      ([SEC-post-quantum-hybrid §34](SEC-post-quantum-hybrid.md)).
     - The Server makes the certificate's contents, its serial and its validity as with a key file.
     - The adapter sits behind the `CertificateSigner` port, and behind a signer port of the same
       shape for bootstrap certificates and audit checkpoints. A separate signing service may later
@@ -530,7 +532,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - The Server signs a host certificate for a valid renewal proof, an approved enrolment request
       or a member's CSR on its own connection.
     - It signs a bootstrap certificate for an operator's request, and a checkpoint on the schedule
-      of [SEC-append-only-audit-record §11](SEC-append-only-audit-record.md).
+      of [SEC-audit-records-chained §11](SEC-audit-records-chained.md).
     - Every certificate signed with a token key writes the audit entry `pkcs11.signed`. The entry
       names the key's label as `key_label`, the certificate's `issuer` and `serial`, and as
       `use_case` the one that asked for it: `renewal`, `enrolment_approval`, `member_csr` or
@@ -546,7 +548,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     keeps its token in files on one host, so it serves the Server instances of that host alone
     (clause 41).
     - The module the `[pkcs11]` section loads is a library the operator has the Server load.
-      [SEC-tls13-bounded-input-capped-waits §21](SEC-tls13-bounded-input-capped-waits.md) leaves
+      [SEC-tls13-transports-bounded §12](SEC-tls13-transports-bounded.md) leaves
       such a library to the ADR that loads it. This clause decides that the module may open a
       connection of its own to a network HSM. It goes to the address the vendor's client
       configuration names, over the module's own TLS stack. The Server neither builds that
@@ -602,8 +604,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - A certificate issued outside the Server is not in the register. Its first renewal by the
       Server lands under the Host derived from its issuer and serial. The Host its SAN names does
       not count (the human, 2026-12-05;
-      [SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)).
-    - [SEC-append-only-audit-record §16](SEC-append-only-audit-record.md) decides the audit key's
+      [SEC-enrolment-bootstrap-or-token §17](SEC-enrolment-bootstrap-or-token.md)).
+    - [SEC-audit-records-chained §16](SEC-audit-records-chained.md) decides the audit key's
       label, which every instance on one database names alike.
 
 **Out of scope:**
@@ -614,23 +616,25 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - proxying a CSR to an external CA (it would sit behind `[client_ca]`);
 - how an installer obtains and writes the bootstrap certificate, and the view of the pending
   requests in the bundled UI, which
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)
   decides;
 - counting failed TLS handshakes, and the `Unavailable` answer of an overloaded Server, which
   belong to the connection caps;
 - Bearer tokens on the Operator plane (an additive key);
-- enrolment by a token, which [SEC-enrolment-by-token](SEC-enrolment-by-token.md) decides;
+- enrolment by a token, which
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md) decides;
 - binding the issued certificate to the `instance_uid` (the certificate proves membership and its
   host, not an Agent's identity);
 - the Client putting its `instance_uid` into its own CSR;
 - claims in CSR extensions other than the SAN;
 - CRL and OCSP for third parties;
-- what a Gateway does with the list ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+- what a Gateway does with the list
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
 - shortening certificate validity;
 - a revocation view in the bundled UI;
 - the audit record of revocations and of the sessions they end, and the audit key with its
   checkpoints and the export, which
-  [SEC-append-only-audit-record](SEC-append-only-audit-record.md) decides;
+  [SEC-audit-records-chained](SEC-audit-records-chained.md) decides;
 - the server CA's key and the package signing key, which stay offline with the operator;
 - the TLS listener's own key;
 - a separate signing service behind the signer port;
@@ -654,7 +658,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   and renewed without an operator.
 - **Removing a leftover `[auth]` section at install, or refusing the file there.** Rejected:
   `install` never rewrites a file that exists
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and refusing the
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)), and refusing the
   section would stop a self-updated Client, whose file still has it, from connecting on a host
   nobody watches.
 - **Refusing a leftover `[auth]` on the Client at startup**, as the Server does. Rejected: a Client
@@ -671,7 +675,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   client-certificate rule, so that means an optional certificate for the whole Agent plane or a
   third listener for enrolment. A token for the whole fleet has to be distributed exactly as the
   bootstrap certificate is. The human later chose the third listener, with a token per host
-  ([SEC-enrolment-by-token](SEC-enrolment-by-token.md)).
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 - **A single-use token per host instead of the window and the approval.** Issuing the token would
   be the approval, and automation would fetch one per host. Not chosen: the handshake would again
   admit peers without a certificate, every host would need a secret of its own delivered to it, and
@@ -770,8 +774,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   Server.** A host that only a Gateway reaches would then join only with a client certificate an
   operator provisions, while G-15 asks that it enrol through the Gateway. A Gateway that holds the
   bootstrap CA's certificate admits an enrolling peer and relays its one CSR, and the Server
-  decides that enrolment as any other ([CLT-modes-and-gateway §24](CLT-modes-and-gateway.md);
-  clauses 11 and 20).
+  decides that enrolment as any other
+  ([CLT-modes-and-gateway-bounds §24](CLT-modes-and-gateway-bounds.md); clauses 11 and 20).
 - **A revocation that reaches the sessions of one Server process alone, and a revocation list
   whose `ETag` is that process's own.** It holds while one Server instance holds every session.
   Where several instances serve one fleet
@@ -941,8 +945,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   `hash-credential --bearer`, no credential in connection-settings offers
   ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)), no
   revocation by hash (clause 29), no audit events for one
-  ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)), and no Gateway pool
-  partitioned by credential ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+  ([SEC-audit-records-chained](SEC-audit-records-chained.md)), and no Gateway pool
+  partitioned by credential ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - Positive: a compromised host reports only for its own Agents and holds at most three valid
   certificates; it cannot take over another host's Agent record or its renewals.
 - Positive: the Baseline's conditional MUST on `instance_uid` in the CSR is met; a peer cannot ask
@@ -1006,13 +1010,13 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   refuses renewals and enrolments, and the Server reports it as it reports any signing error.
 - Negative / trade-offs: a compromised Server can still have the token sign while it runs; the
   audit entries of clause 38 and the export of
-  [SEC-append-only-audit-record §15](SEC-append-only-audit-record.md) are what show it afterwards.
+  [SEC-audit-records-chained §15](SEC-audit-records-chained.md) are what show it afterwards.
 - Positive: a fleet that enrols by token alone trusts the client CA alone on the Agent plane; no
   bootstrap CA it does not use can be lost or misused (Q-1).
 - Negative / trade-offs: an operator who enrols by token and later wants bootstrap certificates
   too adds `bootstrap_ca_file` and restarts the Server; the Gateways that relay enrolment by
   bootstrap certificate need its public certificate too
-  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - Negative / trade-offs: a fleet without a bootstrap CA whose members hold certificates below an
   intermediate of the client CA loses them at the upgrade until it lists the intermediate in
   `client_ca_file`.
@@ -1058,21 +1062,21 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
     added with this record;
   - `a_bootstrap_certificate_is_refused_outside_an_enrolment_window` (clauses 9, 19; the enrolment
     connection,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `an_enrolment_request_waits_for_an_operator_and_is_issued_on_approval` (clauses 4, 18; the
     window, [SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md); the enrolment
     connection and the pending list,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `a_rejected_request_is_refused_and_closing_the_window_shuts_enrolment` (the window,
     [SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md); the enrolment
     connection,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives` (the pending list,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `repeated_failures_from_one_address_are_throttled`,
     `the_operator_plane_counts_its_failures_in_a_table_of_its_own` (clause 19);
   - `an_operator_sees_each_host_and_can_mark_a_gateway` (the host and its mark,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 -
   [`crates/fleet-server/src/operator_plane/credentials.rs`](../../crates/fleet-server/src/operator_plane/credentials.rs):
   `a_basic_password_is_verified_against_its_argon2id_hash`,
@@ -1091,33 +1095,33 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   `admission_needs_a_client_identity_and_nothing_else` (clause 5).
 - [`crates/fleet-server/src/listeners/tls.rs`](../../crates/fleet-server/src/listeners/tls.rs):
   `a_certificate_not_issued_by_the_client_ca_only_enrols` (clauses 6, 17; the enrolment connection,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 - [`crates/fleet-server/src/trust/enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs):
   `the_window_is_closed_by_default_and_bounded`, `closing_the_window_expires_every_request` (the
   window, [SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md));
   `a_request_waits_for_an_operator_and_is_answered_once_decided`, `the_queue_is_bounded` (the
   enrolment connection and the pending list,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 - [`crates/fleet-server/src/trust/ca.rs`](../../crates/fleet-server/src/trust/ca.rs):
   - `signs_a_request_into_a_certificate`, `the_request_cannot_dictate_the_certificates_powers`,
     `refuses_a_request_that_does_not_parse` (clause 8; the issued certificate's subject,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `a_renewal_proof_names_the_certificate_and_its_host` (the host,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md); the
-    renewal proof, [CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md); the
+    renewal proof, [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
   - `a_canonical_uuid_anywhere_in_a_value_is_a_claim`, `hex_without_hyphens_is_no_claim`,
     `a_san_is_read_for_claims`, `a_claim_in_a_bmp_or_universal_string_is_read` (clauses 22, 23);
   - `two_certificates_from_one_key_have_two_serials` (clause 26).
 - [`crates/fleet-server/src/fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
   `a_host_cannot_report_for_another_hosts_agent` (clause 12; the host,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 -
   [`crates/fleet-agent/tests/certificate_renewal_e2e.rs`](../../crates/fleet-agent/tests/certificate_renewal_e2e.rs):
   `a_client_renews_each_certificate_before_it_expires` (clauses 8, 10; the renewal proof,
-  [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+  [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   `a_client_without_a_certificate_asks_and_keeps_its_key` (clause 8; the enrolment connection,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   `the_private_key_is_written_owner_only`, `an_issued_certificate_becomes_the_identity`,
   `a_certificate_without_a_pending_key_is_refused` (clause 7);
   `a_certificate_in_its_renewal_window_is_requested_again` (clause 10).
@@ -1140,7 +1144,7 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
 -
   [`crates/fleet-server/src/trust/revocation.rs`](../../crates/fleet-server/src/trust/revocation.rs):
   - `a_host_is_bounded_and_speaks_only_for_its_own_agents` (the host,
-    [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+    [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
   - `a_revocation_follows_every_renewal` (clause 28);
   - `the_list_survives_a_restart_and_can_be_lifted` (clause 30; the persisted list,
     [SRV-state-stores-contract-pair §10](SRV-state-stores-contract-pair.md));
@@ -1167,7 +1171,7 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   - `a_revocation_names_its_issuer_by_role_whatever_the_issuer_is_called` (clause 27);
   - `a_csr_for_another_agent_still_descends_from_the_presented_certificate` (the register,
     [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md); revocation behind a
-    Gateway, [CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+    Gateway, [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
   - `a_marked_gateway_is_handed_the_revoked_certificates_with_their_renewals` (clause 34: an
     unmarked member is answered `403`, and an unchanged list `304`);
   - `a_bootstrap_certificate_is_not_handed_the_list` (clause 34);
@@ -1176,14 +1180,14 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
 -
   [`crates/fleet-agent/tests/gateway_revocation_e2e.rs`](../../crates/fleet-agent/tests/gateway_revocation_e2e.rs):
   `a_certificate_the_server_revokes_is_refused_behind_the_gateway` (clause 34; revocation behind a
-  Gateway, [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+  Gateway, [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - The Server refuses to start on a bootstrap CA key that does not match `bootstrap_ca_file` or that
   is the client CA's key. Without `bootstrap_ca_key_file` it starts, admits a bootstrap certificate
   made elsewhere, and answers `POST /api/v1/bootstrap-certificates` with `409` (clause 17).
 - A request carrying a bootstrap certificate the Server issued is listed with the
   `bootstrap_serial` that `GET /api/v1/bootstrap-certificates` lists for it.
   `PendingEnrolment` in the OpenAPI document carries the field (the pending list,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 - The tests that [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) names
   verify clauses 32 and 34 across instances.
 
@@ -1215,7 +1219,7 @@ Tests that carry `Verifies: SEC-admission-bootstrap-ca-optional` verify the CA k
   and with no place in the record nothing is signed (clause 38).
 - On PostgreSQL, two instances name their CA keys by their labels on one SoftHSM2 token. They
   share one `cryptoki` context in one test process. Both start, and both sign renewals (clauses
-  35, 41). [SEC-append-only-audit-record](SEC-append-only-audit-record.md) carries the check of the
+  35, 41). [SEC-audit-records-chained](SEC-audit-records-chained.md) carries the check of the
   audit key's label across instances.
 
 Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:

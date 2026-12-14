@@ -2,7 +2,7 @@
 //! Operator plane writes, the upload limit of the store, the offer of a Package to an Agent and of
 //! an artifact to a Host, and the Packages a Deployment holds. Its entry points are methods of
 //! `AppState`. `PackageOffering`, a part of the state, stands in the module root, which names no
-//! context (SRV-fleet-contexts-call-by-rank).
+//! context (SRV-server-grouped-and-ranked).
 
 use std::sync::atomic::Ordering;
 
@@ -292,7 +292,7 @@ impl AppState {
     }
 
     /// [`put_package_entry_signature`](Self::put_package_entry_signature) with the operator's
-    /// ML-DSA-65 signature beside the Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is
+    /// ML-DSA-65 signature beside the Ed25519 one (SEC-post-quantum-hybrid §25). The pair is
     /// written as given: without `signature_ml_dsa` a stored one is removed.
     pub fn put_package_entry_signatures(
         &self,
@@ -310,7 +310,7 @@ impl AppState {
             signature_ml_dsa,
         )?;
         // The ML-DSA-65 state stands beside it when that signature was written
-        // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+        // (SEC-post-quantum-hybrid §21); an invalid one is stored with a warning.
         let ml_dsa_state = paired.then_some(ml_dsa_state);
         info!(
             set = %id, platform = %platform.tag(), state = state.as_str(),

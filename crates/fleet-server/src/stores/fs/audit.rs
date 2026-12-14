@@ -1,4 +1,4 @@
-//! The audit record on the filesystem (SEC-append-only-audit-record): the default adapter behind
+//! The audit record on the filesystem (SEC-audit-records-chained): the default adapter behind
 //! [`AuditStore`](crate::stores::audit_log::AuditStore).
 
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
@@ -26,7 +26,7 @@ impl FsAuditStore {
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::AUDIT);
         super::private_dir(&dir)?;
-        // The directory's own name, durable before the first file in it is (SEC-append-only-audit-record).
+        // The directory's own name, durable before the first file in it is (SEC-audit-records-chained).
         super::sync_dir_of(&dir)?;
         for (name, path) in super::entries(&dir)? {
             if !path.is_file() || seq_in(&name).is_none() {
@@ -103,7 +103,7 @@ fn open_append(path: &Path) -> Result<(std::fs::File, u64), String> {
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?
         .len();
     // A new file's name is durable only once its directory is: without that, a crash can take the
-    // file and every entry synced into it (SEC-append-only-audit-record).
+    // file and every entry synced into it (SEC-audit-records-chained).
     if size == 0 {
         super::sync_dir_of(path)?;
     }
@@ -240,7 +240,7 @@ fn last_whole_in(dir: &Path, file: &Path, lines: &[String]) -> Result<Option<Str
 /// hashes it.
 ///
 /// A file that is gone when it is read is passed over: a running Server's rotation deletes the
-/// oldest file between a listing and its read (SEC-append-only-audit-record), and the record is
+/// oldest file between a listing and its read (SEC-audit-records-chained), and the record is
 /// then read as it stands after the rotation. Any other file that is gone breaks the chain of the
 /// lines read, which [`verify_in`] names.
 ///
@@ -339,7 +339,7 @@ fn rotated_in(file: &Path) -> Result<Option<(u64, String)>, String> {
 
 /// The newest checkpoint the record in `dir` holds, or, where rotation deleted every one, the
 /// last one an `audit.rotated` names
-/// (SEC-append-only-audit-record §10): where
+/// (SEC-audit-records-chained §10): where
 /// the Server's next checkpoint goes on from.
 ///
 /// # Errors
@@ -369,7 +369,7 @@ pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::stores::checkpoint::T
 }
 
 /// The record in `dir` checked against its checkpoints with `check`
-/// (SEC-append-only-audit-record §13): its one
+/// (SEC-audit-records-chained §13): its one
 /// chain is named `fs`, and the entries the oldest rotation deleted are linked by a signed
 /// `audit.rotated` that names the hash of their last one.
 ///
@@ -462,7 +462,7 @@ impl AuditStore for FsAuditStore {
 mod tests {
     use super::*;
 
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn the_record_is_owner_only_and_continues_where_it_ended() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -512,7 +512,7 @@ mod tests {
 
     /// Lines are read from the files a listing named as they stand when each is read: the oldest
     /// file, which a rotation deleted after the listing, is passed over, and the rest are read.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_file_a_rotation_deleted_after_the_listing_is_passed_over() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -533,7 +533,7 @@ mod tests {
 
     /// A record a crash cut mid-line goes on from its last whole entry, on a line of its own, and
     /// says it was torn; an empty newest file is passed over.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_torn_record_goes_on_from_its_last_whole_entry() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -572,7 +572,7 @@ mod tests {
     /// A crash that cuts a line inside a two-byte character leaves bytes that are not UTF-8. The
     /// record still verifies: the torn line is read the lossy way the store hashed it when it
     /// repaired the record, and the entries after the repair hold.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_line_torn_inside_a_character_verifies_as_the_store_hashed_it() {
         use crate::domain::audit::{Audit as _, Entry};
@@ -646,7 +646,7 @@ mod tests {
     /// A line that holds a byte which is not UTF-8 other than an incomplete character at its end
     /// is refused, naming the line: a whole entry whose U+FFFD was re-encoded as a stray byte
     /// does not read as the text it decodes to.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_line_with_an_invalid_byte_inside_is_refused_naming_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -675,7 +675,7 @@ mod tests {
 
     /// A rotation that crashed on the first write into its new file: the torn line opens that
     /// file, and the repair names as `last_whole` the last entry of the file before it.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_torn_line_that_opens_a_file_is_linked_to_the_file_before() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -708,7 +708,7 @@ mod tests {
     /// run with one `audit.chain_broken` linked to the last whole entry before it, and the record
     /// holds. The same across files: a torn line at the end of one, the torn repair opening the
     /// next.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_crash_during_the_repair_is_closed_by_one_linked_repair() {
         let dir = tempfile::tempdir().expect("tempdir");

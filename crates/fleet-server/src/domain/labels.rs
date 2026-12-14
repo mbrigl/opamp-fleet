@@ -18,10 +18,10 @@
 //! can speak in the Server's name**: `fleet.*` is the Server's own, filled from the Host's
 //! certificate (SRV-fleet-record-agents-hosts §18 and §20). **Nor can a label speak in a Supervisor's**:
 //! `supervisor.*` is what a Supervisor states about its Client and the Package it installed
-//! (CLT-agent-and-gateway-measures §10), and a label is refused there as in
+//! (CLT-client-measures §10), and a label is refused there as in
 //! `fleet.*` (SRV-fleet-record-agents-hosts §20). **Nor can a label say which package signatures
 //! a Client requires**: `opamp_fleet.package.signature` is what a Client holding both keys reports
-//! (PKG-signatures-hybrid-ml-dsa §7 and §11), and a label that set it would have an Ed25519-only
+//! (SEC-post-quantum-hybrid §22 and §26), and a label that set it would have an Ed25519-only
 //! Client offered a pair it cannot check. A label already stored
 //! with a key in either space is ignored: it enters no effective description and nothing inherits
 //! it, and the fleet row lists it as ignored.
@@ -37,7 +37,7 @@ pub const RESERVED_PREFIX: &str = "fleet.";
 
 /// Whether a label key is in a space no label may speak in: the Server's `fleet.` or a Supervisor's
 /// `supervisor.` (SRV-fleet-record-agents-hosts §20), or the key that says which package
-/// signatures a Client requires, which only the Agent reports (PKG-signatures-hybrid-ml-dsa §11).
+/// signatures a Client requires, which only the Agent reports (SEC-post-quantum-hybrid §26).
 pub fn is_reserved_label(key: &str) -> bool {
     key.starts_with(RESERVED_PREFIX)
         || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX)
@@ -327,8 +327,8 @@ mod tests {
 
     /// Only the Agent says which package signatures its Client requires: a label with the key is
     /// refused, and one stored anyway, own or inherited, does not make the Agent require both
-    /// (PKG-signatures-hybrid-ml-dsa §11).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §26).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_label_cannot_make_an_agent_require_both_signatures() {
         let key = fleet_core::package::SIGNATURE_ATTRIBUTE;

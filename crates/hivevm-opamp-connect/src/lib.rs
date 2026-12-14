@@ -31,7 +31,7 @@ mod tests {
     /// (DEV-ten-crates-drivers-apart §29). The endpoint goes through that upgrade, and the
     /// sources here build no configuration of their own. This is the half of the configuration's
     /// test that reads the sources of this crate.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {
         let source = include_str!("server.rs");

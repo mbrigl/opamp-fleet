@@ -21,13 +21,13 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # trusts when the application names no CA of its own.
 client = ["dep:reqwest", "dep:webpki-roots"]
 # The hybrid key exchange X25519MLKEM768 in `provider()`, offered first beside the classical groups
-# (SEC-key-exchange-hybrid-ml-kem §5, §7), and ML-DSA-65 in `provider()`: a verification algorithm
+# (SEC-post-quantum-hybrid §11, §13), and ML-DSA-65 in `provider()`: a verification algorithm
 # mapped to `0x0905` and a key provider that loads an ML-DSA-65 key with `hivevm-pki`
-# (SEC-agent-plane-ml-dsa-chains §3).
+# (SEC-post-quantum-hybrid §32).
 post-quantum = ["dep:hivevm-pki", "hivevm-pki/post-quantum", "dep:libcrux-ml-kem", "dep:ring"]
 
 [dependencies]
-# TLS with the ring provider, never a system library (SEC-tls13-bounded-input-capped-waits).
+# TLS with the ring provider, never a system library (SEC-tls13-transports-bounded).
 rustls.workspace = true
 # The key an `Identity` carries is wiped when it is dropped (DEV-ten-crates-drivers-apart §4).
 zeroize.workspace = true
@@ -41,18 +41,18 @@ webpki-roots = { workspace = true, optional = true }
 # (DEV-ten-crates-drivers-apart §25, §26).
 hivevm-pki = { workspace = true, optional = true }
 # ML-KEM-768 of the hybrid key exchange, only with `post-quantum`
-# (SEC-key-exchange-hybrid-ml-kem §4).
+# (SEC-post-quantum-hybrid §10).
 libcrux-ml-kem = { workspace = true, optional = true }
 # The randomness of the hybrid key exchange, from ring's system random source, only with
-# `post-quantum` (SEC-key-exchange-hybrid-ml-kem §4).
+# `post-quantum` (SEC-post-quantum-hybrid §10).
 ring = { workspace = true, optional = true }
 
 [dev-dependencies]
 # The ML-DSA-65 keys the tests of `ml_dsa` sign with, and the key of the ML-DSA CA a test of a
 # build without `post-quantum` trusts. The provider verifies and signs with `hivevm-pki`'s code,
-# which links `ml-dsa` behind `post-quantum` (SEC-agent-plane-ml-dsa-chains §3).
+# which links `ml-dsa` behind `post-quantum` (SEC-post-quantum-hybrid §32).
 ml-dsa = { workspace = true, features = ["pkcs8"] }
-# The ML-DSA CA that test trusts, which rcgen cannot sign on ring (DEV-post-quantum-in-tls-pki §6).
+# The ML-DSA CA that test trusts, which rcgen cannot sign on ring (SEC-post-quantum-hybrid §6).
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 # Generating certificates for the TLS tests, rather than pasting fixtures that expire.
 rcgen.workspace = true

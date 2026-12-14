@@ -106,7 +106,7 @@ pub fn is_loopback_literal(host: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
     #[test]
     fn only_the_loopback_literals_are_loopback() {
         for host in ["127.0.0.1", "::1", "[::1]"] {

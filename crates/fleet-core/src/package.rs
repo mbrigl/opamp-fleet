@@ -6,12 +6,12 @@
 //! below which nothing of that type is taken. The two statements open with different prefixes, so
 //! no package signature verifies as a floor and no floor as a package.
 //!
-//! Beside both, the pair a Client holding an ML-DSA-65 key requires (PKG-signatures-hybrid-ml-dsa):
+//! Beside both, the pair a Client holding an ML-DSA-65 key requires (SEC-post-quantum-hybrid):
 //! the Ed25519 signature and the ML-DSA-65 one over the same statement, its sizes and attribute
 //! here, its check in `pair`, the one place the Client, its self-update and the Server share.
 //! The check stands in every build and verifies the ML-DSA-65 half through `hivevm-pki`, which
 //! alone carries ML-DSA code, and only with its `post-quantum` feature
-//! (DEV-post-quantum-in-tls-pki §1, §2).
+//! (SEC-post-quantum-hybrid §1, §2).
 //!
 //! Last, the one range the download routes of the Server and of a Gateway serve
 //! (PKG-resume-bound-counts-waits §5 and §6): `Range: bytes=<n>-`.
@@ -40,7 +40,7 @@ pub fn floor_statement(agent_type: &str, version: &str) -> Vec<u8> {
 }
 
 /// The non-identifying attribute every Agent of a Client holding both keys reports
-/// (PKG-signatures-hybrid-ml-dsa §7). It only tells the Server which signature to send.
+/// (SEC-post-quantum-hybrid §22). It only tells the Server which signature to send.
 pub const SIGNATURE_ATTRIBUTE: &str = "opamp_fleet.package.signature";
 
 /// The value of [`SIGNATURE_ATTRIBUTE`] that asks for both signatures.
@@ -50,12 +50,12 @@ pub const SIGNATURE_HYBRID: &str = "ed25519+ml-dsa-65";
 pub const ED25519_SIGNATURE_LEN: usize = 64;
 
 /// The length of the pair an Agent with [`SIGNATURE_HYBRID`] is offered: the Ed25519 signature,
-/// then the ML-DSA-65 one (PKG-signatures-hybrid-ml-dsa §8). The sizes are fixed, so the split
+/// then the ML-DSA-65 one (SEC-post-quantum-hybrid §23). The sizes are fixed, so the split
 /// needs no length field.
 pub const PAIR_LEN: usize = ED25519_SIGNATURE_LEN + hivevm_pki::ML_DSA_65_SIGNATURE_LEN;
 
 /// The Ed25519 and the ML-DSA-65 halves of a pair, or `None` when `pair` is not the
-/// [`PAIR_LEN`] bytes of one (PKG-signatures-hybrid-ml-dsa §8).
+/// [`PAIR_LEN`] bytes of one (SEC-post-quantum-hybrid §23).
 #[must_use]
 pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
     (pair.len() == PAIR_LEN).then(|| pair.split_at(ED25519_SIGNATURE_LEN))
@@ -73,7 +73,7 @@ pub const ARCHIVE_KEY_WRONG: &str =
     "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
 
 /// The raw ML-DSA-65 public key of its hex form, as `verification_key_ml_dsa` takes it
-/// (PKG-signatures-hybrid-ml-dsa §5). Every encoding of [`hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN`]
+/// (SEC-post-quantum-hybrid §20). Every encoding of [`hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN`]
 /// bytes is a key, so the length is the whole check; `pair::MlDsa65Key` decodes it.
 ///
 /// # Errors

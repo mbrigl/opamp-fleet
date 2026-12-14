@@ -113,7 +113,7 @@ pub struct UpdateMarker {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
     /// The trace the install belongs to, and the span inside it that staged this version
-    /// (CLT-agent-and-gateway-measures §27) — hex, as OpenTelemetry writes them.
+    /// (CLT-client-measures §34) — hex, as OpenTelemetry writes them.
     ///
     /// **Why a telemetry field is in an operational file.** The install necessarily completes in a
     /// different process than the one that started it, so the span that staged the version is gone
@@ -236,7 +236,7 @@ pub struct UpdateOutcome {
     /// `None` is `Installed`; `Some(reason)` is `InstallFailed`.
     pub error: Option<String>,
     /// Whether the failure was a rollback: the new version took over and did not stay up. Read by
-    /// the process that reports the outcome, which counts it (CLT-agent-and-gateway-measures §15).
+    /// the process that reports the outcome, which counts it (CLT-client-measures §15).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rolled_back: bool,
     /// Whether the run that failed was the retry, as [`UpdateMarker::retry`] carries it to here.
@@ -445,7 +445,7 @@ fn change_record(
 }
 
 /// The span in which the process that came up after the restart finishes what a previous process
-/// started — a continuation of that install's trace when the marker carries one (CLT-agent-and-gateway-measures §27),
+/// started — a continuation of that install's trace when the marker carries one (CLT-client-measures §34),
 /// and an ordinary root span when it does not.
 fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
     if let Some(trace) = &marker.trace {
@@ -764,7 +764,7 @@ pub fn install(
 }
 
 /// Records the refusal of the offered `version` by `check`, and hands `reason` back
-/// (SEC-client-audit-record-chained §1).
+/// (SEC-audit-records-chained §18).
 fn refused(state_dir: &Path, version: &str, check: &str, reason: String) -> String {
     crate::observability::audit::record(
         state_dir,
@@ -816,7 +816,7 @@ fn stage_and_switch(
         info!(version = %version, "the offered version is the one already running");
         return Ok(SelfInstall::AlreadyRunning);
     }
-    // The update's own span (CLT-agent-and-gateway-measures). It sits under the install that downloaded the artifact
+    // The update's own span (CLT-client-measures). It sits under the install that downloaded the artifact
     // when there is one, which there always is today — this is only ever reached from a package
     // offer — and it is the span the *next* process continues from.
     //
@@ -827,7 +827,7 @@ fn stage_and_switch(
     // (CLT-self-update-one-lifecycle §20). The switch asks again, where it writes.
     probation_stands(&read_record(state_dir)?, version)?;
     let update = tracing::info_span!("self.update", version = %version).entered();
-    // Held from the staging to the move of `current` (CLT-layout-root-held-on-windows): both go
+    // Held from the staging to the move of `current` (CLT-installed-service-and-layout): both go
     // through this one handle, and a root that cannot be held stages nothing.
     let held = layout.hold()?;
     {
@@ -901,7 +901,7 @@ fn probation_stands(record: &SelfUpdateRecord, version: &str) -> Result<(), Stri
 
 /// Unpacks the artifact into the version directory `name` as this platform's binary and writes the
 /// CLT-accounts-network-and-sysusers manifest, creating the directory beneath the held root
-/// (CLT-layout-root-held-on-windows).
+/// (CLT-installed-service-and-layout).
 fn stage(
     held: &HeldLayout,
     name: &str,
@@ -1267,7 +1267,7 @@ fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateM
 /// `Installed`. Called once the Client is up and has reached the Server. Returns whether the
 /// record says so now; when not, the caller writes it again ([`Installer`]).
 pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
-    // The last phase of an install that began in a process that no longer exists (CLT-agent-and-gateway-measures).
+    // The last phase of an install that began in a process that no longer exists (CLT-client-measures).
     let span = continued(
         marker,
         tracing::info_span!(
@@ -1692,14 +1692,14 @@ mod tests {
         assert!(record_path(dir.path()).exists(), "the record stays");
     }
 
-    /// The trace the install belongs to rides in the marker (CLT-agent-and-gateway-measures §27) — and a marker
+    /// The trace the install belongs to rides in the marker (CLT-client-measures §34) — and a marker
     /// written before that field existed still parses.
     ///
     /// The second half is the load-bearing one: an update in flight across a version bump is
     /// exactly when this file is read by a *different* build than the one that wrote it, and a
     /// marker that failed to parse there would put a Client on probation forever over a field that
     /// only decorates a trace.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_marker_carries_its_trace_and_one_written_without_it_still_parses() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2138,7 +2138,7 @@ mod tests {
 
     /// A rollback is on the Client's audit record, with the version it rolled back, why, and the
     /// switch time of the probation it ends.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_rollback_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -1,6 +1,6 @@
 //! The `Authorization` value of a request on the enrolment listener, read before anything else of
-//! it (SEC-enrolment-by-token §4): the one part of a request head from a peer without a
-//! certificate that the Server parses. Verifies: Q-2, SEC-enrolment-by-token
+//! it (SEC-enrolment-bootstrap-or-token §12): the one part of a request head from a peer without a
+//! certificate that the Server parses. Verifies: Q-2, SEC-enrolment-bootstrap-or-token
 #![no_main]
 
 use std::sync::{Arc, OnceLock};

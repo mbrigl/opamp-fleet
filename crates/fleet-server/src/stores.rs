@@ -1,5 +1,5 @@
 //! The adapters of the storage ports and the audit record: the filesystem, PostgreSQL, S3, the
-//! audit log, its export and its signed checkpoints (SRV-server-grouped-by-concern §1).
+//! audit log, its export and its signed checkpoints (SRV-server-grouped-and-ranked §1).
 
 pub mod audit_export;
 pub mod audit_log;

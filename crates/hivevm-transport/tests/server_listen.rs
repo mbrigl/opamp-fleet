@@ -122,7 +122,7 @@ async fn get_text(client: &reqwest::Client, port: u16) -> reqwest::Result<String
 
 /// A peer that sends a request line and then falls silent is hung up on, rather than holding the
 /// connection for as long as it likes.
-/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
+/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
     let bound = Duration::from_secs(1);
@@ -145,7 +145,7 @@ async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
 /// freed: with a cap of one, a request after it is served. hyper's reading of the first bytes,
 /// which tells HTTP/1 from HTTP/2, has no timer of its own, and the header-read bound starts only
 /// after it.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
     hivevm_tls::install_ring_provider();
@@ -179,7 +179,7 @@ async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
 
 /// The same holds after a completed TLS handshake: a peer that then sends nothing is hung up on,
 /// and the listener holds no connection after it.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     use rustls::pki_types::pem::PemObject as _;
@@ -243,7 +243,7 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
 /// An HTTP/2 peer is told it may have 100 streams open at once: the listener's own SETTINGS frame
 /// carries `SETTINGS_MAX_CONCURRENT_STREAMS` (RFC 9113, section 6.5.2) at that value. The frames
 /// are written by hand, since the workspace has no HTTP/2 client.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn an_http2_peer_is_offered_a_hundred_streams_at_most() {
     const SETTINGS: u8 = 0x4;
@@ -374,10 +374,10 @@ fn unusable_material_names_the_part() {
 }
 
 /// A build without ML-DSA-65 refuses an ML-DSA identity before anything listens, with the text
-/// naming the feature it needs (SEC-agent-plane-ml-dsa-chains §3); the capability is passed as
-/// absent, as a default build's `hivevm-tls` answers (DEV-post-quantum-in-tls-pki §5). Without an
+/// naming the feature it needs (SEC-post-quantum-hybrid §32); the capability is passed as
+/// absent, as a default build's `hivevm-tls` answers (SEC-post-quantum-hybrid §5). Without an
 /// ML-DSA identity the listener serves as before.
-/// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn without_ml_dsa_65_an_ml_dsa_identity_names_the_feature() {
     let pki = Pki::new();
@@ -405,7 +405,7 @@ fn without_ml_dsa_65_an_ml_dsa_identity_names_the_feature() {
 /// A client that offers TLS 1.2 alone never completes the handshake: the listener speaks TLS 1.3
 /// and nothing older. The client holds every suite of ring, those of TLS 1.2 among them, so the
 /// refusal is the listener's.
-/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway, Q-3
+/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded, CLT-modes-and-gateway-bounds, Q-3
 #[tokio::test]
 async fn a_client_offering_only_tls_1_2_is_refused() {
     let pki = Pki::new();
@@ -444,7 +444,7 @@ async fn a_client_offering_only_tls_1_2_is_refused() {
 
 /// A listener at its cap closes the next connection on accept, keeps the ones it holds, and takes
 /// a new one once a held one has gone.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn connections_past_the_cap_are_refused_while_established_ones_keep_working() {
     hivevm_tls::install_ring_provider();
@@ -497,7 +497,7 @@ async fn connections_past_the_cap_are_refused_while_established_ones_keep_workin
 /// seconds and closes the connection: of 30 new connections at a rate of 2, the burst is served
 /// and the rest are told when to come back. The exact count is the bucket's own unit test; this
 /// one is small enough to fit any listen queue.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after() {
     let (listener, port) = bind();
@@ -548,7 +548,7 @@ async fn new_connections_past_the_rate_are_answered_503_with_a_spread_retry_afte
 /// Over TLS, a connection past the rate completes its handshake and is answered `503` with a
 /// `Retry-After`, over HTTP/1.1 alone, so its connection closes after the answer; one within the
 /// rate is offered HTTP/2 as before.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     use std::io::{Read as _, Write as _};
@@ -616,8 +616,8 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
 
 /// Over TLS, a connection past the rate that sends the HTTP/2 preface anyway, though ALPN chose
 /// HTTP/1.1, gets no answer and is closed: it is not served HTTP/2 on a connection that never
-/// closes (SEC-tls13-bounded-input-capped-waits §4).
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// closes (SEC-tls13-transports-bounded §4).
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
     use std::io::{Read as _, Write as _};
@@ -693,8 +693,8 @@ async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed()
 }
 
 /// A plain connection past the rate that sends the HTTP/2 preface of prior knowledge gets no
-/// answer and is closed, as one over TLS (SEC-tls13-bounded-input-capped-waits §4).
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// answer and is closed, as one over TLS (SEC-tls13-transports-bounded §4).
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
     let (listener, port) = bind();
@@ -709,7 +709,7 @@ async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed
 
 /// A listener without TLS on an address other than the loopback literals is refused before it
 /// accepts anything: plaintext is for the loopback alone.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart, Q-1
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart, Q-1
 #[tokio::test]
 async fn a_plaintext_listener_off_the_loopback_is_refused() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").expect("bind");
@@ -748,7 +748,7 @@ async fn answer_to(port: u16, request: &[u8]) -> Option<Vec<u8>> {
 /// A plain listener that answers past its cap does so as the Gateway's does: over HTTP/1.1 alone,
 /// so the HTTP/2 preface of prior knowledge is closed on without an answer, and at most
 /// `MAX_ANSWERED_PAST_THE_CAP` at once, past which a connection is closed on accept.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, Q-2
 #[tokio::test]
 async fn a_plain_listener_answers_past_its_cap_over_http1_within_its_budget() {
     let (listener, port) = bind();
@@ -794,7 +794,7 @@ async fn a_plain_listener_answers_past_its_cap_over_http1_within_its_budget() {
     }
 }
 
-// The write floor (SEC-writes-held-to-pace-floor). Each listener below holds its writes to a floor
+// The write floor (SEC-tls13-transports-bounded). Each listener below holds its writes to a floor
 // that `with_pace` drives short, so a cut takes a window of milliseconds rather than a minute.
 
 /// A short floor, so the tests below take milliseconds rather than minutes.
@@ -849,7 +849,7 @@ async fn status_of(socket: &mut TcpStream) -> String {
 }
 
 /// A body announced in the headers and never sent is answered `408`, not waited for.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_body_that_never_arrives_is_answered_408() {
     let port = spawn_paced();
@@ -858,7 +858,7 @@ async fn a_body_that_never_arrives_is_answered_408() {
 }
 
 /// A body that keeps arriving, but below the floor, is answered `408` the same way.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_body_that_trickles_is_answered_408() {
     let port = spawn_paced();
@@ -880,7 +880,7 @@ async fn a_body_that_trickles_is_answered_408() {
 }
 
 /// A slow body that keeps above the floor is taken whole, however many windows it spans.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_slow_body_above_the_floor_is_taken_whole() {
     // Over three one-second windows, chunks of sixteen times the floor four to a window: each
@@ -1036,7 +1036,7 @@ async fn reluctant(port: u16) -> TcpStream {
 
 /// An HTTP/1.1 peer that asks for a large response and reads none of it is cut: its connection
 /// ends, rather than holding the body and hyper's buffer for as long as it stays open.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_response_its_peer_does_not_read_ends_with_its_connection() {
     let writing = spawn_writing();
@@ -1090,7 +1090,7 @@ mod h2 {
 /// An HTTP/2 peer that answers every ping but keeps its stream's flow-control window at zero
 /// holds a frame of the response in hyper, which polls the body no further. The listener ends the
 /// whole connection all the same.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn an_http2_stream_whose_window_stays_closed_ends_with_its_connection() {
     let writing = spawn_writing();
@@ -1169,7 +1169,7 @@ async fn read_whole(socket: &mut TcpStream, path: &str) -> Vec<u8> {
 /// A peer that takes a large response at four times the floor, a little at a time, is not cut over
 /// the many windows it spans, with the socket's buffers as the system sizes them. Only where the
 /// listener can wake its writers at the floor: elsewhere the system's wake is coarser.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[tokio::test]
 async fn a_response_its_peer_takes_at_the_floor_is_not_cut() {
@@ -1198,7 +1198,7 @@ async fn a_response_its_peer_takes_at_the_floor_is_not_cut() {
 /// A response whose body waits on its own source for several windows, with less than the floor
 /// written before, is not cut: the window's clock pauses while the body waits on its source, so
 /// the floor judges the peer, not the handler.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_response_that_waits_on_its_own_source_is_not_cut() {
     let writing = spawn_writing();
@@ -1298,7 +1298,7 @@ async fn slow_http2_peer(
 /// A body that waits on its source for a moment before every chunk is still judged by the time it
 /// waits for its peer. An HTTP/2 peer that opens its stream's window far below the floor, a
 /// kilobyte at a time, is cut, though the body waits on its source in every window.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time() {
     let writing = spawn_writing();
@@ -1325,7 +1325,7 @@ async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer
 /// far below the floor, and its connection is cut. hyper hands a slice to h2 once the window has
 /// room for one byte of it, and the body ends there. Unmeasured beyond that, the slice would wait
 /// in h2 for a window the peer never opens.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut() {
     let writing = spawn_writing();

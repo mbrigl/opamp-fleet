@@ -505,7 +505,7 @@ async fn renew(lease: &Renewing, taken: Taken) {
                 // A schema migrated by a newer Server while this one held no lease, or a live
                 // lease that names another audit key: it stops, as at a failed start
                 // (SRV-peer-is-host-or-certificate §16,
-                // and SEC-append-only-audit-record §16).
+                // and SEC-audit-records-chained §16).
                 Err(e) if database.outdated().is_some() => {
                     error!(
                         lost = %instance_id,
@@ -1143,7 +1143,7 @@ const RELOAD_RETRY_FIRST: Duration = Duration::from_millis(250);
 /// The longest wait before a failed read is tried again.
 const RELOAD_RETRY_MAX: Duration = Duration::from_secs(10);
 
-/// One plane as the binary builds it (SEC-tls13-bounded-input-capped-waits §14 and §15): what it
+/// One plane as the binary builds it (SEC-tls13-transports-bounded §20 and §21): what it
 /// serves, the listener it was bound to, its TLS and how many connections it holds at most.
 pub struct Plane {
     /// What it serves: on the Agent plane the OpAMP endpoint, the package downloads and the
@@ -1160,7 +1160,7 @@ pub struct Plane {
 }
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
-/// (SEC-tls13-bounded-input-capped-waits §14,
+/// (SEC-tls13-transports-bounded §20,
 /// SRV-peer-is-host-or-certificate §22).
 pub struct Planes {
     /// The Agent plane, where the instance opens it.
@@ -1168,15 +1168,15 @@ pub struct Planes {
     /// The Operator plane, where the instance opens it.
     pub operator: Option<Plane>,
     /// The enrolment listener, where the instance opens the Agent plane and `[enrolment]
-    /// token_listen` names its address (SEC-enrolment-by-token §1).
+    /// token_listen` names its address (SEC-enrolment-bootstrap-or-token §9).
     pub enrolment: Option<Plane>,
     /// What a stop spreads the closing of the WebSocket sessions over.
     pub drain: Duration,
     /// The state whose audit record each plane tells of a connection it cut below the write
-    /// floor, under the plane's own name (SEC-writes-held-to-pace-floor §5).
+    /// floor, under the plane's own name (SEC-tls13-transports-bounded §31).
     pub state: Arc<AppState>,
     /// The pace window and floor every plane holds, where a test drives them short; the binary
-    /// leaves it `None`, and the listener holds its own (SEC-writes-held-to-pace-floor §1).
+    /// leaves it `None`, and the listener holds its own (SEC-tls13-transports-bounded §27).
     pub pace: Option<(Duration, u64)>,
 }
 
@@ -1222,7 +1222,7 @@ impl Opened {
 /// Serves the planes the instance opens until `stop` resolves, then drains them over
 /// [`Planes::drain`]. Every listener it opens is bound before any serves, and they share one
 /// handle, so one stop closes them all
-/// (SEC-tls13-bounded-input-capped-waits §14 and §17).
+/// (SEC-tls13-transports-bounded §20 and §23).
 ///
 /// With a lease, the planes are open only while it is held: once it is lost, every connection is
 /// cut and the listeners of the planes it opens are closed; once a new one is held, the same

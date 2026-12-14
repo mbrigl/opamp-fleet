@@ -45,7 +45,7 @@ The oracle meets three further facts:
 - **Plaintext runs alone check the endpoint as a test builds it, not as it ships.** They run on the
   loopback with an open admission, as the rest of the suite does. The shipped Server refuses
   plaintext beyond the loopback. It admits by a client certificate in a TLS 1.3 handshake alone
-  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md),
   [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)), and the Client
   presents one on both transports. Every installation depends on whether `opamp-go` can speak to
   that endpoint, and ours to an `opamp-go` Server that requires the same.
@@ -55,7 +55,8 @@ The oracle meets three further facts:
   "disconnected" decides nothing there.
 
 The Supervisor Endpoint meets a fourth set of facts
-([SPECIFICATION G-16](../SPECIFICATION.md), [CLT-modes-and-gateway](CLT-modes-and-gateway.md)):
+([SPECIFICATION G-16](../SPECIFICATION.md),
+[CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)):
 
 - **G-16 is held by a stand-in.** `crates/fleet-agent/tests/collector_extension_e2e.rs` plays the
   `opampextension` itself. It was written from the same reading as the endpoint it tests, so a

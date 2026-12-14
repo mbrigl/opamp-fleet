@@ -1,10 +1,10 @@
-//! Where a `ServerToAgent` goes on its way down (CLT-modes-and-gateway §13).
+//! Where a `ServerToAgent` goes on its way down (CLT-modes-and-gateway-bounds §13).
 //!
-//! The Gateway routes by `instance_uid`, for the host it is bound to (CLT-modes-and-gateway §13). Upward
-//! that needs no lookup — a report leaves on its own Agent's connection, once its `instance_uid`
-//! is bound to the host that sent it. Downward it does: the pool's reader tasks see replies for
-//! every Agent the Gateway carries, and each has to reach the downstream connection that Agent is
-//! actually on, which is always one of its bound host's.
+//! The Gateway routes by `instance_uid`, for the host it is bound to (CLT-modes-and-gateway-bounds
+//! §13). Upward that needs no lookup — a report leaves on its own Agent's connection, once its
+//! `instance_uid` is bound to the host that sent it. Downward it does: the pool's reader tasks see
+//! replies for every Agent the Gateway carries, and each has to reach the downstream connection
+//! that Agent is actually on, which is always one of its bound host's.
 //!
 //! Two shapes of downstream connection, because there are two transports. A WebSocket peer holds a
 //! channel open for as long as it is connected; a plain-HTTP peer is a single exchange waiting for
@@ -26,7 +26,7 @@ use crate::gateway::policy::End;
 use crate::observability::telemetry::{GatewayCounts, Refusal};
 
 /// A WebSocket peer's way down: its queue, and the cut that ends its connection once the queue is
-/// full (CLT-gateway-bounds-answered-downstreams §3).
+/// full (CLT-modes-and-gateway-bounds §34).
 #[derive(Clone)]
 pub struct Socket {
     pub sink: mpsc::Sender<ServerToAgent>,
@@ -70,7 +70,7 @@ impl Cut {
 struct Route {
     downstream: Downstream,
     /// The host the downstream connection's certificate names (`urn:opamp-fleet:host:<id>`), the
-    /// one an offer relayed over it is recorded for (CLT-modes-and-gateway §15).
+    /// one an offer relayed over it is recorded for (CLT-modes-and-gateway-bounds §15).
     host: Option<String>,
 }
 
@@ -94,7 +94,7 @@ pub struct Registry {
     /// What sees every offer on its way down (PKG-signed-packages-and-delivery §41).
     cache: Arc<PackageCache>,
     /// Where a peer cut for its full queue is counted
-    /// (CLT-gateway-bounds-answered-downstreams §4).
+    /// (CLT-modes-and-gateway-bounds §35).
     counts: &'static GatewayCounts,
 }
 
@@ -116,7 +116,8 @@ impl Registry {
     /// Ends the bindings of every host whose kept certificate end has passed by `now`, or, when
     /// `revoked` is given, whose certificate it says the revocation list names, and removes their routes under the
     /// same lock a bind takes, so no report binds an ended `instance_uid` anew before its old route
-    /// is gone (CLT-modes-and-gateway §17). Returns what [`PackageCache::end_certificates`] does.
+    /// is gone (CLT-modes-and-gateway-bounds §17). Returns what [`PackageCache::end_certificates`]
+    /// does.
     pub fn end_certificates(
         &self,
         now: i64,
@@ -131,8 +132,8 @@ impl Registry {
     }
 
     /// Binds `uid` to `speaker` on its first report and, once the store holds what the binding
-    /// relies on (CLT-modes-and-gateway §16), inserts the route `route` builds — only when `uid` is then
-    /// bound to `speaker`. Beside it, the `instance_uid`s whose bindings made room.
+    /// relies on (CLT-modes-and-gateway-bounds §16), inserts the route `route` builds — only when
+    /// `uid` is then bound to `speaker`. Beside it, the `instance_uid`s whose bindings made room.
     async fn bind_and_route(
         &self,
         uid: InstanceUid,
@@ -140,10 +141,10 @@ impl Registry {
         end: &End,
         route: impl FnOnce() -> Route,
     ) -> (bool, Vec<InstanceUid>) {
-        // A report binds its `instance_uid` to its host, the first one only (CLT-modes-and-gateway §15);
-        // an `instance_uid` with a route here is never the binding that makes room. A report that
-        // relies on its host's end while another report's move of it is written asks again once
-        // that write is settled, a few times at most.
+        // A report binds its `instance_uid` to its host, the first one only
+        // (CLT-modes-and-gateway-bounds §15); an `instance_uid` with a route here is never the
+        // binding that makes room. A report that relies on its host's end while another report's
+        // move of it is written asks again once that write is settled, a few times at most.
         let mut asked = 0;
         let (written, evicted) = loop {
             let (begun, evicted) = {
@@ -177,10 +178,10 @@ impl Registry {
 
     /// A WebSocket peer whose certificate speaks as `speaker`, and ends at `end`, claims an Agent,
     /// and gets it only when the Agent's `instance_uid` is bound to `speaker`: then the route is
-    /// its, and `false` leaves the route where it was (CLT-modes-and-gateway §13). Claiming again from the
-    /// same host replaces the route: an Agent that reconnects through a second socket is reachable
-    /// on the new one. Beside it, the `instance_uid`s whose bindings made room for this one, whose
-    /// places upstream the caller releases.
+    /// its, and `false` leaves the route where it was (CLT-modes-and-gateway-bounds §13). Claiming
+    /// again from the same host replaces the route: an Agent that reconnects through a second
+    /// socket is reachable on the new one. Beside it, the `instance_uid`s whose bindings made room
+    /// for this one, whose places upstream the caller releases.
     pub async fn attach(
         &self,
         uid: InstanceUid,
@@ -198,7 +199,7 @@ impl Registry {
 
     /// A plain-HTTP peer whose certificate speaks as `speaker`, and ends at `end`, waits for
     /// exactly one reply for this Agent, when the Agent's `instance_uid` is bound to `speaker`
-    /// (CLT-modes-and-gateway §13).
+    /// (CLT-modes-and-gateway-bounds §13).
     /// Returns the number that [`Registry::abandon`] takes once the exchange ends without one, and
     /// `None` for an `instance_uid` that is not the host's; beside it, as [`Registry::attach`]
     /// does, the `instance_uid`s whose bindings made room.
@@ -221,9 +222,9 @@ impl Registry {
     }
 
     /// An enrolling peer's plain-HTTP exchange waits for exactly one reply for `uid`, binding
-    /// nothing (CLT-modes-and-gateway §13): its exchange is its route for that reply alone. `None` — the
-    /// report is not forwarded — for an `instance_uid` bound to a host or routed already, so an
-    /// enrolling peer never takes another Agent's replies.
+    /// nothing (CLT-modes-and-gateway-bounds §13): its exchange is its route for that reply alone.
+    /// `None` — the report is not forwarded — for an `instance_uid` bound to a host or routed
+    /// already, so an enrolling peer never takes another Agent's replies.
     pub fn expect_enrolment(
         &self,
         uid: InstanceUid,
@@ -265,7 +266,7 @@ impl Registry {
     /// connection has claimed since.
     ///
     /// Nothing is sent upstream about it: a downstream Client that vanished said no goodbye, and
-    /// this Gateway does not say one for it (CLT-modes-and-gateway §10).
+    /// this Gateway does not say one for it (CLT-modes-and-gateway-bounds §10).
     pub fn detach_all(
         &self,
         uids: impl IntoIterator<Item = InstanceUid>,
@@ -284,11 +285,11 @@ impl Registry {
 
     /// Hands one reply to whoever is waiting for that Agent, once the package cache has seen what
     /// it offers — so an artifact the Agent asks for next is already recorded as offered to its host
-    /// (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway §15).
+    /// (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway-bounds §15).
     ///
     /// A WebSocket peer's queue is handed the reply without waiting for room: when it is full, the
     /// peer's connection is cut and the reply dropped, and the caller reads on at once
-    /// (CLT-gateway-bounds-answered-downstreams §3, §4).
+    /// (CLT-modes-and-gateway-bounds §34, §35).
     pub fn deliver(&self, uid: InstanceUid, reply: ServerToAgent) {
         let route = {
             let mut routes = self.routes.lock().expect("registry lock");

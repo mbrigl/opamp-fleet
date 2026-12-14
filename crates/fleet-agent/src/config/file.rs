@@ -41,7 +41,7 @@ impl ClientConfig {
             });
         }
         // The file may hold `[packages] archive_key`: its text is wiped when it is dropped
-        // (SEC-secrets-wiped-client-copies-locked).
+        // (SEC-client-secrets-kept-close).
         let text = read(path)
             .map(zeroize::Zeroizing::new)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -64,7 +64,7 @@ impl ClientConfig {
         config.checked(path, hivevm_pki::ml_dsa::available())
     }
 
-    /// The state directory a service installed from this file runs with (CLT-installed-service-capped-log §14):
+    /// The state directory a service installed from this file runs with (CLT-installed-service-and-layout §14):
     /// `--state-dir`, else the one the service's registration carries, else the absolute one the
     /// file names, else `<data root>/state`.
     ///
@@ -72,7 +72,7 @@ impl ClientConfig {
     /// it runs as root or an Administrator and hands the state directory over to that account. So
     /// a directory the file names is taken only beneath the data root or the layout root, and one
     /// from any source that lies beneath them is reached through directories only, as
-    /// [`beneath`](crate::service::layout::beneath) decides (CLT-installed-service-capped-log §15). The flag and the
+    /// [`beneath`](crate::service::layout::beneath) decides (CLT-installed-service-and-layout §15). The flag and the
     /// registration are an administrator's word and may name one outside them.
     ///
     /// Decided on the value as written, because [`state_dir`](Self::state_dir) is already resolved
@@ -115,7 +115,7 @@ impl ClientConfig {
         self.state_dir_candidate(roots).1.describe()
     }
 
-    /// The state directory CLT-installed-service-capped-log §14 names, before it is checked, and its source.
+    /// The state directory CLT-installed-service-and-layout §14 names, before it is checked, and its source.
     fn state_dir_candidate(
         &self,
         roots: &crate::service::layout::Roots,
@@ -133,17 +133,17 @@ impl ClientConfig {
         }
     }
 
-    /// What this Client must hold before it connects (SEC-admission-bootstrap-ca-optional, CLT-installed-service-capped-log): a client certificate —
+    /// What this Client must hold before it connects (SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout): a client certificate —
     /// the one the Server issued, or the one `[tls]` names, a bootstrap certificate included — or an
-    /// enrolment token to obtain one with (SEC-enrolment-by-token §6). The certificate is the one
-    /// proof the Server admits a peer by, so without either the Client refuses to start, naming
-    /// what is missing.
+    /// enrolment token to obtain one with (SEC-enrolment-bootstrap-or-token §31). The certificate
+    /// is the one proof the Server admits a peer by, so without either the Client refuses to start,
+    /// naming what is missing.
     ///
     /// # Errors
     /// Returns a sentence naming the missing setting.
     pub fn check_admission(&self) -> Result<(), String> {
         // A Client that enrols by a token needs no pair before it is enrolled
-        // (SEC-enrolment-by-token §6).
+        // (SEC-enrolment-bootstrap-or-token §31).
         if self.client_identity().is_none() && self.enrolment_token_file().is_none() {
             return Err(
                 "[tls] cert_file and key_file are required — the Server admits no Agent without \
@@ -157,7 +157,7 @@ impl ClientConfig {
 
     /// Whether the state directory holds a certificate the Server issued, with its key — what
     /// makes this Client a member of the fleet rather than a host still to enrol (SEC-admission-bootstrap-ca-optional). The
-    /// questionnaire asks for a bootstrap pair only while this is `false` (SEC-bootstrap-certificates-and-enrolment §16).
+    /// questionnaire asks for a bootstrap pair only while this is `false` (SEC-enrolment-bootstrap-or-token §27).
     #[must_use]
     pub fn is_enrolled(&self) -> bool {
         self.state_dir
@@ -189,7 +189,7 @@ impl ClientConfig {
     }
 }
 
-/// Where an installed Client's state directory comes from (CLT-installed-service-capped-log §14).
+/// Where an installed Client's state directory comes from (CLT-installed-service-and-layout §14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StateDirSource {
     /// `--state-dir`.
@@ -328,7 +328,7 @@ pub(crate) fn held_file(path: &Path) -> Result<(HeldDir, &str), String> {
 /// The bytes of the configuration at `path`, read through its held directory and never through a
 /// link at its name, at most [`hivevm_nofollow::MAX_READ_BYTES`] of it, in a buffer sized before
 /// it reads and wiped when it is dropped: the file may hold `[packages] archive_key`
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     let (dir, name) = held_file(path)?;
     dir.read(name, hivevm_nofollow::MAX_READ_BYTES)
@@ -342,8 +342,8 @@ pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, Stri
 /// over the name, so a Client starting meanwhile reads the old file or the new one, never half of
 /// either, and a link at either name is replaced and never written through (CLT-accounts-network-and-sysusers §11).
 /// The directory is synced after the rename, so an apply reported applied survives a power loss.
-/// The mode is the caller's: owner-only for an install or a `service config` (CLT-installed-service-capped-log §25),
-/// the operator's own for an apply (CLT-server-manages-set-and-logging §5).
+/// The mode is the caller's: owner-only for an install or a `service config` (CLT-installed-service-and-layout §25),
+/// the operator's own for an apply (CLT-supervisor-set-and-log-level §10).
 pub(crate) fn replace(
     path: &Path,
     contents: &[u8],
@@ -357,8 +357,8 @@ pub(crate) fn replace(
 }
 
 /// The secrets files on disk: the `[proxy]` password (CLT-proxy-tunnel-in-fleet-transport §7) and
-/// the enrolment token (SEC-enrolment-by-token §6), read and deleted here, the file I/O behind
-/// what [`config`](crate::config) holds and checks.
+/// the enrolment token (SEC-enrolment-bootstrap-or-token §31), read and deleted here, the file I/O
+/// behind what [`config`](crate::config) holds and checks.
 impl ClientConfig {
     /// Reads the `[proxy]` password into the locked buffer and sets Basic on the proxy: what the
     /// running Client and Gateway do once, at start, before any connection
@@ -380,9 +380,9 @@ impl ClientConfig {
     }
 
     /// Reads the enrolment token into the locked buffer: what the running Client does once, at
-    /// start, while it is not enrolled (SEC-enrolment-by-token §6). The file is read through no
-    /// link at its name or its directory's, at most 256 bytes of it; on Unix it must be owned by
-    /// this Client's account and closed to group and others. A load does not read it, so a
+    /// start, while it is not enrolled (SEC-enrolment-bootstrap-or-token §31). The file is read
+    /// through no link at its name or its directory's, at most 256 bytes of it; on Unix it must be
+    /// owned by this Client's account and closed to group and others. A load does not read it, so a
     /// privileged step that loads the file reads no token (CLT-accounts-network-and-sysusers
     /// §11). Without `[enrolment]` it does nothing.
     ///
@@ -405,8 +405,8 @@ impl ClientConfig {
     }
 
     /// Deletes the enrolment token file, once this Client has connected with its issued
-    /// certificate (SEC-enrolment-by-token §6): a link at its name is removed as a link. A file
-    /// already gone is no error. Returns the file deleted, where one was.
+    /// certificate (SEC-enrolment-bootstrap-or-token §31): a link at its name is removed as a link.
+    /// A file already gone is no error. Returns the file deleted, where one was.
     ///
     /// # Errors
     /// Returns an error naming the file when it cannot be deleted.
@@ -434,8 +434,8 @@ impl ClientConfig {
 }
 
 /// Refuses an enrolment token file whose owner is not `own` or that grants group or others any
-/// access (SEC-enrolment-by-token §6), naming the file. On Windows [`check_token_dacl`] holds the
-/// file to its DACL instead.
+/// access (SEC-enrolment-bootstrap-or-token §31), naming the file. On Windows [`check_token_dacl`]
+/// holds the file to its DACL instead.
 #[cfg(unix)]
 fn check_token_file_access(path: &Path, meta: &std::fs::Metadata, own: u32) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt as _;
@@ -458,9 +458,9 @@ fn check_token_file_access(path: &Path, meta: &std::fs::Metadata, own: u32) -> R
 
 /// Refuses an enrolment token file whose DACL, the SDDL text `dacl`, lets anyone beyond the
 /// Client's account `own`, `LocalSystem` and the Administrators read or change it
-/// (SEC-enrolment-by-token §6), naming the file and who else it is open to. The Windows rule of
-/// "others can read": the owner is not checked, since an install as Administrator leaves the
-/// copy owned by the Administrators.
+/// (SEC-enrolment-bootstrap-or-token §31), naming the file and who else it is open to. The Windows
+/// rule of "others can read": the owner is not checked, since an install as Administrator leaves
+/// the copy owned by the Administrators.
 #[cfg(any(windows, test))]
 fn check_token_dacl(
     path: &Path,
@@ -639,7 +639,7 @@ mod tests {
     /// The client identity is all a Client needs to start: a file naming one passes with no
     /// `[auth]`, and a file without one is refused, naming `[tls] cert_file` and `key_file` — the
     /// Server would refuse it in the handshake anyway.
-    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-capped-log, Q-1
+    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout, Q-1
     #[test]
     fn admission_needs_a_client_identity_and_nothing_else() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -692,7 +692,7 @@ mod tests {
     /// absolute directory beneath the data root or the layout root — whatever the working
     /// directory of the shell that installs. `load` resolves a relative `state_dir` against that
     /// directory; the install must not take it.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_installed_service_keeps_its_state_under_the_data_root_unless_named_absolutely() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -736,7 +736,7 @@ mod tests {
     /// outside the data root and the layout root, or one that leaves them by `..`, is refused, so
     /// the account cannot have another tree handed over to itself. The operator's `--state-dir`
     /// names one anywhere.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn a_state_directory_the_file_names_outside_the_installs_roots_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -772,7 +772,7 @@ mod tests {
     /// A re-registration keeps the state directory its registration carries, whatever the file
     /// now says — outside the roots, beneath them, or nothing — so an upgrade never moves it and
     /// the service's account cannot move it. Only `--state-dir` names another.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_reregistration_keeps_the_registered_state_directory_whatever_the_file_says() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -809,7 +809,7 @@ mod tests {
     /// A link the service's account planted beneath the data root would carry the state directory
     /// out of it, so a component that is a link is refused — the default `<data root>/state` and a
     /// registered directory beneath the root included.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_state_directory_reached_through_a_link_beneath_the_root_is_refused() {
@@ -843,7 +843,7 @@ mod tests {
 
     /// A privileged step reads `supervisor.toml` within a bound: a file over it is refused,
     /// naming the file and the bound, before it is read into a buffer that would grow.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked, CLT-accounts-network-and-sysusers
+    /// Verifies: SEC-client-secrets-kept-close, CLT-accounts-network-and-sysusers
     #[test]
     fn a_privileged_load_refuses_a_configuration_over_the_bound() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -863,9 +863,9 @@ mod tests {
 
     /// The running Client reads its token into a locked buffer of its own kind, the first line
     /// alone, and refuses a file that holds no token, a link at its name, and, on Unix, a file
-    /// another account owns, naming the file and never the token (SEC-enrolment-by-token §6,
-    /// SEC-secrets-wiped-client-copies-locked §5).
-    /// Verifies: SEC-enrolment-by-token, SEC-secrets-wiped-client-copies-locked
+    /// another account owns, naming the file and never the token (SEC-enrolment-bootstrap-or-token
+    /// §31, SEC-client-secrets-kept-close §5).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SEC-client-secrets-kept-close
     #[test]
     fn the_running_client_reads_its_token_locked_and_refuses_what_is_no_token() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -933,8 +933,8 @@ mod tests {
     /// On Windows a token file is held to its DACL: one open to no one beyond the Client's
     /// account, SYSTEM and the Administrators passes, whoever owns it; one that grants anyone else
     /// a right to its contents, a null DACL among them, is refused naming the file and whom it is
-    /// open to (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// open to (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_token_file_open_beyond_the_clients_keepers_is_refused_naming_whom() {
         let file = Path::new(r"C:\ProgramData\opamp-fleet\state\enrolment-token");
@@ -964,8 +964,8 @@ mod tests {
     /// A token file the system writes as granted to the Client's account by an alias, as it
     /// writes the built-in Administrator `LA`, passes where the system reads the alias as that
     /// account's SID; read as written, the alias is someone else, named as written
-    /// (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_token_file_granted_to_the_clients_account_by_alias_is_kept() {
         let file = Path::new(r"C:\Users\Administrator\token");

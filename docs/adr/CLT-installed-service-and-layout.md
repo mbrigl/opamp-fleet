@@ -1,9 +1,9 @@
-# CLT-installed-service-capped-log: The installed service and its state
+# CLT-installed-service-and-layout: The Client as a native service: names, layout, state, log
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager/`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
+- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager/`, the directories a system-scope install restricts in `windows_rights.rs`, every write beneath the layout root on Windows in `layout.rs`, `manager/` and `windows_rights.rs`), `crates/fleet-agent/src/packages/update/installer.rs` and the held directory of `hivevm_nofollow`, `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
 
 ## Context
 
@@ -53,7 +53,7 @@ Forces:
   silently. `install` is also the command an Ansible play, an MDM profile or an MSI invokes: a
   prompt there does not fail, it hangs. A first configuration names a client identity: files
   that must already be on the host, or that an enrolment obtains
-  ([SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token §29](SEC-enrolment-bootstrap-or-token.md)).
 - **`service install` runs as root, or as an Administrator on Windows.** The Linux post-install
   and the MSI run it on every upgrade. `supervisor.toml` belongs to the service's account, which
   may rewrite it. The install acts on the state directory with full rights:
@@ -66,7 +66,7 @@ Forces:
   reaches and anything that compromises the Client. The next upgrade would hand that tree to the
   service's account: a privilege escalation from that account to arbitrary file access, on every
   platform. A Server cannot write those keys, since it delivers `[[supervisor]]` blocks only
-  ([CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md)). A compromised
+  ([CLT-supervisor-set-and-log-level §1](CLT-supervisor-set-and-log-level.md)). A compromised
   service account can. The registration (`/etc/systemd/system/<PRODUCT_NAME>.service`,
   `/Library/LaunchDaemons/<PRODUCT_NAME>.plist`, or the SCM's entry) is what the Client wrote as
   root, and only an administrator can change it.
@@ -77,6 +77,23 @@ Forces:
   it. `tracing-appender` 0.2.5 rotates by time alone, so the Client splits a day's file by size and
   deletes the oldest files beyond a total with a writer of its own. The human chose that form,
   without a new dependency.
+- **On Windows the layout root can be swapped between two steps.** The layout root holds
+  `versions/` and the `current` junction
+  ([CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)). The service's
+  account owns it, because the self-update stages versions there
+  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). On Windows the
+  account therefore holds delete on the root itself.
+  - [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) refuses a data
+    root or a layout root that is a reparse point. It holds the data root without
+    `FILE_SHARE_DELETE` from the first write of `service install` and `service config` to the last.
+    The layout root needs the same hold.
+  - A step that opens the root anew, to stage the program, to move `current`, or for the hand-over,
+    gives way to a rename. Between two such steps, a process of the account can rename the root
+    away and put a junction in its place. The next step then checks a different directory from the
+    one the previous step wrote.
+  - The walks beneath the root need nothing more. Every walk goes one handle at a time and enters
+    no junction ([CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)).
+    No walk calls `icacls`; only the smoke test does, to read what a walk wrote.
 
 An operator also needs something to install. A host needs what its platform expects: for `apt` and
 `dnf`, a package with an inventory, an upgrade path and a clean removal; on Windows, an `.msi`, the
@@ -91,7 +108,7 @@ releases that carry these packages are
 
 One force bears on the name. The Baseline reserves `service.name` for the Agent *type* and
 recommends a reverse FQDN. This project does not enforce that recommendation
-([CLT-agent-and-gateway-measures §1](CLT-agent-and-gateway-measures.md)),
+([CLT-client-measures §1](CLT-client-measures.md)),
 and opamp-spec issue 131 records it as an overload of that key. Among Collectors, Foreign Agents
 and the process that supervises them, the useful type for the last is the role it plays. What
 the fleet offers the thing is named after what the thing is, and so is the thing itself.
@@ -109,7 +126,9 @@ service and which native packages deliver. The program:
   from `supervisor.toml` only beneath the install's roots;
 - writes its first configuration when asked, and never one the Client would refuse at startup;
 - logs to a bounded file when it runs as a service;
-- comes in `.deb`, `.rpm` and `.msi` packages that run its own `service install`.
+- comes in `.deb`, `.rpm` and `.msi` packages that run its own `service install`;
+- holds the layout root on Windows without `FILE_SHARE_DELETE` from the first write beneath it to
+  the last, in every command and in the self-update.
 
 ### The program and its names
 
@@ -147,7 +166,7 @@ service and which native packages deliver. The program:
    - It appears only where prose belongs: the Add/Remove Programs entry, the SCM's display column
      and the installer dialog's title.
    - It is not the Agent type, so the fleet view never prints one word in both columns
-     ([CLT-agent-and-gateway-measures §11](CLT-agent-and-gateway-measures.md)).
+     ([CLT-client-measures §11](CLT-client-measures.md)).
 
 3. **Three names sit side by side, and none is derived from another.**
 
@@ -174,7 +193,7 @@ service and which native packages deliver. The program:
    - The release a fleet uploads for its Clients is therefore a Package for Agent type
      `supervisor`. No per-host setting is needed.
    - A Configuration carrying the Client's `[[supervisor]]` blocks is typed `supervisor` as well
-     ([CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md)).
+     ([CLT-supervisor-set-and-log-level §1](CLT-supervisor-set-and-log-level.md)).
 
 6. **The program is `supervisor`**, `supervisor.exe` on Windows. The name covers:
    - the binary Cargo builds (`[[bin]] name = "supervisor"` in the package `fleet-agent`);
@@ -202,7 +221,7 @@ service and which native packages deliver. The program:
 7. **The instance name is a separate attribute, and its default is `Supervisor Agent`.**
    - The top-level `name` is the operator's name for *this* Client. The Client reports it as
      `service.instance.name`
-     ([CLT-agent-and-gateway-measures §2](CLT-agent-and-gateway-measures.md)).
+     ([CLT-client-measures §2](CLT-client-measures.md)).
    - Its default is a display name, with spaces and capitals. It is deliberately not `supervisor`:
      a default equal to the type would print the same word in both columns of the fleet view.
    - Nothing resolves a path or a service from this key.
@@ -225,9 +244,9 @@ service and which native packages deliver. The program:
    - An installation is an isolation boundary: separate Server, client identity, lifecycle and
      rollback.
    - Scaling the number of *managed* Agents is the multiplexing inside one installation
-     ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+     ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
    - `service.instance.name` tells two variants on one host apart
-     ([CLT-agent-and-gateway-measures §2](CLT-agent-and-gateway-measures.md)).
+     ([CLT-client-measures §2](CLT-client-measures.md)).
 
 10. **There is no instance flag.**
     - `--instance` is not a flag at all: not hidden, and not accepted and ignored. A command line
@@ -370,7 +389,7 @@ service and which native packages deliver. The program:
       `service start`. launchd `status` is advisory.
     - **`uninstall` deregisters only.** It never deletes the layout, the configuration or the
       state, unless the operator passes `--purge`
-      ([CLT-uninstall-purges-guarded-roots](CLT-uninstall-purges-guarded-roots.md)).
+      ([CLT-install-and-uninstall](CLT-install-and-uninstall.md)).
 
 18. **Under the manager the daemon is the same `run` loop.**
     - On Linux and macOS it is a plain foreground process.
@@ -467,7 +486,7 @@ service and which native packages deliver. The program:
       register. A broken configuration thus fails at install, not at the service's first start.
     - The install enrols when the questionnaire took a bootstrap identity or one lies beside the
       program
-      ([SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token §29](SEC-enrolment-bootstrap-or-token.md)).
     - A `ws://` or `http://` endpoint off the loopback fails the install, naming the setting.
     - A missing client identity is what the Client refuses at startup. The install names it in a
       warning and registers the service all the same. The service refuses to run until the file
@@ -513,11 +532,11 @@ service and which native packages deliver. The program:
       - `localhost` is a host name, which is never the loopback. Only the IP literals `127.0.0.1`
         and `::1` are, so the Client would refuse the value at startup.
     - The scheme selects the transport
-      ([SEC-tls13-bounded-input-capped-waits §2](SEC-tls13-bounded-input-capped-waits.md)). The
+      ([SEC-tls13-transports-bounded §2](SEC-tls13-transports-bounded.md)). The
       click-through install therefore runs WebSocket, as an unconfigured Client would.
     - Like every value an installer writes, the prefill passes the rule the Client applies at
       startup
-      ([SEC-bootstrap-certificates-and-enrolment §17](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token §28](SEC-enrolment-bootstrap-or-token.md)).
 
 31. **What builds the installers.** Additional steps in the release's `build` matrix job build
     them. The steps run after the archive is packed and consume the binary that job built. The
@@ -537,6 +556,26 @@ service and which native packages deliver. The program:
       ([OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md)).
     - The maintainer scripts live in `packaging/linux/`, the WiX sources in `packaging/windows/`.
 
+### The layout root held on Windows
+
+32. **One handle for the whole command.**
+    - `service install`, `service config` and `service uninstall` must open the layout root once,
+      before their first write beneath it.
+    - They must keep that handle open until their last write beneath it.
+    - Each step beneath the root must work through that handle, never through the root's path.
+
+33. **The self-update holds the layout root too.**
+    - Staging a version and moving `current` must work through one handle of the layout root.
+    - The handle stays open from the staging to the move.
+
+34. **A layout root that cannot be held is refused.**
+    - The command or the self-update fails with a message that names the root.
+    - It writes nothing beneath the root first.
+
+35. **Linux and macOS take no hold.** The layout root's name lies in a directory that only root
+    writes there, and the name is followed
+    ([CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md)).
+
 **Out of scope:**
 
 - what [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) decides:
@@ -547,7 +586,7 @@ service and which native packages deliver. The program:
   - that no installer starts the service it registers;
 - what [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md) decides: staging,
   verifying, rolling back and pruning versions, and the self-update consent;
-- what [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)
+- what [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)
   decides: the questions of the first configuration, `service install --endpoint` and what lies
   beside the program;
 - whether variant builds are ever published, and where their `UpgradeCode`s are recorded;
@@ -566,7 +605,15 @@ service and which native packages deliver. The program:
 - the `[tls]` files an enrolment reads as root;
 - `[logging] dir`, which only the service's own run uses;
 - the releases and the Server's image
-  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)).
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md));
+- the hold of the data root, which
+  [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) decides;
+- the walks beneath the layout root, which already enter no junction;
+- what an administrator does to the layout root between two commands.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -653,7 +700,7 @@ service and which native packages deliver. The program:
 - **A log file only on Windows.** It makes "where are the logs" depend on the platform and leaves
   containers without one.
 - **Rely on the OTLP bridge of the Client's own logs**
-  ([CLT-agent-and-gateway-measures §22](CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures §29](CLT-client-measures.md)).
   It needs a reachable Server, so it cannot explain the failures that prevent one.
 - **`keep = 0` as unlimited.** The setting that fills a disk.
 - **Remotely configurable logging.** The Client's own configuration stays on the machine.
@@ -670,9 +717,9 @@ service and which native packages deliver. The program:
 - **A transitional release carrying both program names.** It re-creates one file with two names in
   the packer, the layout, the loader and the documentation. It also needs a second decision about
   when to withdraw the old name.
-- **Refusing to start on a `client.toml` beside a missing `supervisor.toml`** (clause 8 until
-  2026-12-10). It named both paths and the `mv` that fixes it. The file was renamed in 0.4.2, and
-  the check kept code and a test alive for a release long gone.
+- **Refusing to start on a `client.toml` beside a missing `supervisor.toml`.** It named both paths
+  and the `mv` that fixes it. The file was renamed in 0.4.2, and the check kept code and a test
+  alive for a release long gone.
 - **The package holds the whole install** (a shipped unit, configuration under `/etc`, an MSI
   `ServiceInstall`). It forks the install path per platform and sets the self-update against the
   package manager over the same files. A fleet update reverted by `apt upgrade` is worse than no
@@ -695,6 +742,13 @@ service and which native packages deliver. The program:
   `PRODUCT_NAME` to every build phase. A stray slug would pass the grammar of clause 2 and silently
   rename the service and move the install path. `OPAMP_` names the protocol, not the product, so it
   holds in every variant.
+- **Checking the layout root again before each step.** A check and the step after it are two
+  operations. A rename between them goes unseen.
+- **Taking delete on the layout root away from the account.** The self-update stages new versions
+  and moves `current` as the account. It needs delete on what it replaces beneath the root, and the
+  root's own rights carry over to new entries.
+- **Leaving the layout root unheld.** A Managed Process or another program of the account can
+  redirect a step of `service install` or of a self-update to a tree it controls.
 
 ## Sources / Prior art
 
@@ -815,6 +869,12 @@ service and which native packages deliver. The program:
   on Linux it resolves symbolic links. <https://doc.rust-lang.org/std/env/fn.current_exe.html>
 - The human's list for the next normalization, 2026-12-05, which dropped the check for
   `client.toml`. Commit cd654386a dropped it from the code.
+- [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md),
+  [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md).
+- Microsoft, `CreateFileW` and the sharing mode `FILE_SHARE_DELETE`:
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>.
+- James Forshaw, Windows symbolic link and junction attacks on privileged file operations,
+  Project Zero (2015 to 2019).
 
 ## Consequences
 
@@ -834,6 +894,8 @@ service and which native packages deliver. The program:
 - Positive: no file the service's account can write moves what an administrator's install acts on
   (Q-1). An upgrade keeps the state directory the registration holds, a relocated one included. An
   operator relocates it once, with `--state-dir`.
+- Positive: on Windows a step of an install or a self-update writes into the layout root the
+  previous step checked.
 - Positive: one word for one thing, from the Agent type in the fleet view to the file an operator
   edits.
 - Positive: first contact is one command per platform (`apt install`, `dnf install`, a double
@@ -871,6 +933,8 @@ service and which native packages deliver. The program:
     account had rewritten stays until an administrator names another with `--state-dir`. The
     install warns of a registered state directory outside the roots on every re-registration.
   - The install reads three command-line formats.
+- Negative / trade-offs: while a command holds the layout root on Windows, nobody can rename or
+  delete it. An administrator who removes the layout root waits for the command to end.
 - Negative: `supervisor` names three things: the specification's Supervisor inside a Client, the
   Agent type, and the program. Documentation never uses the bare word where a file or unit is
   meant. It is also a common word. Debian's `supervisor` package installs
@@ -890,10 +954,7 @@ service and which native packages deliver. The program:
 - Follow-ups:
   - The service smoke test excludes hosts with SELinux or AppArmor in the way. Nothing automated
     exercises the reason of clause 12, and the manual checklist covers it.
-  - Remotely raising a Client's log level, as a decision of its own.
   - apt and yum repositories; Linux endpoint preseeding; a macOS `.pkg`.
-  - A `PATH` entry through `current` on Windows, where the delivered payload and the running binary
-    drift the same way.
   - How variant builds would be published and named beside the shared archive stem.
 
 ## Enforcement
@@ -946,7 +1007,7 @@ service and which native packages deliver. The program:
   asserts that the check refuses a file without an identity, naming `[tls] cert_file` and
   `key_file`.
 - The tests below hold what
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md) and
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md) and
   [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) carry: the first
   configuration's questions, `--endpoint`, the post-install's printed steps, and the MSI's dialogs
   and actions.
@@ -1050,6 +1111,14 @@ service and which native packages deliver. The program:
   - `tests/install_roots.rs`:
     `an_install_refuses_a_state_directory_the_file_names_outside_its_roots_before_any_change`,
     through the real command line.
+- The layout root held on Windows (clauses 32 to 34). These tests carry
+  `Verifies: CLT-installed-service-and-layout` and run on Windows, in
+  [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs):
+  - `the_layout_root_cannot_be_renamed_while_an_install_holds_it` (clause 32);
+  - `staging_and_the_pointer_move_share_one_handle_of_the_root` (clause 33);
+  - `a_layout_root_that_cannot_be_held_writes_nothing` (clause 34).
+
+  The Windows jobs of CI run them. A Linux run compiles them out.
 
 **Not mechanically decidable:** these need a host policy no CI runner enforces.
 

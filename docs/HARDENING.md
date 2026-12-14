@@ -16,14 +16,14 @@ The link this document is about is **Client ↔ Server**. In this project's voca
 lives *inside* the Client
 ([`crates/fleet-agent/src/supervisor/`](../crates/fleet-agent/src/supervisor/)) and
 does not speak to the Server itself — the Client carries every Supervisor's Agent over its one
-connection (CLT-modes-and-gateway, CLT-plugins-act-through-the-core). Where other OpAMP material
-says "Supervisor ↔ Server", this is the link it means.
+connection (CLT-modes-and-gateway-bounds, CLT-plugins-act-through-the-core). Where other OpAMP
+material says "Supervisor ↔ Server", this is the link it means.
 
 One adjacent surface is in scope because it terminates on the same host and carries the same
 protocol: the **Supervisor Endpoint**, the loopback WebSocket each Supervisor serves for a Managed
 Process's `opampextension` ([`endpoint.rs`](../crates/fleet-agent/src/supervisor/endpoint.rs)),
 which
-admits only the process its Supervisor started (CLT-modes-and-gateway).
+admits only the process its Supervisor started (CLT-modes-and-gateway-bounds).
 
 Out of scope, and deliberately so: **authorization and multi-tenancy**, which the specification
 names as non-goals, with one bound on the Agent plane: a host receives from the Server only the
@@ -31,7 +31,7 @@ configurations and packages released to an Agent it speaks for
 (PKG-signed-packages-and-delivery),
 on the Server and from
 a Gateway's package cache alike. The boundary is worth
-stating precisely because the host binding (SEC-bootstrap-certificates-and-enrolment §11) runs close
+stating precisely because the host binding (SEC-enrolment-bootstrap-or-token §17) runs close
 to it — *which Agent is speaking*, and so *what its host may receive from the Server*, is
 authentication and belongs here; *what that Agent is allowed to do* beyond that is authorization and
 does not.
@@ -42,7 +42,7 @@ Stated first so the list below is not read as a list of absences. On this link t
 has:
 
 - TLS on both transports, on both ends, with a private CA supported on the Client
-  (SEC-tls13-bounded-input-capped-waits).
+  (SEC-tls13-transports-bounded).
 - **One proof on the Agent plane, required in the handshake** (SEC-admission-bootstrap-ca-optional,
   `agent_cases::Admission`): a client certificate the client CA issued, valid and not revoked. No
   configuration admits a peer without one. The plane has no credential: `server.toml` refuses an
@@ -51,7 +51,7 @@ has:
   `supervisor.toml` admits a host; its only secret on the Agent plane is its private key.
 - Basic authentication over the **whole** Operator plane, the UI included (`[rest.auth]`,
   SEC-admission-bootstrap-ca-optional), required beyond the loopback, on a listener that is loopback
-  until an operator publishes it (SEC-tls13-bounded-input-capped-waits). A verification that
+  until an operator publishes it (SEC-tls13-transports-bounded). A verification that
   succeeded is remembered by the SHA-256 of the header and compared in constant time
   (`credentials.rs`).
 - Client certificates the Server issues itself through the Baseline's CSR flow, with the Agent
@@ -60,26 +60,26 @@ has:
   powers of a CA ([`ca.rs`](../crates/fleet-server/src/trust/ca.rs)). Through a Gateway a CSR is
   signed only with a renewal proof, so a member behind it cannot obtain a certificate for the
   Gateway's host and its powers; one with a bootstrap proof is an enrolment, which the Server checks
-  and an operator approves for a host of its own (CLT-modes-and-gateway).
+  and an operator approves for a host of its own (CLT-modes-and-gateway-bounds).
 - Message size limits enforced in both directions on both transports, and at the Supervisor
   Endpoint.
 - **TLS 1.3 alone, on every connection of both ends**
   (DEV-ten-crates-drivers-apart,
-  SEC-tls13-bounded-input-capped-waits): the process-wide
+  SEC-tls13-transports-bounded): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
   peer offering only TLS 1.2 fails the handshake. The suites with a 256-bit key come first,
   AES-256-GCM before ChaCha20-Poly1305, and every listener chooses by that order
-  (SEC-suites-prefer-256-bit-keys). Plaintext is accepted on `127.0.0.1` and `::1`
+  (SEC-tls13-transports-bounded). Plaintext is accepted on `127.0.0.1` and `::1`
   alone and refused at startup anywhere else.
 - **A certificate in the handshake, and enrolment by approval**
-  (SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway): every Agent presents a client
+  (SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds): every Agent presents a client
   certificate the Agent plane and every Gateway ask for in the TLS handshake. A fresh host enrols
   with a bootstrap certificate from a CA of its own, only inside an operator-opened window, and only
   once an operator approves its request, which proves the bootstrap certificate it rests on with a
-  signature of its key (CLT-modes-and-gateway). Repeated admission failures from one address are
-  answered `429` before admission checks anything else, on both planes. On the Agent plane the TLS
-  handshake and its client-certificate verification come before that, and a failed handshake is not
-  counted as an admission failure.
+  signature of its key (CLT-modes-and-gateway-bounds). Repeated admission failures from one address
+  are answered `429` before admission checks anything else, on both planes. On the Agent plane the
+  TLS handshake and its client-certificate verification come before that, and a failed handshake is
+  not counted as an admission failure.
 - **Nothing installed unsigned, and downloads only from the Client's own Server**
   (PKG-signed-packages-and-delivery):
   a
@@ -87,12 +87,12 @@ has:
   that carries no signature, and every download hop is held to `https://` and the Client's own
   Server origin before a request is sent. Every artifact is uploaded: the Server sends no request
   for a package anywhere and holds no source credential.
-- **A connection cap per plane and bounded HTTP/2** (SEC-tls13-bounded-input-capped-waits):
+- **A connection cap per plane and bounded HTTP/2** (SEC-tls13-transports-bounded):
   `max_connections` closes a connection past the cap on accept, before any handshake, while the held
   ones keep working; HTTP/2 allows 100 concurrent streams per connection and drops a peer that
   leaves a ping unanswered.
 - **Connection setup bounded on both of the Server's planes**
-  (SEC-tls13-bounded-input-capped-waits): a peer has 30 seconds to send its request line and
+  (SEC-tls13-transports-bounded): a peer has 30 seconds to send its request line and
   headers, and 10 seconds to complete the TLS handshake, before it is hung up on — enforced below
   every other limit in this list, because it applies before a request exists and therefore before
   Admission ever runs.
@@ -106,26 +106,26 @@ has:
   download, a revocation closes exactly the WebSocket sessions it concerns with `1008`, every
   session ends when the certificate that admitted it expires, and a kept-alive connection is
   refused on both transports and on the download once its certificate has expired.
-- **A Gateway refuses what the Server revoked** (CLT-modes-and-gateway,
+- **A Gateway refuses what the Server revoked** (CLT-modes-and-gateway-bounds,
   SEC-admission-bootstrap-ca-optional): a host marked as a Gateway fetches the revoked certificates
   of the client CA every 30 s and refuses them downstream, closing the sessions they hold with
   `1008`; while it holds no list younger than 300 s it admits nobody. It forwards no `Authorization`
   upstream, and every upstream connection carries its own certificate alone. A Gateway that trusts
   the bootstrap CA lets a peer of it relay one plain-HTTP enrolment request and nothing else — no
   WebSocket, no binding, no offer, no download — and the Server checks the request's proof against
-  its own bootstrap CA and revocation list (CLT-modes-and-gateway).
+  its own bootstrap CA and revocation list (CLT-modes-and-gateway-bounds).
 - **A CSR's claim to an `instance_uid` is checked** (SEC-admission-bootstrap-ca-optional): a CSR
   naming any `instance_uid` but its sender's is answered `BadRequest` before it is signed or queued
   — the Baseline's conditional MUST.
 - **A certificate names its host, and a host speaks only for its own Agents**
-  (SEC-bootstrap-certificates-and-enrolment §11, SEC-admission-bootstrap-ca-optional §12, and
-  CLT-modes-and-gateway §18): the Server puts a host of its own in every certificate it signs; an
-  `instance_uid` first reported with one host's certificate is not spoken for by another's — such a
-  reporter is re-keyed — and a host holds at most three valid certificates. A renewal proves the
-  certificate it renews with that certificate's key, so it keeps its host and chain through a
-  Gateway too. An operator marks a Gateway, whose certificate then speaks for any Agent.
+  (SEC-enrolment-bootstrap-or-token §17, SEC-admission-bootstrap-ca-optional §12, and
+  CLT-modes-and-gateway-bounds §18): the Server puts a host of its own in every certificate it
+  signs; an `instance_uid` first reported with one host's certificate is not spoken for by another's
+  — such a reporter is re-keyed — and a host holds at most three valid certificates. A renewal
+  proves the certificate it renews with that certificate's key, so it keeps its host and chain
+  through a Gateway too. An operator marks a Gateway, whose certificate then speaks for any Agent.
 - **Key material and configuration readable by their owner alone**
-  (SEC-admission-bootstrap-ca-optional §7, CLT-installed-service-capped-log §25): on Unix the
+  (SEC-admission-bootstrap-ca-optional §7, CLT-installed-service-and-layout §25): on Unix the
   private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
   one is registered (CLT-accounts-network-and-sysusers). On Windows a system-scope install gives the
@@ -191,7 +191,7 @@ has:
   away; where the service manager cannot be asked — no system bus, a `launchctl print` that fails —
   no Managed Process starts until it answers again.
 - **An install acts only on directories an administrator named or its roots hold**
-  (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers §1): `supervisor.toml`
+  (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers §1): `supervisor.toml`
   belongs to the service's account, and `service install` and `service config` run as root or an
   Administrator. The state directory comes from `--state-dir`, else from the registration an earlier
   install wrote, and only then from the file, and from that only beneath the data root or the layout
@@ -200,9 +200,9 @@ has:
   created, restricted or handed over. The hand-over and the cut act on a link or junction itself on
   every platform.
 - **A delivered Supervisor block reaches no further than the package signature**
-  (CLT-server-manages-set-and-logging): no environment or arguments beyond what the running block
+  (CLT-supervisor-set-and-log-level): no environment or arguments beyond what the running block
   has or the operator allowed, and no file outside its own `config/` directory. Under
-  CLT-server-manages-set-and-logging §10's rule — no variable that steers which code a program
+  CLT-supervisor-set-and-log-level §5's rule — no variable that steers which code a program
   loads, no
   value pointing where the Server delivers unsigned files — the Client refuses the names and
   placeholders the clause lists, and further loader variables (`PATHEXT`, `COMSPEC`, `NODE_PATH`,
@@ -250,7 +250,7 @@ has:
   (SEC-admission-bootstrap-ca-optional §21): an operator's Basic password is kept as an Argon2id
   hash of at least the OWASP minimum, and a value in clear is refused at startup without being
   echoed. The Server offers no credential (SEC-connection-settings-never-plaintext).
-- **An audit record of every security decision** (SEC-append-only-audit-record): admissions and
+- **An audit record of every security decision** (SEC-audit-records-chained): admissions and
   refusals, enrolment, issuance, revocation, operator acts and package outcomes, one hash-chained
   line each; no admission without its record, refusals aggregated per peer before they are queued
   and kept to half the queue so they cannot crowd out any other record, and no `Authorization` value
@@ -263,8 +263,8 @@ has:
   (SEC-connection-settings-never-plaintext §5), so a Server cannot move the fleet to a host only a
   public CA vouches for.
 - **The Supervisor Endpoint admits only the process its Supervisor started**
-  (CLT-modes-and-gateway): a token made at every start, handed to the process in its environment,
-  asked of every connection.
+  (CLT-modes-and-gateway-bounds): a token made at every start, handed to the process in its
+  environment, asked of every connection.
 - **A package signature covers the Agent type, the version and the hash**
   (PKG-signed-packages-and-delivery):
   a signed
@@ -297,19 +297,19 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
 ⚠️ partial, ❌ absent.
 
 - **Every listener below that serves OpAMP or the REST API** (`hivevm_transport::server::listen`,
-  SEC-tls13-bounded-input-capped-waits §18): ✅ a body or WebSocket message that has begun delivers
+  SEC-tls13-transports-bounded §24): ✅ a body or WebSocket message that has begun delivers
   64 KiB in every 60 s or is cut off — `408`, or a `1008` close — while nothing has a deadline and
   an idle connection is left alone.
 - **Agent plane** — `127.0.0.1:4320` until an operator publishes it
-  (SEC-tls13-bounded-input-capped-waits).
+  (SEC-tls13-transports-bounded).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1) · ✅ message size, in both directions ·
     ✅ gzip bounded *after* decompression · ✅ Admission by client certificate
   - ✅ connections capped (`max_connections`) · ✅ HTTP/2 streams and pings bounded
   - ✅ failed admissions throttled per address · ✅ admitted members rate-limited per host, and
-    per Agent within a Gateway's aggregate (SEC-tls13-bounded-input-capped-waits), an enrolment
-    through a Gateway per bootstrap certificate (CLT-modes-and-gateway)
+    per Agent within a Gateway's aggregate (SEC-tls13-transports-bounded), an enrolment
+    through a Gateway per bootstrap certificate (CLT-modes-and-gateway-bounds)
 - **Operator plane** — `127.0.0.1:4321` until an operator publishes it
-  (SEC-tls13-bounded-input-capped-waits).
+  (SEC-tls13-transports-bounded).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s · ✅ Basic over the whole plane, required beyond the
     loopback (SEC-admission-bootstrap-ca-optional) ·
     ✅ Fetch-Metadata CSRF guard on the body-less `POST` routes, by `Origin` where a browser sends
@@ -324,34 +324,34 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
   DEV-ten-crates-drivers-apart).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
     ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
-    names capped at 300 s (SEC-tls13-bounded-input-capped-waits)
-- **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway).
+    names capped at 300 s (SEC-tls13-transports-bounded)
+- **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway-bounds).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1), from the listener every OpAMP endpoint
     is served on
     (DEV-ten-crates-drivers-apart)
     · ✅ message size, gzip after decompression, per-hop exchange timeout,
     `max_carried_agents` · ✅ no downstream `Authorization` forwarded; every upstream connection
-    carries the Gateway's own certificate alone (CLT-modes-and-gateway)
+    carries the Gateway's own certificate alone (CLT-modes-and-gateway-bounds)
   - ✅ a downstream peer that never finishes its headers after the handshake is hung up on
     ([`gateway_tls.rs`](../crates/fleet-agent/tests/gateway_tls.rs))
   - ✅ downstream connections capped (`[gateway] max_connections`, 10 000); one past the cap is
     answered `503` with a `Retry-After` of 1 to 30 s over HTTP/1.1 alone, then closed, logged and
     counted; at most 64 are answered at once, and one past those is closed on accept, before its
-    handshake (CLT-gateway-bounds-answered-downstreams)
+    handshake (CLT-modes-and-gateway-bounds)
   - ✅ a Server message is handed to a downstream peer's queue without waiting; a peer whose queue
     is full is disconnected, logged and counted, and the upstream reader reads on
-    (CLT-gateway-bounds-answered-downstreams)
+    (CLT-modes-and-gateway-bounds)
   - ✅ every downstream report, enrolment request and package download rate-limited per host
     before anything else is done with it, an enrolling peer per address and an IPv6 one per /64,
     `[gateway.rate_limit]`, in at most 1 000 000 buckets, so one host cannot drain the aggregate
-    the Server gives the Gateway (CLT-gateway-rate-limits-hosts)
+    the Server gives the Gateway (CLT-modes-and-gateway-bounds)
   - ✅ an enrolling peer — a bootstrap certificate, with `bootstrap_ca_file` — is refused a
     WebSocket and anything but one enrolment request `403`, binds nothing, and its place upstream
-    goes with its exchange (CLT-modes-and-gateway)
+    goes with its exchange (CLT-modes-and-gateway-bounds)
   - ✅ an Agent's place in the upstream pool is released when the socket that carried it goes ·
     ✅ a plain-HTTP Agent's place goes when its binding makes room for another, so a peer that
     polls under ever new `instance_uid`s holds no more places than its host's `max_carried_agents`
-    bindings (CLT-modes-and-gateway)
+    bindings (CLT-modes-and-gateway-bounds)
   - ✅ an `instance_uid` stays bound to the host of its first report across the Gateway's
     restarts, in `<state_dir>/gateway-packages/bindings`, written and synced before a report that
     relies on it is forwarded · ✅ a binding gives way only to another of its own host's, at the
@@ -360,7 +360,7 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
     expired certificate binds nothing · ✅ while the store cannot be read — a link, not `0600` or
     not the Client's on Unix, past 512 MiB, an unknown version, a damaged line before the last —
     or cannot be rewritten at start, every downstream Agent is refused `503` and the Gateway's own
-    Supervisors go on (CLT-modes-and-gateway)
+    Supervisors go on (CLT-modes-and-gateway-bounds)
 - **Supervisor Endpoint** — loopback, one Managed Process (`supervisor/endpoint.rs`).
   - ✅ headers ≤ 30 s (HTTP/1), from the same listener · ✅ connections served concurrently ·
     ✅ message size in both directions
@@ -374,7 +374,7 @@ which a revoked certificate still works**, **shrink the surface that sits beside
 
 **Status of each measure below:** 🔴 not taken · 🟡 partly in force · 🟢 in force. Nothing is 🟢 here by
 construction: a measure that reaches it moves up into [What already holds](#what-already-holds), the
-way the connection-setup bound did when SEC-tls13-bounded-input-capped-waits took it. The ✅/⚠️/❌
+way the connection-setup bound did when SEC-tls13-transports-bounded took it. The ✅/⚠️/❌
 marks in that section are the same three states seen per *surface* rather than per measure.
 
 ## Post-quantum cryptography
@@ -391,14 +391,14 @@ offers AES-256-GCM first, then ChaCha20-Poly1305, then AES-128-GCM, in every bui
 project's listeners choose by that order, and take AES-128-GCM only from a peer that offers
 nothing else. As a client, this project leaves the choice to the server: a third-party server
 that applies its own order may still pick AES-128-GCM
-([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). CNSA 2.0 asks for
+([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). CNSA 2.0 asks for
 AES-256; NIST holds AES-128 safe for decades, so AES-128-GCM stays for the peer that needs it. OpAMP
 prescribes no algorithm — the CSR and certificates are PEM, the content hash is opaque and the
 signature is Agent specific — so no step breaks the specification; what limits each step is what
 the peers support. It goes in three steps, each hybrid so a classical peer still connects:
 
 1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
-   ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
+   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). A build with the
    `post-quantum` feature, every release artifact among them, offers the hybrid first on every
    connection built from `hivevm_tls::provider()`, and X25519, P-256 and P-384 beside it; a
    classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
@@ -407,7 +407,7 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
    code by a setting in `.cargo/config.toml`; constant time is best-effort, and the crate is not
    independently audited. X25519 and everything else stay on ring. Nothing requires the hybrid;
 2. the package and floor signatures as Ed25519 together with ML-DSA-65 — **taken**
-   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). A host whose
+   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). A host whose
    `supervisor.toml` names both keys, from its first install through the fleet's files or by an
    edit, requires both signatures on every package and floor, its own update included; a host with
    the Ed25519 key alone is served as before. ML-DSA is only in a build with the `post-quantum`
@@ -424,7 +424,7 @@ verifier in the TLS stack, which ring does not have.
 standard, issuance through rcgen, verification in the other OpAMP implementations, and a browser on
 the Operator plane; and which crate verifies ML-DSA in the handshake, since rustls offers it only
 with aws-lc-rs, which
-[SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md) rejects and
+[SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md) rejects and
 `deny.toml` bans.
 
 ## The channels that put code on the host
@@ -436,21 +436,21 @@ Agent's host. They deserve at least as much attention as the transport, and argu
 through seven channels. It **can** write any files into a Supervisor's own `config/` directory and
 restart its process, except for a Supervisor the host lists in `[supervisors]
 remote_config_disabled`, whose Agent takes no remote configuration and whose delivered block must
-repeat the one it runs (CLT-server-manages-set-and-logging); add, change, purge and restart
+repeat the one it runs (CLT-supervisor-set-and-log-level); add, change, purge and restart
 Supervisors
 of the compiled-in kinds, each running a program from its own `program/` directory, except on a host
 that sets `[supervisors] server_manages_set = false`, whose own Agent takes no Supervisor set
-(CLT-server-manages-set-and-logging); install any package signed with the operator's key into a
+(CLT-supervisor-set-and-log-level); install any package signed with the operator's key into a
 Supervisor, and a newer signed Client build into the Client itself; move the
 fleet to another TLS endpoint its trust accepts, install a certificate for
 the key the Client generated, and set its telemetry destinations; restart a Managed Process; and
 re-key an Agent's `instance_uid`. What an Agent's own configuration language allows — a command it
 names, a receiver bound to any port — it allows as the process's account; that is the product.
-The switch of CLT-server-manages-set-and-logging binds a name: while the Server manages the set,
+The switch of CLT-supervisor-set-and-log-level binds a name: while the Server manages the set,
 it can remove a listed Supervisor and deliver the same agent under a name that is not listed, whose
 configuration is then the Server's again. A host that also sets `server_manages_set = false` closes
 that: the Server can neither remove the listed Supervisor nor add another
-(CLT-server-manages-set-and-logging). Both keys hold against the Server only while every
+(CLT-supervisor-set-and-log-level). Both keys hold against the Server only while every
 Supervisor whose
 configuration language can run commands as the Client's account — a command an agent's configuration
 names, the configuration a `command` kind's program reads — is in `remote_config_disabled`;
@@ -474,8 +474,8 @@ speaks for, or serve a host behind a Gateway an artifact the Gateway did not rel
 that host's Agents, or forward a report for an `instance_uid` bound to another host behind a
 Gateway, before or after the Gateway restarts — within the residuals that the Gateway binds an
 `instance_uid` to the host of its first report there, and that a member reaching the Server
-directly may report one first, which the Gateway does not see (CLT-modes-and-gateway); downgrade the
-Client or install a program that is not the Client as the Client; install a
+directly may report one first, which the Gateway does not see (CLT-modes-and-gateway-bounds);
+downgrade the Client or install a program that is not the Client as the Client; install a
 Supervisor package below the highest version this Client installed for its type, or under a version
 that is not SemVer — not by purging the Supervisor and adding it back under any name
 (PKG-versions-high-water-mark-floor); switch to
@@ -496,5 +496,4 @@ Each open measure adds a row here — its number, and the observable that proves
 with the measure when it moves up into [What already holds](#what-already-holds).
 
 - **H20** — the certificates: a peer that verifies only classical chains still connects. The key
-  exchange and the signatures, taken, are held by the tests SEC-key-exchange-hybrid-ml-kem and
-  PKG-signatures-hybrid-ml-dsa name.
+  exchange and the signatures, taken, are held by the tests SEC-post-quantum-hybrid names.

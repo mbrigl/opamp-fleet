@@ -1,5 +1,6 @@
-//! The revoked certificates a Gateway fetches from its Server (CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional): a JSON body
-//! the Gateway refuses its downstream peers by. Verifies: Q-2
+//! The revoked certificates a Gateway fetches from its Server (CLT-modes-and-gateway-bounds,
+//! SEC-admission-bootstrap-ca-optional): a JSON body the Gateway refuses its downstream peers by.
+//! Verifies: Q-2
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

@@ -5,7 +5,7 @@
 //! half is checked as every classical handshake checks it. RFC 10024 puts ML-KEM first in both
 //! shares and in the secret, unlike the other hybrid groups.
 
-// SEC-key-exchange-hybrid-ml-kem.
+// SEC-post-quantum-hybrid.
 
 use libcrux_ml_kem::mlkem768;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -27,21 +27,21 @@ const SECRET_LEN: usize = 64;
 const PRIVATE_KEY_LEN: usize = 2400;
 
 /// X25519MLKEM768, codepoint `0x11EC`, for TLS 1.3 alone.
-// SEC-key-exchange-hybrid-ml-kem §1.
+// SEC-post-quantum-hybrid §7.
 pub(crate) static X25519MLKEM768: &dyn SupportedKxGroup = &X25519MlKem768;
 
 #[derive(Debug)]
 struct X25519MlKem768;
 
 /// What a malformed share fails with; rustls answers it with `illegal_parameter`.
-// SEC-key-exchange-hybrid-ml-kem §3.
+// SEC-post-quantum-hybrid §9.
 fn invalid_share() -> Error {
     Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare)
 }
 
 /// `N` bytes from the system's random source, as `ring` draws every other key of a handshake, in a
 /// buffer wiped when it is dropped.
-// SEC-key-exchange-hybrid-ml-kem §4.
+// SEC-post-quantum-hybrid §10.
 fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
     let mut bytes = Zeroizing::new([0u8; N]);
     SystemRandom::new()
@@ -52,7 +52,7 @@ fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
 
 /// ML-KEM's secret, then X25519's, in a buffer allocated once so no copy is left behind a
 /// reallocation. `SharedSecret` wipes it when it is dropped.
-// SEC-key-exchange-hybrid-ml-kem §2.
+// SEC-post-quantum-hybrid §8.
 fn secret(ml_kem: &[u8], x25519: &[u8]) -> SharedSecret {
     let mut both = Vec::with_capacity(SECRET_LEN);
     both.extend_from_slice(ml_kem);
@@ -162,7 +162,7 @@ impl ActiveKeyExchange for Active {
 
     /// The plain X25519 share sent beside the hybrid one, so a classical server takes it without a
     /// HelloRetryRequest.
-    // SEC-key-exchange-hybrid-ml-kem §5.
+    // SEC-post-quantum-hybrid §11.
     fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
         Some((self.classical.group(), self.classical.pub_key()))
     }
@@ -208,7 +208,7 @@ mod tests {
         (pair, x25519, share)
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_server_half_encapsulates_ml_kem_first_and_x25519_second() {
         let (pair, x25519, share) = client_half();
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(want.len(), 64);
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_client_half_decapsulates_ml_kem_first_and_x25519_second() {
         let client = X25519MLKEM768.start().expect("client half");
@@ -290,7 +290,7 @@ mod tests {
 
     /// The group's key generation, given the vector's seed, gives the vector's keys, and its
     /// client share starts with that encapsulation key.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_client_half_generates_the_keys_of_an_acvp_vector() {
         let mut seed = Zeroizing::new([0; 64]);
@@ -303,7 +303,7 @@ mod tests {
 
     /// The group's encapsulation, given the vector's key and randomness, gives the vector's
     /// ciphertext first in the server share and the vector's secret first in the hybrid one.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_server_half_encapsulates_as_an_acvp_vector_does() {
         let x25519 = X25519.start().expect("x25519");
@@ -316,7 +316,7 @@ mod tests {
 
     /// A client whose keys match the key generation vector decapsulates what the server half
     /// encapsulated to it to the same secret.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_client_half_of_an_acvp_key_decapsulates_the_server_halfs_secret() {
         let mut seed = Zeroizing::new([0; 64]);
@@ -329,14 +329,14 @@ mod tests {
         assert_eq!(secret.secret_bytes(), server.secret.secret_bytes());
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_group_is_offered_for_tls_1_3_alone() {
         assert!(X25519MLKEM768.usable_for_version(ProtocolVersion::TLSv1_3));
         assert!(!X25519MLKEM768.usable_for_version(ProtocolVersion::TLSv1_2));
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_share_of_another_length_is_refused_on_either_side() {
         let (_, _, share) = client_half();
@@ -359,7 +359,7 @@ mod tests {
 
     /// An encapsulation key whose coefficients are not reduced modulo q fails the check of
     /// FIPS 203, section 7.2.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_encapsulation_key_that_fails_the_fips_203_check_is_refused() {
         let (_, _, mut share) = client_half();
@@ -370,7 +370,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_x25519_half_that_yields_the_all_zero_secret_is_refused() {
         let (_, _, mut share) = client_half();
@@ -475,7 +475,7 @@ mod tests {
         group
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_and_a_server_with_the_feature_negotiate_the_hybrid() {
         let (client, server) =
@@ -486,7 +486,7 @@ mod tests {
 
     /// The plain X25519 share beside the hybrid one spares a classical server the
     /// HelloRetryRequest.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_with_the_feature_and_a_classical_server_negotiate_x25519_without_a_retry() {
         let (client, server) =
@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
     }
 
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_classical_client_and_a_server_with_the_feature_negotiate_x25519() {
         let (client, server) =
@@ -507,7 +507,7 @@ mod tests {
 
     /// A ciphertext changed on the way decapsulates to another secret, so the client cannot read
     /// what the server protected with the right one; a changed X25519 half does the same.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_tampered_server_share_fails_the_handshake() {
         // The server's key share entry: the group, then the length 1 120, then the share.

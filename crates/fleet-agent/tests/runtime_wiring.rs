@@ -1,6 +1,6 @@
 //! What the Client's runtime wires in at its start, decided through the real binary: the echo of a
 //! failed self-update loaded from the state directory (CLT-self-update-one-lifecycle),
-//! and the audit record handed to the Agents (SEC-client-audit-record-chained). The seams have
+//! and the audit record handed to the Agents (SEC-audit-records-chained). The seams have
 //! tests of their own; these fail when the runtime stops calling them.
 //!
 //! The Server is the test's own: it records every report the Client sends, and makes the offer a
@@ -135,8 +135,8 @@ async fn the_client_echoes_the_recorded_failure_from_its_first_report() {
 }
 
 /// The Client's own Agent puts an offer it refuses on the audit record: the runtime hands it the
-/// record (SEC-client-audit-record-chained §1).
-/// Verifies: SEC-client-audit-record-chained
+/// record (SEC-audit-records-chained §18).
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread")]
 async fn the_client_records_a_refused_offer_on_its_audit_record() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -292,7 +292,7 @@
       </section>
       </div>
 
-      <!-- Enrolments (SEC-bootstrap-certificates-and-enrolment §10): the hosts that asked for a certificate with the fleet's
+      <!-- Enrolments (SEC-enrolment-bootstrap-or-token §16): the hosts that asked for a certificate with the fleet's
            bootstrap certificate, waiting for an operator. The key fingerprint is shown whole so it
            can be matched against the `key_fingerprint` the Client logs on the host it came from;
            approving and rejecting are per-row presses, never part of a form. -->
@@ -331,11 +331,11 @@
         <div id="enrolments-empty" class="empty">No host is waiting.</div>
       </div>
 
-      <!-- Bootstrap certificates (SEC-bootstrap-certificates-and-enrolment): issued by this Server with the subject values
+      <!-- Bootstrap certificates (SEC-enrolment-bootstrap-or-token): issued by this Server with the subject values
            an operator names, which every host certificate issued from one carries. The Server keeps
            a PKCS#12 file of the pair under the password the operator types, which any page offers
            for download; the page never holds a private key, and the typed password is sent once
-           and kept nowhere (SEC-bootstrap-certificates-and-enrolment §8). -->
+           and kept nowhere (SEC-enrolment-bootstrap-or-token §8). -->
       <section id="boot-section" class="card config" style="display: none">
         <h2>Bootstrap certificates — one per customer, site or batch; each opens nothing without an open window and an approval</h2>
         <div class="config-fields">
@@ -401,7 +401,7 @@
         </div>
       </section>
 
-      <!-- Enrolment tokens (SEC-enrolment-by-token §3): issued with the subject values every host
+      <!-- Enrolment tokens (SEC-enrolment-bootstrap-or-token §11): issued with the subject values every host
            certificate approved from one carries, an end and a number of hosts. The token is shown
            once, in the answer to its issue, and the list never holds a secret; a token admits
            nothing but a request an operator still approves. -->
@@ -690,7 +690,7 @@
         return Math.round(s / 3600) + "h ago";
       }
 
-      // What to call an Agent (CLT-agent-and-gateway-measures): the operator's name for it, falling back to its type and
+      // What to call an Agent (CLT-client-measures): the operator's name for it, falling back to its type and
       // then to the UID. A foreign OpAMP client reports no instance name, and every Collector of
       // one distribution reports the same type — so both steps are needed for a row to stay
       // distinguishable from its neighbours.
@@ -764,7 +764,7 @@
       function platformOf(a) {
         return a.platform || "";
       }
-      // The host's addresses (CLT-agent-and-gateway-measures), first of each on the row: the row answers "which host is
+      // The host's addresses (CLT-client-measures), first of each on the row: the row answers "which host is
       // this" at a glance, while the full lists stay in the details chips below and in the
       // tooltip — a host can hold many addresses, and a column is as wide as its widest cell.
       function networkOf(a) {
@@ -867,7 +867,7 @@
           chips.push(`<span class="pill red" title="${esc(a.package_conflict)}">deployment: ambiguous target</span>`);
         }
         // An agent whose client holds both package keys says so in its description, and takes a
-        // package only with both signatures (PKG-signatures-hybrid-ml-dsa §7 and §11).
+        // package only with both signatures (SEC-post-quantum-hybrid §22 and §26).
         if ((a.non_identifying_attributes || {})["opamp_fleet.package.signature"] === "ed25519+ml-dsa-65") {
           chips.push(`<span class="pill green" title="its client holds the Ed25519 and the ML-DSA-65 package keys, and installs a package or updates itself only when both signatures verify">🔏 requires both signatures</span>`);
         }
@@ -1431,7 +1431,7 @@
         const [tone, label, why] = SIG_STATES[e.signature_state] || SIG_STATES.missing;
         return `<span class="pill ${tone}" title="${esc(why)}">${label}</span>`;
       }
-      // The ML-DSA-65 signature beside it (PKG-signatures-hybrid-ml-dsa §10): checked against the
+      // The ML-DSA-65 signature beside it (SEC-post-quantum-hybrid §25): checked against the
       // Server's verification_key_ml_dsa when it holds one. Without it, an entry reaches every
       // agent but those whose client requires both signatures.
       const ML_DSA_STATES = {
@@ -1652,7 +1652,7 @@
 
       // The signing file's format (PKG-signed-packages-and-delivery): written by the download, and read by the import
       // beside the format of a file signed with both keys, which carries signature_ml_dsa beside
-      // signature in each entry (PKG-signatures-hybrid-ml-dsa §13).
+      // signature in each entry (SEC-post-quantum-hybrid §28).
       const SIGNING_FORMAT = "opamp-fleet-signing-v1";
       const SIGNING_FORMAT_V2 = "opamp-fleet-signing-v2";
 
@@ -1721,7 +1721,7 @@
           const signature = field ? field.value.trim() : "";
           const mlDsa = mlDsaField ? mlDsaField.value.trim() : "";
           if (!signature) { $("set-error").textContent = "type the hex signature first"; return; }
-          // The pair is written as given (PKG-signatures-hybrid-ml-dsa §10): the ML-DSA-65
+          // The pair is written as given (SEC-post-quantum-hybrid §25): the ML-DSA-65
           // signature goes with the Ed25519 one when it is typed.
           const body = mlDsa ? { signature, signature_ml_dsa: mlDsa } : { signature };
           const failed = await putJson(entrySigPath(p.agent_type, p.version, sign.dataset.os, sign.dataset.arch), body);
@@ -1786,7 +1786,7 @@
             res = await fetch(entrySigPath(info.agent_type, info.version, e.os, e.arch), {
               method: "PUT",
               headers: { "content-type": "application/json" },
-              // A v2 entry carries both signatures, written as a pair (PKG-signatures-hybrid-ml-dsa §10).
+              // A v2 entry carries both signatures, written as a pair (SEC-post-quantum-hybrid §25).
               body: bothKeys && e.signature_ml_dsa
                 ? JSON.stringify({ signature: e.signature, signature_ml_dsa: e.signature_ml_dsa })
                 : JSON.stringify({ signature: e.signature }),
@@ -2268,7 +2268,7 @@
         if (currentDep || creatingDep) renderDepConfigs(currentDepView());
       }
 
-      // Enrolments (SEC-bootstrap-certificates-and-enrolment §10; the UI as a client of the API, SRV-configurations-compose-one-map). A Server without
+      // Enrolments (SEC-enrolment-bootstrap-or-token §16; the UI as a client of the API, SRV-configurations-compose-one-map). A Server without
       // [enrolment] answers 404 on both routes, and the tab says so instead of showing an empty
       // queue that could never fill.
       let enrolments = [];
@@ -2277,7 +2277,7 @@
       // by serial, since the record keeps the key's fingerprint and the request the certificate's.
       let boots = [];
       let bootsShown = null;
-      // The enrolment tokens on record (SEC-enrolment-by-token §3), never with a secret. A request
+      // The enrolment tokens on record (SEC-enrolment-bootstrap-or-token §11), never with a secret. A request
       // by token names its token by id; `null` where this Server issues none.
       let tokens = null;
       let tokensShown = null;
@@ -2297,7 +2297,7 @@
           .map(([field, short, key]) => `<span class="chip" title="${short} — the host certificate carries it, and its agents as ${key}">${short}=${esc(subject[field])}</span>`)
           .join("") || `<span class="sub">no subject values</span>`;
       }
-      // A request by enrolment token (SEC-enrolment-by-token §5): the token's subject values, which
+      // A request by enrolment token (SEC-enrolment-bootstrap-or-token §15): the token's subject values, which
       // the approval carries, and the token by its id, with its end where the list still has it.
       function tokenCell(e) {
         const t = (tokens || []).find((t) => t.id === e.token);
@@ -2316,7 +2316,7 @@
         const b = boots.find((b) => b.serial === e.bootstrap_serial);
         const tip = (lines) => esc(lines.join("\n"));
         // The values the approval carries into the host certificate, or why it will be refused
-        // (SEC-bootstrap-certificates-and-enrolment §10) — shown before the operator presses Approve.
+        // (SEC-enrolment-bootstrap-or-token §16) — shown before the operator presses Approve.
         const values = e.subject_refusal
           ? `<span class="pill red" title="Approving this request is refused, and nothing is signed: ${esc(e.subject_refusal)}. Reject it, and give the host a bootstrap certificate whose subject follows the rules.">subject cannot be carried: ${esc(e.subject_refusal)}</span>`
           : SUBJECT_FIELDS.filter(([field]) => e.bootstrap_subject && e.bootstrap_subject[field])
@@ -2494,7 +2494,7 @@
         const btn = e.target.closest(".enrolment-act");
         if (!btn) return;
         e.preventDefault();
-        // The id is the requested key's fingerprint (SEC-bootstrap-certificates-and-enrolment §10).
+        // The id is the requested key's fingerprint (SEC-enrolment-bootstrap-or-token §16).
         const fingerprint = btn.dataset.id;
         const approve = btn.dataset.act === "approve";
         const question = approve
@@ -2510,7 +2510,7 @@
         await refreshEnrolments();
       });
 
-      // The ISO 3166-1 alpha-2 codes a bootstrap certificate's country is chosen from (SEC-bootstrap-certificates-and-enrolment §8),
+      // The ISO 3166-1 alpha-2 codes a bootstrap certificate's country is chosen from (SEC-enrolment-bootstrap-or-token §8),
       // each named in the browser's language where it knows the name.
       const COUNTRIES = ("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS "
         + "BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET "
@@ -2561,7 +2561,7 @@
           $("boot-error").textContent = body.error || (res ? `HTTP ${res.status}` : "the Server could not be reached");
           return;
         }
-        // The page keeps no password once it is sent (SEC-bootstrap-certificates-and-enrolment §8).
+        // The page keeps no password once it is sent (SEC-enrolment-bootstrap-or-token §8).
         $("boot-pass").value = "";
         $("boot-pass2").value = "";
         $("boot-result").textContent = `Issued ${body.subject}, serial ${body.serial}: save bootstrap.p12 from its row, now or later.`;
@@ -2569,7 +2569,7 @@
       });
 
 
-      // Issues an enrolment token (SEC-enrolment-by-token §3) and shows it this once: the page
+      // Issues an enrolment token (SEC-enrolment-bootstrap-or-token §11) and shows it this once: the page
       // keeps it in the one element below until the operator presses Done or issues another.
       $("token-issue").addEventListener("click", async () => {
         $("token-error").textContent = "";

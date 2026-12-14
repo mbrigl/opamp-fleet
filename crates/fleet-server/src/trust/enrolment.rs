@@ -1,5 +1,5 @@
 //! Enrolment: how a host gets its first client certificate (SEC-admission-bootstrap-ca-optional §17, SRV-state-stores-contract-pair §8
-//! and SEC-bootstrap-certificates-and-enrolment §9 and §10).
+//! and SEC-enrolment-bootstrap-or-token §14 and §16).
 //!
 //! A host enrols with a bootstrap certificate from a CA of its own. Such a connection is admitted
 //! only while an operator holds an **enrolment window** open, and the certificate signing request
@@ -13,7 +13,7 @@
 //! until it is answered, and a re-sent request joins its own entry rather than queueing again.
 //!
 //! A rejected key outlives the window
-//! (SEC-bootstrap-certificates-and-enrolment §16):
+//! (SEC-enrolment-bootstrap-or-token §27):
 //! the store keeps it, a request for it is answered as rejected and not listed, and
 //! no approval signs it. An operator may reject a key before its request arrives.
 
@@ -35,7 +35,7 @@ pub const MAX_WINDOW_SECS: u64 = 86_400;
 pub const MAX_PENDING: usize = 1024;
 
 /// The most requests of one bootstrap certificate the queue holds at once, unless
-/// `[enrolment] max_pending_per_bootstrap` says otherwise (SEC-bootstrap-certificates-and-enrolment): a quarter of the queue.
+/// `[enrolment] max_pending_per_bootstrap` says otherwise (SEC-enrolment-bootstrap-or-token): a quarter of the queue.
 pub const DEFAULT_MAX_PENDING_PER_BOOTSTRAP: usize = MAX_PENDING / 4;
 
 /// What a request says about itself, read from the CSR by the adapter that parses it.
@@ -44,7 +44,7 @@ pub struct Request {
     /// The PEM the Agent sent, signed as it is on approval.
     pub csr_pem: String,
     /// The CSR's subject, for the audit record only: the host chose it, so it is neither listed
-    /// nor carried (SEC-bootstrap-certificates-and-enrolment §10).
+    /// nor carried (SEC-enrolment-bootstrap-or-token §16).
     pub subject: String,
     /// The SHA-256 fingerprint of the requested public key, hex — the key of the queue, and what the
     /// Client logs so an operator can match a request to a host.
@@ -53,8 +53,9 @@ pub struct Request {
     pub instance_uid: Vec<u8>,
 }
 
-/// Who asked: a bootstrap certificate, or an enrolment token by its id (SEC-enrolment-by-token §5).
-/// Untagged, so a request by bootstrap certificate persists as it did before tokens.
+/// Who asked: a bootstrap certificate, or an enrolment token by its id
+/// (SEC-enrolment-bootstrap-or-token §15). Untagged, so a request by bootstrap certificate persists
+/// as it did before tokens.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Requester {
@@ -63,7 +64,7 @@ pub enum Requester {
 }
 
 /// What a request's queue share is counted by: its bootstrap certificate, or its token
-/// (SEC-enrolment-by-token §5).
+/// (SEC-enrolment-bootstrap-or-token §15).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Share {
     Bootstrap(CertId),
@@ -126,8 +127,9 @@ impl Requester {
     }
 }
 
-/// A request by an enrolment token (SEC-enrolment-by-token §5): the token by its id, the values an
-/// approval carries, copied from the token when the request was filed, and the peer address.
+/// A request by an enrolment token (SEC-enrolment-bootstrap-or-token §15): the token by its id, the
+/// values an approval carries, copied from the token when the request was filed, and the peer
+/// address.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TokenRequester {
@@ -136,16 +138,17 @@ pub struct TokenRequester {
     pub peer: Option<IpAddr>,
 }
 
-/// A request by a bootstrap certificate: the certificate the request proves (CLT-modes-and-gateway §22), and from where — the
-/// peer address of an enrolment connection, or the Gateway's host it came through (CLT-modes-and-gateway §11).
+/// A request by a bootstrap certificate: the certificate the request proves
+/// (CLT-modes-and-gateway-bounds §22), and from where — the peer address of an enrolment
+/// connection, or the Gateway's host it came through (CLT-modes-and-gateway-bounds §11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BootstrapRequester {
     /// The bootstrap certificate's subject as text, for the audit record.
     pub bootstrap_subject: String,
     /// The values an approval carries into the host certificate, or why the subject breaks the
-    /// rules of SEC-bootstrap-certificates-and-enrolment §1 — read from the certificate verified in the handshake. The queue
-    /// lists this as it stands (SEC-bootstrap-certificates-and-enrolment §10), so an operator sees a refusal before pressing
+    /// rules of SEC-enrolment-bootstrap-or-token §1 — read from the certificate verified in the handshake. The queue
+    /// lists this as it stands (SEC-enrolment-bootstrap-or-token §16), so an operator sees a refusal before pressing
     /// Approve.
     pub carried: Result<SubjectValues, String>,
     pub bootstrap_fingerprint: String,
@@ -279,7 +282,7 @@ pub enum Submitted {
     Rejected,
     /// The queue is full; the Client is told to come back later.
     Full,
-    /// Its bootstrap certificate holds its share of the queue already (SEC-bootstrap-certificates-and-enrolment); the Client is
+    /// Its bootstrap certificate holds its share of the queue already (SEC-enrolment-bootstrap-or-token); the Client is
     /// told to come back later. `first` is set for the first such refusal of that certificate in
     /// the window, the one that is audited.
     OverShare { first: bool },
@@ -311,8 +314,8 @@ pub enum DecisionError {
     NotFound,
     /// The bootstrap certificate the request came with is revoked; the request is withdrawn.
     Revoked,
-    /// The bootstrap certificate's subject cannot be carried into a host certificate (CLT-modes-and-gateway §23);
-    /// the text names the attribute. Nothing is signed.
+    /// The bootstrap certificate's subject cannot be carried into a host certificate
+    /// (CLT-modes-and-gateway-bounds §23); the text names the attribute. Nothing is signed.
     Subject(String),
     /// The CA could not sign the request.
     Sign(String),
@@ -391,7 +394,7 @@ pub enum Took {
     Held(Box<PersistedRequest>),
     /// The queue holds as many requests as it may.
     Full,
-    /// The request's bootstrap certificate holds its share of the queue (SEC-bootstrap-certificates-and-enrolment).
+    /// The request's bootstrap certificate holds its share of the queue (SEC-enrolment-bootstrap-or-token).
     OverShare,
     /// No window is open.
     Closed,
@@ -685,7 +688,7 @@ struct State {
     /// Keyed by the id, which is the key fingerprint.
     entries: BTreeMap<String, Entry>,
     /// The bootstrap certificates refused for their share in this window, each audited once
-    /// (SEC-bootstrap-certificates-and-enrolment). Not persisted: a restart may audit a certificate once more.
+    /// (SEC-enrolment-bootstrap-or-token). Not persisted: a restart may audit a certificate once more.
     over_share: std::collections::BTreeSet<Share>,
     /// The rejected keys, as the store keeps them: beyond the window.
     rejected: BTreeMap<String, u64>,
@@ -730,7 +733,7 @@ impl State {
             return Took::Full;
         }
         // A re-sent request has its entry and was answered before; only a new one is counted
-        // against its bootstrap certificate's share (SEC-bootstrap-certificates-and-enrolment).
+        // against its bootstrap certificate's share (SEC-enrolment-bootstrap-or-token).
         let share = self
             .entries
             .values()
@@ -777,12 +780,12 @@ fn answer(decision: Option<&Decision>) -> Submitted {
 pub struct Enrolment {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    /// The most requests of one bootstrap certificate the queue holds (SEC-bootstrap-certificates-and-enrolment).
+    /// The most requests of one bootstrap certificate the queue holds (SEC-enrolment-bootstrap-or-token).
     max_per_bootstrap: usize,
     /// Where the window and its queue persist; `None` keeps them in memory, as a test does.
     store: Option<Box<dyn EnrolmentStore>>,
     changes: watch::Sender<u64>,
-    /// Where a window that runs out records the requests that expired with it (SEC-append-only-audit-record).
+    /// Where a window that runs out records the requests that expired with it (SEC-audit-records-chained).
     audit: std::sync::OnceLock<Arc<dyn crate::domain::audit::Audit>>,
 }
 
@@ -833,7 +836,7 @@ impl Enrolment {
         })
     }
 
-    /// Holds at most `max` requests of one bootstrap certificate in the queue (SEC-bootstrap-certificates-and-enrolment), clamped
+    /// Holds at most `max` requests of one bootstrap certificate in the queue (SEC-enrolment-bootstrap-or-token), clamped
     /// to 1 to [`MAX_PENDING`]; the configuration refuses anything else at startup.
     #[must_use]
     pub fn with_max_pending_per_bootstrap(mut self, max: usize) -> Self {
@@ -1008,9 +1011,10 @@ impl Enrolment {
     /// Returns [`DecisionError::NotFound`] for an unknown, decided or expired id, and for a key
     /// that is rejected, here or in the store, [`DecisionError::Revoked`] when the request's
     /// bootstrap certificate is revoked, [`DecisionError::Subject`] when its subject cannot be
-    /// carried into the host certificate (CLT-modes-and-gateway §23), [`DecisionError::Sign`] when the CA
-    /// or the register refuses the request, and [`DecisionError::Store`] when the decision could
-    /// not be written; the request then still waits.
+    /// carried into the host certificate (CLT-modes-and-gateway-bounds §23),
+    /// [`DecisionError::Sign`] when the CA or the register refuses the request, and
+    /// [`DecisionError::Store`] when the decision could not be written; the request then still
+    /// waits.
     ///
     /// `recorder` records the signature and prepares its register entry and Host, which are
     /// written with the decision (SRV-state-stores-contract-pair §9): a decision that is not written leaves
@@ -1041,7 +1045,8 @@ impl Enrolment {
             return Err(self.withdrawn(state, id));
         }
         // The bootstrap certificate's values, under the rules they were issued by, or the token's
-        // (SEC-enrolment-by-token §5), and never the request's (SEC-bootstrap-certificates-and-enrolment §11 and CLT-modes-and-gateway §23).
+        // (SEC-enrolment-bootstrap-or-token §15), and never the request's
+        // (SEC-enrolment-bootstrap-or-token §17 and CLT-modes-and-gateway-bounds §23).
         let subject = entry.pending.requester.carried().clone().map_err(|e| {
             DecisionError::Subject(format!(
                 "the bootstrap certificate's subject cannot be carried into a host \
@@ -2015,7 +2020,7 @@ pub(crate) mod tests {
     fn the_queue_is_bounded() {
         let (enrolment, _) = enrolment();
         enrolment.open(600).expect("open");
-        // One bootstrap certificate per request, so only the queue's own bound applies (SEC-bootstrap-certificates-and-enrolment).
+        // One bootstrap certificate per request, so only the queue's own bound applies (SEC-enrolment-bootstrap-or-token).
         for n in 0..MAX_PENDING {
             let one_each = Requester::Bootstrap(BootstrapRequester {
                 bootstrap: CertId::new(b"bootstrap CA", &format!("{n:x}")),
@@ -2035,7 +2040,7 @@ pub(crate) mod tests {
     /// The requests of one bootstrap certificate hold at most their share of the queue; a re-sent
     /// one joins its entry all the same, another certificate's is still queued, and the first
     /// refusal of a certificate in a window is the one marked for the audit.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, Q-2
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-2
     #[test]
     fn one_bootstrap_certificate_holds_at_most_its_share() {
         let (enrolment, _) = enrolment();
@@ -2082,7 +2087,7 @@ pub(crate) mod tests {
     }
 
     /// The default share is a quarter of the queue.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_default_share_is_a_quarter_of_the_queue() {
         assert_eq!(DEFAULT_MAX_PENDING_PER_BOOTSTRAP, 256);
@@ -2150,7 +2155,7 @@ pub(crate) mod tests {
 
     /// A request by bootstrap certificate persists byte for byte as it did before tokens, and
     /// one by token persists in a form of its own; each reads back as the kind it was.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_requester_persists_as_before_and_a_token_beside_it() {
         let bootstrap = CertId::new(b"bootstrap CA", "b5");
@@ -2198,7 +2203,7 @@ pub(crate) mod tests {
 
     /// An approval signs the values the bootstrap certificate carries, and one whose subject breaks
     /// the rules signs nothing, says why, and leaves the request for the operator to reject.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_approval_carries_the_bootstrap_values_or_signs_nothing() {
         let (enrolment, _clock) = enrolment();
@@ -2587,7 +2592,7 @@ pub(crate) mod tests {
         assert_eq!(pending_ids(&restarted), [k4]);
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rejected_key_stays_refused_on_one_store_in_memory() {
         let clock = Arc::new(Manual(AtomicU64::new(1_000_000)));
@@ -2598,7 +2603,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rejected_key_stays_refused_on_the_filesystem() {
         let clock = Arc::new(Manual(AtomicU64::new(1_000_000)));
@@ -2618,7 +2623,7 @@ pub(crate) mod tests {
     /// An approval signs no rejected key whose request still waits, as an instance of 0.8.0 may
     /// have queued it: the store refuses it, where this instance does not hold the key rejected
     /// yet, and this instance refuses it, where its store would sign it.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_approval_signs_no_rejected_key() {
         // A store that signs whatever waits, as one of 0.8.0 does.
@@ -2684,7 +2689,7 @@ pub(crate) mod tests {
 
     /// Without a store, as a test holds it, a rejected key stays refused beyond its window, and an
     /// id not queued is rejected before its request arrives.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rejected_key_stays_refused_without_a_store() {
         let (enrolment, clock) = enrolment();

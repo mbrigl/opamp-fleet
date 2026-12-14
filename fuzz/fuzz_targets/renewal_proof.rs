@@ -1,5 +1,5 @@
-//! The renewal proof a CSR carries (CLT-modes-and-gateway §18), as the Server decodes it from a SAN a
-//! peer chose. What decodes encodes back to the same bytes. Verifies: Q-2
+//! The renewal proof a CSR carries (CLT-modes-and-gateway-bounds §18), as the Server decodes it
+//! from a SAN a peer chose. What decodes encodes back to the same bytes. Verifies: Q-2
 #![no_main]
 
 use fleet_core::renewal;

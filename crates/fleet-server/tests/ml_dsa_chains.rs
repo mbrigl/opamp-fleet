@@ -1,8 +1,8 @@
 //! The Agent plane's ML-DSA chains end to end over the real listener
-//! (SEC-agent-plane-ml-dsa-chains): a Server with both pairs and both client CAs admits a classical
+//! (SEC-post-quantum-hybrid): a Server with both pairs and both client CAs admits a classical
 //! member as before and an ML-DSA member over ML-DSA chains on both sides, refuses a revoked
 //! ML-DSA certificate and closes its session, and signs a member's move over the connection. The
-//! one test build carries ML-DSA-65 (DEV-post-quantum-in-tls-pki §6).
+//! one test build carries ML-DSA-65 (SEC-post-quantum-hybrid §6).
 
 #[path = "support/ml_dsa.rs"]
 mod ml_dsa;
@@ -230,7 +230,7 @@ async fn post(
 }
 
 /// A classical member is admitted over the classical chain, as before.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_classical_member_is_admitted_over_the_classical_chain() {
     let served = serve().await;
@@ -246,7 +246,7 @@ async fn a_classical_member_is_admitted_over_the_classical_chain() {
 
 /// A Client with an ML-DSA anchor and an ML-DSA host certificate is admitted as a member over
 /// ML-DSA chains on both sides: its strict trust accepts only the ML-DSA chain.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn an_ml_dsa_member_is_admitted_over_ml_dsa_chains_on_both_sides() {
     let served = serve().await;
@@ -262,7 +262,7 @@ async fn an_ml_dsa_member_is_admitted_over_ml_dsa_chains_on_both_sides() {
 
 /// A revoked ML-DSA certificate is refused, and an open session it admitted is closed with
 /// `revoked`.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_revoked_ml_dsa_certificate_is_refused_and_its_session_closed() {
@@ -326,7 +326,7 @@ async fn a_revoked_ml_dsa_certificate_is_refused_and_its_session_closed() {
 /// A classical member whose certificate the register roots in an approved enrolment sends a
 /// request for an ML-DSA-65 key over its connection, its proof signed with its classical key: the
 /// Server signs it with the ML-DSA client CA, and the new certificate admits it over ML-DSA chains.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_member_moves_to_ml_dsa_over_its_connection() {
     use rcgen::SigningKey as _;

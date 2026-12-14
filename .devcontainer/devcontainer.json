@@ -51,7 +51,7 @@
   //
   // All are *developer tooling* — nothing shipped depends on them, which is why all but softhsm2
   // and chromium need no ADR (NUC-decisions-are-proposed-then-accepted §2); softhsm2 is
-  // SEC-admission-bootstrap-ca-optional's below, chromium DEV-ui-tests-drive-headless-chromium's —
+  // SEC-admission-bootstrap-ca-optional's below, chromium DEV-tests-nextest-events-chromium's —
   // and each earns its place:
   //
   //   shellcheck  the shell lint, from the base image's signed Debian archive, so the pre-push
@@ -70,7 +70,7 @@
   //             (SEC-admission-bootstrap-ca-optional §39).
   //             Without it those tests skip locally.
   //   chromium  the headless browser the tests of the bundled UI drive over the DevTools
-  //             Protocol, as CI's runner carries it (DEV-ui-tests-drive-headless-chromium §5).
+  //             Protocol, as CI's runner carries it (DEV-tests-nextest-events-chromium §16).
   //             Without it those tests fail and name this install; they never skip.
   //
   // `xwin` installs cargo-xwin, pinned as release.yml pins its cargo tools, and the Windows target
@@ -83,7 +83,7 @@
   // fails where the versions differ. Each run fetches the advisory database.
   //
   // `nextest` installs cargo-nextest at the version the `rust` job of checks.yml installs, the
-  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-run-by-nextest);
+  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-nextest-events-chromium);
   // scripts/test-check-rust.sh fails where the versions differ.
   "postCreateCommand": {
     "packages": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends shellcheck socat llvm clang lld softhsm2 chromium",
@@ -98,7 +98,7 @@
   // CONTRIBUTING.md → "Git hooks". The development observability stack runs on the host,
   // apart from this container (observability/compose.yaml); this puts its Collector on the
   // container's loopback, 127.0.0.1:4317 and :4318, because the Client sends own telemetry in
-  // plaintext to a loopback IP literal alone (CLT-agent-and-gateway-measures), the stack's rustfs on :9100, the S3
+  // plaintext to a loopback IP literal alone (CLT-client-measures), the stack's rustfs on :9100, the S3
   // store a development Server may use (SRV-state-stores-contract-pair), and its PostgreSQL on :5432, the database it may
   // keep its records in (SRV-state-stores-contract-pair). See observability/README.md.
   "postStartCommand": {
@@ -122,7 +122,7 @@
     }
   },
 
-  // The Server's two planes (SEC-tls13-bounded-input-capped-waits), published the way each one is meant to be reached.
+  // The Server's two planes (SEC-tls13-transports-bounded), published the way each one is meant to be reached.
   //
   // The Agent plane (4320, OpAMP + package downloads) is where the fleet connects, so `appPort`
   // publishes it through Docker itself (`-p 0.0.0.0:4320:4320`) and the Server is reachable from

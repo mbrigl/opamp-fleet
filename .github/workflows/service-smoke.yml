@@ -1,6 +1,6 @@
 name: Service smoke
 
-# The one thing every other test stands in for: the machine's *real* service manager (CLT-installed-service-capped-log,
+# The one thing every other test stands in for: the machine's *real* service manager (CLT-installed-service-and-layout,
 # CLT-self-update-one-lifecycle). `crates/fleet-agent/tests/service_smoke.rs` installs the Client as a system service, starts
 # it, kills its process, and asserts the manager brings it back — the restart a self-update depends
 # on and that no in-process stand-in can prove. Then the installed service updates itself to a newer
@@ -50,7 +50,7 @@ jobs:
         # with the process account in `UserName`, and two role accounts made with `dseditgroup`
         # and `sysadminctl -roleAccount` as the refusal of a missing process account says. The
         # runner's `sudo` asks no password, as on Linux.
-        # Every platform: the install a script runs after the package (SEC-bootstrap-certificates-and-enrolment §19) enrols
+        # Every platform: the install a script runs after the package (SEC-enrolment-bootstrap-or-token §30) enrols
         # with a `bootstrap.p12` and its password file from `--fleet-files`, against a Server in
         # the test, and the service it registers reaches that Server on the issued certificate; a
         # wrong password fails the install before anything is written. And the self-update

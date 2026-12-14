@@ -3,7 +3,7 @@
 //! [`super::ml_dsa::MlDsaKey`], which stands in every build and of which only a build with
 //! `post-quantum` makes a value.
 
-// SEC-agent-plane-ml-dsa-chains §1, §3, §13; DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §30, §32, §42; SEC-post-quantum-hybrid §4.
 
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
@@ -35,7 +35,7 @@ impl Key {
     ///
     /// # Errors
     /// Returns why the key is not read: an ML-DSA key of ML-DSA-44 or ML-DSA-87 names its set.
-    // SEC-secrets-wiped-client-copies-locked.
+    // SEC-client-secrets-kept-close.
     pub fn from_pem(pem: &str) -> Result<Self, Error> {
         #[cfg(feature = "post-quantum")]
         if let Some(key) = ml_dsa_of(pem) {
@@ -75,7 +75,7 @@ impl Key {
     /// The key's fingerprint: the SHA-256 of its public key, the content of the
     /// SubjectPublicKeyInfo's bit string, in lowercase hex, whichever kind the key is: one form a
     /// log line or a list of pending requests can name every key by.
-    // SEC-agent-plane-ml-dsa-chains §13.
+    // SEC-post-quantum-hybrid §42.
     #[must_use]
     pub fn fingerprint(&self) -> String {
         let public_key = match self {
@@ -145,7 +145,7 @@ mod tests {
 
     /// An ML-DSA-65 key written as PEM and read back signs the same way, is known by the SHA-256
     /// of its public key as a classical key is, and wipes its buffers on drop.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_key_round_trips_through_pem_and_is_known_by_its_public_key() {
@@ -177,7 +177,7 @@ mod tests {
     }
 
     /// A PKCS#8 key of ML-DSA-44 or ML-DSA-87 is refused, naming its set.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_44_or_87_key_is_refused_naming_its_set() {

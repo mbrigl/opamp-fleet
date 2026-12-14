@@ -135,8 +135,8 @@ mod tests {
         assert!(typo.try_into::<CommandSettings>().is_err());
     }
 
-    /// The two keys CLT-server-manages-set-and-logging retires are refused by name, on both sides of the seam: at startup,
-    /// and in an offered Supervisor set before any running process is touched (CLT-server-manages-set-and-logging). Each
+    /// The two keys CLT-supervisor-set-and-log-level retires are refused by name, on both sides of the seam: at startup,
+    /// and in an offered Supervisor set before any running process is touched (CLT-supervisor-set-and-log-level). Each
     /// message says what supplies the value now, because a block carrying one was written against
     /// a Client that took it.
     /// Verifies: CLT-plugins-act-through-the-core

@@ -1,20 +1,20 @@
 //! The headless Chromium the tests of the bundled UI drive over the DevTools Protocol
-//! (DEV-ui-tests-drive-headless-chromium).
+//! (DEV-tests-nextest-events-chromium).
 //!
 //! [`Ui::open`] starts a browser of its own for one test, with a profile directory in a temporary
 //! directory of its own, and loads the page from the Operator plane the test serves. It names the
 //! executable to chromiumoxide itself: the path in `CHROME` when set, else `chromium` found on
-//! `PATH` (§4). It starts Chromium with `--no-sandbox` and keeps chromiumoxide's default
+//! `PATH` (§15). It starts Chromium with `--no-sandbox` and keeps chromiumoxide's default
 //! arguments, `--disable-dev-shm-usage` among them. A missing browser fails the start and names
-//! [`INSTALL`] (§6).
+//! [`INSTALL`] (§17).
 //!
 //! From before the page loads, it records every `Runtime.exceptionThrown`, every
 //! `Runtime.consoleAPICalled` of type `error`, and every `Log.entryAdded` of level `error` whose
-//! source is not `network` (§7). [`Ui::finish`] fails on any of them and names each. A test that
+//! source is not `network` (§18). [`Ui::finish`] fails on any of them and names each. A test that
 //! fails for another reason names them too, as the browser is dropped while the test panics.
 //!
 //! A test waits for a state of the page through a promise evaluated in the page, under one bound
-//! for the whole wait (§8): [`Ui::wait_for`] and [`Ui::download`].
+//! for the whole wait (§19): [`Ui::wait_for`] and [`Ui::download`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -60,8 +60,8 @@ const REQUEST_BOUND: Duration = Duration::from_secs(90);
 
 /// The executable the tests start: the path `chrome` names when set, which is `CHROME`, else
 /// `chromium` found on `PATH`. Never chromiumoxide's own detection, which takes Google Chrome
-/// before Chromium (DEV-ui-tests-drive-headless-chromium §4). Without one, the error names
-/// [`INSTALL`] (§6).
+/// before Chromium (DEV-tests-nextest-events-chromium §15). Without one, the error names
+/// [`INSTALL`] (§17).
 pub fn executable(chrome: Option<OsString>) -> Result<PathBuf, String> {
     if let Some(chrome) = chrome {
         let path = PathBuf::from(chrome);
@@ -88,7 +88,7 @@ pub fn executable(chrome: Option<OsString>) -> Result<PathBuf, String> {
         })
 }
 
-/// The page errors of §7, as they arrive.
+/// The page errors of §18, as they arrive.
 struct Recorder {
     exceptions: EventStream<EventExceptionThrown>,
     console: EventStream<EventConsoleApiCalled>,
@@ -380,7 +380,7 @@ impl Ui {
         std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
     }
 
-    /// Fails when the page recorded an error of §7, naming each, and closes the browser.
+    /// Fails when the page recorded an error of §18, naming each, and closes the browser.
     pub async fn finish(mut self) {
         // A round trip to the page, so each event sent before its answer has arrived.
         let _: bool = self.eval("true").await;
@@ -401,7 +401,7 @@ impl Ui {
 }
 
 impl Drop for Ui {
-    /// A test that fails for another reason names the errors the page recorded too (§7).
+    /// A test that fails for another reason names the errors the page recorded too (§18).
     fn drop(&mut self) {
         if std::thread::panicking() {
             let errors = self.errors();

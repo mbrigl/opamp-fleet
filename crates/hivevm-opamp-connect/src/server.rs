@@ -338,7 +338,7 @@ async fn serve_socket<H: Handler, S>(
     let limit = endpoint.limit;
     // The listener's drain closes the session between messages, not while one is in hand, so the
     // loop watches it itself. The socket holds the messages to the listener's floor
-    // (SEC-tls13-bounded-input-capped-waits §18).
+    // (SEC-tls13-transports-bounded §24).
     let mut drain = socket.take_drain();
     // The connection is here while no message is being handled, and inside `handling` while one is.
     let mut connection = Some(connection);
@@ -588,7 +588,7 @@ where
 /// connection while it waits for the peer: a close frame the peer does not take ends nothing once
 /// the connection is cut. A close that went out is followed by the socket's read of what the peer
 /// still sends, which its own bounds end, not the cut.
-// SEC-writes-held-to-pace-floor §4.
+// SEC-tls13-transports-bounded §30.
 async fn close_or_cut<O: Outbound, S>(
     socket: &mut Socket<S>,
     frame: Option<CloseFrame>,
@@ -1144,7 +1144,7 @@ mod tests {
 
     /// A ping that arrives while a message of the same connection is being handled is answered
     /// at once, before the message's reply.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_ping_is_answered_while_a_message_is_handled() {
         let (handler, mut client, _read, _served) = gated().await;
@@ -1161,7 +1161,7 @@ mod tests {
 
     /// Messages read while one is handled wait for it: one call at a time, in the order they
     /// arrived, and their replies in that order.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn the_messages_of_one_connection_are_handled_one_at_a_time_and_answered_in_order() {
         let (handler, mut client, _read, _served) = gated().await;
@@ -1193,7 +1193,7 @@ mod tests {
 
     /// Behind the message being handled, the connection is read until eight more wait; then not
     /// again until one is handled, so a ping after the eighth is answered only after a reply.
-    /// Verifies: API-silent-websocket-is-ended, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled() {
         let (handler, mut client, _read, _served) = gated().await;
@@ -1233,7 +1233,7 @@ mod tests {
 
     /// Messages waiting behind the one handled hold no more bytes than the message limit: once
     /// they reach it the connection is read no further until one is handled.
-    /// Verifies: API-silent-websocket-is-ended, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn a_connection_with_the_limit_in_bytes_waiting_is_read_no_further_until_one_is_handled()
     {
@@ -1274,7 +1274,7 @@ mod tests {
     /// The peer closes while a message is handled: that message and the ones it sent before the
     /// close are still handled in order, and their replies, which can no longer go out, are
     /// reported unsent before the session ends.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn messages_before_a_peers_close_are_handled_and_their_replies_reported_unsent() {
         let (handler, mut client, mut read, served) = gated().await;
@@ -1424,7 +1424,7 @@ mod tests {
 
     /// A peer that keeps sending after the endpoint's close, slowly, holds its connection no longer
     /// than the drain's time.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time() {
         let (mut client, _pushes, served) = closed_with_1009().await;
@@ -1452,7 +1452,7 @@ mod tests {
 
     /// A peer that floods the endpoint after its close is cut off once the drain's bytes have
     /// arrived, well before the drain's time.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes() {
         use tokio::io::AsyncWriteExt as _;
@@ -1563,7 +1563,7 @@ mod tests {
     /// with unread data is reset. A peer that still sends would then read the reset instead of
     /// the `1008`, on Windows at once. Time is paused, so half the drain's time passes before
     /// the drain's end, however the tasks are scheduled.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test(start_paused = true)]
     async fn a_session_ended_by_a_revocation_reads_on_after_its_1008_close() {
         let (mut client, revoke, _waiting, mut served) = revocable(64 * 1024).await;
@@ -1587,7 +1587,7 @@ mod tests {
 
     /// An oversized message is refused when the endpoint decodes it, with `1009`. When that close
     /// waits for a peer that reads nothing, the cut wins: the session ends, its close unsent.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut() {
         use tokio::io::AsyncWriteExt as _;

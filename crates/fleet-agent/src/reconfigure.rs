@@ -1,14 +1,15 @@
-//! The Supervisor-set apply (CLT-server-manages-set-and-logging): what the Client does with a remote configuration offered
+//! The Supervisor-set apply (CLT-supervisor-set-and-log-level): what the Client does with a remote configuration offered
 //! to its **own** Agent.
 //!
 //! Only the `[[supervisor]]` blocks of the offered document are read — every other top-level key
 //! is ignored, because the rest of `supervisor.toml` is host-local trust and wiring the Server must
 //! never write. The one exception is `[logging] level`, which raises the Client's log level for a
-//! bounded time and is never written to the file (CLT-log-level-raised-remotely). The offered set is validated against the running configuration's globals first;
-//! then the Supervisors that left or changed are stopped, the merged document is written to
-//! `supervisor.toml` — surgically, so the operator's comments and layout survive — the removed
-//! Supervisors' directories are purged (CLT-server-manages-set-and-logging), and the changed and added Supervisors are
-//! started from the file just written. Unchanged Supervisors ride through untouched.
+//! bounded time and is never written to the file (CLT-supervisor-set-and-log-level). The offered
+//! set is validated against the running configuration's globals first; then the Supervisors that
+//! left or changed are stopped, the merged document is written to `supervisor.toml` — surgically,
+//! so the operator's comments and layout survive — the removed Supervisors' directories are purged
+//! (CLT-supervisor-set-and-log-level), and the changed and added Supervisors are started from the
+//! file just written. Unchanged Supervisors ride through untouched.
 
 use std::path::Path;
 
@@ -46,7 +47,7 @@ pub async fn apply(
     level: &RemoteLevel,
 ) -> Vec<AgentToServer> {
     let hash = offer.config_hash.clone();
-    // The outcome the Server is told is the outcome the trace carries (CLT-agent-and-gateway-measures), including the
+    // The outcome the Server is told is the outcome the trace carries (CLT-client-measures), including the
     // distinction this module exists to keep: a refusal touched nothing, a failure did.
     let span = tracing::Span::current();
     match apply_inner(engine, config, &offer, shutdown, level).await {
@@ -109,17 +110,17 @@ async fn apply_inner(
     for block in &blocks {
         validate_offered_block(&candidate, block).map_err(Refused)?;
         // Against what runs now: the operator's `[supervisors]` and the running block of the
-        // same name decide what a delivered block may bring (CLT-server-manages-set-and-logging §10 and §11).
+        // same name decide what a delivered block may bring (CLT-supervisor-set-and-log-level §5 and §7).
         crate::supervisor::check_delivered_block(config, block).map_err(Refused)?;
     }
     // What will be written is rendered now, before anything stops, and must read back as exactly
-    // the set just checked: what is checked is what is written (CLT-server-manages-set-and-logging §2).
+    // the set just checked: what is checked is what is written (CLT-supervisor-set-and-log-level §2).
     let rendered = render_supervisors(&path, tables)
         .and_then(|text| reads_back_as(&text, &blocks).map(|()| text))
         .map_err(Refused)?;
     drop(validate);
     // Accepted, so its level applies now: the log of the apply itself is at the offered level
-    // (CLT-log-level-raised-remotely §2 and §3).
+    // (CLT-supervisor-set-and-log-level §37 and §38).
     level.apply(
         offered_level,
         std::time::Duration::from_secs(config.logging.remote_level_secs),
@@ -132,7 +133,7 @@ async fn apply_inner(
         removed,
     } = plan(&config.supervisors, &blocks);
 
-    // A removed Supervisor is uninstalled (CLT-server-manages-set-and-logging) — its adapter answers before the purge
+    // A removed Supervisor is uninstalled (CLT-supervisor-set-and-log-level) — its adapter answers before the purge
     // below — while a changed one is only stopped and restarts under its name.
     let goodbyes = engine
         .retire_supervisors(&stopping, &removed)
@@ -159,7 +160,7 @@ async fn apply_inner(
     };
 
     // Written: the file no longer names the removed Supervisors, so their directories go with
-    // them (CLT-server-manages-set-and-logging) — program, packages, configuration, identity. The changed blocks in
+    // them (CLT-supervisor-set-and-log-level) — program, packages, configuration, identity. The changed blocks in
     // `stopping` restart under their names and keep theirs.
     drop(write);
     {
@@ -198,7 +199,7 @@ async fn apply_inner(
     }
 }
 
-/// What applying an offered set does to the running one (CLT-server-manages-set-and-logging), by Supervisor name.
+/// What applying an offered set does to the running one (CLT-supervisor-set-and-log-level), by Supervisor name.
 #[derive(Debug, PartialEq, Eq)]
 struct Plan {
     /// Removed and changed: stopped before the file is written.
@@ -237,7 +238,7 @@ fn plan(running: &[SupervisorBlock], offered: &[SupervisorBlock]) -> Plan {
 }
 
 /// How the `[[supervisor]]` blocks startup read differ from the stored Supervisor set, by
-/// Supervisor name (CLT-supervisor-set-reconciled-at-start §2).
+/// Supervisor name (CLT-supervisor-set-and-log-level §17).
 #[derive(Debug, Default, PartialEq, Eq)]
 struct LocalEdits {
     /// In both, with a different block.
@@ -271,15 +272,15 @@ fn local_edits(running: &[SupervisorBlock], stored: &[SupervisorBlock]) -> Local
 }
 
 /// Whether the Supervisor set stored for the Client's own Agent still holds at start: whether the
-/// `[[supervisor]]` blocks startup read equal its blocks (CLT-supervisor-set-reconciled-at-start
-/// §1). The comparison is of the parsed blocks, so a comment or a reformatted file is no
+/// `[[supervisor]]` blocks startup read equal its blocks (CLT-supervisor-set-and-log-level
+/// §16). The comparison is of the parsed blocks, so a comment or a reformatted file is no
 /// difference, and neither is their order.
 ///
 /// A difference is logged, naming each Supervisor whose block differs, was added or is gone. The
 /// Client then runs the file's blocks and reports no status for the stored set, so the Server's
-/// next offer is applied (CLT-supervisor-set-reconciled-at-start §2 to §4). A stored set that no
+/// next offer is applied (CLT-supervisor-set-and-log-level §17 to §19). A stored set that no
 /// longer parses is a difference too: nothing says the file runs it. Either is on the audit
-/// record of `state_dir` (SEC-client-audit-record-chained §1).
+/// record of `state_dir` (SEC-audit-records-chained §18).
 pub(crate) fn stored_set_holds(
     state_dir: &Path,
     running: &[SupervisorBlock],
@@ -354,7 +355,7 @@ struct Tomb {
 enum Aside {
     /// Nothing: a block that failed to start owns no directory yet, and purged is what it is.
     Nothing,
-    /// A link, which is removed as a link and never followed (CLT-server-manages-set-and-logging §8).
+    /// A link, which is removed as a link and never followed (CLT-supervisor-set-and-log-level §13).
     Link,
     /// The directory, now under this tombstone name.
     Moved(String),
@@ -364,8 +365,8 @@ enum Aside {
 /// name no Supervisor can carry, so that whatever goes on removing from it after the purge gave up
 /// — the second service, past the purge's deadline — never reaches a Supervisor added again under
 /// the same name, which gets a fresh directory (PKG-versions-high-water-mark-floor §13). A link where a directory
-/// should be is removed, never followed (CLT-server-manages-set-and-logging §8). What cannot be moved is a warning,
-/// and stays an orphan (CLT-server-manages-set-and-logging §9). The tombstones earlier purges could not delete go with
+/// should be is removed, never followed (CLT-supervisor-set-and-log-level §13). What cannot be moved is a warning,
+/// and stays an orphan (CLT-supervisor-set-and-log-level §14). The tombstones earlier purges could not delete go with
 /// them: their names record that the Client meant to remove them (CLT-accounts-network-and-sysusers §25), and no other
 /// orphan is taken.
 fn entomb(config: &ClientConfig, removed: &[String]) -> Vec<Tomb> {
@@ -435,7 +436,7 @@ pub(crate) fn reap_tombstones(
 /// Moves the directory `name` beneath `root` aside to a fresh tombstone name, through the root's
 /// own handle: neither the entry nor anything beneath the root is followed as a link. So no
 /// directory whose resolved path lies outside the root is reached at all, and none is moved or
-/// removed (CLT-server-manages-set-and-logging §8): the entry is the root's own, and its tombstone stays beside it.
+/// removed (CLT-supervisor-set-and-log-level §13): the entry is the root's own, and its tombstone stays beside it.
 #[cfg(unix)]
 fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
     use crate::platform::storage::handle;
@@ -481,7 +482,7 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
 }
 
 /// Moves the directory `name` beneath `root` aside to a fresh tombstone name; a link is removed,
-/// and a directory whose resolved path lies outside the root is left alone (CLT-server-manages-set-and-logging §8).
+/// and a directory whose resolved path lies outside the root is left alone (CLT-supervisor-set-and-log-level §13).
 #[cfg(not(unix))]
 fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
     let dir = root.join(name);
@@ -513,7 +514,7 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
 }
 
 /// Asks `plugins` — the second service, where a process account is registered — to remove what
-/// the Managed Processes wrote in each tomb and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20). What is left is a warning, and the purge leaves it an orphan (CLT-server-manages-set-and-logging §9).
+/// the Managed Processes wrote in each tomb and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20). What is left is a warning, and the purge leaves it an orphan (CLT-supervisor-set-and-log-level §14).
 async fn release_removed(
     plugins: Option<&dyn crate::supervisor::ports::PluginRegistry>,
     tombs: &[Tomb],
@@ -537,13 +538,13 @@ async fn release_removed(
 }
 
 /// Deletes each tomb whole — program, packages, configuration, and the `instance-uid` whose Agent
-/// has already said its goodbye (CLT-server-manages-set-and-logging). It does not touch
+/// has already said its goodbye (CLT-supervisor-set-and-log-level). It does not touch
 /// `<state_dir>/package-high-water.json` (PKG-versions-high-water-mark-floor §13): whatever a re-added Supervisor
 /// installs, under the same name or another, is held to the mark of its Agent type. Runs only after the
 /// rewritten `supervisor.toml` no longer names the Supervisor: a failed write restarts the stopped
 /// set from the old file, which needs the data intact. A directory that will not delete is a
 /// warning, never a `FAILED` apply — the set the Server asked for is running; the tombstone left
-/// is reported and removed again at the next start and with the next purge (CLT-server-manages-set-and-logging §9,
+/// is reported and removed again at the next start and with the next purge (CLT-supervisor-set-and-log-level §14,
 /// CLT-accounts-network-and-sysusers §25).
 fn bury(tombs: &[Tomb]) {
     for tomb in tombs {
@@ -651,7 +652,7 @@ fn start(
     Ok(())
 }
 
-/// Reads the offered Supervisor set out of the composed config map (CLT-server-manages-set-and-logging): every entry is
+/// Reads the offered Supervisor set out of the composed config map (CLT-supervisor-set-and-log-level): every entry is
 /// parsed as TOML, the union of their `[[supervisor]]` blocks is the set, and every other
 /// top-level key is ignored — the boundary is enforced by what the Client takes. Returns the
 /// parsed blocks beside their verbatim tables, which is what the write puts into `supervisor.toml`
@@ -731,7 +732,7 @@ pub fn offered_blocks(
 }
 
 /// The log level an offer raises, from the `[logging]` table of its entries
-/// (CLT-log-level-raised-remotely §1). Every other key of `[logging]` is ignored.
+/// (CLT-supervisor-set-and-log-level §36). Every other key of `[logging]` is ignored.
 ///
 /// # Errors
 /// Returns an error for a `[logging]` that is not a table, a level that is not one of
@@ -777,15 +778,15 @@ fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, Stri
 }
 
 /// Validates one offered `[[supervisor]]` block before any running process is touched: the startup
-/// loader's own checks (block schema, program-path resolution, ports, timeouts — CLT-server-manages-set-and-logging §2),
-/// and then the delivery-path constraint of CLT-server-manages-set-and-logging.
+/// loader's own checks (block schema, program-path resolution, ports, timeouts — CLT-supervisor-set-and-log-level §2),
+/// and then the delivery-path constraint of CLT-supervisor-set-and-log-level.
 ///
 /// A Server-delivered block may name only a program **this Client owns** — a bare file name, whose
 /// program lives in a directory this Client created and updates from signature-verified packages
-/// (CLT-server-manages-set-and-logging). Letting the Server spawn a program on the machine would be arbitrary code execution
+/// (CLT-supervisor-set-and-log-level). Letting the Server spawn a program on the machine would be arbitrary code execution
 /// that never passes through package signing.
 ///
-/// That rule **cannot fire** (CLT-server-manages-set-and-logging): no block naming a program on the machine parses at all,
+/// That rule **cannot fire** (CLT-supervisor-set-and-log-level): no block naming a program on the machine parses at all,
 /// from any principal, so every block reaching here already satisfies it. The check stays as
 /// defence in depth against a future shape nobody has thought of yet — deleting a guard because it
 /// currently cannot trigger is how it comes back — and `resolve_block_program` below is what
@@ -814,7 +815,7 @@ fn supervisor_tables(item: &toml_edit::Item) -> Option<Vec<toml_edit::Table>> {
 
 /// Replaces the `[[supervisor]]` blocks of `supervisor.toml` with the offered ones and leaves every
 /// other line of the file exactly as the operator wrote it — comments, ordering, formatting
-/// (CLT-server-manages-set-and-logging). A file that does not exist yet is created; the write goes through a sibling
+/// (CLT-supervisor-set-and-log-level). A file that does not exist yet is created; the write goes through a sibling
 /// temporary file so a crash never leaves a half-written configuration. Returns the new text.
 #[cfg(test)]
 fn write_supervisors(
@@ -833,7 +834,7 @@ fn write_supervisors(
 ///
 /// The file may hold `[packages] archive_key`, so the text read and the text rendered are held in
 /// buffers wiped when they are dropped; what `toml_edit` keeps while it edits is its own
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 fn render_supervisors(
     path: &Path,
     tables: Vec<toml_edit::Table>,
@@ -907,12 +908,12 @@ fn reads_back_as(text: &str, blocks: &[SupervisorBlock]) -> Result<(), String> {
 }
 
 /// Replaces `path` with `new_text` in one step, and hands the text back still in its wiped buffer
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 ///
 /// Through the one replacement of `supervisor.toml` ([`crate::config::file::replace`]), with the
 /// mode of the file it replaces, so the rename cannot loosen it: `supervisor.toml` may hold
 /// `[packages] archive_key` in cleartext and is created `0600`, and an operator's own mode, widened
-/// or narrowed deliberately, is kept (CLT-server-manages-set-and-logging §5). A file that does not exist yet takes
+/// or narrowed deliberately, is kept (CLT-supervisor-set-and-log-level §10). A file that does not exist yet takes
 /// `0600`, the floor `config::init::write_new` uses. The apply runs as the service's own account in
 /// a directory that account owns (CLT-accounts-network-and-sysusers §21), so the owner is left as the account makes
 /// it.
@@ -960,10 +961,10 @@ mod tests {
         }
     }
 
-    /// CLT-server-manages-set-and-logging §1: only the `[[supervisor]]` blocks are read; a full
+    /// CLT-supervisor-set-and-log-level §1: only the `[[supervisor]]` blocks are read; a full
     /// `supervisor.toml`-shaped document may be offered and exactly its fleet-manageable half takes
     /// effect.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn foreign_top_level_keys_are_ignored() {
         let offer = offer_of(&[(
@@ -985,7 +986,7 @@ mod tests {
 
     /// A duplicate name is not a foreign key but a genuine ambiguity inside the accepted scope —
     /// within one entry or across two.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn duplicate_supervisor_names_fail_the_offer() {
         let block = "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\ncommand = \"agent\"\n";
@@ -1000,7 +1001,7 @@ mod tests {
 
     /// The set is stored as entry files once it applied, so entry names no host could store are
     /// refused before anything stops, not found out after the set already runs.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_offer_whose_entries_cannot_all_be_stored_is_refused() {
         let block = "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\ncommand = \"agent\"\n";
@@ -1016,7 +1017,7 @@ mod tests {
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
     /// strictness DEV-ten-crates-drivers-apart asks of the file.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_malformed_block_names_its_entry() {
         let offer = offer_of(&[(
@@ -1047,7 +1048,7 @@ mod tests {
     const AGENT: &str =
         "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\ncommand = \"agent\"\n";
 
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_block_may_not_add_environment_the_operator_did_not_allow() {
         let block = delivered(&format!("{AGENT}env = {{ OTEL_RESOURCE = \"a\" }}\n"));
@@ -1065,7 +1066,7 @@ mod tests {
         crate::supervisor::check_delivered_block(&allowing, &block).expect("allowed by prefix");
     }
 
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_loader_variable_is_refused_whatever_the_operator_allowed() {
         let allowing = running("[supervisors]\ndelivered_env = [\"*\"]\n", AGENT);
@@ -1090,7 +1091,7 @@ mod tests {
 
     /// An allowed name still may not point at a file the Server delivered into the Supervisor's
     /// own directories — the OpenTelemetry Java agent would load a jar from there.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_value_may_not_point_into_its_own_directories() {
         let allowing = running("[supervisors]\ndelivered_env = [\"OTEL_*\"]\n", AGENT);
@@ -1105,7 +1106,7 @@ mod tests {
 
     /// The interpreters' and shells' own loader variables are refused like the dynamic loader's,
     /// in any case, whatever the operator allowed and whatever the value.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_interpreter_or_shell_loader_variable_is_refused_whatever_the_operator_allowed() {
         let allowing = running("[supervisors]\ndelivered_env = [\"*\"]\n", AGENT);
@@ -1130,7 +1131,7 @@ mod tests {
     /// A value naming a path under the Supervisors' root is refused as the placeholders are: the
     /// Server delivers files there that no one signed. `delivered_env = ["*"]` itself stands, a
     /// value the running block already carries stands, and a sibling of the root is not under it.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_value_may_not_name_a_path_under_the_supervisors_root() {
         let root = std::env::temp_dir().join("fleet-supervisors");
@@ -1168,7 +1169,7 @@ mod tests {
 
     /// Tables from two entries keep their sub-tables: what is written reads back as the set that
     /// was checked, and a `[supervisor.env]` never moves under another block's header.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn delivered_tables_from_two_entries_keep_their_sub_tables() {
         let offer = offer_of(&[
@@ -1201,7 +1202,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_block_keeps_the_environment_it_already_runs_with() {
         let operators = format!("{AGENT}env = {{ LD_LIBRARY_PATH = \"/opt/vendor/lib\" }}\n");
@@ -1212,7 +1213,7 @@ mod tests {
         assert!(crate::supervisor::check_delivered_block(&config, &changed).is_err());
     }
 
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn delivered_arguments_need_the_operators_consent() {
         let with_args = delivered(&format!(
@@ -1236,8 +1237,8 @@ mod tests {
     /// With every argument and variable allowed, a listed Supervisor's delivered block still
     /// equals its running block whole: a changed `args`, `version_args`, `env` entry or core key,
     /// an added key and a dropped one are each refused naming the block and the key, and the
-    /// running block delivered back passes (CLT-server-manages-set-and-logging §26).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// running block delivered back passes (CLT-supervisor-set-and-log-level §34).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_block_for_a_listed_supervisor_must_equal_the_running_block_whole() {
         let body = "args = [\"-c\", \"/etc/agent.conf\"]\nversion_args = [\"-v\"]\n\
@@ -1289,7 +1290,7 @@ mod tests {
         let err = crate::supervisor::check_delivered_block(&config, &other_kind)
             .expect_err("another kind under the listed name");
         assert!(err.contains("type"), "{err}");
-        // An unlisted Supervisor under the same consent takes them, as CLT-server-manages-set-and-logging lets it.
+        // An unlisted Supervisor under the same consent takes them, as CLT-supervisor-set-and-log-level lets it.
         let unlisted = running(
             "[supervisors]\ndelivered_args = true\ndelivered_env = [\"*\"]\n",
             &operators,
@@ -1305,8 +1306,8 @@ mod tests {
 
     /// A listed Supervisor that does not run yet is added naming its program and nothing else:
     /// `type`, `name` and the kind's program key where the kind does not name its own pass, and
-    /// any further key — an empty one included — fails the offer naming it (CLT-server-manages-set-and-logging §26).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// any further key — an empty one included — fails the offer naming it (CLT-supervisor-set-and-log-level §34).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_added_listed_supervisor_carries_only_what_names_its_program() {
         let config = running(LISTED_GLOBALS, "");
@@ -1423,8 +1424,8 @@ mod tests {
     /// The switch lives where the Server cannot write: a set that removes the listed block and
     /// delivers it again starts an Agent still without `AcceptsRemoteConfig`, the written file
     /// keeps `[supervisors]` byte for byte, and a block bringing arguments fails the whole offer
-    /// with the file untouched (CLT-server-manages-set-and-logging §20 and §26).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// with the file untouched (CLT-supervisor-set-and-log-level §28 and §34).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_delivered_set_cannot_switch_remote_config_back_on_for_a_listed_name() {
         use hivevm_opamp::proto::{AgentCapabilities, RemoteConfigStatuses};
@@ -1500,7 +1501,7 @@ mod tests {
     /// keeps there fails startup, and an offered set carrying one is refused whole, naming the
     /// Supervisor and the entry, before anything stops or the file changes: a Supervisor `logs`
     /// would share the Client's log directory with the process account's group, and its purge
-    /// would delete it (CLT-accounts-network-and-sysusers §21, CLT-server-manages-set-and-logging §2).
+    /// would delete it (CLT-accounts-network-and-sysusers §21, CLT-supervisor-set-and-log-level §2).
     /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_supervisor_named_after_an_entry_of_the_clients_is_refused() {
@@ -1563,7 +1564,7 @@ mod tests {
         assert_eq!(engine.next_index(), 2, "the running set stays");
     }
 
-    /// CLT-server-manages-set-and-logging: a Server-delivered block that names an **absolute** program path is refused as a
+    /// CLT-supervisor-set-and-log-level: a Server-delivered block that names an **absolute** program path is refused as a
     /// whole — that is the machine's own process, and letting the Server spawn one would run
     /// arbitrary code that never passed through package signing. The refusal names the block and the
     /// path, and (being a validation failure) leaves the running set and the file untouched.
@@ -1580,9 +1581,9 @@ mod tests {
 
     /// The attack this guard stands against: a Server that delivers a block spawning a program on
     /// the machine with arguments of its choosing. It is refused a step earlier and for a broader
-    /// reason (CLT-server-manages-set-and-logging) — no block naming a program on the machine parses, from any principal —
+    /// reason (CLT-supervisor-set-and-log-level) — no block naming a program on the machine parses, from any principal —
     /// but the delivery path must still refuse it, which is what this asserts.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_server_delivered_block_may_not_name_an_absolute_program() {
         let program = machine_program();
@@ -1603,9 +1604,9 @@ mod tests {
         assert!(err.contains(program), "names the path: {err}");
     }
 
-    /// The counterpart: a bare file name is a program this Client owns (CLT-server-manages-set-and-logging), so a delivered
+    /// The counterpart: a bare file name is a program this Client owns (CLT-supervisor-set-and-log-level), so a delivered
     /// block that names one is accepted — the only shape there is.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_server_delivered_block_naming_a_bare_program_is_accepted() {
         let offer = offer_of(&[(
@@ -1621,7 +1622,7 @@ mod tests {
 
     /// The constraint reaches every plugin's program key: a `collector` block whose `binary` is an
     /// absolute path is the machine's Collector, refused on the delivery path just like `command`.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_collector_binary_must_be_owned_too() {
         let program = machine_program();
@@ -1642,7 +1643,7 @@ mod tests {
 
     /// The composed map may spread blocks over several entries (one per matching Configuration);
     /// the union is the set, in entry-name order.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn blocks_are_collected_across_entries_in_name_order() {
         let offer = offer_of(&[
@@ -1661,8 +1662,8 @@ mod tests {
     }
 
     /// The write replaces exactly the `[[supervisor]]` blocks. Everything the operator wrote —
-    /// comments, ordering, unrelated sections — survives byte for byte (CLT-server-manages-set-and-logging §5).
-    // Verifies: CLT-server-manages-set-and-logging
+    /// comments, ordering, unrelated sections — survives byte for byte (CLT-supervisor-set-and-log-level §10).
+    // Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn the_write_replaces_blocks_and_keeps_the_operators_file() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1699,7 +1700,7 @@ mod tests {
     /// `allowed_sources`, the
     /// operator's consent in `[supervisors]`, self-update, Gateway Mode — the file keeps the
     /// operator's values and gains none of the offered ones.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_set_writes_nothing_beyond_the_supervisor_blocks() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1764,7 +1765,7 @@ mod tests {
 
     /// A delivered block of a kind this Client was not built with is refused, naming the kind —
     /// a Server cannot conjure a Supervisor type.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_block_of_an_unknown_type_is_refused() {
         let offer = offer_of(&[(
@@ -1784,7 +1785,7 @@ mod tests {
     /// Neither a delivered Supervisor name nor a delivered program name can leave the directories
     /// this Client owns: a name is one path component of a fixed grammar, and a program a bare
     /// file name inside `program/`.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_delivered_name_or_program_that_traverses_is_refused() {
         for name in ["..", "../etc", "a/b", "a\\b", "Agent"] {
@@ -1818,7 +1819,7 @@ mod tests {
     /// `supervisor.toml` may hold the archive key in cleartext and is created `0600`; the rewrite must
     /// not widen it. Before the fix, writing the temp file at the default umask and renaming it over
     /// the original left the file (and the secret) world-readable after a Server reconfigure.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[cfg(unix)]
     #[test]
     fn the_rewrite_keeps_the_files_restrictive_mode() {
@@ -1857,7 +1858,7 @@ mod tests {
 
     /// A file that does not exist yet is created no wider than the `0600` floor `write_new` uses —
     /// a delivered set that first materializes `supervisor.toml` must not do so world-readable.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[cfg(unix)]
     #[test]
     fn a_freshly_created_file_is_owner_only() {
@@ -1877,9 +1878,9 @@ mod tests {
     }
 
     /// An apply goes through the one replacement of `supervisor.toml`: the operator's own mode is
-    /// kept (CLT-server-manages-set-and-logging §5), and a link at the temporary name is replaced, never written
+    /// kept (CLT-supervisor-set-and-log-level §10), and a link at the temporary name is replaced, never written
     /// through, as an install's rewrite replaces it.
-    /// Verifies: CLT-server-manages-set-and-logging, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-supervisor-set-and-log-level, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn an_apply_keeps_the_operators_mode_and_writes_through_no_link() {
@@ -1916,10 +1917,10 @@ mod tests {
             .contains("name = \"new\""));
     }
 
-    /// CLT-server-manages-set-and-logging: the apply is a diff by name. An unchanged block rides through — neither stopped
+    /// CLT-supervisor-set-and-log-level: the apply is a diff by name. An unchanged block rides through — neither stopped
     /// nor started — a changed one is stopped and started but keeps its directory, a vanished one
     /// is stopped and removed, and a new one is only started (point 14: removal is keyed by name).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn the_plan_is_a_diff_by_name_and_unchanged_blocks_ride_through() {
         let parse = |text: &str| -> Vec<SupervisorBlock> {
@@ -1946,10 +1947,10 @@ mod tests {
         );
     }
 
-    /// CLT-server-manages-set-and-logging: the purge deletes exactly the removed Supervisor's directory — whole, identity
+    /// CLT-supervisor-set-and-log-level: the purge deletes exactly the removed Supervisor's directory — whole, identity
     /// included — leaves the neighbours untouched, and a directory that never materialized is
     /// nothing to report.
-    // Verifies: CLT-server-manages-set-and-logging
+    // Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn the_purge_deletes_exactly_the_removed_supervisors_directory() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2275,7 +2276,7 @@ mod tests {
     /// root the hand-over gave the Client, or `~/.local` → `/data` for `--user` — is purged
     /// through it: the link is the Client's, in a directory only the Client writes (PKG-versions-high-water-mark-floor §13,
     /// CLT-accounts-network-and-sysusers §21).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[cfg(unix)]
     #[test]
     fn a_root_reached_through_a_link_of_the_clients_own_is_purged() {
@@ -2390,10 +2391,10 @@ mod tests {
         }
     }
 
-    /// CLT-server-manages-set-and-logging hardening: the purge never recurses through a symlink planted where a Supervisor's
+    /// CLT-supervisor-set-and-log-level hardening: the purge never recurses through a symlink planted where a Supervisor's
     /// directory should be — it removes the link, not what it points at. A `name` cannot itself
-    /// traverse (CLT-server-manages-set-and-logging), so this is the only way the delete could have escaped, and it does not.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// traverse (CLT-supervisor-set-and-log-level), so this is the only way the delete could have escaped, and it does not.
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[cfg(unix)]
     #[test]
     fn the_purge_does_not_follow_a_symlink_out_of_the_supervisors_root() {
@@ -2425,7 +2426,7 @@ mod tests {
 
     /// An offer whose entries carry no blocks empties the set: the file keeps its globals and
     /// loses its `[[supervisor]]` blocks.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_empty_offer_removes_every_block() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2469,8 +2470,8 @@ mod tests {
 
     /// At start, a block edited on the host, one added and one gone are each named in a warning.
     /// The stored hash is reported neither as applied nor in any status, and the stored set and
-    /// its entry files stay (CLT-supervisor-set-reconciled-at-start §1 to §3).
-    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    /// its entry files stay (CLT-supervisor-set-and-log-level §16 to §18).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_locally_edited_block_is_logged_and_the_stored_hash_is_not_reported() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2512,7 +2513,7 @@ mod tests {
 
     /// A Supervisor set found edited at start is on the audit record, naming the changed block and
     /// the stored hash.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[tokio::test]
     async fn a_drift_at_start_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2537,7 +2538,7 @@ mod tests {
 
     /// An offered Supervisor set the Client refuses is on the audit record, with its hash and the
     /// reason.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[tokio::test]
     async fn a_refused_configuration_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2567,8 +2568,8 @@ mod tests {
 
     /// A comment, other spelling and another order of the same blocks are no difference: the
     /// stored hash is restored as applied and nothing is logged about the set
-    /// (CLT-supervisor-set-reconciled-at-start §1 and §5).
-    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    /// (CLT-supervisor-set-and-log-level §16 and §20).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_comment_or_a_reformatted_file_is_no_difference() {
         use hivevm_opamp::proto::RemoteConfigStatuses;
@@ -2601,8 +2602,8 @@ mod tests {
 
     /// After a difference at start, the Server's offer of the stored hash is an apply, not a
     /// report: it reaches the Supervisor-set apply, which rewrites the edited block
-    /// (CLT-supervisor-set-reconciled-at-start §4).
-    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    /// (CLT-supervisor-set-and-log-level §19).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn the_servers_offer_of_the_stored_hash_is_applied_after_a_difference() {
         use hivevm_opamp::proto::{RemoteConfigStatuses, ServerToAgent};
@@ -2717,8 +2718,9 @@ mod tests {
 
     /// An offered `debug` lets `debug` lines through for `remote_level_secs`, then the start level
     /// returns by itself. Each change is logged at `info` with the level and the time left, and a
-    /// later offer without a level ends a raise at once (CLT-log-level-raised-remotely §1 to §3).
-    /// Verifies: CLT-log-level-raised-remotely
+    /// later offer without a level ends a raise at once (CLT-supervisor-set-and-log-level §36 to
+    /// §38).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test(start_paused = true)]
     async fn an_offered_level_is_applied_and_falls_back_after_its_time() {
         use hivevm_opamp::proto::RemoteConfigStatuses;
@@ -2785,8 +2787,8 @@ mod tests {
 
     /// An unknown level, one in another spelling, and a level in two entries each fail the offer
     /// with the reason before anything stops: the Supervisor runs on, the file stays, and the
-    /// filter is untouched (CLT-log-level-raised-remotely §1).
-    /// Verifies: CLT-log-level-raised-remotely
+    /// filter is untouched (CLT-supervisor-set-and-log-level §36).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_unknown_level_fails_the_offer_before_anything_stops() {
         use hivevm_opamp::proto::RemoteConfigStatuses;
@@ -2841,8 +2843,8 @@ mod tests {
     }
 
     /// A stored offer with a level, read at start, raises nothing: it still holds, and no change
-    /// of the level is logged (CLT-log-level-raised-remotely §4).
-    /// Verifies: CLT-log-level-raised-remotely
+    /// of the level is logged (CLT-supervisor-set-and-log-level §39).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_stored_offer_raises_no_level_at_start() {
         use hivevm_opamp::proto::RemoteConfigStatuses;
@@ -2866,8 +2868,8 @@ mod tests {
     }
 
     /// An applied level, and the other keys of `[logging]` beside it, leave `supervisor.toml` byte
-    /// for byte as it was (CLT-log-level-raised-remotely §5).
-    /// Verifies: CLT-log-level-raised-remotely
+    /// for byte as it was (CLT-supervisor-set-and-log-level §40).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_applied_level_leaves_the_file_unchanged() {
         use hivevm_opamp::proto::RemoteConfigStatuses;

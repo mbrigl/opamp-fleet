@@ -22,12 +22,12 @@ struct CertificateView {
     /// On a renewal, the certificate it renewed.
     #[serde(skip_serializing_if = "Option::is_none")]
     predecessor: Option<CertificateRef>,
-    /// The host it was issued to (SEC-bootstrap-certificates-and-enrolment §11); absent on one an operator provisioned.
+    /// The host it was issued to (SEC-enrolment-bootstrap-or-token §17); absent on one an operator provisioned.
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<String>,
 }
 
-/// A Host: what a client certificate's host id names (SEC-bootstrap-certificates-and-enrolment §11, SRV-fleet-record-agents-hosts).
+/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17, SRV-fleet-record-agents-hosts).
 #[derive(Serialize, ToSchema)]
 struct HostView {
     host: String,
@@ -53,8 +53,8 @@ struct HostView {
 }
 
 /// The subject values a Host carries (SRV-fleet-record-agents-hosts §15), or a bootstrap certificate carries into
-/// the host certificate an approval issues (CLT-modes-and-gateway §23); an empty one is absent from the
-/// certificate.
+/// the host certificate an approval issues (CLT-modes-and-gateway-bounds §23); an empty one is
+/// absent from the certificate.
 #[derive(Serialize, ToSchema)]
 pub(super) struct HostSubject {
     /// `C`, as `fleet.host.country`.

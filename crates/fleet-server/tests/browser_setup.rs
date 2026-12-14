@@ -1,10 +1,10 @@
 //! Structural: reads the Dev Container's packages and the syntax of the browser tests' helper.
 //!
-//! The setup DEV-ui-tests-drive-headless-chromium decides for the tests of the bundled UI: the
-//! Dev Container installs Debian's `chromium` with its other system packages (§5), and the helper
+//! The setup DEV-tests-nextest-events-chromium decides for the tests of the bundled UI: the
+//! Dev Container installs Debian's `chromium` with its other system packages (§16), and the helper
 //! `tests/browser/mod.rs` names the executable to chromiumoxide itself, starts Chromium with
 //! `--no-sandbox` and a profile directory of its own, and keeps chromiumoxide's default arguments
-//! (§4). The helper also names each bound chromiumoxide would default, as the convention "A test
+//! (§15). The helper also names each bound chromiumoxide would default, as the convention "A test
 //! helper names each bound a dependency waits on" of `docs/CONVENTIONS.md` asks.
 
 use std::collections::BTreeSet;
@@ -39,8 +39,8 @@ fn dev_container_packages(jsonc: &str) -> BTreeSet<String> {
 }
 
 /// The Dev Container installs Debian's `chromium` with the other system packages of its
-/// `postCreateCommand` (DEV-ui-tests-drive-headless-chromium §5).
-/// Verifies: DEV-ui-tests-drive-headless-chromium
+/// `postCreateCommand` (DEV-tests-nextest-events-chromium §16).
+/// Verifies: DEV-tests-nextest-events-chromium
 #[test]
 fn the_dev_container_installs_chromium() {
     let path = root().join(".devcontainer/devcontainer.json");
@@ -91,7 +91,7 @@ impl<'ast> Visit<'ast> for Named {
     }
 }
 
-/// What the helper source `src` breaks of DEV-ui-tests-drive-headless-chromium §4.
+/// What the helper source `src` breaks of DEV-tests-nextest-events-chromium §15.
 fn helper_breaks(src: &str) -> Vec<String> {
     let file = syn::parse_file(src).expect("the helper parses");
     let mut named = Named::default();
@@ -131,9 +131,9 @@ fn helper_breaks(src: &str) -> Vec<String> {
 
 /// The helper names the executable to chromiumoxide itself, from `CHROME` or `chromium` on
 /// `PATH`, starts Chromium with `--no-sandbox` and a profile directory of its own, and keeps the
-/// default arguments, `--disable-dev-shm-usage` among them (DEV-ui-tests-drive-headless-chromium
-/// §4).
-/// Verifies: DEV-ui-tests-drive-headless-chromium
+/// default arguments, `--disable-dev-shm-usage` among them (DEV-tests-nextest-events-chromium
+/// §15).
+/// Verifies: DEV-tests-nextest-events-chromium
 #[test]
 fn the_browser_helper_names_chromium_itself_without_sandbox_and_with_the_default_arguments() {
     let path = root().join("crates/fleet-server/tests/browser/mod.rs");
@@ -141,7 +141,7 @@ fn the_browser_helper_names_chromium_itself_without_sandbox_and_with_the_default
     let broken = helper_breaks(&src);
     assert!(
         broken.is_empty(),
-        "the browser tests' helper breaks DEV-ui-tests-drive-headless-chromium §4: {broken:#?}"
+        "the browser tests' helper breaks DEV-tests-nextest-events-chromium §15: {broken:#?}"
     );
 }
 

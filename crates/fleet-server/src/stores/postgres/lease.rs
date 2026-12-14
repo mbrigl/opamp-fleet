@@ -42,18 +42,18 @@ pub struct Taken {
 pub struct Terms {
     /// The `[audit] key_label` this instance names, which its lease records and every other live
     /// lease must name too
-    /// (SEC-append-only-audit-record §16).
+    /// (SEC-audit-records-chained §16).
     pub audit_key_label: Option<String>,
     /// The `seq` and the hash of the last entry of the file record under `data_dir/audit/` this
     /// Server kept before its record moved into the database
     /// ([`archive_in`](super::audit::archive_in)): the take that opens the first chain the database
     /// holds records it, unless an archive is recorded already, and the chain names it as its
     /// predecessor
-    /// (SEC-append-only-audit-record §9).
+    /// (SEC-audit-records-chained §9).
     pub archive: Option<(u64, String)>,
     /// Where the lines a lease's transaction writes into a chain are exported to, where
     /// `[audit.export]` names a receiver
-    /// (SEC-append-only-audit-record §15).
+    /// (SEC-audit-records-chained §15).
     pub export: Option<crate::stores::audit_export::Sink>,
     /// The planes this instance opens, which its lease records
     /// (SRV-peer-is-host-or-certificate §26).
@@ -212,7 +212,7 @@ impl Database {
             // Every live lease that is not taken over names the same audit key as this one, or
             // none as this one does; at a start and at a new lease after a lapse alike, a
             // differing one stops the instance
-            // (SEC-append-only-audit-record §16).
+            // (SEC-audit-records-chained §16).
             if let Some(theirs) = live
                 .iter()
                 .filter(|row| !row.get::<_, bool>(1))
@@ -245,7 +245,7 @@ impl Database {
                 .map(|row| (row.get(0), row.get(1)))
                 .collect();
             // Each removed lease's chain is closed for it, and this lease's chain opened, in the
-            // same transaction (SEC-append-only-audit-record §7).
+            // same transaction (SEC-audit-records-chained §7).
             let mut written = Vec::new();
             for (lapsed, by_time) in &removed {
                 let ended = if *by_time {
@@ -476,7 +476,7 @@ mod tests {
     /// records it, and an instance whose label differs from a live lease's, a label against none
     /// included, is refused naming the key, at its start and at a new lease after a lapse alike,
     /// and the refusal is kept, so the instance stops.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn instances_on_one_database_name_the_same_audit_key() {
         let Some(test) = TestDatabase::named() else {
@@ -718,7 +718,7 @@ mod tests {
     /// The live lease of an instance that had to be alone and whose process is gone is taken over
     /// before it lapses, and its chain closed with `reason` `holder_gone` and `closed_by` the
     /// chain of the instance that took it over; the record verifies.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn the_chain_of_a_gone_holders_live_lease_is_closed_as_holder_gone() {
         let Some(test) = TestDatabase::named() else {

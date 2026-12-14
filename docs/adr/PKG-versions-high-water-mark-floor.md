@@ -25,7 +25,7 @@ The forces:
 
 - **The Server manages the Supervisor set.** A Supervisor removed from the set is purged, its
   directory deleted, installed-package record included
-  ([CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md)). A floor kept
+  ([CLT-supervisor-set-and-log-level](CLT-supervisor-set-and-log-level.md)). A floor kept
   in the Supervisor's directory is one a compromised Server can reset by sending a set without the
   Supervisor and then one that adds it back, under the same name or another.
 - **A version that does not compare cannot be refused by order.** `precedence` in
@@ -160,7 +160,7 @@ highest floor the operator signed for that type.
    - Every Supervisor of one type on this Client shares the type's mark.
    - The file sits outside `supervisor_dir`. Its name contains a `.`, which no Supervisor name
      can contain (the instance-name grammar of
-     [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)). So no purge can
+     [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)). So no purge can
      delete it, even where an operator places `supervisor_dir` at `state_dir` itself.
    - The mark rises when a Supervisor reports a package `Installed`, that is, once its program
      has survived the apply grace
@@ -509,7 +509,7 @@ None.
   - **Two Supervisors of one type share a floor.** On one Client, a new Supervisor of a type cannot
     be started on an older version than another Supervisor of that type has had.
   - **The mark and the floors outlive a reinstall.** `service uninstall` keeps `state_dir`
-    ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), so reinstalling
+    ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)), so reinstalling
     the Client keeps them. Removing `state_dir` removes them, together with the Client's identity.
   - **A floor can be withheld.** It takes effect on a host only once a Server or Gateway that
     serves it has been reached, and behind a Gateway only after the Gateway's next fetch.

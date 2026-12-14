@@ -177,9 +177,9 @@ impl Dacl {
     /// object grants a right to read or change its contents or its DACL ([`CONTENT_ACCESS`]); a
     /// mask this module cannot read counts as one. An inherit-only ACE applies to no object
     /// itself, and a deny ACE is passed over, so a grant a deny takes back still counts. What a
-    /// secret's file must be free of beyond its keepers (SEC-enrolment-by-token §6). A trustee is
-    /// a keeper where it is written as the keeper's SID or alias, or where `resolve` reads it as
-    /// the keeper's SID; it is named as the DACL writes it.
+    /// secret's file must be free of beyond its keepers (SEC-enrolment-bootstrap-or-token §31). A
+    /// trustee is a keeper where it is written as the keeper's SID or alias, or where `resolve`
+    /// reads it as the keeper's SID; it is named as the DACL writes it.
     #[must_use]
     pub fn opened_beyond(&self, keepers: &[&str], resolve: Resolve) -> Vec<String> {
         let mut opened: Vec<String> = Vec::new();
@@ -532,7 +532,7 @@ mod tests {
     /// another trustee a right to its contents or its DACL, or a mask that cannot be read; an
     /// inherit-only ACE, a deny ACE, a right to nothing of the contents and the keepers, alias or
     /// SID alike, open nothing.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_dacl_is_opened_beyond_its_keepers_by_a_grant_to_its_contents() {
         let keepers = [PROCESS, "S-1-5-18", "S-1-5-32-544"];
@@ -559,7 +559,7 @@ mod tests {
     /// A trustee the system writes by an alias is a keeper where the system reads the alias as
     /// the keeper's SID, `LA` for the built-in Administrator among them, and is named as written;
     /// an alias the system reads as no keeper, or as nothing, opens the DACL.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_alias_the_system_reads_as_a_keepers_sid_is_that_keeper() {
         const ADMINISTRATOR: &str = "S-1-5-21-1-2-3-500";

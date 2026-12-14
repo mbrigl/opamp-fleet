@@ -140,7 +140,7 @@ pub struct Connection {
     pub endpoint: String,
     /// The `Authorization` header value, sent with the upgrade request or with every exchange. It
     /// is a secret, so its bytes are wiped when the connection is dropped.
-    // SEC-secrets-wiped-client-copies-locked §2.
+    // SEC-client-secrets-kept-close §2.
     pub authorization: Option<Zeroizing<String>>,
     pub tls: ClientTls,
     /// The largest message received or sent.
@@ -256,7 +256,7 @@ impl Connection {
     /// # Errors
     /// Returns an error when the material cannot be used, no address of the server can be
     /// reached within its bound, or the server refused the upgrade.
-    // API-silent-websocket-is-ended §3.
+    // SEC-tls13-transports-bounded §36.
     pub async fn connect_websocket(&self) -> Result<Socket, ConnectionError> {
         self.scheme()?;
         ws::open(&self.ws_settings()?, None)
@@ -380,7 +380,7 @@ mod tests {
         assert!(Scheme::of("h/v1/opamp").is_err());
     }
 
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
         let allowed = |endpoint| {
@@ -425,8 +425,8 @@ mod tests {
     /// Verifies: DEV-ten-crates-drivers-apart
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -458,7 +458,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn plaintext_off_the_loopback_is_refused_before_connecting() {
         let refused = connection("ws://192.0.2.1:9/v1/opamp", None);

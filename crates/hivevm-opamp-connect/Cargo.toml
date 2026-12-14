@@ -42,7 +42,7 @@ rustls = { workspace = true, optional = true }
 # The encoding of the protocol's messages, whose types are `hivevm-opamp`'s.
 prost.workspace = true
 # The credential a connection carries is wiped when the connection is dropped
-# (SEC-secrets-wiped-client-copies-locked §2).
+# (SEC-client-secrets-kept-close §2).
 zeroize = { workspace = true, optional = true }
 # The error enum of the client's connection (DEV-ten-crates-drivers-apart §31).
 thiserror = { workspace = true, optional = true }
@@ -54,7 +54,7 @@ flate2.workspace = true
 # The TLS of the peers and the listeners in the endpoint's tests, which a build with `server` alone
 # does not name (DEV-ten-crates-drivers-apart §6). The one test build carries the hybrid key
 # exchange and ML-DSA-65, so both ends present and verify ML-DSA chains in the handshake tests
-# (DEV-post-quantum-in-tls-pki §6).
+# (SEC-post-quantum-hybrid §6).
 hivevm-tls = { workspace = true, features = ["post-quantum"] }
 # Virtual time, so a test of a queue or a drain decides it when every task waits, not after a wait.
 tokio = { workspace = true, features = ["test-util"] }
@@ -69,7 +69,7 @@ rcgen.workspace = true
 # A real HTTP/2 client the write floor is held against.
 h2.workspace = true
 # The ML-DSA-65 certificates of the handshake tests, which rcgen cannot sign on ring
-# (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
+# (SEC-post-quantum-hybrid §32), and the keys that sign them.
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 ml-dsa = { workspace = true, features = ["rand_core", "pkcs8"] }
 # The randomness the ML-DSA keys of those tests are drawn from.

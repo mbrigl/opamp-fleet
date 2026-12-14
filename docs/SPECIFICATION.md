@@ -363,5 +363,5 @@ Only a normalization renumbers them
   other's hosts run separate Servers.
 - **The protocol keeps being released upstream** and `opamp-go` stays maintained, so the Baseline
   can move and the oracle stays available.
-- **The TLS and crypto dependencies stay maintained** (rustls with ring, tokio, axum), since the
-  security posture rests on them.
+- **The TLS and crypto dependencies stay maintained** (rustls with ring, libcrux ML-KEM and
+  RustCrypto ML-DSA, tokio, axum), since the security posture rests on them.

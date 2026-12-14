@@ -654,10 +654,10 @@ fn urlencoding(s: &str) -> String {
 }
 
 /// Every mutating act on the Operator plane is recorded before it runs and answers `503` when it
-/// cannot be (SEC-append-only-audit-record §1 and §5): every `POST`, `PUT`, `PATCH` and `DELETE` of the
+/// cannot be (SEC-audit-records-chained §1 and §5): every `POST`, `PUT`, `PATCH` and `DELETE` of the
 /// document names that answer as the Server gives it, plain text with a `Retry-After`, so a client
 /// generated from it knows it.
-/// Verifies: SEC-append-only-audit-record, SRV-configurations-compose-one-map
+/// Verifies: SEC-audit-records-chained, SRV-configurations-compose-one-map
 #[tokio::test]
 async fn every_mutating_operation_of_the_document_names_its_503() {
     let server = spawn().await;
@@ -1966,7 +1966,7 @@ async fn the_forms_mark_every_field_required_or_optional() {
 }
 
 /// The bundled UI asks for a bootstrap password of 8 to 128 characters, as the Server takes.
-/// Verifies: SEC-bootstrap-certificates-and-enrolment
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_ui_asks_for_a_bootstrap_password_of_8_to_128_characters() {
     let server = spawn().await;
@@ -2120,10 +2120,10 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
 /// The Packages tab imports a signing file signed with both keys, `opamp-fleet-signing-v2`, by
 /// writing each entry's pair through its signature route, and shows both signature states; the
 /// Agents tab shows which Agents require both signatures and why a package is no candidate for one
-/// (PKG-signatures-hybrid-ml-dsa §10, §11 and §13). The page uses the names the API serves; a rename on
+/// (SEC-post-quantum-hybrid §25, §26 and §28). The page uses the names the API serves; a rename on
 /// either side breaks here rather than in a pill that never shows. What the page does with them
 /// is not run here: `ui_packages.rs` runs the Packages tab in a browser.
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_states() {
     let server = spawn().await;
@@ -2185,14 +2185,14 @@ async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_state
 
 /// The bundled UI is a client of the REST API and nothing more (SRV-deployments-and-pinned-rollouts §24), so its
 /// Enrolments tab depends on the names the enrolment routes share with it: the routes it calls and
-/// the fields it shows and sends, the requested key's fingerprint above all — what SEC-bootstrap-certificates-and-enrolment §10 lists
+/// the fields it shows and sends, the requested key's fingerprint above all — what SEC-enrolment-bootstrap-or-token §16 lists
 /// so an operator can match a request to the Client's log. The page asks for them, and the OpenAPI
 /// document describes them; a rename on one side breaks here rather than in an empty column. What
 /// the page does with them is not tested in the repository: it is one embedded page with no
 /// frontend toolchain to run it in. The queue lists the bootstrap certificate's subject values and
 /// not the request's own subject, the issue form sends all six attributes and the password, and
-/// the page never handles a private key: every certificate offers its PKCS#12 file (SEC-bootstrap-certificates-and-enrolment).
-/// Verifies: SRV-configurations-compose-one-map, SEC-bootstrap-certificates-and-enrolment
+/// the page never handles a private key: every certificate offers its PKCS#12 file (SEC-enrolment-bootstrap-or-token).
+/// Verifies: SRV-configurations-compose-one-map, SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_ui_and_the_enrolment_api_share_their_names() {
     let server = spawn().await;
@@ -2341,12 +2341,13 @@ async fn the_ui_and_the_enrolment_api_share_their_names() {
 }
 
 /// The Enrolments tab issues, lists and deletes enrolment tokens through the routes of
-/// SEC-enrolment-by-token §3, by the names they share with it, and names a pending request's token
-/// and its subject values (§5): the routes it calls, the fields it sends and shows, and the schemas
-/// the OpenAPI document gives them. The token an issue answers is shown in one element of the
-/// page, never kept in the browser's storage; the list carries no secret to show. What the page
-/// does with these is not run here: the page has no frontend toolchain to run it in.
-/// Verifies: SEC-enrolment-by-token
+/// SEC-enrolment-bootstrap-or-token §11, by the names they share with it, and names a pending
+/// request's token and its subject values (§15): the routes it calls, the fields it sends and
+/// shows, and the schemas the OpenAPI document gives them. The token an issue answers is shown in
+/// one element of the page, never kept in the browser's storage; the list carries no secret to
+/// show. What the page does with these is not run here: the page has no frontend toolchain to run
+/// it in.
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_ui_issues_lists_and_deletes_tokens_by_the_api_s_names() {
     let server = spawn().await;
@@ -2764,8 +2765,8 @@ async fn a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label() {
 
 /// A Server without `[enrolment] token_listen` issues no enrolment token: the route answers `404`
 /// naming the key, before it reads a bound, and a cross-site issue is refused `403` before it
-/// (SEC-enrolment-by-token §3).
-/// Verifies: SEC-enrolment-by-token
+/// (SEC-enrolment-bootstrap-or-token §11).
+/// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn no_token_is_issued_without_the_enrolment_listener() {
     let server = spawn().await;

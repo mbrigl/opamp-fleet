@@ -2265,7 +2265,7 @@ mod tests {
 mod sid_tests {
     /// The system reads a well-known alias as its well-known SID, `LA` as this machine's built-in
     /// Administrator (relative identifier 500), and an alias it does not know as no SID.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_system_reads_an_alias_as_its_sid() {
         for (alias, sid) in [

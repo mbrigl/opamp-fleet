@@ -1,10 +1,10 @@
-//! Gateway Mode end to end (CLT-modes-and-gateway): the real Server, a real Gateway, and Agents reaching one
-//! through the other.
+//! Gateway Mode end to end (CLT-modes-and-gateway-bounds): the real Server, a real Gateway, and
+//! Agents reaching one through the other.
 //!
 //! What these prove is the part the design rests on — that the Server sees Agents rather than
 //! connections. Two downstream peers on two transports arrive as two Agents over **one** upstream
 //! connection, and each gets its own replies back. Every downstream peer reaches the Gateway over
-//! mutual TLS 1.3, the only way a Gateway admits one (CLT-modes-and-gateway).
+//! mutual TLS 1.3, the only way a Gateway admits one (CLT-modes-and-gateway-bounds).
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -25,9 +25,9 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 mod connect_proxy;
 use connect_proxy::{Answer, RecordingProxy};
 
-/// The downstream hop's PKI (CLT-modes-and-gateway): one CA that signs the Gateway's server certificate and the
-/// client certificate every downstream peer presents. The files live in a directory that outlives
-/// the Gateway reading them.
+/// The downstream hop's PKI (CLT-modes-and-gateway-bounds): one CA that signs the Gateway's server
+/// certificate and the client certificate every downstream peer presents. The files live in a
+/// directory that outlives the Gateway reading them.
 struct Pki {
     ca_pem: String,
     client_cert_pem: String,
@@ -310,7 +310,7 @@ async fn a_gateway_with_a_proxy_opens_its_upstream_through_it() {
 
 /// Two Agents, two downstream transports, one upstream connection — and the Server tells them
 /// apart by `instance_uid` alone, which is the whole premise of Gateway Mode.
-/// Verifies: CLT-modes-and-gateway, G-14, G-15
+/// Verifies: CLT-modes-and-gateway-bounds, G-14, G-15
 #[tokio::test]
 async fn two_agents_reach_the_server_over_one_folded_connection() {
     let (server, state, _dir) = spawn_server().await;
@@ -363,8 +363,8 @@ async fn two_agents_reach_the_server_over_one_folded_connection() {
 }
 
 /// The pool grows lazily to its cap and no further: one Agent means one upstream connection, even
-/// with a cap of ten (CLT-modes-and-gateway §8).
-/// Verifies: CLT-modes-and-gateway, G-15
+/// with a cap of ten (CLT-modes-and-gateway-bounds §8).
+/// Verifies: CLT-modes-and-gateway-bounds, G-15
 #[tokio::test]
 async fn one_agent_opens_one_upstream_connection() {
     let (server, state, _dir) = spawn_server().await;
@@ -390,7 +390,7 @@ async fn one_agent_opens_one_upstream_connection() {
 /// report for a new Agent is dropped rather than growing the routing state, while the Agents already
 /// carried keep being served. This is what stops one hostile peer streaming endless fabricated
 /// `instance_uid`s from inflating the registry and pool maps without limit.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_connection_carries_no_more_than_its_agent_cap() {
     let (server, state, _dir) = spawn_server().await;
@@ -481,7 +481,7 @@ async fn a_downstream_connection_carries_no_more_than_its_agent_cap() {
 
 /// A downstream peer that speaks the wrong content type is refused by the Gateway rather than
 /// forwarded — the Baseline's rule for the plain-HTTP transport, enforced per hop.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_peer_without_the_protobuf_content_type_is_refused() {
     let (server, _state, _dir) = spawn_server().await;
@@ -503,12 +503,12 @@ async fn a_downstream_peer_without_the_protobuf_content_type_is_refused() {
 /// A gzipped report reaches the Server through the Gateway.
 ///
 /// The regression: accepting `Content-Encoding: gzip` is a Baseline MUST for anything serving this
-/// protocol, and a Gateway *is* an OpAMP server downstream (CLT-modes-and-gateway). It implemented the rule
-/// nowhere — the Server's endpoint had it, this one handed the compressed bytes straight to the
-/// protobuf decoder — so a Client that compressed reached the Server directly and was refused the
-/// moment a Gateway was put in front of it. One reading of the rule now serves both endpoints
-/// (DEV-ten-crates-drivers-apart).
-/// Verifies: CLT-modes-and-gateway
+/// protocol, and a Gateway *is* an OpAMP server downstream (CLT-modes-and-gateway-bounds). It
+/// implemented the rule nowhere — the Server's endpoint had it, this one handed the compressed
+/// bytes straight to the protobuf decoder — so a Client that compressed reached the Server directly
+/// and was refused the moment a Gateway was put in front of it. One reading of the rule now serves
+/// both endpoints (DEV-ten-crates-drivers-apart).
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_peer_may_gzip_its_report() {
     let (server, state, _dir) = spawn_server().await;
@@ -541,7 +541,7 @@ async fn a_downstream_peer_may_gzip_its_report() {
 
 /// The other half of that MUST: the size limit applies *after* decompression, so a few kilobytes
 /// of gzip cannot buy the hop gigabytes of memory. Refused rather than expanded.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_gzip_bomb_is_refused_by_the_gateway() {
     let (server, state, _dir) = spawn_server().await;
@@ -573,11 +573,12 @@ async fn a_gzip_bomb_is_refused_by_the_gateway() {
 
 /// An oversized message closes the downstream socket with 1009, the status the Baseline names.
 ///
-/// The regression: a Gateway is an OpAMP server to the Agents behind it (CLT-modes-and-gateway), and
-/// `docs/CONFORMANCE.md` claims the `1009 Message Too Big` close as implemented. The Server's
-/// endpoint did it; this one hung up with no status at all, so a downstream Client saw its
-/// connection drop and could not tell an oversized report from a Gateway that had died.
-/// Verifies: CLT-modes-and-gateway
+/// The regression: a Gateway is an OpAMP server to the Agents behind it
+/// (CLT-modes-and-gateway-bounds), and `docs/CONFORMANCE.md` claims the `1009 Message Too Big`
+/// close as implemented. The Server's endpoint did it; this one hung up with no status at all, so a
+/// downstream Client saw its connection drop and could not tell an oversized report from a Gateway
+/// that had died.
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn an_oversized_downstream_message_closes_with_1009() {
     let (server, _state, _dir) = spawn_server().await;

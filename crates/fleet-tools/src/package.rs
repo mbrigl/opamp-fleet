@@ -28,7 +28,7 @@
 //!      -H 'content-type: application/json' --data "{\"signature\": \"$sig\"}"
 //! ```
 //!
-//! A fleet whose Clients require both signatures (PKG-signatures-hybrid-ml-dsa) signs with a
+//! A fleet whose Clients require both signatures (SEC-post-quantum-hybrid) signs with a
 //! second, ML-DSA-65 key too — its private key the 32-byte FIPS 204 seed — and `sign` prints that
 //! signature on a second line, the entry's `signature_ml_dsa`:
 //!
@@ -48,7 +48,7 @@
 //! ```
 //!
 //! With `--ml-dsa-key fleet-signing-ml-dsa.seed`, `floor` prints the ML-DSA-65 signature on a
-//! second line, the floor's `signature_ml_dsa` (PKG-signatures-hybrid-ml-dsa §12).
+//! second line, the floor's `signature_ml_dsa` (SEC-post-quantum-hybrid §27).
 //!
 //! Script-friendly: the hex output (public key, signature, or SHA-256) goes to stdout alone;
 //! status messages go to stderr.
@@ -63,7 +63,7 @@ use zeroize::Zeroizing;
 
 /// The commands of `opamp-fleetctl package` (PKG-versions-high-water-mark-floor §22).
 /// The ML-DSA options stay in every build, so a build without the `post-quantum` feature refuses
-/// each by name rather than as an unknown argument (PKG-signatures-hybrid-ml-dsa §14).
+/// each by name rather than as an unknown argument (SEC-post-quantum-hybrid §29).
 #[derive(Subcommand)]
 pub enum Command {
     /// Fetch a release of a known agent, verify it against upstream's checksum, and optionally
@@ -85,7 +85,7 @@ pub enum Command {
         )]
         out: PathBuf,
         /// Make the second, ML-DSA-65 key of a fleet whose Clients require both signatures
-        /// (PKG-signatures-hybrid-ml-dsa §4).
+        /// (SEC-post-quantum-hybrid §19).
         #[arg(long)]
         ml_dsa: bool,
     },
@@ -117,8 +117,8 @@ pub enum Command {
         out: Option<PathBuf>,
         /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the artifact with it too, and print
         /// that signature on a second line — the entry's `signature_ml_dsa`
-        /// (PKG-signatures-hybrid-ml-dsa §4). With --signing-info, sign every entry with both
-        /// keys and write the file as `opamp-fleet-signing-v2` (PKG-signatures-hybrid-ml-dsa §13).
+        /// (SEC-post-quantum-hybrid §19). With --signing-info, sign every entry with both
+        /// keys and write the file as `opamp-fleet-signing-v2` (SEC-post-quantum-hybrid §28).
         #[arg(long, value_name = "FILE")]
         ml_dsa_key: Option<PathBuf>,
     },
@@ -138,7 +138,7 @@ pub enum Command {
         version: String,
         /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the floor with it too, and print
         /// that signature on a second line — the floor's `signature_ml_dsa`
-        /// (PKG-signatures-hybrid-ml-dsa §13).
+        /// (SEC-post-quantum-hybrid §28).
         #[arg(long, value_name = "FILE")]
         ml_dsa_key: Option<PathBuf>,
     },
@@ -207,7 +207,7 @@ use hivevm_archive as archive;
 
 impl Command {
     /// The ML-DSA option this command was given, which a build without ML-DSA-65 refuses
-    /// (PKG-signatures-hybrid-ml-dsa §14).
+    /// (SEC-post-quantum-hybrid §29).
     fn ml_dsa_option(&self) -> Option<&'static str> {
         match self {
             Command::Keygen { ml_dsa: true, .. } => Some("keygen --ml-dsa"),
@@ -225,7 +225,7 @@ impl Command {
 }
 
 /// What a build without ML-DSA-65 answers an ML-DSA option: it is built without the
-/// `post-quantum` feature and carries no ML-DSA-65 code (PKG-signatures-hybrid-ml-dsa §14).
+/// `post-quantum` feature and carries no ML-DSA-65 code (SEC-post-quantum-hybrid §29).
 fn without_post_quantum(option: &str) -> String {
     format!(
         "{option}: this opamp-fleetctl is built without the post-quantum feature and makes no \
@@ -235,7 +235,7 @@ fn without_post_quantum(option: &str) -> String {
 
 /// Refuses the ML-DSA option `option` a command was given where `ml_dsa_65`, whether the build
 /// carries ML-DSA-65, is false, naming the option and the feature
-/// (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5). A command without one
+/// (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid §5). A command without one
 /// passes in every build.
 ///
 /// # Errors
@@ -253,7 +253,7 @@ pub(crate) fn refuse_ml_dsa(option: Option<&str>, ml_dsa_65: bool) -> Result<(),
 /// # Errors
 /// Returns the message to print when the command fails.
 pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
-    // Refused before any file is read or written (PKG-signatures-hybrid-ml-dsa §14).
+    // Refused before any file is read or written (SEC-post-quantum-hybrid §29).
     refuse_ml_dsa(command.ml_dsa_option(), ml_dsa_65)?;
     match command {
         // One thread: fetching is a sequence of downloads with a question between them, and the
@@ -291,7 +291,7 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
         } => {
             // Checked whole before a key is even loaded: a file with one bad entry signs nothing.
             if let Some(ml_dsa_key) = ml_dsa_key {
-                // Both keys make the file v2 (PKG-signatures-hybrid-ml-dsa §13).
+                // Both keys make the file v2 (SEC-post-quantum-hybrid §28).
                 let mut file = crate::signing::read_for_both_keys(&path)?;
                 let keypair = load_key(&key)?;
                 file.sign_with_both(&keypair, &load_ml_dsa_key(&ml_dsa_key)?)?;
@@ -372,7 +372,7 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
             archive_key,
         } => {
             // Moved into a buffer wiped when it is dropped; what `clap` keeps of the command line
-            // is its own (SEC-secrets-wiped-client-copies-locked).
+            // is its own (SEC-client-secrets-kept-close).
             let archive_key = archive_key.map(Zeroizing::new);
             if !program.is_file() {
                 return Err(format!(
@@ -568,7 +568,7 @@ pub(crate) fn sha256_file(path: &Path) -> Result<Vec<u8>, String> {
 /// A new package signing key (PKG-signed-packages-and-delivery): the private key as PKCS#8 DER, and its public half in
 /// hex, the form `[packages] verification_key` takes. `keygen` and `pki init` make it alike. The
 /// private key is wiped when it is dropped; the `ring` document it is copied from is not
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Returns the message to print when no key can be made.
@@ -586,7 +586,7 @@ pub(crate) fn signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
 
 /// The signatures, hex, of `artifact` as `agent_type` at `version`: the Ed25519 one with the
 /// PKCS#8 key `key`, and with the seed file `ml_dsa_key` the ML-DSA-65 one over the same statement
-/// (PKG-signed-packages-and-delivery §52, PKG-signatures-hybrid-ml-dsa §2). A version that is not
+/// (PKG-signed-packages-and-delivery §52, SEC-post-quantum-hybrid §17). A version that is not
 /// SemVer is refused before either key is read (PKG-versions-high-water-mark-floor §4).
 fn artifact_signatures(
     key: &Path,
@@ -609,8 +609,8 @@ fn artifact_signatures(
 
 /// `keygen --ml-dsa`: writes a new ML-DSA-65 package signing key to `out` and answers its public
 /// key in hex, the form `[packages] verification_key_ml_dsa` takes and what the command prints
-/// (PKG-signatures-hybrid-ml-dsa §4). The private key is its 32-byte FIPS 204 seed, held in a
-/// buffer wiped on drop (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-post-quantum-hybrid §19). The private key is its 32-byte FIPS 204 seed, held in a
+/// buffer wiped on drop (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Returns the message to print when no randomness is had or the file cannot be written.
@@ -626,7 +626,7 @@ fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
 }
 
 /// A new ML-DSA-65 key: its 32-byte FIPS 204 seed, in a buffer wiped on drop, and its public key
-/// in hex (PKG-signatures-hybrid-ml-dsa §4). `keygen --ml-dsa` and `pki init --ml-dsa` both make
+/// in hex (SEC-post-quantum-hybrid §19). `keygen --ml-dsa` and `pki init --ml-dsa` both make
 /// it here.
 ///
 /// # Errors
@@ -686,7 +686,7 @@ fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
 
 /// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds, derived by `hivevm-pki`. The seed
 /// is read into a buffer wiped on drop, and the key wipes itself when it is dropped
-/// (SEC-secrets-wiped-client-copies-locked). The length is checked here, so the refusal names the
+/// (SEC-client-secrets-kept-close). The length is checked here, so the refusal names the
 /// file; `hivevm-pki` checks it again. In a build without ML-DSA-65 the options that reach here are
 /// refused first.
 fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
@@ -705,7 +705,7 @@ fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
 }
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
-/// hedged, so signing twice gives two valid signatures (PKG-signatures-hybrid-ml-dsa §1).
+/// hedged, so signing twice gives two valid signatures (SEC-post-quantum-hybrid §16).
 pub(crate) fn ml_dsa_sign(key: &MlDsaKey, statement: &[u8]) -> Result<String, String> {
     key.sign(statement)
         .map(hex::encode)
@@ -739,7 +739,7 @@ fn floor_signature(key: &Path, agent_type: &str, version: &str) -> Result<String
 
 /// The signatures, hex, over the floor statement of `agent_type` at `version`: the Ed25519 one
 /// with the PKCS#8 key `key`, and with the seed file `ml_dsa_key` the ML-DSA-65 one over the same
-/// statement (PKG-versions-high-water-mark-floor §14, PKG-signatures-hybrid-ml-dsa §2). A version
+/// statement (PKG-versions-high-water-mark-floor §14, SEC-post-quantum-hybrid §17). A version
 /// that is not SemVer is refused before either key is read, as `sign` refuses it
 /// (PKG-versions-high-water-mark-floor §4).
 fn floor_signatures(
@@ -765,7 +765,7 @@ fn floor_signatures(
 }
 
 fn load_key(path: &Path) -> Result<Ed25519KeyPair, String> {
-    // Wiped once `ring` holds the key (SEC-secrets-wiped-client-copies-locked).
+    // Wiped once `ring` holds the key (SEC-client-secrets-kept-close).
     let pkcs8 = std::fs::read(path)
         .map(Zeroizing::new)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -780,7 +780,7 @@ mod tests {
     use super::archive;
 
     /// [`super::run`] in the one test build, which carries ML-DSA-65
-    /// (DEV-post-quantum-in-tls-pki §6).
+    /// (SEC-post-quantum-hybrid §6).
     fn run(command: Command) -> Result<(), String> {
         super::run(command, true)
     }
@@ -1242,7 +1242,7 @@ mod tests {
     /// `keygen --ml-dsa` writes the 32-byte seed owner-only and never over a file; `sign
     /// --ml-dsa-key` over an artifact gives an Ed25519 and an ML-DSA-65 signature that verify as
     /// the pair a Client with both keys requires, and a file that is no seed is refused naming it.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn keygen_ml_dsa_writes_a_seed_and_sign_makes_a_pair_the_client_check_accepts() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1319,8 +1319,8 @@ mod tests {
 
     /// `sign --key … --ml-dsa-key … --signing-info …` writes the signing file back as v2 with both
     /// signatures in each entry, and each pair verifies against the keys `keygen` printed; a key
-    /// that cannot be read leaves the file as it was (PKG-signatures-hybrid-ml-dsa §13).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// that cannot be read leaves the file as it was (SEC-post-quantum-hybrid §28).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn sign_with_both_keys_writes_the_signing_file_as_v2_with_both_signatures() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1390,8 +1390,8 @@ mod tests {
 
     /// `keygen --out <dir>` writes the private key and the public key under the fleet files'
     /// names, for Ed25519 and with `--ml-dsa`, and never over a public key that is there
-    /// (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn keygen_into_a_directory_writes_both_halves_under_the_fleet_files_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1512,7 +1512,7 @@ mod tests {
     /// `package floor --ml-dsa-key` signs the floor statement with both keys, and the two verify
     /// as the pair a Client with both keys keeps; without the seed file it signs with Ed25519
     /// alone, as before.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn floor_with_the_ml_dsa_key_signs_the_floor_statement_with_both() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -4,7 +4,7 @@
 //! checks no signature on their behalf: each host checks its own and keeps what verifies.
 //!
 //! It relays `GET /v1/package-floors/ml-dsa-65` the same way, from its own fetch of that route,
-//! for the hosts that hold both package keys (PKG-signatures-hybrid-ml-dsa §12).
+//! for the hosts that hold both package keys (SEC-post-quantum-hybrid §27).
 
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -32,7 +32,7 @@ pub struct Relayed {
 
 impl Relayed {
     /// The floors with both signatures, fetched from and served on
-    /// [`crate::packages::floors::PATH_ML_DSA`] (PKG-signatures-hybrid-ml-dsa §12).
+    /// [`crate::packages::floors::PATH_ML_DSA`] (SEC-post-quantum-hybrid §27).
     #[must_use]
     pub fn pairs() -> Self {
         Relayed {
@@ -110,7 +110,7 @@ pub async fn refresh(
 /// What the downstream floors route needs.
 pub struct Downstream {
     pub relayed: Relayed,
-    /// The floors with both signatures (PKG-signatures-hybrid-ml-dsa §12).
+    /// The floors with both signatures (SEC-post-quantum-hybrid §27).
     pub pairs: Relayed,
     pub revocations: RevocationList,
     /// Tells an enrolling peer, which is no member yet and is handed nothing, from a member.
@@ -150,7 +150,8 @@ fn answer(downstream: &Downstream, relayed: &Relayed, request: &Request) -> Resp
         .and_then(|peer| peer.0.as_ref())
         .map(|cert| cert.as_ref().to_vec())
         .unwrap_or_default();
-    // The admission of `/v1/opamp`, as the download route holds to it (CLT-modes-and-gateway §15).
+    // The admission of `/v1/opamp`, as the download route holds to it (CLT-modes-and-gateway-bounds
+    // §15).
     match downstream.revocations.verdict(&certificate) {
         Verdict::Admit => {}
         Verdict::Revoked => {
@@ -203,7 +204,7 @@ mod tests {
 
     /// Each route answers the body the Gateway last fetched from that route on its Server, and a
     /// failed fetch of one keeps what it held, the other's body unchanged.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn a_gateway_serves_each_floors_route_from_its_own_fetch() {
         hivevm_tls::install_ring_provider();

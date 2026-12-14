@@ -1,5 +1,5 @@
 //! The sections of the Server's configuration that `stores` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-by-concern §3): PostgreSQL, the S3
+//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): PostgreSQL, the S3
 //! bucket and the audit export. [`crate::config`] composes them.
 
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 /// The `[audit.export]` section
-/// (SEC-append-only-audit-record §15):
+/// (SEC-audit-records-chained §15):
 /// the OTLP/HTTP endpoint every entry of the audit record is sent to as a log record,
 /// over TLS 1.3, plaintext to a loopback IP literal alone. The Server authenticates to it with
 /// nothing beyond TLS.

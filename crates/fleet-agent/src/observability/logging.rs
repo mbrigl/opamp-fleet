@@ -1,11 +1,11 @@
-//! The Client's own log on disk, while it runs as a service (CLT-installed-service-capped-log).
+//! The Client's own log on disk, while it runs as a service (CLT-installed-service-and-layout).
 //!
 //! The Windows SCM discards a service's stderr, so a Client installed there had no readable log at
 //! all; systemd and launchd do capture it, and the file is written on those platforms too so that
 //! "where are the logs" has one answer everywhere — including in a container, where neither is
 //! present. In the foreground nothing is written: somebody is reading stderr there.
 //!
-//! This is not the OTLP own-logs bridge (CLT-agent-and-gateway-measures) under another name. That one needs a Server that
+//! This is not the OTLP own-logs bridge (CLT-client-measures) under another name. That one needs a Server that
 //! is already reachable, which is exactly what a bad `supervisor.toml`, an unusable certificate, or a
 //! refused endpoint is not.
 //!
@@ -16,7 +16,7 @@
 //! [`open`] hands it somewhere to write. Events logged before that still reach stderr.
 //!
 //! **The file is bounded by days, by its own size and by the size of all files**
-//! (CLT-installed-service-capped-log §20). `tracing-appender` rotates by time alone, so the file
+//! (CLT-installed-service-and-layout §20). `tracing-appender` rotates by time alone, so the file
 //! itself is [`CappedFile`], a writer of the Client's own behind `tracing-appender`'s non-blocking
 //! writer. A Client in an error loop logs on every attempt, and a day bounded by time alone could
 //! fill the disk of its log directory.
@@ -41,17 +41,17 @@ static FILE: OnceLock<NonBlocking> = OnceLock::new();
 static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
 
 /// The state directory once a run knows it, where the panic hook records a panic
-/// (CLT-panic-reported-after-restart §1). Set at most once per process.
+/// (CLT-panic-logged-ended-reported §3). Set at most once per process.
 static STATE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// The name of the record of the last panic in the state directory.
 pub const LAST_PANIC_FILE: &str = "last-panic.json";
 
-/// The bytes of a panic's message the record keeps (CLT-panic-reported-after-restart §1).
+/// The bytes of a panic's message the record keeps (CLT-panic-logged-ended-reported §3).
 pub const LAST_PANIC_MESSAGE_BYTES: usize = 256;
 
 /// The exit code of a process the panic hook ends: the code the Rust runtime uses when the main
-/// thread panics (CLT-panic-ends-the-client §3).
+/// thread panics (CLT-panic-logged-ended-reported §4).
 pub const EXIT_PANIC: i32 = 101;
 
 /// The `fmt` layer's writer: the log file once [`open`] succeeded, and a sink until then.
@@ -71,7 +71,7 @@ impl<'a> MakeWriter<'a> for LogFile {
     }
 }
 
-/// The bounds of the log (CLT-installed-service-capped-log §20), as `[logging]` gives them.
+/// The bounds of the log (CLT-installed-service-and-layout §20), as `[logging]` gives them.
 ///
 /// `ClientConfig` refuses a zero in any of them and a total below a file at load, so each is a
 /// bound the caller cannot escape.
@@ -112,7 +112,7 @@ pub fn open(dir: &Path, bounds: Bounds, private: bool) -> Result<PathBuf, String
 
 /// The log file of one process: a day's file, split into numbered parts at
 /// [`Bounds::max_file_bytes`], with the oldest files deleted beyond [`Bounds::keep_days`] and
-/// [`Bounds::max_total_bytes`] (CLT-installed-service-capped-log §20).
+/// [`Bounds::max_total_bytes`] (CLT-installed-service-and-layout §20).
 ///
 /// A day's first part is `supervisor.<date>.log`, the name `tracing-appender` gave it, so the
 /// files of an earlier version count as well; the next are `supervisor.<date>.<n>.log`, with `n`
@@ -166,7 +166,7 @@ impl CappedFile {
     /// size, so that one line longer than the cap is written rather than lost.
     ///
     /// A part that cannot be opened loses `buf`, and so does a write that fails, as on a full disk
-    /// (CLT-installed-service-capped-log §21). The first failure of a streak is said on stderr,
+    /// (CLT-installed-service-and-layout §21). The first failure of a streak is said on stderr,
     /// naming the directory and the error; a write that succeeds ends the streak.
     fn write_on(&mut self, day: &str, buf: &[u8]) -> std::io::Result<()> {
         let full = self.part.size > 0
@@ -441,15 +441,15 @@ pub fn is_private(
     Ok(dir.starts_with(state_dir))
 }
 
-/// Installs the panic hook of every process of the Client (CLT-panic-ends-the-client): a panic on
-/// any thread, the runtime's workers included, is written with its message, its place and its
-/// thread, and ends the process with [`EXIT_PANIC`]. The service manager restarts the Client then,
-/// as after any failure exit, and a run on probation counts as a failed attempt. A Client that ran
-/// on without the task that panicked would be worse than one that restarts.
+/// Installs the panic hook of every process of the Client (CLT-panic-logged-ended-reported): a
+/// panic on any thread, the runtime's workers included, is written with its message, its place and
+/// its thread, and ends the process with [`EXIT_PANIC`]. The service manager restarts the Client
+/// then, as after any failure exit, and a run on probation counts as a failed attempt. A Client
+/// that ran on without the task that panicked would be worse than one that restarts.
 ///
 /// The hook writes the panic to stderr as Rust's own hook does, and to the log file once [`open`]
 /// opened one. Once [`record_panics_in`] named the state directory, it also records the panic
-/// there in [`LAST_PANIC_FILE`], for the next run to report (CLT-panic-reported-after-restart). It
+/// there in [`LAST_PANIC_FILE`], for the next run to report (CLT-panic-logged-ended-reported). It
 /// flushes the log file before the process ends: it drops the non-blocking
 /// writer's guard, which waits for the worker to write what it holds.
 ///
@@ -472,13 +472,13 @@ pub fn install_panic_hook() {
 }
 
 /// Names the state directory the panic hook records a panic in from now on
-/// (CLT-panic-reported-after-restart §1). The first call wins: one process has one state directory.
+/// (CLT-panic-logged-ended-reported §3). The first call wins: one process has one state directory.
 pub fn record_panics_in(state_dir: &Path) {
     let _ = STATE_DIR.set(state_dir.to_path_buf());
 }
 
 /// The record of the last panic, `last-panic.json` in the state directory
-/// (CLT-panic-reported-after-restart): what the hook wrote, and whether a run has counted it.
+/// (CLT-panic-logged-ended-reported): what the hook wrote, and whether a run has counted it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LastPanic {
     /// When the panic happened, in UTC, as `YYYY-MM-DDTHH:MM:SSZ`.
@@ -610,7 +610,7 @@ fn panic_line(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// Where the log goes for a given state directory, unless `[logging] dir` names somewhere else.
 ///
 /// The state directory is the right home: it survives a self-update and `uninstall` deliberately
-/// does not delete it (CLT-installed-service-capped-log), so a log explaining a failed install is still there afterwards.
+/// does not delete it (CLT-installed-service-and-layout), so a log explaining a failed install is still there afterwards.
 pub fn default_dir(state_dir: &Path) -> PathBuf {
     state_dir.join(DIR_NAME)
 }
@@ -618,12 +618,13 @@ pub fn default_dir(state_dir: &Path) -> PathBuf {
 /// The name of the default log directory in the state directory ([`default_dir`]).
 pub(crate) const DIR_NAME: &str = "logs";
 
-/// The levels an offer may raise the log to (CLT-log-level-raised-remotely §1), exactly as written.
+/// The levels an offer may raise the log to (CLT-supervisor-set-and-log-level §36), exactly as
+/// written.
 pub const LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
 
 /// The filter the process starts with: `RUST_LOG` where it parses, `info` otherwise. Returns the
-/// filter and its directives, which [`RemoteLevel`] falls back to (CLT-log-level-raised-remotely
-/// §3).
+/// filter and its directives, which [`RemoteLevel`] falls back to (CLT-supervisor-set-and-log-level
+/// §38).
 pub fn start_filter() -> (tracing_subscriber::EnvFilter, String) {
     use tracing_subscriber::EnvFilter;
     match EnvFilter::try_from_default_env() {
@@ -635,7 +636,7 @@ pub fn start_filter() -> (tracing_subscriber::EnvFilter, String) {
     }
 }
 
-/// The log level the Server raised for a bounded time (CLT-log-level-raised-remotely).
+/// The log level the Server raised for a bounded time (CLT-supervisor-set-and-log-level).
 ///
 /// It swaps the process's one filter, so the level applies to the log file and to standard error
 /// alike. It never touches a file, and a new process starts without it.
@@ -695,14 +696,14 @@ impl RemoteLevel {
         }))
     }
 
-    /// Applies the level of an applied offer (CLT-log-level-raised-remotely §2 and §3).
+    /// Applies the level of an applied offer (CLT-supervisor-set-and-log-level §37 and §38).
     ///
     /// - `Some(level)` raises the filter to `level` for `hold`, then falls back to the start
     ///   level. A raise replaces the one before it, and its time.
     /// - `None` falls back to the start level at once, when a level is raised.
     ///
     /// Each change is logged at `info`, with the level and the time left, and is on the audit
-    /// record of `state_dir` (SEC-client-audit-record-chained §1). Needs a Tokio runtime for the
+    /// record of `state_dir` (SEC-audit-records-chained §18). Needs a Tokio runtime for the
     /// timer.
     pub fn apply(&self, level: Option<&str>, hold: std::time::Duration, state_dir: &Path) {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -774,7 +775,7 @@ mod tests {
 
     /// A level the Server raises, and its fall back when the time runs out, are each on the audit
     /// record, with the level.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[tokio::test(start_paused = true)]
     async fn a_raised_level_and_its_fall_back_are_on_the_audit_record() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -883,7 +884,7 @@ mod tests {
 
     /// A record that cannot be read is removed, so it does not stay for good: one that is no
     /// record, and one past the bound of a read, though it parses.
-    /// Verifies: CLT-panic-reported-after-restart
+    /// Verifies: CLT-panic-logged-ended-reported
     #[test]
     fn an_unreadable_record_of_a_panic_is_removed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -904,7 +905,7 @@ mod tests {
 
     /// Until a directory is named, the writer swallows everything rather than failing: it is
     /// consulted from the first line of `main`, before any instance exists.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_writer_discards_until_a_file_is_opened() {
         // `FILE` is process-global and another test may have opened it, so this asserts the
@@ -916,7 +917,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_log_directory_hangs_off_the_state_directory() {
         assert_eq!(
@@ -973,8 +974,8 @@ mod tests {
 
     /// A day's file that reaches `max_file_bytes` goes on in `supervisor.<date>.1.log`, then
     /// `.2.log`; a line is never split between two parts, and a restart writes on in the day's
-    /// last part (CLT-installed-service-capped-log §20).
-    /// Verifies: CLT-installed-service-capped-log
+    /// last part (CLT-installed-service-and-layout §20).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_file_that_reaches_its_cap_goes_on_in_a_numbered_part() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1043,10 +1044,10 @@ mod tests {
 
     /// A part that cannot be opened, and a write that fails as on a full disk, are said on stderr
     /// once per streak of failures, naming the directory and the error. A write that succeeds
-    /// ends the streak (CLT-installed-service-capped-log §21). A directory where the next part
+    /// ends the streak (CLT-installed-service-and-layout §21). A directory where the next part
     /// goes makes the opening fail on every platform; a writer that always fails stands in for
     /// the full disk.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1118,8 +1119,8 @@ mod tests {
 
     /// When a part is opened and the Client's log files exceed `max_total_bytes`, the oldest are
     /// deleted, by day and part, until they fit; a file the writer did not name is neither
-    /// counted nor deleted (CLT-installed-service-capped-log §20).
-    /// Verifies: CLT-installed-service-capped-log
+    /// counted nor deleted (CLT-installed-service-and-layout §20).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_oldest_files_are_deleted_beyond_the_total() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1163,8 +1164,8 @@ mod tests {
 
     /// The part being written is never deleted, not even one that alone exceeds
     /// `max_total_bytes`, as a day's file an earlier version wrote can
-    /// (CLT-installed-service-capped-log §20).
-    /// Verifies: CLT-installed-service-capped-log
+    /// (CLT-installed-service-and-layout §20).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_file_being_written_is_never_deleted() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1184,8 +1185,8 @@ mod tests {
 
     /// The days kept count a day's parts as one day: opening a part deletes every part of a day
     /// older than the newest `keep_days`, the current day included
-    /// (CLT-installed-service-capped-log §20).
-    /// Verifies: CLT-installed-service-capped-log
+    /// (CLT-installed-service-and-layout §20).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_days_kept_count_a_days_parts_as_one() {
         let dir = tempfile::tempdir().expect("tempdir");

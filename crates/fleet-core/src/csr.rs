@@ -1,11 +1,11 @@
-//! The proofs a certificate signing request carries (CLT-modes-and-gateway §18, §20 and §21),
-//! read through the strict decode and the requested URIs of `hivevm_pki::csr`, on the Server and on
-//! a Gateway alike.
+//! The proofs a certificate signing request carries (CLT-modes-and-gateway-bounds §18, §20 and
+//! §21), read through the strict decode and the requested URIs of `hivevm_pki::csr`, on the Server
+//! and on a Gateway alike.
 
 use hivevm_pki::csr::requested_uri;
 
-/// The two proofs a certificate signing request may carry: a renewal's (CLT-modes-and-gateway §18) and
-/// an enrolment's (clause 20).
+/// The two proofs a certificate signing request may carry: a renewal's
+/// (CLT-modes-and-gateway-bounds §18) and an enrolment's (clause 20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Proof {
     Renewal,
@@ -28,7 +28,7 @@ impl Proof {
     }
 }
 
-/// What a request that carries both proofs is answered (CLT-modes-and-gateway §21).
+/// What a request that carries both proofs is answered (CLT-modes-and-gateway-bounds §21).
 pub const BOTH_PROOFS: &str =
     "the certificate signing request carries both a renewal proof and a bootstrap proof";
 
@@ -75,7 +75,7 @@ mod tests {
     }
 
     /// A request's SAN URI is found by its prefix, and a request without one has none.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_requested_uri_is_found_by_its_prefix() {
         let csr = der(csr(&format!("{URI_PREFIX}abc")).as_bytes()).expect("one block");
@@ -91,8 +91,8 @@ mod tests {
     }
 
     /// A proof is read by its kind, a request without it has none, and a request that carries
-    /// both proofs is refused whichever is asked for (CLT-modes-and-gateway §21).
-    /// Verifies: CLT-modes-and-gateway
+    /// both proofs is refused whichever is asked for (CLT-modes-and-gateway-bounds §21).
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_request_with_both_proofs_is_refused_whichever_is_read() {
         let renewal = format!("{}renewed", crate::renewal::URI_PREFIX);

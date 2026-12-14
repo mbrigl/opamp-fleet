@@ -49,7 +49,7 @@ impl AgentState {
         self.local.floors = Some(floors);
     }
 
-    /// Hands this Agent the record its refusals go on (SEC-client-audit-record-chained §1).
+    /// Hands this Agent the record its refusals go on (SEC-audit-records-chained §18).
     pub fn set_audit(&mut self, audit: std::sync::Arc<dyn AuditRecord>) {
         self.local.audit = Some(audit);
     }
@@ -85,7 +85,7 @@ impl AgentState {
     }
 
     /// A Supervisor's recorded failure, echoed and reported from the first report on
-    /// (CLT-supervisor-echo-outlasts-restarts §2): the package is `InstallFailed` with the
+    /// (CLT-supervisor-set-and-log-level §42): the package is `InstallFailed` with the
     /// recorded error, beside the installed package it still runs.
     fn restore_package_echo(&mut self) {
         let Some(echo) = self.storage.load_package_echo() else {
@@ -114,7 +114,7 @@ impl AgentState {
     }
 
     /// Records the failure this Agent is about to report, before the report
-    /// (CLT-supervisor-echo-outlasts-restarts §1). `offered` is the package of the offer, where the
+    /// (CLT-supervisor-set-and-log-level §41). `offered` is the package of the offer, where the
     /// offer named one; else the status names what the Agent reports now.
     fn record_failure(&mut self, offered: Option<(&str, &PackageAvailable)>) {
         if !self.keeps_package_echo() {
@@ -157,7 +157,7 @@ impl AgentState {
         }
     }
 
-    /// Removes the recorded failure (CLT-supervisor-echo-outlasts-restarts §3).
+    /// Removes the recorded failure (CLT-supervisor-set-and-log-level §43).
     fn forget_failure(&mut self) {
         if !self.keeps_package_echo() {
             return;
@@ -172,7 +172,7 @@ impl AgentState {
     }
 
     /// Takes a package offer: an offer of another aggregate than the recorded failure's ends that
-    /// record, and a refusal records its own (CLT-supervisor-echo-outlasts-restarts §1 and §3).
+    /// record, and a refusal records its own (CLT-supervisor-set-and-log-level §41 and §43).
     pub(super) fn take_package_offer(
         &mut self,
         offer: &hivevm_opamp::proto::PackagesAvailable,
@@ -203,7 +203,7 @@ impl AgentState {
     ///
     /// The restored record is held against the version this binary *is*, and dropped when the two
     /// are not the same release. `service uninstall` deliberately keeps the install layout and the
-    /// state (CLT-installed-service-capped-log), so an operator who reinstalls an older Client comes up on top of the
+    /// state (CLT-installed-service-and-layout), so an operator who reinstalls an older Client comes up on top of the
     /// record its successor wrote — and reporting that record would tell the Server this host runs
     /// a version it does not have. Worse than the wrong line in the fleet view: the offer is gated
     /// on the hash inside it, so the Server would never offer this host the package again. A
@@ -787,7 +787,7 @@ impl Local {
         handled.refused_offer = true;
     }
 
-    /// Puts a refused offer on the audit record (SEC-client-audit-record-chained §1).
+    /// Puts a refused offer on the audit record (SEC-audit-records-chained §18).
     fn record_refusal(&self, check: &str, package: &str, version: &str, reason: &str) {
         if let Some(audit) = &self.audit {
             audit.package_refused(self.audited_agent(), check, package, version, reason);
@@ -848,7 +848,7 @@ impl Local {
     /// Whether this offer is what the Agent already has, so the offer ends with an echo rather
     /// than a download.
     ///
-    /// For the package that carries the Client itself (CLT-self-update-one-lifecycle, CLT-installed-service-capped-log) that question is
+    /// For the package that carries the Client itself (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout) that question is
     /// answered by the version *this process runs*: what a program reports about itself outranks
     /// what a record says was once installed here (SRV-deployments-and-pinned-rollouts). The record's hash would otherwise end
     /// an offer of the very bytes this host is not running: a state directory that outlived its
@@ -899,7 +899,7 @@ pub struct PackageDownload {
 /// Written by hand rather than derived, because a header value is a credential.
 ///
 /// This struct travels inside `Handled`, which derives `Debug`; a single `debug!(?handled)` added
-/// later would otherwise put a download credential in the log file that CLT-installed-service-capped-log writes to disk in
+/// later would otherwise put a download credential in the log file that CLT-installed-service-and-layout writes to disk in
 /// service mode. Keys are printed — they are what a diagnosis needs — and values never are.
 impl std::fmt::Debug for PackageDownload {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

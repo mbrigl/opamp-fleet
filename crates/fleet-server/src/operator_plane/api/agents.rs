@@ -9,12 +9,12 @@ use super::*;
 pub(super) struct AgentResponse {
     instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-agent-and-gateway-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-and-gateway-measures). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-client-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     service_instance_name: String,
@@ -100,7 +100,7 @@ pub(super) struct AgentResponse {
     package_conflict: Option<String>,
     /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
     /// the Agent reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the entry for its
-    /// Platform carries no ML-DSA-65 signature (PKG-signatures-hybrid-ml-dsa §11). Absent
+    /// Platform carries no ML-DSA-65 signature (SEC-post-quantum-hybrid §26). Absent
     /// otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     package_signature_missing: Option<String>,

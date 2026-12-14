@@ -12,7 +12,7 @@ The version a binary carries bears load in several places at once:
 - the OpAMP `service.version` identifying attribute tells the Server which build it talks to;
 - both CLIs print it;
 - the Client's install layout names its version directories after it
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md));
 - the self-update compares an offered version with what a staged binary reports
   ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
@@ -176,7 +176,7 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 - what a release builds and releases: targets, artifacts and installers
   ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)), and the
   installed service
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md));
 - whether a Managed Process's package version, free-form and an upstream project's own numbering,
   is parsed beyond what ordering needs;
 - release-candidate tags (`version/1.2.3-rc.1`), which the grammar refuses until a
@@ -231,7 +231,7 @@ None.
 - **Leave `service_version` holding the full string and add a base field beside it.** It leaves a
   field called `service_version` holding something nobody would call a version.
 - **Name the variables for this project (`OPAMP_FLEET_VERSION`, `OPAMP_BUILD_VERSION`).** A variant
-  build ([CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md)) would set a
+  build ([CLT-installed-service-and-layout §2](CLT-installed-service-and-layout.md)) would set a
   variable that names a product it is not. A *build* version beside a *fleet* version does not say
   which is the input and which the result. `OPAMP_PRODUCT_VERSION` and `OPAMP_PRODUCT_RELEASE` read
   as one pair.

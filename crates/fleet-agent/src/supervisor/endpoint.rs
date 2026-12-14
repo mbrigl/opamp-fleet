@@ -1,6 +1,6 @@
-//! The Supervisor Endpoint (CLT-modes-and-gateway, CLT-plugins-act-through-the-core): the loopback OpAMP endpoint every Supervisor
-//! exposes, WebSocket-only — what a Managed Process carrying an OpAMP client of its own
-//! (notably the Collector's `opampextension`) connects to.
+//! The Supervisor Endpoint (CLT-modes-and-gateway-bounds, CLT-plugins-act-through-the-core): the
+//! loopback OpAMP endpoint every Supervisor exposes, WebSocket-only — what a Managed Process
+//! carrying an OpAMP client of its own (notably the Collector's `opampextension`) connects to.
 //!
 //! It folds **content, not identity**: the process's description, health, and effective
 //! configuration become [`ProcessEvent`]s for the owning Agent, whose `instance_uid` stays the
@@ -40,8 +40,9 @@ pub struct Endpoint {
     max_message_size: usize,
     /// How long a connection may take to its first request, and an HTTP/1 request to its headers.
     header_read_timeout: Duration,
-    /// What a connection must present as `Authorization: Bearer …` (CLT-modes-and-gateway); empty asks nothing.
-    /// Locked against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    /// What a connection must present as `Authorization: Bearer …` (CLT-modes-and-gateway-bounds);
+    /// empty asks nothing. Locked against swap and wiped when it is dropped
+    /// (SEC-client-secrets-kept-close).
     token: Locked<String>,
 }
 
@@ -71,7 +72,7 @@ impl Endpoint {
         })
     }
 
-    /// Asks every connection for `token` (CLT-modes-and-gateway).
+    /// Asks every connection for `token` (CLT-modes-and-gateway-bounds).
     #[must_use]
     pub fn with_token(mut self, token: Locked<String>) -> Self {
         self.token = token;
@@ -145,13 +146,14 @@ struct Folding {
     events: EventSender,
     shutdown: Shutdown,
     /// The `Authorization` value a connection must carry; `None` asks nothing. Locked against swap
-    /// and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    /// and wiped when it is dropped (SEC-client-secrets-kept-close).
     expected: Option<Locked<String>>,
 }
 
-/// A fresh token for one Supervisor start (CLT-modes-and-gateway): 32 bytes from the system's secure random
-/// source, hex. The bytes are held in a buffer wiped when it is dropped, and the token, sized up
-/// front so it is never grown, moves into a locked one (SEC-secrets-wiped-client-copies-locked).
+/// A fresh token for one Supervisor start (CLT-modes-and-gateway-bounds): 32 bytes from the
+/// system's secure random source, hex. The bytes are held in a buffer wiped when it is dropped, and
+/// the token, sized up front so it is never grown, moves into a locked one
+/// (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Returns an error when no secure random source is available.
@@ -176,7 +178,7 @@ pub fn no_token() -> Locked<String> {
 }
 
 /// `Bearer <token>`, sized up front so the buffer is never grown and left behind
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 fn bearer(token: &str) -> Zeroizing<String> {
     const SCHEME: &str = "Bearer ";
     let mut value = Zeroizing::new(String::with_capacity(SCHEME.len() + token.len()));
@@ -316,7 +318,7 @@ mod tests {
     use tokio_tungstenite::tungstenite::Message;
 
     /// A fake `opampextension`: connects, reports, and expects the capability echo.
-    /// Verifies: CLT-modes-and-gateway, CLT-plugins-act-through-the-core
+    /// Verifies: CLT-modes-and-gateway-bounds, CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn extension_reports_are_folded_into_process_events() {
         let (event_tx, mut events) = mpsc::channel(16);
@@ -476,7 +478,7 @@ mod tests {
         assert!(!asks(&exchange(&mut socket, &reporting(b"b", true)).await));
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn shutdown_stops_the_endpoint() {
         let (event_tx, _events) = mpsc::channel(16);
@@ -566,7 +568,7 @@ mod tests {
 
     /// Only the Managed Process reports through the endpoint: a connection without the token
     /// handed to the process is refused before the upgrade, one with it is served.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn the_endpoint_admits_only_the_token_it_handed_out() {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;

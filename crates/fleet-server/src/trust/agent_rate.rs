@@ -1,4 +1,4 @@
-//! How often an admitted peer may be heard on the Agent plane (SEC-tls13-bounded-input-capped-waits).
+//! How often an admitted peer may be heard on the Agent plane (SEC-tls13-transports-bounded).
 //!
 //! Every message on `/v1/opamp` and every package download a member sends takes one token from a
 //! bucket. A bucket holds `burst` tokens and gains `messages_per_sec` of them a second, and a new
@@ -7,8 +7,8 @@
 //! hosts' Agents, so a message through it takes a token from the bucket of the Agent it names and
 //! one from the Gateway's aggregate. An enrolment request through it takes from neither but from
 //! the Gateway's enrolment aggregate and, once its bootstrap certificate is one of a bootstrap CA,
-//! from that certificate's bucket (CLT-modes-and-gateway §26). Both tables are bounded, and a full one
-//! forgets the bucket used least recently, which can only grant tokens.
+//! from that certificate's bucket (CLT-modes-and-gateway-bounds §26). Both tables are bounded, and
+//! a full one forgets the bucket used least recently, which can only grant tokens.
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -19,7 +19,7 @@ use hivevm_opamp::uid::InstanceUid;
 use crate::domain::time::Clock;
 use crate::trust::revocation::CertId;
 
-/// The `[agent_rate_limit]` values (SEC-tls13-bounded-input-capped-waits §22).
+/// The `[agent_rate_limit]` values (SEC-tls13-transports-bounded §41).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub messages_per_sec: u32,
@@ -39,7 +39,7 @@ impl Default for Limits {
     }
 }
 
-/// Who a message or a download is counted for (CLT-modes-and-gateway §26).
+/// Who a message or a download is counted for (CLT-modes-and-gateway-bounds §26).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Subject {
     /// The host a member's certificate names.
@@ -106,7 +106,8 @@ enum Key {
 }
 
 /// What a message through a Gateway is counted for besides an aggregate: the Agent it names, or —
-/// for an enrolment request — the bootstrap certificate the request proves (CLT-modes-and-gateway §26).
+/// for an enrolment request — the bootstrap certificate the request proves
+/// (CLT-modes-and-gateway-bounds §26).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Named {
     Agent(InstanceUid),
@@ -127,7 +128,7 @@ pub struct AgentRate {
 
 impl AgentRate {
     /// The limit as a Server keeps it: the subjects and aggregates as many as the certificate
-    /// register holds, the Agents behind Gateways as many as the fleet holds (SEC-tls13-bounded-input-capped-waits §28).
+    /// register holds, the Agents behind Gateways as many as the fleet holds (SEC-tls13-transports-bounded §47).
     #[must_use]
     pub fn new(limits: Limits, max_agents: usize, clock: Arc<dyn Clock>) -> Self {
         AgentRate::with_capacities(
@@ -172,9 +173,9 @@ impl AgentRate {
     }
 
     /// [`admit`](Self::admit) for a message carrying an enrolment request. Through a Gateway it
-    /// takes no token of the Gateway's members (CLT-modes-and-gateway §26). With `bootstrap` — the
-    /// certificate its proof embeds, once checked to be one of a bootstrap CA — it takes one from
-    /// that certificate's bucket, sized by `messages_per_sec` and `burst`, and one from the
+    /// takes no token of the Gateway's members (CLT-modes-and-gateway-bounds §26). With `bootstrap`
+    /// — the certificate its proof embeds, once checked to be one of a bootstrap CA — it takes one
+    /// from that certificate's bucket, sized by `messages_per_sec` and `burst`, and one from the
     /// Gateway's enrolment aggregate, sized by `gateway_messages_per_sec` and `gateway_burst`, so
     /// one certificate empties its own bucket long before the aggregate. Without, it takes one from
     /// the Gateway's bucket for unchecked enrolments alone, sized by `messages_per_sec` and `burst`,
@@ -304,7 +305,7 @@ mod tests {
             .count()
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_bucket_starts_full_and_refills_at_the_configured_rate() {
         let (rate, clock) = rate(16, 16);
@@ -333,7 +334,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn a_host_is_one_bucket_whatever_its_agents_report() {
         let (rate, _) = rate(16, 16);
@@ -348,7 +349,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn a_member_certificate_without_a_host_is_counted_by_issuer_and_serial() {
         let (rate, _) = rate(16, 16);
@@ -364,7 +365,7 @@ mod tests {
         assert_eq!(passing(&rate, &two, false, None), 3, "another serial");
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn an_enrolment_connection_is_counted_by_its_peer_address() {
         let (rate, _) = rate(16, 16);
@@ -376,7 +377,7 @@ mod tests {
         assert_eq!(passing(&rate, &b, false, None), 3, "another address");
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn marking_a_gateway_takes_effect_at_the_next_message() {
         let (rate, _) = rate(16, 16);
@@ -389,7 +390,7 @@ mod tests {
         assert_eq!(rate.admit(&edge, false, Some(&uid(3))), Err(Bucket::Host));
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn behind_a_gateway_a_message_passes_its_agents_bucket_and_the_aggregate() {
         let (rate, _) = rate(16, 64);
@@ -413,7 +414,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded
     #[test]
     fn a_message_naming_no_agent_behind_a_gateway_counts_in_the_aggregate_alone() {
         let (rate, _) = rate(16, 16);
@@ -436,7 +437,7 @@ mod tests {
     /// counted in; one whose certificate failed the check is counted in a bucket of its own and
     /// makes no bucket of its certificate. Each names the bucket that was empty. On a host that is
     /// no Gateway an enrolment request is counted as the host's message.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn enrolments_through_a_gateway_are_counted_in_an_aggregate_of_their_own() {
         let (rate, _) = rate(16, 64);
@@ -498,7 +499,7 @@ mod tests {
         assert_eq!(rate.admit(&host("edge"), false, None), Err(Bucket::Host));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2, CLT-gateway-rate-limits-hosts
+    /// Verifies: SEC-tls13-transports-bounded, Q-2, CLT-modes-and-gateway-bounds
     #[test]
     fn a_full_table_evicts_the_bucket_used_least_recently() {
         let (rate, _) = rate(2, 16);
@@ -519,7 +520,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn both_tables_are_bounded() {
         let (rate, clock) = rate(4, 8);

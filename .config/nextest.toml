@@ -1,5 +1,5 @@
 # The configuration of cargo-nextest, the runner of the workspace's tests in scripts/check-rust.sh
-# (DEV-tests-run-by-nextest). It configures no retry: a test that fails once fails the run (§3).
+# (DEV-tests-nextest-events-chromium). It configures no retry: a test that fails once fails the run (§3).
 #
 # The serial group is for tests that fail when cargo-nextest runs them at once, each named by its
 # binary and its name in an override of the default profile (§4). Each is a hidden order

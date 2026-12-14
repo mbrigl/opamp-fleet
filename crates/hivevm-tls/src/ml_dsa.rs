@@ -12,8 +12,8 @@
 //! trust holds an ML-DSA CA. Without it the provider verifies and loads no ML-DSA-65, and an ML-DSA
 //! CA is trusted as any other CA of its file.
 
-// SEC-agent-plane-ml-dsa-chains §1, §3; DEV-post-quantum-in-tls-pki §4;
-// SEC-agent-plane-ml-dsa-chains §9; SEC-agent-plane-ml-dsa-chains §11.
+// SEC-post-quantum-hybrid §30, §32; SEC-post-quantum-hybrid §4;
+// SEC-post-quantum-hybrid §38; SEC-post-quantum-hybrid §40.
 
 #[cfg(feature = "post-quantum")]
 mod linked;
@@ -34,7 +34,7 @@ pub const SIGNATURE_LEN: usize = 3309;
 /// Whether the provider of [`crate::provider`] verifies ML-DSA-65 under `0x0905` and loads an
 /// ML-DSA-65 key: `true` only with `post-quantum`. A product passes this answer to each check that
 /// differs with it, such as a listener's second, ML-DSA identity.
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §4.
 #[must_use]
 pub const fn available() -> bool {
     cfg!(feature = "post-quantum")

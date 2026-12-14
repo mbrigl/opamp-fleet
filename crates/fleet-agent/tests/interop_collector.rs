@@ -129,7 +129,7 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, source: &Path) {
 /// health, its effective configuration and its available components through the Supervisor
 /// Endpoint, and they reach the Server on its Supervisor's Agent, which keeps its identity.
 /// Verifies: API-protocol-checked-by-two-oracles
-// Verifies: G-16, CLT-modes-and-gateway
+// Verifies: G-16, CLT-modes-and-gateway-bounds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs the pinned otelcol-contrib; run with --ignored in the interop job"]
 async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {

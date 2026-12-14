@@ -13,7 +13,7 @@
 # `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
 # `client` and with `server` (DEV-ten-crates-drivers-apart §3), and hivevm-archive, with no
 # feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
-# (DEV-post-quantum-in-tls-pki §2).
+# (SEC-post-quantum-hybrid §2).
 #
 # The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
@@ -41,18 +41,18 @@
 # (DEV-local-pq-tests-what-differs §6).
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
-# `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
-# SEC-key-exchange-hybrid-ml-kem §7). Only hivevm-pki and hivevm-tls carry that code, and the
+# `post-quantum` feature, off by default (SEC-post-quantum-hybrid §29,
+# SEC-post-quantum-hybrid §13). Only hivevm-pki and hivevm-tls carry that code, and the
 # programs fleet-agent, fleet-server and fleet-tools have a feature that only forwards to theirs
-# (DEV-post-quantum-in-tls-pki §1 to §3). So the dependency graph of the default build is held to
+# (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default build is held to
 # name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the three programs'
 # feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
-# (DEV-post-quantum-in-tls-pki §1): fleet-core's `p12-keystore` brings the same version, so the
+# (SEC-post-quantum-hybrid §1): fleet-core's `p12-keystore` brings the same version, so the
 # check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #
 # The products' development dependencies turn on `post-quantum` of hivevm-pki and of hivevm-tls, so
 # every test build of the workspace carries the feature, and the workspace is built, tested and
-# linted once (DEV-post-quantum-in-tls-pki §6). Where hivevm-pki is in scope, its tests and
+# linted once (SEC-post-quantum-hybrid §6). Where hivevm-pki is in scope, its tests and
 # doctests run once more without the feature, with `issue`, and where hivevm-tls is, its own with
 # `client`, so their default code is tested too. The plain build of the selection takes no
 # development dependency, so it compiles each program in scope without `post-quantum`.
@@ -91,8 +91,9 @@
 # crates, as scripts/check-release-build.sh reads them.
 #
 # The tests run under cargo-nextest, without a retry, and their doctests under
-# 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
-# names, empty while no test needs it. The other runs of 'cargo test' stay as they are.
+# 'cargo test --doc'; .config/nextest.toml declares the serial group
+# DEV-tests-nextest-events-chromium names, empty while no test needs it. The other runs of 'cargo
+# test' stay as they are.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, cargo-nextest at the version the Dev Container
 # pins, and SoftHSM2 for the tests of the keys on a token; the Dev Container provides all three.
@@ -124,9 +125,10 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
 
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 # The workspace's tests run under cargo-nextest, with no fallback to 'cargo test'
-# (DEV-tests-run-by-nextest §6). The version is the one the Dev Container and the 'rust' job pin.
+# (DEV-tests-nextest-events-chromium §6). The version is the one the Dev Container and the 'rust'
+# job pin.
 if ! cargo nextest --version >/dev/null 2>&1; then
-  echo "cargo-nextest is required (DEV-tests-run-by-nextest):" \
+  echo "cargo-nextest is required (DEV-tests-nextest-events-chromium):" \
     "cargo install --locked cargo-nextest@0.9.152" >&2
   exit 1
 fi
@@ -247,7 +249,7 @@ if ((scoped)); then
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
 # The programs, whose `post-quantum` feature forwards to hivevm-pki and hivevm-tls alone
-# (DEV-post-quantum-in-tls-pki §3): the graph with their feature is the release's.
+# (SEC-post-quantum-hybrid §3): the graph with their feature is the release's.
 programs=(fleet-agent fleet-server fleet-tools)
 graph_features="$(printf '%s/post-quantum,' "${programs[@]}")"
 graph_features="${graph_features%,}"
@@ -261,8 +263,8 @@ linked() {
 }
 default_graph="$(linked)"
 pq_graph="$(linked --features "$graph_features")"
-for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
-  "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
+for pq in "ml-dsa SEC-post-quantum-hybrid §29" \
+  "libcrux-ml-kem SEC-post-quantum-hybrid §13"; do
   read -r crate clause <<< "$pq"
   if grep -q "^$crate " <<< "$default_graph"; then
     echo "the default build links $crate: it is only for the post-quantum feature" \
@@ -275,7 +277,7 @@ for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
     exit 1
   fi
 done
-# hivevm-pki brings x509-cert only with `post-quantum` (DEV-post-quantum-in-tls-pki §1). The same
+# hivevm-pki brings x509-cert only with `post-quantum` (SEC-post-quantum-hybrid §1). The same
 # version reaches the default graph through fleet-core's p12-keystore, so for each x509-cert that
 # graph names, the crates that depend on it directly are read, and hivevm-pki must not be one. Each
 # is read on its own, so a failing 'cargo tree' fails the run instead of reading as no hivevm-pki.
@@ -285,19 +287,19 @@ while read -r version; do
   if ! dependents="$(cargo tree --workspace --locked -e normal,build --target all -i "$spec" \
     --depth 1 --prefix none --format '{p}')"; then
     echo "'cargo tree -i $spec' failed, so the check that hivevm-pki links x509-cert only with" \
-      "post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
+      "post-quantum (SEC-post-quantum-hybrid §1) cannot run" >&2
     exit 1
   fi
   # A tree that does not name its root is no inverted tree of x509-cert, and proves nothing.
   if ! awk -v v="$version" '$1 == "x509-cert" && $2 == v { found = 1 } END { exit !found }' \
     <<< "$dependents"; then
     echo "'cargo tree -i $spec' printed no tree of x509-cert, so the check that hivevm-pki links" \
-      "x509-cert only with post-quantum (DEV-post-quantum-in-tls-pki §1) cannot run" >&2
+      "x509-cert only with post-quantum (SEC-post-quantum-hybrid §1) cannot run" >&2
     exit 1
   fi
   if grep -qE '^hivevm-pki ' <<< "$dependents"; then
     echo "the default build links x509-cert through hivevm-pki, which takes it only with" \
-      "post-quantum (DEV-post-quantum-in-tls-pki §1); 'cargo tree -e normal,features -i $spec'" \
+      "post-quantum (SEC-post-quantum-hybrid §1); 'cargo tree -e normal,features -i $spec'" \
       "shows the path" >&2
     exit 1
   fi
@@ -394,9 +396,9 @@ if [[ -n "$transport_deps" ]]; then
 fi
 # The tests run under cargo-nextest, a process per test, without a retry, and the
 # doctests, which it does not run, under 'cargo test --doc' on the same selection
-# (DEV-tests-run-by-nextest §1 to §3). .config/nextest.toml declares the serial group of §4,
-# empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such as fleet-tools
-# alone, which has no doctest to run.
+# (DEV-tests-nextest-events-chromium §1 to §3). .config/nextest.toml declares the serial group of
+# §4, empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such
+# as fleet-tools alone, which has no doctest to run.
 # with_library <cargo selection...> — whether the selection names a crate with a library target.
 with_library() {
   local arg member
@@ -418,7 +420,7 @@ if ((${#sel[@]})); then
 fi
 # hivevm-pki and hivevm-tls without `post-quantum`, which the products' development dependencies
 # turn on in every test build of the workspace: each package alone, so nothing unifies the feature
-# on (DEV-post-quantum-in-tls-pki §6).
+# on (SEC-post-quantum-hybrid §6).
 if in_scope hivevm-pki; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features \
     --features issue,pkcs12 --retries 0

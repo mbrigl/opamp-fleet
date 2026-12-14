@@ -1,7 +1,7 @@
 //! The MSI's custom-action command lines, parsed the way Windows will parse them
-//! (`packaging/windows/supervisor.wxs`, CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
+//! (`packaging/windows/supervisor.wxs`, CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
 //!
-//! A guard on the hazard CLT-installed-service-capped-log §12 rules out.
+//! A guard on the hazard CLT-installed-service-and-layout §12 rules out.
 //!
 //! `[INSTALLFOLDER]` always resolves with a trailing backslash, and the C runtime that builds a
 //! process's argv treats a backslash before a quote as an escaped, literal quote — so
@@ -35,7 +35,7 @@ use fleet_agent::cli::{self, Command, ServiceAction};
 const INSTALLFOLDER: &str = r"C:\Program Files\opamp-fleet\";
 const ENDPOINT: &str = "wss://fleet.example.com/v1/opamp";
 /// A `FLEETFILES` as an operator types it: a space, and a trailing backslash, which before a
-/// closing quote the C runtime reads as a literal quote (CLT-msi-enrols-in-one-step §1).
+/// closing quote the C runtime reads as a literal quote (CLT-install-and-uninstall §11).
 const FLEETFILES: &str = r"C:\ProgramData\fleet files\";
 const BOOTSTRAPPASSWORDFILE: &str = r"C:\ProgramData\fleet files\bootstrap.pass";
 /// The custom actions that run `service install`, one per set of flags.
@@ -211,7 +211,7 @@ fn install_args(parsed: cli::Parsed) -> cli::InstallArgs {
     }
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
+/// Verifies: CLT-installed-service-and-layout, CLT-install-and-uninstall
 #[test]
 fn register_service_with_endpoint_survives_the_crt() {
     let args = install_args(parse(&exe_commands()["RegisterServiceWithEndpoint"]));
@@ -219,26 +219,26 @@ fn register_service_with_endpoint_survives_the_crt() {
     assert!(!args.interactive);
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
+/// Verifies: CLT-installed-service-and-layout, CLT-install-and-uninstall
 #[test]
 fn register_service_survives_the_crt() {
     let args = install_args(parse(&exe_commands()["RegisterService"]));
     assert_eq!(args.endpoint, None);
 }
 
-/// CLT-installed-service-capped-log §12: the MSI names neither root, so the install takes the platform defaults —
+/// CLT-installed-service-and-layout §12: the MSI names neither root, so the install takes the platform defaults —
 /// `%ProgramData%\opamp-fleet` for both halves — and `Program Files` holds only the payload.
 ///
 /// This is also what keeps error 1722 out. A directory property resolves with a trailing backslash,
 /// and there is no command line for one to reach.
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
 #[test]
 fn the_msi_names_no_root_so_no_directory_property_reaches_a_command_line() {
     for (id, command) in exe_commands() {
         assert!(
             !command.contains("[INSTALLFOLDER]"),
             "{id} passes a directory property again — the trailing backslash that resolves into \
-             it is what produced error 1722 (CLT-installed-service-capped-log §12)"
+             it is what produced error 1722 (CLT-installed-service-and-layout §12)"
         );
         assert!(
             !command.contains("--root") && !command.contains("--data-root"),
@@ -251,12 +251,12 @@ fn the_msi_names_no_root_so_no_directory_property_reaches_a_command_line() {
     assert_eq!(args.data_root, None);
 }
 
-/// The endpoint prefill (CLT-installed-service-capped-log): the development Server over TLS on the loopback literal, held
+/// The endpoint prefill (CLT-installed-service-and-layout): the development Server over TLS on the loopback literal, held
 /// to the loader's own endpoint rule so the dialog can never offer a value that `service install
 /// --endpoint` would then reject. And it must stay confined to the UI sequence: leaking it into a
 /// silent install would write the development default on every unattended host, the state
-/// CLT-installed-service-capped-log refuses to manufacture.
-/// Verifies: CLT-installed-service-capped-log
+/// CLT-installed-service-and-layout refuses to manufacture.
+/// Verifies: CLT-installed-service-and-layout
 #[test]
 fn endpoint_prefill_is_the_development_server_and_interactive_only() {
     let element = set_property("ENDPOINT");
@@ -353,7 +353,7 @@ fn the_withdrawal_condition_reads_both_spellings_of_off() {
     );
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers, CLT-msi-enrols-in-one-step
+/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers, CLT-install-and-uninstall
 #[test]
 fn stop_and_unregister_survive_the_crt() {
     let commands = exe_commands();
@@ -391,7 +391,7 @@ fn scheduled() -> BTreeMap<String, String> {
 /// product with `REMOVE` set to `ALL` too, and sets `UPGRADINGPRODUCTCODE` while it does, so a
 /// condition on `REMOVE` alone would unregister both services in the middle of every upgrade.
 /// The registration runs on every install that removes nothing, an upgrade among them.
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
 #[test]
 fn the_msi_stops_and_unregisters_only_on_a_real_removal() {
     let scheduled = scheduled();
@@ -415,7 +415,7 @@ fn the_msi_stops_and_unregisters_only_on_a_real_removal() {
 /// certificate and its key, as `cert_file` and `key_file`, in the configuration under
 /// `%ProgramData%` — not in the installation folder, which holds only the payload. It mentions no
 /// credential, since the Client reads none.
-/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
+/// Verifies: CLT-installed-service-and-layout, CLT-install-and-uninstall
 #[test]
 fn the_endpoint_dialog_names_the_identity_and_no_credential() {
     let path =
@@ -489,14 +489,14 @@ fn launch_conditions() -> Vec<(String, String)> {
         .collect()
 }
 
-/// CLT-msi-enrols-in-one-step §1, decided over every install the properties can ask for: the
+/// CLT-install-and-uninstall §11, decided over every install the properties can ask for: the
 /// launch conditions refuse `FLEETFILES` without `ENDPOINT` and `BOOTSTRAPPASSWORDFILE` without
 /// `FLEETFILES`, each with a message naming both. Every other install runs exactly one `service
 /// install`, and it carries each flag only where its property is set — `--no-wait` with
 /// `--fleet-files` — and no flag with an empty value. `FLEETFILES` with a trailing backslash and a
 /// space reaches `--fleet-files` whole, past the C runtime's split, as `<dir>\.`, which names the
 /// same directory.
-/// Verifies: CLT-msi-enrols-in-one-step
+/// Verifies: CLT-install-and-uninstall
 #[test]
 fn each_install_runs_one_service_install_with_the_flags_its_properties_ask_for() {
     let commands = exe_commands();
@@ -589,8 +589,8 @@ fn each_install_runs_one_service_install_with_the_flags_its_properties_ask_for()
 
 /// The two properties of the fleet's files are public and `Secure`, so that a command line sets
 /// them for the execute sequence, and empty by default: no install names fleet files it was not
-/// given (CLT-msi-enrols-in-one-step §1).
-/// Verifies: CLT-msi-enrols-in-one-step
+/// given (CLT-install-and-uninstall §11).
+/// Verifies: CLT-install-and-uninstall
 #[test]
 fn the_fleet_files_properties_are_secure_and_empty_by_default() {
     let source = package_source();
@@ -613,8 +613,8 @@ fn the_fleet_files_properties_are_secure_and_empty_by_default() {
 /// What `--fleet-files` receives from the `.msi` names the directory itself: the install resolves
 /// it with `std::path::absolute` before it looks in it or prints a path from it (`main.rs`), and
 /// on Windows that drops the `.` the `.msi` appends, a trailing one included, so every path it
-/// prints reads `C:\fleet\…` (CLT-msi-enrols-in-one-step §1). Only Windows resolves so.
-/// Verifies: CLT-msi-enrols-in-one-step
+/// prints reads `C:\fleet\…` (CLT-install-and-uninstall §11). Only Windows resolves so.
+/// Verifies: CLT-install-and-uninstall
 #[cfg(windows)]
 #[test]
 fn the_appended_dot_resolves_to_the_directory_itself() {

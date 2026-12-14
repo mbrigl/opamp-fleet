@@ -91,14 +91,14 @@ pub struct ClientTls {
     /// it names the file's ML-DSA CAs in `certificate_authorities`, offers `0x0905` alone, and
     /// accepts only a chain that ends at one of them and is signed with ML-DSA-65 throughout. A
     /// file without one, and a default build, trust every CA of the file as before.
-    // SEC-agent-plane-ml-dsa-chains §11.
+    // SEC-post-quantum-hybrid §40.
     pub ca_pem: Option<Vec<u8>>,
     /// The client certificate a server demanding mutual TLS asks for.
     pub identity: Option<Identity>,
     /// Whether this is the exempt form, which offers and accepts what a client without an ML-DSA
     /// anchor does, whatever `ca_pem` holds: the form for a peer outside the ML-DSA trust, such as
     /// a telemetry backend, a third-party mirror, or a server that serves a classical chain alone.
-    // SEC-agent-plane-ml-dsa-chains §11; SEC-agent-plane-ml-dsa-chains §20.
+    // SEC-post-quantum-hybrid §40; SEC-post-quantum-hybrid §49.
     pub exempt: bool,
 }
 
@@ -182,7 +182,7 @@ impl ClientTls {
     /// ([`ClientTls::https_config`]), so the rule of an ML-DSA anchor holds for reqwest too.
     /// Without one, reqwest verifies against the platform's roots as before, which no ML-DSA anchor
     /// concerns.
-    // SEC-agent-plane-ml-dsa-chains §11.
+    // SEC-post-quantum-hybrid §40.
     fn https(
         &self,
         builder: reqwest::ClientBuilder,
@@ -431,10 +431,10 @@ mod tests {
 
     /// A build without the feature trusts an ML-DSA anchor beside the classical CA as one more CA
     /// of the file: it offers no `0x0905`, and it accepts the classical chain. A build with the
-    /// feature offers `0x0905` and refuses that chain (SEC-agent-plane-ml-dsa-chains §11), as
+    /// feature offers `0x0905` and refuses that chain (SEC-post-quantum-hybrid §40), as
     /// `ml_dsa::available` answers. A client without the ML-DSA anchor accepts the classical chain
     /// in either build.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_anchor_leaves_the_classical_chain_only_without_the_feature() {
         let ca_key = rcgen::KeyPair::generate().expect("a key");

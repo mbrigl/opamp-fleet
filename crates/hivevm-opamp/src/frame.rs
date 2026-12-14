@@ -9,7 +9,7 @@
 //! same encoding as the protobuf field tags `prost` already reads and writes, so there is no reason
 //! to risk a second, independent implementation.
 
-// API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits.
+// API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded.
 
 use std::fmt;
 

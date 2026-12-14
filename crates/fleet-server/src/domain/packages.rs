@@ -290,7 +290,7 @@ pub struct Entry {
     /// signature covers the hash (PKG-signed-packages-and-delivery). An entry without one is offered to nobody.
     pub signature: Option<Vec<u8>>,
     /// The operator's ML-DSA-65 signature over the same statement, as `opamp-fleetctl package
-    /// sign --ml-dsa-key` makes it (PKG-signatures-hybrid-ml-dsa §10). `None` until one is written
+    /// sign --ml-dsa-key` makes it (SEC-post-quantum-hybrid §25). `None` until one is written
     /// beside the Ed25519 one; a write of the Ed25519 one alone removes it, and so do new bytes.
     /// An Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered the
     /// entry only with it.
@@ -298,7 +298,7 @@ pub struct Entry {
 }
 
 /// Whether an Agent reports that its Client holds both package keys
-/// (PKG-signatures-hybrid-ml-dsa §7 and §11): it is then offered the pair, and an entry without
+/// (SEC-post-quantum-hybrid §22 and §26): it is then offered the pair, and an entry without
 /// an ML-DSA-65 signature is no candidate for it. Read from the effective description, where only
 /// the Agent's report can carry the key: a label with it is refused, and a stored one is ignored
 /// ([`crate::domain::labels::is_reserved_label`]).
@@ -371,7 +371,7 @@ pub fn signature_state(
 }
 
 /// Checks one entry's ML-DSA-65 signature over the same statement with `verifier`, the operator's
-/// second public key when the Server holds it (PKG-signatures-hybrid-ml-dsa §6 and §10). The
+/// second public key when the Server holds it (SEC-post-quantum-hybrid §21 and §25). The
 /// states are those of [`signature_state`]. An ML-DSA-65 signature that covers other bytes than
 /// the entry holds, as an instance of 0.8.10 leaves one when it replaces the bytes, is `Invalid`.
 pub fn signature_ml_dsa_state(
@@ -456,10 +456,10 @@ pub struct EntrySummary {
     pub signature: Option<String>,
     /// What the Server found when it checked that signature (PKG-signed-packages-and-delivery).
     pub signature_state: SignatureState,
-    /// The entry's ML-DSA-65 signature, hex, when it carries one (PKG-signatures-hybrid-ml-dsa §10).
+    /// The entry's ML-DSA-65 signature, hex, when it carries one (SEC-post-quantum-hybrid §25).
     pub signature_ml_dsa: Option<String>,
     /// What the Server found when it checked that ML-DSA-65 signature
-    /// (PKG-signatures-hybrid-ml-dsa §10).
+    /// (SEC-post-quantum-hybrid §25).
     pub signature_ml_dsa_state: SignatureState,
 }
 
@@ -516,8 +516,8 @@ pub trait PackageBackend: Send + Sync {
     /// stored entry still names the bytes `content_hash`, since a signature covers that hash
     /// (PKG-signed-packages-and-delivery). Another instance may have replaced or removed the entry since this one read
     /// it: then nothing is written, and the entry as stored is answered. `signature_ml_dsa` is
-    /// written beside it as given, so `None` clears a stored one (PKG-signatures-hybrid-ml-dsa
-    /// §10).
+    /// written beside it as given, so `None` clears a stored one (SEC-post-quantum-hybrid
+    /// §25).
     fn sign(
         &self,
         id: &PackageId,
@@ -655,7 +655,7 @@ pub struct PackageStore {
     /// Each entry's signature is reported by it; `None` reports every signature `unchecked`.
     key: Option<Box<dyn SignatureVerifier>>,
     /// The check against the operator's second public key, `[packages] verification_key_ml_dsa`
-    /// (PKG-signatures-hybrid-ml-dsa §6); `None` reports every ML-DSA-65 signature `unchecked`.
+    /// (SEC-post-quantum-hybrid §21); `None` reports every ML-DSA-65 signature `unchecked`.
     ml_dsa_key: Option<Box<dyn SignatureVerifier>>,
 }
 
@@ -761,7 +761,7 @@ impl PackageStore {
     }
 
     /// Arms the check of the ML-DSA-65 signatures with the operator's second public key
-    /// (PKG-signatures-hybrid-ml-dsa §6), and checks every stored one against it now, as the store
+    /// (SEC-post-quantum-hybrid §21), and checks every stored one against it now, as the store
     /// is loaded: an `invalid` one is logged and kept, because the Server only reports — the
     /// Agent's own verification decides.
     #[must_use]
@@ -1007,10 +1007,10 @@ impl PackageStore {
     }
 
     /// [`put_signature`](Self::put_signature) with the operator's ML-DSA-65 signature beside the
-    /// Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: without
+    /// Ed25519 one (SEC-post-quantum-hybrid §25). The pair is written as given: without
     /// `signature_ml_dsa` a stored one is removed. Answers what the Server found for each
     /// signature: the Ed25519 one's state, then the ML-DSA-65 one's
-    /// ([`signature_ml_dsa_state`], PKG-signatures-hybrid-ml-dsa §6).
+    /// ([`signature_ml_dsa_state`], SEC-post-quantum-hybrid §21).
     ///
     /// # Errors
     /// As [`put_signature`](Self::put_signature), and `the ML-DSA-65 signature …` when it is not
@@ -1474,7 +1474,7 @@ impl PackageStore {
     /// Why the Package `deployment` holds for this Agent's type is no candidate for it for want of
     /// an ML-DSA-65 signature, or `None`: the Agent reports that its Client holds both keys, and the
     /// entry for its Platform carries the Ed25519 signature alone or none
-    /// (PKG-signatures-hybrid-ml-dsa §11). What the fleet view says.
+    /// (SEC-post-quantum-hybrid §26). What the fleet view says.
     pub fn pair_missing(
         &self,
         deployment: &Deployment,
@@ -1608,7 +1608,7 @@ fn offered_entry<'a>(
     let entry = set.entries.get(&platform)?;
     // An Agent with both keys is offered the pair, Ed25519 first, and nothing where the entry has
     // no ML-DSA-65 signature; every other Agent the Ed25519 signature alone, as before
-    // (PKG-signatures-hybrid-ml-dsa §8 and §11).
+    // (SEC-post-quantum-hybrid §23 and §26).
     let ed25519 = entry.signature.as_deref()?;
     let signature = if requires_pair(description) {
         [ed25519, entry.signature_ml_dsa.as_deref()?].concat()
@@ -1803,7 +1803,7 @@ pub struct Offerable {
     id: PackageId,
     platform: Platform,
     /// Whether the entry carries the ML-DSA-65 signature an Agent with both keys requires
-    /// (PKG-signatures-hybrid-ml-dsa §11).
+    /// (SEC-post-quantum-hybrid §26).
     pair: bool,
 }
 
@@ -1933,7 +1933,7 @@ fn resolve<'a>(
     }
     let entry = set.entries.get(&platform)?;
     // No candidate for an Agent that requires the pair while the entry lacks its ML-DSA-65 half
-    // (PKG-signatures-hybrid-ml-dsa §11); the fleet view says why ([`PackageStore::pair_missing`]).
+    // (SEC-post-quantum-hybrid §26); the fleet view says why ([`PackageStore::pair_missing`]).
     if requires_pair(description) && entry.signature_ml_dsa.as_deref().is_none() {
         return None;
     }
@@ -1941,7 +1941,7 @@ fn resolve<'a>(
 }
 
 /// What the fleet view and a refused act say when an entry lacks the ML-DSA-65 signature an Agent
-/// with both keys requires (PKG-signatures-hybrid-ml-dsa §11).
+/// with both keys requires (SEC-post-quantum-hybrid §26).
 fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
     format!(
         "set {id} is no candidate for this Agent: its entry for {}-{} carries no ML-DSA-65 \
@@ -1954,7 +1954,7 @@ fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
     )
 }
 
-/// The Agent type an Agent reports, as `service.name` (CLT-agent-and-gateway-measures) — the identifying attribute the
+/// The Agent type an Agent reports, as `service.name` (CLT-client-measures) — the identifying attribute the
 /// Baseline reserves for "a reverse FQDN that uniquely identifies the Agent type".
 ///
 /// `None` for an Agent that has not described itself or reports no type, which fits no Package
@@ -2026,7 +2026,7 @@ mod tests {
     }
 
     /// An Agent that reports what its program is, as a Client does: `service.version`, identifying,
-    /// beside the type (CLT-agent-and-gateway-measures).
+    /// beside the type (CLT-client-measures).
     fn running_agent(version: &str) -> AgentDescription {
         let mut description = agent("linux", "amd64", &[]);
         description
@@ -2168,7 +2168,7 @@ mod tests {
 
     /// An Agent with both keys is offered the pair, the 3 373 bytes with Ed25519 first; every
     /// other Agent the Ed25519 signature alone, as before; both may download it.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_agent_with_both_keys_is_offered_the_pair_and_others_the_ed25519_signature_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2208,8 +2208,8 @@ mod tests {
     /// without one here: it still stores the pair, offers it to an Agent with both keys and the
     /// Ed25519 signature alone to any other, and reports the ML-DSA-65 signature `unchecked`, as
     /// written and when the store is reopened; an ML-DSA-65 signature of another length is still
-    /// refused (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// refused (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_the_pair_is_offered_as_bytes_and_unchecked() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2236,7 +2236,7 @@ mod tests {
     /// An entry without an ML-DSA-65 signature is no candidate for an Agent with both keys, is
     /// offered to it nothing, and the fleet view and a refused act say the ML-DSA-65 signature is
     /// missing; an Agent without the attribute takes it as before.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_entry_without_an_ml_dsa_signature_is_no_candidate_for_an_agent_with_both_keys() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2279,7 +2279,7 @@ mod tests {
     /// The pair is written as given: a write without the ML-DSA-65 signature removes a stored one,
     /// new bytes remove both, and an ML-DSA-65 signature of another length is refused. The Server
     /// checks the Ed25519 half as before.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_pair_is_written_as_given_and_new_bytes_remove_both() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2630,8 +2630,8 @@ mod tests {
     /// statement `valid` and any other `invalid` — and stores and offers both; an entry without
     /// one is `missing`, and without the key every one is `unchecked`. The state is checked again
     /// when the store is reopened, and the Ed25519 state beside it is untouched
-    /// (PKG-signatures-hybrid-ml-dsa §6 and §10).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §21 and §25).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_server_checks_an_ml_dsa_signature_against_its_key_and_only_reports() {
         let (ml_dsa, public) = ml_dsa_keys();

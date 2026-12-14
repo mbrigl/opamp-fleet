@@ -48,8 +48,8 @@ impl std::io::Write for LogBuffer {
 }
 
 /// ML-DSA-65 CAs, certificates and requests, shared with the integration tests
-/// (SEC-agent-plane-ml-dsa-chains §3). The one test build's `hivevm-pki` carries ML-DSA-65
-/// (DEV-post-quantum-in-tls-pki §6).
+/// (SEC-post-quantum-hybrid §32). The one test build's `hivevm-pki` carries ML-DSA-65
+/// (SEC-post-quantum-hybrid §6).
 #[path = "../tests/support/ml_dsa.rs"]
 pub(crate) mod ml_dsa_pki;
 

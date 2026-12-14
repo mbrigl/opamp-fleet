@@ -1,9 +1,9 @@
-# CLT-agent-and-gateway-measures: What an Agent reports about itself, what the Client and its Gateway count, and what its process writes
+# CLT-client-measures: What an Agent reports about itself, and what the Client measures and counts
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/hivevm-opamp/src/attributes.rs` and the `supervisor.*` keys in `crates/fleet-core/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook in `crates/hivevm-opamp/src/client/mod.rs` and the drivers in `crates/hivevm-opamp-connect/src/client/` that call it, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
+- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/hivevm-opamp/src/attributes.rs` and the `supervisor.*` keys in `crates/fleet-core/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook in `crates/hivevm-opamp/src/client/mod.rs` and the drivers in `crates/hivevm-opamp-connect/src/client/` that call it, the downstream connections, refusals, download route, package cache and downstream certificate of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the measured certificates and the reading of a certificate's end in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/connection/tls.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client or its Gateway reports or tells an operator how to watch a certificate, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
 
 ## Context
 
@@ -35,11 +35,11 @@ Supervisor's value.
 Package and its configuration as Configurations. A Configuration's language can run commands, such
 as an entry that runs a program, or whatever the configuration of a `command` Agent's program
 makes it run. Every Managed Process is handed the Supervisor Endpoint's token
-([CLT-modes-and-gateway](CLT-modes-and-gateway.md)), and so is every process it starts, through
-its environment: a command its configuration names, a task its own server sends, a script a
-`command` Agent runs. Any of them can connect to the Endpoint and report a description. Whatever
-it reports reaches the Server as the Supervisor's own statement, and the Server cannot tell the two
-apart. Admitted unfiltered, such a report could state:
+([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)), and so is every process it
+starts, through its environment: a command its configuration names, a task its own server sends, a
+script a `command` Agent runs. Any of them can connect to the Endpoint and report a description.
+Whatever it reports reaches the Server as the Supervisor's own statement, and the Server cannot tell
+the two apart. Admitted unfiltered, such a report could state:
 
 - **Another type.** The next rollout that claims the Agent would pin that type's Configurations to
   it, with whatever credentials they carry, and the Supervisor would write them into its
@@ -108,8 +108,8 @@ a log of their own. They reach an `own_logs` destination only through the Client
 started the program.
 
 **The Gateway and a package download count nothing by themselves.** The Gateway
-([CLT-modes-and-gateway](CLT-modes-and-gateway.md)) runs in the Client's process, beside the
-Client's own Agent, and its process levels are the Client's. G-15 asks a Gateway to scale
+([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)) runs in the Client's process,
+beside the Client's own Agent, and its process levels are the Client's. G-15 asks a Gateway to scale
 connections, and only a count of its connections, its refusals and its download answers shows that
 it does. The Gateway's events have no Agent: they are the Client's own, as the connection's are. A
 package download ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)) has a
@@ -120,6 +120,28 @@ A download has an Agent, the one whose package it fetches. The Gateway's downloa
 [PKG-resume-bound-counts-waits §6](PKG-resume-bound-counts-waits.md)), and with a `404` where it
 holds the artifact but cannot read it. A count by result adds up to the requests only when every
 answer has a result.
+
+**A Gateway's package cache fills unseen.** A Gateway keeps the package artifacts it relays in a
+cache on disk, bounded by `[gateway] package_cache_bytes`, 10 GiB by default. An artifact that does
+not fit is not cached, and the Gateway says so in a warning that names the key. Its counts of
+connections, refusals and download answers say nothing of how full the cache is. Without a measure
+of the fill, an operator sees the bound reached only once artifacts stop fitting, in the middle of
+a rollout. The cache knows its size: it sums the lengths of the artifacts it holds to enforce the
+bound.
+
+**A certificate's end comes unannounced.** A Client presents a client certificate upstream. The
+Server issues it, and the Client renews it at two thirds of its validity
+([SEC-admission-bootstrap-ca-optional §10](SEC-admission-bootstrap-ca-optional.md)). An operator
+may also provision one under `[tls]`, which the Client does not renew. A Gateway serves a
+certificate of its own to the hosts behind it (`[gateway.tls]`,
+[CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). Renewal can stall: the Server's
+signer or HSM is down, a renewal is refused, or the Server never answers the request. The Client
+then keeps presenting the old certificate until it ends. Renewal itself reads the certificate's
+validity and tells the operator nothing while it is due but unanswered. When the client certificate
+ends, the host falls out of the fleet. When a Gateway's certificate ends, every host behind it does.
+Either needs a person on the host. G-17 asks that the connection be secured, and an operator needs
+to see its credential's end coming. The Client's measuring mechanism fits: a process-wide slot, no
+cost without a metrics destination, instruments built and dropped with the meter provider.
 
 **All three signals have a subject.** Metrics are process metrics and the events the Client counts.
 Logs are what the Client already writes through `tracing`. Traces are the control loop's
@@ -162,7 +184,8 @@ How an offer is applied, acknowledged and persisted is
 [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)'s: the
 telemetry destinations are a class of offer of their own, without a verifying connection or a
 reconnect. This ADR decides what an Agent states about itself, what own telemetry is, what the
-Client and its Gateway count, what an offer of own telemetry means, and what the Client admits.
+Client and its Gateway count and measure, what an offer of own telemetry means, and what the
+Client admits.
 
 **The `supervisor.` namespace is the Supervisor's own statement.** A Package is matched against
 the version of the Package a Supervisor installed
@@ -175,7 +198,7 @@ the version a Package is held against.
 ## Decision
 
 We will describe each Agent by what its Supervisor and operator state, and report its own
-telemetry and measures to the destinations the Server offers.
+telemetry, measures and certificates' time left to the destinations the Server offers.
 
 1. **`service.name` is the Agent type, identifying, and the Supervisor states it.** The Client
    resolves it in this order, and the first hit wins:
@@ -191,7 +214,7 @@ telemetry and measures to the destinations the Server offers.
    - What the Managed Process reports is never a source of the type (clause 8).
    - The Baseline's reverse-FQDN shape is a recommendation. The Client does not enforce it.
    - The Client Agent reports the constant `supervisor`
-     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), never its
+     ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)), never its
      configured name.
    - A Selector or a Configuration's type
      ([SRV-configurations-compose-one-map](SRV-configurations-compose-one-map.md)) on
@@ -206,7 +229,7 @@ telemetry and measures to the destinations the Server offers.
 3. **The block `name` keeps its local meaning.**
    - It is the Supervisor's directory name and the uniqueness key across blocks.
    - The instance-name grammar of
-     [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) binds it: lowercase,
+     [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) binds it: lowercase,
      digits, `-`, no dots.
    - A type may be a reverse FQDN, while an instance name is a path component on three operating
      systems. The two therefore cannot share a key.
@@ -351,7 +374,7 @@ telemetry and measures to the destinations the Server offers.
       `semconv_experimental`, since the process metrics are experimental upstream.
     - The code never writes them as string literals, so a moved convention is a compile error on
       the next bump.
-    - The operation span names of clause 25 are this project's vocabulary, because OpenTelemetry
+    - The operation span names of clause 32 are this project's vocabulary, because OpenTelemetry
       defines none for an agent's own lifecycle. A change must not "correct" them towards a
       convention that does not cover them.
 
@@ -427,12 +450,12 @@ telemetry and measures to the destinations the Server offers.
 
 18. **A refusal is counted once, by its reason.**
     - `rate_limit`: a report, an unreadable message or a download past its host's rate limit
-      ([CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md)).
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - `revoked`: a peer whose certificate the Server's revocation list names.
     - `foreign_agent`: a report for an Agent bound to another host, or past the host's bindings.
     - `enrolment`: an enrolling peer's message that is not one plain enrolment request.
     - `connection_cap` and `slow_reader`, which
-      [CLT-gateway-bounds-answered-downstreams §4](CLT-gateway-bounds-answered-downstreams.md)
+      [CLT-modes-and-gateway-bounds §35](CLT-modes-and-gateway-bounds.md)
       adds.
     - Each reason another record adds.
 
@@ -464,11 +487,45 @@ telemetry and measures to the destinations the Server offers.
       answers are kept the same way, so one mechanism serves the three.
     - A Client that runs no Gateway reports none of the three.
 
-22. **Logs are the Client's `tracing` output, bridged.**
+22. **`opamp_fleet.gateway.cache.size` is the bytes a Gateway's package cache holds.**
+    - It is a gauge with the unit `By`, among the Client's own measures.
+    - At each export the Gateway sums the lengths of the artifacts it holds, as its bound does.
+
+23. **`opamp_fleet.gateway.cache.limit` is the cache's bound.**
+    - It is a gauge with the unit `By`, among the Client's own measures.
+    - Its value is `[gateway] package_cache_bytes`.
+
+24. **Only a Gateway reports the two cache gauges.** A Client without `[gateway]` reports neither.
+
+25. **The seconds left on each certificate the Client presents join the table of the Client's
+    metrics of clause 15, under its namespace:**
+
+    | Metric | Instrument | Unit | Attributes |
+    |---|---|---|---|
+    | `opamp_fleet.certificate.remaining` | gauge | `s` | `certificate.role`: `client` or `gateway` |
+
+26. **The measured certificates.**
+    - `client` is the certificate the Client presents upstream, issued or provisioned.
+    - `gateway` is the certificate a Gateway serves downstream. A Client without `[gateway]`
+      reports no `gateway` point.
+    - The value is the certificate's end minus the time of the reading. It is negative once the
+      certificate has ended.
+
+27. **The Client reads each end when it loads or accepts the certificate.**
+    - It keeps the end in memory, so a reading reads no file.
+    - A renewed certificate replaces the end it keeps.
+
+28. **The Client warns when a certificate has less than a sixth of its validity left.**
+    - It checks at start and then once an hour.
+    - The warning names the role, the end, and the time left.
+    - For an issued certificate, a sixth left means that renewal at two thirds has not succeeded
+      for half of the time since.
+
+29. **Logs are the Client's `tracing` output, bridged.**
     - `opentelemetry-appender-tracing`'s `OpenTelemetryTracingBridge` turns events into OTLP log
       records, at the level the log filter already selects.
     - Stderr and the service-mode log file
-      ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)) keep everything
+      ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)) keep everything
       they print. The bridge adds a destination.
     - A record written inside an instrumented operation carries that operation's `TraceId` and
       `SpanId`. That makes a log-to-trace join answerable at the receiving end.
@@ -497,7 +554,7 @@ telemetry and measures to the destinations the Server offers.
       behind can hold it open. The end of a run therefore waits at most 5 s for the runtime's
       remaining work.
 
-23. **Traces come from the `tracing` spans this Client writes.**
+30. **Traces come from the `tracing` spans this Client writes.**
     - `tracing-opentelemetry`'s layer converts them.
     - Instrumentation is written in `tracing` (`#[instrument]`, `tracing::info_span!`). No
       OpenTelemetry type appears outside `telemetry.rs`.
@@ -505,7 +562,7 @@ telemetry and measures to the destinations the Server offers.
       `otel.status_description`, written through `telemetry::failed` and `telemetry::succeeded`.
     - The failure text is the same string the Server is told.
 
-24. **Both bridges live in reload slots.**
+31. **Both bridges live in reload slots.**
     - `tracing` has one subscriber per process, installed before any destination is known. The log
       bridge and the span layer therefore each sit in a `tracing_subscriber::reload` slot, held
       open from startup.
@@ -516,7 +573,7 @@ telemetry and measures to the destinations the Server offers.
     - With no destination, an instrumented span costs what a `tracing` span costs with no layer
       interested in it.
 
-25. **Five operations are root spans, and their phases are child spans.**
+32. **Five operations are root spans, and their phases are child spans.**
 
     | Root span | Phases | Opened in |
     |---|---|---|
@@ -536,7 +593,7 @@ telemetry and measures to the destinations the Server offers.
     - The reconnection after `connection.settings.apply` is a field on the root span, not a phase.
       It happens after the operation returns, in the transport loop.
 
-26. **Message handling is not a span.**
+33. **Message handling is not a span.**
     - A transport exchange (a poll, a WebSocket receive), a sampler tick and the Supervisor
       Endpoint's message handling have no outcome and no end. At one exchange per Agent per
       interval they would bury the five operations.
@@ -545,7 +602,7 @@ telemetry and measures to the destinations the Server offers.
     - A failed exchange stays a logged warning, carrying the trace context of whatever operation is
       in flight.
 
-27. **A self-update stays one trace across its restart.**
+34. **A self-update stays one trace across its restart.**
     - The trace id and the span id of the `self.update` span go into the update marker
       ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)) as hex.
     - The process that comes up after the restart opens `commit` or `roll_back` as a child of that
@@ -555,17 +612,17 @@ telemetry and measures to the destinations the Server offers.
     - `self.update` itself records no status. The process that stages a version does not learn
       whether it stays up.
 
-28. **No sampler.** The Client exports every span. The volume is a handful of fleet operations per
+35. **No sampler.** The Client exports every span. The volume is a handful of fleet operations per
     host per day. A sampler would first drop the rare failed rollout a trace exists for.
 
-29. **Every signal is attributed to its Agent.**
+36. **Every signal is attributed to its Agent.**
     - The OTLP Resource carries the `AgentDescription`'s identifying attributes.
     - It also carries four descriptive ones, named one by one, each only where the description
       carries it: `service.instance.name`, `os.type`, `host.arch`, `os.description`.
     - No other non-identifying attribute goes on the Resource, such as `host.ip`, `host.mac` or the
       operator's `[attributes]`. Widening that list is a decision about what leaves the host.
 
-30. **A span attribute is data leaving the host, and is chosen one by one.**
+37. **A span attribute is data leaving the host, and is chosen one by one.**
     - A span attribute may be a Supervisor name, a Package name and version, a configuration hash,
       or a count.
     - It is never a whole Configuration, an offer's headers, or a URL that can carry a credential.
@@ -573,13 +630,13 @@ telemetry and measures to the destinations the Server offers.
       pre-signed URL puts its signature there.
     - A span field must not defeat the `Debug` impls that hide Package header values.
 
-31. **The exporters send through a client bound to this process's runtime, in TLS 1.3, with a
+38. **The exporters send through a client bound to this process's runtime, in TLS 1.3, with a
     bounded export.**
     - The SDK exports from dedicated threads that block on the request and have no Tokio reactor.
       The Client therefore spawns each request onto the runtime handle captured when the exporter
       was built.
     - The Client builds the HTTP client from its own TLS material: its trust anchors, and the
-      certificate of clause 39 when one is offered.
+      certificate of clause 46 when one is offered.
     - Without an offered certificate the HTTP client presents none, never the fleet identity the
       Server sees.
     - It follows no redirect, so a destination cannot move an export to another host or to
@@ -592,7 +649,7 @@ telemetry and measures to the destinations the Server offers.
       a client handed to `opentelemetry-otlp` bounds an export. A destination that stops answering
       would otherwise hold the exporter until the Client restarts.
 
-32. **Destinations come only from the Server.**
+39. **Destinations come only from the Server.**
     - `supervisor.toml` holds no destination: the capability is reporting "to the destination
       specified by the Server".
     - With no destination offered, the Client builds nothing and sends nothing.
@@ -600,11 +657,11 @@ telemetry and measures to the destinations the Server offers.
       [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)'s:
       applied in place, acknowledged on the same offer, persisted, and put back in force at startup.
 
-33. **The Client declares the three capabilities unconditionally.** They state an ability: "I can
+40. **The Client declares the three capabilities unconditionally.** They state an ability: "I can
     report to a destination you name". The offer arms it. If the Client declared them only once a
     destination is in force, the Server would never make the first offer.
 
-34. **An offer that names any telemetry destination states all three; one that names none changes
+41. **An offer that names any telemetry destination states all three; one that names none changes
     nothing.**
     - When any of `own_metrics`, `own_traces`, `own_logs` is present, the offer is the whole truth
       about own telemetry. The Client stops a signal the offer does not name, and removes it from
@@ -614,25 +671,25 @@ telemetry and measures to the destinations the Server offers.
       [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)
       independent.
 
-35. **An empty `destination_endpoint` withdraws that signal.**
+42. **An empty `destination_endpoint` withdraws that signal.**
     - The Client admits it and does not refuse it.
     - The Client shuts the exporter down and removes the destination from the persisted state. It
       reports nothing against it, and acknowledges the offer `APPLIED`.
-    - It is the only way to stop all three, since by clause 34 an offer naming nothing cannot say
+    - It is the only way to stop all three, since by clause 41 an offer naming nothing cannot say
       it.
-    - The Server sends it as clause 40 describes.
+    - The Server sends it as clause 47 describes.
 
-36. **Cleartext is admitted to the loopback and nowhere else; every other destination is TLS
+43. **Cleartext is admitted to the loopback and nowhere else; every other destination is TLS
     1.3.**
     - The Client admits an `http://` destination only when its host is one of the loopback IP
       literals `127.0.0.1` and `::1`.
     - It does not admit the rest of `127.0.0.0/8`, RFC 1918's `10.0.0.0/8`, `172.16.0.0/12` and
       `192.168.0.0/16`, RFC 4193's `fc00::/7`, link-local, or carrier-grade NAT. They are named
       here so that "loopback" does not quietly widen.
-    - It admits an `https://` destination and speaks to it in TLS 1.3 alone (clause 31).
+    - It admits an `https://` destination and speaks to it in TLS 1.3 alone (clause 38).
     - It refuses an endpoint that is neither, as not an OTLP/HTTP URL.
 
-37. **The judgement is made on a parsed address, never on a name.**
+44. **The judgement is made on a parsed address, never on a name.**
     - The Client extracts the host from the URL, an IPv6 literal from its brackets.
     - It parses the host as an IP address and compares it with the two loopback literals. It never
       uses a prefix match (`127.0.0.1.example.com` is refused).
@@ -642,7 +699,7 @@ telemetry and measures to the destinations the Server offers.
       re-applied, is not one an operator can reason about.
     - An operator puts a Collector reached by name behind TLS.
 
-38. **A refused destination is reported, never warned about or downgraded.**
+45. **A refused destination is reported, never warned about or downgraded.**
     - The Client does not build its exporter.
     - The refusal reaches the Server, with the reason, in the offer's
       `connection_settings_status`
@@ -652,7 +709,7 @@ telemetry and measures to the destinations the Server offers.
     - A refusal, not a warning, is the specification's answer to every plaintext connection off the
       loopback (Q-1). This one is a continuous stream of identifying attributes and log records.
 
-39. **`certificate`, `tls` and `proxy` behave as they do on the OpAMP settings.**
+46. **`certificate`, `tls` and `proxy` behave as they do on the OpAMP settings.**
     - The Client honours an offered `certificate`. The exporter presents its `cert`, paired with
       the key this Client generated for its CSR.
     - That is the client-certificate machinery of
@@ -667,7 +724,7 @@ telemetry and measures to the destinations the Server offers.
       the OpAMP settings
       ([SEC-connection-settings-never-plaintext §8](SEC-connection-settings-never-plaintext.md)).
 
-40. **The Server offers destinations from a `[telemetry_offer]` section.**
+47. **The Server offers destinations from a `[telemetry_offer]` section.**
     - The section holds `metrics_endpoint`, `traces_endpoint`, `logs_endpoint`, and one
       `[telemetry_offer.headers]` table sent with every signal, typically the backend's access
       token.
@@ -676,7 +733,7 @@ telemetry and measures to the destinations the Server offers.
       endpoint that is not an `http://` or `https://` URL.
     - The Server judges nothing about cleartext. That is the Agent's rule, decided where the
       packets originate.
-    - What the section says, it says about all three signals (clause 34).
+    - What the section says, it says about all three signals (clause 41).
     - An endpoint set to `""` is a withdrawal to be sent. It carries no headers, and counts as
       something to offer.
     - Removing the section withdraws nothing. A Server cannot tell "never offered" from
@@ -686,8 +743,8 @@ telemetry and measures to the destinations the Server offers.
       declares `OffersConnectionSettings`, is
       [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)'s.
 
-41. **The departure from the Baseline is recorded, not argued upstream.**
-    - Clauses 34, 35 and 40 depart from the schema's "not set means unchanged" and from the
+48. **The departure from the Baseline is recorded, not argued upstream.**
+    - Clauses 41, 42 and 47 depart from the schema's "not set means unchanged" and from the
       `destination_endpoint` MUST.
     - [`CONFORMANCE.md`](../CONFORMANCE.md) carries this as a row under *Deviations*. The row names
       the sentences departed from, the implementation followed and the reason.
@@ -704,13 +761,14 @@ telemetry and measures to the destinations the Server offers.
 - the Server storing or forwarding telemetry, since the specification keeps this project out of
   the telemetry-backend business;
 - `AcceptsOtherConnectionSettings`;
-- trace context across a Gateway hop ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)) or from
-  the Server's rollout. The Gateway relays a command and opens no span for it. The Server opens no
-  trace either, so there is no parent to carry;
+- trace context across a Gateway hop
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)) or from the Server's rollout.
+  The Gateway relays a command and opens no span for it. The Server opens no trace either, so there
+  is no parent to carry;
 - a sampling hint from the Server;
 - a local switch on the Agent that drops the three capability bits;
 - the Supervisor Endpoint's token and which processes are handed it
-  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
 - what a Managed Process can read on its host, which includes the Client's `state_dir` and key
   while both run under one account
   ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md));
@@ -725,7 +783,11 @@ telemetry and measures to the destinations the Server offers.
 - a per-host or per-Agent attribute on the Gateway's events, whose cardinality grows with the
   fleet;
 - the Gateway's upstream pool and its bindings as metrics;
-- metrics of a Managed Process beyond what clause 15 samples.
+- metrics of a Managed Process beyond what clause 15 samples;
+- the number of artifacts a Gateway's cache holds, and the free space of the disk beneath it;
+- the CA certificates the Client trusts;
+- showing a certificate's end in the Server's fleet view;
+- a change to when the Client renews.
 
 ## Latitude
 
@@ -755,7 +817,7 @@ None.
 - **A per-host attribute on the Gateway's refusals.** It names the misconfigured host at once. Its
   cardinality is the number of hosts behind the Gateway, up to thousands, and an OTLP backend
   charges by series. The Gateway's log already names the host of a refusal, once per minute
-  ([CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md)).
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - **A fourth download result, such as `unsatisfiable`, for a `416` and a failed read.** A dashboard
   then tells a broken resume from a host that asks for what it was not offered. Each value is a
   series in an OTLP backend, and a `416` is rare: the Client asks for the bytes after the ones it
@@ -767,15 +829,15 @@ None.
 - **Download size as a histogram.** It gives the distribution of artifact sizes, which the Server
   already knows. A counter gives the bytes a host or a rollout moved, which nothing else gives.
 - **A gauge of the Gateway's bound Agents instead of connections.** Bindings outlive connections
-  across restarts ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). A gauge of them measures
-  the store, not the load.
+  across restarts ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). A gauge of them
+  measures the store, not the load.
 - **Keep `service.name` as the instance name and add `service.type`.** A Collector's extension
   reports `service.name` and knows nothing of `service.type`, so it would keep overwriting the
   instance name with its type: the collapse this decision prevents.
 - **No human instance name at all.** The most conformant reading, but a UID is not a name a person
   can use, and several Supervisors share one `host.name`.
 - **`host.name` as the instance name.** A property of the machine, while Supervisor Mode runs *n*
-  Agents on one machine ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+  Agents on one machine ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
 - **The instance name outside `AgentDescription`**, as Bindplane does. Needs a channel this
   project does not have, and makes the name invisible to Selectors, which pin one Agent by it.
 - **The Managed Process's `service.name` as the first source of the type**, above the kind's own
@@ -803,8 +865,8 @@ None.
 - **Stop handing the token to processes that speak no OpAMP.** It narrows who can reach the
   Endpoint, but a Collector's own children still inherit the token, and the type would still be the
   process's word. It is a separate decision about the Supervisor Endpoint, which
-  [CLT-modes-and-gateway §28](CLT-modes-and-gateway.md) takes for a kind whose program never
-  connects to it.
+  [CLT-modes-and-gateway-bounds §39](CLT-modes-and-gateway-bounds.md) takes for a kind whose program
+  never connects to it.
 - **Fold every key a process reports except `service.instance.id` and `service.instance.name`.**
   A process on one host could draw another host's Configurations, an artifact for another
   platform, and a whole host out of its Label-based rollouts. Rejected.
@@ -916,6 +978,23 @@ None.
 - **Raise it against `opamp-spec` and wait.** The protocol is Beta on a slow cadence, and this
   project implements the protocol and records its departures; it does not staff the protocol's
   evolution.
+- **The cache's size alone, without its bound.** A dashboard then needs the bound from each host's
+  file to show how full the cache is.
+- **The cache's fill as a ratio.** It hides the bytes, which an operator compares with the
+  artifacts of a rollout.
+- **No measure of the cache.** A full cache shows only as warnings once artifacts stop fitting.
+- **A warning about a certificate's end without a metric.** It reaches the host's log, which nobody
+  reads across a fleet. The gauge reaches the dashboard and an alert rule.
+- **A counter of failed renewals.** It counts the cause, not the deadline. A provisioned or a
+  Gateway certificate has no renewal to count.
+- **A certificate's end as a timestamp gauge.** It is equally exact, and an alert rule then
+  subtracts the current time. The seconds left are what the rule compares, as the Prometheus
+  convention of `probe_ssl_earliest_cert_expiry` minus `time()` shows. A gauge of seconds left
+  reads the same in every backend.
+- **A certificate's end reported through the Agent's health to the Server.** The Server then has
+  to show it. That is a change of the fleet view, left out here.
+- **No measure of a certificate's end.** A stalled renewal stays invisible until hosts fall out of
+  the fleet.
 
 ## Sources / Prior art
 
@@ -1023,6 +1102,12 @@ None.
   [RFC 6761 section 6.3](https://www.rfc-editor.org/rfc/rfc6761#section-6.3): the private ranges
   and `localhost`, none of them admitted for cleartext; Rust's `IpAddr` parsing, compared with
   `Ipv4Addr::LOCALHOST` and `Ipv6Addr::LOCALHOST`.
+- OpenTelemetry semantic conventions, units in UCUM (`By`, `s`) and instrument kinds:
+  <https://opentelemetry.io/docs/specs/semconv/general/metrics/>.
+- Prometheus `blackbox_exporter`, `probe_ssl_earliest_cert_expiry`:
+  <https://github.com/prometheus/blackbox_exporter>.
+- cert-manager, `certmanager_certificate_expiration_timestamp_seconds`:
+  <https://cert-manager.io/docs/devops-tips/prometheus-metrics/>.
 
 ## Consequences
 
@@ -1056,6 +1141,9 @@ None.
 - Positive: an operator sees a Gateway's load, its refusals by reason, and its cache's effect on a
   rollout. The download results sum to the requests the route answered. A slow download link shows
   as a distribution before a rollout stalls.
+- Positive: an operator sees a Gateway's cache fill before artifacts stop fitting.
+- Positive: an operator can alert on certificates near their end across the fleet, and a host's
+  log says it before the host falls out.
 - Negative / trade-offs: `service.instance.name` is a key this project invents; a future
   convention may contradict it, and renaming it would break Selectors matching it.
 - Negative / trade-offs: a Collector whose `dist.name` differs from its program's file name
@@ -1076,7 +1164,7 @@ None.
 - Negative / trade-offs: exporter diagnostics and the Client's `tracing` output share a process;
   the bridge must not feed exporter errors back into the exporter.
 - Negative / trade-offs: the Resource carries what describes the Agent, and span fields are as easy
-  to add as log fields; clauses 29 and 30 are a discipline, not a mechanism.
+  to add as log fields; clauses 36 and 37 are a discipline, not a mechanism.
 - Negative / trade-offs: stderr and the log file print the enclosing span on every event inside an
   operation, so familiar lines gain a `package.install{…}:` prefix.
 - Negative / trade-offs: the update marker carries two ids unrelated to its safety role.
@@ -1099,9 +1187,13 @@ None.
   behind by a Client that ended stops at its next line instead of writing to the journal.
 - Negative / trade-offs: a restart or an apply reaches the destination up to 10 s after it
   happened, at the sampler's next tick.
-- Negative / trade-offs: the ten metrics of clauses 15 and 16 carry names of this project's own,
-  under `opamp_fleet.`, since no convention covers an agent supervisor's events. The Gateway counts
-  its refusals in two places, the log and the metric.
+- Negative / trade-offs: the metrics of clauses 15, 16, 22, 23 and 25 carry names of this
+  project's own, under `opamp_fleet.`, since no convention covers an agent supervisor's events.
+  The Gateway counts its refusals in two places, the log and the metric.
+- Negative / trade-offs: the cache gauges are two more series per Gateway. The certificate gauge
+  is one more series per Client, two on a Gateway.
+- Negative / trade-offs: the hourly certificate warning repeats until the certificate is renewed
+  or replaced.
 - Negative / trade-offs: `refused` mixes a host asking for what it was not offered with a Gateway
   that cannot read its own cache. The log tells them apart.
 - Follow-ups: whether the Server refuses to compile a `[telemetry_offer]` endpoint no Agent will
@@ -1109,7 +1201,8 @@ None.
   stopped reporter in the fleet view; watching for upstream settling the offer semantics at the
   next Baseline bump; whether a program that speaks no OpAMP, of a kind that does not decline the
   Supervisor Endpoint's token, is handed it
-  ([CLT-modes-and-gateway §28](CLT-modes-and-gateway.md) lets a kind decline it).
+  ([CLT-modes-and-gateway-bounds §39](CLT-modes-and-gateway-bounds.md) lets a kind decline it); a
+  certificate's end in the fleet view.
 
 ## Enforcement
 
@@ -1168,30 +1261,35 @@ These tests verify this record:
     An in-process OTLP receiver gets each metric of clause 16 with its attributes.
   - `an_unarmed_gateway_reports_nothing` (clauses 16, 21): a Client that runs no Gateway reports
     none of its three metrics.
-  - `a_span_this_client_writes_reaches_the_offered_destination` (clauses 23, 24);
+  - `a_gateway_exports_its_cache_size_and_limit`,
+    `a_client_without_a_gateway_exports_no_cache` (clauses 22 to 24);
+  - `the_client_certificates_remaining_seconds_are_exported` (clauses 25, 26), through the
+    in-process OTLP receiver of the tests of the Client's metrics;
+  - `an_ended_certificates_remaining_seconds_are_negative` (clause 26);
+  - `a_span_this_client_writes_reaches_the_offered_destination` (clauses 30, 31);
   - `a_trace_survives_being_written_down_and_picked_up_again`,
-    `an_unreadable_trace_reference_is_ignored` (clause 27);
+    `an_unreadable_trace_reference_is_ignored` (clause 34);
   - `the_resource_carries_the_agents_identifying_attributes`, `the_resource_carries_the_platform`,
     `the_resource_carries_no_other_non_identifying_attribute`,
-    `an_agent_without_an_instance_name_reports_none` (clause 29);
-  - `the_exporter_client_speaks_tls_1_3_alone` (clause 31). It reads the exporter's ClientHello off
+    `an_agent_without_an_instance_name_reports_none` (clause 36);
+  - `the_exporter_client_speaks_tls_1_3_alone` (clause 38). It reads the exporter's ClientHello off
     the wire: TLS 1.3 alone in `supported_versions` and only TLS 1.3 suites.
   - `an_export_to_a_destination_that_never_answers_gives_up`,
     `replacing_a_silent_destination_does_not_wait_for_its_flush`,
-    `a_destination_that_refuses_the_connection_stops_nothing` (clause 31);
-  - `no_destination_builds_nothing` (clause 32);
-  - `a_changed_offer_on_the_same_endpoint_is_put_in_force_again` (clause 34);
-  - `an_empty_endpoint_stops_reporting_and_refuses_nothing` (clause 35);
+    `a_destination_that_refuses_the_connection_stops_nothing` (clause 38);
+  - `no_destination_builds_nothing` (clause 39);
+  - `a_changed_offer_on_the_same_endpoint_is_put_in_force_again` (clause 41);
+  - `an_empty_endpoint_stops_reporting_and_refuses_nothing` (clause 42);
   - `cleartext_is_admitted_by_address_and_nowhere_else`,
     `a_cleartext_destination_beyond_the_private_network_is_refused`,
     `a_private_network_destination_is_refused_in_cleartext`,
-    `a_loopback_destination_is_allowed_in_cleartext` (clauses 36 to 38). The first refuses
+    `a_loopback_destination_is_allowed_in_cleartext` (clauses 43 to 45). The first refuses
     `localhost`, the rest of `127.0.0.0/8`, the private ranges and an address-shaped name. The
     refusal names the setting and the two loopback literals.
   - `offered_tls_settings_are_refused_by_name`,
     `an_offered_certificate_is_presented_by_the_exporter`,
     `an_offered_certificate_without_its_key_is_refused_and_named`,
-    `an_offered_private_key_is_refused_by_name` (clause 39).
+    `an_offered_private_key_is_refused_by_name` (clause 46).
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   `a_measure_is_handed_on_with_its_agents_names` (clause 15).
 -
@@ -1200,45 +1298,54 @@ These tests verify this record:
 -
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):
   `a_restart_names_its_cause`, `an_apply_is_timed_from_its_hand_over` (clause 15);
-  `what_a_program_the_client_starts_writes_is_logged_under_its_supervisor` (clauses 15, 22).
+  `what_a_program_the_client_starts_writes_is_logged_under_its_supervisor` (clauses 15, 29).
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
   `a_downstream_connection_is_counted_while_it_is_open` (clause 17);
-  `each_refusal_is_counted_once_by_its_reason` (clause 18).
+  `each_refusal_is_counted_once_by_its_reason` (clause 18);
+  `a_gateway_reports_its_downstream_certificate_end` (clause 26).
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   `each_download_answer_is_counted_by_its_result` (clauses 18, 19);
-  `a_range_past_the_end_and_an_unreadable_artifact_count_as_refused` (clause 19).
+  `a_range_past_the_end_and_an_unreadable_artifact_count_as_refused` (clause 19);
+  `the_cache_size_follows_what_it_holds` (clause 22).
+-
+  [`crates/fleet-agent/tests/gateway_and_supervisor_e2e.rs`](../../crates/fleet-agent/tests/gateway_and_supervisor_e2e.rs):
+  `the_client_binary_reports_its_gateway_cache` (clauses 22, 23). The Client binary with a Gateway
+  armed exports the cache's size and bound to the metrics destination it resumes at start.
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
+  `an_accepted_certificate_replaces_the_kept_end` (clause 27);
+  `a_certificate_with_less_than_a_sixth_left_is_warned_about` (clause 28).
 -
   [`crates/fleet-agent/src/connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs):
   - `a_download_is_measured_on_success_and_on_failure` (clause 20). The transport runs the
     download, so it measures it.
-  - `a_refused_telemetry_destination_is_reported_failed_on_the_same_offer` (clause 38).
+  - `a_refused_telemetry_destination_is_reported_failed_on_the_same_offer` (clause 45).
 -
   [`crates/fleet-agent/src/packages/update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
-  `a_marker_carries_its_trace_and_one_written_without_it_still_parses` (clause 27).
+  `a_marker_carries_its_trace_and_one_written_without_it_still_parses` (clause 34).
 - [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
-  `the_download_source_drops_whatever_authorises_it` (clause 30).
+  `the_download_source_drops_whatever_authorises_it` (clause 37).
 -
   [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs):
-  `the_phases_of_an_install_hang_off_the_span_that_came_with_it` (clause 25).
+  `the_phases_of_an_install_hang_off_the_span_that_came_with_it` (clause 32).
 -
   [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `an_offer_naming_one_signal_stops_the_others`,
-  `an_offer_silent_about_telemetry_leaves_all_three_alone` (clause 34);
-  `an_empty_endpoint_withdraws_the_signal` (clause 35).
+  `an_offer_silent_about_telemetry_leaves_all_three_alone` (clause 41);
+  `an_empty_endpoint_withdraws_the_signal` (clause 42).
 - [`crates/fleet-server/tests/own_telemetry.rs`](../../crates/fleet-server/tests/own_telemetry.rs):
   `every_declared_signal_is_offered_a_destination`,
   `a_withdrawn_signal_is_offered_as_an_empty_destination`,
   `an_undeclared_signal_gets_no_destination`,
-  `an_agent_that_reports_no_own_telemetry_is_offered_none` (clause 40).
+  `an_agent_that_reports_no_own_telemetry_is_offered_none` (clause 47).
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
-  `an_empty_endpoint_is_a_withdrawal_and_a_wrong_one_is_still_an_error` (clause 40).
+  `an_empty_endpoint_is_a_withdrawal_and_a_wrong_one_is_still_an_error` (clause 47).
 
 **Not mechanically decidable:** review decides these on each change to the files this ADR applies
 to:
 
 - that no OTLP schema is vendored and no OpenTelemetry type appears outside `telemetry.rs`
-  (clauses 12, 23);
+  (clauses 12, 30);
 - that names come from the semantic conventions (clause 13);
-- that message handling stays unspanned and no sampler is configured (clauses 26, 28);
-- that a new span field carries nothing that must stay on the host (clause 30);
-- that the *Deviations* row stays in step with clauses 34, 35 and 40 (clause 41).
+- that message handling stays unspanned and no sampler is configured (clauses 33, 35);
+- that a new span field carries nothing that must stay on the host (clause 37);
+- that the *Deviations* row stays in step with clauses 41, 42 and 47 (clause 48).

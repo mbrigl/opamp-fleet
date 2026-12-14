@@ -1,8 +1,8 @@
-//! Cross-platform service lifecycle over the `service-manager` crate (CLT-installed-service-capped-log).
+//! Cross-platform service lifecycle over the `service-manager` crate (CLT-installed-service-and-layout).
 //!
 //! `service-manager` targets the platform's native manager (systemd, launchd, Windows SCM) behind
 //! one API. This module wraps it in the project's vocabulary. There is **one service per build**
-//! (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers): it is named after the product, takes no suffix, and nothing has to be
+//! (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers): it is named after the product, takes no suffix, and nothing has to be
 //! looked up to address it. Where a process account is registered, a second service,
 //! `<PRODUCT_NAME>-agents`, runs beside it under that account (CLT-accounts-network-and-sysusers), and every verb acts on
 //! both. The installed program is the layout's `current` pointer, so a self-update is a pointer
@@ -57,7 +57,7 @@ use self::systemd::{
 };
 pub use self::systemd::{agents_unit, systemd_unit, AGENTS_STOP_TIMEOUT_SECS};
 
-/// Restart after a failure, never after a clean stop (CLT-installed-service-capped-log) — with a delay so a Client that
+/// Restart after a failure, never after a clean stop (CLT-installed-service-and-layout) — with a delay so a Client that
 /// fails at startup does not spin, and no retry limit so a host recovers however long it takes.
 const RESTART_POLICY: RestartPolicy = RestartPolicy::OnFailure {
     delay_secs: Some(RESTART_DELAY_SECS),
@@ -154,7 +154,7 @@ pub fn check_roots_apart(roots: &[&Path], socket: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The name a human reads where the platform has somewhere to put one (CLT-installed-service-capped-log): the Windows
+/// The name a human reads where the platform has somewhere to put one (CLT-installed-service-and-layout): the Windows
 /// services list. systemd shows the unit name as its `Description`, and a launchd job *is* its
 /// label — neither has a second name to give.
 #[must_use]
@@ -168,7 +168,7 @@ pub fn display_name() -> &'static str {
 ///
 /// This column answers "what is this?", so it says what the program does rather than repeating the
 /// display name beside it. Windows is the only platform with somewhere to put it — systemd shows
-/// the unit name as its `Description` and a launchd job has no such field at all (CLT-installed-service-capped-log).
+/// the unit name as its `Description` and a launchd job has no such field at all (CLT-installed-service-and-layout).
 pub const WINDOWS_DESCRIPTION: &str =
     "Places this machine under OpAMP management: connects to a Server, supervises the Agents \
      configured for this host, and updates them and itself from packages the Server offers.";
@@ -271,7 +271,7 @@ pub struct Agents {
 /// marker is what routes into the Windows SCM dispatcher; it is ignored on Unix.
 ///
 /// Both paths are absolute and both are baked in, which is what makes an upgrade a re-registration
-/// rather than a migration (CLT-installed-service-capped-log §13): the program path and the rest of the unit are
+/// rather than a migration (CLT-installed-service-and-layout §13): the program path and the rest of the unit are
 /// rewritten from the version that registers, and the configuration, identity and state stay
 /// where they are.
 ///
@@ -320,7 +320,7 @@ fn agents_args(agents: &Agents) -> Vec<OsString> {
 }
 
 /// Register the service running `spec.program`, **including** the failure recovery
-/// that makes CLT-installed-service-capped-log's restart-on-failure real on every platform. On Windows that is a second
+/// that makes CLT-installed-service-and-layout's restart-on-failure real on every platform. On Windows that is a second
 /// step against the SCM, because `service-manager` silently drops the policy there; on systemd and
 /// launchd the manager has already written it.
 ///
@@ -354,7 +354,7 @@ pub fn install(spec: &InstallSpec) -> Result<(), String> {
         }
     }
     // The machine `Path` names the layout's `current`, the program's directory
-    // (CLT-windows-path-through-current). A failed change leaves the service registered.
+    // (CLT-install-and-uninstall). A failed change leaves the service registered.
     #[cfg(windows)]
     if configured.is_ok() && spec.level == ServiceLevel::System {
         if let Some(current) = spec.program.parent() {
@@ -473,7 +473,7 @@ fn install_agents(spec: &InstallSpec, agents: &Agents) -> Result<(), String> {
 /// What `service-manager` is asked to register for the second service. Under systemd
 /// (`own_unit`) a system unit of the Client's own text (CLT-accounts-network-and-sysusers §7); under launchd the plist
 /// the crate renders, as it renders the Client's: `UserName` naming the process account,
-/// `KeepAlive` with `SuccessfulExit` false for the restart policy of CLT-installed-service-capped-log §17,
+/// `KeepAlive` with `SuccessfulExit` false for the restart policy of CLT-installed-service-and-layout §17,
 /// `RunAtLoad`, and `Disabled`, which keeps the install from starting it until `service start`.
 /// It names no `ExitTimeOut`: launchd's default outlasts the service's own stop of its programs.
 fn agents_install_ctx(
@@ -619,7 +619,7 @@ fn agents_registered(level: ServiceLevel) -> bool {
             .is_ok_and(|status| status != ServiceStatus::NotInstalled);
 }
 
-/// The state directory the system registration of this service carries (CLT-installed-service-capped-log §14): the
+/// The state directory the system registration of this service carries (CLT-installed-service-and-layout §14): the
 /// value after `--state-dir` in the command line the Client wrote — `ExecStart=` of the systemd
 /// unit, `ProgramArguments` of the launchd plist, the binary path name the SCM holds. Read from
 /// what the Client wrote, never a drop-in and never the manager's loaded state, and only an
@@ -698,13 +698,13 @@ fn absolute_after(arguments: Vec<String>, flag: &str) -> Option<PathBuf> {
 /// second service registered behind it.
 ///
 /// On Windows the machine `Path` then loses the entry the system install added, and only that
-/// one (CLT-windows-path-through-current). A failed change of it is a warning.
+/// one (CLT-install-and-uninstall). A failed change of it is a warning.
 ///
 /// # Errors
 /// Returns every error: the manager cannot uninstall the service, or stop or uninstall the second
 /// service.
 pub fn uninstall(level: ServiceLevel) -> Result<(), String> {
-    // Read while the registration still names the program (CLT-windows-path-through-current).
+    // Read while the registration still names the program (CLT-install-and-uninstall).
     #[cfg(windows)]
     let entry = registered_path_entry(level);
     let manager = manager(level);
@@ -752,7 +752,7 @@ fn uninstall_with(
 }
 
 /// What `service uninstall --purge` removes, and what it looks at to name what it leaves
-/// (CLT-uninstall-purges-guarded-roots).
+/// (CLT-install-and-uninstall).
 #[derive(Debug, Clone, Default)]
 pub struct Purge {
     /// The layout root and then the data root, each removed with everything beneath it.
@@ -809,7 +809,7 @@ impl Purged {
     }
 }
 
-/// What the guard of a purge compares the roots with (CLT-uninstall-purges-guarded-roots §6).
+/// What the guard of a purge compares the roots with (CLT-install-and-uninstall §28).
 #[derive(Debug, Clone, Default)]
 pub struct Host {
     /// The home directory of the account that runs the command.
@@ -849,7 +849,7 @@ fn registered_program(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
 }
 
 /// Refuses a purge of `layout_root` and `data_root` that would remove what is no install
-/// (CLT-uninstall-purges-guarded-roots §6): a filesystem, drive or share root, the home directory
+/// (CLT-install-and-uninstall §28): a filesystem, drive or share root, the home directory
 /// of `host`, a layout root without `current` and `versions/`, a data root without
 /// `supervisor.toml` and `state/`, and a layout root whose `current/supervisor` the registration
 /// does not run. Each root is judged with its links resolved. A root that does not exist passes the
@@ -993,7 +993,7 @@ fn installed(
 
 /// The state directory the installed service runs with, found as [`plan_purge`] finds it, while
 /// the registration still names it: where `service uninstall` deletes a bootstrap identity an
-/// install left (CLT-msi-enrols-in-one-step §4). `None` where the configuration cannot be read.
+/// install left (CLT-install-and-uninstall §14). `None` where the configuration cannot be read.
 ///
 /// # Errors
 /// Returns an error if a root cannot be resolved or the registration cannot be read.
@@ -1009,7 +1009,7 @@ pub fn installed_state_dir(
         .map(|config| config.state_dir))
 }
 
-/// What `service uninstall` with `args` purges (CLT-uninstall-purges-guarded-roots); `None` without
+/// What `service uninstall` with `args` purges (CLT-install-and-uninstall); `None` without
 /// `--purge`. The two roots are resolved from the flags as `install` resolves them, and must pass
 /// [`guard_roots`] against this host. The configuration is the one `config` names, else the one
 /// the registration names, else the one in the data root. The state directory is the one
@@ -1070,7 +1070,7 @@ pub fn plan_purge_on(
 /// `purge`, removes the roots. Without `purge` nothing is stopped here and nothing is removed.
 ///
 /// With `purge` a stop that failed deregisters nothing and removes nothing
-/// (CLT-uninstall-purges-guarded-roots §2): a Client that runs on would write into the emptied
+/// (CLT-install-and-uninstall §24): a Client that runs on would write into the emptied
 /// roots. A deregistration that failed removes nothing: a service still registered would start
 /// against an emptied layout.
 ///
@@ -1151,7 +1151,7 @@ pub fn deregister_then_purge(
 }
 
 /// Stops the Client and the second service before a purge deregisters them, and waits for each
-/// (CLT-uninstall-purges-guarded-roots §2). A service that is not registered, or does not run, is
+/// (CLT-install-and-uninstall §24). A service that is not registered, or does not run, is
 /// passed over. Nothing is started again where a stop fails: the purge refuses then.
 ///
 /// On Windows the SCM's stop is waited out as [`halt_for_removal`] waits. At system scope on Linux
@@ -1735,10 +1735,10 @@ impl NativeService {
 }
 
 /// The default **data** root for a scope: `<base>/<PRODUCT_NAME>`, where `supervisor.toml` and the
-/// state directory live (CLT-installed-service-capped-log §11).
+/// state directory live (CLT-installed-service-and-layout §11).
 ///
 /// One level named after the product, and no level below it: a second installation is a second
-/// build (CLT-installed-service-capped-log §9), so there is nothing for a deeper level to distinguish. `--data-root`
+/// build (CLT-installed-service-and-layout §9), so there is nothing for a deeper level to distinguish. `--data-root`
 /// overrides it, `--root` collapses both halves into one directory, and no path is ever fixed.
 ///
 /// # Errors
@@ -1750,7 +1750,7 @@ pub fn default_root(level: ServiceLevel) -> Result<PathBuf, String> {
 /// The default root of the executable layout — `versions/` and the `current` pointer — for a
 /// scope.
 ///
-/// **Linux at system scope is the only place this differs from the data root** (CLT-installed-service-capped-log §12).
+/// **Linux at system scope is the only place this differs from the data root** (CLT-installed-service-and-layout §12).
 /// A binary staged under `/var/lib` carries the SELinux type `var_lib_t`, which systemd may
 /// never execute: the service would register cleanly and then die at its first start with
 /// `status=203/EXEC` on every enforcing host (Fedora, RHEL, SUSE 16). The layout therefore lives
@@ -1772,7 +1772,7 @@ pub fn default_layout_root(level: ServiceLevel) -> Result<PathBuf, String> {
     default_root(level)
 }
 
-/// `<base>/<PRODUCT_NAME>` — one level, named after the product (CLT-installed-service-capped-log §11).
+/// `<base>/<PRODUCT_NAME>` — one level, named after the product (CLT-installed-service-and-layout §11).
 fn per_product(base: PathBuf) -> PathBuf {
     base.join(PRODUCT_NAME)
 }
@@ -1787,7 +1787,7 @@ mod tests {
     /// CLT-accounts-network-and-sysusers's whole mechanism: a label with no qualifier and no organization renders the
     /// same through *both* of the crate's functions, so systemd, launchd, and the SCM show one
     /// name. A dot anywhere in it would split the label again and undo that.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn every_backend_renders_the_same_name() {
         let label = label();
@@ -1806,7 +1806,7 @@ mod tests {
     /// The service carries the **product's** name and the program carries its own (CLT-accounts-network-and-sysusers §6).
     /// They are separate constants holding different strings, and the day someone
     /// derives one from the other, one published package Set stops serving every variant.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn the_service_is_named_after_the_product_not_the_program() {
         assert_eq!(service_name(), PRODUCT_NAME);
@@ -1820,8 +1820,8 @@ mod tests {
     }
 
     /// No suffix, on any platform: one build installs one service, so there is no second one to
-    /// tell apart and nothing for a verb to look up (CLT-accounts-network-and-sysusers §17 and CLT-installed-service-capped-log §10).
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// tell apart and nothing for a verb to look up (CLT-accounts-network-and-sysusers §17 and CLT-installed-service-and-layout §10).
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn the_service_name_carries_no_suffix() {
         assert!(!service_name().contains('-') || service_name() == PRODUCT_NAME);
@@ -1834,8 +1834,8 @@ mod tests {
 
     /// The display name is prose and the service name is a slug; neither is derived from the
     /// other, because no rule that produces `OpAMP Fleet Agent` from `opamp-fleet` would still
-    /// read correctly for the next variant build (CLT-installed-service-capped-log §2).
-    /// Verifies: CLT-installed-service-capped-log
+    /// read correctly for the next variant build (CLT-installed-service-and-layout §2).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_names_a_human_reads() {
         assert_eq!(display_name(), PRODUCT_TITLE);
@@ -1858,7 +1858,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn the_installed_command_line_is_the_marker_plus_absolute_paths() {
         let spec = InstallSpec {
@@ -1876,7 +1876,7 @@ mod tests {
         );
         assert!(
             !args.contains(&OsString::from("--instance")),
-            "the flag is removed, not hidden (CLT-installed-service-capped-log §10)"
+            "the flag is removed, not hidden (CLT-installed-service-and-layout §10)"
         );
         assert_eq!(args[0], OsString::from("run"));
         assert_eq!(args[1], OsString::from("--service"));
@@ -1888,7 +1888,7 @@ mod tests {
     /// `service-manager` (see `windows_config`), so the two could drift into disagreeing about
     /// how long a failed Client waits before it comes back. They read one constant; this is what
     /// says so.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn both_platforms_restart_after_the_same_delay() {
         match RESTART_POLICY {
@@ -1900,7 +1900,7 @@ mod tests {
                 assert_eq!(delay_secs, Some(RESTART_DELAY_SECS));
                 assert_eq!(max_retries, None, "a host recovers however long it takes");
             }
-            other => panic!("the Client restarts only on failure (CLT-installed-service-capped-log), got {other:?}"),
+            other => panic!("the Client restarts only on failure (CLT-installed-service-and-layout), got {other:?}"),
         }
         // The systemd system unit is the Client's own text now (CLT-accounts-network-and-sysusers §7), so its
         // restart delay is a third place that reads the constant.
@@ -2570,7 +2570,7 @@ mod tests {
 
     /// The registered state directory is the absolute path after `--state-dir`; a registration
     /// naming none, or a relative one, offers none.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn only_an_absolute_state_dir_after_the_flag_is_registered() {
         let absolute = std::env::temp_dir().join("state");
@@ -2590,10 +2590,10 @@ mod tests {
         assert_eq!(state_dir_of(words(&["--state-dir", "state"])), None);
     }
 
-    /// Linux at system scope is the *only* split (CLT-installed-service-capped-log §12). Windows keeps one root
+    /// Linux at system scope is the *only* split (CLT-installed-service-and-layout §12). Windows keeps one root
     /// however it was installed, because a layout the daemon rewrites cannot live in the tree the
-    /// installer owns — see CLT-installed-service-capped-log §12 and the `--run-as` hand-over.
-    /// Verifies: CLT-installed-service-capped-log
+    /// installer owns — see CLT-installed-service-and-layout §12 and the `--run-as` hand-over.
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn no_other_platform_splits() {
@@ -2768,8 +2768,8 @@ mod tests {
 
     /// Without `--purge` an uninstall deregisters and removes nothing: the layout, the
     /// configuration, the state and the log stay for a reinstall
-    /// (CLT-uninstall-purges-guarded-roots §1).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §23).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn an_uninstall_without_purge_deletes_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2801,10 +2801,44 @@ mod tests {
         }
     }
 
+    /// `--purge` asks nothing, on a terminal or without one: neither the program's entry, where
+    /// `service uninstall` runs, nor the service managers it stops and deregisters through, nor
+    /// the layout whose roots it removes, read standard input, look for a terminal on it, or prompt
+    /// through the prompt library of `config init` (CLT-install-and-uninstall §27).
+    /// Verifies: CLT-install-and-uninstall
+    #[test]
+    fn a_purge_asks_nothing() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for file in [
+            "main.rs",
+            "service/manager/mod.rs",
+            "service/manager/systemd.rs",
+            "service/manager/launchd.rs",
+            "service/manager/scm.rs",
+            "service/mod.rs",
+            "service/layout.rs",
+            "service/windows.rs",
+        ] {
+            let text = std::fs::read_to_string(src.join(file)).expect(file);
+            // Spelled in two halves, so this test's own text is no match.
+            for asks in [
+                concat!("std", "in()"),
+                concat!("read", "_line("),
+                concat!("is_terminal(&std::io::", "stdin"),
+                concat!("dial", "oguer"),
+                concat!(".inter", "act("),
+                concat!(".inter", "act_text("),
+                concat!(".inter", "act_opt("),
+            ] {
+                assert!(!text.contains(asks), "{file} holds {asks}");
+            }
+        }
+    }
+
     /// `--purge` removes the layout root and the data root, with everything in them, once the
     /// service is deregistered, and not before
-    /// (CLT-uninstall-purges-guarded-roots §2).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §24).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_removes_both_roots_after_deregistering() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2848,8 +2882,8 @@ mod tests {
     }
 
     /// A configuration outside the roots stays where it is, and the output names it
-    /// (CLT-uninstall-purges-guarded-roots §3).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §25).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_leaves_a_configuration_outside_the_roots_and_names_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2878,9 +2912,9 @@ mod tests {
     }
 
     /// A link inside a root that points out of it is removed as a link, and what it points to
-    /// stays (CLT-uninstall-purges-guarded-roots §3).
+    /// stays (CLT-install-and-uninstall §25).
     /// On Windows the link is a junction.
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_does_not_follow_a_link_out_of_a_root() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2907,10 +2941,10 @@ mod tests {
     }
 
     /// A path the purge cannot remove is named, everything else is removed all the same, and the
-    /// command fails (CLT-uninstall-purges-guarded-roots §4).
+    /// command fails (CLT-install-and-uninstall §26).
     /// On Unix a directory without write permission keeps its entry; on Windows a file held open
     /// without delete sharing stays. Root may delete regardless, so the check needs another account.
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_path_the_purge_cannot_remove_is_named_and_fails_the_command() {
         #[cfg(unix)]
@@ -2979,8 +3013,8 @@ mod tests {
     }
 
     /// `--purge` stops the Client and the second service before it deregisters either, and both
-    /// roots stand until then (CLT-uninstall-purges-guarded-roots §2).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// roots stand until then (CLT-install-and-uninstall §24).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_stops_both_services_before_it_deregisters() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3004,8 +3038,8 @@ mod tests {
     }
 
     /// A stop that fails deregisters nothing and removes nothing, and names the service
-    /// (CLT-uninstall-purges-guarded-roots §2).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §24).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_whose_stop_fails_deregisters_and_removes_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3032,8 +3066,8 @@ mod tests {
 
     /// A Client whose process outlives its stop, as one `launchctl stop` signalled and did not
     /// wait for, fails the purge after the wait: nothing is deregistered and nothing removed
-    /// (CLT-uninstall-purges-guarded-roots §2).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §24).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_waits_for_the_stopped_client_and_fails_where_it_still_runs() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3075,8 +3109,8 @@ mod tests {
     }
 
     /// A filesystem root, a drive root or a share's root is refused before anything is planned
-    /// (CLT-uninstall-purges-guarded-roots §6). Only the plan runs here, never a removal.
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §28). Only the plan runs here, never a removal.
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_a_filesystem_root() {
         let root = filesystem_root();
@@ -3106,8 +3140,8 @@ mod tests {
     }
 
     /// A root that is a link to a filesystem root counts as that root
-    /// (CLT-uninstall-purges-guarded-roots §6). On Windows the link is a junction to a drive root.
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §28). On Windows the link is a junction to a drive root.
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_a_root_that_links_to_a_filesystem_root() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3119,8 +3153,8 @@ mod tests {
     }
 
     /// The home directory of the account that runs the command is refused, though it holds what
-    /// an install holds (CLT-uninstall-purges-guarded-roots §6).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// an install holds (CLT-install-and-uninstall §28).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_the_home_directory() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3151,8 +3185,8 @@ mod tests {
     }
 
     /// A layout root that holds neither `current` nor `versions/` is refused, and one that does
-    /// not exist passes (CLT-uninstall-purges-guarded-roots §6).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// not exist passes (CLT-install-and-uninstall §28).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_a_layout_root_without_current_or_versions() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3177,8 +3211,8 @@ mod tests {
     }
 
     /// A data root that holds neither `supervisor.toml` nor `state/` is refused, and one that does
-    /// not exist passes (CLT-uninstall-purges-guarded-roots §6).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// not exist passes (CLT-install-and-uninstall §28).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_a_data_root_without_a_configuration_or_state() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3202,8 +3236,8 @@ mod tests {
 
     /// A registration whose program is not `current/supervisor` beneath the layout root refuses
     /// the purge; one that names it, through a link to the root as well, lets it pass
-    /// (CLT-uninstall-purges-guarded-roots §6).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §28).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_refuses_a_layout_root_the_registration_does_not_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3253,8 +3287,8 @@ mod tests {
     }
 
     /// A refused purge stops nothing, deregisters nothing and removes nothing, and names the root
-    /// and the reason (CLT-uninstall-purges-guarded-roots §7).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// and the reason (CLT-install-and-uninstall §29).
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_refused_purge_stops_nothing_and_names_its_reason() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3280,8 +3314,8 @@ mod tests {
 
     /// A configuration in a root that is a link out of it goes as a link. The output names what it
     /// led to as left in place, and does not call the link left
-    /// (CLT-uninstall-purges-guarded-roots §3).
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// (CLT-install-and-uninstall §25).
+    /// Verifies: CLT-install-and-uninstall
     #[cfg(unix)]
     #[test]
     fn a_purge_names_what_a_removed_link_led_to() {

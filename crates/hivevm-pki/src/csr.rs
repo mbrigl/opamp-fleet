@@ -96,9 +96,9 @@ mod tests {
 
     /// One block with whitespace around it is read; text before or after it or on a boundary's
     /// line, a second block, another label, a header, and content that is no request are refused — what makes every
-    /// reader of a request read the same one (CLT-modes-and-gateway §18 and §21).
+    /// reader of a request read the same one (CLT-modes-and-gateway-bounds §18 and §21).
     /// Verifies: SEC-admission-bootstrap-ca-optional
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_request_is_exactly_one_pem_block() {
         // The PEM writer ends its lines with CRLF on Windows; the cases below edit LF lines.

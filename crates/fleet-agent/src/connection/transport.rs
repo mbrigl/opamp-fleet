@@ -1,4 +1,4 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits,
+//! The Client's upstream connection (SEC-tls13-transports-bounded,
 //! DEV-ten-crates-drivers-apart). The connection itself — the transport, its TLS, backoff,
 //! heartbeat, framing, limits, throttling, the goodbye — is `hivevm_opamp::client`'s. What is the
 //! Client's is which material it is built from, in [`connection`], and [`Upstream`]: the session
@@ -42,15 +42,15 @@ pub(crate) struct Upstream<'a> {
     pub floors: Option<&'a crate::packages::floors::FloorFile>,
 }
 
-/// Whether this Client enrols over plain HTTP (CLT-modes-and-gateway §24): it holds no certificate the
-/// Server issued, it presents one — the bootstrap certificate, or one an operator provisioned,
-/// which it cannot tell apart — and its endpoint is `https://` or `http://`. It then sends one
-/// report, its certificate signing request and nothing else, which is what a Gateway relays for an
-/// enrolling peer and all a Server reads on an enrolment connection. Over WebSocket it enrols as
-/// before.
+/// Whether this Client enrols over plain HTTP (CLT-modes-and-gateway-bounds §24): it holds no
+/// certificate the Server issued, it presents one — the bootstrap certificate, or one an operator
+/// provisioned, which it cannot tell apart — and its endpoint is `https://` or `http://`. It then
+/// sends one report, its certificate signing request and nothing else, which is what a Gateway
+/// relays for an enrolling peer and all a Server reads on an enrolment connection. Over WebSocket
+/// it enrols as before.
 ///
 /// A Client that enrols by a token does the same toward its enrolment listener, when that is
-/// `https://` or `http://` (SEC-enrolment-by-token §6).
+/// `https://` or `http://` (SEC-enrolment-bootstrap-or-token §31).
 fn enrols_over_http(config: &ClientConfig) -> bool {
     let over_http =
         |endpoint: &str| endpoint.starts_with("https://") || endpoint.starts_with("http://");
@@ -179,9 +179,10 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
 ///    package step just owed is the last thing this version says (CLT-self-update-one-lifecycle). It ends the run, so
 ///    `AfterReply::End` means exactly this.
-/// 5. The self-Agent's Supervisor set (CLT-server-manages-set-and-logging), whose retired Agents' goodbyes go out with it.
+/// 5. The self-Agent's Supervisor set (CLT-supervisor-set-and-log-level), whose retired Agents' goodbyes go out with it.
 ///
-/// While `enrolling` over plain HTTP the request rides the enrolment report instead (CLT-modes-and-gateway).
+/// While `enrolling` over plain HTTP the request rides the enrolment report instead
+/// (CLT-modes-and-gateway-bounds).
 pub async fn after_reply<S: ReportSink>(
     engine: &mut Engine,
     config: &mut ClientConfig,
@@ -287,7 +288,7 @@ pub async fn process_package_downloads<S: ReportSink>(
         );
         let progress = crate::packages::Progress::default();
         let started = std::time::Instant::now();
-        // The install's trace (CLT-agent-and-gateway-measures), opened here because this is where the operation begins:
+        // The install's trace (CLT-client-measures), opened here because this is where the operation begins:
         // the download and the verification are this task's, the staging and the swap are the
         // Supervisor's, and the span travels to it with the artifact so the two are one trace.
         let span = tracing::info_span!(
@@ -348,7 +349,7 @@ pub async fn process_package_downloads<S: ReportSink>(
     true
 }
 
-/// Applies the self-Agent's received configuration — its Supervisor set (CLT-server-manages-set-and-logging) — if one is
+/// Applies the self-Agent's received configuration — its Supervisor set (CLT-supervisor-set-and-log-level) — if one is
 /// pending, and sends the retired Agents' goodbyes through `sink`. Returns whether an apply ran,
 /// so the caller flushes the owed status reports.
 pub async fn process_self_configuration<S: ReportSink>(
@@ -361,7 +362,7 @@ pub async fn process_self_configuration<S: ReportSink>(
         return false;
     };
     // A second gate behind the capability the Agent does not declare: on a host that keeps its
-    // set no path reaches the apply (CLT-server-manages-set-and-logging §15).
+    // set no path reaches the apply (CLT-supervisor-set-and-log-level §23).
     if !config.server_manages_set() {
         tracing::warn!(
             hash = %hex::encode(&offer.config_hash),
@@ -410,7 +411,7 @@ pub enum OfferOutcome {
 ///    would otherwise compare against `metrics: None, traces: None, logs: None` and
 ///    tear down exporters the Server never mentioned. `merge` is what puts those back. What it no
 ///    longer puts back is a signal left out of an offer that *does* name one: that is a stop, and
-///    CLT-agent-and-gateway-measures is where the difference is decided.
+///    CLT-client-measures is where the difference is decided.
 /// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7). The Baseline hashes all
 ///    settings together, so the Agent answers the message, not its parts: a single status whose
 ///    `error_message` names everything dropped across both halves.
@@ -427,7 +428,7 @@ pub async fn process_connection_offer(
         return OfferOutcome::None;
     };
     // Opened here rather than on the function, which is called once per exchange and would
-    // otherwise trace every poll that had nothing to do (CLT-agent-and-gateway-measures §26). What follows is one
+    // otherwise trace every poll that had nothing to do (CLT-client-measures §33). What follows is one
     // operation with an outcome the Server is told about, which is what a span is for here.
     //
     // `reconnect` is a field and not a phase: the reconnection itself happens after this returns,
@@ -538,9 +539,10 @@ pub fn connection(config: &ClientConfig) -> Result<Connection, String> {
 }
 
 /// The connection a run opens: [`connection`], or, while this Client enrols by a token, the same
-/// to the enrolment listener with the token as `Authorization: Bearer` (SEC-enrolment-by-token §4
-/// and §6). The token goes nowhere else: the probe of an offered certificate and every other
-/// connection are built by [`connection_with`], which carries no `Authorization`.
+/// to the enrolment listener with the token as `Authorization: Bearer`
+/// (SEC-enrolment-bootstrap-or-token §12 and §31). The token goes nowhere else: the probe of an
+/// offered certificate and every other connection are built by [`connection_with`], which carries
+/// no `Authorization`.
 ///
 /// # Errors
 /// Returns an error when a TLS file cannot be read.
@@ -550,8 +552,8 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
         endpoint.clone_into(&mut connection.endpoint);
         // `hivevm-opamp-connect` takes the value as its own string, wiped when the connection is
         // dropped: the copy is made here, at the call, and is not locked
-        // (SEC-secrets-wiped-client-copies-locked §3). Sized before it is filled, so no growth
-        // leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
+        // (SEC-client-secrets-kept-close §3). Sized before it is filled, so no growth
+        // leaves a copy behind (SEC-client-secrets-kept-close §2).
         const SCHEME: &str = "Bearer ";
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);
@@ -684,7 +686,7 @@ mod tests {
         hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Loopback is the cleartext exception (CLT-agent-and-gateway-measures) — nothing leaves the machine.
+        // Loopback is the cleartext exception (CLT-client-measures) — nothing leaves the machine.
         engine.handle(&telemetry_only_offer(
             uid,
             "http://127.0.0.1:4318/v1/metrics",
@@ -727,13 +729,13 @@ mod tests {
 
     /// And a destination this Client refuses is reported `FAILED` naming the reason, on the same
     /// offer — not warned to a log while the Server is told everything applied.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_refused_telemetry_destination_is_reported_failed_on_the_same_offer() {
         hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-and-gateway-measures).
+        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-client-measures).
         engine.handle(&telemetry_only_offer(
             uid,
             "http://collector.example:4318/v1/metrics",
@@ -771,8 +773,8 @@ mod tests {
     }
 
     /// The Supervisor-set apply refuses to run on a host that keeps its set, whatever put a set in
-    /// front of it: nothing is written and nothing is sent (CLT-server-manages-set-and-logging §15).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// front of it: nothing is written and nothing is sent (CLT-supervisor-set-and-log-level §23).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn the_supervisor_set_apply_refuses_to_run_on_a_host_that_keeps_its_set() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -971,8 +973,8 @@ mod tests {
 
     /// A package download is measured where it runs, on success and on failure: its outcome, its
     /// duration and the bytes it received, with the Agent's names
-    /// (CLT-agent-and-gateway-measures §20).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §20).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_download_is_measured_on_success_and_on_failure() {
         use crate::supervisor::ports::Measure;

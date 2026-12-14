@@ -34,7 +34,7 @@ What a port stores is secret-bearing whatever the backend
 bootstrap PKCS#12 files, the certificate register. Q-1 forbids sending a credential or a package
 unencrypted beyond the loopback. That holds for the Server's traffic to its database and its object
 store as much as for an Agent's. Q-3 bounds what a new dependency may bring:
-[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) keeps the TLS
+[SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md) keeps the TLS
 stack on rustls with *ring*, without `aws-lc-rs` and without OpenSSL, and TLS 1.3 alone. Q-2 caps
 every wait, connection count and queue a peer can grow; on PostgreSQL that includes what the Agent
 adapter keeps of its commits for the reads in flight, which an Agent's reports can grow.
@@ -82,9 +82,9 @@ On PostgreSQL the commit of a decision fails on a lost connection or on the boun
 also fails when a commit elsewhere on the database server holds the notification lock longer than
 the session's `lock_timeout`, the bound clause 24 puts on each wait for a lock. The audit record
 cannot be written with the decision. One writer task per instance gives every entry its place in
-the chain of its lease ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)) and writes
+the chain of its lease ([SEC-audit-records-chained](SEC-audit-records-chained.md)) and writes
 the entries in batches. An entry is accepted before the act it records
-([SEC-append-only-audit-record §5](SEC-append-only-audit-record.md)).
+([SEC-audit-records-chained §5](SEC-audit-records-chained.md)).
 
 ### The schema
 
@@ -241,7 +241,7 @@ approved certificate with its decision.
      - An approved request is persisted with its certificate.
      - A pending move is persisted with its `kind`, the renewed certificate and that certificate's
        end, in `data_dir/enrolment.json` and in the PostgreSQL table
-       ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)). The migration that
+       ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)). The migration that
        adds them to the table names the release before it as the oldest Server that understands it
        ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
      - A restart keeps an open window open until its end and keeps its requests.
@@ -250,9 +250,9 @@ approved certificate with its decision.
      - Every pending enrolment request expires, an approved one whose certificate the host has not
        yet collected included. That host enrols again in the next window.
      - A pending move outlives the window. It expires as
-       [SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md) decides.
+       [SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md) decides.
      - The rejected keys outlive the window. The same port persists them
-       ([SEC-bootstrap-certificates-and-enrolment §16](SEC-bootstrap-certificates-and-enrolment.md)).
+       ([SEC-enrolment-bootstrap-or-token §27](SEC-enrolment-bootstrap-or-token.md)).
 
 9. **The Server keeps a register of what it signed.**
    - For each certificate the register holds:
@@ -261,15 +261,15 @@ approved certificate with its decision.
      - `not_after`;
      - the `instance_uid` of the message that carried the CSR;
      - its host
-       ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+       ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
      - on a renewal, the certificate it renewed, its **predecessor**.
    - The predecessor is the certificate the CSR's renewal proof names
-     ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+     ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
      - The register names a registered certificate as a predecessor only when the renewed
        certificate carries the key the entry holds.
      - A new entry's Host and subject values come from the predecessor's entry.
      - The human chose these two rules on 2026-12-05
-       ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
+       ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)).
      - Without a proof it is the certificate the connection presented, which is never a Gateway
        host's.
      - It is never the `instance_uid` the message names. That value is self-asserted, and a chain
@@ -317,7 +317,7 @@ approved certificate with its decision.
      - Unless the approval stands, the request waits, and the approval answers that it was not
        written.
    - The audit record names each signature and what came of it
-     ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)):
+     ([SEC-audit-records-chained](SEC-audit-records-chained.md)):
      - `issuance.signed` is recorded before the decision is written. For an enrolment it names the
        request under `request`.
      - `enrolment.approved` is recorded once the decision is written, before the approval is
@@ -387,7 +387,7 @@ approved certificate with its decision.
       - The `{serial}` names the entry of the bootstrap CA in force.
     - An entry and its PKCS#12 file are removed once the certificate has ended, or when an operator
       deletes the entry
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
     - A revocation with the authority `bootstrap` removes the file before it is answered. Lifting
       the revocation ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md))
       does not bring the file back.
@@ -396,7 +396,7 @@ approved certificate with its decision.
       [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) states for
       revocation, with the authority `bootstrap`.
     - The audit records these acts
-      ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)):
+      ([SEC-audit-records-chained](SEC-audit-records-chained.md)):
       - each issuance as `enrolment.bootstrap_issued`, with serial, subject, `not_after` and `p12`;
       - each download of a PKCS#12 file as `enrolment.bootstrap_p12_downloaded`, with the serial;
       - each deletion as `enrolment.bootstrap_deleted`, with the serial and subject.
@@ -405,7 +405,7 @@ approved certificate with its decision.
 
 12. **How long the record goes back.**
     - The audit record is one hash chain on the filesystem store
-      ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)). On the PostgreSQL store
+      ([SEC-audit-records-chained](SEC-audit-records-chained.md)). On the PostgreSQL store
       it is one hash chain per lease of a Server instance.
       - It is kept where the Server keeps its records: in files under `data_dir/audit/` with
         `store = "fs"`, in the database with `store = "postgres"`.
@@ -927,7 +927,7 @@ approved certificate with its decision.
       - The old `data_dir/audit/` stays where it is as the closed archive.
       - The migration records the `seq` and the hash of the archive's last entry in the database.
         The first chain names them as its predecessor
-        ([SEC-append-only-audit-record §9](SEC-append-only-audit-record.md)).
+        ([SEC-audit-records-chained §9](SEC-audit-records-chained.md)).
       - No Server writes to the archive again. Its instances open their chains in the database
         (clause 12).
     - It copies rather than moves, so the old `data_dir` stays as the backup.
@@ -989,7 +989,7 @@ None.
 - **`rust-s3`.** Small, but it lacks web identity and container credentials, so it misses the
   workload identity clause 18 asks for.
 - **`object_store` with its default `aws` feature.** It pulls `aws-lc-rs`, a C build with cmake,
-  against [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md). The
+  against [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md). The
   `aws-base`, `ring` and `reqwest` features build the same client on *ring*.
 - **Hash every object again at startup.** That downloads the whole store at every start, which for
   a fleet's software costs minutes and egress. The signature and the Client's own hash check
@@ -1057,7 +1057,7 @@ None.
   acts wrote meanwhile.
 - **Record the signature only once its decision committed.** The entry would then follow an act
   that already counts, against
-  [SEC-append-only-audit-record §5](SEC-append-only-audit-record.md). A record that cannot take it
+  [SEC-audit-records-chained §5](SEC-audit-records-chained.md). A record that cannot take it
   could no longer refuse the act.
 - **Remove a column a release after the one that stopped using its values.** A release may still
   name a column whose values it no longer writes, in its `INSERT`s. Where that column is `NOT NULL`
@@ -1255,7 +1255,7 @@ otherwise.
     `nothing_is_pruned_before_its_audit_pruned_is_written`,
     `entries_stored_before_the_migration_take_their_lines_time`,
     `the_scheduled_prune_cuts_at_retain_days_of_24_hours_across_a_change_of_daylight_saving_time`.
-  - The tests [SEC-append-only-audit-record](SEC-append-only-audit-record.md) names verify
+  - The tests [SEC-audit-records-chained](SEC-audit-records-chained.md) names verify
     clause 12 as well.
 - Blobs (clauses 13 to 20):
   - [`fs/blobs.rs`](../../crates/fleet-server/src/stores/fs/blobs.rs):

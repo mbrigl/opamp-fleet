@@ -373,7 +373,7 @@ impl LedgerStore for PgLedgerStore {
             }
             // The bound counted where it would be passed, under the Host's row lock every binder
             // of the Host takes, so instances that have not taken up each other's bindings cannot
-            // bind past it together (SEC-tls13-bounded-input-capped-waits, SRV-peer-is-host-or-certificate §19).
+            // bind past it together (SEC-tls13-transports-bounded, SRV-peer-is-host-or-certificate §19).
             let others: i64 = transaction
                 .query_one(
                     "SELECT count(*) FROM host_bindings WHERE host = $1 AND instance_uid <> $2",
@@ -993,7 +993,7 @@ pub(crate) async fn register_in(
     }
     // A move is refused when its Host holds a certificate of the kind it moves to: asked under the
     // lock above, so of two instances moving one Host at once the second finds the first's entry
-    // (SEC-agent-plane-ml-dsa-chains §14).
+    // (SEC-post-quantum-hybrid §43).
     if let (false, Some(host)) = (bounds.moves_to.is_empty(), &issued.facts.host) {
         let moved: bool = transaction
             .query_one(
@@ -1310,8 +1310,8 @@ mod tests {
     /// The database answers one register entry as stored, which another instance may have
     /// written, and none for a certificate it does not hold; the filesystem, its only writer,
     /// answers none, as what the Server holds in memory is all it holds
-    /// (SEC-agent-plane-ml-dsa-chains §14).
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// (SEC-post-quantum-hybrid §43).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn one_register_entry_is_read_as_stored() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1334,8 +1334,8 @@ mod tests {
 
     /// The database answers whether a Host holds a certificate of the issuers asked for, as
     /// stored, which another instance may have written; the filesystem, its only writer, answers
-    /// no (SEC-agent-plane-ml-dsa-chains §14).
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// no (SEC-post-quantum-hybrid §43).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn whether_a_host_holds_a_certificate_of_an_issuer_is_read_as_stored() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1842,7 +1842,7 @@ mod tests {
 
     /// A Host speaks for at most 256 Agents across instances: with 255 bindings made through A,
     /// B, which took none of them up, binds one more and is refused the next, naming the bound.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SRV-peer-is-host-or-certificate
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
     #[test]
     fn a_hosts_bound_of_agents_is_counted_in_the_database() {
         use crate::trust::revocation::MAX_UIDS_PER_HOST;
@@ -1878,7 +1878,7 @@ mod tests {
 
     /// Two instances binding to one Host at once wait for each other on its row, so the database
     /// holds the bound of bindings for it and no more.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SRV-peer-is-host-or-certificate
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
     #[test]
     fn two_instances_binding_to_one_host_at_once_stop_at_the_bound() {
         use crate::trust::revocation::MAX_UIDS_PER_HOST;
@@ -1919,8 +1919,8 @@ mod tests {
     /// Two instances on one store that each move one Host at once register one move: neither
     /// holds the other's in memory, so the store asks in the write, under the register's lock,
     /// whether the Host holds a certificate of the kind it moves to, and the second is refused
-    /// (SEC-agent-plane-ml-dsa-chains §14).
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// (SEC-post-quantum-hybrid §43).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn two_instances_moving_one_host_at_once_register_one_move() {
         let Some(test) = TestDatabase::named() else {

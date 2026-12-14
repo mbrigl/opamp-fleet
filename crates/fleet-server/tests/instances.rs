@@ -376,7 +376,7 @@ struct Instance {
     agent: SocketAddr,
     operator: SocketAddr,
     /// The enrolment listener, open where the Agent plane is, as with `[enrolment] token_listen`
-    /// (SEC-enrolment-by-token §1), on a schema that holds the tokens' table.
+    /// (SEC-enrolment-bootstrap-or-token §9), on a schema that holds the tokens' table.
     enrolling: SocketAddr,
     revocations: Arc<Revocations>,
     floors: Arc<PackageFloors>,
@@ -632,7 +632,7 @@ impl Instance {
         let dir = tempfile::tempdir().expect("tempdir");
         let name = schema.name.clone();
         // The tokens' table is migration 25: a release before it, on the schema it leaves, has no
-        // tokens and opens no enrolment listener (SEC-enrolment-by-token §7).
+        // tokens and opens no enrolment listener (SEC-enrolment-bootstrap-or-token §13).
         let tokens_table = version.is_none_or(|(_, migrations)| migrations.len() >= 25);
         let database = tokio::task::spawn_blocking(move || match version {
             Some((release, migrations)) => Database::open(
@@ -1267,8 +1267,8 @@ impl Instance {
 /// that listener, and once it holds a new lease it opens that one again and no other. Its drain at
 /// a stop closes that listener and ends its WebSocket sessions with `1001`
 /// (SRV-peer-is-host-or-certificate §1 and §3,
-/// SEC-tls13-bounded-input-capped-waits §14 and §17).
-/// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
+/// SEC-tls13-transports-bounded §20 and §23).
+/// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-transports-bounded
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone() {
     let Some(schema) = Schema::named() else {
@@ -1968,7 +1968,7 @@ impl Instance {
 }
 
 impl Pki {
-    /// A certificate and key naming `host` the way the Server's own signer does (SEC-bootstrap-certificates-and-enrolment §11),
+    /// A certificate and key naming `host` the way the Server's own signer does (SEC-enrolment-bootstrap-or-token §17),
     /// and no other name.
     fn issue_to_host(&self, host: &str) -> (String, String) {
         let ca_key = KeyPair::from_pem(&self.ca_key_pem).expect("ca key");
@@ -2922,7 +2922,7 @@ async fn two_instances_on_one_token_both_sign_renewals() {
 /// A host enrols through B's Agent plane, over its WebSocket, while A opened the window; it is
 /// approved on A, whose client CA's key is on the token both share, and B hands the certificate to
 /// the connection that asked. The host is admitted on both.
-/// Verifies: SRV-peer-is-host-or-certificate, SEC-bootstrap-certificates-and-enrolment, SEC-admission-bootstrap-ca-optional
+/// Verifies: SRV-peer-is-host-or-certificate, SEC-enrolment-bootstrap-or-token, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_enrolment_approved_on_one_instance_is_handed_out_by_the_other() {
     let Some(schema) = Schema::named() else {
@@ -3100,7 +3100,7 @@ async fn enrol(instance: &Instance, pki: &Pki, bootstrap: &Pki) -> Option<String
 /// The enrolment queue's bound counts the requests of every instance: once A and B have queued
 /// requests at once up to one short of it, a host's request through B's Agent plane takes the last
 /// place, and the next host's, through A's, is answered that the queue is full.
-/// Verifies: SRV-peer-is-host-or-certificate, SEC-bootstrap-certificates-and-enrolment
+/// Verifies: SRV-peer-is-host-or-certificate, SEC-enrolment-bootstrap-or-token
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance() {
     use fleet_server::trust::enrolment::{Submitted, MAX_PENDING};
@@ -3654,7 +3654,7 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
 /// instance takes the lease over at one of its renewals once it lapsed, and the dead chain ends
 /// with `audit.chain_closed`, `reason` `lease_lapsed`, `closed_by` the running instance's chain
 /// (SRV-peer-is-host-or-certificate §18).
-/// Verifies: SEC-append-only-audit-record, SRV-peer-is-host-or-certificate
+/// Verifies: SEC-audit-records-chained, SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_running_instance_closes_the_chain_of_one_killed_at_its_renewal() {
     let Some(schema) = Schema::named() else {
@@ -5451,7 +5451,7 @@ async fn reported(
 /// stops, each downstream Agent A held is taken over by B once, at its next report, and stays
 /// connected to the Gateway; B refuses none of the pool's connections, and the Gateway goes on
 /// admitting downstream peers.
-/// Verifies: SRV-peer-is-host-or-certificate, CLT-modes-and-gateway
+/// Verifies: SRV-peer-is-host-or-certificate, CLT-modes-and-gateway-bounds
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_gateway_keeps_its_agents_on_one_instance_and_moves_those_of_a_stopped_one_once() {
     let Some(schema) = Schema::named() else {
@@ -5597,7 +5597,8 @@ async fn floors_behind(
 /// holds the revocation list and the floors B holds, a revocation and a floor committed through B
 /// while A was stopped included. The revoked downstream session is ended, a request with its
 /// certificate is refused, and the floors handed down are B's.
-/// Verifies: SRV-peer-is-host-or-certificate, SEC-admission-bootstrap-ca-optional, PKG-versions-high-water-mark-floor, CLT-modes-and-gateway
+/// Verifies: SRV-peer-is-host-or-certificate, SEC-admission-bootstrap-ca-optional
+/// Verifies: PKG-versions-high-water-mark-floor, CLT-modes-and-gateway-bounds
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds() {
     let Some(schema) = Schema::named() else {
@@ -6609,8 +6610,8 @@ fn two_releases_on() -> &'static [Migration] {
 /// 0.8.0, and the columns this build reads and writes that later steps add, each as a step that
 /// names 0.8.0 too: the lease's planes, which it writes with every lease
 /// (SRV-peer-is-host-or-certificate §26), as step 19, an entry's ML-DSA-65 signature, which
-/// its package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 20, and a floor's, which its
-/// floor store reads (PKG-signatures-hybrid-ml-dsa §12), as step 21. The steps 19 to 21 of the
+/// its package store reads (SEC-post-quantum-hybrid §25), as step 20, and a floor's, which its
+/// floor store reads (SEC-post-quantum-hybrid §27), as step 21. The steps 19 to 21 of the
 /// real schema name 0.8.4 and 0.8.5, so 0.8.1 does not apply them.
 fn as_0_8_1() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..18].to_vec();
@@ -6634,8 +6635,8 @@ fn as_0_8_1() -> &'static [Migration] {
 
 /// The schema an instance of 0.8.10 runs on in a test of this build: the migrations up to 0.8.10,
 /// whose newest names 0.8.5, and the columns of the ML-DSA-65 signatures of an entry and of a
-/// floor, which this build's package and floor stores read (PKG-signatures-hybrid-ml-dsa §10 and
-/// §12), as steps 22 and 23 that name 0.8.5 too. The real steps 22 and 23 name 0.8.10.
+/// floor, which this build's package and floor stores read (SEC-post-quantum-hybrid §25 and
+/// §27), as steps 22 and 23 that name 0.8.5 too. The real steps 22 and 23 name 0.8.10.
 fn as_0_8_10() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..UP_TO_0_8_10].to_vec();
     for table in ["package_entries", "package_floors"] {
@@ -6961,7 +6962,7 @@ fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::stores::checkpo
 
 /// On PostgreSQL with two instances, one signs at a time, each checkpoint names both chains, and
 /// the other takes over once the signer's connection ends; the record verifies against the key.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over() {
     use fleet_server::domain::audit::Audit as _;
@@ -7166,7 +7167,7 @@ impl fleet_server::stores::checkpoint::CheckpointSource for Racing {
 
 /// Two instances that both sign the same next checkpoint leave one per number: the insert of the
 /// one that comes second fails, and its instance writes `audit.checkpoint_failed`.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_signers_racing_leave_one_checkpoint_per_number() {
     let Some(schema) = Schema::named() else {
@@ -7229,7 +7230,7 @@ async fn two_signers_racing_leave_one_checkpoint_per_number() {
 
 /// A prune that removes checkpoints names the last of them, and the record still verifies from
 /// the first checkpoint left.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_after() {
     use fleet_server::domain::audit::Audit as _;
@@ -7471,7 +7472,7 @@ async fn prune_now(
 /// entries are all past `retain_days`, holds back from its checkpoints while A still holds older
 /// ones; A's prune removes A's; then B's goes on. `audit-verify --audit-key` holds after each,
 /// once a checkpoint covers the prune's entries.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_prune_holds_back_from_checkpoints_newer_than_one_held_in_another_chain() {
     let Some(schema) = Schema::named() else {
@@ -7556,7 +7557,7 @@ async fn a_prune_holds_back_from_checkpoints_newer_than_one_held_in_another_chai
 /// The signing passes back and forth between A and B several times, and B stops, its chain
 /// closed. One prune by A, which holds the prune lock, repeats its rounds until nothing more is
 /// freed: every old checkpoint goes, in A's chain and in B's closed one, and the record verifies.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn one_prune_frees_checkpoints_after_several_signer_changes() {
     let Some(schema) = Schema::named() else {
@@ -7641,7 +7642,7 @@ async fn one_prune_frees_checkpoints_after_several_signer_changes() {
 }
 
 /// A closed chain is named closed by one checkpoint, and by none after it.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_closed_chain_is_named_by_one_checkpoint() {
     let Some(schema) = Schema::named() else {
@@ -7760,7 +7761,7 @@ async fn signed_then_still(
 
 /// A chain removed whole, with an `audit.pruned` added after the newest checkpoint to explain it,
 /// still fails: only a removal a checkpoint covers counts.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails() {
     let Some(schema) = Schema::named() else {
@@ -7807,7 +7808,7 @@ async fn a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails() {
 /// A chain's young entries cut, with an `audit.pruned` added after the newest checkpoint naming
 /// the last one cut, still fails: the earlier checkpoints name heads among them, and the chain
 /// begins where no signed removal says it may.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_young_cut_with_a_forged_prune_in_the_unsigned_tail_fails() {
     let Some(schema) = Schema::named() else {
@@ -7898,7 +7899,7 @@ fn forge_pruned_at(
 
 /// B's young, signed entries cut from an unnamed `seq` on, and one `audit.pruned` placed at that
 /// `seq` naming B's own newest head: no head that is still there covers it, so it fails.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_young_cut_excused_by_a_prune_inside_it_fails() {
     let Some(schema) = Schema::named() else {
@@ -7946,7 +7947,7 @@ async fn a_young_cut_excused_by_a_prune_inside_it_fails() {
 /// Three instances. C removed whole and B's tail cut, with prunes placed in B's cut run naming
 /// C's newest head and B's own; then, separately, B and C both cut with prunes that excuse each
 /// other. Each fails.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn chains_cut_with_prunes_that_excuse_each_other_fail() {
     let Some(schema) = Schema::named() else {
@@ -8196,7 +8197,7 @@ async fn closed_chain_named_once_then_old(
 
 /// A closed chain named closed by one checkpoint: A's own prune keeps that checkpoint while the
 /// chain still holds entries, so removing the chain afterwards is still found.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_closed_chain_whose_naming_checkpoint_is_old_cannot_be_removed_unseen() {
     let Some(schema) = Schema::named() else {
@@ -8229,7 +8230,7 @@ async fn a_closed_chain_whose_naming_checkpoint_is_old_cannot_be_removed_unseen(
 
 /// As above, but C pruned its own oldest entries while open: the honest record still verifies
 /// after A's prune, since the checkpoint naming C closed, which covers C's prune, is kept.
-/// Verifies: SEC-append-only-audit-record
+/// Verifies: SEC-audit-records-chained
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_honest_record_holds_after_a_prune_while_a_closed_self_pruned_chain_remains() {
     let Some(schema) = Schema::named() else {
@@ -8298,8 +8299,9 @@ async fn two_enrolling(pki: &Pki, schema: &Schema) -> (Instance, Instance) {
 }
 
 /// A token with `max_hosts = 1`, asked with two keys at once through two instances, files exactly
-/// one of them: the other is answered `401`, round after round (SEC-enrolment-by-token §7).
-/// Verifies: SEC-enrolment-by-token, SRV-peer-is-host-or-certificate
+/// one of them: the other is answered `401`, round after round (SEC-enrolment-bootstrap-or-token
+/// §13).
+/// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_hosts_asking_at_once_through_two_instances_file_one_key_of_a_one_host_token() {
     let Some(schema) = Schema::named() else {
@@ -8329,8 +8331,8 @@ async fn two_hosts_asking_at_once_through_two_instances_file_one_key_of_a_one_ho
 }
 
 /// A token deleted through one instance's Operator plane is answered `401` by the other's
-/// enrolment listener at once (SEC-enrolment-by-token §3 and §7).
-/// Verifies: SEC-enrolment-by-token, SRV-peer-is-host-or-certificate
+/// enrolment listener at once (SEC-enrolment-bootstrap-or-token §11 and §13).
+/// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_token_deleted_through_one_instance_is_answered_401_by_the_other() {
     let Some(schema) = Schema::named() else {
@@ -8359,8 +8361,8 @@ async fn a_token_deleted_through_one_instance_is_answered_401_by_the_other() {
 /// While a live lease names a release before the first that files requests by token, an
 /// instance of this release answers a valid token `503` and files nothing: the older instance
 /// reads the queue and could not read such a request. Once that lease is gone, the same token
-/// files its request (SEC-enrolment-by-token §7, SRV-peer-is-host-or-certificate §16).
-/// Verifies: SEC-enrolment-by-token, SRV-peer-is-host-or-certificate
+/// files its request (SEC-enrolment-bootstrap-or-token §13, SRV-peer-is-host-or-certificate §16).
+/// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn requests_by_token_wait_while_an_instance_of_an_older_release_serves() {
     let Some(schema) = Schema::named() else {

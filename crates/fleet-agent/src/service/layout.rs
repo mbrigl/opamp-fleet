@@ -7,7 +7,7 @@
 //!
 //! The default state directory is [`STATE_DIR_NAME`] under the *data* root — the same directory
 //! as this layout's root everywhere except Linux system installs, where the layout executes from
-//! `/opt` while data stays in `/var/lib` (CLT-installed-service-capped-log §12).
+//! `/opt` while data stays in `/var/lib` (CLT-installed-service-and-layout §12).
 //!
 //! The directory name is Elastic Agent's `<component>-<version>-<hash>` scheme: always the bare
 //! version base and the commit short-hash, never the pre-release — whether a directory holds a
@@ -22,11 +22,11 @@ use sha2::{Digest, Sha256};
 
 use hivevm_nofollow::HeldDir;
 
-/// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
+/// The platform's binary filename inside a version directory (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
 ///
 /// It is two contracts at once: the program a service unit is registered against, and the archive
 /// member a self-update extracts from an offered package. Changing it after a release is therefore
-/// not a rename but a migration — see CLT-installed-service-capped-log.
+/// not a rename but a migration — see CLT-installed-service-and-layout.
 pub const BINARY_FILENAME: &str = if cfg!(windows) {
     "supervisor.exe"
 } else {
@@ -46,7 +46,7 @@ pub const COMPONENT: &str = "supervisor";
 /// The manifest inside each version directory: the full version string and the content hash.
 const MANIFEST_FILENAME: &str = "manifest.toml";
 
-/// The state directory's name under its root (CLT-installed-service-capped-log) — the *data* root, which CLT-accounts-network-and-sysusers §17
+/// The state directory's name under its root (CLT-installed-service-and-layout) — the *data* root, which CLT-accounts-network-and-sysusers §17
 /// places beside the configuration rather than inside the executable layout on Linux
 /// system installs.
 pub const STATE_DIR_NAME: &str = "state";
@@ -87,7 +87,7 @@ impl Layout {
         self.current().join(BINARY_FILENAME)
     }
 
-    /// Holds the layout root (CLT-layout-root-held-on-windows): every step of a command or of a
+    /// Holds the layout root (CLT-installed-service-and-layout): every step of a command or of a
     /// self-update beneath it then goes through the one [`HeldLayout`] this returns.
     ///
     /// On Windows the service's account holds delete on the root, so a root that is a reparse
@@ -331,7 +331,7 @@ fn plain(path: PathBuf) -> PathBuf {
 
 /// What a `service` verb knows of where an installed Client lives before it reads the
 /// configuration: its two roots, and the state directory an administrator named — by
-/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-capped-log §14).
+/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-and-layout §14).
 #[derive(Debug, Clone)]
 pub struct Roots {
     /// The absolute `--state-dir` this command was given.
@@ -350,7 +350,7 @@ pub struct Roots {
 /// The file belongs to the service's account (CLT-accounts-network-and-sysusers §1), and the install runs as root or
 /// an Administrator, creates what it names, restricts it on Windows and hands it over to that
 /// account. A directory the file names is therefore that account's word, and it is taken only where
-/// the install's own roots already are (CLT-installed-service-capped-log §15): lexically beneath one of them, with no
+/// the install's own roots already are (CLT-installed-service-and-layout §15): lexically beneath one of them, with no
 /// `.` or `..` after the root, and with every component below the root that exists a directory and
 /// not a symbolic link or junction — a link the account planted there would carry what the install
 /// does out of the root. The roots are the operator's, named by flag or by platform default, and
@@ -479,8 +479,8 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
 }
 
 /// Removes the root `root` with everything beneath it, for `service uninstall --purge`
-/// (CLT-uninstall-purges-guarded-roots). The root is opened once, as every command opens it
-/// (CLT-layout-root-held-on-windows), and every entry beneath it is reached through that handle,
+/// (CLT-install-and-uninstall). The root is opened once, as every command opens it
+/// (CLT-installed-service-and-layout), and every entry beneath it is reached through that handle,
 /// one held directory at a time. A link beneath it — a symbolic link or a junction — is removed as
 /// a link, and what it points to stays. The root's own name is the operator's and is followed on
 /// Unix, as [`HeldDir::open_root`] says; a root that is itself a link loses the link last.
@@ -499,7 +499,7 @@ pub fn remove_root(root: &Path) -> Vec<String> {
 
 /// [`remove_root`], where `running` is the program this command runs from. Windows deletes no
 /// program that runs, and the machine `Path` names `<root>\current`
-/// (CLT-windows-path-through-current), so the purge may run from the root it removes. There the
+/// (CLT-install-and-uninstall), so the purge may run from the root it removes. There the
 /// program is moved out of the root first and deleted at the next restart. Elsewhere `running` is
 /// not looked at: a running program's name may go.
 fn remove_root_running(root: &Path, running: Option<&Path>) -> Vec<String> {
@@ -681,7 +681,7 @@ fn manifest(written_by: &str, version: &str, sha256: &str) -> String {
 /// Linux refuses to write over a running executable (`ETXTBSY`).
 ///
 /// The layout root belongs to the service's account (CLT-accounts-network-and-sysusers), and this runs as root. So
-/// every step goes through the root the command holds (CLT-layout-root-held-on-windows),
+/// every step goes through the root the command holds (CLT-installed-service-and-layout),
 /// `versions/` and the version directory are each opened without following a link at their name,
 /// and the program and the manifest are written whole to new temporary names and renamed into
 /// place, the program executable from its creation: a link the account put anywhere below the
@@ -728,7 +728,7 @@ pub fn stage_current_exe(held: &HeldLayout) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn the_directory_name_is_base_plus_hash_never_the_prerelease() {
         assert_eq!(
@@ -758,7 +758,7 @@ mod tests {
     /// Runs on every platform, because the pointer is *not* the same thing on every platform: a
     /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-network-and-sysusers). Gating this to Unix
     /// left the mechanism with the more moving parts as the untested one.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn set_current_points_and_repoints() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -805,7 +805,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn stage_writes_binary_manifest_and_pointer() {
@@ -842,7 +842,7 @@ mod tests {
     /// (CLT-accounts-network-and-sysusers); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
     /// alone. Observed via the modification time: pinned to the epoch, it only stays there when
     /// no write happened.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_identical_bytes_leaves_the_staged_binary_untouched() {
@@ -874,7 +874,7 @@ mod tests {
 
     /// The skip is by content, never by presence: a staged binary holding the wrong bytes — a
     /// torn write, a tamper — is replaced, which is the idempotent re-install staging promises.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_replaces_a_staged_binary_with_different_bytes() {
@@ -897,7 +897,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_torn_pointer_is_healed_a_correct_one_left_alone() {
@@ -963,7 +963,7 @@ mod tests {
 
     /// An install holds the layout root from staging to the pointer: while it does, nobody renames
     /// the root away, and once it lets go, the root can be renamed again.
-    /// Verifies: CLT-layout-root-held-on-windows
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(windows)]
     #[test]
     fn the_layout_root_cannot_be_renamed_while_an_install_holds_it() {
@@ -987,7 +987,7 @@ mod tests {
 
     /// A self-update stages its version and moves `current` through one held root: between the
     /// two the root cannot be renamed, and the pointer lands in the root the staging wrote.
-    /// Verifies: CLT-layout-root-held-on-windows
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(windows)]
     #[test]
     fn staging_and_the_pointer_move_share_one_handle_of_the_root() {
@@ -1019,7 +1019,7 @@ mod tests {
 
     /// A layout root that is a junction cannot be held: the hold, and a pointer move that holds the
     /// root itself, fail naming the root, and nothing lands where the junction points.
-    /// Verifies: CLT-layout-root-held-on-windows
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(windows)]
     #[test]
     fn a_layout_root_that_cannot_be_held_writes_nothing() {
@@ -1072,7 +1072,7 @@ mod tests {
     /// path `current_exe` hands back — the pointer, not the version directory behind it. The
     /// layout is invisible from there, so the resolution has to happen before anything looks for
     /// it. Provoked here with a symbolic link, which is what the pointer is on this platform anyway.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_layout_is_found_from_the_pointer_the_service_was_registered_against() {
@@ -1102,9 +1102,9 @@ mod tests {
 
     /// On Windows a purge run from inside the layout root moves its running program out of the
     /// root, marks it for deletion at the next restart, and removes the root
-    /// (CLT-uninstall-purges-guarded-roots §2 and §4). A copy of this test binary waits in the
+    /// (CLT-install-and-uninstall §24 and §26). A copy of this test binary waits in the
     /// root, standing in for the program the purge runs from.
-    /// Verifies: CLT-uninstall-purges-guarded-roots
+    /// Verifies: CLT-install-and-uninstall
     #[cfg(windows)]
     #[test]
     fn a_purge_moves_the_running_program_out_of_the_layout_root() {

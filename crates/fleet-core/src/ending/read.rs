@@ -3,7 +3,7 @@
 //! tool's `pki status` list, and what the running Server watches, read and put in words once.
 //! Each program reads the file's certificates through `hivevm_tls`; this module reads the end of
 //! one. The Server reads every certificate of a file, each CA of a bundle included
-//! (SEC-agent-plane-ml-dsa-chains §4).
+//! (SEC-post-quantum-hybrid §33).
 
 use std::path::{Path, PathBuf};
 

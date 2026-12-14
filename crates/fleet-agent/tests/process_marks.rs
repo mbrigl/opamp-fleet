@@ -1,5 +1,6 @@
-//! The marks every process of the Client sets on itself at its start (SEC-client-out-of-core-dumps):
-//! not dumpable on Linux, and a soft core limit of zero on Linux and macOS.
+//! The marks every process of the Client sets on itself at its start
+//! (SEC-client-secrets-kept-close): not dumpable on Linux, and a soft core limit of zero on Linux
+//! and macOS.
 //!
 //! On Linux the test reads both from outside, of the real program: a process that is not dumpable
 //! has its files under `/proc/<pid>` owned by root, and `/proc/<pid>/limits` holds its core limit.
@@ -23,8 +24,8 @@ fn core_limits(limits: &str) -> Option<(String, String)> {
 
 /// The Client, started the way a service manager starts it, is not dumpable and has a soft core
 /// limit of zero, with the hard limit it was started with: the marks come before anything else,
-/// whatever the subcommand (SEC-client-out-of-core-dumps §1 to §3).
-/// Verifies: SEC-client-out-of-core-dumps
+/// whatever the subcommand (SEC-client-secrets-kept-close §8 to §10).
+/// Verifies: SEC-client-secrets-kept-close
 #[cfg(target_os = "linux")]
 #[test]
 fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
@@ -101,8 +102,9 @@ fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
 const CHILD: &str = "FLEET_PROCESS_MARKS_CHILD";
 
 /// A process of the Client on macOS has a soft core limit of zero, with the hard limit it was
-/// started with (SEC-client-out-of-core-dumps §1 and §3). The child sets the marks as `main` does.
-/// Verifies: SEC-client-out-of-core-dumps
+/// started with (SEC-client-secrets-kept-close §8 and §10). The child sets the marks as `main`
+/// does.
+/// Verifies: SEC-client-secrets-kept-close
 #[cfg(target_os = "macos")]
 #[test]
 fn the_client_has_no_core_limit() {

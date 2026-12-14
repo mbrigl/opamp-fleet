@@ -156,7 +156,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "fs::create_dir_all(",
         "the data root and the layout root themselves: their names are the administrator's, in a \
          directory only root writes on Unix, and on Windows the hold right after each refuses a \
-         reparse point (CLT-accounts-network-and-sysusers §13, CLT-layout-root-held-on-windows)",
+         reparse point (CLT-accounts-network-and-sysusers §13, CLT-installed-service-and-layout)",
     ),
     (
         "src/config/file.rs",

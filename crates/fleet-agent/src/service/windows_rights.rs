@@ -5,7 +5,7 @@
 //! `CHANGE_CONFIG` handle [`windows_config`](super::windows_config) opens for the recovery actions,
 //! and the `sc config` / `sc description` calls after it. A running process cannot raise its own
 //! token, so a refusal from inside the install is not something the install can do anything about —
-//! CLT-installed-service-capped-log says such an install "must fail with a clear message", and this is where that message
+//! CLT-installed-service-and-layout says such an install "must fail with a clear message", and this is where that message
 //! comes from.
 //!
 //! It is a **capability probe, not an identity check**: opening the SCM with
@@ -71,7 +71,7 @@ const KEEPERS: [(&str, &str); 2] = [("S-1-5-18", "SY"), ("S-1-5-32-544", "BA")];
 #[cfg(any(windows, test))]
 const FULL: u32 = 0x001f_01ff;
 
-/// The Administrators group, by alias: the owner of a system-scope data root (CLT-installed-service-capped-log §25).
+/// The Administrators group, by alias: the owner of a system-scope data root (CLT-installed-service-and-layout §25).
 #[cfg(any(windows, test))]
 const OWNER: &str = "BA";
 
@@ -247,7 +247,7 @@ pub enum Treatment {
 /// is the platform default, cut when the operator named it — and the state directory and the
 /// Supervisors' root wherever one lies outside every directory already listed. A state directory
 /// outside the data root is always cut: the install has taken it beneath its roots, from the
-/// operator's `--state-dir` or from the registration (CLT-installed-service-capped-log §14). A Supervisors' root
+/// operator's `--state-dir` or from the registration (CLT-installed-service-and-layout §14). A Supervisors' root
 /// outside both is cut when the install creates it (`exists` says it does not exist yet) and
 /// `ours` says it lies beneath the install's roots, and
 /// left untouched otherwise: `supervisor.toml` is the service account's to rewrite, and a directory
@@ -390,7 +390,7 @@ mod tests {
     /// inherited ones. So the root and every entry is given to the Administrators, the root keeps
     /// nothing but the keepers, and every entry beneath it nothing but what the root passes on —
     /// the result is the same whoever made the directory.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn a_data_root_someone_else_made_is_taken_over_before_it_is_cut_off() {
         assert_eq!(OWNER, "BA", "the Administrators own every entry");
@@ -417,7 +417,7 @@ mod tests {
     /// state directory outside it, existing or not, and a Supervisors' root outside both that the
     /// install creates; such a Supervisors' root that already exists is the operator's and is left
     /// alone. A directory inside a listed one inherits its rights.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn only_the_default_data_root_is_taken_over_and_only_a_created_directory_is_cut() {
         use Treatment::{Cut, TakeOver, Untouched};
@@ -506,7 +506,7 @@ mod tests {
     /// root it places outside every root of the install is never created, cut or handed over by
     /// the install — not even when it does not exist yet — or the account would choose where an
     /// Administrator makes a directory and grants it Modify.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn a_supervisors_root_outside_the_installs_roots_is_left_untouched() {
         let planned = plan(
@@ -532,7 +532,7 @@ mod tests {
     /// The data root keeps no inherited right — `BUILTIN\Users` read among them — and full control
     /// only for LocalSystem and the Administrators beside its own explicit grants, and what it
     /// holds then inherits that alone, its own explicit grants kept.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn the_data_root_is_cut_off_from_what_every_local_user_inherits() {
         let inherited = Dacl::parse(
@@ -558,7 +558,7 @@ mod tests {
     /// keepers alone, and a junction, the other name of a hard link and what the process account
     /// owns — this test's own account standing in — are not touched; a root that is a link is
     /// refused. The test runs elevated, as an install does.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(windows)]
     #[test]
     fn on_windows_a_restricted_root_keeps_the_keepers_alone_and_enters_no_link() {
@@ -685,7 +685,7 @@ mod tests {
                 "{treatment:?}: inherited"
             );
             // A cut changes nothing explicit beneath the root, as `icacls /inheritance:r` did not;
-            // a take-over resets it away (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
+            // a take-over resets it away (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
             let kept = sddl(&sub.join("kept"));
             assert_eq!(
                 kept.contains("(A;;0x1200a9;;;BU)"),
@@ -717,7 +717,7 @@ mod tests {
     }
 
     /// The message *is* the feature: this check exists only so that a refusal says what was
-    /// refused and what to do about it (CLT-installed-service-capped-log). It must not offer `--user` as the way out —
+    /// refused and what to do about it (CLT-installed-service-and-layout). It must not offer `--user` as the way out —
     /// Windows has no user-scope service, so that would send an operator somewhere with no door.
     #[test]
     fn the_refusal_says_what_to_do_about_it() {

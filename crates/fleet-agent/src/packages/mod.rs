@@ -126,7 +126,7 @@ pub async fn download_and_verify_patiently(
     let key = signature_policy(&package.signature, config.package_key())
         .map_err(|e| refusals.refuse(package, "signature", e))?;
     // With both keys, an offer that is not a pair is refused before a byte too: an Ed25519
-    // signature alone is what a stripped pair looks like (PKG-signatures-hybrid-ml-dsa §8).
+    // signature alone is what a stripped pair looks like (SEC-post-quantum-hybrid §23).
     let ml_dsa_key = pair_policy(&package.signature, config.package_key_ml_dsa())
         .map_err(|e| refusals.refuse(package, "signature", e))?;
     let url = resolve_url(&package.download_url, &config.endpoint)?;
@@ -139,7 +139,7 @@ pub async fn download_and_verify_patiently(
     )?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
     // it. This line goes to the log file, and through the bridge to the destination the Server named
-    // (CLT-agent-and-gateway-measures), which is the same reason the span below carries the redacted form: a pre-signed
+    // (CLT-client-measures), which is the same reason the span below carries the redacted form: a pre-signed
     // URL puts its signature in the query, and a log line is a poor place to keep one.
     let source = source_of(&url);
     info!(package = %package.name, url = %source, headers = package.headers.len(), "downloading package");
@@ -179,7 +179,7 @@ pub async fn download_and_verify_patiently(
         }
     };
     // The bytes are in; what remains is deciding whether they are the right ones. Its own phase of
-    // the trace (CLT-agent-and-gateway-measures), because the hash and the signature are what a package's security rests
+    // the trace (CLT-client-measures), because the hash and the signature are what a package's security rests
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
@@ -498,7 +498,7 @@ fn with_headers(
 
 /// Where an artifact is being fetched from, without whatever authorises the fetch.
 ///
-/// The span this labels leaves the host for a destination the *Server* named (CLT-agent-and-gateway-measures §30), and
+/// The span this labels leaves the host for a destination the *Server* named (CLT-client-measures §37), and
 /// a download URL is one of the few strings here that can carry a credential in plain sight: a
 /// pre-signed URL puts its signature in the query. The scheme, host and path answer the question a
 /// trace is read for — *which artifact was fetched* — and the query answers none of it.
@@ -557,7 +557,7 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// The bytes received so far (CLT-agent-and-gateway-measures §20).
+    /// The bytes received so far (CLT-client-measures §20).
     #[must_use]
     pub fn downloaded(&self) -> u64 {
         self.downloaded.load(Ordering::Relaxed)
@@ -847,7 +847,7 @@ struct Staging<'a> {
     dir: &'a Path,
     progress: &'a Progress,
     max_bytes: u64,
-    /// What this attempt received in all (CLT-agent-and-gateway-measures §20).
+    /// What this attempt received in all (CLT-client-measures §20).
     received: u64,
     prepared: bool,
 }
@@ -886,7 +886,7 @@ impl Receiver for Staging<'_> {
 
     fn received(&mut self, len: u64, held: u64) -> Result<(), String> {
         self.received += len;
-        // Received, whether or not it is kept (CLT-agent-and-gateway-measures §20).
+        // Received, whether or not it is kept (CLT-client-measures §20).
         self.progress
             .downloaded
             .store(self.received, Ordering::Relaxed);
@@ -960,7 +960,7 @@ pub(crate) async fn hash_file(path: &Path) -> Result<Staged, String> {
 /// hash (PKG-signed-packages-and-delivery). A signed artifact offered as another type's program, or under another version,
 /// does not verify.
 /// A refusal is on the audit record of `refusals`, with the check that refused
-/// (SEC-client-audit-record-chained §1).
+/// (SEC-audit-records-chained §18).
 #[cfg(test)]
 fn verify_staged(
     refusals: &Refusals<'_>,
@@ -972,7 +972,7 @@ fn verify_staged(
 }
 
 /// [`verify_staged`], and with an ML-DSA-65 key the pair: both signatures must verify over the
-/// same statement (PKG-signatures-hybrid-ml-dsa §3 and §8).
+/// same statement (SEC-post-quantum-hybrid §18 and §23).
 fn verify_staged_with(
     refusals: &Refusals<'_>,
     staged: &Staged,
@@ -997,7 +997,7 @@ fn verify_staged_with(
 }
 
 /// Where the refusals of a download are recorded: the state directory's audit record, under the
-/// Agent the package is for (SEC-client-audit-record-chained §1).
+/// Agent the package is for (SEC-audit-records-chained §18).
 struct Refusals<'a> {
     state_dir: &'a Path,
     agent: String,
@@ -1056,7 +1056,7 @@ fn signature_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<&'a [
     Ok(key)
 }
 
-/// The pair policy (PKG-signatures-hybrid-ml-dsa §8): a Client holding an ML-DSA-65 key takes an
+/// The pair policy (SEC-post-quantum-hybrid §23): a Client holding an ML-DSA-65 key takes an
 /// offer only when its signature is the 3 373 bytes of a pair, the Ed25519 signature first. Any
 /// other length, an Ed25519 signature alone included, is refused before anything is downloaded.
 /// `Ok` is the key the ML-DSA-65 half is then checked against, `None` without one.
@@ -1543,8 +1543,8 @@ mod tests {
     }
 
     /// What labels the download span must not carry what authorises the download: the span goes to
-    /// a destination the Server named (CLT-agent-and-gateway-measures §30), and a pre-signed URL is a credential.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-agent-and-gateway-measures
+    /// a destination the Server named (CLT-client-measures §37), and a pre-signed URL is a credential.
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-client-measures
     #[test]
     fn the_download_source_drops_whatever_authorises_it() {
         assert_eq!(
@@ -1789,7 +1789,7 @@ mod tests {
 
     /// A signature that does not verify is on the audit record, naming the check, the Agent, the
     /// package and its version.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_refused_signature_is_on_the_audit_record() {
         let (keypair, public) = keypair();
@@ -2046,7 +2046,7 @@ mod tests {
 
     /// A Client with both keys takes an artifact whose two signatures verify over its statement,
     /// and refuses one where either fails, naming which; the refusal is on the audit record.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_with_both_keys_takes_a_pair_and_refuses_either_half() {
         let (ed25519, public) = keypair();
@@ -2101,7 +2101,7 @@ mod tests {
 
     /// A Client with both keys refuses an Ed25519 signature alone before anything is requested or
     /// staged, and names the ML-DSA key.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn a_client_with_both_keys_refuses_an_ed25519_signature_alone_before_downloading() {
         let artifact = resumed_artifact();
@@ -2126,7 +2126,7 @@ mod tests {
     }
 
     /// The pair downloads and verifies on the staged bytes for a Client with both keys.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn a_client_with_both_keys_downloads_and_verifies_a_pair() {
         hivevm_tls::install_ring_provider();
