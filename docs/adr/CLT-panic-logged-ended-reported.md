@@ -136,8 +136,7 @@ None.
 
 ## Enforcement
 
-These tests carry `Verifies: CLT-panic-logged-ended-reported` or
-`Verifies: CLT-panic-logged-ended-reported`. The suite
+These tests carry `Verifies: CLT-panic-logged-ended-reported`. The suite
 [`crates/fleet-agent/tests/panic_hook.rs`](../../crates/fleet-agent/tests/panic_hook.rs) runs a
 child, which is the test binary run again, or the Client binary.
 

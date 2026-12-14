@@ -288,7 +288,7 @@ pub fn leave_token(
 }
 
 /// The bootstrap identity `service install --no-wait` left the service (CLT-install-and-uninstall
-/// §4), read once into memory and bounded as a `bootstrap.p12` is
+/// §14), read once into memory and bounded as a `bootstrap.p12` is
 /// (SEC-enrolment-bootstrap-or-token §26), where this Client is not enrolled. An enrolled
 /// Client ignores it and deletes it. `None` where nothing was left.
 ///

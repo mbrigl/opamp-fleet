@@ -517,7 +517,7 @@ pub trait PackageBackend: Send + Sync {
     /// (PKG-signed-packages-and-delivery). Another instance may have replaced or removed the entry since this one read
     /// it: then nothing is written, and the entry as stored is answered. `signature_ml_dsa` is
     /// written beside it as given, so `None` clears a stored one (SEC-post-quantum-hybrid
-    /// §10).
+    /// §25).
     fn sign(
         &self,
         id: &PackageId,

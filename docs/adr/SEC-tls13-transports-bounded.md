@@ -54,8 +54,8 @@ configuration's.
 **The order of the suites.** The specification's threat model counts a recorded connection as
 exposed. [`docs/HARDENING.md`](../HARDENING.md) records the move of the link's cryptography to
 post-quantum algorithms as **H20**.
-[SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) takes its first step, the key
-exchange. Clauses 6 to 10 take the symmetric part of the same link: clause 5 fixes the three
+[SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) decides the key exchange, the first of its
+three steps. Clauses 6 to 10 take the symmetric part of the same link: clause 5 fixes the three
 TLS 1.3 suites of the `ring` provider, and clauses 6 to 10 fix their order and who applies it.
 They remove no suite. Five facts shape the order:
 
@@ -1664,8 +1664,8 @@ TLS 1.3 alone, the suite order, and plaintext on LOOPBACK alone (clauses 2 and 5
   `the_provider_prefers_the_suites_with_256_bit_keys`: `provider()` lists AES-256-GCM,
   ChaCha20-Poly1305 and AES-128-GCM in this order, in a build with the feature and without
   (clauses 6, 7).
--
-  [`crates/hivevm-transport/src/server/listen.rs`](../../crates/hivevm-transport/src/server/listen.rs),
+- In
+  [`crates/hivevm-transport/src/server/listen.rs`](../../crates/hivevm-transport/src/server/listen.rs)
   (clauses 8 to 10). Each runs this project's client configuration or a client of a given suite
   list against a listener of `ServerTls::rustls_config`, the handshake in memory:
   - `this_projects_client_and_listener_negotiate_aes_256_gcm`: this project's client and listener

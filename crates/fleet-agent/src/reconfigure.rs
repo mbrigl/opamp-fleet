@@ -273,7 +273,7 @@ fn local_edits(running: &[SupervisorBlock], stored: &[SupervisorBlock]) -> Local
 
 /// Whether the Supervisor set stored for the Client's own Agent still holds at start: whether the
 /// `[[supervisor]]` blocks startup read equal its blocks (CLT-supervisor-set-and-log-level
-/// §1). The comparison is of the parsed blocks, so a comment or a reformatted file is no
+/// §16). The comparison is of the parsed blocks, so a comment or a reformatted file is no
 /// difference, and neither is their order.
 ///
 /// A difference is logged, naming each Supervisor whose block differs, was added or is gone. The

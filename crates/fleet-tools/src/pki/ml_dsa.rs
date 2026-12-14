@@ -104,7 +104,7 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
 }
 
 /// An ML-DSA-65 server certificate of `ca` (OPS-operator-program-fleetctl §10, §13; SEC-post-quantum-hybrid
-/// §17): every name and both loopback addresses in its SAN, its role in its subject, the CA's O
+/// §46): every name and both loopback addresses in its SAN, its role in its subject, the CA's O
 /// and OU unless `organization` replaces either, and a life that never reaches past the CA's end.
 pub(super) fn server_certificate(
     ca: &MlDsaAuthority,

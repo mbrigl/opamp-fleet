@@ -918,7 +918,7 @@ fn install(
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
         // A Client left a bootstrap identity starts, to enrol with it (CLT-install-and-uninstall
-        // §3).
+        // §13).
         #[cfg(unix)]
         if halted.is_some() || left {
             let mut halted = halted.unwrap_or_default();

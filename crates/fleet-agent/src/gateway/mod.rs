@@ -739,7 +739,7 @@ impl Handler for Forwarding {
     async fn on_message(&self, downstream: &mut Downstream, report: AgentToServer) -> Reply {
         // Before anything else — before a CSR is read, an `instance_uid` bound, the package cache
         // touched or anything forwarded — the host's token (CLT-modes-and-gateway-bounds §28). Past the limit it
-        // is answered as the Server answers, and a WebSocket stays open (clause 4).
+        // is answered as the Server answers, and a WebSocket stays open (clause 30).
         if !self.rate.admit(&downstream.bucket) {
             self.counts.refused(Refusal::RateLimit);
             return Reply::Send(rate::unavailable(&report.instance_uid));

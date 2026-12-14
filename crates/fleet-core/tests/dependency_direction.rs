@@ -4132,7 +4132,7 @@ const FLEET_RANKS: &[&str] = &[
     "fleet::session",
 ];
 
-/// The submodules of `fleet` that only the tests build, and so have no rank (§6).
+/// The submodules of `fleet` that only the tests build, and so have no rank (§12).
 const FLEET_TEST_ONLY: &[&str] = &["fleet::fixtures"];
 
 /// The context of `fleet` that `module` lies in: the root itself, or its submodule `module` is

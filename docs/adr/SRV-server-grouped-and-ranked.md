@@ -39,7 +39,7 @@ Every module could name every other. The edges at `main` ec93524cc showed where 
 - the certificate authority, the listeners' TLS and the PKCS#11 adapter named `config` for their
   sections, while `config` named them for their defaults.
 
-The groups cut the first three. Moving each configuration section into the group that reads it
+The move of #302 cut the first three. Moving each configuration section into the group that reads it
 cut the fourth, and the group test lists no exception.
 
 [DEV-ports-and-adapters](DEV-ports-and-adapters.md) leaves the internal structure of the core

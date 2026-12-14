@@ -358,7 +358,7 @@ fn before_probation(
 /// How a start that is not enrolled enrols before anything else runs.
 enum Enrolling {
     /// With the bootstrap identity `service install --no-wait` left (CLT-install-and-uninstall
-    /// §4).
+    /// §14).
     Left(HeldBootstrapIdentity),
     /// With the enrolment token the configuration holds, read into it
     /// (SEC-enrolment-bootstrap-or-token §31).

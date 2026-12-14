@@ -121,9 +121,9 @@ pub fn client_tls_for(
 }
 
 /// The trust anchors alone, in the exempt form: it accepts a classical chain whatever ML-DSA
-/// anchor the trust holds. Only a connection that clause 11 exempts may take it: the Client's own
-/// telemetry, which only sends outward, and a package download from a third-party mirror, whose
-/// package the hybrid signatures protect; the Client has no mirror path yet
+/// anchor the trust holds. Only a connection that SEC-post-quantum-hybrid §40 exempts may take it:
+/// the Client's own telemetry, which only sends outward, and a package download from a third-party
+/// mirror, whose package the hybrid signatures protect; the Client has no mirror path yet
 /// (SEC-post-quantum-hybrid §40). A connection to the Server's origin takes
 /// [`client_tls`]. Reads no identity, so a client certificate that cannot be read does not stop it.
 ///

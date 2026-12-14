@@ -2342,10 +2342,11 @@ async fn the_ui_and_the_enrolment_api_share_their_names() {
 
 /// The Enrolments tab issues, lists and deletes enrolment tokens through the routes of
 /// SEC-enrolment-bootstrap-or-token §11, by the names they share with it, and names a pending
-/// request's token and its subject values (§5): the routes it calls, the fields it sends and shows,
-/// and the schemas the OpenAPI document gives them. The token an issue answers is shown in one
-/// element of the page, never kept in the browser's storage; the list carries no secret to show.
-/// What the page does with these is not run here: the page has no frontend toolchain to run it in.
+/// request's token and its subject values (§15): the routes it calls, the fields it sends and
+/// shows, and the schemas the OpenAPI document gives them. The token an issue answers is shown in
+/// one element of the page, never kept in the browser's storage; the list carries no secret to
+/// show. What the page does with these is not run here: the page has no frontend toolchain to run
+/// it in.
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_ui_issues_lists_and_deletes_tokens_by_the_api_s_names() {

@@ -156,9 +156,11 @@ flaky end-to-end test, on a production host a needless restart. A package offer 
 way: a repeat of the hash installed or in flight is ignored
 ([PKG-signed-packages-and-delivery §49](PKG-signed-packages-and-delivery.md)).
 
-While `server_manages_set` is true, an operator may still edit the blocks on the host, on purpose
-in an emergency or by mistake. A start that ran the edited blocks, restored the stored offer and
-reported its hash as applied would hide the edit:
+While `[supervisors] server_manages_set` is true, the Server's set of `[[supervisor]]` blocks is
+authoritative for a Client (clause 12). An apply rewrites the blocks in `supervisor.toml`, and the
+Client stores the offer in `remote-config.pb`. An operator may still edit the blocks on the host,
+on purpose in an emergency or by mistake. A start that ran the edited blocks, restored the stored
+offer and reported its hash as applied would hide the edit:
 
 - The Server takes the same offer as a report, not an apply (clause 15).
 - Nothing sends the Server's set again.
@@ -693,6 +695,7 @@ within host-set bounds, with reports that outlast restarts.
     there, as it does for an unreadable installed record.
 
 **Out of scope:**
+
 - an edit of the `[[supervisor]]` blocks made while the Client runs, which the next start finds;
 - showing the drift of a locally edited set in the fleet view beyond the status the Server already
   receives;
@@ -998,7 +1001,6 @@ None.
 - Follow-ups (by topic):
   - an editor for Supervisor sets in the Server's rudimentary UI;
   - an opt-in reap of orphaned directories;
-  - a purge option on `service uninstall`;
   - keeping chosen blocks from the Server while it manages the rest;
   - showing in the fleet view that a host keeps its set;
   - reporting a listed Supervisor's local files as its effective configuration when its process

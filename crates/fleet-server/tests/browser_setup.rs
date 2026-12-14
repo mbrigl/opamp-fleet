@@ -1,10 +1,10 @@
 //! Structural: reads the Dev Container's packages and the syntax of the browser tests' helper.
 //!
 //! The setup DEV-tests-nextest-events-chromium decides for the tests of the bundled UI: the
-//! Dev Container installs Debian's `chromium` with its other system packages (§5), and the helper
+//! Dev Container installs Debian's `chromium` with its other system packages (§16), and the helper
 //! `tests/browser/mod.rs` names the executable to chromiumoxide itself, starts Chromium with
 //! `--no-sandbox` and a profile directory of its own, and keeps chromiumoxide's default arguments
-//! (§4). The helper also names each bound chromiumoxide would default, as the convention "A test
+//! (§15). The helper also names each bound chromiumoxide would default, as the convention "A test
 //! helper names each bound a dependency waits on" of `docs/CONVENTIONS.md` asks.
 
 use std::collections::BTreeSet;
@@ -132,7 +132,7 @@ fn helper_breaks(src: &str) -> Vec<String> {
 /// The helper names the executable to chromiumoxide itself, from `CHROME` or `chromium` on
 /// `PATH`, starts Chromium with `--no-sandbox` and a profile directory of its own, and keeps the
 /// default arguments, `--disable-dev-shm-usage` among them (DEV-tests-nextest-events-chromium
-/// §4).
+/// §15).
 /// Verifies: DEV-tests-nextest-events-chromium
 #[test]
 fn the_browser_helper_names_chromium_itself_without_sandbox_and_with_the_default_arguments() {

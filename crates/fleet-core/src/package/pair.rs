@@ -65,7 +65,7 @@ pub enum PairRefusal {
 
 /// Whether `pair` is valid over `statement`: the Ed25519 half verifies against `ed25519_key` and
 /// the ML-DSA-65 half against `ml_dsa_key`. Neither alone is enough (SEC-post-quantum-hybrid
-/// §3), and both are checked, so a refusal names each half that fails.
+/// §18), and both are checked, so a refusal names each half that fails.
 ///
 /// # Errors
 /// Returns the [`PairRefusal`] that says why the pair is not valid.

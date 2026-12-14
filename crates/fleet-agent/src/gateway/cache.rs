@@ -980,9 +980,9 @@ impl PackageCache {
     /// Ends every binding of each host whose kept certificate end has passed by `now`, or, when
     /// `revoked` is given, whose certificate it says the revocation list names
     /// (CLT-modes-and-gateway-bounds §16), each host logged with how many went. Their current
-    /// offers go with them, and their removals are queued for the store. Returns the `instance_uid`
-    /// s whose bindings ended, whose routes and places upstream the caller releases, and the ticket
-    /// their removals are written under.
+    /// offers go with them, and their removals are queued for the store. Returns the
+    /// `instance_uid`s whose bindings ended, whose routes and places upstream the caller releases,
+    /// and the ticket their removals are written under.
     pub fn end_certificates(
         &self,
         now: i64,

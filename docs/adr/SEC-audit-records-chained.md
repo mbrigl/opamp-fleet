@@ -636,7 +636,7 @@ None.
   without a reachable collector loses exactly the record an outage investigation needs. The export
   of clause 15 sends a copy of the record, which the Server keeps all the same.
 - **Entries without a chain, or on the Client a separate log target without a chain.** Simpler and
-  small, but an edit or a removal is invisible. The human chose the chain for both records.
+  small, but an edit or a removal is invisible. The human chose the chain for the Client's record.
 - **Signing each entry with a key.** It proves more than a chain. But a key file would live on the
   same host as the record, so an intruder who can rewrite the record can re-sign it. With the key
   on the token, one `C_Sign` per decision puts the token in the path of every admission and makes a

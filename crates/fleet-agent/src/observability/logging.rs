@@ -624,7 +624,7 @@ pub const LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
 
 /// The filter the process starts with: `RUST_LOG` where it parses, `info` otherwise. Returns the
 /// filter and its directives, which [`RemoteLevel`] falls back to (CLT-supervisor-set-and-log-level
-/// §3).
+/// §38).
 pub fn start_filter() -> (tracing_subscriber::EnvFilter, String) {
     use tracing_subscriber::EnvFilter;
     match EnvFilter::try_from_default_env() {

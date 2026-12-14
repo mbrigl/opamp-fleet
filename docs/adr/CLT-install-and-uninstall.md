@@ -102,6 +102,8 @@ purge:
 - [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) decides which
   files a release holds and how they are attested. This record decides what the install scripts
   and the winget manifest do.
+- The `.msi` takes its settings as public properties (clause 11). So a silent install can
+  configure the endpoint and withdraw the consent.
 - [CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md) decides what the
   `.msi` delivers and runs, and
   [CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md) its properties and
@@ -245,6 +247,9 @@ same step, name it on the Windows `Path` through `current`, and remove it with a
       - `-NoSelfUpdate` passes `SELFUPDATE=0`;
       - `-FleetFiles <dir>` passes `FLEETFILES=<dir>`;
       - `-BootstrapPasswordFile <file>` passes `BOOTSTRAPPASSWORDFILE=<file>`.
+    - The proxy parameters of
+      [CLT-proxy-tunnel-in-fleet-transport §10](CLT-proxy-tunnel-in-fleet-transport.md) stand
+      beside these.
     - It asks nothing.
     - `-FleetFiles` and `-BootstrapPasswordFile` each need `-Endpoint`. Without it, the script
       refuses them before it downloads.
@@ -501,7 +506,7 @@ None.
 
 ## Enforcement
 
-The tests below carry the `Verifies:` marker of the record they verify today.
+These tests carry `Verifies: CLT-install-and-uninstall`.
 
 - In [`install_script.rs`](../../crates/fleet-tools/tests/install_script.rs):
   - `the_script_installs_the_deb_where_dpkg_exists_else_the_rpm` (clause 3);

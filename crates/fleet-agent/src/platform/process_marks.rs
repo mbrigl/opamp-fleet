@@ -62,7 +62,7 @@ fn mark_not_dumpable() -> std::io::Result<()> {
 }
 
 /// Sets the soft core limit to zero and leaves the hard one as found (SEC-client-secrets-kept-close
-/// §3), keeping what it found for the programs this process starts.
+/// §10), keeping what it found for the programs this process starts.
 #[cfg(unix)]
 fn zero_the_core_limit() -> std::io::Result<()> {
     let found = core_limit()?;

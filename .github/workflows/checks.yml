@@ -305,8 +305,8 @@ jobs:
       - name: Self-test the Rust check and its changed mode
         run: bash scripts/test-check-rust.sh
       # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
-      # found as `chromium` on PATH, so no step installs it (DEV-tests-nextest-events-chromium
-      # §5).
+      # found as `chromium` on PATH, so no step installs it
+      # (DEV-tests-nextest-events-chromium §16).
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
@@ -363,7 +363,6 @@ jobs:
       # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
-      # Verifies: CLT-install-and-uninstall
       # Verifies: CLT-install-and-uninstall
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell

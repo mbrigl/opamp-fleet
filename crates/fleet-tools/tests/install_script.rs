@@ -351,7 +351,7 @@ fn companions_without_an_endpoint_are_refused_before_any_download() {
 
 /// The rendered script names its release, carries the four checksums, and runs only from its
 /// last line; a checksum missing from the list fails the render (CLT-install-and-uninstall
-/// §1, §6).
+/// §1, §10).
 // Verifies: CLT-install-and-uninstall
 #[test]
 fn the_rendered_script_names_its_release_and_runs_only_on_its_last_line() {

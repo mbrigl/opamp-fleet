@@ -116,8 +116,8 @@ The human chose one record, written atomically through a temporary file and a re
 and `update-outcome.json`, and reads no record. The Client kept a path for them: a start read that
 marker, and a rollback to such a release wrote the outcome it reads. No host runs them any more,
 and on 2026-12-05 the human dropped the path. A host still on 0.8.8 or earlier updates to a
-release from 0.8.9 to 0.8.11 first. The same day the
-human dropped the message of its own for a `[self_update]` section, which was replaced in 0.5.1.
+release from 0.8.9 to 0.8.11 first. The same day the human dropped the message of its own for a
+`[self_update]` section, which was replaced in 0.5.1.
 
 ## Decision
 

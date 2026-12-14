@@ -496,4 +496,4 @@ Each open measure adds a row here — its number, and the observable that proves
 with the measure when it moves up into [What already holds](#what-already-holds).
 
 - **H20** — the certificates: a peer that verifies only classical chains still connects. The key
-  exchange and the signatures, taken, are held by the tests SEC-post-quantum-hybrid name.
+  exchange and the signatures, taken, are held by the tests SEC-post-quantum-hybrid names.

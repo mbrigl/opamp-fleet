@@ -2,7 +2,7 @@
 //! Operator plane (DEV-tests-nextest-events-chromium §20): a Package created and an Entry
 //! uploaded from the file input, the signing file the page writes, an `opamp-fleet-signing-v1`
 //! and an `opamp-fleet-signing-v2` file imported, and the states of both signatures the page
-//! shows. Each test fails on an error the page recorded (§7).
+//! shows. Each test fails on an error the page recorded (§18).
 
 mod browser;
 mod support;

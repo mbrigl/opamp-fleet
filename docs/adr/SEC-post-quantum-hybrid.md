@@ -38,6 +38,12 @@ signature to the Agent (`DownloadableFile.signature`, *Code Signing*), so no pee
 anything. A key pinned on every host before the computer exists cannot be talked around
 afterwards.
 
+The binaries are built with the feature for a release. `.github/workflows/release.yml` passes
+`--features post-quantum` to `fleet-agent`, `fleet-tools` and `fleet-server`, and its SBOM runs
+name four features in `PQ=`: those of `fleet-core`, `fleet-agent`, `fleet-server` and
+`fleet-tools`. `scripts/check-release-build.sh` and `scripts/check-glibc-floor.sh` build the same
+way.
+
 ### The libraries
 
 - **ring has no ML-KEM and no ML-DSA.** The `ring` provider of rustls offers X25519, P-256 and
@@ -276,7 +282,8 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
     - `libcrux-ml-kem` must be built with its default features off and `mlkem768` alone.
     - Every build must take the formally verified code: AVX2 or portable on x86_64, portable on
       aarch64. `.cargo/config.toml` must set `LIBCRUX_DISABLE_SIMD128` to `1` for every cargo
-      command run in the checkout, forced over the environment.
+      command run in the checkout, forced over the environment. The human decided this on
+      2026-12-05.
     - X25519 is the group of rustls' `ring` provider, so its checks stay those of every classical
       handshake.
     - The randomness of the key pair and of the encapsulation must come from `ring`'s system
@@ -777,8 +784,9 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
         its own (clause 43);
       - one with an issuer and serial the register holds is a twin under the adversary's key. It
         is refused at its first renewal, so no chain inherits the real certificate's root.
-    - A twin renewed before the register's key check, if any, stays in the register as it was
-      entered. Its chain keeps the root it inherited. Nothing in this record finds it.
+    - A twin renewed before the release that brought the register's key check, if any, stays in
+      the register as it was entered. Its chain keeps the root it inherited. Nothing in this
+      record finds it.
     - The retirement shuts every minted certificate out of the handshake.
     - Such an adversary can also recover a Host's classical key from its certificate. With it, the
       adversary can renew that certificate and move first, before the real host. The real host's

@@ -1368,7 +1368,7 @@ async fn post_err(client: &reqwest::Client, endpoint: &str) -> bool {
 
 /// An operator approving a request that is not pending is told so with `404`; a rejection of an id
 /// the queue does not hold is `204`, so its key is refused when it arrives, and one of an id that
-/// is no key's fingerprint is `400` (clause 10).
+/// is no key's fingerprint is `400` (SEC-enrolment-bootstrap-or-token §16).
 /// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives() {

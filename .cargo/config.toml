@@ -3,7 +3,7 @@
 
 [env]
 # libcrux-ml-kem, the ML-KEM-768 of the hybrid TLS key exchange (SEC-post-quantum-hybrid
-# §4), has its portable and AVX2 code formally verified, not its NEON code. Its build scripts, and
+# §10), has its portable and AVX2 code formally verified, not its NEON code. Its build scripts, and
 # those of libcrux-intrinsics and libcrux-sha3, turn the NEON code on for every aarch64 build
 # unless this is set, so every aarch64 build takes the verified portable code. `force` keeps an
 # environment that sets it otherwise from turning NEON back on. The test

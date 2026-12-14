@@ -27,7 +27,7 @@ issue = ["dep:time"]
 # §24; SEC-enrolment-bootstrap-or-token §4 and §26).
 pkcs12 = ["dep:p12-keystore", "dep:pkcs12", "dep:pkcs5", "dep:der", "dep:base64"]
 # ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-post-quantum-hybrid
-# §1, §3). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
+# §30, §32). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
 post-quantum = ["dep:ml-dsa", "dep:x509-cert", "ml-dsa/pkcs8", "ml-dsa/rand_core", "ml-dsa/zeroize"]
 
 [dependencies]

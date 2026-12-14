@@ -30,7 +30,7 @@ impl AppState {
     ///
     /// For a move, `moves_to` picks the issuers of the kind it moves to, and the register checks
     /// again in its write that the Host has not moved meanwhile (SEC-post-quantum-hybrid
-    /// §14). That refusal is answered [`HOST_MOVED`](crate::trust::revocation::HOST_MOVED),
+    /// §43). That refusal is answered [`HOST_MOVED`](crate::trust::revocation::HOST_MOVED),
     /// unprefixed, so the caller can tell it from a write that failed.
     fn record_issued(
         &self,
