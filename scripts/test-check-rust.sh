@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
-# Verifies: DEV-tests-run-by-nextest
-# Verifies: DEV-post-quantum-in-tls-pki
+# Verifies: DEV-tests-nextest-events-chromium
+# Verifies: SEC-post-quantum-hybrid
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates
 # named as this repository's, with the manifests, the tests and the fuzz manifest the check reads,
@@ -60,7 +60,7 @@ x509_query() {
 # post-quantum feature declares it; fleet-agent declares two wrapped kinds besides, hivevm-pki
 # `issue`, hivevm-tls `client`, hivevm-transport `response`, `client` and `server`, and
 # hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-core, hivevm-transport and
-# hivevm-opamp-connect declare no post-quantum feature (DEV-post-quantum-in-tls-pki §2);
+# hivevm-opamp-connect declare no post-quantum feature (SEC-post-quantum-hybrid §2);
 # fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3).
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
@@ -326,7 +326,7 @@ packs() { local c out=""; for c in "$@"; do out+="-p $c "; done; echo "${out% }"
 
 expected="$(printf '%s\n' "${whole[@]}")"
 # A whole run with --changed runs the same commands: one pass, no tests chosen for a second
-# (DEV-post-quantum-in-tls-pki §6).
+# (SEC-post-quantum-hybrid §6).
 expected_changed="$expected"
 branch crates/fleet-tools/src/lib.rs
 rust
@@ -478,7 +478,7 @@ done
 # second_pass — how many builds, checks, tests and lints of the run turn the feature on, by name
 # or with --all-features: a second pass of the workspace or of crates with it. Only the lints of
 # hivevm-pki and hivevm-tls per feature name it, each of that crate alone without its default
-# features (DEV-post-quantum-in-tls-pki §6).
+# features (SEC-post-quantum-hybrid §6).
 second_pass() {
   grep -E '^(build|check|nextest (run|list)|test|clippy) .*(--features [^ ]*post-quantum|--all-features)' <<< "$CALLS" \
     | grep -cvE -- '^clippy -p hivevm-(pki|tls) --all-targets --locked --no-default-features '
@@ -490,7 +490,7 @@ check "$name: no second pass with the feature" test "$(second_pass)" -eq 0
 ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 # The programs' default build is the plain build of the selection, which takes no development
-# dependency (DEV-post-quantum-in-tls-pki §6): no check of the programs of their own.
+# dependency (SEC-post-quantum-hybrid §6): no check of the programs of their own.
 ran "$name" "build --workspace --locked"
 check "$name: no check of the programs" test "$(grep -c '^check -p ' <<< "$CALLS")" -eq 0
 # In a scope, the same: one pass, and each affected program in the plain build.
@@ -618,7 +618,7 @@ not_ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-featu
 git -C "$repo" checkout -q -- crates/fleet-agent/Cargo.toml
 
 # fleet-core, hivevm-opamp, hivevm-transport and hivevm-opamp-connect have no post-quantum feature
-# (DEV-post-quantum-in-tls-pki §2): a change to one names it nowhere.
+# (SEC-post-quantum-hybrid §2): a change to one names it nowhere.
 for crate in fleet-core hivevm-opamp hivevm-transport hivevm-opamp-connect; do
   branch "crates/$crate/src/lib.rs"
   rust --changed
@@ -647,7 +647,7 @@ for f in "" issue post-quantum issue,post-quantum pkcs12; do
   ran "$name" "clippy -p hivevm-pki --all-targets --locked --no-default-features --features $f -- -D warnings"
 done
 # Its tests and doctests without the feature, which every test build of the workspace turns on
-# (DEV-post-quantum-in-tls-pki §6); a change to fleet-tools alone runs neither.
+# (SEC-post-quantum-hybrid §6); a change to fleet-tools alone runs neither.
 ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
 ran "$name" "test -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --doc"
 branch crates/fleet-tools/src/lib.rs
@@ -671,7 +671,7 @@ for f in "" client post-quantum client,post-quantum; do
   ran "$name" "clippy -p hivevm-tls --all-targets --locked --no-default-features --features $f -- -D warnings"
 done
 # Its tests and doctests without the feature, with `client`, which every test build of the
-# workspace turns on (DEV-post-quantum-in-tls-pki §6); hivevm-pki's run is not its own.
+# workspace turns on (SEC-post-quantum-hybrid §6); hivevm-pki's run is not its own.
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 ran "$name" "test -p hivevm-tls --locked --no-default-features --features client --doc"
 not_ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs12 --retries 0"
@@ -704,7 +704,7 @@ for crate in ml-dsa libcrux-ml-kem; do
     grep -qF "the build with the post-quantum feature does not link $crate" <<< "$OUT"
 done
 
-# hivevm-pki has no edge to x509-cert in the default graph (DEV-post-quantum-in-tls-pki §1): the
+# hivevm-pki has no edge to x509-cert in the default graph (SEC-post-quantum-hybrid §1): the
 # crates that depend on each x509-cert of that graph directly are read, and the version hivevm-pki
 # takes with the feature, reached through p12-keystore alone, passes.
 branch crates/fleet-tools/src/lib.rs
@@ -819,7 +819,7 @@ check "$name: it says the check cannot run" \
 # ----------------------------------------------------------
 
 # The normal graph of hivevm-opamp-connect alone, with both sides, is read in every scope, and fails
-# the run when it names hivevm-pki: hivevm-opamp-connect never links it (DEV-post-quantum-in-tls-pki
+# the run when it names hivevm-pki: hivevm-opamp-connect never links it (SEC-post-quantum-hybrid
 # §2).
 branch docs/a.md
 rust --changed
@@ -1097,7 +1097,7 @@ crate "$real/crates/hivevm-archive" hivevm-archive <<'TOML'
 pack = []
 TOML
 # The programs' feature forwards to hivevm-pki's and hivevm-tls's, and their development
-# dependencies turn it on, as DEV-post-quantum-in-tls-pki §3 and §6 decide.
+# dependencies turn it on, as SEC-post-quantum-hybrid §3 and §6 decide.
 fwd='post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]'
 dev='[dev-dependencies]
 hivevm-pki = { path = "../hivevm-pki", features = ["issue", "post-quantum"] }

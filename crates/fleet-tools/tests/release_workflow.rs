@@ -1276,9 +1276,9 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
 
 /// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
 /// the Server, and the SBOMs that describe them name the same features, those of the three
-/// programs and of no other crate (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki
+/// programs and of no other crate (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid
 /// §3).
-/// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
     let workflow = workflow();
@@ -1325,8 +1325,8 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
 
 /// The supply-chain gate checks exactly the targets the release builds: `deny.toml`'s
 /// `[graph] targets` names the rows of the build matrix, no more and no fewer
-/// (SEC-key-exchange-hybrid-ml-kem §9).
-/// Verifies: SEC-key-exchange-hybrid-ml-kem
+/// (SEC-post-quantum-hybrid §15).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
     let mut built: Vec<String> = matrix_rows(&workflow())
@@ -1357,9 +1357,9 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
 
 /// The post-quantum feature the release builds each shipped program with forwards to `hivevm-pki`
 /// and `hivevm-tls` alone, the two crates whose code changes with it
-/// (DEV-post-quantum-in-tls-pki §3). Through `hivevm-tls` it turns on the hybrid TLS key exchange,
-/// so every release artifact offers X25519MLKEM768 (SEC-key-exchange-hybrid-ml-kem §7).
-/// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
+/// (SEC-post-quantum-hybrid §3). Through `hivevm-tls` it turns on the hybrid TLS key exchange,
+/// so every release artifact offers X25519MLKEM768 (SEC-post-quantum-hybrid §13).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn the_post_quantum_feature_of_each_shipped_program_forwards_to_hivevm_pki_and_hivevm_tls_alone() {
     for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
@@ -1381,8 +1381,8 @@ fn the_post_quantum_feature_of_each_shipped_program_forwards_to_hivevm_pki_and_h
 /// Every cargo command run in the checkout keeps libcrux-ml-kem on its formally verified portable
 /// code on aarch64: `.cargo/config.toml` sets `LIBCRUX_DISABLE_SIMD128`, forced over the
 /// environment, and the release runs cargo from the checkout's root, where cargo reads that file
-/// (SEC-key-exchange-hybrid-ml-kem §4).
-/// Verifies: SEC-key-exchange-hybrid-ml-kem
+/// (SEC-post-quantum-hybrid §10).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn cargo_config_keeps_libcrux_off_its_unverified_neon_code() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml");

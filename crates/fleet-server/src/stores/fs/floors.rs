@@ -44,7 +44,7 @@ impl FsFloorStore {
 }
 
 /// One floor as the file holds it, the signatures in hex. The ML-DSA-65 one is written only when
-/// the floor carries one (PKG-signatures-hybrid-ml-dsa §12), so a file of floors without one is
+/// the floor carries one (SEC-post-quantum-hybrid §27), so a file of floors without one is
 /// what the release before wrote; that release refuses a file that names it.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

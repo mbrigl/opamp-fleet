@@ -82,17 +82,17 @@ tag, a mutable reference accepted with its risk in
 ## Fleet trust model
 
 **Admission is a fleet-wide trust boundary; within it the host is the only bound between Agents**
-([SEC-bootstrap-certificates-and-enrolment §11](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
+([SEC-enrolment-bootstrap-or-token §17](docs/adr/SEC-enrolment-bootstrap-or-token.md),
 [SEC-admission-bootstrap-ca-optional §12](docs/adr/SEC-admission-bootstrap-ca-optional.md),
 and
-[CLT-modes-and-gateway §18](docs/adr/CLT-modes-and-gateway.md)). A peer reaches the OpAMP
-endpoint by proving *fleet membership* with a client certificate
+[CLT-modes-and-gateway-bounds §18](docs/adr/CLT-modes-and-gateway-bounds.md)). A peer reaches the
+OpAMP endpoint by proving *fleet membership* with a client certificate
 in the TLS handshake, the one proof the Agent plane admits by. The certificate also names the
 **host** it was issued to, and an
 `instance_uid` first reported with one host's certificate is not spoken for by another's: such a
 reporter is re-keyed to an identity of its own. A certificate is not bound to one `instance_uid`,
 which is self-asserted and which the Server may re-key, and a Gateway
-([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)) forwards many
+([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)) forwards many
 Agents' reports under its own certificate.
 
 The consequence, which is a design property rather than a defect: **a host marked as a Gateway, or

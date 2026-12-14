@@ -51,7 +51,7 @@ admission, except the runs on the endpoint as it ships:
   Server, and our Client against an `opamp-go` Server accepting only those. The test build carries
   the `post-quantum` feature and Go offers X25519MLKEM768 first, so only these meet our ends with
   the key exchange of a build without the feature
-  ([DEV-post-quantum-in-tls-pki](../docs/adr/DEV-post-quantum-in-tls-pki.md));
+  ([SEC-post-quantum-hybrid](../docs/adr/SEC-post-quantum-hybrid.md));
 - `agent_disconnect` on a graceful stop of our Client. The other direction is not decided:
   `opamp-go`'s plain-HTTP Client sends no `agent_disconnect` (an oracle gap), and over WebSocket
   the goodbye and the closing socket mark the Agent disconnected alike.

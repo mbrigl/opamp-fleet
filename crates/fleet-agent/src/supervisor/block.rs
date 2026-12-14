@@ -27,7 +27,7 @@ pub struct Resolved<'a> {
 ///
 /// What the core resolves — the program, the Agent type, the Endpoint port and the timings — is
 /// checked here, so a Server-delivered set carrying a value its kind supplies is refused before a
-/// running process is touched (CLT-server-manages-set-and-logging), exactly as a bad plugin setting is. So is a name whose
+/// running process is touched (CLT-supervisor-set-and-log-level), exactly as a bad plugin setting is. So is a name whose
 /// directory would be one of the Client's own ([`ClientConfig::check_supervisor_dir`]).
 pub fn resolve<'a>(
     config: &ClientConfig,
@@ -53,10 +53,10 @@ pub fn resolve<'a>(
 /// Pinning the Supervisor Endpoint's port is a decision only where something connects to it
 /// (CLT-plugins-act-through-the-core).
 ///
-/// The Endpoint itself is bound for every Supervisor and stays that way (CLT-modes-and-gateway) — what is
-/// refused is *naming* its port for a kind whose Managed Process speaks no OpAMP, where the value
-/// would read as configuration and do nothing. `0` is not refused: it is the default written out,
-/// and refusing a no-op teaches nobody anything.
+/// The Endpoint itself is bound for every Supervisor and stays that way
+/// (CLT-modes-and-gateway-bounds) — what is refused is *naming* its port for a kind whose Managed
+/// Process speaks no OpAMP, where the value would read as configuration and do nothing. `0` is not
+/// refused: it is the default written out, and refusing a no-op teaches nobody anything.
 pub fn check_endpoint_port(block: &SupervisorBlock, plugin: &dyn Plugin) -> Result<(), String> {
     if block.endpoint_port != 0 && !plugin.defaults().endpoint_port {
         return Err(format!(
@@ -219,7 +219,7 @@ pub struct Timing {
     pub retain_previous: Duration,
 }
 
-/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-agent-and-gateway-measures): the
+/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-client-measures): the
 /// kind's, the block's, else the program's file name.
 ///
 /// The file-name fallback is what the operator already wrote in this very block; it is read from

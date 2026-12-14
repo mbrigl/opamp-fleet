@@ -1,9 +1,9 @@
-# SEC-append-only-audit-record: An append-only audit record of every security decision, one hash chain per lease, its heads signed with the audit key on the token, exportable
+# SEC-audit-records-chained: The Server and the Client each keep a hash-chained audit record of their security decisions
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** the audit port in `crates/fleet-server/src/domain/audit.rs`, its writer and `verify` in `crates/fleet-server/src/stores/audit_log.rs`, its filesystem adapter in `crates/fleet-server/src/stores/fs/audit.rs` and every database adapter beside it, the checkpoints in `crates/fleet-server/src/stores/checkpoint.rs` and `crates/fleet-server/src/stores/postgres/checkpoint.rs`, their column, index and head row in the PostgreSQL schema, the signer port for checkpoints and its PKCS#11 adapter, the advisory lock that elects the signer on PostgreSQL and the connection it is held on, the audit key label each lease records and its startup check in the PostgreSQL adapters, the export in `crates/fleet-server/src/stores/audit_export.rs` and the OpenTelemetry crates it adds to the Server in `crates/fleet-server/Cargo.toml`, every place in `crates/fleet-server/src/` that admits or refuses a peer, issues or revokes a certificate, takes an operator's act or records a package outcome, `server audit-verify`, `server pki status` and the shutdown in `crates/fleet-server/src/main.rs`, the take of a lease in `crates/fleet-server/src/stores/postgres/lease.rs` where it opens and closes chains, the `[audit]` and `[audit.export]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, and every document that tells an operator how to check the record or what to keep of it
+- **Applies to:** the Server's audit port in `crates/fleet-server/src/domain/audit.rs`, its writer and `verify` in `crates/fleet-server/src/stores/audit_log.rs`, its filesystem adapter in `crates/fleet-server/src/stores/fs/audit.rs` and every database adapter beside it, the checkpoints in `crates/fleet-server/src/stores/checkpoint.rs` and `crates/fleet-server/src/stores/postgres/checkpoint.rs`, their column, index and head row in the PostgreSQL schema, the signer port for checkpoints and its PKCS#11 adapter, the advisory lock that elects the signer on PostgreSQL and the connection it is held on, the audit key label each lease records and its startup check in the PostgreSQL adapters, the export in `crates/fleet-server/src/stores/audit_export.rs` and the OpenTelemetry crates it adds to the Server in `crates/fleet-server/Cargo.toml`, every place in `crates/fleet-server/src/` that admits or refuses a peer, issues or revokes a certificate, takes an operator's act or records a package outcome, `server audit-verify`, `server pki status` and the shutdown in `crates/fleet-server/src/main.rs`, the take of a lease in `crates/fleet-server/src/stores/postgres/lease.rs` where it opens and closes chains, the `[audit]` and `[audit.export]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the Client's audit module `crates/fleet-agent/src/observability/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places where the Client takes a decision its record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/observability/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator how to check either record, what to keep of it, or what a Client records about itself
 
 ## Context
 
@@ -14,16 +14,25 @@ Every security measure of the Server decides something about a peer:
 - a certificate issued or renewed;
 - a revocation and the sessions it ended
   ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
 - a rollout ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md));
 - a package outcome an Agent reports
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)).
 
+The Client takes security decisions of its own:
+
+- it refuses a package whose signature, version or floor does not hold;
+- it rolls a self-update back, or commits it;
+- it refuses a remote configuration, or finds the Supervisor set edited at start;
+- it enrols, renews its certificate, or raises its log level on the Server's word.
+
 Without a record of their own these leave log lines at best. Those are mixed with everything else,
 kept as long as whatever collects the log keeps them, and changeable by whoever can write the log.
-None of the decisions is then demonstrable afterwards. An investigation cannot say who was admitted
-when, who approved a host, or whether a record was removed. It needs exactly one record per
-decision, refusals included, and the refusals are the half that is easy to omit.
+The Client's log rotates and is meant for reading, and nothing in it tells a line removed or
+changed. None of the decisions is then demonstrable afterwards. An investigation cannot say who
+was admitted when, who approved a host, whether a record was removed, or what a Client decided and
+in which order. It needs exactly one record per decision, refusals included, and the refusals are
+the half that is easy to omit.
 
 The Agent plane admits by client certificate alone
 ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). There is no fleet
@@ -37,7 +46,7 @@ quietly edit is worth little against exactly that intruder. A record whose entri
 hash of the one before at least makes an edit or a removal visible to whoever checks it against a
 copy taken earlier.
 
-Two forces bound the design:
+Two forces bound the Server's design:
 
 - A refused admission is the cheapest thing a remote peer can cause. A record per refusal must not
   let a flood fill the disk. Q-2 asks that every queue a peer can grow is capped: the channel to
@@ -48,8 +57,8 @@ Two forces bound the design:
   set. The specification's *Threats & Forbidden Actions* name that credential for protection.
   Neither may reach the record.
 
-Where the record is kept, in files or in PostgreSQL, its permissions, how it is written and how
-long it goes back are part of the Server's state and its stores
+Where the Server's record is kept, in files or in PostgreSQL, its permissions, how it is written
+and how long it goes back are part of the Server's state and its stores
 ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)). On the filesystem store the
 files live under `data_dir/audit/` and rotate by size
 ([SRV-state-stores-contract-pair §12](SRV-state-stores-contract-pair.md)): a file that reaches
@@ -108,14 +117,18 @@ The chains stand without the checkpoints: a Server without a token keeps them, a
 record. A reader would expect a key file to stand in for the token, or a signature on every entry;
 neither does (clause 14, *Alternatives considered*).
 
+The Server's record holds what the Server decides and the package outcomes a Client reports, not
+the Client's other decisions. On a host, the host's administrator can rewrite any file the Client
+writes, and can read any key the Client holds. A chain on the host cannot stop a rewrite. It makes
+a partial edit, a removed entry or a cut-off end visible. That is the same bar the Server's
+filesystem chain sets without its signed checkpoints (clause 3, clause 14).
+
 ## Decision
 
-We will append one JSON object per security decision to the Server's audit record, each carrying
-the SHA-256 of the entry before it in one chain per lease on PostgreSQL or the one chain of the
-filesystem store, emit it as a `tracing` event with the target `audit` and export it where
-configured, bound the refusals by aggregation, let `server audit-verify` walk every chain, and
-sign a checkpoint of every chain's head about once a minute with the audit key on the PKCS#11
-token.
+We will have the Server and each Client append every security decision to an append-only audit
+record whose entries each carry the SHA-256 of the one before.
+
+Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's.
 
 1. **One entry per decision, refusals included.** The Server writes an entry for:
    - admission on `/v1/opamp` and on the download route: admitted, refused, throttled. A refusal
@@ -138,7 +151,7 @@ token.
      - every refused or throttled operator sign-in;
    - packages: a rollout, and each package outcome an Agent reports, installed or failed.
 
-2. **What an entry holds.**
+2. **What a Server entry holds.**
    - `seq`: a counter from 1 within its chain that never repeats there.
    - `time`: RFC 3339, UTC.
    - `event`: a fixed name such as `admission.refused`.
@@ -157,7 +170,7 @@ token.
    256 bytes. A user name or a path can come from a peer that was not admitted, and must not be
    able to fill the record.
 
-3. **The chains.**
+3. **The Server's chains.**
    - Each Server process writes the entries of its decisions through one writer thread of its own.
      The thread takes them from the channel of clause 5 in the order the decisions were taken.
      [SRV-state-stores-contract-pair §12](SRV-state-stores-contract-pair.md) says where the entries
@@ -218,7 +231,7 @@ token.
    when the second ends. A flood of refusals therefore costs at most ten lines and a count per
    address and second, and every refusal is still accounted for.
 
-5. **Writing never blocks admission on a slow disk, and never fails silently.**
+5. **The Server's writing never blocks admission on a slow disk, and never fails silently.**
    - Entries go through a bounded channel of 10 000 to the writer thread. A decision goes ahead once
      its entry is queued.
    - When the channel is full, the Server refuses admission and every operator act with `503`, and
@@ -258,10 +271,10 @@ token.
    - The Server never takes a security decision without its record queued. But for those
      refusals, a record that is lost is never lost silently.
 
-6. **The log carries it too.** The Server also emits every entry as a `tracing` event with the
-   target `audit`, the same fields, at `info`. A log collector therefore receives it without reading
-   the store. The record is the chains of clause 3, one per lease on PostgreSQL, stored in files or
-   in PostgreSQL where the Server keeps its state. The log is a copy.
+6. **The Server's log carries the record too.** The Server also emits every entry as a `tracing`
+   event with the target `audit`, the same fields, at `info`. A log collector therefore receives it
+   without reading the store. The record is the chains of clause 3, one per lease on PostgreSQL,
+   stored in files or in PostgreSQL where the Server keeps its state. The log is a copy.
 
 7. **A chain that ended is told apart from one that was cut.**
    - A closed chain ends with `audit.chain_closed`, and its chain record holds that entry's hash.
@@ -345,10 +358,10 @@ token.
      checked.
 
 10. **The audit key signs a checkpoint that names the head of every chain.** `[audit] key_label`
-    names a key on the token that signs checkpoints of the heads of every audit chain. Clauses 10
-    to 14 decide what a checkpoint holds, when and by which process it is signed, where it is kept,
-    and how `server audit-verify` checks it. A checkpoint is the audit entry `audit.checkpoint`. It
-    carries the fields of every entry (clause 2) and these:
+    names a key on the token that signs checkpoints of the heads of every audit chain of the
+    Server. Clauses 10 to 14 decide what a checkpoint holds, when and by which process it is
+    signed, where it is kept, and how `server audit-verify` checks it. A checkpoint is the audit
+    entry `audit.checkpoint`. It carries the fields of every entry (clause 2) and these:
     - `checkpoint_seq`, a counter from 1 across the whole record that never repeats, and
       `checkpoint_prev`, the SHA-256, hex, of the previous checkpoint entry as written, or 64 zeros
       for the first;
@@ -368,9 +381,9 @@ token.
       signature.
 
     The entry is the audit entry that
-    [SEC-admission-bootstrap-ca-optional §38](SEC-admission-bootstrap-ca-optional.md) asks for every
-    signature. It chains as any other entry: its `prev` covers it, and the next entry covers its
-    hash. Checkpoints are rotated and pruned with the record:
+    [SEC-admission-bootstrap-ca-optional §38](SEC-admission-bootstrap-ca-optional.md) asks for
+    every signature. It chains as any other entry: its `prev` covers it, and the next entry covers
+    its hash. Checkpoints are rotated and pruned with the record:
     - An `audit.rotated` or `audit.pruned` entry that removes checkpoints names, besides what it
       names of the entries, the `checkpoint_seq` and the hash of the last checkpoint it removed.
     - A prune removes no checkpoint while an older one is still held in a chain it does not prune
@@ -447,8 +460,8 @@ token.
     - Every head any checkpoint names, not only the newest one's, is in the store. Its chain reaches
       at least the `seq` it names and has at that `seq` the hash it names. The exception is a part
       whose removal a signed removal recorded
-      ([SRV-state-stores-contract-pair §12](SRV-state-stores-contract-pair.md)). A chain whose first
-      entries are gone begins right after the last entry a signed removal names.
+      ([SRV-state-stores-contract-pair §12](SRV-state-stores-contract-pair.md)). A chain whose
+      first entries are gone begins right after the last entry a signed removal names.
     - An entry written more than three intervals after the newest checkpoint, with no
       `audit.checkpoint_failed` between, fails as an unsigned tail. A running signer would have
       covered it.
@@ -466,7 +479,7 @@ token.
     non-zero on any failure. Without `--audit-key` it checks the chains alone and says that it
     checked no signature.
 
-14. **Without a token, the chains are the record.**
+14. **Without a token, the Server's chains are the record.**
     - Without `[audit] key_label` the Server writes no checkpoint. The record is then the chains of
       clauses 3 and 7 alone.
     - The Server logs at startup, at `warn`, that the audit record's heads are not signed.
@@ -476,14 +489,14 @@ token.
       checkpoints. A record whose checkpoints were removed whole therefore does not pass as one
       that never had them.
 
-15. **The audit record may be exported, off by default.**
+15. **The Server's audit record may be exported, off by default.**
     - `[audit.export]` names an OTLP/HTTP endpoint. The Server sends every entry to it as an OTLP
       log record.
     - The export is an outbound connection of
-      [SEC-tls13-bounded-input-capped-waits §21](SEC-tls13-bounded-input-capped-waits.md). The
+      [SEC-tls13-transports-bounded §12](SEC-tls13-transports-bounded.md). The
       configuration names it, and this clause decides its purpose.
     - It runs over TLS 1.3 by the provider of
-      [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md). It runs
+      [SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md). It runs
       in plaintext only to a loopback endpoint.
     - The section has two keys:
       - `endpoint` is `https://`, or `http://` to a loopback IP literal alone;
@@ -498,7 +511,7 @@ token.
     - PostgreSQL may hold an entry to try again (clause 5). The Server exports such an entry once
       it is written.
     - The Server encodes and sends the records with the OpenTelemetry crates of the Client's own
-      telemetry ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
+      telemetry ([CLT-client-measures](CLT-client-measures.md)).
     - A queue of the export's own holds 2048 entries, a named constant. The export retries on its
       own and never blocks a decision.
     - The Server counts each entry the export drops while its queue is full. It writes the count as
@@ -530,11 +543,56 @@ token.
     - Where it is still at the bound, it forgets all of them.
     - A forgotten peer is recorded again at its next admission.
 
+18. **The Client writes one entry per decision.** The Client writes an entry for:
+    - a package refused, with the check that refused it;
+    - a self-update staged, committed, rolled back, retried, or failed;
+    - a remote configuration refused, and a Supervisor set found edited at start;
+    - an enrolment completed, a certificate renewed, and a renewal refused;
+    - a log level raised by the Server, and its fall back;
+    - a panic found at start.
+
+19. **What a Client entry holds.**
+    - `seq`, a counter from 1 that never repeats;
+    - `time`, RFC 3339 in UTC;
+    - `event`, a fixed name such as `package.refused`;
+    - `outcome`;
+    - the Agent it concerns, by Supervisor name or `client`;
+    - event-specific fields;
+    - `prev`, the SHA-256 in hex of the previous entry as written.
+
+    No entry holds a secret in any form. The Client cuts a text field at 256 bytes.
+
+20. **The Client's record is a file of JSON lines.**
+    - It lives in `<state dir>/audit/` as `audit.<n>.jsonl`.
+    - A file past 10 MiB is closed, and the next entry starts `audit.<n+1>.jsonl`.
+    - The first entry of a file carries the hash of the previous file's last entry. The first file
+      ever starts from 64 zeros.
+    - The Client keeps the last 10 files. It records the removal of the oldest as an entry
+      `audit.file_dropped` that names the last hash of the dropped file.
+
+21. **The Client repairs a torn end on the record.**
+    - At start the Client reads the end of the newest file. It takes `seq` from the last whole entry
+      and chains on from the last line as it stands.
+    - A last line that is not a whole entry is kept and closed with a newline.
+    - The next entry records `audit.chain_broken`. It names as `last_whole` the hash of the last
+      whole entry before the torn line.
+
+22. **`supervisor audit verify` walks the Client's chain.**
+    - It reads the files in order, from the first one kept.
+    - It exits 0 when every `prev` and every `seq` holds. A dropped file and a repaired torn end
+      hold as clauses 20 and 21 describe them.
+    - Otherwise it exits 1 and names the first file and line that break the chain.
+
+23. **A failed write costs the Client nothing.**
+    - When an entry cannot be written, the Client logs a warning and takes the decision anyway.
+    - Each entry is also a `tracing` event with the target `audit`.
+
 **Out of scope:**
 
-- An audit record on the Client, which
-  [SEC-client-audit-record-chained](SEC-client-audit-record-chained.md) decides.
-- Shipping the record to a remote store other than the export of clause 15.
+- Sending the Client's record to the Server.
+- A signed checkpoint on the Client, which needs a key the host's administrator cannot read.
+- The decisions of a Managed Process.
+- Shipping the Server's record to a remote store other than the export of clause 15.
 - Signing individual entries, and signing with a key outside a PKCS#11 token.
 - A REST route to read the record or its checkpoints.
 - Retention by age on the filesystem store.
@@ -548,13 +606,17 @@ token.
 - The token itself, its `[pkcs11]` section and SoftHSM2, which
   [SEC-admission-bootstrap-ca-optional §35](SEC-admission-bootstrap-ca-optional.md) to
   [SEC-admission-bootstrap-ca-optional §41](SEC-admission-bootstrap-ca-optional.md) decide.
-- Where the record is kept, its permissions, its writing, and how long it goes back, which are
-  [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
+- Where the Server's record is kept, its permissions, its writing, and how long it goes back,
+  which are [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
 - Reading the record on the Operator plane. Without a rights model every operator who passes the
   guard would read it, where a rights model would keep it from those who only read or prepare.
 - A chain for each run of a local command that changes state, such as `server revoke <serial>` or
   `server enrolment close`. Such a run holds no lease, and its authentication is shell access on a
   Server host.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -573,7 +635,8 @@ token.
 - **OTLP logs to a collector instead of a record of the Server's own.** Central, but a Server
   without a reachable collector loses exactly the record an outage investigation needs. The export
   of clause 15 sends a copy of the record, which the Server keeps all the same.
-- **Entries without a chain.** Simpler, but an edit or a removal is invisible.
+- **Entries without a chain, or on the Client a separate log target without a chain.** Simpler and
+  small, but an edit or a removal is invisible. The human chose the chain for both records.
 - **Signing each entry with a key.** It proves more than a chain. But a key file would live on the
   same host as the record, so an intruder who can rewrite the record can re-sign it. With the key
   on the token, one `C_Sign` per decision puts the token in the path of every admission and makes a
@@ -581,10 +644,16 @@ token.
   that minute.
 - **Dropping refusals under load.** Cheaper, but an attack is exactly when refusals matter;
   aggregation keeps the count.
-- **The Client's decisions in this record.** The Client reports its package outcomes to the
-  Server, which records them. Its other decisions stay on the host, in a record of its own
-  ([SEC-client-audit-record-chained](SEC-client-audit-record-chained.md)), since a report of each
-  would need a protocol extension.
+- **The Client's decisions in the Server's record, each reported to the Server.** The Server's
+  record would hold them out of the host's reach. The Client reports its package outcomes to the
+  Server, which records them. A report of each other decision needs a protocol extension, which the
+  project does not make, or a second channel. Rejected; the Client's other decisions stay on the
+  host, in the record of clauses 18 to 23.
+- **Signed checkpoints on the Client, as the Server has.** A key on the host is readable by the
+  host's administrator, the one the chain is to hold to account. It adds a key without adding
+  proof.
+- **Doing nothing on the Client.** After an incident on a host, the order of the Client's decisions
+  rests on a log that anyone could have edited.
 - **One chain for the whole record, whatever the store, serialised in the database.** It keeps one
   sequence. But two writers cannot extend one chain without serialising every security decision of
   the fleet on one lock across processes, and the order it records is the database's commit order
@@ -655,7 +724,7 @@ token.
   record, and never to record secrets.
 - [JSON Lines](https://jsonlines.org/); [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339).
 - Hash-chained logs as in [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962) (Certificate
-  Transparency), in their simplest linear form.
+  Transparency), in their simplest linear form, which make a removal visible.
 - [Certificate Transparency, RFC 9162](https://www.rfc-editor.org/rfc/rfc9162): many independent
   append-only logs, each verified on its own, with signed tree heads as checkpoints and as the
   anchor outside the log. Their comparison outside the log is what detects a log that was cut or
@@ -667,6 +736,9 @@ token.
   3.1](https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.1/pkcs11-spec-v3.1.html): `CKM_ECDSA`
   and its `r || s` signature.
 - RFC 5480 and RFC 5758: the DER `ECDSA-Sig-Value` a checkpoint's `sig` carries.
+- systemd-journald's Forward Secure Sealing, a local tamper-evident log:
+  <https://www.freedesktop.org/software/systemd/man/latest/journalctl.html>.
+- The Server's filesystem chain (clause 3), the model of the Client's record.
 - The code: `AuditStore`, `Limits`, the writer and `verify` in
   `crates/fleet-server/src/stores/audit_log.rs`, the filesystem adapter in
   `crates/fleet-server/src/stores/fs/audit.rs`, and `audit_verify` in
@@ -674,9 +746,11 @@ token.
 
 ## Consequences
 
-- Positive: an incident becomes an investigation. The record says who was admitted, refused,
-  enrolled, approved, issued, revoked and rolled out to, when and by whom, with an edit or a removal
-  visible against an earlier copy.
+- Positive: an incident becomes an investigation. The Server's record says who was admitted,
+  refused, enrolled, approved, issued, revoked and rolled out to, when and by whom, with an edit or
+  a removal visible against an earlier copy.
+- Positive: after an incident on a host, `supervisor audit verify` shows whether the Client's
+  record of its decisions is whole, and the record shows their order.
 - Positive: several Server instances write the record without waiting on each other, and each
   chain is verified on its own.
 - Positive: the filesystem store keeps one chain in files that rotate by size, verified file by
@@ -714,13 +788,16 @@ token.
   [SEC-admission-bootstrap-ca-optional §38](SEC-admission-bootstrap-ca-optional.md).
 - Negative / trade-offs: a checkpoint entry a minute while the fleet is busy, and a read of every
   chain's head per checkpoint on PostgreSQL.
-- Follow-ups: reading the record through the REST API; handing checkpoints to a witness or
+- Negative / trade-offs: on a host, an administrator who rewrites the whole chain from its first
+  kept file leaves no trace in the Client's record, and neither does one who deletes the directory.
+  The Client's record takes up to 100 MiB of the state directory.
+- Follow-ups: reading the Server's record through the REST API; handing checkpoints to a witness or
   transparency log; a glossary entry for the checkpoint; a token file with which the Server
   authenticates to the export's receiver.
 
 ## Enforcement
 
-Tests that carry `Verifies: SEC-append-only-audit-record`, against SoftHSM2
+Tests that carry `Verifies: SEC-audit-records-chained`, against SoftHSM2
 ([SEC-admission-bootstrap-ca-optional §39](SEC-admission-bootstrap-ca-optional.md)) where a token
 is needed:
 
@@ -876,7 +953,7 @@ is needed:
     `crates/fleet-server/src/stores/postgres/audit.rs` test
     `the_export_is_handed_every_line_once_it_is_in_a_chain`.
 
-Further tests carry `Verifies: SEC-append-only-audit-record`:
+Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
 
 -
   [`crates/fleet-server/src/stores/audit_log.rs`](../../crates/fleet-server/src/stores/audit_log.rs):
@@ -989,3 +1066,46 @@ receiver or many polling peers can grow:
   `a_full_queue_drops_counts_and_writes_the_count_into_the_record` (clause 15);
 - [`agent_cases.rs`](../../crates/fleet-server/src/agent_plane/agent_cases.rs):
   `the_plain_http_peers_remembered_as_recorded_are_bounded` (clause 17).
+
+Tests that carry `Verifies: SEC-audit-records-chained`:
+
+-
+  [`crates/fleet-agent/src/observability/audit.rs`](../../crates/fleet-agent/src/observability/audit.rs):
+  - `each_entry_chains_on_the_one_before` (clauses 19, 20);
+  - `a_full_file_hands_the_chain_to_the_next` and `dropping_the_oldest_file_is_on_the_record`
+    (clause 20);
+  - `a_torn_last_line_is_kept_and_closed_by_a_chain_broken_entry` (clause 21);
+  - `verify_names_the_first_line_that_breaks_the_chain` (clause 22);
+  - `a_failed_write_is_a_warning` (clause 23).
+-
+  [`crates/fleet-agent/src/packages/update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
+  `a_rollback_is_on_the_audit_record` (clause 18).
+- [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
+  `a_refused_signature_is_on_the_audit_record` (clause 18).
+
+Further tests carry `Verifies: SEC-audit-records-chained` (clauses 18 to 23):
+
+-
+  [`crates/fleet-agent/src/observability/audit.rs`](../../crates/fleet-agent/src/observability/audit.rs):
+  `a_name_with_a_leading_zero_or_a_sign_is_no_file_of_the_record` and
+  `an_agents_refusals_are_written_through_the_port`.
+- [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
+  `a_queued_download_below_a_floor_raised_since_is_refused` and
+  `every_supervisor_records_its_refusals_on_the_audit_record`.
+-
+  [`crates/fleet-agent/src/observability/logging.rs`](../../crates/fleet-agent/src/observability/logging.rs):
+  `a_raised_level_and_its_fall_back_are_on_the_audit_record`.
+- [`crates/fleet-agent/src/reconfigure.rs`](../../crates/fleet-agent/src/reconfigure.rs):
+  `a_drift_at_start_is_on_the_audit_record` and `a_refused_configuration_is_on_the_audit_record`.
+- [`crates/fleet-agent/src/service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs):
+  `a_found_panic_is_on_the_audit_record`.
+- [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
+  `a_refused_package_offer_is_on_the_audit_record` and
+  `a_refused_remote_configuration_is_on_the_audit_record`.
+- [`crates/fleet-agent/tests/runtime_wiring.rs`](../../crates/fleet-agent/tests/runtime_wiring.rs):
+  `the_client_records_a_refused_offer_on_its_audit_record`.
+- [`crates/fleet-core/src/audit_chain.rs`](../../crates/fleet-core/src/audit_chain.rs):
+  `a_line_hashes_to_its_sha256_and_the_genesis_is_as_long`.
+
+**Not mechanically decidable:** whether a new security decision of the Client writes an entry
+(clause 18). Review decides it.

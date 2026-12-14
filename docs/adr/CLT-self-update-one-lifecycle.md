@@ -17,7 +17,7 @@ Other ADRs decide the machinery around a self-update:
 
 - the versioned side-by-side layout with its `current` pointer, the per-version `manifest.toml`
   and the restart-on-failure registration
-  ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md),
+  ([CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md),
   [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md));
 - the verified download and the archive handling of package delivery
   ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) to
@@ -112,10 +112,11 @@ Server is owed, a retry, and an echo. Kept in separate files, the order of their
 a crash leaves, and the reviews of the self-update path found several windows that order left open.
 The human chose one record, written atomically through a temporary file and a rename.
 
-**Hosts on old releases.** 0.8.8 writes and reads `update-marker.json` and `update-outcome.json`,
-and reads no record. The Client kept a path for it: a start read that marker, and a rollback to
-0.8.8 wrote the outcome it reads. No host runs 0.8.8 any more, and on 2026-12-05 the human dropped
-the path. A host still on 0.8.8 updates to a release from 0.8.9 to 0.8.11 first. The same day the
+**Hosts on old releases.** Every release from 0.5 to 0.8.8 writes and reads `update-marker.json`
+and `update-outcome.json`, and reads no record. The Client kept a path for them: a start read that
+marker, and a rollback to such a release wrote the outcome it reads. No host runs them any more,
+and on 2026-12-05 the human dropped the path. A host still on 0.8.8 or earlier updates to a
+release from 0.8.9 to 0.8.11 first. The same day the
 human dropped the message of its own for a `[self_update]` section, which was replaced in 0.5.1.
 
 ## Decision
@@ -137,7 +138,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
    - It has its own `instance_uid`, health and `service.version`. The version is the baked one
      ([OPS-cargo-decides-product-version §5](OPS-cargo-decides-product-version.md)).
    - Its Agent type is `supervisor`
-     ([CLT-installed-service-capped-log §4](CLT-installed-service-capped-log.md)).
+     ([CLT-installed-service-and-layout §4](CLT-installed-service-and-layout.md)).
 
    A Client that supervises something is thus visible in its own fleet. Nobody has to ask which
    Client version a host runs.
@@ -158,7 +159,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
      `supervisor` (clause 1). The Client Agent reports this constant as `service.name`.
    - A Server therefore offers this Client's package under the name the Client reports. That name
      is the same in every variant build, whatever its product name. One published Package serves
-     them all ([CLT-installed-service-capped-log §3](CLT-installed-service-capped-log.md)).
+     them all ([CLT-installed-service-and-layout §3](CLT-installed-service-and-layout.md)).
    - While the consent stands and `verification_key` is set, the Client Agent declares
      `AcceptsPackages` and `ReportsPackageStatuses`.
    - The Client Agent then **refuses any offered top-level package whose name is not its Agent
@@ -178,7 +179,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
 3. **Every install path can withdraw the consent, none asks for a name, and the answer is written
    into the configuration.**
    - `service install --no-self-update` withdraws it on the non-interactive `--endpoint` path
-     ([SEC-bootstrap-certificates-and-enrolment §17](SEC-bootstrap-certificates-and-enrolment.md)).
+     ([SEC-enrolment-bootstrap-or-token §28](SEC-enrolment-bootstrap-or-token.md)).
    - **The interactive questionnaire asks nothing about the consent.** It writes the consent. The
      verification key it asks for just before decides whether the consent takes effect (clause 2).
    - The questionnaire accepts an empty key. The install then says that the Client installs no
@@ -362,7 +363,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
     - The marker is the probation of the self-update record (clause 19).
     - It records the previous version directory, the new one, the offered version, the offered
       package hash, an attempt counter and the install's trace
-      ([CLT-agent-and-gateway-measures §27](CLT-agent-and-gateway-measures.md)).
+      ([CLT-client-measures §34](CLT-client-measures.md)).
     - It records the names of the Supervisors whose Agent reported healthy at the switch.
     - The Client then repoints `current`.
     - A crash between the two leaves a marker naming a switch that did not happen. The next start
@@ -392,7 +393,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
     - a status of `Win32(0)` is a clean stop, whatever happened.
 
     The registration that sets them is
-    [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)'s. **The Client
+    [CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md)'s. **The Client
     must never crash on purpose to restart.** A crash throws away the graceful shutdown and the
     `agent_disconnect`. It also makes every self-update look like a fault.
 
@@ -589,7 +590,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
 - a retry of a Supervisor's package;
 - the packages of Supervisor Agents, whose echo the Engine keeps by its own rule;
 - the audit record's own files, which
-  [SEC-client-audit-record-chained](SEC-client-audit-record-chained.md) decides;
+  [SEC-audit-records-chained](SEC-audit-records-chained.md) decides;
 - the once-only writing of `self_update.staged` and `self_update.retried`;
 - the files of a Supervisor's packages, such as `package-high-water.json`;
 - the shape of the `SelfUpdater` port and of `installer::install`.
@@ -620,7 +621,7 @@ None.
   legitimately carry this Client is its Agent type. The freedom can only misconfigure the
   narrowing.
 - **The name from the product name.** Every variant build would need a Package of its own, where
-  one serves them all. [CLT-installed-service-capped-log §3](CLT-installed-service-capped-log.md)
+  one serves them all. [CLT-installed-service-and-layout §3](CLT-installed-service-and-layout.md)
   keeps the product name off the Agent type for that reason.
 - **The name from the running file's name.** Renaming or linking the binary would redirect the
   self-update to another package.
@@ -812,8 +813,8 @@ None.
   clock step on the host moves them.
 - Negative / trade-offs: every step rewrites the whole record, with two syncs. A record that does
   not parse ends a probation without a word to the Server; the warning in the log is the only sign.
-- Negative / trade-offs: a host on 0.8.8 cannot update straight to 0.8.12 or later. It updates to a
-  release from 0.8.9 to 0.8.11 first, as the upgrade page of the manual says.
+- Negative / trade-offs: a host on 0.8.8 or earlier cannot update straight to 0.8.12 or later. It
+  updates to a release from 0.8.9 to 0.8.11 first, as the upgrade page of the manual says.
 - Negative / trade-offs: an operator with a leftover `[self_update]` section reads the parser's
   message instead of the name of the key that replaces it.
 - Negative / trade-offs: a host that ran a build of 0.8.9 before its release keeps a stray

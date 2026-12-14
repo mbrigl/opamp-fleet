@@ -1,4 +1,4 @@
-//! The audit record's port (SEC-append-only-audit-record): what a security decision records, and the trait it is
+//! The audit record's port (SEC-audit-records-chained): what a security decision records, and the trait it is
 //! recorded through. The record itself — the hash chain, the file, the writer — is the adapter
 //! [`crate::stores::audit_log::AuditLog`].
 
@@ -118,7 +118,7 @@ impl Entry {
     }
 
     /// Whether the entry records a refusal — what the record aggregates past a rate. A connection
-    /// cut below the write floor is one (SEC-writes-held-to-pace-floor §5).
+    /// cut below the write floor is one (SEC-tls13-transports-bounded §31).
     #[must_use]
     pub fn is_refusal(&self) -> bool {
         matches!(self.outcome.as_str(), "refused" | "throttled" | "cut")
@@ -132,7 +132,7 @@ pub struct Unavailable;
 /// A place held in the record for the entry of one act, whose fields are known only once the act
 /// has run: the act runs only with the place held, and writes into it what it did. Dropped
 /// unwritten, as by an act that failed, it gives the place back
-/// (SEC-append-only-audit-record §5).
+/// (SEC-audit-records-chained §5).
 pub struct Permit(Box<dyn FnOnce(Entry) + Send>);
 
 impl Permit {
@@ -148,7 +148,7 @@ impl Permit {
     }
 }
 
-/// The record every security decision goes to (SEC-append-only-audit-record §5).
+/// The record every security decision goes to (SEC-audit-records-chained §5).
 pub trait Audit: Send + Sync {
     /// Records one decision; without a record the caller does not take it.
     ///

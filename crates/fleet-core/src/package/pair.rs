@@ -1,13 +1,13 @@
-//! The check of a package signature pair (PKG-signatures-hybrid-ml-dsa §3 and §8): the Ed25519
+//! The check of a package signature pair (SEC-post-quantum-hybrid §18 and §23): the Ed25519
 //! half and the ML-DSA-65 half through `hivevm-pki`, both over the same statement. The one
 //! place the Client, its self-update and the Server verify a pair; the sizes, the attribute and the
 //! statement are the core's ([`super`]). The check stands in every build: in a build without
 //! `post-quantum`, no [`MlDsa65Key`] is read, so no pair is checked
-//! (DEV-post-quantum-in-tls-pki §2, §4).
+//! (SEC-post-quantum-hybrid §2, §4).
 
 use super::split_pair;
 
-/// An ML-DSA-65 public key, decoded once (PKG-signatures-hybrid-ml-dsa §5 and §6) by
+/// An ML-DSA-65 public key, decoded once (SEC-post-quantum-hybrid §20 and §21) by
 /// `hivevm-pki`.
 #[derive(Clone)]
 pub struct MlDsa65Key(hivevm_pki::ml_dsa::PublicKey);
@@ -40,7 +40,7 @@ impl MlDsa65Key {
     }
 
     /// Whether `signature` is an ML-DSA-65 signature over `statement` by this key: the pure
-    /// variant with an empty context string (PKG-signatures-hybrid-ml-dsa §1).
+    /// variant with an empty context string (SEC-post-quantum-hybrid §16).
     #[must_use]
     pub fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         self.0.verifies(statement, signature)
@@ -54,7 +54,7 @@ impl std::fmt::Debug for MlDsa65Key {
     }
 }
 
-/// Why a pair is not valid (PKG-signatures-hybrid-ml-dsa §3).
+/// Why a pair is not valid (SEC-post-quantum-hybrid §18).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairRefusal {
     /// The signature is not the [`PAIR_LEN`](super::PAIR_LEN) bytes of a pair; this is its length.
@@ -64,7 +64,7 @@ pub enum PairRefusal {
 }
 
 /// Whether `pair` is valid over `statement`: the Ed25519 half verifies against `ed25519_key` and
-/// the ML-DSA-65 half against `ml_dsa_key`. Neither alone is enough (PKG-signatures-hybrid-ml-dsa
+/// the ML-DSA-65 half against `ml_dsa_key`. Neither alone is enough (SEC-post-quantum-hybrid
 /// §3), and both are checked, so a refusal names each half that fails.
 ///
 /// # Errors
@@ -130,7 +130,7 @@ mod tests {
     /// A pair is valid only when both halves verify over the statement; a refusal names each half
     /// that fails, and anything but the 3 373 bytes of a pair, an Ed25519 signature alone
     /// included, is refused by its length.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_pair_is_valid_only_when_both_halves_verify() {
         let (ml_dsa, ml_dsa_public, ed25519, ed25519_public) = keys();
@@ -191,8 +191,8 @@ mod tests {
     }
 
     /// Signing twice gives two signatures, both valid: the hedged variant of FIPS 204
-    /// (PKG-signatures-hybrid-ml-dsa §1).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §16).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn hedged_signatures_differ_and_both_verify() {
         let (ml_dsa, public, _, _) = keys();
@@ -206,7 +206,7 @@ mod tests {
 
     /// A public key is the 1 952 bytes of FIPS 204's encoding in hex; anything else is refused,
     /// naming what is wrong.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_public_key_is_1952_bytes_of_hex() {
         let (_, public, _, _) = keys();

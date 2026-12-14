@@ -13,7 +13,7 @@ two questions:
 - The fleet needs one artifact per platform that the Client can open and install as a self-update
   ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 - A host needs what its platform expects: native packages, which
-  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) decides.
+  [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) decides.
 
 `opentelemetry-collector-releases` and Elastic Agent both ship native packages *beside* their
 archives, for that reason. The names of the files of a release are a public contract: operators
@@ -55,7 +55,7 @@ The Server runs in a container:
 - Its two planes listen on `127.0.0.1:4320` and `127.0.0.1:4321` by default. Off the loopback both
   require TLS, and the Operator plane requires the operator's credential, configured as
   `[rest.auth]`
-  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
 - A Server instance opens the Agent plane, the Operator plane or both
   ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). An instance that opens
   the Operator plane alone never listens on `4320`, so an orchestrator that probes `4320` reads it
@@ -96,7 +96,7 @@ The self-update picks an archive by `<os>` and `<arch>` alone
 keeps the platform as it is.
 
 An operator also installs with one command
-([CLT-install-script-and-winget](CLT-install-script-and-winget.md)). The install script and the
+([CLT-install-and-uninstall](CLT-install-and-uninstall.md)). The install script and the
 winget manifest name the checksums of other files of the same release. So the release run renders
 them after those checksums are known, and they are files of the release like the rest.
 
@@ -209,7 +209,7 @@ release nothing that does not verify. The run ships:
      `x86_64`/`aarch64`). The packaging tool derives it. Nothing resolves a package by its file
      name.
    - Two kinds of file keep the name their tool requires, outside this grammar
-     ([CLT-install-script-and-winget](CLT-install-script-and-winget.md)):
+     ([CLT-install-and-uninstall](CLT-install-and-uninstall.md)):
      - the install script `install.sh`, whose URL under `releases/latest/download/` names no
        version;
      - the three files of the winget manifest, named `OpAMPFleet.Agent*.yaml` as the winget
@@ -452,7 +452,7 @@ release nothing that does not verify. The run ships:
 - reproducible builds;
 - a VEX document;
 - an image of the Client, which stays an operating-system service
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md));
 - a Helm chart, Compose file or Kubernetes manifest for production;
 - a health endpoint;
 - a PKCS#11 module or other library in the image;

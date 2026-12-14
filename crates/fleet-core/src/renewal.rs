@@ -1,7 +1,7 @@
-//! The proof a certificate renewal carries (CLT-modes-and-gateway §18): the certificate being renewed, and
-//! a signature made with its key over the new key. The Server reads which host a renewal is for from
-//! the proof, not from the connection it arrives on — behind a Gateway that connection presents the
-//! Gateway's certificate.
+//! The proof a certificate renewal carries (CLT-modes-and-gateway-bounds §18): the certificate
+//! being renewed, and a signature made with its key over the new key. The Server reads which host a
+//! renewal is for from the proof, not from the connection it arrives on — behind a Gateway that
+//! connection presents the Gateway's certificate.
 //!
 //! It travels in the CSR as a requested SAN URI — `URI_PREFIX` and the base64url (no padding) of
 //! [`encode`]'s bytes — since the Server reads requested SANs and never copies them into what it
@@ -55,7 +55,7 @@ pub fn decode(content: &[u8]) -> Option<(&[u8], &[u8])> {
 mod tests {
     use super::*;
 
-    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway
+    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {
         let content = encode(b"cert", b"sig");

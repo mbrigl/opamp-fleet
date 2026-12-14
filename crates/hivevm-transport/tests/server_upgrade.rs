@@ -169,7 +169,7 @@ fn full_ping() -> Vec<u8> {
 }
 
 /// A message that has begun and trickles below the floor closes its session with `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_message_that_trickles_on_a_paced_upgrade_closes_with_1008() {
     let (port, _handle, _started, _serving) = spawn();
@@ -194,7 +194,7 @@ async fn a_message_that_trickles_on_a_paced_upgrade_closes_with_1008() {
 
 /// A peer that only pings has no message in flight, and its session stays open: after six
 /// windows of pings it has heard nothing but pongs, and a message it then sends is echoed.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_peer_that_only_pings_on_a_paced_upgrade_stays_open() {
     let (port, _handle, _started, _serving) = spawn();
@@ -232,7 +232,7 @@ async fn a_peer_that_only_pings_on_a_paced_upgrade_stays_open() {
 
 /// A drain reaches the session: it closes with `1001` by the drain's deadline, and the listener's
 /// `serve` returns.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_drain_closes_a_session_of_a_paced_upgrade_by_its_deadline() {
     let (port, handle, started, serving) = spawn();

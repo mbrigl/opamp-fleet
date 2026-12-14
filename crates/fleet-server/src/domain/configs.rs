@@ -60,7 +60,7 @@ pub fn revision_hash(revision: &Revision) -> String {
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
     /// The name: a config-map key on the wire and a file name on both ends, so it follows the
-    /// CLT-installed-service-capped-log name grammar.
+    /// CLT-installed-service-and-layout name grammar.
     pub name: String,
     /// What editing operates on, and what a rollout act releases as one snapshot.
     pub saved: Revision,
@@ -147,7 +147,7 @@ pub fn check_type(revision: &Revision) -> Result<(), String> {
 
 /// Does this revision fit this Agent (SRV-deployments-and-pinned-rollouts §4)? Its `service_name` must equal the
 /// `service.name` the Agent reports among its identifying attributes, as every other path reads it
-/// (CLT-agent-and-gateway-measures §1) — compared raw, no canonicalisation, because there is no
+/// (CLT-client-measures §1) — compared raw, no canonicalisation, because there is no
 /// canonical set of Agent types. An Agent that reports no `service.name` there fits no revision,
 /// and a revision without a type fits no Agent. Whom a Configuration aims at is not asked here: the
 /// Deployment holding it decides.
@@ -448,7 +448,7 @@ impl ConfigStore {
     }
 }
 
-/// The CLT-installed-service-capped-log name grammar, applied to Configuration names: they become file names here, wire
+/// The CLT-installed-service-and-layout name grammar, applied to Configuration names: they become file names here, wire
 /// config-map keys, and entry files on every Client — including Windows ones, hence the reserved
 /// device names. Kept in sync with the Client's instance-name parser by the shared test corpus.
 pub fn validate_name(name: &str) -> Result<(), String> {

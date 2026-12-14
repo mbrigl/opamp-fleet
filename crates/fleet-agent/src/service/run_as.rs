@@ -5,7 +5,7 @@
 //! keeps the account its registration names, and a first registration runs as root (Linux, macOS)
 //! or the service's own virtual account `NT SERVICE\<service>` (Windows, CLT-accounts-network-and-sysusers). The
 //! installation's files — the configuration, the state directory, and the executable layout,
-//! across both roots (CLT-installed-service-capped-log §12) — belong to that account afterwards. *What* the service manager is told is [`manager`](super::manager)'s and
+//! across both roots (CLT-installed-service-and-layout §12) — belong to that account afterwards. *What* the service manager is told is [`manager`](super::manager)'s and
 //! [`windows_config`](super::windows_config)'s business.
 //!
 //! **The decision and the resolution come first** because an install that cannot succeed fails
@@ -1598,7 +1598,7 @@ fn windows_account_form(account: &str, service: &str) -> Result<(), String> {
 
 /// The warning an install gives where the process account's rights are granted or withdrawn and
 /// the Supervisors' root lies outside the roots it acts on (CLT-accounts-network-and-sysusers §21): that root is the
-/// operator's (CLT-installed-service-capped-log §16), left as it is. `None` where it is beneath them, or where no
+/// operator's (CLT-installed-service-and-layout §16), left as it is. `None` where it is beneath them, or where no
 /// process account is named and none was.
 #[must_use]
 pub fn supervisors_root_left(root: &Path, ours: bool, process_account: bool) -> Option<String> {
@@ -2045,7 +2045,7 @@ mod tests {
 
     /// CLT-accounts-network-and-sysusers: the accepted Windows forms are exactly the passwordless ones, and the refusal
     /// names them — an operator typing a plain account must learn the forms, not a Win32 error.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[test]
     fn windows_forms_are_the_passwordless_ones() {
         let svc = "supervisor";
@@ -2107,7 +2107,7 @@ mod tests {
 
     /// The refusal for a missing Unix account is the actionable message installs fail with — and
     /// it must promise that nothing was written, because resolution runs first.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_missing_account_is_refused_with_the_way_out() {
@@ -2988,7 +2988,7 @@ mod tests {
     }
 
     /// The handover re-owns a tree including a symlink as a link, and skips what is missing.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_handover_walks_the_tree_and_skips_what_is_missing() {

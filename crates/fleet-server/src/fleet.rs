@@ -1,7 +1,7 @@
 //! In-memory fleet state, keyed by Instance UID — never by the connection that carried a message
-//! (CLT-modes-and-gateway). Each context that changes it is a submodule, which imports by name what it takes
-//! from the root, the siblings ranked below it, and the crate; the root names no context but in
-//! its own `pub use` lines (SRV-fleet-contexts-call-by-rank).
+//! (CLT-modes-and-gateway-bounds). Each context that changes it is a submodule, which imports by
+//! name what it takes from the root, the siblings ranked below it, and the crate; the root names no
+//! context but in its own `pub use` lines (SRV-server-grouped-and-ranked).
 
 #![deny(clippy::wildcard_imports)]
 
@@ -79,8 +79,9 @@ pub const SERVER_CAPABILITIES: u64 = ServerCapabilities::AcceptsStatus as u64
     | ServerCapabilities::AcceptsEffectiveConfig as u64;
 
 /// Identifies one WebSocket connection for the duplicate detection the Baseline asks of the
-/// Server. Never a routing key — Agents are routed by `instance_uid` alone (CLT-modes-and-gateway); this only
-/// answers "is this identity already alive on *another* connection?".
+/// Server. Never a routing key — Agents are routed by `instance_uid` alone
+/// (CLT-modes-and-gateway-bounds); this only answers "is this identity already alive on *another*
+/// connection?".
 pub type ConnId = u64;
 
 /// The result of processing one `AgentToServer`: the reply to send back on the same transport, and
@@ -94,7 +95,7 @@ pub struct Processed {
 }
 
 // What a report's end answers with, which `session` and `approval` share: the module root names
-// no context, and `approval` ranks below `session` (SRV-fleet-contexts-call-by-rank).
+// no context, and `approval` ranks below `session` (SRV-server-grouped-and-ranked).
 
 /// What a report's end answers with, once its record is taken into memory.
 struct Ending {
@@ -373,12 +374,12 @@ pub struct ConnectionOffer {
     settings: OpAmpConnectionSettings,
 }
 
-/// The own-telemetry destinations this Server offers (CLT-agent-and-gateway-measures), precompiled
+/// The own-telemetry destinations this Server offers (CLT-client-measures), precompiled
 /// from `[telemetry_offer]`. Part of the same `ConnectionSettingsOffers` message the OpAMP settings
 /// ride, and hashed with them: one offer, one hash, one acknowledgement.
 ///
 /// A field here is `Some` for every signal the section mentions, **including one it withdraws** —
-/// a destination whose endpoint is empty (CLT-agent-and-gateway-measures). That is why a withdrawal counts as something
+/// a destination whose endpoint is empty (CLT-client-measures). That is why a withdrawal counts as something
 /// to offer in [`is_empty`](Self::is_empty): it has to reach the Agent to take effect, and a
 /// Server that has it to say declares `OffersConnectionSettings` for it like any other offer.
 #[derive(Default, Clone)]
@@ -396,7 +397,7 @@ impl TelemetryOffer {
 
 impl ConnectionOffer {
     /// The offer of `settings`. Its hash is computed over the whole `ConnectionSettingsOffers` at
-    /// send time, because an offer carries telemetry destinations too (CLT-agent-and-gateway-measures) and the Agent
+    /// send time, because an offer carries telemetry destinations too (CLT-client-measures) and the Agent
     /// acknowledges the message rather than any one part of it.
     pub fn new(settings: OpAmpConnectionSettings) -> Self {
         ConnectionOffer { settings }
@@ -404,7 +405,7 @@ impl ConnectionOffer {
 }
 
 // The types of the state the contexts keep in `AppState` and its records: the module root names
-// no context (SRV-fleet-contexts-call-by-rank), so each stands here, and its methods stay with the
+// no context (SRV-server-grouped-and-ranked), so each stands here, and its methods stay with the
 // context that owns it.
 
 /// The Agents one Client presents (SRV-fleet-record-agents-hosts §19), as far as the Server can tell them apart.
@@ -544,7 +545,7 @@ pub(crate) enum PlaneName {
     Agent,
     /// The Operator plane.
     Operator,
-    /// The enrolment listener beside the Agent plane (SEC-enrolment-by-token §1).
+    /// The enrolment listener beside the Agent plane (SEC-enrolment-bootstrap-or-token §9).
     Enrolment,
 }
 
@@ -587,24 +588,24 @@ pub struct AppState {
     /// The enrolment window and its queue (SEC-admission-bootstrap-ca-optional); `None` while `[enrolment]` is not set, and no
     /// host enrols.
     enrolment: Option<Arc<Enrolment>>,
-    /// The bootstrap certificates the Server issued (SEC-bootstrap-certificates-and-enrolment); `None` while `[enrolment]` is not
+    /// The bootstrap certificates the Server issued (SEC-enrolment-bootstrap-or-token); `None` while `[enrolment]` is not
     /// set.
     bootstrap: Option<Arc<crate::trust::bootstrap::BootstrapCertificates>>,
-    /// The enrolment tokens (SEC-enrolment-by-token); `None` while `[enrolment] token_listen` is
-    /// not set.
+    /// The enrolment tokens (SEC-enrolment-bootstrap-or-token); `None` while
+    /// `[enrolment] token_listen` is not set.
     enrolment_tokens: Option<Arc<crate::trust::enrolment_token::EnrolmentTokens>>,
     /// What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional); `None` only where a test serves
     /// without it.
     revocations: Option<Arc<Revocations>>,
     /// The floor of each Agent type (PKG-versions-high-water-mark-floor); `None` only where a test serves without it.
     floors: Option<Arc<crate::domain::floors::PackageFloors>>,
-    /// The audit record every security decision goes to (SEC-append-only-audit-record); `None` only in tests.
+    /// The audit record every security decision goes to (SEC-audit-records-chained); `None` only in tests.
     audit: Option<Arc<dyn Audit>>,
-    /// How often an admitted peer may be heard (SEC-tls13-bounded-input-capped-waits); `None` only in tests.
+    /// How often an admitted peer may be heard (SEC-tls13-transports-bounded); `None` only in tests.
     agent_rate: Option<Arc<crate::trust::agent_rate::AgentRate>>,
     /// When an Agent is heard from, and how long ago that was.
     clock: Box<dyn Clock>,
-    /// Where Agents send their own telemetry (CLT-agent-and-gateway-measures); empty offers no destination.
+    /// Where Agents send their own telemetry (CLT-client-measures); empty offers no destination.
     telemetry_offer: TelemetryOffer,
     /// The message size limit both transports enforce, in each direction (the Baseline's MUST).
     max_message_size: usize,
@@ -849,7 +850,7 @@ impl AppState {
 
     /// One heartbeat interval: the one this Server offers, else 30 seconds, the default interval
     /// a WebSocket's silence is judged by without one
-    /// (API-silent-websocket-is-ended §2).
+    /// (SEC-tls13-transports-bounded §35).
     fn heartbeat_interval(&self) -> Duration {
         self.connection_offer
             .as_ref()
@@ -871,7 +872,7 @@ impl AppState {
         }
     }
 
-    /// Offers the fleet somewhere to send its own telemetry (CLT-agent-and-gateway-measures).
+    /// Offers the fleet somewhere to send its own telemetry (CLT-client-measures).
     #[must_use]
     pub fn with_telemetry_offer(mut self, offer: TelemetryOffer) -> Self {
         self.telemetry_offer = offer;
@@ -894,7 +895,7 @@ impl AppState {
         self
     }
 
-    /// Arms the issuing of bootstrap certificates and their record (SEC-bootstrap-certificates-and-enrolment).
+    /// Arms the issuing of bootstrap certificates and their record (SEC-enrolment-bootstrap-or-token).
     #[must_use]
     pub fn with_bootstrap(
         mut self,
@@ -904,8 +905,8 @@ impl AppState {
         self
     }
 
-    /// Arms enrolment by token (SEC-enrolment-by-token): the Operator plane issues tokens, and the
-    /// enrolment listener admits them.
+    /// Arms enrolment by token (SEC-enrolment-bootstrap-or-token): the Operator plane issues
+    /// tokens, and the enrolment listener admits them.
     #[must_use]
     pub fn with_enrolment_tokens(
         mut self,
@@ -945,7 +946,7 @@ impl AppState {
         self.floors.as_ref()
     }
 
-    /// Arms the audit record (SEC-append-only-audit-record).
+    /// Arms the audit record (SEC-audit-records-chained).
     #[must_use]
     pub fn with_audit(mut self, audit: Option<Arc<dyn Audit>>) -> Self {
         self.audit = audit;
@@ -957,7 +958,7 @@ impl AppState {
         self.audit.as_ref()
     }
 
-    /// Arms the rate limit on the Agent plane (SEC-tls13-bounded-input-capped-waits).
+    /// Arms the rate limit on the Agent plane (SEC-tls13-transports-bounded).
     #[must_use]
     pub fn with_agent_rate(
         mut self,
@@ -973,7 +974,7 @@ impl AppState {
     }
 
     /// Records a decision this Server is about to act on; without a record it is not taken
-    /// (SEC-append-only-audit-record §5).
+    /// (SEC-audit-records-chained §5).
     fn audited(&self, entry: Entry) -> Result<(), String> {
         match &self.audit {
             Some(audit) => audit
@@ -988,7 +989,7 @@ impl AppState {
     /// `response` or `websocket`. A member is named by the host its certificate's `presented` facts
     /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
     /// handed over without waiting for it to be written, and aggregated as every refusal is
-    /// (SEC-writes-held-to-pace-floor §5).
+    /// (SEC-tls13-transports-bounded §31).
     pub(crate) fn write_stalled(
         &self,
         plane: PlaneName,
@@ -1112,7 +1113,7 @@ mod tests {
 
     /// The host derived for a certificate that names none is the one this Server derived before
     /// the derivation moved into `fleet-core`: hosts already in the register keep their ids.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_derived_host_is_the_one_the_register_already_holds() {
         use sha2::Digest as _;
@@ -1178,8 +1179,8 @@ mod tests {
 
     /// A connection cut below the write floor whose certificate names no host is recorded by the
     /// certificate's serial and the role of the CA that issued it; one that names a host by the
-    /// host alone (SEC-writes-held-to-pace-floor §5).
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// host alone (SEC-tls13-transports-bounded §31).
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_stalled_write_names_the_serial_and_the_cas_role_where_no_host_is_named() {
         let dir = tempfile::tempdir().expect("tempdir");

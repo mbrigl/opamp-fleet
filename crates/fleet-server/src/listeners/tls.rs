@@ -1,4 +1,4 @@
-//! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits,
+//! The listeners' TLS material (SEC-tls13-transports-bounded,
 //! SEC-admission-bootstrap-ca-optional), read from the files `[tls]`, `[rest.tls]` and
 //! `[enrolment]` name and handed to `hivevm-transport`'s listener (DEV-ten-crates-drivers-apart
 //! §6).
@@ -28,7 +28,7 @@ pub struct PlaneTls {
     pub agent: ServerTls,
     pub operator: ServerTls,
     /// The enrolment listener's: the Agent plane's certificates and keys, and no client
-    /// certificate asked (SEC-enrolment-by-token §1).
+    /// certificate asked (SEC-enrolment-bootstrap-or-token §9).
     pub enrolment: ServerTls,
     pub issuers: Issuers,
     /// The CAs whose certificates can be revoked (SEC-admission-bootstrap-ca-optional §27).
@@ -58,7 +58,7 @@ pub enum Peer {
     Enrolling {
         subject: String,
         /// The values an approval carries into the host certificate, or why its subject breaks
-        /// the rules they are issued by (CLT-modes-and-gateway §23).
+        /// the rules they are issued by (CLT-modes-and-gateway-bounds §23).
         carried: Box<Result<SubjectValues, String>>,
         /// SHA-256 of the certificate, hex.
         fingerprint: String,
@@ -92,11 +92,11 @@ impl Issuers {
     }
 
     /// What a bootstrap certificate (DER) an enrolment request proves says about itself
-    /// (CLT-modes-and-gateway §21 and §22), when a CA of `bootstrap_ca_file` issued it directly — named as its
-    /// issuer and signed with its key — and it passes what the handshake checks of one: a leaf
-    /// (no `CA:TRUE`) whose extended key usage, where it names one, includes `clientAuth`, valid
-    /// now. The proof carries no chain, so a certificate below an intermediate cannot be told from
-    /// one the CA never issued.
+    /// (CLT-modes-and-gateway-bounds §21 and §22), when a CA of `bootstrap_ca_file` issued it
+    /// directly — named as its issuer and signed with its key — and it passes what the handshake
+    /// checks of one: a leaf (no `CA:TRUE`) whose extended key usage, where it names one, includes
+    /// `clientAuth`, valid now. The proof carries no chain, so a certificate below an intermediate
+    /// cannot be told from one the CA never issued.
     ///
     /// # Errors
     /// Returns why the certificate is not one, for the `BadRequest` that refuses its proof.
@@ -145,7 +145,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
 }
 
 /// The material both planes serve with: `[tls]`'s on the Agent plane, and on the Operator plane
-/// `operator`'s — `[rest.tls]` — or, without it, `[tls]`'s as well (SEC-tls13-bounded-input-capped-waits).
+/// `operator`'s — `[rest.tls]` — or, without it, `[tls]`'s as well (SEC-tls13-transports-bounded).
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be read or holds nothing usable, or a `[rest.tls]`
@@ -153,7 +153,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
 /// with the client CA, since the two could not be told apart.
 ///
 /// `ml_dsa_65` is whether the build serves ML-DSA-65, as [`hivevm_tls::ml_dsa::available`]
-/// answers (DEV-post-quantum-in-tls-pki §5). Without it a `[tls]` `_ml_dsa` key is refused, and
+/// answers (SEC-post-quantum-hybrid §5). Without it a `[tls]` `_ml_dsa` key is refused, and
 /// no CA of `client_ca_file` is told apart as an ML-DSA CA, as in a build without the feature.
 pub fn server_tls(
     tls: &TlsConfig,
@@ -170,7 +170,7 @@ pub fn server_tls(
     let client_cas = cas(client_ca_file, &ca_pem)?;
     // An ML-DSA CA must stay its own authority, as the revocation list names a certificate by
     // its issuer's name; two classical CAs of one subject stay allowed for a move to new CA keys
-    // (SEC-agent-plane-ml-dsa-chains §4).
+    // (SEC-post-quantum-hybrid §33).
     if client_cas.iter().any(|ml_dsa| {
         is_ml_dsa(ml_dsa, ml_dsa_65)
             && client_cas.iter().any(|classical| {
@@ -196,7 +196,7 @@ pub fn server_tls(
     }
     let ml_dsa_identity = match tls.ml_dsa_pair()? {
         Some((cert_file, key_file)) => {
-            // A Gateway refuses its pair alike (SEC-agent-plane-ml-dsa-chains §6, §7).
+            // A Gateway refuses its pair alike (SEC-post-quantum-hybrid §35, §36).
             if !client_cas.iter().any(|ca| is_ml_dsa(ca, ml_dsa_65)) {
                 return Err(format!(
                     "[tls] cert_file_ml_dsa is set while [tls] client_ca_file {} holds no ML-DSA \
@@ -262,7 +262,7 @@ pub fn server_tls(
     })
 }
 
-/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-bounded-input-capped-waits §11). The key is
+/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-transports-bounded §17). The key is
 /// matched against the certificate here rather than when the plane is built, so the refusal
 /// names both files.
 fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
@@ -291,7 +291,7 @@ fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
         .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| in_file(cert_file, &e.to_string()))?;
     // Read, and parsed, in buffers wiped when they are dropped
-    // (SEC-secrets-wiped-client-copies-locked §2).
+    // (SEC-client-secrets-kept-close §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
     hivevm_tls::private_key(&key_pem)
         .map(zeroize::Zeroizing::new)
@@ -299,7 +299,7 @@ fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     Ok(Identity { cert_pem, key_pem })
 }
 
-/// The Agent plane's ML-DSA pair (SEC-agent-plane-ml-dsa-chains §6): read as the classical one
+/// The Agent plane's ML-DSA pair (SEC-post-quantum-hybrid §35): read as the classical one
 /// is, and refused unless the key is ML-DSA-65 and the certificate's. Only a build that serves
 /// ML-DSA-65 reads it: [`server_tls`] refuses the keys first in any other.
 fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
@@ -341,7 +341,7 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
 
 /// Whether a CA's key is ML-DSA-65, by the algorithm identifier of its key; never where
 /// `ml_dsa_65`, whether the build serves ML-DSA-65, is not, so such a build tells no CA apart by
-/// its OID, as a build without the feature never did (DEV-post-quantum-in-tls-pki §5).
+/// its OID, as a build without the feature never did (SEC-post-quantum-hybrid §5).
 #[must_use]
 pub fn is_ml_dsa(ca: &Ca, ml_dsa_65: bool) -> bool {
     use x509_parser::prelude::SubjectPublicKeyInfo;
@@ -463,9 +463,9 @@ mod tests {
 
     /// A `[rest.tls]` pair is checked at startup as `[tls]`'s is: a key that does not match its
     /// certificate, or a key file that cannot be read, refuses the start, and the message names
-    /// the files (SEC-tls13-bounded-input-capped-waits §11). A matching pair is what the Operator plane serves, while the
+    /// the files (SEC-tls13-transports-bounded §17). A matching pair is what the Operator plane serves, while the
     /// Agent plane keeps `[tls]`'s.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_rest_tls_pair_is_checked_at_startup_and_served_on_the_operator_plane_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -603,8 +603,9 @@ mod tests {
 
     /// Through a Gateway a proven bootstrap certificate is checked as the handshake checks one on
     /// an enrolment connection: issued directly by the bootstrap CA, no CA itself, an extended key
-    /// usage that includes `clientAuth` where it names one, and valid now (CLT-modes-and-gateway §21).
-    /// Verifies: CLT-modes-and-gateway
+    /// usage that includes `clientAuth` where it names one, and valid now
+    /// (CLT-modes-and-gateway-bounds §21).
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_proven_bootstrap_certificate_is_checked_as_the_handshake_checks_it() {
         use rcgen::ExtendedKeyUsagePurpose as Eku;
@@ -702,7 +703,7 @@ mod tests {
     /// The Agent plane serves the ML-DSA pair beside the classical one, and the Operator plane
     /// never; a pair whose key is not ML-DSA-65 or not its certificate's, or one while
     /// `client_ca_file` holds no ML-DSA CA, fails the start naming the keys.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_agent_plane_serves_an_ml_dsa_pair_only_when_it_is_whole() {
         use crate::test_support::ml_dsa_pki::{key_pem, MlDsaCa};
@@ -774,7 +775,7 @@ mod tests {
     /// An ML-DSA CA in `client_ca_file` that shares its subject with a classical CA there fails
     /// the start naming the file; two classical CAs of one subject, as a move to new CA keys
     /// holds, start; without an ML-DSA pair the file starts as before.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_ca_must_not_share_its_subject_with_a_classical_one() {
         use crate::test_support::ml_dsa_pki::MlDsaCa;
@@ -808,7 +809,7 @@ mod tests {
     /// `client_ca_file` is not told apart: one that shares its subject with a classical CA there
     /// starts, as it does in a build without the feature, and no CA reads as ML-DSA. With it the
     /// same file is refused.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_an_ml_dsa_ca_is_not_told_apart() {
         use crate::test_support::ml_dsa_pki::MlDsaCa;
@@ -838,7 +839,7 @@ mod tests {
     /// A caller that skips the configuration's check and names a lone `[tls]` `_ml_dsa` key
     /// without ML-DSA-65, as a build without the feature answers, is refused naming that key, not
     /// its twin, with today's text.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_a_lone_ml_dsa_key_is_refused_by_its_name() {
         let dir = tempfile::tempdir().expect("tempdir");

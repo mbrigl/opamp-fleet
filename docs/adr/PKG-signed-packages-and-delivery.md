@@ -59,7 +59,7 @@ The store, and which held artifact can be meant for an Agent:
   values. Some agents release their portable Windows build as a `.zip`.
 - **The Agent type is a fact the Server can read.** Every Agent this Client presents reports its
   type as `service.name`
-  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)), which the
+  ([CLT-client-measures](CLT-client-measures.md)), which the
   Baseline defines as "a reverse FQDN that uniquely identifies the Agent type".
 
 What identifies a Package and how it is released:
@@ -132,7 +132,7 @@ On the Agent:
   bytes and an executed program is the content hash and an Ed25519 signature made with a key the
   operator holds (the Baseline's *Code Signing* leaves the method to the Agent). The `ring`
   provider the build carries
-  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)) verifies
+  ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)) verifies
   Ed25519. The transport still decides what a download exposes: the Client's certificate is its
   fleet identity, and an offered header is a credential.
 - **Many agents are more than one file.** Fluent Bit ships an executable plus the shared objects
@@ -346,7 +346,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       - `signature`, the hex Ed25519 signature, which a write must carry;
       - `signature_ml_dsa`, the hex ML-DSA-65 signature, which a write may carry. The pair is
         written as given, so a write without it removes a stored one
-        ([PKG-signatures-hybrid-ml-dsa §10](PKG-signatures-hybrid-ml-dsa.md)).
+        ([SEC-post-quantum-hybrid §25](SEC-post-quantum-hybrid.md)).
     - The Server answers `404` to a signature for an entry that does not exist. It answers `400`
       to an empty or malformed one.
     - Writing new bytes to an entry removes both signatures, because a signature covers the hash.
@@ -358,8 +358,8 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       Platform:
       - an Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` receives both, 3
         373 bytes, the Ed25519 signature first
-        ([PKG-signatures-hybrid-ml-dsa §8](PKG-signatures-hybrid-ml-dsa.md),
-        [PKG-signatures-hybrid-ml-dsa §11](PKG-signatures-hybrid-ml-dsa.md));
+        ([SEC-post-quantum-hybrid §23](SEC-post-quantum-hybrid.md),
+        [SEC-post-quantum-hybrid §26](SEC-post-quantum-hybrid.md));
       - every other Agent receives the 64 bytes of the Ed25519 signature alone.
     - An entry without a signature is no candidate. The Agent is offered nothing for it, and the
       fleet view says the signature is missing. For an Agent that receives both, the same holds for
@@ -505,7 +505,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 33. **Uploaded artifacts are served on the Agent plane, and offered as a path.**
     - The download route is the one `/api/v1` route on the Agent-plane listener
-      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+      ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
     - It is not on the Operator plane and not in the OpenAPI document.
     - It streams the file and never holds it in memory.
     - The offered `download_url` is always a path. The Client resolves it against its own OpAMP
@@ -578,7 +578,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - That entry names the host, the certificate's serial, and the requested type, version and
       Platform.
     - It goes through the refusal aggregation of
-      [SEC-append-only-audit-record](SEC-append-only-audit-record.md).
+      [SEC-audit-records-chained](SEC-audit-records-chained.md).
     - It does not count toward the admission throttle
       ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). The handshake
       succeeded, so the refusal is not a guess at a credential. Counting it would throttle every
@@ -586,9 +586,10 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 39. **Each download request is counted against the requesting host's rate.**
     - It costs one token from that host's bucket
-      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+      ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
     - A download names no `instance_uid`. So for a host marked as a Gateway, the token comes from
-      the Gateway's aggregate bucket ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+      the Gateway's aggregate bucket
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - That bucket bounds how often a Gateway's request can scan the fleet's records under the
       fleet lock.
 
@@ -601,7 +602,8 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 41. **A Gateway fetches an uploaded artifact once, when it relays its offer.**
     - A Gateway relays to an Agent a `ServerToAgent` whose `packages_available` names a file on
       the Server's download route (clause 42). It records that offer
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md), what a host receives downstream).
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md), what a host receives
+      downstream).
     - It then starts fetching each such artifact that it neither holds nor is fetching, before any
       downstream peer asks for it.
     - An offer it does not record starts no fetch.
@@ -613,7 +615,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)). Each request costs one
       token of its aggregate bucket (clause 39).
     - The Gateway forwards the message itself unchanged, without waiting for the fetch
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - At most four fetches run at a time. Further ones wait for a free slot.
     - A `429` or `503` from the Server with `Retry-After` defers the fetch within the bound of
       clause 47. A deferred fetch gives its slot back while it waits. It takes one again before it
@@ -652,14 +654,14 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 44. **The Gateway logs what it refuses; it keeps no audit record.**
     - The audit record is the Server's
-      ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
+      ([SEC-audit-records-chained](SEC-audit-records-chained.md)).
     - The Gateway answers a downstream request `404` when no offer of that artifact was recorded
       for the requesting host. It logs that at `info`.
     - That line names the host, or that the certificate names none. It names the certificate's
       serial and the requested path without its query.
     - The Gateway logs at `warn`, with both hosts, an offer it does not record because its
       `instance_uid` is bound to another host
-      ([CLT-modes-and-gateway §15](CLT-modes-and-gateway.md)).
+      ([CLT-modes-and-gateway-bounds §15](CLT-modes-and-gateway-bounds.md)).
     - It aggregates both kinds of line per host. It logs the first five in a minute one by one.
     - It counts the rest of that minute into one line. That line appears when the next minute's
       first line for that host arrives.
@@ -687,13 +689,13 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The Gateway logs that cut once per artifact. It does not fetch that artifact again while it
       runs.
     - The Gateway does not stream such an artifact through. It answers a downstream request for
-      it `404` ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+      it `404` ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - No file operation runs while the cache's shared state is locked.
 
 46. **Downstream download requests are not counted by the Gateway.**
     - A downstream request costs a lookup in memory and a read from the cache directory.
     - It reaches the Server only through the fetches of clause 41 and the request-triggered fetch
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - There is one fetch per artifact that newly appears in an Agent's offer and is not held. There
       is at most one request-triggered fetch per artifact per relayed offer.
     - Two artifacts that do not fit the cache together therefore cannot evict each other in a loop
@@ -704,7 +706,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 47. **A Client waits as its own Server origin asks before it reports a download failed.**
     - The Client's own Server origin is the Gateway behind one, otherwise the Server.
     - The Server's rate limit answers `429` with `Retry-After: 30`
-      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+      ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
     - Its admission throttle answers `429` with the seconds of back-off left
       ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - The Client waits out a `429` or `503` from that origin with a `Retry-After` in seconds. It
@@ -804,7 +806,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The Client presents its client certificate only to the Server's own origin. That origin's
       download route is reached through the Agent plane's TLS handshake. It stays outside the
       credential check
-      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
+      ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md),
       [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - An identity belongs to the Server, not to whoever hosts an artifact.
 
@@ -1005,7 +1007,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 - what a certificate speaks for
   ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md));
 - what a host behind a Gateway receives from it
-  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+  ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
 - resuming an interrupted download with range requests
   ([PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md));
 - verifying upstream sigstore/cosign signatures;
@@ -1228,8 +1230,9 @@ None.
   does not offer it again (clause 50). A `503` with `Retry-After` keeps the Client asking within
   the bound of clause 47.
 - **Rewrite the offer's `download_url` to name the Gateway.** The Gateway forwards messages
-  unchanged ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)), and a Gateway that edits what the
-  Server offers is one more place an offer can be made to say something the Server did not.
+  unchanged ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)), and a Gateway that
+  edits what the Server offers is one more place an offer can be made to say something the Server
+  did not.
 - **Serve whatever the Gateway holds to any admitted downstream peer.** Any member behind the
   Gateway could fetch another partition's build once one Agent behind the same Gateway was offered
   it, which the Server's bound closes.
@@ -1593,7 +1596,7 @@ Each test below carries a `Verifies:` marker citing this decision
   chunk from the held file only when the response asks for it.
 - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
   [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs) (clause 33, with its
-  thread bound in [SEC-writes-held-to-pace-floor §3](SEC-writes-held-to-pace-floor.md)). The
+  thread bound in [SEC-tls13-transports-bounded §29](SEC-tls13-transports-bounded.md)). The
   Server's download route holds no thread of the blocking pool for a peer that reads nothing.
 
 **The package store** (clauses 1 to 13):

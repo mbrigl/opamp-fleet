@@ -117,7 +117,7 @@ impl Credentials {
     /// one address cannot hold every slot.
     pub async fn check(self: &Arc<Self>, peer: Option<IpAddr>, headers: &HeaderMap) -> Verdict {
         // The header carries the password until it is verified, so it is held in a buffer wiped
-        // when it is dropped (SEC-secrets-wiped-client-copies-locked); the copy `hyper` keeps is
+        // when it is dropped (SEC-client-secrets-kept-close); the copy `hyper` keeps is
         // its own.
         let presented = Zeroizing::new(
             headers
@@ -228,7 +228,7 @@ impl Credentials {
             return true;
         }
         // The decoded credential is held in a buffer wiped when it is dropped, and the user and
-        // the password are borrowed from it (SEC-secrets-wiped-client-copies-locked).
+        // the password are borrowed from it (SEC-client-secrets-kept-close).
         let Ok(decoded) = base64::engine::general_purpose::STANDARD
             .decode(encoded)
             .map(Zeroizing::new)

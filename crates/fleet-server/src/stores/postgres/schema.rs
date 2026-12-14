@@ -174,7 +174,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // A table only added. A Server of 0.8.0 reads and writes none of it: it neither refuses nor
     // drops a rejected key, so beside the instances of this release a rejected key may wait again
     // through it and be approved
-    // (SEC-bootstrap-certificates-and-enrolment §16).
+    // (SEC-enrolment-bootstrap-or-token §27).
     Migration {
         version: 15,
         oldest_server: "0.8.0",
@@ -183,7 +183,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // A column only added, without a default. A Server of 0.8.0 writes no label into it, so its
     // lease names none, and an instance of this release with an audit key refuses to start beside
     // it
-    // (SEC-append-only-audit-record §16).
+    // (SEC-audit-records-chained §16).
     Migration {
         version: 16,
         oldest_server: "0.8.0",
@@ -192,7 +192,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // Two columns only added, without a default, an index, and a table with its one row. A Server
     // of 0.8.0 writes no checkpoint, and an instance of this release that signs refuses to start
     // beside one by the audit key label of migration 16
-    // (SEC-append-only-audit-record §11).
+    // (SEC-audit-records-chained §11).
     Migration {
         version: 17,
         oldest_server: "0.8.0",
@@ -237,7 +237,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // names the column in no statement. Writing an entry's bytes or Ed25519 signature, it leaves
     // the ML-DSA-65 one as it was: this release reads one without an Ed25519 signature as absent,
     // and a stale one only makes a host with both keys refuse that install
-    // (PKG-signatures-hybrid-ml-dsa §10, SRV-peer-is-host-or-certificate §16).
+    // (SEC-post-quantum-hybrid §25, SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 22,
         oldest_server: "0.8.10",
@@ -246,7 +246,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // A nullable column only added, naming 0.8.10, the release before it. A Server of 0.8.10
     // names the column in no statement. Raising a floor, it leaves the ML-DSA-65 signature of the
     // version before: a host with both keys then refuses to keep that floor, and keeps the one it
-    // held (PKG-signatures-hybrid-ml-dsa §12, SRV-peer-is-host-or-certificate §16).
+    // held (SEC-post-quantum-hybrid §27, SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 23,
         oldest_server: "0.8.10",
@@ -260,7 +260,7 @@ pub const MIGRATIONS: &[Migration] = &[
         sql: CERTIFICATES_HOST_ISSUER,
     },
     // A table only added, naming 0.8.10, the release before it. A Server of 0.8.10 names the
-    // table in no statement and opens no enrolment listener (SEC-enrolment-by-token §7,
+    // table in no statement and opens no enrolment listener (SEC-enrolment-bootstrap-or-token §13,
     // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 25,
@@ -269,9 +269,9 @@ pub const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// The enrolment tokens (SEC-enrolment-by-token §7): one row per token, the SHA-256 of its secret
-/// and never the secret, its subject values, its end, `max_hosts`, and the fingerprints of the
-/// keys it filed, which a filing counts and adds holding the row.
+/// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of
+/// its secret and never the secret, its subject values, its end, `max_hosts`, and the fingerprints
+/// of the keys it filed, which a filing counts and adds holding the row.
 const ENROLMENT_TOKENS: &str = "
 CREATE TABLE enrolment_tokens (
     id text PRIMARY KEY,
@@ -285,21 +285,21 @@ CREATE TABLE enrolment_tokens (
 ";
 
 /// What serves the question whether a Host holds a certificate of a set of issuers, by which a
-/// move asks whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14): without it each
+/// move asks whether its Host has moved (SEC-post-quantum-hybrid §43): without it each
 /// question reads every certificate.
 const CERTIFICATES_HOST_ISSUER: &str = "
 CREATE INDEX certificates_host_issuer ON certificates (host, issuer);
 ";
 
 /// The operator's ML-DSA-65 signature of a floor beside its Ed25519 one
-/// (PKG-signatures-hybrid-ml-dsa §12): `NULL` while the floor carries none, which every floor
+/// (SEC-post-quantum-hybrid §27): `NULL` while the floor carries none, which every floor
 /// written before it does.
 const PACKAGE_FLOOR_ML_DSA: &str = "
 ALTER TABLE package_floors ADD COLUMN signature_ml_dsa bytea;
 ";
 
 /// The operator's ML-DSA-65 signature of an entry beside its Ed25519 one
-/// (PKG-signatures-hybrid-ml-dsa §10): `NULL` while the entry carries none, which every entry
+/// (SEC-post-quantum-hybrid §25): `NULL` while the entry carries none, which every entry
 /// written before it does.
 const PACKAGE_ENTRY_ML_DSA: &str = "
 ALTER TABLE package_entries ADD COLUMN signature_ml_dsa bytea;
@@ -343,7 +343,7 @@ CREATE INDEX agent_assignment_configurations_configuration
 ";
 
 /// The checkpoints of the audit record
-/// (SEC-append-only-audit-record §11): each
+/// (SEC-audit-records-chained §11): each
 /// checkpoint entry's `checkpoint_seq`, at most one entry per number; the checkpoint that named each
 /// closed chain closed, so that no later one names it again; and the newest checkpoint's number and
 /// hash, which the transaction that inserts the next one compares and sets, and which a prune of
@@ -363,13 +363,13 @@ INSERT INTO audit_checkpoint_head (seq, hash)
 ";
 
 /// The `[audit] key_label` of the instance that holds each lease, null for none
-/// (SEC-append-only-audit-record §16).
+/// (SEC-audit-records-chained §16).
 const LEASE_AUDIT_KEY: &str = "
 ALTER TABLE leases ADD COLUMN audit_key_label text;
 ";
 
 /// The rejected keys, each the id of the request it refuses, with when it was rejected
-/// (SEC-bootstrap-certificates-and-enrolment §16):
+/// (SEC-enrolment-bootstrap-or-token §27):
 /// written by a rejection under the queue's lock, read by every take under it and by
 /// every approval, and deleted by no close or end of the window.
 const ENROLMENT_REJECTED: &str = "
@@ -691,7 +691,7 @@ INSERT INTO revocation_list_version (singleton, version) VALUES (true, 0);
 ";
 
 /// The audit record, one hash chain per lease
-/// (SEC-append-only-audit-record): a record per
+/// (SEC-audit-records-chained): a record per
 /// chain, named by the instance id of the lease that opened it, with the hash of its closing entry
 /// once it is closed; each entry as the line it was hashed as; and the end of the file record a
 /// move from files left as the archive, which the first chain names as its predecessor.
@@ -1082,16 +1082,16 @@ mod tests {
         // it, so the instances of 0.8.10 still serve beside it
         // (SRV-peer-is-host-or-certificate §16).
         assert_eq!(MIGRATIONS[21].oldest_server, "0.8.10", "migration 22");
-        // So does the floor's (PKG-signatures-hybrid-ml-dsa §12).
+        // So does the floor's (SEC-post-quantum-hybrid §27).
         assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
         // So does the index on the certificates' Host and issuer.
         assert_eq!(MIGRATIONS[23].oldest_server, "0.8.10", "migration 24");
-        // So does the table of the enrolment tokens (SEC-enrolment-by-token §7).
+        // So does the table of the enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
         assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
         assert_eq!(
             MIGRATIONS.len(),
             25,
-            "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
+            "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-audit-records-chained, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
@@ -1286,7 +1286,7 @@ mod tests {
     /// Whether a Host has moved is asked by index (migration 24): with sequential scans priced
     /// out, the plan of the store's question names the index on the certificates' Host and
     /// issuer.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_hosts_move_is_asked_by_index() {
         let Some(test) = super::super::testing::TestDatabase::named() else {

@@ -15,7 +15,7 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
 [dependencies]
 # A file read whole is held in a buffer wiped when it is dropped
-# (SEC-secrets-wiped-client-copies-locked).
+# (SEC-client-secrets-kept-close).
 zeroize.workspace = true
 # The error of a private directory's creation (DEV-ten-crates-drivers-apart §31).
 thiserror.workspace = true

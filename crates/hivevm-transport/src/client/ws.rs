@@ -7,7 +7,7 @@
 //! interval. [`Liveness`] reads a WebSocket within those bounds: it says when to ping and when the
 //! connection has been silent too long, and the caller pings and ends it in its own way.
 
-// API-silent-websocket-is-ended, DEV-ten-crates-drivers-apart §29.
+// SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart §29.
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -33,7 +33,7 @@ pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 /// `ping_after` is meant to be the shorter of the two; nothing enforces it. Where it is not, the
 /// ping goes out at `ping_after` and the end follows at once, since the end bound has passed by
 /// then and the pong is given nothing more.
-// API-silent-websocket-is-ended.
+// SEC-tls13-transports-bounded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Silence {
     pub ping_after: Duration,
@@ -75,7 +75,7 @@ pub enum Live<T> {
 /// The caller sends the ping and ends the connection itself, so that each does it on its own
 /// terms: a driver that holds the whole socket sends the ping on it, one that splits the socket
 /// hands the ping to its writer. A ping counts as sent when `next` asks for it.
-// API-silent-websocket-is-ended.
+// SEC-tls13-transports-bounded.
 #[derive(Debug)]
 pub struct Liveness {
     silence: Silence,
@@ -135,7 +135,7 @@ impl Liveness {
 ///
 /// # Errors
 /// Returns why the socket could not be opened.
-// API-silent-websocket-is-ended §3.
+// SEC-tls13-transports-bounded §36.
 pub async fn open(
     endpoint: &str,
     headers: &HeaderMap,
@@ -486,8 +486,8 @@ mod tests {
     /// The exact window: without a ping the next act is the ping, half an interval after the last
     /// sign of life; with one, the end comes a whole interval after the last sign of life, or the
     /// rest of the interval after the ping when the ping went out late
-    /// (API-silent-websocket-is-ended §1).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §34).
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_pong_is_given_the_rest_of_the_interval_from_its_ping() {
         let silence = Silence {
@@ -537,7 +537,7 @@ mod tests {
     /// A server that sends nothing and reads nothing, as a frozen one, is pinged once nothing has
     /// arrived for the ping bound, and its connection ends once nothing has arrived for the end
     /// bound. Time is paused, so the bounds pass when every task waits.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test(start_paused = true)]
     async fn a_silent_server_is_pinged_at_the_ping_bound_and_ended_at_the_end_bound() {
         use futures_util::SinkExt as _;
@@ -571,7 +571,7 @@ mod tests {
     /// A server that sends nothing but answers each ping keeps its connection: its pongs are signs
     /// of life, so the helper pings again at each ping bound and never ends it. Time is paused, so
     /// the five end bounds the test watches pass when every task waits.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test(start_paused = true)]
     async fn a_server_that_answers_only_pongs_keeps_the_connection() {
         use futures_util::SinkExt as _;
@@ -611,8 +611,8 @@ mod tests {
 
     /// An upgrade that is never answered — a TCP connection accepted by a kernel whose process
     /// is frozen — fails once the bound has passed
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_upgrade_that_is_never_answered_fails_within_the_bound() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -644,8 +644,8 @@ mod tests {
     /// A name whose first address accepts a TCP connection and never answers, as a frozen
     /// process's kernel does, still connects: that address gives way to the next once its own
     /// interval has passed, and the upgrade to the next carries the name, not the address
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_address_not_reached_within_its_interval_gives_way_to_the_next() {
         // The kernel completes the TCP connection into the backlog; nothing ever answers it.
@@ -767,8 +767,8 @@ mod tests {
     /// An HTTP answer to the upgrade is the Server's verdict, not an address that was not
     /// reached: a refusal on the first address ends the attempt as it is, and the next address is
     /// not tried
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_http_answer_on_the_first_address_ends_the_attempt() {
         let (opened, tried) =
@@ -784,8 +784,8 @@ mod tests {
 
     /// An address that answers the upgrade with something that is not HTTP was reached all the
     /// same: its answer ends the attempt, and the next address is not tried
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_answer_that_is_no_http_on_the_first_address_ends_the_attempt() {
         let (opened, tried) = first_answers(b"this is no HTTP at all\r\n\r\n").await;
@@ -800,8 +800,8 @@ mod tests {
 
     /// A first address that refuses the connection, as `::1` does to a Server listening on
     /// `127.0.0.1` only, gives way to the next at once
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_first_address_that_refuses_gives_way_to_the_next() {
         // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
@@ -846,8 +846,8 @@ mod tests {
 
     /// A `wss` endpoint opened to an address carries the endpoint's name as the TLS server name,
     /// so the certificate is checked against the name, not the address
-    /// (API-silent-websocket-is-ended §3).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn the_tls_server_name_is_the_endpoints_name() {
         hivevm_tls::install_ring_provider();
@@ -1102,8 +1102,8 @@ mod tests {
     }
 
     /// An attempt to a proxy that never answers fails once the bound has passed
-    /// (API-silent-websocket-is-ended §3, CLT-proxy-tunnel-in-fleet-transport §6).
-    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §36, CLT-proxy-tunnel-in-fleet-transport §6).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_attempt_to_a_proxy_that_never_answers_fails_within_the_bound() {
         let proxy = RecordingProxy::start(Answer::Silent).await;

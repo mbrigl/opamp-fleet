@@ -42,8 +42,8 @@ fn client_leaf(key: &MlDsaKey) -> Leaf {
 
 /// A renewal proof signed with an ML-DSA-65 key over a new key holds with the key of the
 /// proof's certificate, and one signed with another key does not.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: SEC-post-quantum-hybrid
+/// Verifies: CLT-modes-and-gateway-bounds
 #[test]
 fn a_renewal_proof_signed_with_ml_dsa_65_holds_and_one_of_another_key_does_not() {
     let authority = ca("Fleet ML-DSA Client CA");

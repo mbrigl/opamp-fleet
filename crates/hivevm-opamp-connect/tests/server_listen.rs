@@ -67,7 +67,7 @@ fn client(pki: &Pki, identity: Option<&Identity>) -> reqwest::Client {
 /// A WebSocket session keeps the place of the cap its connection took for as long as it lives: at
 /// a cap of one, the next peer is closed on accept while the session is open, and is served once
 /// the session has ended.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_websocket_session_holds_its_place_of_the_cap() {
     let (listener, port) = bind();
@@ -239,7 +239,7 @@ async fn close_code(socket: &mut TcpStream, within: Duration) -> Option<u16> {
 
 /// A WebSocket message that has begun and trickles below the floor closes its connection with
 /// `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_websocket_message_that_trickles_closes_with_1008() {
     let port = spawn_paced();
@@ -271,7 +271,7 @@ async fn a_websocket_message_that_trickles_closes_with_1008() {
 }
 
 /// A WebSocket with nothing in flight is left open, however many windows pass.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn an_idle_websocket_stays_open() {
     let port = spawn_paced();
@@ -288,7 +288,7 @@ fn full_ping() -> Vec<u8> {
 
 /// A message whose fragments are interleaved with Pings, which RFC 6455 allows, is judged by its
 /// data alone: the Pings are no progress on it, and it closes its connection with `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
     let port = spawn_paced();
@@ -412,7 +412,7 @@ impl hivevm_opamp_connect::server::Handler for Stuck {
 /// it separately: one stuck in its handler is cut at the drain's deadline, and `serve` returns only
 /// once it is — whatever follows a listener's shutdown sees no session still at work.
 ///
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
     use futures_util::SinkExt;
@@ -474,7 +474,7 @@ async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
 /// window, so the peers do not all come back at once; a session that keeps sending closes at its
 /// instant all the same, and `serve` returns within the window and its grace.
 ///
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_spread_drain_closes_the_sessions_over_its_window() {
     use futures_util::{SinkExt, StreamExt};
@@ -812,7 +812,7 @@ fn report_frame(uid: u8) -> Vec<u8> {
 
 /// A WebSocket peer that sends reports and reads none of the replies is cut once the socket has
 /// taken less than the floor of them in a window: its session ends.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_websocket_peer_that_reads_nothing_is_cut_below_the_floor() {
     let writing = spawn_writing();
@@ -879,7 +879,7 @@ async fn flood_pings(socket: &mut TcpStream) {
 /// host, so the floor cut the session before its close frame. The WebSocket floor is still
 /// decided on Windows by `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` and
 /// `each_cut_is_told_to_the_application_with_the_peer`.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 #[cfg_attr(
     windows,
@@ -927,7 +927,7 @@ async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor()
 
 /// Each cut is told to the application with the peer's address and the certificate it presented,
 /// and with what fell below the floor: a response, or a WebSocket send.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn each_cut_is_told_to_the_application_with_the_peer() {
     use futures_util::SinkExt;

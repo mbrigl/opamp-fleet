@@ -28,7 +28,7 @@ connection, an orphan that counted toward `max_agents` until an operator forgot 
   operator's PKI issues such certificates. A certificate the Server signed names its host and is
   not affected.
 - **The window is long.** The Server ends no idle WebSocket of its own, and
-  [API-silent-websocket-is-ended §5](API-silent-websocket-is-ended.md) sets no TCP keepalive. After
+  [SEC-tls13-transports-bounded §38](SEC-tls13-transports-bounded.md) sets no TCP keepalive. After
   a network loss without a FIN, the old connection stays connected on the Server until a write on
   it fails. That can take minutes. The defect is therefore not limited to a quick reconnect.
 - **The old rule was stricter than its own principle.** It already let two clones with one host's
@@ -106,7 +106,7 @@ persisted. On PostgreSQL it is persisted with the id of the instance that holds 
 ([SRV-fleet-record-agents-hosts §3](SRV-fleet-record-agents-hosts.md),
 [SRV-fleet-record-agents-hosts §6](SRV-fleet-record-agents-hosts.md)). The rate limits and the
 admission throttle are tables in memory
-([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md),
+([SEC-tls13-transports-bounded §47](SEC-tls13-transports-bounded.md),
 [SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)). Duplicate
 detection tells two connections of one `instance_uid` apart by a connection id that only this
 process hands out.
@@ -116,11 +116,11 @@ This decision stands on four others:
 - [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) puts every store behind the
   ports into one PostgreSQL database, in whose schema every Server is an instance with a lease
   ([SRV-state-stores-contract-pair §23](SRV-state-stores-contract-pair.md));
-- [SEC-append-only-audit-record](SEC-append-only-audit-record.md) gives each writing instance its
+- [SEC-audit-records-chained](SEC-audit-records-chained.md) gives each writing instance its
   own audit chain;
 - [API-lists-paged-by-cursor](API-lists-paged-by-cursor.md) lets the Operator plane read the fleet a
   page at a time from the database;
-- [SRV-server-grouped-by-concern §4](SRV-server-grouped-by-concern.md) has each plane reach state
+- [SRV-server-grouped-and-ranked §4](SRV-server-grouped-and-ranked.md) has each plane reach state
   through its own use cases, so an instance can leave the other plane's unbuilt.
 
 A CA key the Server holds is a file, which one instance alone can hold (clause 2). CA keys every
@@ -134,10 +134,10 @@ A reader would expect two things this ADR decides against: a routing table that 
 carries which Agent, so an event goes only there; and rate limits shared across instances.
 
 An instance that opens both planes serves the Agent plane on `4320` and the Operator plane on
-`4321` ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md)). The
+`4321` ([SEC-tls13-transports-bounded §13](SEC-tls13-transports-bounded.md)). The
 two planes share the instance's CPU, memory and database pool (`[database] pool_size`). Only their
 connection caps are apart
-([SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md)).
+([SEC-tls13-transports-bounded §25](SEC-tls13-transports-bounded.md)).
 When an instance is lost, the planes compete most. Its Agents reconnect to the rest, and an operator
 may have to act at once, to revoke a certificate or to hold a rollout. A heavy Operator-plane read
 slows the sessions the same way. Instances of one plane each keep the reconnecting fleet off the
@@ -160,9 +160,9 @@ Three things follow the planes an instance opens, each stated here or in the ADR
 - the lease's listeners, which open, close and drain together, and the documented probe
   (clauses 1 and 3);
 - the listeners, their serving, their handshake deadline and their drain
-  ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md),
-  [SEC-tls13-bounded-input-capped-waits §14](SEC-tls13-bounded-input-capped-waits.md) to
-  [SEC-tls13-bounded-input-capped-waits §17](SEC-tls13-bounded-input-capped-waits.md));
+  ([SEC-tls13-transports-bounded §13](SEC-tls13-transports-bounded.md),
+  [SEC-tls13-transports-bounded §20](SEC-tls13-transports-bounded.md) to
+  [SEC-tls13-transports-bounded §23](SEC-tls13-transports-bounded.md));
 - the image's own statement of the probe
   ([OPS-releases-glibc-floor-installers §17](OPS-releases-glibc-floor-installers.md)).
 
@@ -196,7 +196,7 @@ its configuration names, and taking a client certificate that names no host for 
      free, belongs to a process that is gone. The next instance that takes a lease takes such a
      lease over as clause 18 does, instead of failing, whether it must be alone or not. It closes
      the chain with `reason` `holder_gone`, since the lease has not lapsed
-     ([SEC-append-only-audit-record §7](SEC-append-only-audit-record.md)).
+     ([SEC-audit-records-chained §7](SEC-audit-records-chained.md)).
    - When the lock's connection ends while the instance runs, the lock is gone with it. The
      instance logs an error naming the database, ends every session it carries, and refuses every
      call from then on. It therefore never writes beside a second instance. It takes the lock again
@@ -253,7 +253,7 @@ its configuration names, and taking a client certificate that names no host for 
      an instant drawn uniformly over `drain_secs` (default 20, from 0 to 300; 0 ends them all at
      once). Its Agents therefore reconnect to the other instances without arriving all at once.
    - Then it writes the presence of its Agents, closes its audit chain
-     ([SEC-append-only-audit-record §7](SEC-append-only-audit-record.md)), and releases its lease.
+     ([SEC-audit-records-chained §7](SEC-audit-records-chained.md)), and releases its lease.
    - The default leaves the rest of an orchestrator's usual grace period of 30 seconds for those
      writes.
    - `drain_secs` applies on the filesystem store as well, where the one Server drains the same
@@ -614,7 +614,7 @@ its configuration names, and taking a client certificate that names no host for 
 
 18. **The instance that takes over the lease of a dead process closes its audit chain.**
     - A lease names the audit chain of the process that holds it
-      ([SEC-append-only-audit-record §3](SEC-append-only-audit-record.md)).
+      ([SEC-audit-records-chained §3](SEC-audit-records-chained.md)).
     - At every renewal an instance looks for a lease that lapsed. It takes such a lease over in one
       transaction that locks the lease, so one instance alone takes it. In that transaction it:
       - appends `audit.chain_closed` to the chain the lease names, with `reason` `lease_lapsed`
@@ -698,7 +698,7 @@ its configuration names, and taking a client certificate that names no host for 
 
 20. **A fleet that loses an instance comes back spread out.** The Agents of a lost instance
     reconnect as
-    [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) says. That
+    [SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md) says. That
     holds whether its connections were cut, closed as it drains, or ended by a lapsed lease. The
     first attempt is drawn over `[0, 30 s)`, and each instance is bounded to
     `max_new_connections_per_sec` new connections a second.
@@ -714,9 +714,9 @@ its configuration names, and taking a client certificate that names no host for 
       apart, and the test sees that no Agent reconnected before its delay.
 
 21. **A Gateway's pool keeps each downstream Agent on one instance while its connection lives.**
-    - A Gateway's pool ([CLT-modes-and-gateway §7](CLT-modes-and-gateway.md)) reaches the Agent
-      plane through the balancer as any peer does, so its connections may land on different
-      instances.
+    - A Gateway's pool ([CLT-modes-and-gateway-bounds §7](CLT-modes-and-gateway-bounds.md)) reaches
+      the Agent plane through the balancer as any peer does, so its connections may land on
+      different instances.
     - A downstream Agent is assigned to one pool connection and stays on it while that connection
       lives. Every report of it therefore reaches one instance, and the takeover of clause 8
       happens only when that connection ends.
@@ -732,10 +732,11 @@ its configuration names, and taking a client certificate that names no host for 
         interval, as they report.
       - The pool opens a replacement connection when a report needs one. The Gateway's own Client
         connection reconnects as
-        [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) says.
+        [SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md) says.
     - Meanwhile the Gateway serves on what it holds:
       - its revocation list, refreshed every 30 seconds from whichever instance its fetch reaches
-        and trusted for 300 seconds ([CLT-modes-and-gateway §14](CLT-modes-and-gateway.md));
+        and trusted for 300 seconds
+        ([CLT-modes-and-gateway-bounds §14](CLT-modes-and-gateway-bounds.md));
       - its floors, fetched hourly
         ([PKG-versions-high-water-mark-floor §16](PKG-versions-high-water-mark-floor.md)).
 
@@ -748,7 +749,7 @@ its configuration names, and taking a client certificate that names no host for 
         ([SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)), and a
         Gateway's own certificate does not fail;
       - the rate limits key on its host and on each `instance_uid`
-        ([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md));
+        ([SEC-tls13-transports-bounded §47](SEC-tls13-transports-bounded.md));
       - the bound on new connections a second counts every connection alike, and a pool of at most
         `upstream_connections` (default 10) is a handful within it.
 
@@ -792,10 +793,10 @@ its configuration names, and taking a client certificate that names no host for 
     - It requires the same keys and sections, checks the same values, and refuses what such an
       instance refuses.
     - This holds for `[tls]`
-      ([SEC-tls13-bounded-input-capped-waits §9](SEC-tls13-bounded-input-capped-waits.md)) and for
+      ([SEC-tls13-transports-bounded §15](SEC-tls13-transports-bounded.md)) and for
       the files of `[rest.tls]`. It holds for the refusal of an Operator plane off the loopback
       without `[rest.auth]` too
-      ([SEC-tls13-bounded-input-capped-waits §8](SEC-tls13-bounded-input-capped-waits.md)).
+      ([SEC-tls13-transports-bounded §14](SEC-tls13-transports-bounded.md)).
     - In what it reads and checks, a plane the instance does not open changes nothing. The
       instance checks that plane's keys and files as it checks those of a plane it opens.
     - The startup log names the planes the instance opens, and any plane it does not open.
@@ -817,7 +818,7 @@ its configuration names, and taking a client certificate that names no host for 
 - the PostgreSQL schema and adapters themselves
   ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
 - the audit chains, except for closing the chain of a process that died (clause 18)
-  ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)), and their checkpoints, a
+  ([SEC-audit-records-chained](SEC-audit-records-chained.md)), and their checkpoints, a
   decision of their own;
 - paging and filtering ([API-lists-paged-by-cursor](API-lists-paged-by-cursor.md));
 - CA keys that every instance can reach;
@@ -874,7 +875,7 @@ None.
 - **The Server ends an idle WebSocket, for example after two heartbeat intervals.** It narrows the
   window after a silent network loss to that bound. It does not close the window of a reconnect
   within the bound, so it is at most a complement. It touches
-  [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), and is a decision of its own.
+  [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md), and is a decision of its own.
 - **Every member certificate must name its host.** Admission would refuse, or startup would warn
   about, a certificate without `urn:opamp-fleet:host:<id>`. It removes the case at its root. But it
   changes [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) and breaks
@@ -914,7 +915,7 @@ None.
 - **Separate programs per plane.** An OpAMP server and a control server isolate the planes as a
   role per instance does, but add a second artifact, image and release path, for no isolation one
   program cannot give. Rejected, as
-  [SRV-server-grouped-by-concern](SRV-server-grouped-by-concern.md) rejects it.
+  [SRV-server-grouped-and-ranked](SRV-server-grouped-and-ranked.md) rejects it.
 - **A command-line flag**, such as `serve --plane agent`. The role would stand in the start
   command rather than in the configuration, against
   [SRV-configuration-toml-and-environment §1](SRV-configuration-toml-and-environment.md), which

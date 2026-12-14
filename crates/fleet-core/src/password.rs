@@ -10,11 +10,11 @@ use std::path::Path;
 pub const MAX_FILE_BYTES: u64 = 4096;
 
 /// The password a password file holds: its first line, without its `\n` or `\r\n` and without a
-/// leading UTF-8 byte order mark (SEC-bootstrap-certificates-and-enrolment §18).
+/// leading UTF-8 byte order mark (SEC-enrolment-bootstrap-or-token §29).
 /// The file is read once, by `read`, with [`MAX_FILE_BYTES`] as its bound, and left as it is; a
 /// file of more is refused here too. `flag` is the option that named it, such as the Client's
 /// `--bootstrap-password-file`, for the error. The password is held in a buffer wiped when it is
-/// dropped (SEC-secrets-wiped-client-copies-locked).
+/// dropped (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Returns an error naming the flag when `read` fails, the file is too large, or its first line
@@ -61,8 +61,8 @@ mod tests {
     }
 
     /// The password is the file's first line without its line ending; an empty first line, a
-    /// missing file and a file over 4 KiB are refused, naming the flag (SEC-bootstrap-certificates-and-enrolment §18).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// missing file and a file over 4 KiB are refused, naming the flag (SEC-enrolment-bootstrap-or-token §29).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_password_file_gives_its_first_line_and_refuses_the_rest() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Creates the certificates a development Server and Client need, since both refuse to run without
-# them (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional), with the operator tool's `opamp-fleetctl pki init`
+# them (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional), with the operator tool's `opamp-fleetctl pki init`
 # (OPS-operator-program-fleetctl) — no openssl. Every certificate of the set says it is a development one:
 # `OpAMP Fleet Dev … CA`, `O=Development` (OPS-operator-program-fleetctl §20).
 # Everything lands in one directory, gitignored, and is for a development machine only: the keys
@@ -21,7 +21,7 @@
 #                  telemetry to the observability stack in observability/ commented out
 #
 # The development Client enrols like any other host, with a bootstrap certificate the Server issues
-# (SEC-bootstrap-certificates-and-enrolment): start the Server, run `scripts/seed_test_configs.sh --enrol`, which issues it,
+# (SEC-enrolment-bootstrap-or-token): start the Server, run `scripts/seed_test_configs.sh --enrol`, which issues it,
 # extracts its pair from the bootstrap.p12 into offline/ and approves the request, and start the
 # Client while it waits.
 # Trust the server CA, offline/server-ca.pem, in curl and in the browser.

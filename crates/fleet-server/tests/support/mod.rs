@@ -11,9 +11,9 @@ use hivevm_opamp::uid::InstanceUid;
 
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub struct TestServer {
-    /// The Agent plane (SEC-tls13-bounded-input-capped-waits): `/v1/opamp` and the package download.
+    /// The Agent plane (SEC-tls13-transports-bounded): `/v1/opamp` and the package download.
     pub addr: SocketAddr,
-    /// The Operator plane (SEC-tls13-bounded-input-capped-waits): the REST API, its docs, and the UI — a second listener, as
+    /// The Operator plane (SEC-tls13-transports-bounded): the REST API, its docs, and the UI — a second listener, as
     /// in a real deployment, so a test that calls the wrong one finds out.
     pub rest_addr: SocketAddr,
     pub state: Arc<AppState>,
@@ -102,7 +102,7 @@ async fn spawn_full(
     }
 }
 
-/// Serves the two planes on ephemeral ports, exactly as the binary serves them (SEC-tls13-bounded-input-capped-waits), and
+/// Serves the two planes on ephemeral ports, exactly as the binary serves them (SEC-tls13-transports-bounded), and
 /// answers with the address of each. The Operator plane is open, as it is without `[rest.auth]`.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn serve(
@@ -126,7 +126,7 @@ pub async fn serve_guarded(
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let addr = agent_listener.local_addr().expect("local addr");
     let rest_addr = operator_listener.local_addr().expect("local addr");
-    // Through `listen::plane`, as the binary serves them (SEC-tls13-bounded-input-capped-waits), so the whole suite runs
+    // Through `listen::plane`, as the binary serves them (SEC-tls13-transports-bounded), so the whole suite runs
     // against a Server whose connection setup is bounded the way a real one's is.
     let handle = hivevm_transport::server::listen::Handle::new();
     tokio::spawn(
@@ -140,7 +140,7 @@ pub async fn serve_guarded(
     (addr, rest_addr)
 }
 
-/// The Agent type every scaffolded Agent reports as `service.name` (CLT-agent-and-gateway-measures). It is a constant
+/// The Agent type every scaffolded Agent reports as `service.name` (CLT-client-measures). It is a constant
 /// because a type describes a *kind* of Agent: the test fleet is one kind of thing on many hosts,
 /// which is also what makes one package able to reach several of them (PKG-signed-packages-and-delivery).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
@@ -166,7 +166,7 @@ pub fn full_report(uid: &InstanceUid, name: &str, sequence_num: u64) -> AgentToS
                 }),
             }],
             non_identifying_attributes: vec![
-                // The operator's name for this Agent (CLT-agent-and-gateway-measures) — what distinguishes it from its
+                // The operator's name for this Agent (CLT-client-measures) — what distinguishes it from its
                 // neighbours, since `service.name` says only what kind of thing it is.
                 KeyValue {
                     key: "service.instance.name".to_string(),
@@ -299,7 +299,7 @@ pub async fn deploy(
     assert_eq!(response.status(), 200, "the deployment is rolled out");
 }
 
-/// A clock a test moves by hand, so a rate limit refills when the test says (SEC-tls13-bounded-input-capped-waits).
+/// A clock a test moves by hand, so a rate limit refills when the test says (SEC-tls13-transports-bounded).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub struct ManualClock(pub std::sync::atomic::AtomicU64);
 
@@ -323,7 +323,7 @@ impl ManualClock {
     }
 }
 
-/// The same real router with the Agent plane's rate limit armed (SEC-tls13-bounded-input-capped-waits), its buckets on a clock
+/// The same real router with the Agent plane's rate limit armed (SEC-tls13-transports-bounded), its buckets on a clock
 /// the test moves.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_agent_rate(
@@ -351,7 +351,7 @@ pub async fn spawn_with_agent_rate(
     )
 }
 
-/// The same real router with own-telemetry destinations to offer (CLT-agent-and-gateway-measures).
+/// The same real router with own-telemetry destinations to offer (CLT-client-measures).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_telemetry(offer: fleet_server::fleet::TelemetryOffer) -> TestServer {
     hivevm_tls::install_ring_provider();

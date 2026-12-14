@@ -1,4 +1,4 @@
-//! The systemd backend of the service lifecycle (CLT-installed-service-capped-log): the units the
+//! The systemd backend of the service lifecycle (CLT-installed-service-and-layout): the units the
 //! Client writes for itself and the second service, and what systemd is asked and reports on Linux.
 
 use super::*;
@@ -696,7 +696,7 @@ mod tests {
     /// The state directory a systemd unit carries is read back from `ExecStart=` exactly as
     /// [`systemd_unit`] wrote it, whatever characters its path holds — and from an unquoted line as
     /// `service-manager`'s own rendering writes one.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_units_state_directory_is_read_back_from_its_exec_start() {
         let mut spec = system_spec("/opt/opamp-fleet");
@@ -722,7 +722,7 @@ mod tests {
 
     /// A registration on disk is read back to the state directory and the configuration the Client
     /// wrote into it, and a host with no registration offers none.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(unix)]
     #[test]
     fn a_registration_on_disk_offers_the_state_directory_it_was_written_with() {
@@ -748,8 +748,8 @@ mod tests {
 
     /// One level under the platform's base, named after the product — no `client` level asserting a
     /// name the file contradicts, and no level holding the constant `default`
-    /// (CLT-installed-service-capped-log).
-    /// Verifies: CLT-installed-service-capped-log
+    /// (CLT-installed-service-and-layout).
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(target_os = "linux")]
     #[test]
     fn the_default_root_is_one_level_named_after_the_product() {
@@ -767,12 +767,12 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-capped-log §12: a system service's binary must not live under
+    /// CLT-installed-service-and-layout §12: a system service's binary must not live under
     /// `/var/lib` — SELinux's `var_lib_t` is no entrypoint type, and the service would fail its
     /// first start with `status=203/EXEC` on every enforcing host. The executable layout defaults
     /// to `/opt`; the data root stays under `/var/lib`, so an upgrade re-registers and moves no
     /// state. User scope has no such constraint and keeps one root for both.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(target_os = "linux")]
     #[test]
     fn the_linux_system_layout_executes_from_opt() {

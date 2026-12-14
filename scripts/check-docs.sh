@@ -72,7 +72,7 @@
 #      No ADR links a backlog entry: a relative Markdown link from an ADR in force into
 #      docs/backlog/ fails. A backlog entry is deleted once it is acted on, and the link then
 #      breaks docs/links on a record that may change only on the human's instruction, as the
-#      link of DEV-post-quantum-in-tls-pki did (fa497a382). An ADR cites an entry by a permalink,
+#      link of SEC-post-quantum-hybrid did (fa497a382). An ADR cites an entry by a permalink,
 #      at the commit that holds it, or names its path in a code span.
 #   docs/adr-header
 #      ADR header hygiene: every ADR's '**Status:**' line carries exactly one legend emoji and

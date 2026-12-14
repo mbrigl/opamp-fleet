@@ -41,13 +41,13 @@ permissions:
 
 env:
   # What every published artifact is named after, and the name of the Set an operator uploads them
-  # to (CLT-installed-service-capped-log). The same string the Client's own Agent reports as its type, and the name of the
+  # to (CLT-installed-service-and-layout). The same string the Client's own Agent reports as its type, and the name of the
   # program inside the archive and of its configuration file.
   # A Set built from these files is `supervisor@<version>@supervisor`.
   #
   # The names that are *not* this are the ones that identify an installation rather than a program:
   # the dpkg/rpm/MSI package, the service, and the `PATH` symlink all carry the **product's** name,
-  # `opamp-fleet` (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Keeping the program's name off the product's is what lets
+  # `opamp-fleet` (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers). Keeping the program's name off the product's is what lets
   # one published Set serve every variant build. They live in crates/fleet-agent/Cargo.toml and
   # packaging/windows/supervisor.wxs, not here.
   ARTIFACT: supervisor
@@ -182,7 +182,7 @@ jobs:
         run: |
           set -euo pipefail
           # `-p fleet-agent` is the package (its name is a build-time identifier); the binary it
-          # produces is the shipped name (CLT-installed-service-capped-log).
+          # produces is the shipped name (CLT-installed-service-and-layout).
           cargo build -p fleet-agent --bin supervisor --locked
           full=$(./target/debug/supervisor --version | awk '{print $NF}')
           echo "the binary reports $full"
@@ -224,7 +224,7 @@ jobs:
           # The rows of the build matrix: target, os, arch, operator_tool. One run per target
           # writes `<bin>_bin.cdx.json` beside the Cargo.toml of every workspace member, one per
           # binary, with the features the release builds with, the post-quantum feature
-          # (PKG-signatures-hybrid-ml-dsa §14) among them; the ones that ship are kept
+          # (SEC-post-quantum-hybrid §29) among them; the ones that ship are kept
           # and the rest (the test stubs) are removed before the next target. The Server ships on
           # Linux alone, in its image, and its SBOM is named after the binary in the image.
           # The fifth field says whether the Server ships for the target. The Server is built for
@@ -321,7 +321,7 @@ jobs:
           cargo install --locked cargo-zigbuild@0.24.1
       # `<triple>.2.28` names the floor; the binary still lands under target/<triple>/release.
       # Every shipped program carries ML-DSA-65: the post-quantum feature, off in a default build
-      # (PKG-signatures-hybrid-ml-dsa §14).
+      # (SEC-post-quantum-hybrid §29).
       - name: Build the Client
         run: cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
       # A host build: it runs here, on this runner, to pack the artifacts.
@@ -386,7 +386,7 @@ jobs:
         id: pack
         run: |
           # `_` between the four fields, because two of them contain `-`: the name grammar is
-          # `[a-z0-9-]` (CLT-installed-service-capped-log) and a prerelease version spells itself with a hyphen, so a
+          # `[a-z0-9-]` (CLT-installed-service-and-layout) and a prerelease version spells itself with a hyphen, so a
           # hyphen-separated name does not parse back (OPS-releases-glibc-floor-installers).
           name="${ARTIFACT}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # The packer names the single member after the program — `supervisor`, which is
@@ -426,7 +426,7 @@ jobs:
             ${{ steps.pack_tool.outputs.name }}.sha256
           if-no-files-found: error
 
-      # ---- CLT-installed-service-capped-log: the native installers, beside the archive and never instead of it. ----
+      # ---- CLT-installed-service-and-layout: the native installers, beside the archive and never instead of it. ----
       #
       # All of them package the binary built above rather than building their own, so the bytes an
       # operator installs from a `.deb` are the bytes the `.tar.gz` carries and the checksum published
@@ -470,11 +470,11 @@ jobs:
           # ride the same silently-degrading path mechanism, so they are asserted the same way.
           grep -q 'ln -sfn' <<<"$scripts"
           # The two halves of CLT-accounts-network-and-sysusers's remove/purge distinction, drawn across the two roots by
-          # CLT-installed-service-capped-log §12: a removal takes the executable layout under /opt, and only a purge
+          # CLT-installed-service-and-layout §12: a removal takes the executable layout under /opt, and only a purge
           # takes the data root with the identity and the credential in it. Asserting both is what
           # makes a scriptlet that silently became its own file name fail here.
           #
-          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-capped-log §13), and no host was ever installed under that path.
+          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-and-layout §13), and no host was ever installed under that path.
           #
           # `-F`: these are literals, and a mid-pattern `$` is what regex dialects disagree on.
           grep -qF 'rm -rf "$layout_root"' <<<"$scripts"
@@ -489,7 +489,7 @@ jobs:
           grep -q 'systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf' <<<"$scripts"
           rpm -qpl "$STEM.rpm" | grep -qx '/usr/lib/sysusers.d/opamp-fleet.conf'
           dpkg-deb -c "$STEM.deb" | grep -q ' \./usr/lib/sysusers\.d/opamp-fleet\.conf$'
-          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-capped-log).
+          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-and-layout).
           test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
 
       - name: Install the WiX Toolset
@@ -547,7 +547,7 @@ jobs:
           # `error` is guarding here.
           if-no-files-found: error
 
-  # CLT-install-script-and-winget, CLT-install-script-holds-its-msi,
+  # CLT-install-and-uninstall,
   # OPS-releases-glibc-floor-installers §9: the two install scripts and the winget manifest name
   # the checksums of the packages the `build` rows made, so they are rendered after them, here,
   # from the templates in the checkout. A job of its own, so `publish`
@@ -837,7 +837,7 @@ jobs:
           \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`.
 
           The assets come in five kinds, and picking the wrong one is the only way to get this wrong
-          (CLT-installed-service-capped-log, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
+          (CLT-installed-service-and-layout, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
 
           | you want to | take |
           |---|---|
@@ -932,7 +932,7 @@ jobs:
           On Linux, \`install.sh\` does the download, the check and the install in one line: it
           picks this release's \`.deb\` or \`.rpm\` for the host, checks it against the SHA-256
           written into the script, and installs it. With \`--endpoint\` it then runs \`service
-          install\` with the options given (CLT-install-script-and-winget):
+          install\` with the options given (CLT-install-and-uninstall):
 
           \`\`\`console
           curl -fsSL https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.sh | sudo sh
@@ -962,7 +962,7 @@ jobs:
 
           On Windows the \`.msi\` asks for the installation folder and the endpoint. That folder
           holds the program; the configuration and the state go to \`%ProgramData%\opamp-fleet\`,
-          which is what an uninstall leaves behind (CLT-installed-service-capped-log). The same file installs unattended,
+          which is what an uninstall leaves behind (CLT-installed-service-and-layout). The same file installs unattended,
           which is how Intune, Group Policy and SCCM deploy it:
 
           \`\`\`console
@@ -974,7 +974,7 @@ jobs:
           \`install.ps1\` does the download, the check and that install in one step, from an
           elevated PowerShell. It checks the \`.msi\` against the SHA-256 written into the script
           and passes \`-Endpoint\` as \`ENDPOINT\` and \`-NoSelfUpdate\` as \`SELFUPDATE=0\`
-          (CLT-install-script-holds-its-msi):
+          (CLT-install-and-uninstall):
 
           \`\`\`console
           Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.ps1

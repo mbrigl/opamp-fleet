@@ -32,8 +32,8 @@ use timers::{Fired, Timers};
 pub use files::{DATA_DIR, READ_LIMIT, STATE_DIR};
 
 /// The Endpoint token the Runner hands the Managed Process: the Supervisor's, or none where the
-/// manifest declares a program that never connects to its Endpoint (CLT-modes-and-gateway §28).
-/// An empty token is one the Runner does not set.
+/// manifest declares a program that never connects to its Endpoint (CLT-modes-and-gateway-bounds
+/// §39). An empty token is one the Runner does not set.
 fn handed_token(
     manifest: &port::Manifest,
     token: &crate::platform::locked::Locked<String>,
@@ -880,7 +880,7 @@ mod tests {
 
     /// A manifest hands its program the Endpoint token unless it declares a program that never
     /// connects to its Endpoint; then the Runner is handed an empty token, which it does not set.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_manifest_that_declares_no_connection_hands_no_token() {
         let token = crate::platform::locked::Locked::new(

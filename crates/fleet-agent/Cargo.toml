@@ -1,6 +1,6 @@
 [package]
 name = "fleet-agent"
-description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway)"
+description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway-bounds)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
 # The operator tools are not here at all: they are `crates/fleet-tools` (DEV-ten-crates-drivers-apart).
 default-run = "supervisor"
@@ -10,7 +10,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# CLT-installed-service-capped-log: the package keeps its build-time name, the shipped binary does
+# CLT-installed-service-and-layout: the package keeps its build-time name, the shipped binary does
 # not. A Cargo package name never leaves the repository; this is the name on the host, in `ps`, and
 # in the unit file.
 [[bin]]
@@ -21,11 +21,11 @@ path = "src/main.rs"
 # in the published build. `collector` and `command` are the core's own and always compiled in.
 [features]
 default = []
-# PKG-signatures-hybrid-ml-dsa §14: ML-DSA-65 only in a build with this feature, off by default and
+# SEC-post-quantum-hybrid §29: ML-DSA-65 only in a build with this feature, off by default and
 # on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
 # It also turns on the hybrid TLS key exchange and the ML-DSA-65 chains of `hivevm-tls`
-# (SEC-key-exchange-hybrid-ml-kem §7, SEC-agent-plane-ml-dsa-chains §3).
+# (SEC-post-quantum-hybrid §13, SEC-post-quantum-hybrid §32).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
 [dependencies]
@@ -55,9 +55,9 @@ hivevm-archive.workspace = true
 # The file operations that follow no link and the private directories of the state
 # (DEV-ten-crates-drivers-apart §17, CLT-accounts-network-and-sysusers).
 hivevm-nofollow.workspace = true
-# CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
-# CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.
+# CLT-installed-service-and-layout: the questionnaire `service install --interactive` and `service config` run.
 dialoguer.workspace = true
 sha2.workspace = true
 tokio.workspace = true
@@ -65,10 +65,10 @@ prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-# CLT-server-manages-set-and-logging §5: the surgical `[[supervisor]]` rewrite of
+# CLT-supervisor-set-and-log-level §10: the surgical `[[supervisor]]` rewrite of
 # `supervisor.toml` keeps the operator's half of the file — comments, ordering, formatting —
 # exactly as written; the questionnaire's edit of an existing file does the same
-# (CLT-installed-service-capped-log §24).
+# (CLT-installed-service-and-layout §24).
 toml_edit.workspace = true
 futures-util.workspace = true
 tracing.workspace = true
@@ -82,7 +82,7 @@ ring.workspace = true
 rcgen.workspace = true
 time.workspace = true
 # `verify`: a Gateway with a bootstrap CA tells a member from an enrolling peer by whether a CA of
-# its client CA file signed the certificate, as the Server does (CLT-modes-and-gateway).
+# its client CA file signed the certificate, as the Server does (CLT-modes-and-gateway-bounds).
 x509-parser = { workspace = true, features = ["verify"] }
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
@@ -93,15 +93,15 @@ tracing-opentelemetry.workspace = true
 opentelemetry-http.workspace = true
 async-trait.workspace = true
 # `network` on top of the workspace's `system`: the interface enumeration behind `host.ip` and
-# `host.mac` (CLT-agent-and-gateway-measures).
+# `host.mac` (CLT-client-measures).
 sysinfo = { workspace = true, features = ["network"] }
-# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `hivevm_opamp_connect::server`'s, an axum router;
+# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is `hivevm_opamp_connect::server`'s, an axum router;
 # its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-ten-crates-drivers-apart). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
-# SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a
+# SEC-client-secrets-kept-close: the Client's keys, the password and bytes of a
 # `bootstrap.p12` and the Supervisor Endpoint token are held in buffers wiped on drop. No TLS or
-# crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
+# crypto backend comes with it (SEC-tls13-transports-bounded).
 zeroize.workspace = true
 
 # CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,
@@ -109,19 +109,19 @@ zeroize.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# CLT-installed-service-capped-log: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
+# CLT-installed-service-and-layout: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
 # Not compiled on Linux/macOS.
 [target.'cfg(windows)'.dependencies]
 windows-service.workspace = true
 
-# CLT-installed-service-capped-log: the native installers. Both tools read the fields above rather than restating them, and
+# CLT-installed-service-and-layout: the native installers. Both tools read the fields above rather than restating them, and
 # both package the binary the release job already built (`--no-build` / a plain `--target`), so the
 # bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-accounts-network-and-sysusers's service name or CLT-installed-service-capped-log's restart policy; the
+# a second registration knowing nothing of CLT-accounts-network-and-sysusers's service name or CLT-installed-service-and-layout's restart policy; the
 # maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-network-and-sysusers).
-# The package carries the **product's** name (CLT-installed-service-capped-log §9), not the program's: a second
+# The package carries the **product's** name (CLT-installed-service-and-layout §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
 # would use to override it without templating this manifest.
@@ -150,7 +150,7 @@ depends = "$auto, passwd"
 # maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
 # binary the service runs. The payload itself stays off PATH.
 #
-# A directory named after the product, holding a file named after the program (CLT-installed-service-capped-log §3 and §13): two variant builds ship the same program under different products, so a bare
+# A directory named after the product, holding a file named after the program (CLT-installed-service-and-layout §3 and §13): two variant builds ship the same program under different products, so a bare
 # `usr/libexec/supervisor` would be one file two packages both claim to own.
 #
 # Beside it, the account's declaration for `systemd-sysusers`, which the post-install applies
@@ -190,15 +190,15 @@ post_trans_script = "../../packaging/linux/posttrans"
 [dev-dependencies]
 # The tests issue certificates of either kind; only they turn on `issue`
 # (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65; a test of a default
-# build's refusal passes the capability as absent (DEV-post-quantum-in-tls-pki §6).
+# build's refusal passes the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # The one test build's TLS carries the hybrid key exchange and ML-DSA-65
-# (DEV-post-quantum-in-tls-pki §6).
+# (SEC-post-quantum-hybrid §6).
 hivevm-tls = { workspace = true, features = ["post-quantum"] }
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
-# Tests sign the ML-DSA-65 half of a pair the Client verifies (PKG-signatures-hybrid-ml-dsa);
+# Tests sign the ML-DSA-65 half of a pair the Client verifies (SEC-post-quantum-hybrid);
 # signing needs the system's randomness, which the Client itself never links for this.
 ml-dsa = { workspace = true, features = ["getrandom"] }
 # CLT-accounts-network-and-sysusers: a test reads the process account back from a plist as `service-manager` writes it,

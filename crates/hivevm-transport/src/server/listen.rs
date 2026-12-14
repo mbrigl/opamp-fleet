@@ -54,15 +54,15 @@ pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_MAX_CONNECTIONS: usize = 10_000;
 
 /// The HTTP/2 streams one connection may have open at once.
-// SEC-tls13-bounded-input-capped-waits.
+// SEC-tls13-transports-bounded.
 pub const H2_MAX_CONCURRENT_STREAMS: u32 = 100;
 
 /// How often an HTTP/2 connection is pinged.
-// SEC-tls13-bounded-input-capped-waits.
+// SEC-tls13-transports-bounded.
 pub const H2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
 
 /// How long a ping may go unanswered before the HTTP/2 connection is dropped.
-// SEC-tls13-bounded-input-capped-waits.
+// SEC-tls13-transports-bounded.
 pub const H2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How long the TLS handshake may take before the connection is dropped — `axum_server`'s default,
@@ -72,7 +72,7 @@ pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The connections past its cap a listener answers at once, when it answers them
 /// ([`Listener::answering_past_the_cap`]). One past this budget is closed on accept, before any TLS
 /// handshake.
-// CLT-gateway-bounds-answered-downstreams §5.
+// CLT-modes-and-gateway-bounds §36.
 pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 
 /// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's to
@@ -81,7 +81,7 @@ pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 /// It is `axum_server`'s handle plus what that one cannot reach: the WebSocket sessions, which
 /// outlive the HTTP connection they were upgraded from and so are not counted by its drain. A
 /// shutdown tells them at once, and the same deadline bounds them.
-// DEV-ten-crates-drivers-apart §6; SEC-tls13-bounded-input-capped-waits §17.
+// DEV-ten-crates-drivers-apart §6; SEC-tls13-transports-bounded §23.
 #[derive(Clone, Debug)]
 pub struct Handle {
     server: axum_server::Handle<SocketAddr>,
@@ -265,7 +265,7 @@ pub struct ServerTls {
     /// ClientHello names the CA that issued it in `certificate_authorities` and offers `0x0905`.
     /// Only a build whose `hivevm-tls` verifies and loads ML-DSA-65 serves it; in any other,
     /// setting it fails [`rustls_config`](Self::rustls_config), naming the feature.
-    // SEC-agent-plane-ml-dsa-chains §9.
+    // SEC-post-quantum-hybrid §38.
     pub ml_dsa_identity: Option<Identity>,
 }
 
@@ -277,7 +277,7 @@ impl ServerTls {
     /// # Errors
     /// Returns an error naming the part — certificate, key, or client CA — that cannot be used,
     /// and one naming the feature when `ml_dsa_identity` is set and `ml_dsa_65` is not.
-    // DEV-post-quantum-in-tls-pki §5.
+    // SEC-post-quantum-hybrid §5.
     pub fn rustls_config(&self, ml_dsa_65: bool) -> Result<Arc<ServerConfig>, ServerTlsError> {
         let certs = certificates(&self.identity.cert_pem).map_err(ServerTlsError::Certificate)?;
         let key = private_key(&self.identity.key_pem).map_err(ServerTlsError::Key)?;
@@ -316,7 +316,7 @@ impl ServerTls {
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         // rustls follows the client's order by default, and a Go client puts AES-128-GCM first;
         // the listener's own order puts the suites with a 256-bit key first
-        // (SEC-suites-prefer-256-bit-keys §3).
+        // (SEC-tls13-transports-bounded §8).
         config.ignore_client_order = true;
         Ok(Arc::new(config))
     }
@@ -326,7 +326,7 @@ impl ServerTls {
 /// names the CA that issued it in `certificate_authorities` and offers `0x0905`, the classical one
 /// to every other peer. The offered schemes alone never choose the ML-DSA chain, so a stack that
 /// offers ML-DSA without holding the ML-DSA anchor still gets a chain it can verify.
-// SEC-agent-plane-ml-dsa-chains §9.
+// SEC-post-quantum-hybrid §38.
 #[derive(Debug)]
 struct ChooseChain {
     classical: Arc<rustls::sign::CertifiedKey>,
@@ -400,7 +400,7 @@ pub type PastTheCap =
     Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
 
 /// What fell below the write floor of a connection the listener cut.
-// SEC-writes-held-to-pace-floor §5.
+// SEC-tls13-transports-bounded §31.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StalledWrite {
@@ -463,7 +463,7 @@ impl Listener {
 
     /// Replaces [`H2_KEEP_ALIVE_INTERVAL`] and [`H2_KEEP_ALIVE_TIMEOUT`], for a test to drive them
     /// short: the bounds are no setting.
-    // SEC-tls13-bounded-input-capped-waits §20.
+    // SEC-tls13-transports-bounded §26.
     #[cfg(test)]
     fn with_h2_keep_alive(mut self, interval: Duration, timeout: Duration) -> Self {
         self.h2_keep_alive = (interval, timeout);
@@ -474,7 +474,7 @@ impl Listener {
     ///
     /// The listener chooses the suite by its own order, whatever `config` says, so every TLS
     /// listener prefers the suites with a 256-bit key.
-    // SEC-suites-prefer-256-bit-keys §3.
+    // SEC-tls13-transports-bounded §8.
     #[must_use]
     pub fn with_tls(mut self, config: Arc<ServerConfig>) -> Self {
         let mut config = Arc::unwrap_or_clone(config);
@@ -497,7 +497,7 @@ impl Listener {
     /// while bytes wait for the peer. A listener that is not given one holds [`MIN_PACE_BYTES`]
     /// within every [`PACE_WINDOW`]. Whether the floors are a setting of a product is that
     /// product's rule.
-    // SEC-tls13-bounded-input-capped-waits §18, SEC-writes-held-to-pace-floor §1.
+    // SEC-tls13-transports-bounded §24, SEC-tls13-transports-bounded §27.
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
         self.pace = (window, min_bytes);
@@ -506,7 +506,7 @@ impl Listener {
 
     /// Caps the connections held at once. A connection past the cap is closed on accept, before any
     /// TLS handshake, and the ones already held keep working.
-    // SEC-tls13-bounded-input-capped-waits.
+    // SEC-tls13-transports-bounded.
     #[must_use]
     pub fn with_max_connections(mut self, max: usize) -> Self {
         self.max_connections = max;
@@ -522,7 +522,7 @@ impl Listener {
     /// HTTP/2 preface instead is closed on without an answer. Past the budget a connection is
     /// closed on accept, before any TLS handshake. `refused` is told of each connection answered,
     /// once its handshake is done, and of each one closed past the budget, on its accept.
-    // CLT-gateway-bounds-answered-downstreams §2, §5, §6.
+    // CLT-modes-and-gateway-bounds §33, §36, §37.
     #[must_use]
     pub fn answering_past_the_cap(
         mut self,
@@ -545,7 +545,7 @@ impl Listener {
     /// `cut` runs on the task that polls the connection, inside its read or write. It must not
     /// block and must not wait for anything: an application that records the cut hands it to a
     /// task of its own, and the connection ends without waiting for the record.
-    // SEC-writes-held-to-pace-floor §1, §2, §5.
+    // SEC-tls13-transports-bounded §27, §28, §31.
     #[must_use]
     pub fn telling_stalled_writes(
         mut self,
@@ -565,7 +565,7 @@ impl Listener {
     /// instead is closed on without an answer. The connections already held keep working. Without
     /// it, a listener takes new connections as fast as they come; a rate of `0` throttles every
     /// one, which an application refuses before it gets here.
-    // SEC-tls13-bounded-input-capped-waits §4.
+    // SEC-tls13-transports-bounded §4.
     #[must_use]
     pub fn with_max_new_connections_per_sec(mut self, rate: u32) -> Self {
         self.max_new_per_sec = Some(rate);
@@ -675,7 +675,7 @@ impl Listener {
 /// less than a slice waits there, so less than two slices wait at most. That queue is what a
 /// peer can strand behind a SETTINGS frame that lowers its window, after the body ended; the
 /// floor then judges it as the stream's tail ([`H2Meter`]). hyper's default is 400 KiB.
-// SEC-tls13-bounded-input-capped-waits; SEC-writes-held-to-pace-floor §1.
+// SEC-tls13-transports-bounded; SEC-tls13-transports-bounded §27.
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
@@ -837,7 +837,7 @@ impl Slots {
 /// cut. With it a writer is woken once less than half the threshold waits unsent. It bounds what
 /// waits unsent, not what is in flight, so the throughput stays. A socket that refuses it is logged
 /// and kept, as on every system without the option.
-// SEC-writes-held-to-pace-floor §6.
+// SEC-tls13-transports-bounded §32.
 fn wake_writers_finely(stream: &TcpStream, floor: u64) {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
@@ -873,7 +873,7 @@ fn full() -> io::Error {
 /// whenever its task is woken, and this stream's timer wakes that task at the end of each window,
 /// whatever hyper polls of the bodies. Below the floor every read and write fails, and hyper ends
 /// the connection with every stream on it.
-// SEC-writes-held-to-pace-floor §2.
+// SEC-tls13-transports-bounded §28.
 struct Counted {
     stream: TcpStream,
     held: Arc<AtomicUsize>,
@@ -1003,7 +1003,7 @@ fn unavailable() -> axum::response::Response {
 /// HTTP/1 connection reads the HTTP/2 preface as an error and closes without an answer. Its one
 /// request is answered [`unavailable`], and keep-alive is off, so the connection closes after it
 /// whatever the request asked for.
-// CLT-gateway-bounds-answered-downstreams §6, SEC-tls13-bounded-input-capped-waits §4.
+// CLT-modes-and-gateway-bounds §37, SEC-tls13-transports-bounded §4.
 async fn answer<S>(stream: S, within: Duration) -> io::Error
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -1116,7 +1116,7 @@ impl Accept<TcpStream, Router> for Tls {
                     let (stream, _) = inner.accept(stream.answered_only(), ()).await?;
                     // Answered here, as past the cap: the server would serve HTTP/2 to a peer
                     // that sends the preface, on a connection that never closes
-                    // (SEC-tls13-bounded-input-capped-waits §4).
+                    // (SEC-tls13-transports-bounded §4).
                     return Err(answer(stream, slots.answer_within).await);
                 }
                 Taken::Answered(stream) => (stream, true),
@@ -1140,7 +1140,7 @@ impl Accept<TcpStream, Router> for Tls {
             if past_the_cap {
                 slots.refused(peer, certificate.as_ref());
                 // Answered here, not by the server: it would serve HTTP/2 to a peer that sends the
-                // preface, whatever ALPN chose (CLT-gateway-bounds-answered-downstreams §6).
+                // preface, whatever ALPN chose (CLT-modes-and-gateway-bounds §37).
                 return Err(answer(stream, slots.answer_within).await);
             }
             let stream = H2Meter::new(stream, floor.clone().map(|WriteFloor(writes)| writes));
@@ -1158,7 +1158,7 @@ mod tests {
 
     /// A bucket of 200 a second takes exactly 200 new connections at one instant and refuses the
     /// rest, then takes 10 more after 50 ms: the rate, without the timing of a real listener.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_bucket_takes_its_rate_and_refills_at_it() {
         let mut bucket = Bucket::new(200);
@@ -1175,7 +1175,7 @@ mod tests {
 
     /// Each connection a listener holds is woken for writing at the floor: `TCP_NOTSENT_LOWAT`
     /// is set to `MIN_PACE_BYTES`, so the floor sees what the peer takes.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[cfg(any(target_os = "linux", target_os = "android"))]
     #[tokio::test]
     async fn a_held_connection_is_woken_for_writing_at_the_floor() {
@@ -1229,7 +1229,7 @@ mod tests {
 
     /// The plain acceptor wraps each connection it holds in the HTTP/2 meter, telling the
     /// connection's own writes, so a tail stranded in h2 is judged on the live path.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn the_plain_acceptor_meters_each_connection_it_holds() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -1247,7 +1247,7 @@ mod tests {
 
     /// The TLS acceptor wraps each connection it holds in the HTTP/2 meter above TLS, where the
     /// frames are plain, telling the connection's own writes.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn the_tls_acceptor_meters_each_connection_it_holds() {
         hivevm_tls::install_ring_provider();
@@ -1308,7 +1308,7 @@ mod tests {
     /// of [`bounded`]. The socket is a duplex of fixed size, so what the body hands past it is the
     /// stream's queue alone, on every platform. Paused time advances only once every task waits,
     /// so the body is counted when nothing more can be handed.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_stream_whose_peer_stops_reading_queues_about_two_slices() {
         use futures_util::{stream, StreamExt as _};
@@ -1590,7 +1590,7 @@ mod tests {
     /// frame lowers its stream window after the body ended. h2 applies the SETTINGS before it
     /// writes the queue, and the frames wait for a window the peer never opens. Nothing waits on
     /// the socket and no body is left.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_strands_a_response_behind_a_lowered_window_is_cut() {
         cut_a_window_after_the_body(&served_h2(true, false, false).await);
@@ -1598,7 +1598,7 @@ mod tests {
 
     /// A peer that ends its own request before it strands the response is cut all the same: its
     /// END_STREAM ends only its half of the stream.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_ends_its_request_and_strands_the_response_is_cut() {
         cut_a_window_after_the_body(&served_h2(true, true, false).await);
@@ -1606,7 +1606,7 @@ mod tests {
 
     /// A peer that strands one response is cut, though it takes another on the same connection
     /// above the floor all the while: each stream the peer's windows hold is judged on its own.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_strands_a_response_while_it_reads_another_is_cut() {
         let served = served_h2(true, false, true).await;
@@ -1628,7 +1628,7 @@ mod tests {
 
     /// A peer that takes the whole response keeps its connection past three windows: with every
     /// stream ended, nothing waits for it.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_takes_the_whole_response_keeps_its_connection() {
         let served = served_h2(false, true, false).await;
@@ -1644,7 +1644,7 @@ mod tests {
     /// floor, through stream windows of 16 KiB that block both streams again and again. It keeps
     /// its connection past four windows and takes both bodies whole: the meter's mirror of the
     /// windows holds against the frames an implementation sends.
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(start_paused = true)]
     async fn a_real_http2_client_reading_above_the_floor_keeps_its_connection() {
         use futures_util::{stream, StreamExt as _};
@@ -1714,7 +1714,7 @@ mod tests {
 
     /// A listener built without the seam carries the keep-alive bounds the record states: a ping
     /// every 30 seconds, and 20 seconds for its answer.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_listener_pings_http2_every_thirty_seconds_and_waits_twenty() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -1728,7 +1728,7 @@ mod tests {
     /// An HTTP/2 peer that keeps a stream open and answers no ping is dropped once a ping has gone
     /// unanswered for the keep-alive timeout. The two bounds are driven short; the frames are
     /// written by hand, since a client answers every ping itself.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test]
     async fn an_http2_peer_that_answers_no_ping_is_dropped() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -1881,7 +1881,7 @@ mod tests {
         suite
     }
 
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn this_projects_client_and_listener_negotiate_aes_256_gcm() {
         let (server, trusted) = suite_listener();
@@ -1893,7 +1893,7 @@ mod tests {
 
     /// A client that puts AES-128-GCM first, as Go's `crypto/tls` does on hardware with AES
     /// instructions, still gets AES-256-GCM: the listener chooses by its own order.
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_client_preferring_aes_128_gcm_gets_aes_256_gcm() {
         use rustls::crypto::ring::cipher_suite::{
@@ -1916,7 +1916,7 @@ mod tests {
 
     /// Without AES-256-GCM in the offer, the other suite with a 256-bit key comes before
     /// AES-128-GCM, whatever the client's order.
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_client_without_aes_256_gcm_gets_chacha20_poly1305_before_aes_128_gcm() {
         use rustls::crypto::ring::cipher_suite::{
@@ -1934,7 +1934,7 @@ mod tests {
     }
 
     /// The order removes no suite: a peer that offers AES-128-GCM alone still connects.
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_client_offering_aes_128_gcm_alone_still_connects() {
         use rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256;
@@ -1948,7 +1948,7 @@ mod tests {
 
     /// A TLS listener chooses by its own order whatever configuration it is handed, even one built
     /// elsewhere that follows the client's order: a client in Go's order still gets AES-256-GCM.
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_tls_listener_chooses_by_its_own_order_whatever_configuration_it_is_given() {
         use rustls::crypto::ring::cipher_suite::{

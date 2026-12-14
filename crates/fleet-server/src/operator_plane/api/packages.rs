@@ -12,7 +12,7 @@ pub(super) struct SignatureSpec {
     /// SHA-256 — hex-encoded, as `opamp-fleetctl package sign` prints it.
     signature: String,
     /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
-    /// `opamp-fleetctl package sign --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10).
+    /// `opamp-fleetctl package sign --ml-dsa-key` prints it (SEC-post-quantum-hybrid §25).
     /// Optional. The pair is written as given, so a write without it removes a stored one. An
     /// Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered the entry
     /// only with it.
@@ -75,13 +75,13 @@ struct PackageEntryView {
     /// decides.
     signature_state: SignatureStateView,
     /// The operator's ML-DSA-65 signature over this entry, hex, as `opamp-fleetctl package sign
-    /// --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10); absent while the entry carries
+    /// --ml-dsa-key` prints it (SEC-post-quantum-hybrid §25); absent while the entry carries
     /// none. An Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered
     /// the entry only with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_ml_dsa: Option<String>,
     /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
-    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6 and §10): `missing` while the
+    /// verification_key_ml_dsa` (SEC-post-quantum-hybrid §21 and §25): `missing` while the
     /// entry carries none, `unchecked` while the Server holds no such key. Feedback only: an
     /// `invalid` one is stored and offered, and the Agent's own check decides. One that covers
     /// other bytes than the entry holds is `invalid`.
@@ -89,7 +89,7 @@ struct PackageEntryView {
 }
 
 /// What the Server found when it checked a signature (PKG-signed-packages-and-delivery,
-/// PKG-signatures-hybrid-ml-dsa §10): an Ed25519 one against `[packages] verification_key`, an
+/// SEC-post-quantum-hybrid §25): an Ed25519 one against `[packages] verification_key`, an
 /// ML-DSA-65 one against `[packages] verification_key_ml_dsa`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -475,14 +475,14 @@ pub(super) async fn delete_package_entry(
 /// Package; an entry without one is offered to nobody.
 ///
 /// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
-/// beside it (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: a write without
+/// beside it (SEC-post-quantum-hybrid §25). The pair is written as given: a write without
 /// it removes a stored one. An Agent that reports `opamp_fleet.package.signature =
 /// ed25519+ml-dsa-65` is offered both signatures, and an entry without the ML-DSA-65 one is no
 /// candidate for it; every other Agent is offered the Ed25519 signature alone.
 ///
 /// With `[packages] verification_key` set the Server checks it and answers the entry's
 /// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
-/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// and answers its `signature_ml_dsa_state` (SEC-post-quantum-hybrid §21). An `invalid`
 /// signature is stored all the same: the Server only reports, and
 /// the Agent's own verification decides. Refused while the Package is assigned to an Agent, like
 /// any other write to its entries (SRV-deployments-and-pinned-rollouts).
@@ -604,7 +604,7 @@ pub(super) struct FloorSpec {
     pub(super) signature: String,
     /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
     /// `opamp-fleetctl package floor --ml-dsa-key` prints it on its second line
-    /// (PKG-signatures-hybrid-ml-dsa §12). Optional. The pair is written as given, so a write
+    /// (SEC-post-quantum-hybrid §27). Optional. The pair is written as given, so a write
     /// without it leaves the floor without one. Only a floor with it is served on
     /// `GET /v1/package-floors/ml-dsa-65`, which a Client holding both keys fetches.
     #[serde(default)]
@@ -625,13 +625,13 @@ struct FloorView {
     /// verification_key`. Feedback only: an `invalid` floor is stored and served, and each
     /// Client's own check decides. Never `missing`: a floor carries its signature.
     signature_state: SignatureStateView,
-    /// The operator's ML-DSA-65 signature over the floor, hex (PKG-signatures-hybrid-ml-dsa §12);
+    /// The operator's ML-DSA-65 signature over the floor, hex (SEC-post-quantum-hybrid §27);
     /// absent while the floor carries none. A Client holding both keys keeps the floor only with
     /// it.
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_ml_dsa: Option<String>,
     /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
-    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6): `missing` while the floor
+    /// verification_key_ml_dsa` (SEC-post-quantum-hybrid §21): `missing` while the floor
     /// carries none, `unchecked` while the Server holds no such key. Feedback only, as
     /// `signature_state` is. One over another version is `invalid`.
     signature_ml_dsa_state: SignatureStateView,
@@ -687,14 +687,14 @@ pub(super) async fn list_package_floors(State(state): State<Arc<OperatorCases>>)
 /// A floor is raised, or removed and set anew; a version below the one stored is `409`.
 ///
 /// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
-/// beside the signature (PKG-signatures-hybrid-ml-dsa §12). The pair is written as given: a write
+/// beside the signature (SEC-post-quantum-hybrid §27). The pair is written as given: a write
 /// without it leaves the floor without one. `GET /v1/package-floors/ml-dsa-65` serves only the
 /// floors that carry it, to the Clients that hold both keys; `GET /v1/package-floors` serves every
 /// floor with its Ed25519 signature alone, as before.
 ///
 /// With `[packages] verification_key` set the Server checks the signature and answers the floor's
 /// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
-/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// and answers its `signature_ml_dsa_state` (SEC-post-quantum-hybrid §21). An `invalid`
 /// floor is stored all the same: the Server only reports, and each Client's own verification
 /// decides.
 #[utoipa::path(
@@ -783,7 +783,7 @@ pub(super) async fn put_package_floor(
             );
             let mut entry = floor_entry("set").with("signature_state", signature_state.as_str());
             // The ML-DSA-65 state stands beside it when that signature was written
-            // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+            // (SEC-post-quantum-hybrid §21); an invalid one is stored with a warning.
             if paired {
                 entry = entry.with("signature_ml_dsa_state", ml_dsa_state.as_str());
                 if ml_dsa_state == SignatureState::Invalid {

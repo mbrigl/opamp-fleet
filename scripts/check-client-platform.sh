@@ -3,7 +3,7 @@
 # Lints and tests the Client on the platform it runs on: the 'client-windows' and 'client-macos'
 # jobs of .github/workflows/checks.yml run it on Windows and macOS. The Client carries
 # platform-specific service paths, the Windows SCM shim and launchd's semantics, that a lint on
-# Linux never compiles (CLT-installed-service-capped-log).
+# Linux never compiles (CLT-installed-service-and-layout).
 #
 # The crates it tests are not named here but read from Cargo's resolve: fleet-agent and every
 # workspace crate it reaches through a normal or a build dependency, on any target. A crate the
@@ -13,14 +13,14 @@
 # and a Windows path, fleet-core is what the Client shares with the Server, hivevm-pki reads the
 # certificates of both, hivevm-tls builds the TLS and the HTTPS clients of both, and
 # hivevm-transport holds the connections both share, whose listener wakes its writers differently on
-# each platform (SEC-writes-held-to-pace-floor, DEV-ten-crates-drivers-apart). hivevm-opamp-connect
+# each platform (SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart). hivevm-opamp-connect
 # is built with both of its features, as a Gateway serves its downstreams with its endpoint on
 # hivevm-transport's listener, which fleet-agent names with `server`; hivevm-opamp has no feature
 # (DEV-ten-crates-drivers-apart §3). fleet-tools is linted with them: every Client archive carries
 # `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The development dependencies
 # of the products turn on the post-quantum feature of hivevm-pki and hivevm-tls, as every release
-# artifact carries it (PKG-signatures-hybrid-ml-dsa §14), so the lint of every target and the tests
-# build once, with it, and name it for no crate (DEV-post-quantum-in-tls-pki §6). --list prints the
+# artifact carries it (SEC-post-quantum-hybrid §29), so the lint of every target and the tests
+# build once, with it, and name it for no crate (SEC-post-quantum-hybrid §6). --list prints the
 # crates it tests and runs nothing.
 #
 # The default build of hivevm-pki and hivevm-tls, without `post-quantum`, runs after them, where the

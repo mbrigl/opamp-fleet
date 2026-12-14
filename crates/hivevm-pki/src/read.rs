@@ -3,7 +3,7 @@
 //! CA's signature and a proof's signature verify with ML-DSA-65 too, and a certificate of
 //! ML-DSA-44 or ML-DSA-87 is not taken.
 
-// SEC-agent-plane-ml-dsa-chains §1, §14.
+// SEC-post-quantum-hybrid §30, §43.
 
 use x509_parser::prelude::{FromDer as _, SubjectPublicKeyInfo, X509Certificate};
 
@@ -21,7 +21,7 @@ pub const SERIAL_TOO_LONG: &str = "the certificate's serial is longer than 20 oc
 ///
 /// # Errors
 /// Returns why the certificate is not taken.
-// Q-2; SEC-agent-plane-ml-dsa-chains §1.
+// Q-2; SEC-post-quantum-hybrid §30.
 pub fn certificate(der: &[u8]) -> Result<X509Certificate<'_>, Error> {
     let (_, certificate) = X509Certificate::from_der(der).map_err(Error::CertificateUnparsed)?;
     if certificate.raw_serial().len() > MAX_SERIAL_OCTETS {
@@ -45,7 +45,7 @@ pub fn certificate(der: &[u8]) -> Result<X509Certificate<'_>, Error> {
 /// # Errors
 /// Returns why it does not: a key of another algorithm, ML-DSA-44's and ML-DSA-87's named, or a
 /// signature that does not verify.
-// CLT-modes-and-gateway §18, SEC-agent-plane-ml-dsa-chains §14.
+// CLT-modes-and-gateway-bounds §18, SEC-post-quantum-hybrid §43.
 pub fn verify(
     spki: &SubjectPublicKeyInfo<'_>,
     message: &[u8],
@@ -126,7 +126,7 @@ impl Ca {
     /// A certificate from an intermediate below it is not, whatever the intermediate is named. In a
     /// build with `post-quantum` an ML-DSA-65 CA's signature verifies too, over a certificate
     /// signed with ML-DSA-65 and absent parameters.
-    // SEC-agent-plane-ml-dsa-chains §10.
+    // SEC-post-quantum-hybrid §39.
     #[must_use]
     pub fn issued(&self, certificate: &X509Certificate<'_>) -> bool {
         certificate.issuer().as_raw() == self.subject.as_slice()
@@ -195,7 +195,7 @@ mod tests {
     }
 
     /// A CA issued what it signed under its own name, and not what another key signed under it.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_ca_issued_only_what_it_signed_directly() {
         let ca_key = rcgen::KeyPair::generate().expect("ca key");

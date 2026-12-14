@@ -39,11 +39,11 @@ pub struct ClientCa {
     /// A life shorter than a day, in place of `validity_days` — what a test of renewal waits out.
     validity: Option<time::Duration>,
     /// The ML-DSA client CA, which signs a request for an ML-DSA-65 key
-    /// (SEC-agent-plane-ml-dsa-chains §4, §14).
+    /// (SEC-post-quantum-hybrid §33, §43).
     ml_dsa: Option<MlDsaCa>,
     /// Whether the build signs ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers: without
     /// it no request and no CA is told apart as ML-DSA by its algorithm
-    /// (DEV-post-quantum-in-tls-pki §5).
+    /// (SEC-post-quantum-hybrid §5).
     ml_dsa_65: bool,
     /// The kind of every CA it knows — its own and those of `client_ca_file` — by the hash of
     /// its subject.
@@ -58,7 +58,7 @@ struct MlDsaCa {
 
 impl MlDsaCa {
     /// The pair `[client_ca] cert_file_ml_dsa` and `key_file_ml_dsa` names
-    /// (SEC-agent-plane-ml-dsa-chains §5, §6): refused, naming the keys, unless the key is
+    /// (SEC-post-quantum-hybrid §34, §35): refused, naming the keys, unless the key is
     /// ML-DSA-65 and the certificate's.
     fn load(cert_file: &std::path::Path, key_file: &std::path::Path) -> Result<Self, String> {
         use hivevm_pki::key::Key;
@@ -98,7 +98,7 @@ impl MlDsaCa {
 
 /// The kind of the CA certificate `der` and the hash of its subject, as a [`CertId`] names its
 /// issuer; `None` when it does not parse. Without ML-DSA-65 (`ml_dsa_65`) every CA is classical,
-/// whatever its algorithm (DEV-post-quantum-in-tls-pki §5).
+/// whatever its algorithm (SEC-post-quantum-hybrid §5).
 fn kind_of_ca(der: &[u8], ml_dsa_65: bool) -> Option<(String, KeyKind)> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
     let issuer = hivevm_pki::name_hash(certificate.subject().as_raw());
@@ -113,7 +113,7 @@ fn kind_of_ca(der: &[u8], ml_dsa_65: bool) -> Option<(String, KeyKind)> {
 }
 
 /// What a request for an ML-DSA-65 key is answered on a Server without an ML-DSA client CA
-/// (SEC-agent-plane-ml-dsa-chains §14).
+/// (SEC-post-quantum-hybrid §43).
 pub const NO_ML_DSA_CA: &str = "the request is for an ML-DSA-65 key, and this Server has no \
      ML-DSA client CA to sign it ([client_ca] cert_file_ml_dsa and key_file_ml_dsa)";
 
@@ -164,7 +164,7 @@ impl ClientCa {
         };
         let ca = Self::from_config_on(config, token, ml_dsa_65)?;
         // While [client_ca] names its ML-DSA pair, client_ca_file holds every CA it signs with; a
-        // configuration without the pair starts as before (SEC-agent-plane-ml-dsa-chains §6).
+        // configuration without the pair starts as before (SEC-post-quantum-hybrid §35).
         if let (Some(ml_dsa), Some(file)) = (&ca.ml_dsa, &tls.client_ca_file) {
             for (key, path, der) in [
                 (
@@ -199,7 +199,7 @@ impl ClientCa {
 
     /// Loads the CA from `[client_ca]`, its key from `key_file` or, by `key_label`, from `token`.
     /// Its ML-DSA pair loads only where `ml_dsa_65` says the build signs ML-DSA-65; without it
-    /// either key of the pair is refused, naming the feature (DEV-post-quantum-in-tls-pki §5).
+    /// either key of the pair is refused, naming the feature (SEC-post-quantum-hybrid §5).
     ///
     /// # Errors
     /// As [`from_config`](Self::from_config), and naming the key when the token holds no such key
@@ -273,7 +273,7 @@ impl ClientCa {
     }
 
     /// The kind of the key `csr_pem` asks to be certified, when this CA signs that kind
-    /// (SEC-agent-plane-ml-dsa-chains §14).
+    /// (SEC-post-quantum-hybrid §43).
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a request that does not parse, one for an ML-DSA-44 or
@@ -299,7 +299,7 @@ impl ClientCa {
     ///
     /// The subject is the Server's, not the request's: the six values `subject` names — copied by
     /// the caller from the bootstrap certificate an approval reads or the certificate a renewal
-    /// renews (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and the common name derived from the CA's (SEC-bootstrap-certificates-and-enrolment §11),
+    /// renews (CLT-modes-and-gateway-bounds §23 and SEC-enrolment-bootstrap-or-token §18) — and the common name derived from the CA's (SEC-enrolment-bootstrap-or-token §17),
     /// so no self-asserted text reaches a signed certificate. The signed certificate
     /// must carry exactly those values, or nothing is handed out.
     /// Nor is it bound to anything the Agent reports. Binding a certificate to an `instance_uid`
@@ -353,7 +353,7 @@ impl ClientCa {
 
     /// Signs a request for an ML-DSA-65 key with the ML-DSA client CA, in the shape a classical
     /// one gets: the carried values and the CA's common name, a client-authentication leaf with a
-    /// serial of its own, and the host as its one name (SEC-agent-plane-ml-dsa-chains §14). An
+    /// serial of its own, and the host as its one name (SEC-post-quantum-hybrid §43). An
     /// ML-DSA key is a file, so no token entry is written.
     fn sign_ml_dsa(
         &self,
@@ -386,7 +386,7 @@ impl ClientCa {
             })
             .map_err(|e| crate::trust::error::with_causes(&e))?;
         let facts = facts(&der)?;
-        // Exactly the values carried over, and no others (SEC-bootstrap-certificates-and-enrolment §12).
+        // Exactly the values carried over, and no others (SEC-enrolment-bootstrap-or-token §18).
         if facts.subject_values != *subject {
             return Err(
                 "the signed certificate does not carry the subject values it was issued with"
@@ -420,7 +420,7 @@ impl ClientCa {
         issue::leaf(&mut request.params, Role::Client)
             .map_err(|e| crate::trust::error::with_causes(&e))?;
         // None of the request's names — one could name another host. The one name this Server
-        // puts in is the host the certificate is issued to (SEC-bootstrap-certificates-and-enrolment §11), which a renewal
+        // puts in is the host the certificate is issued to (SEC-enrolment-bootstrap-or-token §17), which a renewal
         // carries on.
         request.params.subject_alt_names.clear();
         request.params.subject_alt_names.push(SanType::URI(
@@ -441,7 +441,7 @@ impl ClientCa {
             .key()
             .audit(permit, facts.as_ref().ok().map(|facts| &facts.id), use_case);
         let facts = facts?;
-        // Exactly the values carried over, and no others (SEC-bootstrap-certificates-and-enrolment §12).
+        // Exactly the values carried over, and no others (SEC-enrolment-bootstrap-or-token §18).
         if facts.subject_values != *subject {
             return Err(
                 "the signed certificate does not carry the subject values it was \
@@ -480,18 +480,20 @@ impl ClientCa {
         self.issuer.key().label()
     }
 
-    /// The certificate a CSR proves it renews, when it carries a renewal proof (CLT-modes-and-gateway §18): the proof's certificate must have been signed by this CA and be valid now, and its key
-    /// must have signed the request's new key. `Ok(None)` for a request that carries no proof.
+    /// The certificate a CSR proves it renews, when it carries a renewal proof
+    /// (CLT-modes-and-gateway-bounds §18): the proof's certificate must have been signed by this CA
+    /// and be valid now, and its key must have signed the request's new key. `Ok(None)` for a
+    /// request that carries no proof.
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a proof that does not hold.
     pub fn renewal_proof(&self, csr_pem: &str) -> Result<Option<Facts>, String> {
         use base64::Engine as _;
         use sha2::{Digest, Sha256};
-        // The proof and the key it covers come from the one request this CSR is (CLT-modes-and-gateway §18),
-        // and so does the key `sign` certifies.
+        // The proof and the key it covers come from the one request this CSR is
+        // (CLT-modes-and-gateway-bounds §18), and so does the key `sign` certifies.
         let (csr_der, _) = read_request(csr_pem, self.ml_dsa_65)?;
-        // Neither proof stands beside the other (CLT-modes-and-gateway §21).
+        // Neither proof stands beside the other (CLT-modes-and-gateway-bounds §21).
         let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Renewal)? else {
             return Ok(None);
         };
@@ -534,9 +536,10 @@ impl ClientCa {
 }
 
 /// The bootstrap certificate (DER) a CSR proves it enrols with, when it carries a bootstrap proof
-/// (CLT-modes-and-gateway §20 and §21): the certificate must be valid now, and its key must have signed the
-/// request's own key. Which CA issued it and whether it is revoked are the caller's to check, against
-/// `[enrolment]` and the register. `Ok(None)` for a request that carries no proof.
+/// (CLT-modes-and-gateway-bounds §20 and §21): the certificate must be valid now, and its key must
+/// have signed the request's own key. Which CA issued it and whether it is revoked are the caller's
+/// to check, against `[enrolment]` and the register. `Ok(None)` for a request that carries no
+/// proof.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a proof that does not hold, and for a request that carries a
@@ -661,7 +664,7 @@ pub(crate) fn subject_values(name: &x509_parser::x509::X509Name<'_>) -> SubjectV
 }
 
 /// The six values a bootstrap certificate's subject carries into a host certificate, read under
-/// the rules they were issued by (SEC-bootstrap-certificates-and-enrolment §1 and CLT-modes-and-gateway §23): each attribute at most once, a
+/// the rules they were issued by (SEC-enrolment-bootstrap-or-token §1 and CLT-modes-and-gateway-bounds §23): each attribute at most once, a
 /// country of two upper-case letters as a `PrintableString`, every other value of 1 to 64
 /// characters without a control character as a `UTF8String` or a `PrintableString`, and an
 /// organization and an organizational unit present. Every other attribute, the common name
@@ -692,7 +695,7 @@ pub(crate) fn carried_subject(
         seen.push(attribute);
         // The country is a PrintableString. Every other value may be a UTF8String or the
         // PrintableString older PKIs write, a subset of it; it is carried as a UTF8String
-        // (CLT-modes-and-gateway §23).
+        // (CLT-modes-and-gateway-bounds §23).
         let tag = entry.attr_value().tag();
         let (fits, encoding) = if attribute.printable() {
             (tag == Tag::PrintableString, "PrintableString")
@@ -711,7 +714,7 @@ pub(crate) fn carried_subject(
         attribute.check(value)?;
         attribute.set(&mut values, value.to_string());
     }
-    // Every Host names a customer and a site its Selectors can rely on (SEC-bootstrap-certificates-and-enrolment §1).
+    // Every Host names a customer and a site its Selectors can rely on (SEC-enrolment-bootstrap-or-token §1).
     for attribute in [Attribute::Organization, Attribute::OrganizationalUnit] {
         if attribute.of(&values).is_empty() {
             return Err(format!("{} is missing", attribute.key()));
@@ -720,7 +723,7 @@ pub(crate) fn carried_subject(
     Ok(values)
 }
 
-/// A subject of `attributes` in their order, each in the encoding SEC-bootstrap-certificates-and-enrolment §1 gives it.
+/// A subject of `attributes` in their order, each in the encoding SEC-enrolment-bootstrap-or-token §1 gives it.
 ///
 /// # Errors
 /// Returns an error for a country that a `PrintableString` cannot hold.
@@ -793,7 +796,7 @@ fn claimed_values(request: &CertificateSigningRequestParams) -> Vec<String> {
             SanType::DnsName(name) => values.push(name.as_str().to_string()),
             // A renewal proof is base64 this project wrote, never a claim (SEC-admission-bootstrap-ca-optional).
             SanType::URI(uri) if uri.as_str().starts_with(fleet_core::renewal::URI_PREFIX) => {}
-            // So is a bootstrap proof (CLT-modes-and-gateway).
+            // So is a bootstrap proof (CLT-modes-and-gateway-bounds).
             SanType::URI(uri)
                 if uri
                     .as_str()
@@ -906,7 +909,7 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 ///
 /// An ML-DSA key is told by its algorithm only where `ml_dsa_65` says the build reads ML-DSA-65;
 /// without it every request is rcgen's, and one for an ML-DSA key does not parse, as in a build
-/// without the feature (DEV-post-quantum-in-tls-pki §5).
+/// without the feature (SEC-post-quantum-hybrid §5).
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
@@ -915,7 +918,7 @@ fn read_request(csr_pem: &str, ml_dsa_65: bool) -> Result<(Vec<u8>, Request), St
     let der = hivevm_pki::csr::der(csr_pem.as_bytes())
         .map_err(|e| crate::trust::error::with_causes(&e))?;
     // An ML-DSA key is told by its algorithm and read by `hivevm-pki`; every other request is
-    // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
+    // rcgen's, as before (SEC-post-quantum-hybrid §43).
     if ml_dsa_65 {
         if let Ok((_, request)) =
             x509_parser::certification_request::X509CertificationRequest::from_der(&der)
@@ -981,7 +984,7 @@ fn not_after(validity_days: u32) -> Result<time::OffsetDateTime, String> {
         .ok_or_else(|| format!("validity_days = {validity_days} is out of range"))
 }
 
-/// What an enrolment request says about itself (SEC-bootstrap-certificates-and-enrolment §10): its subject and the SHA-256
+/// What an enrolment request says about itself (SEC-enrolment-bootstrap-or-token §16): its subject and the SHA-256
 /// fingerprint of the public key it asks to be certified, by which the queue knows a re-sent
 /// request.
 ///
@@ -1104,7 +1107,7 @@ impl crate::trust::signing::CertificateSigner for ClientCa {
 }
 
 /// The bootstrap CA with its key, which signs the bootstrap certificates an operator asks for
-/// (SEC-bootstrap-certificates-and-enrolment). Loaded once at startup from `[enrolment]`.
+/// (SEC-enrolment-bootstrap-or-token). Loaded once at startup from `[enrolment]`.
 pub struct BootstrapCa {
     issuer: Issuer<'static, CaKey>,
     /// The common name every bootstrap certificate carries (OPS-operator-program-fleetctl §19).
@@ -1223,12 +1226,12 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         password: &str,
     ) -> Result<crate::trust::bootstrap::Pair, String> {
         use crate::trust::bootstrap::Pair;
-        // P-256 by name (SEC-bootstrap-certificates-and-enrolment §3): rcgen's default is P-384 since 0.14.11.
+        // P-256 by name (SEC-enrolment-bootstrap-or-token §3): rcgen's default is P-384 since 0.14.11.
         let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
             .map_err(|e| format!("cannot make a key: {e}"))?;
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(subject)?;
-        // A client-authentication leaf and nothing more (SEC-bootstrap-certificates-and-enrolment §3).
+        // A client-authentication leaf and nothing more (SEC-enrolment-bootstrap-or-token §3).
         issue::leaf(&mut params, Role::Client).map_err(|e| crate::trust::error::with_causes(&e))?;
         params.not_before = at_ms(now_ms)? - CLOCK_SKEW;
         params.not_after = at_ms(not_after_ms)?;
@@ -1245,8 +1248,8 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         let facts = facts?;
         let (_, parsed) = X509Certificate::from_der(certificate.der())
             .map_err(|e| format!("the bootstrap certificate does not parse: {e}"))?;
-        // The key leaves only sealed with its certificate (SEC-bootstrap-certificates-and-enrolment §3); its DER is wiped
-        // once it is sealed (SEC-secrets-wiped-client-copies-locked).
+        // The key leaves only sealed with its certificate (SEC-enrolment-bootstrap-or-token §3); its DER is wiped
+        // once it is sealed (SEC-client-secrets-kept-close).
         let key_der = Zeroizing::new(key.serialize_der());
         let pkcs12 = fleet_core::pkcs12::file::seal(certificate.der(), &key_der, password)?;
         Ok(Pair {
@@ -1273,7 +1276,7 @@ pub enum CaKey {
 }
 
 /// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
-/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
+/// and `ring` keep of it is theirs (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Fails naming `key_file` when it cannot be read or holds no key `rcgen` reads.
@@ -1671,7 +1674,7 @@ mod tests {
     }
 
     /// A host certificate's subject is the Server's: the common name derived from the client CA's
-    /// and nothing of the request's (SEC-bootstrap-certificates-and-enrolment §11 and OPS-operator-program-fleetctl §19).
+    /// and nothing of the request's (SEC-enrolment-bootstrap-or-token §17 and OPS-operator-program-fleetctl §19).
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn a_host_certificate_is_named_by_its_ca_not_by_its_request() {
@@ -2046,8 +2049,8 @@ mod tests {
 
     /// A request that carries a bootstrap proof beside a renewal proof is refused by every reader
     /// of a proof, the renewal's, the enrolment's and the Gateway route's, though the renewal
-    /// proof alone holds (CLT-modes-and-gateway §21).
-    /// Verifies: CLT-modes-and-gateway
+    /// proof alone holds (CLT-modes-and-gateway-bounds §21).
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_request_with_both_proofs_is_refused_by_every_reader() {
         use base64::Engine as _;
@@ -2233,7 +2236,7 @@ mod tests {
     /// reader skips and another does not, or as a second block — is refused on every path, never
     /// read as the victim's proof over the attacker's key; and the copy alone does not hold.
     /// Verifies: SEC-admission-bootstrap-ca-optional
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_proof_and_the_key_it_signs_come_from_one_pem_block() {
         let ca = client_ca(30);
@@ -2352,7 +2355,7 @@ mod tests {
 
     /// The Server refuses a bootstrap CA key that is not the certificate's, or that is the client
     /// CA's; without a key it issues nothing (SEC-admission-bootstrap-ca-optional §17).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_ca_key_must_be_its_own_and_its_certificates() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2394,8 +2397,8 @@ mod tests {
     }
 
     /// What the bootstrap CA signs is a client-authentication leaf of the subject asked for, with
-    /// a key of its own (SEC-bootstrap-certificates-and-enrolment §3).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// a key of its own (SEC-enrolment-bootstrap-or-token §3).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_certificate_is_a_client_leaf_of_the_named_subject() {
         use crate::trust::bootstrap::{Attribute, BootstrapSigner as _};
@@ -2444,8 +2447,8 @@ mod tests {
     }
 
     /// The key the Server makes for a bootstrap certificate is ECDSA P-256, whatever rcgen's
-    /// default is (SEC-bootstrap-certificates-and-enrolment §3 and OPS-operator-program-fleetctl §5).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, OPS-operator-program-fleetctl
+    /// default is (SEC-enrolment-bootstrap-or-token §3 and OPS-operator-program-fleetctl §5).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, OPS-operator-program-fleetctl
     #[test]
     fn a_bootstrap_certificate_s_key_is_ecdsa_p256() {
         use crate::trust::bootstrap::{Attribute, BootstrapSigner as _};
@@ -2470,8 +2473,8 @@ mod tests {
     }
 
     /// The key is not handed back in PEM: it is in a PKCS#12 file with its certificate, which
-    /// opens under the password to exactly the two (SEC-bootstrap-certificates-and-enrolment §3).
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// opens under the password to exactly the two (SEC-enrolment-bootstrap-or-token §3).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_password_seals_the_key_with_its_certificate() {
         use crate::trust::bootstrap::{Attribute, BootstrapSigner as _};
@@ -2547,7 +2550,7 @@ mod tests {
     /// Issued with all six attributes, a bootstrap certificate's subject holds them in the order
     /// C, ST, L, O, OU, organizationIdentifier, CN, the country as a `PrintableString` and every
     /// other value as a `UTF8String`.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_certificate_holds_the_six_attributes_in_order_and_encoding() {
         use crate::trust::bootstrap::{BootstrapSigner as _, Subject};
@@ -2611,7 +2614,7 @@ mod tests {
 
     /// The host certificate carries the values it is signed with — the bootstrap certificate's
     /// — in the same order and encoding, and nothing of the request's subject.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_host_certificate_carries_the_values_and_ignores_the_requests_subject() {
         use x509_parser::der_parser::asn1_rs::Tag;
@@ -2659,7 +2662,7 @@ mod tests {
     /// issued by: an attribute twice, a wrong string type, a malformed country, a value out of
     /// bounds and a missing organization or organizational unit are refused, naming the
     /// attribute; other attributes and the common name are passed over.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-modes-and-gateway
+    /// Verifies: SEC-enrolment-bootstrap-or-token, CLT-modes-and-gateway-bounds
     #[test]
     fn a_bootstrap_subject_is_carried_only_when_well_formed() {
         let read = |entries: Vec<(rcgen::DnType, rcgen::DnValue)>| {
@@ -2788,7 +2791,7 @@ mod tests {
 
     /// A request for an ML-DSA-65 key is signed with the ML-DSA client CA, a classical one with the
     /// classical CA, each a client-authentication leaf with the carried values and the host.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_request_is_signed_by_the_ca_of_its_keys_kind() {
         use crate::test_support::ml_dsa_pki;
@@ -2826,7 +2829,7 @@ mod tests {
 
     /// A request for an ML-DSA-65 key to a Server without an ML-DSA client CA, and one for an
     /// ML-DSA-44 or ML-DSA-87 key to any, is refused naming why, and nothing is signed.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_request_whose_kind_has_no_ca_or_of_another_set_is_refused() {
         // A request of another parameter set: an ML-DSA-65 request whose algorithm identifiers,
@@ -2875,7 +2878,7 @@ mod tests {
 
     /// An ML-DSA request's claims, its enrolment fingerprint and its renewal proof are read as a
     /// classical one's are.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_request_is_read_as_a_classical_one() {
         use crate::test_support::ml_dsa_pki;
@@ -2914,7 +2917,7 @@ mod tests {
 
     /// While `[client_ca]` names its ML-DSA pair, `client_ca_file` holds every CA it signs with;
     /// a pair whose key is not the certificate's, or not ML-DSA-65, fails the start naming it.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_ml_dsa_client_ca_is_refused_unless_it_is_whole_and_trusted() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2966,7 +2969,7 @@ mod tests {
 
     /// A `[client_ca]` with `validity_days = 90`, the bound, issues a classical client certificate
     /// that ends 90 days after it is issued.
-    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7
     #[test]
     fn a_classical_client_certificate_ends_90_days_after_issue() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2985,7 +2988,7 @@ mod tests {
 
     /// The ML-DSA client CA takes the same `validity_days`: at the bound, it issues an ML-DSA-65
     /// client certificate that ends 90 days after it is issued.
-    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7
     #[test]
     fn an_ml_dsa_client_certificate_ends_90_days_after_issue() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3016,7 +3019,7 @@ mod tests {
     /// before its names moved into `hivevm-pki`: the subject byte for byte, and the same as the
     /// classical construction gives the same values; the issuer the CA's subject; the host's URI as
     /// the one name; and the extensions in `rcgen`'s order with their criticality.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_client_certificate_keeps_its_names_and_extensions() {
         use x509_parser::extensions::ParsedExtension;
@@ -3074,7 +3077,7 @@ mod tests {
     /// Without ML-DSA-65, as a build without the `post-quantum` feature answers, the CA refuses
     /// its ML-DSA pair, and either lone key of it, naming the first key set and the feature, in
     /// the text a build without the feature gives today; the files are not read.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_the_client_ca_refuses_its_ml_dsa_pair_naming_the_feature() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3112,7 +3115,7 @@ mod tests {
     /// does today: read as a classical one, it does not parse, so it is neither signed, nor
     /// filed, nor searched for claims. An ML-DSA CA in `client_ca_file` is not told apart: it is
     /// known as classical. With ML-DSA-65 the same CA is known as ML-DSA.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_an_ml_dsa_request_and_ca_are_treated_as_today() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3161,8 +3164,8 @@ mod tests {
     }
 
     /// Without an ML-DSA pair, a `[client_ca]` CA that `client_ca_file` does not hold still starts,
-    /// as before (SEC-agent-plane-ml-dsa-chains §6).
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// as before (SEC-post-quantum-hybrid §35).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_an_ml_dsa_pair_a_ca_outside_client_ca_file_starts() {
         let dir = tempfile::tempdir().expect("tempdir");

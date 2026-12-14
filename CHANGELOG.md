@@ -24,7 +24,8 @@ carries a date once its tag exists.
   store of its bindings, the open it left went on and the new one emptied the directory under it.
   The store's rewrite then failed, and the Gateway refused every Agent behind it until the Client
   was restarted. The second open now waits for the first
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). **What to do:** nothing.
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). **What to do:**
+  nothing.
 
 ## [0.8.13] - 2026-12-13
 
@@ -49,7 +50,7 @@ carries a date once its tag exists.
   `opamp`, `opamp_connect`, `fleet_transport`, `fleet_tls` or `fleet_pki` names `hivevm_opamp`,
   `hivevm_opamp_connect`, `hivevm_transport`, `hivevm_tls` or `hivevm_pki`.
 - **The Server's log targets name its modules by their new places**
-  ([SRV-server-grouped-by-concern](docs/adr/SRV-server-grouped-by-concern.md)). The Server's
+  ([SRV-server-grouped-and-ranked](docs/adr/SRV-server-grouped-and-ranked.md)). The Server's
   modules are grouped by concern, so a line logged under `fleet_server::postgres::lease` is now
   logged under `fleet_server::stores::postgres::lease`. The groups: `configs`, `deployments`,
   `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store` and `audit` under
@@ -99,7 +100,7 @@ carries a date once its tag exists.
   ([Upgrading](docs/manual/upgrade.md)).
 - **A Client no longer refuses to start when it finds a `client.toml` beside a missing
   `supervisor.toml`**
-  ([CLT-installed-service-capped-log §8](docs/adr/CLT-installed-service-capped-log.md)). It comes
+  ([CLT-installed-service-and-layout §8](docs/adr/CLT-installed-service-and-layout.md)). It comes
   up on defaults and manages nothing, as with any missing configuration. **What to do:** a host
   that still has only a `client.toml` renames it to `supervisor.toml` before it takes this release.
 - **A `[self_update]` section fails the load with the message of any unknown section**
@@ -131,18 +132,18 @@ carries a date once its tag exists.
 ### Added
 
 - **A host enrols with an enrolment token, still approved by an operator**
-  ([SEC-enrolment-by-token](docs/adr/SEC-enrolment-by-token.md)). `[enrolment] token_listen` in
-  `server.toml` opens the enrolment listener, a third port beside the Agent plane and the Operator
-  plane. It serves `/v1/opamp` alone, with the Agent plane's certificate, asks for no client
-  certificate, and admits nothing but a certificate request carrying `Authorization: Bearer
-  ofe1.<id>.<secret>`, inside an open window. A missing, wrong, ended, deleted or full token is
-  answered `401` and counts in the admission throttle. The Enrolments tab issues a token with the
-  six subject values, 1 to 90 days and 1 to 1024 hosts, shows it once with a copy button, lists and
-  deletes tokens, and names a pending request's token and its subject values; the API is
-  `POST`, `GET` and `DELETE /api/v1/enrolment-tokens`. `GET /api/v1/enrolments` lists `token` and
-  `token_subject` on a request by token, whose `bootstrap_*` fields are absent. The Server keeps
-  only the SHA-256 of a token's secret: in `data_dir/enrolment-tokens.json`, or in the table
-  `enrolment_tokens` of PostgreSQL (migration 25, which names 0.8.10 as the oldest Server;
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
+  `[enrolment] token_listen` in `server.toml` opens the enrolment listener, a third port beside the
+  Agent plane and the Operator plane. It serves `/v1/opamp` alone, with the Agent plane's
+  certificate, asks for no client certificate, and admits nothing but a certificate request carrying
+  `Authorization: Bearer ofe1.<id>.<secret>`, inside an open window. A missing, wrong, ended,
+  deleted or full token is answered `401` and counts in the admission throttle. The Enrolments tab
+  issues a token with the six subject values, 1 to 90 days and 1 to 1024 hosts, shows it once with a
+  copy button, lists and deletes tokens, and names a pending request's token and its subject values;
+  the API is `POST`, `GET` and `DELETE /api/v1/enrolment-tokens`. `GET /api/v1/enrolments` lists
+  `token` and `token_subject` on a request by token, whose `bootstrap_*` fields are absent. The
+  Server keeps only the SHA-256 of a token's secret: in `data_dir/enrolment-tokens.json`, or in the
+  table `enrolment_tokens` of PostgreSQL (migration 25, which names 0.8.10 as the oldest Server;
   `migrate-to-postgres` carries the tokens). On the Client, `[enrolment] token_file` and
   `endpoint` in `supervisor.toml` enrol by the token in that file, sent to the enrolment listener
   alone; `[tls] cert_file` and `key_file` are then not needed, and naming both fails the start.
@@ -194,7 +195,7 @@ carries a date once its tag exists.
   [Behind a proxy](docs/manual/client-install.md#behind-a-proxy).
 
 - **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
-  ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
+  ([SEC-post-quantum-hybrid](docs/adr/SEC-post-quantum-hybrid.md)), in a build with
   the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
   `key_file_ml_dsa` name the Agent plane's ML-DSA chain and key, which it presents to a Client
   that names the ML-DSA server CA. Every other peer, opamp-go included, gets the classical chain as
@@ -219,7 +220,7 @@ carries a date once its tag exists.
   the oldest Server, which reads and writes the same rows through it.
 
 - **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
-  ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
+  ([SEC-post-quantum-hybrid](docs/adr/SEC-post-quantum-hybrid.md)). A quantum computer
   forges Ed25519; it cannot forge ML-DSA-65 of FIPS 204. Make a second key with
   `opamp-fleetctl package keygen --ml-dsa`, and sign each artifact with both keys:
   `opamp-fleetctl package sign --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
@@ -245,8 +246,8 @@ carries a date once its tag exists.
   without it. A Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem
   store it fails to open a store that holds an ML-DSA-65 signature: remove those signatures first.
 - **A floor can carry an ML-DSA-65 signature, and a Client with both keys keeps only such a floor**
-  ([PKG-signatures-hybrid-ml-dsa §9](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
-  [PKG-signatures-hybrid-ml-dsa §12](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  ([SEC-post-quantum-hybrid §24](docs/adr/SEC-post-quantum-hybrid.md),
+  [SEC-post-quantum-hybrid §27](docs/adr/SEC-post-quantum-hybrid.md)).
   `opamp-fleetctl package floor --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
   line. Give it as `signature_ml_dsa` beside `signature` on
   `PUT /api/v1/package-floors/{agent_type}`; a write without it leaves the floor without one, and
@@ -270,8 +271,8 @@ carries a date once its tag exists.
   which no release writes, fails the filesystem store's open; PostgreSQL skips that floor and
   warns.
 - **A whole Package is signed with both keys at once, and the Server checks the second signature**
-  ([PKG-signatures-hybrid-ml-dsa §6](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
-  [PKG-signatures-hybrid-ml-dsa §13](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  ([SEC-post-quantum-hybrid §21](docs/adr/SEC-post-quantum-hybrid.md),
+  [SEC-post-quantum-hybrid §28](docs/adr/SEC-post-quantum-hybrid.md)).
   `opamp-fleetctl package sign --key <file> --ml-dsa-key <file> --signing-info <file>` signs
   every entry of a signing file with both keys and writes it as `opamp-fleet-signing-v2`, with
   `signature_ml_dsa` beside `signature`. Without `--ml-dsa-key` it reads and writes
@@ -288,7 +289,7 @@ carries a date once its tag exists.
   signature was written. A malformed key fails the start naming it. **What to do:** nothing; to
   have the Server check the second signature, add the ML-DSA-65 public key to its `[packages]`.
 - **A new host can require both signatures from its first start**
-  ([PKG-signatures-hybrid-ml-dsa §5](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The fleet's files
+  ([SEC-post-quantum-hybrid §20](docs/adr/SEC-post-quantum-hybrid.md)). The fleet's files
   may hold `package-signing-key-ml-dsa.pub`, the hex ML-DSA-65 public key, beside
   `package-signing-key.pub`. `service install --endpoint`, and with it `install.sh`, the `.msi`
   with `FLEETFILES`, `install.ps1 -FleetFiles` and winget, writes it into the new
@@ -307,7 +308,7 @@ carries a date once its tag exists.
   every entry and floor with both keys: such a host refuses an offer without both, its own update
   included. To move a host installed before, add the key to its `supervisor.toml` and restart it.
 - **ML-DSA-65 is in a build only with the `post-quantum` feature, and every release artifact has
-  it** ([PKG-signatures-hybrid-ml-dsa §14](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The Cargo
+  it** ([SEC-post-quantum-hybrid §29](docs/adr/SEC-post-quantum-hybrid.md)). The Cargo
   feature `post-quantum` of `fleet-agent`, `fleet-server` and `fleet-tools` is off by default; a
   build without it carries no ML-DSA code. The released Client, Server image, `opamp-fleetctl`
   and installers are built with it. Built without it, the Client fails its start on `[packages]
@@ -321,7 +322,7 @@ carries a date once its tag exists.
   needs `--features post-quantum` to hold or check an ML-DSA-65 key.
 - **Outbound connections offer a post-quantum key exchange first, and the Server takes it from a
   peer that lists it first**
-  ([SEC-key-exchange-hybrid-ml-kem](docs/adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with
+  ([SEC-post-quantum-hybrid](docs/adr/SEC-post-quantum-hybrid.md)). A build with
   the `post-quantum` feature, as every release artifact is, offers the hybrid TLS 1.3 key exchange
   X25519MLKEM768 of RFC 10024 before X25519, P-256 and P-384: ML-KEM-768 beside X25519, so a
   connection recorded today stays confidential against a later quantum computer. The Client, the
@@ -360,7 +361,7 @@ carries a date once its tag exists.
   the same step as the upgrade: an older Client refuses `[proxy]` as an unknown section.
 
 - **`opamp-fleetctl pki init --ml-dsa` now also makes the ML-DSA-65 CAs and server certificate**
-  ([SEC-agent-plane-ml-dsa-chains §16](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Beside the
+  ([SEC-post-quantum-hybrid §45](docs/adr/SEC-post-quantum-hybrid.md)). Beside the
   ML-DSA-65 package signing key, it makes the ML-DSA server CA, the ML-DSA client CA and the
   ML-DSA server certificate. `server-ca.pem` then holds both server CAs, the classical one first,
   and `client-cas.pem` both client CAs; the fragments name the `_ml_dsa` keys. A host given that
@@ -377,13 +378,13 @@ carries a date once its tag exists.
   rollback, take the ML-DSA server CA out of every host's `server-ca.pem`: a Server without the
   `_ml_dsa` keys cuts those hosts off.
 - **A Client's own telemetry keeps the classical chain beside an ML-DSA anchor**
-  ([SEC-agent-plane-ml-dsa-chains §11](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). A Client
+  ([SEC-post-quantum-hybrid §40](docs/adr/SEC-post-quantum-hybrid.md)). A Client
   whose `[tls] ca_file` holds the ML-DSA server CA accepts only the ML-DSA chain from its Server,
   and still accepts a telemetry collector's classical chain. Packages come only from the Server's
   origin, so they are held to the ML-DSA chain too; the exempt form waits for a mirror path, which
   a Client does not have yet. **What to do:** nothing.
 - **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
-  ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)). The suites with
   a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum
   computer halves the strength of a key against search, and a 256-bit key keeps 128 bits of it.
   Both planes and a Gateway's endpoint now choose by this order rather than by the client's, so a
@@ -391,7 +392,7 @@ carries a date once its tag exists.
   build, with `post-quantum` and without. **What to do:** nothing. No suite was removed, and a peer
   that offers only AES-128-GCM or only ChaCha20-Poly1305 connects as before.
 - **Security: a renewal carries on what the register holds, not what the certificate claims**
-  ([SEC-agent-plane-ml-dsa-chains §14](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Whoever
+  ([SEC-post-quantum-hybrid §43](docs/adr/SEC-post-quantum-hybrid.md)). Whoever
   recovers the client CA's key can mint a certificate with the issuer and serial of a real host's
   certificate under a key of their own, or one that names a real host. Three rules now hold for
   every renewal, in every build. A renewal of a certificate whose issuer and serial the register
@@ -407,7 +408,7 @@ carries a date once its tag exists.
   renewal until you mark its new host as a Gateway; mark it at once, or have the Gateway enrol
   before the upgrade.
 - **The Server refuses a client certificate life above 90 days**
-  ([SEC-client-certificate-life-bounded](docs/adr/SEC-client-certificate-life-bounded.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   `[client_ca] validity_days` now runs from 1 to 90, for the classical and the ML-DSA-65 client
   certificate alike. A longer life stops the Server at startup, naming `[client_ca] validity_days`
   and the bound. An earlier release started with any value, so a `server.toml` with
@@ -431,7 +432,7 @@ carries a date once its tag exists.
   account it names. **What to do:** nothing.
 
 - **`server audit-verify` on the record of a running Server passes over a file its rotation
-  deleted** ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)). The files
+  deleted** ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)). The files
   are listed, then read, and a rotation between the two failed the run with `No such file or
   directory`. The record is now read as it stands after the rotation. **What to do:** nothing.
 
@@ -446,7 +447,7 @@ carries a date once its tag exists.
   nothing; a configuration that writes such a URL fails at start now, naming it.
 
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**
-  ([SEC-writes-held-to-pace-floor §1](docs/adr/SEC-writes-held-to-pace-floor.md)). After a
+  ([SEC-tls13-transports-bounded §27](docs/adr/SEC-tls13-transports-bounded.md)). After a
   response body ended, h2 could still queue its last frames. A peer that then lowered its stream
   window by a SETTINGS frame left them waiting for a window it never opened, and held the
   connection with them for as long as it liked. Each listener now reads the HTTP/2 frames it
@@ -455,7 +456,7 @@ carries a date once its tag exists.
   peer stops taking that stream, however much it takes of the others.
 - **Every key the fleet makes stays ECDSA P-256**
   ([OPS-operator-program-fleetctl §5](docs/adr/OPS-operator-program-fleetctl.md),
-  [SEC-bootstrap-certificates-and-enrolment §3](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  [SEC-enrolment-bootstrap-or-token §3](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   rcgen 0.14.11 makes P-384 keys by default, where 0.14.10 made P-256 keys. `opamp-fleetctl pki`,
   the Server's bootstrap certificates, and the Client's certificate request now name P-256. A key
   made by an earlier release was P-256 already, so nothing has to be done.
@@ -506,22 +507,21 @@ a test dependency updated. **What to do:** nothing.
   Such a version also loses the cause where a crash cuts the rollback short. It then reports an
   update that did not take over.
 - **A Client that panicked says so in the fleet view**
-  ([CLT-panic-reported-after-restart](docs/adr/CLT-panic-reported-after-restart.md)). A panic
+  ([CLT-panic-logged-ended-reported](docs/adr/CLT-panic-logged-ended-reported.md)). A panic
   used to show only in the host's log; in the fleet view the Client merely reconnected. Now the
   panic hook writes `last-panic.json` into `state_dir`. The next run counts the panic in the new
   metric `opamp_fleet.client.panics`. While the same version runs, the Client Agent's last error
   reads `panicked at <place>, <time>: <message>`, with the message cut at 256 bytes. An update to
   another version clears it. The first 256 bytes of a panic message thus reach the Server.
 - **A Client warns before its certificate ends, and measures the time left**
-  ([CLT-certificate-expiry-measured](docs/adr/CLT-certificate-expiry-measured.md)). A Client whose
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). A Client whose
   renewal stalled kept presenting its certificate until it ended, with no sign before the host
   fell out of the fleet. Now the new gauge `opamp_fleet.certificate.remaining` reports the seconds
   left, with `certificate.role` `client` or, on a Gateway, `gateway`. With less than a sixth of
   the validity left, the Client logs a warning at start and once an hour. Nothing is configured;
   add an alert rule on the gauge.
 - **The Server raises a Client's log level for an hour**
-  ([CLT-log-level-raised-remotely](docs/adr/CLT-log-level-raised-remotely.md),
-  [CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). Seeing
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)). Seeing
   `debug` lines used to take a login to the host, a changed `RUST_LOG` and a restart. Now a
   Configuration for the Client itself may carry `[logging] level`, one of `error`, `warn`,
   `info`, `debug` and `trace`. The log file and stderr take it until the new key
@@ -530,14 +530,14 @@ a test dependency updated. **What to do:** nothing.
   file never holds it. An unknown level, or one in two entries, fails the Configuration before
   anything stops. A host with `server_manages_set = false` takes no level.
 - **A Gateway reports how full its package cache is**
-  ([CLT-gateway-cache-size-measured](docs/adr/CLT-gateway-cache-size-measured.md)). A full cache
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). A full cache
   used to show only as warnings once artifacts stopped fitting, in the middle of a rollout. Now
   the new gauge `opamp_fleet.gateway.cache.size` reports the bytes the cache holds. The new gauge
   `opamp_fleet.gateway.cache.limit` reports `[gateway] package_cache_bytes`. Both are in bytes.
   A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
   two.
 - **`service uninstall --purge` removes an install for good**
-  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). An install
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). An install
   from the archive or by hand has no package to purge. Removing it used to
   mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
   deregisters the services, then removes the layout root and the data root. It asks nothing. It
@@ -546,7 +546,7 @@ a test dependency updated. **What to do:** nothing.
   took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
   nothing changes.
 - **`service uninstall --purge` stops the services first, and refuses a root that is no install**
-  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). On Linux
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). On Linux
   the purge used to empty the roots under a Client that kept running. A mistyped `--root` emptied
   whatever tree it named. Now the purge refuses a filesystem, drive or share root, and the home
   directory. It refuses a layout root without `current` or `versions/`, and a data root without
@@ -556,14 +556,14 @@ a test dependency updated. **What to do:** nothing.
   install lock throughout. It moves its own running program out of the root and has it deleted at
   the next restart.
 - **On Windows the machine `Path` names the Client through `current`**
-  ([CLT-windows-path-through-current](docs/adr/CLT-windows-path-through-current.md)). Nothing
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). Nothing
   added a directory to `Path` on Windows. An operator typed a full path and often ran the MSI's
   copy, which is the old version after a self-update. Now a system-scope `service install` adds
   `<layout-root>\current` to the machine `Path` once. `service uninstall` removes that entry and
   leaves the others. A failed change is a warning that names the entry. A shell opened before the
   install sees the entry once it is opened anew.
 - **Each release ships `install.ps1`, which checks and installs its `.msi`**
-  ([CLT-install-script-holds-its-msi](docs/adr/CLT-install-script-holds-its-msi.md)). A Windows host
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). A Windows host
   without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
   not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
   SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
@@ -574,7 +574,7 @@ a test dependency updated. **What to do:** nothing.
   space or another character no URL holds is refused. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror.
   The script is unsigned; run it with `-ExecutionPolicy Bypass`.
 - **The Client keeps a hash-chained record of its security decisions**
-  ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). Only the log
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)). Only the log
   told of a refused package, a rollback, a refused Supervisor set or a renewal, and nothing showed
   a line changed or removed. Now each decision is a JSON line in `state_dir/audit/audit.<n>.jsonl`.
   Each line names the SHA-256 of the line before it. A file past 10 MiB starts the next one, and
@@ -585,7 +585,7 @@ a test dependency updated. **What to do:** nothing.
   `supervisor audit verify` walks the chain. It exits 1 naming the first file and line that break
   it. A failed write is a warning, and the decision stands. Nothing to change before the upgrade.
 - **A Windows rollout enrols each host in one step**
-  ([CLT-msi-enrols-in-one-step](docs/adr/CLT-msi-enrols-in-one-step.md)). An Intune, Group
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). An Intune, Group
   Policy or `msiexec /qn` rollout used to leave each host to be enrolled by hand afterwards. Now
   the `.msi` takes `FLEETFILES`, the directory of the fleet's files, and `BOOTSTRAPPASSWORDFILE`,
   the file holding a `bootstrap.p12`'s password. With `ENDPOINT` and a bootstrap identity in that
@@ -635,7 +635,7 @@ a test dependency updated. **What to do:** nothing.
   0.8.8 leaves that version `update-outcome.json`, so it still reports the failure. **What to
   do:** nothing.
 - **The Client's log file is capped by size as well as by days**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). The log
   used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
   the disk of its log directory within the seven days it keeps. Now a day's file that reaches
   `[logging] max_file_bytes`, 100 MiB by default, goes on in `supervisor.<date>.<n>.log`. When all
@@ -652,17 +652,17 @@ a test dependency updated. **What to do:** nothing.
   Client's own package stays `Installing` with `waiting for the apply of <supervisor>`, and goes
   ahead after the Server's next reply once the last apply has reported. Nothing is configured.
 - **A Client waits at most five minutes for a wait the Server names**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)). A
   `Retry-After` on a refused connection or poll, and the retry hint of an `Unavailable`, used to
   be waited as long as they named. A Server or a Gateway that named a day kept its Clients away
   for a day. Now the Client waits at most 300 seconds, on both transports, and never less than
   its next backoff step. Nothing is configured.
 - **A panic ends the Client with exit code 101, logged first**
-  ([CLT-panic-ends-the-client](docs/adr/CLT-panic-ends-the-client.md)). A panic on any thread of
-  the Client used to end only the task it happened in, and the Client ran on without it. Now the
-  panic's message, place and thread are written to stderr and to the Client's log file, and the
-  process exits with code 101. The service manager restarts the Client, as after any failure exit.
-  During probation after a self-update, such a run counts as a failed attempt. A Client that
+  ([CLT-panic-logged-ended-reported](docs/adr/CLT-panic-logged-ended-reported.md)). A panic on any
+  thread of the Client used to end only the task it happened in, and the Client ran on without it.
+  Now the panic's message, place and thread are written to stderr and to the Client's log file, and
+  the process exits with code 101. The service manager restarts the Client, as after any failure
+  exit. During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 - **A broken package download resumes by range**
   ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)).
@@ -687,7 +687,7 @@ a test dependency updated. **What to do:** nothing.
   is present, the post-install applies that file; elsewhere it runs `useradd` as before. A failing
   `systemd-sysusers` warns on stderr and falls back to `useradd`.
 - **A locally edited Supervisor set is reported at start, and the Server's set wins**
-  ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the
   Server's set as applied. The Server never sent its set again. Now the Client compares the
   blocks with the stored set at start; comments and formatting do not count. On a difference it
@@ -706,7 +706,7 @@ a test dependency updated. **What to do:** nothing.
   retry after a rollback drops it, and a second rollback records it again. **What to
   do:** nothing. The fix lies in the version that reports the failure.
 - **A failed Supervisor package is not installed again after a restart**
-  ([CLT-supervisor-echo-outlasts-restarts](docs/adr/CLT-supervisor-echo-outlasts-restarts.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   A Supervisor acknowledged a failed or refused package offer only until the Client restarted.
   After a restart the Server offered it again, and the host downloaded and installed it once more.
   The report after the restart also showed no failure. Now the Supervisor records the offer in
@@ -723,7 +723,7 @@ a test dependency updated. **What to do:** nothing.
   was held. When the Server goes back to offering the version on probation, the held one is
   dropped and its artifact deleted. **What to do:** nothing.
 - **A Gateway counts every answer of its download route**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
   A cached artifact whose size the Gateway could not read was answered `200` with no length. It
   was counted as `served` in `opamp_fleet.gateway.downloads`. Now it is answered `404` and counted
   as `refused`. Such an artifact, and one the Gateway cannot open, is logged as a warning with the
@@ -746,7 +746,7 @@ a test dependency updated. **What to do:** nothing.
 ### Security
 
 - **A Gateway caps its downstream connections**
-  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   The new key `[gateway] max_connections` caps the connections a Gateway holds at once, 10 000 by
   default; `0` fails startup. A connection past the cap completes its handshake and is answered
   `503` with a `Retry-After` drawn from 1 to 30 seconds, then closed. The connections already open
@@ -756,7 +756,7 @@ a test dependency updated. **What to do:** nothing.
   descriptors. A site larger than 10 000 connections raises the key with the process's limit on open
   files.
 - **A Gateway bounds the connections it answers past its cap**
-  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   It answers at most 64 of them at once, each from its accept until it closes. One past those 64
   is closed right after its accept, before the handshake, with no answer; it is logged with the
   peer's address and counted under `connection_cap`. An answered connection is served HTTP/1.1
@@ -764,7 +764,7 @@ a test dependency updated. **What to do:** nothing.
   without an answer. Answered connections used to count nowhere, and one that spoke HTTP/2 could
   stay open.
 - **A Gateway disconnects a downstream peer that cannot keep up**
-  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   A Gateway used to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it
   read nothing else from that upstream connection, so one slow host stalled every Agent carried on
   it. Now the Gateway ends that peer's connection and drops the message, and the other Agents keep
@@ -772,7 +772,7 @@ a test dependency updated. **What to do:** nothing.
   logged with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
   `refusal.reason` `slow_reader`. Nothing is configured.
 - **The Server and a Gateway end a connection whose peer stops reading what they write**
-  ([SEC-writes-held-to-pace-floor](docs/adr/SEC-writes-held-to-pace-floor.md)). A peer that
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)). A peer that
   stopped reading a response or a WebSocket session's messages used to hold its connection for as
   long as it stayed open. That includes a download whose HTTP/2 window stays closed. Now, while
   bytes wait for a peer, it must take 64 KiB of them in each minute of waiting. Time in which
@@ -789,14 +789,14 @@ a test dependency updated. **What to do:** nothing.
   peer, the plane and the stalled write, and on the Agent plane the host or the certificate. Past
   ten a second from one address, these entries are aggregated like every refusal.
 - **Every process of the Client keeps itself out of core dumps**
-  ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
+  ([SEC-client-secrets-kept-close](docs/adr/SEC-client-secrets-kept-close.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,
   so no process of the same account attaches to them or reads their memory. On Linux and macOS the
   soft core limit is zero. A crash of the Client leaves no core file; debug a running Client as
   root. The Managed Processes start with the core limit the Client found, and stay dumpable.
   Nothing is configured on the host.
 - **The Client locks its long-lived secrets against swap**
-  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)).
+  ([SEC-client-secrets-kept-close](docs/adr/SEC-client-secrets-kept-close.md)).
   The bootstrap identity's private key, `[packages] archive_key` and each Supervisor Endpoint token
   used to lie in pages the kernel was free to write to swap. A swapped page lies beyond the reach of
   the wipe at drop. Now the Client locks their pages with `mlock` on Linux and macOS and
@@ -805,7 +805,7 @@ a test dependency updated. **What to do:** nothing.
   process, naming the kind and, on Linux and macOS, `RLIMIT_MEMLOCK`. The key the TLS layer holds
   stays unlocked. Nothing is configured.
 - **On Windows the layout root is held for a whole install or self-update**
-  ([CLT-layout-root-held-on-windows](docs/adr/CLT-layout-root-held-on-windows.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   `service install`, `service config`, `service uninstall` and the self-update opened the layout
   root anew for each step. Between two steps, a process of the service's account could rename the
   root and put a junction in its place. Now each of them holds the root from its first write
@@ -823,13 +823,13 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **The Client counts restarts, applies, its self-update and its connection**
-  ([CLT-agent-and-gateway-measures §15](docs/adr/CLT-agent-and-gateway-measures.md)). Where the
+  ([CLT-client-measures §15](docs/adr/CLT-client-measures.md)). Where the
   Server offers an `own_metrics` destination, five metrics join the process metrics:
   `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
   `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
 - **The Client installs on Linux in one line, and a release carries a winget manifest**
-  ([CLT-install-script-and-winget](docs/adr/CLT-install-script-and-winget.md)). Each release
+  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). Each release
   holds `install.sh`, which installs that release's `.deb` or `.rpm` after checking it against
   the SHA-256 written into the script, and with `--endpoint` runs `service install`:
   `curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh`.
@@ -838,7 +838,7 @@ a test dependency updated. **What to do:** nothing.
   the `supervisor_` grammar, so an upload loop over that stem does not take them.
 - **A Gateway counts its connections, refusals and download answers, and every download its
   duration and size**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
   Under the same `own_metrics` destination: `opamp_fleet.gateway.connections`,
   `opamp_fleet.gateway.refusals` by reason and `opamp_fleet.gateway.downloads` by result, from a
   Client that runs a Gateway, and `opamp_fleet.package.download.duration` and
@@ -860,7 +860,7 @@ a test dependency updated. **What to do:** nothing.
   and installs after the last install has ended. A Supervisor's package that arrives after the
   self-update is staged is installed by the new version.
 - **A supervised process's output is logged by the Client, whoever started the process**
-  ([CLT-agent-and-gateway-measures §22](docs/adr/CLT-agent-and-gateway-measures.md)). A program
+  ([CLT-client-measures §29](docs/adr/CLT-client-measures.md)). A program
   the Client started itself wrote to the Client's stderr raw. Every line it writes is now an event
   of the Client's log under its Supervisor's name, as for a program behind a process account, and
   reaches an `own_logs` destination with the rest of the log. A log pipeline that parsed those raw
@@ -894,14 +894,14 @@ a test dependency updated. **What to do:** nothing.
   keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make
   the host a new Agent.
 - **A changed own-telemetry offer takes effect without a restart**
-  ([CLT-agent-and-gateway-measures §34](docs/adr/CLT-agent-and-gateway-measures.md)). The Client
+  ([CLT-client-measures §41](docs/adr/CLT-client-measures.md)). The Client
   rebuilt its exporters only when an offered endpoint changed. A rotated header in
   `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
   restart, and the destination refused the old credentials in the meantime. Any change to an
   offered destination now rebuilds the exporters. Like a moved endpoint, the rebuild starts the
   Client's cumulative metrics again from zero. **What to do:** nothing.
 - **The archive key no longer shows in the configuration's debug form**
-  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)).
+  ([SEC-client-secrets-kept-close](docs/adr/SEC-client-secrets-kept-close.md)).
   `[packages] archive_key` appeared in plain text wherever the configuration was formatted for
   debugging. No log line of the
   Client did that. **What to do:** nothing.
@@ -912,7 +912,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **An instance opens the planes `planes` names**
   ([SRV-peer-is-host-or-certificate §22–§26](docs/adr/SRV-peer-is-host-or-certificate.md),
-  [SEC-tls13-bounded-input-capped-waits §14](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  [SEC-tls13-transports-bounded §20](docs/adr/SEC-tls13-transports-bounded.md)).
   The new key `planes` in `server.toml`, `["agent", "operator"]` by default, lets an instance on
   PostgreSQL with its blobs in S3 and no CA key in a file open the Agent plane or the Operator
   plane alone. Such an instance binds, serves and drains that plane's listener alone, and builds
@@ -947,7 +947,7 @@ a test dependency updated. **What to do:** nothing.
 ### Fixed
 
 - **A Configuration fits an Agent by the type the list shows**
-  ([CLT-agent-and-gateway-measures §1](docs/adr/CLT-agent-and-gateway-measures.md),
+  ([CLT-client-measures §1](docs/adr/CLT-client-measures.md),
   [SRV-deployments-and-pinned-rollouts §4](docs/adr/SRV-deployments-and-pinned-rollouts.md)).
   A Configuration fitted an Agent whose `service.name` was reported only among its
   non-identifying attributes, while the list showed that Agent with no type, the `service_name`
@@ -976,7 +976,7 @@ a test dependency updated. **What to do:** nothing.
 ### Fixed
 
 - **The Hosts view shows an Agent's names as the list does**
-  ([CLT-agent-and-gateway-measures §1 and §2](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures §1 and §2](docs/adr/CLT-client-measures.md)).
   The Hosts view looked up an Agent's `service.name` and
   `service.instance.name` in both attribute sets, the list only in the one each belongs to: the
   service name in the identifying attributes, the instance name in the non-identifying ones. An
@@ -997,7 +997,7 @@ a test dependency updated. **What to do:** nothing.
   them longer fails that start, and a second start succeeds once the rollout is done. The build
   holds the Agents' writes while it lasts, under a second at 100 000 Agents.
 - **Each WebSocket reads into a 4 KiB buffer**
-  ([SEC-tls13-bounded-input-capped-waits §3](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded §3](docs/adr/SEC-tls13-transports-bounded.md)).
   The Server's Agent-plane endpoint, the Client's upstream connection and the Gateway's pool held a
   read buffer of 128 KiB for every WebSocket, `tungstenite`'s default, allocated when the connection
   opened and kept while nothing arrived. They now hold 4 KiB, enough for an Agent's routine
@@ -1030,7 +1030,7 @@ a test dependency updated. **What to do:** nothing.
 ### Fixed
 
 - **A peer that sends no request is hung up on after 30 seconds**
-  ([SEC-tls13-bounded-input-capped-waits §15](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded §21](docs/adr/SEC-tls13-transports-bounded.md)).
   On both planes of the Server, a Client's Gateway and a Supervisor Endpoint, a peer that completed
   the TCP connection, or the TLS handshake, and then sent no request held its place under the
   connection cap until it closed or the listener stopped; enough such peers filled the cap, and
@@ -1110,7 +1110,7 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** nothing.
 
 - **Breaking: the Client refuses an `[attributes]` key in the `supervisor.` namespace**
-  ([CLT-agent-and-gateway-measures §10](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures §10](docs/adr/CLT-client-measures.md)).
   The namespace is
   the Supervisor's own statement. A `supervisor.kind.*` entry made every Agent of the host look
   like a Client's own Agent to the Server. A `supervisor.package.version` entry chose the version
@@ -1218,18 +1218,18 @@ a test dependency updated. **What to do:** nothing.
   `400`), where on PostgreSQL it could answer by the wording of the message.
   **What to do:** nothing.
 - **A plain-HTTP Client told to wait zero backs off**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   After `Unavailable`, `503` or `429` it waits the named wait or its next backoff step, whichever
   is longer, where a wait of zero had it ask again at once.
   **What to do:** nothing.
 - **A Client reconnecting on verified connection settings waits up to 1.5 s for the Server's
   close**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   So the Server ends the connection the Client leaves before the new one arrives, and an Agent
   without a host is not re-keyed by its own reconnect.
   **What to do:** nothing.
 - **A configuration offered twice restarts its Managed Process once**
-  ([CLT-server-manages-set-and-logging §28](docs/adr/CLT-server-manages-set-and-logging.md)).
+  ([CLT-supervisor-set-and-log-level §15](docs/adr/CLT-supervisor-set-and-log-level.md)).
   A heartbeat that left the Client before the Server's push of a rollout arrived still
   named the old hash, the Server answered it with the offer again, and the Client applied both:
   the Managed Process restarted once more after reporting `APPLIED`, and the Client's own Agent
@@ -1291,7 +1291,7 @@ a test dependency updated. **What to do:** nothing.
   - **From 0.8.0 or earlier:** do what the *What to do* of 0.8.1 below says as well.
 
 - **The heads of the audit chains are signed, and `server audit-verify` checks them**
-  ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)).
   With `[audit] key_label`, the Server signs with the audit key on the token, at its start, about
   once a minute while a chain grew, and at an orderly shutdown, a checkpoint naming the head of
   every chain: the entry `audit.checkpoint`, on the files and on PostgreSQL alike. A token that
@@ -1319,7 +1319,7 @@ a test dependency updated. **What to do:** nothing.
   again.
 
 - **The audit record may be exported as OTLP log records**
-  ([SEC-append-only-audit-record §15](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained §15](docs/adr/SEC-audit-records-chained.md)).
   `[audit.export]` with `endpoint`, the full OTLP/HTTP URL with its path, and an
   optional `ca_file` sends every entry, once the store has written it, to a receiver of your own,
   such as an OpenTelemetry Collector that forwards it to write-once storage. Each record's body is
@@ -1366,7 +1366,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **Several Server instances serve the fleet on when one of them is lost**
   ([SRV-peer-is-host-or-certificate](docs/adr/SRV-peer-is-host-or-certificate.md),
-  [API-silent-websocket-is-ended](docs/adr/API-silent-websocket-is-ended.md),
+  [SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md),
   G-20 in [the specification](docs/SPECIFICATION.md)). Two or more instances on one PostgreSQL
   database and one bucket, with no CA key in a file, serve a fleet of up to about 100 000 Agents:
   - **An instance lost.** Every Agent it carried is connected to another instance within
@@ -1474,7 +1474,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A rejected key stays refused beyond its window, and a key may be rejected before its request
   arrives**
-  ([SEC-bootstrap-certificates-and-enrolment §10 and §16](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token §16 and §27](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   A rejection no longer ends with the window: the Server keeps the rejected keys, in
   `enrolment.json` on files and in a table of their own on PostgreSQL, and a request for one is
   answered as rejected and not listed in every later window, on every instance. An approval never
@@ -1542,7 +1542,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A Client the Server answered `Unavailable` on a WebSocket comes back after the wait it was
   told**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md), its
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md), its
   *Context*: the Client closes the connection, waits, and reconnects). It closed the connection,
   waited the wait the Server named and then drew the delay of a lost connection, up to 30 s more, on
   top: an Agent told 30 s stayed away 30 to 60 s. It now waits the named wait, or the next backoff
@@ -1572,7 +1572,7 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** nothing; give a cloned host a certificate of its own.
 
 - **A revocation is made only with its certificate on the audit record**
-  ([SEC-append-only-audit-record §1 and §5](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained §1 and §5](docs/adr/SEC-audit-records-chained.md)).
   The `revocation.revoked` that names a revoked certificate followed the
   revocation and was dropped when the audit record's queue filled, or a write failed, after the
   revocation's `operator.act` was queued: the revocation took effect, and the record did not say
@@ -1585,7 +1585,7 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** nothing; a `503` to a revocation is retried like any other.
 
 - **Every act a restore repeats is made only with its entry on the audit record**
-  ([SEC-append-only-audit-record §1 and §5](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained §1 and §5](docs/adr/SEC-audit-records-chained.md)).
   A Gateway mark set or cleared, a floor set, a request rejected and the
   enrolment window closed by an operator wrote their entries after the act, and lost them when
   the queue filled or a write failed in between, so a restore of the database did not repeat
@@ -1630,7 +1630,7 @@ a test dependency updated. **What to do:** nothing.
   `max_connections` for `pool_size` connections of each instance.
 
 - **An Agent leaves a Server that stopped answering within one heartbeat interval**
-  ([API-silent-websocket-is-ended](docs/adr/API-silent-websocket-is-ended.md)).
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)).
   A Server that was frozen, lost its power or was cut off closed nothing, and its Agents stayed on
   it until TCP gave up, about fifteen minutes. The Client, a Gateway's upstream connections and the
   `opamp` crate's WebSocket driver now send a WebSocket ping once nothing has arrived for half a
@@ -1786,8 +1786,8 @@ a test dependency updated. **What to do:** nothing.
   lost after the connection took it, and on plain HTTP a lost answer to a poll, is still not seen.
   **What to do:** nothing. Request a restart that did not happen again, and one the warning names.
 - **The audit record names the lease of each decision**
-  ([SEC-append-only-audit-record §7](docs/adr/SEC-append-only-audit-record.md),
-  [SEC-append-only-audit-record §5](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained §7](docs/adr/SEC-audit-records-chained.md),
+  [SEC-audit-records-chained §5](docs/adr/SEC-audit-records-chained.md)).
   On PostgreSQL a decision an instance took while it held no lease, such as an
   enrolment window running out after its lease lapsed, was written into the chain of its next
   lease as if taken under that lease. It now carries `taken_under` `none`, as does one taken while
@@ -1950,7 +1950,7 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** on such a failure, release that `instance_uid` from all but one Host, and start
   again.
 - **On PostgreSQL the audit record is in the database, one hash chain per lease**
-  ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)).
   Each instance opens a chain with each lease, closes it at an orderly shutdown, and closes the
   chain of every lapsed lease it takes over; entries queued under a lease that lapsed land in the
   next chain, marked `taken_under`. `server audit-verify --config <server.toml>` walks every
@@ -2062,7 +2062,7 @@ a test dependency updated. **What to do:** nothing.
   alone, its lock's.
 - **A stop spreads the closing of the sessions over `drain_secs`, and the Agent plane takes at most
   `max_new_connections_per_sec` new connections**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)).
   - An orderly stop closes both listeners at once. It closes each WebSocket session at an instant
     drawn over `drain_secs` (default 20, from 0 to 300) and cuts what is still open 2 seconds
     later. This replaces the fixed ten-second drain.
@@ -2080,7 +2080,7 @@ a test dependency updated. **What to do:** nothing.
 - **`server audit-verify <dir>` holds a record the Server repaired after a crash, and binds the
   repair to the entries before it.** A crash mid-write leaves a torn last line, and the next start
   follows it with `audit.chain_broken` chained on its hash
-  ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)).
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)).
   `audit-verify` failed on that torn line as not an entry, and on a torn line cut inside a
   character could not read the file at all. It now takes the repair as holding, and still fails a
   torn line nothing follows. `audit.chain_broken` now also names as `last_whole` the hash of the
@@ -2174,7 +2174,7 @@ a test dependency updated. **What to do:** nothing.
   "NT SERVICE\<product>"` moves one off `LocalSystem`.
 
 - **A Gateway rate-limits each host behind it as the Server limits a host**
-  ([CLT-gateway-rate-limits-hosts](docs/adr/CLT-gateway-rate-limits-hosts.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   The Server counts what a Gateway forwards in one aggregate for all the hosts behind it, so a
   single host speaking for many `instance_uid`s, or looping downloads or enrolment requests, could
   drain it and leave every other host behind that Gateway answered `Unavailable`. A Gateway now
@@ -2203,14 +2203,14 @@ a test dependency updated. **What to do:** nothing.
   service's process, a debugger or a process explorer, has to run elevated.
 
 - **A Gateway refuses a certificate whose serial is longer than 20 octets, as the Server does**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). RFC 5280 allows a serial of at most
-  20 octets, and the Server's register and the revocation list every Gateway fetches are bounded on
-  that length, so the Server already refused such a certificate; a Gateway admitted one its list
-  could not name. A downstream peer presenting one is now answered `401` on `/v1/opamp`, on both
-  transports, on the download route and on `/v1/package-floors`, and binds nothing. Only a foreign
-  CA issues such a certificate. **What to do:** nothing on upgrade. A host behind a Gateway whose
-  certificate has a longer serial was already refused by the Server directly; give it a
-  certificate of the fleet's client CA.
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). RFC 5280 allows a
+  serial of at most 20 octets, and the Server's register and the revocation list every Gateway
+  fetches are bounded on that length, so the Server already refused such a certificate; a Gateway
+  admitted one its list could not name. A downstream peer presenting one is now answered `401` on
+  `/v1/opamp`, on both transports, on the download route and on `/v1/package-floors`, and binds
+  nothing. Only a foreign CA issues such a certificate. **What to do:** nothing on upgrade. A host
+  behind a Gateway whose certificate has a longer serial was already refused by the Server directly;
+  give it a certificate of the fleet's client CA.
 
 ## [0.7.0] - 2026-10-25
 
@@ -2236,7 +2236,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **An Agent's type is always its Supervisor's**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)):
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)):
   the kind's type, the block's `service_name`, or the program's file name. A `service.name` a
   Managed Process reports — a Collector's `dist.name` among them — no longer decides which
   Configurations and Deployments reach its Agent; the Client names a differing one in a warning.
@@ -2315,7 +2315,7 @@ a test dependency updated. **What to do:** nothing.
   [the manual](docs/manual/client.md#managed-processes-under-a-process-account) says.
 
 - **A Gateway's bindings outlast its restart and end with their host's certificate**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   A Gateway bound each `instance_uid` to the host of the first report for it only since it
   started, so after an update, a reboot or a crash any member host could report another host's
   Agent first and take it over; at its total of 1 000 000 bindings another host's idle binding
@@ -2341,7 +2341,7 @@ a test dependency updated. **What to do:** nothing.
   the tree's root is no longer packed as a second copy, and the names it reports are quoted.
 
 - **Secrets are wiped from memory when they are dropped**
-  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)):
+  ([SEC-client-secrets-kept-close](docs/adr/SEC-client-secrets-kept-close.md)):
   private keys, passwords, the bytes of a `bootstrap.p12` while it is read, the Supervisor Endpoint
   token,
   `[packages] archive_key` and the text of `supervisor.toml` where the Client rewrites it, on the
@@ -2351,14 +2351,14 @@ a test dependency updated. **What to do:** nothing.
   `object_store` hold among it, is not wiped.
 
 - **A Gateway holds a place upstream only for an Agent it carries**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). A
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). A
   plain-HTTP Agent's place in the upstream pool now goes when its binding makes room for another,
   so a peer that polls under ever new `instance_uid`s holds no more places than its host's
   `max_carried_agents` bindings. An Agent whose binding gave way may be placed on another upstream
   connection when it reports again.
 
 - **The audit record syncs what is queued together once**
-  ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md),
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md),
   [SRV-state-stores-contract-pair §12](docs/adr/SRV-state-stores-contract-pair.md)).
   The Server synced
   the disk after every audit entry, so it recorded no more decisions a second than the disk
@@ -2373,7 +2373,7 @@ a test dependency updated. **What to do:** nothing.
 ### Security
 
 - **An install acts only on a state directory an administrator named**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   `service install` and `service config` run as root or an Administrator, on every package
   upgrade too, and took the state directory from `supervisor.toml`, a file the service's account
   may rewrite. A compromised Client could name any directory and have the next install hand it
@@ -2497,7 +2497,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **A host behind a Gateway enrols through it**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). A Gateway with
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). A Gateway with
   `[gateway.tls] bootstrap_ca_file` admits a bootstrap certificate in its handshake and relays one
   thing for it: a plain-HTTP report carrying a certificate signing request with a bootstrap proof
   and nothing else. A WebSocket upgrade or any other report of such a peer is answered `403`, and
@@ -2523,8 +2523,8 @@ a test dependency updated. **What to do:** nothing.
 ### Security
 
 - **A signing request is read from exactly one PEM block**
-  ([CLT-modes-and-gateway §18 and §21](docs/adr/CLT-modes-and-gateway.md)). The Server read
-  one signing request with two PEM readers that can pick different blocks out of one crafted
+  ([CLT-modes-and-gateway-bounds §18 and §21](docs/adr/CLT-modes-and-gateway-bounds.md)). The Server
+  read one signing request with two PEM readers that can pick different blocks out of one crafted
   input: the proof was checked against one request and the key of another was signed. Every
   release from 0.5.0 to 0.5.5 is affected, in renewal: whoever held any client certificate and a
   renewal request another host had sent, while that host's certificate was still valid, obtained
@@ -2536,7 +2536,7 @@ a test dependency updated. **What to do:** nothing.
   and nothing is signed or queued. **What to do:** upgrade.
 
 - **Through a Gateway a certificate is renewed only with a renewal proof**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   Behind a Gateway the Server sees the Gateway's certificate. A signing request without a renewal
   proof was issued to the Gateway's host, so any member behind a Gateway could obtain a
   certificate with the Gateway's powers and use it directly against the Server. Such a request is
@@ -2545,7 +2545,7 @@ a test dependency updated. **What to do:** nothing.
   client behind a Gateway gets its next certificate by enrolling directly or from the operator.
 
 - **A Gateway forwards a report only for an Agent of the host that sent it**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   Until now any host behind a Gateway could report under another host's `instance_uid`, take
   over its route and receive its configuration and its certificate. The binding that already
   guarded downloads now guards every message: a report for an `instance_uid` bound to another
@@ -2599,7 +2599,7 @@ a test dependency updated. **What to do:** nothing.
   longer serial.
 
 - **A Managed Process states only its own `service.*` attributes**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
   What a Managed Process reported about itself was laid over the Supervisor's description for
   every key but its identity and name. A process running a command from its configuration could
   report another host's `host.name` or `host.id` and draw that host's Configurations, report
@@ -2657,7 +2657,7 @@ a test dependency updated. **What to do:** nothing.
   code signature.
 
 - **One bootstrap certificate holds at most a quarter of the enrolment queue**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   Whoever held one bootstrap certificate could fill all 1024 places of the pending queue with
   requests for fresh keys, and every other host was refused until the window closed. The requests
   of one bootstrap certificate now hold at most `[enrolment] max_pending_per_bootstrap` places,
@@ -2668,7 +2668,7 @@ a test dependency updated. **What to do:** nothing.
   1024) in `[enrolment]`.
 
 - **A bootstrap PKCS#12 password is 8 to 128 characters**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   A leaked `bootstrap.p12` under a password of four characters opened offline within hours of GPU
   time, and whoever opened it could take places in the enrolment queue. `POST
   /api/v1/bootstrap-certificates` and the **Enrolments** tab now take 8 to 128 characters without
@@ -2680,7 +2680,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **An enrolment request proves its bootstrap certificate**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   The Client adds a bootstrap proof to every enrolment request: the bootstrap certificate it
   enrols with and a signature with its key over the requested key, about 1 KiB more in the
   request. The Server checks the proof and files the request under the certificate it names. On
@@ -2690,7 +2690,7 @@ a test dependency updated. **What to do:** nothing.
   third-party OpAMP client, enrols as before without the proof.
 
 - **An enrolling Client on `https://` sends its request alone, and a member does not enrol**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). A Client that holds
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). A Client that holds
   no certificate the Server issued and polls over `https://` now sends its certificate signing
   request as its only report, before the Server's first answer, and re-sends it at every poll until
   the certificate arrives. The Server refuses a request with a bootstrap proof over a member's
@@ -2765,7 +2765,7 @@ a test dependency updated. **What to do:** nothing.
   so nothing is loaded from elsewhere and the page's policy is unchanged. Nothing to configure.
 
 - **The UI can present a certificate of its own**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). An
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)). An
   optional `[rest.tls]` with `cert_file` and `key_file` gives the Operator plane — the UI, the REST
   API and its docs — a certificate of its own, for example from your organization's PKI, so browsers
   trust it without importing the fleet's server CA. The Agent plane keeps `[tls]`'s, and nothing
@@ -2847,7 +2847,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A bootstrap certificate's subject names up to six values, and every host certificate issued
   from it carries them**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   `subject` in `POST /api/v1/bootstrap-certificates` takes `country` (two upper-case letters, ISO
   3166-1 alpha-2), `state`, `locality`, `organization`, `organizational_unit` and
   `organization_identifier` (a customer or contract number); `organization` and
@@ -2963,7 +2963,7 @@ a test dependency updated. **What to do:** nothing.
 ### Removed
 
 - **Issuing a bootstrap certificate without a password, and its key as PEM**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   `password` is required in `POST /api/v1/bootstrap-certificates`: a request without it is
   answered `400` naming it, every bootstrap certificate is kept as a PKCS#12 file for download, and
   the answer never carries `private_key_pem`. The Enrolments tab requires the password, typed
@@ -3039,12 +3039,12 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **A bootstrap certificate as one file under a password**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   Issued with a `password` — in the Enrolments tab, typed twice — the Server hands out no PEM key:
   it keeps `bootstrap.p12`, the certificate and its key encrypted under that password, and offers it
   for download (`GET /api/v1/bootstrap-certificates/{serial}/p12`, **Save bootstrap.p12**) until the
   certificate ends or is revoked. The password is 4 to 128 characters
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md))
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md))
   and is kept nowhere.
   A short password is quick to break offline should the file leak; an operator's approval of each
   enrolment request is then what stands in the way. Each download is audited as
@@ -3059,7 +3059,7 @@ a test dependency updated. **What to do:** nothing.
   the request.
 
 - **A revoked bootstrap certificate can be deleted from the list**
-  ([SEC-bootstrap-certificates-and-enrolment §7](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)):
+  ([SEC-enrolment-bootstrap-or-token §7](docs/adr/SEC-enrolment-bootstrap-or-token.md)):
   **Delete** in its row of the Enrolments tab, or `DELETE /api/v1/bootstrap-certificates/{serial}`.
   The entry and any `bootstrap.p12` go; the revocation stays, so the certificate is still refused. A
   valid certificate is not deleted.
@@ -3120,10 +3120,10 @@ a test dependency updated. **What to do:** nothing.
   /64): a second sign-in from the same address waits for the first. Behind a proxy every
   operator shares one address, so first sign-ins are checked one after another. **What to do:**
   nothing.
-- **Refused requests cannot crowd out the audit record** (SEC-append-only-audit-record): refusals
+- **Refused requests cannot crowd out the audit record** (SEC-audit-records-chained): refusals
   are counted per peer before they are queued and hold at most half of the queue, so admissions and
   operator acts are still recorded under a flood. **What to do:** nothing.
-- **A Gateway reads the revocation list within 128 MiB** (CLT-modes-and-gateway,
+- **A Gateway reads the revocation list within 128 MiB** (CLT-modes-and-gateway-bounds,
   SEC-admission-bootstrap-ca-optional). A larger list is refused as unreadable, and a Gateway that
   holds no list younger than 300 s admits nobody. The bound holds every list the Server names with
   up to eight client CA subjects and serials of the length RFC 5280 allows. **What to do:** keep
@@ -3131,7 +3131,7 @@ a test dependency updated. **What to do:** nothing.
 - **A Gateway frees what it kept for an Agent once that Agent is gone**: a departed socket's pool
   places and routes, and the route of an exchange that ends without its reply. A plain-HTTP
   Agent's pool place still lasts until its upstream connection drops. **What to do:** nothing.
-- **A delivered Supervisor block is held to more of CLT-server-manages-set-and-logging §10's
+- **A delivered Supervisor block is held to more of CLT-supervisor-set-and-log-level §5's
   rule.** The
   clause refuses, whatever `[supervisors] delivered_env` allows, a variable that steers which code a
   program loads and a value pointing where the Server delivers files no one signed. Beyond the names
@@ -3174,7 +3174,7 @@ a test dependency updated. **What to do:** nothing.
   file into the Deployment's signatures. The tool checks the hashes against nothing: compare them
   with upstream's checksums or `package sha256` over the files before signing.
 - **Bootstrap certificates issued and revoked from the Enrolments tab**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   The tab issues a bootstrap certificate for a customer (O) and site (OU) and lists the valid ones
   with a **Revoke** press; the row of each certificate issued in the open page offers its pair as
   `bootstrap.pem` and `bootstrap-key.pem` until the page is reloaded or closed. Each
@@ -3184,7 +3184,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **The Client's install takes the fleet's files it finds beside its program**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   `service install` looks in its program's directory for `server-ca.pem`, `bootstrap.pem`,
   `bootstrap-key.pem` and `package-signing-key.pub`. `--interactive` offers them as the answers;
   `--endpoint` copies the CA and writes the verification key, and an install without
@@ -3212,7 +3212,7 @@ a test dependency updated. **What to do:** nothing.
   certificates are named from them, `opamp-fleet client CA` giving `opamp-fleet client
   Certificate`.
 - **Breaking: the Server issues bootstrap certificates, and the bootstrap CA lives a year**
-  ([SEC-bootstrap-certificates-and-enrolment](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
+  ([SEC-enrolment-bootstrap-or-token](docs/adr/SEC-enrolment-bootstrap-or-token.md),
   [OPS-operator-program-fleetctl](docs/adr/OPS-operator-program-fleetctl.md)).
   With `[enrolment] bootstrap_ca_key_file` set, `POST /api/v1/bootstrap-certificates` issues a
   bootstrap certificate with the organization and unit an operator names — the customer and the
@@ -3237,7 +3237,7 @@ a test dependency updated. **What to do:** nothing.
   differs; the free-text signature fields are gone.
 - **Breaking: the build's product variables are named for the product**
   ([OPS-cargo-decides-product-version §1 and §4](docs/adr/OPS-cargo-decides-product-version.md),
-  [CLT-installed-service-capped-log §2](docs/adr/CLT-installed-service-capped-log.md)).
+  [CLT-installed-service-and-layout §2](docs/adr/CLT-installed-service-and-layout.md)).
   `OPAMP_FLEET_PRODUCT_NAME` is now `OPAMP_PRODUCT_NAME`, `OPAMP_FLEET_PRODUCT_DISPLAY_NAME` is
   `OPAMP_PRODUCT_TITLE` and `OPAMP_FLEET_VERSION` is `OPAMP_PRODUCT_VERSION`; the version the build
   resolves is emitted as `OPAMP_PRODUCT_RELEASE`. The old names are no longer read: a build that
@@ -3264,7 +3264,7 @@ a test dependency updated. **What to do:** nothing.
   development set made before is replaced by deleting `.dev-pki/` and running the script again.
 
 - **Admitted Agents are rate-limited per host**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)).
   Every OpAMP message and every package download takes a token from the bucket of the host the
   certificate names — for a host marked as a Gateway, from the bucket of the Agent the message names
   and from the Gateway's aggregate. A message past the limit is answered `Unavailable` with
@@ -3275,7 +3275,7 @@ a test dependency updated. **What to do:** nothing.
   `heartbeat_interval_secs` is short raises `messages_per_sec`; the Server warns at startup when
   one host cannot report for 256 Agents at that interval.
 - **Remote configuration can be switched off per Supervisor**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   `[supervisors] remote_config_disabled` in `supervisor.toml` lists Supervisor names whose Agents
   declare neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig` and run only on the files placed
   in `<supervisor_dir>/<name>/config/`. A delivered block brings a listed Supervisor no `args`,
@@ -3287,7 +3287,7 @@ a test dependency updated. **What to do:** nothing.
   move anything there you want to keep, since the first delivered configuration replaces every
   file in it.
 - **A host can keep its Supervisor set from the Server**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   `[supervisors] server_manages_set = false` in `supervisor.toml` builds the Client's own Agent
   without `AcceptsRemoteConfig` and `ReportsRemoteConfig`, so the Server offers it no Supervisor
   set; one that arrives anyway is ignored and logged once per hash. Every other capability stays,
@@ -3317,25 +3317,25 @@ a test dependency updated. **What to do:** nothing.
   waited out, each wait at most 60 seconds and all waits of one download at most 30 minutes, before
   the download is reported failed. **What to do:** nothing.
 - **Every `Unavailable` names the Agent it answers**
-  ([SEC-tls13-bounded-input-capped-waits §27](docs/adr/SEC-tls13-bounded-input-capped-waits.md)):
+  ([SEC-tls13-transports-bounded §46](docs/adr/SEC-tls13-transports-bounded.md)):
   the Agent-record ceiling, a certificate request held back for its audit record, the full enrolment
   queue and the closed enrolment window now carry the message's `instance_uid`, so the Client and
   a Gateway route the reply to its Agent and the Agent waits as told.
 - **A refused request for the Gateways' revocation list is recorded**
-  ([SEC-append-only-audit-record §1](docs/adr/SEC-append-only-audit-record.md)):
+  ([SEC-audit-records-chained §1](docs/adr/SEC-audit-records-chained.md)):
   a member
   whose host is not marked as a Gateway leaves a `gateway_list.refused` line naming its host.
 - **`Unavailable` tells the Agent when to retry**
-  ([SEC-bootstrap-certificates-and-enrolment §9](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
-  [SEC-append-only-audit-record §5](docs/adr/SEC-append-only-audit-record.md)): a full
+  ([SEC-enrolment-bootstrap-or-token §14](docs/adr/SEC-enrolment-bootstrap-or-token.md),
+  [SEC-audit-records-chained §5](docs/adr/SEC-audit-records-chained.md)): a full
   enrolment queue, the Agent-record ceiling and a certificate request held back while the audit
   record cannot be written are answered with `retry_info` of 30 seconds; the last was answered
   `BadRequest`, which told the Agent to give up.
 - **A certificate names its host, and a host speaks only for its own Agents**
-  ([SEC-bootstrap-certificates-and-enrolment §11](docs/adr/SEC-bootstrap-certificates-and-enrolment.md),
+  ([SEC-enrolment-bootstrap-or-token §17](docs/adr/SEC-enrolment-bootstrap-or-token.md),
   [SEC-admission-bootstrap-ca-optional §12](docs/adr/SEC-admission-bootstrap-ca-optional.md), and
-  [CLT-modes-and-gateway §18](docs/adr/CLT-modes-and-gateway.md)). Every certificate the Server
-  signs carries `urn:opamp-fleet:host:<id>`; a connection
+  [CLT-modes-and-gateway-bounds §18](docs/adr/CLT-modes-and-gateway-bounds.md)). Every certificate
+  the Server signs carries `urn:opamp-fleet:host:<id>`; a connection
   reporting for an Agent another host reported first is re-keyed, and a host holds at most three
   valid certificates. A Client's renewal proves, with its current key, which certificate it renews.
   `GET /api/v1/hosts` lists the hosts, and `PUT /api/v1/hosts/{host}/gateway` with
@@ -3344,14 +3344,14 @@ a test dependency updated. **What to do:** nothing.
   are bound to it.
 
 - **The Supervisor Endpoint admits only the process its Supervisor started**
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)). Every
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)). Every
   Managed Process finds a token in `OPAMP_SUPERVISOR_TOKEN`, and the endpoint answers any
   connection without `Authorization: Bearer <token>` with `401`. **What to do:** add
   `headers: { Authorization: "Bearer ${env:OPAMP_SUPERVISOR_TOKEN}" }` to the `opampextension`'s
   `server.ws` in every Collector configuration that reports through the endpoint.
 
 - **An audit record of every security decision**
-  ([SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md)):
+  ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)):
   admissions and
   refusals, enrolment, issuance, revocation and the sessions it ends, operator acts with the
   operator's name, and package outcomes, as JSON lines in `config_dir/audit/`, each
@@ -3372,7 +3372,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A Server-delivered `[[supervisor]]` block brings nothing that reaches past the package
   signature**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   It may set `env`, `args` and `version_args` only as the running block of the same name already
   has them, or as the new `[supervisors] delivered_env` and `delivered_args` allow; never `PATH`,
   `LD_*` or `DYLD_*`.
@@ -3396,7 +3396,7 @@ a test dependency updated. **What to do:** nothing.
   Client** — each question offers what `supervisor.toml` holds, only the asked keys change, and a
   host that holds no certificate yet is enrolled with the Server on the spot; nothing is
   registered. It takes the `--user`, `--root` and `--data-root` the Client was installed with
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   **What to do:** nothing; restart the service after it to apply the change.
 
 ### Changed
@@ -3423,9 +3423,9 @@ a test dependency updated. **What to do:** nothing.
   gone**
   ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md),
   [SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md),
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md),
-  [SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md),
-  [CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md),
+  [SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md),
+  [CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)).
   The Server reads no `Authorization` header on `/v1/opamp` or the download route; one an older
   Client sends is ignored. It refuses to start with an `[auth]` section, and with
   `bearer_token_file`, `username`, `password_file`, `bearer_token` or `password` in
@@ -3444,7 +3444,7 @@ a test dependency updated. **What to do:** nothing.
   the Clients and Gateways. Delete `[auth]` from each `supervisor.toml` when convenient; every
   Client needs a client certificate.
 - **A Gateway refuses a certificate the Server revoked, and admits nobody until its host is
-  marked** ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
+  marked** ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md),
   [SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
   A host
   marked as a Gateway fetches the revoked certificates of the client CA from
@@ -3471,14 +3471,14 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** set `ca_file` on every Client before offering a new endpoint.
 
 - **Every connection off the loopback is TLS 1.3, and plaintext elsewhere is refused at startup**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)).
   `ws://` and `http://` are accepted only to `127.0.0.1` or `::1` — not to `localhost`, not to a
   private address. That covers the Client's `endpoint`, a `[connection_offer] endpoint`
   ([SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md)),
   a referenced package `url`
   ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md))
   and an own-telemetry destination
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). A
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). A
   peer that speaks only TLS 1.2 can no longer connect. **What to do:** move every such URL to
   `wss://` or `https://`, and put TLS 1.3 in front of any Collector or mirror that lacks it.
 - **The Server requires `[tls]` and listens on the loopback by default.** Without `[tls]` it does
@@ -3487,7 +3487,7 @@ a test dependency updated. **What to do:** nothing.
   (`scripts/dev-pki.sh` makes a development set), set `listen = "0.0.0.0:4320"` to serve the
   fleet, and point clients of the REST API at `https://`.
 - **The Client's default endpoint is `wss://127.0.0.1:4320/v1/opamp`**, and so is the MSI's
-  prefill ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  prefill ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   **What to do:** a Client that relied on the old `ws://` default needs `[tls] ca_file` for the
   Server's certificate.
 - **Nothing is installed without a signature**
@@ -3501,8 +3501,8 @@ a test dependency updated. **What to do:** nothing.
   `allowed_sources`.
 - **Every Agent is admitted by a client certificate, and a new host is approved by an operator**
   ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md),
-  [CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  [CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md),
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   The Server requires `[tls] client_ca_file`, and asks for the client certificate in
   the TLS handshake — the package download included. A fresh host enrols with a bootstrap
   certificate from `[enrolment] bootstrap_ca_file`, only while an operator holds the enrolment
@@ -3570,7 +3570,7 @@ a test dependency updated. **What to do:** nothing.
   the file, and are used at once: the install sends the enrolment request, logs its key
   fingerprint and waits for an operator's approval before it registers the service. On a
   configured host every question offers what the file holds, and only the asked keys change
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   **What to do:** open the enrolment window before running `--interactive` on a new host, and
   approve the request it waits for. A file that names a bootstrap pair keeps it, and a service
   started on it enrols as before.
@@ -3579,20 +3579,20 @@ a test dependency updated. **What to do:** nothing.
 
 - **A Client offered its first own-telemetry destination over a running connection reports
   metrics at once**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
   The sampler decided once per connection whether a destination was in force, so a Client that
   learned of one over the connection already open — a Server given `[telemetry_offer]` and
   restarted after the Client was up — sent logs and traces but no metrics until it next
   reconnected. It now checks at every sample. **What to do:** nothing; a Client restarted after the
   offer was not affected.
 - **A new own-telemetry destination no longer holds up the Client's connection**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
   Applying an offer shut the exporters it replaced down in place, and their flush to a destination
   that had gone silent held the OpAMP connection for up to the export timeout per signal. The
   replaced exporters are now detached at once and flushed on a thread of their own; only stopping
   the Client waits for them. **What to do:** nothing.
 - **The Server shuts down gracefully on `SIGTERM`**
-  ([SEC-tls13-bounded-input-capped-waits §17](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded §23](docs/adr/SEC-tls13-transports-bounded.md),
   [SRV-fleet-record-agents-hosts §4](docs/adr/SRV-fleet-record-agents-hosts.md)). It took
   only `SIGINT` (Ctrl-C) as a shutdown,
   so a service manager's stop, which sends `SIGTERM`, ended the process without draining the
@@ -3601,7 +3601,7 @@ a test dependency updated. **What to do:** nothing.
   command prints as its result. **What to do:** a log collector that read the Server's stdout reads
   its stderr instead; under systemd both reach the journal unchanged.
 - **A Server that shuts down closes its WebSocket sessions before it saves the fleet**
-  ([SEC-tls13-bounded-input-capped-waits §17](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded §23](docs/adr/SEC-tls13-transports-bounded.md),
   [SRV-fleet-record-agents-hosts §4](docs/adr/SRV-fleet-record-agents-hosts.md)). The
   shutdown drain counted
   HTTP connections only, so an Agent's WebSocket session kept being served after the drain and
@@ -3610,7 +3610,7 @@ a test dependency updated. **What to do:** nothing.
   still open at the end of the drain, and only then saves the records. The Gateway's downstream
   endpoint closes its sessions the same way. **What to do:** nothing; Agents reconnect as before.
 - **A re-keyed Agent takes its new identity, instead of leaving an empty record every heartbeat**
-  ([SEC-bootstrap-certificates-and-enrolment §11](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token §17](docs/adr/SEC-enrolment-bootstrap-or-token.md)).
   When the Server gave a reporter a new `instance_uid` — an identity bound to another host's
   certificate, a duplicate on a second connection, or one the Agent asked for — it addressed the
   reply to the new identity rather than to the one the Agent had sent. The Client routes replies by
@@ -3621,7 +3621,7 @@ a test dependency updated. **What to do:** nothing.
   re-keyed once more and keeps the new identity.
 
 - **A request body or a WebSocket message that stalls is cut off**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)).
   Once its headers had arrived, a peer could hold any connection of the Server, a Gateway or a
   Supervisor Endpoint by sending its body, or a WebSocket message, a byte at a time or not at all.
   Every body and message that has begun must now deliver 64 KiB within each minute: a body that
@@ -3650,7 +3650,7 @@ a test dependency updated. **What to do:** nothing.
   `supervisor.toml`, the private key and the stored connection settings were readable by any
   account on the host. `service install` now removes the inherited rights
   from the data root and leaves it to LocalSystem, the Administrators and the service account
-  ([CLT-installed-service-capped-log §25](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout §25](docs/adr/CLT-installed-service-and-layout.md)).
   **What to do:** re-run `service install` on every Windows host, or apply the same
   with `icacls "%ProgramData%\<product>" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F /grant:r
   *S-1-5-32-544:(OI)(CI)F` followed by a grant to the service account. Revoke the certificate of
@@ -3663,7 +3663,7 @@ a test dependency updated. **What to do:** nothing.
   already did.
 - **`service install` keeps the state directory under the data root** — a configuration that
   names no absolute `state_dir` now gets `<data root>/state`, as
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)
   states; before, the install took `client-state` in the working directory of the shell it ran
   from, typically the operator's home directory. **What to do:** on a host installed that way,
   uninstall, delete that `client-state` directory and install again; the host enrols anew.
@@ -3794,7 +3794,7 @@ a test dependency updated. **What to do:** nothing.
 - **An Agent reports its own traces.** The `own_traces` destination has been offered, persisted and
   exported to since 0.4.x, with nothing to export: no code created a span, and the bridge in force
   converts `tracing` events rather than spans. Five fleet operations are now traces
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)) — installing a
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)) — installing a
   package, applying a configuration (a Managed Process's, and the Supervisor set), applying offered
   connection settings, and the Client's own self-update — each with its phases as child spans and
   the outcome the Server is told as the span's status. A failed rollout is one trace naming the
@@ -3815,7 +3815,7 @@ a test dependency updated. **What to do:** nothing.
 - **An Agent's own metrics now say what the Agent is and where it runs.** Every sample already
   carried the Agent's `service.instance.id` and the operator's name for it; it now also carries
   `service.name` — the Agent *type*
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)), which
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)), which
   differs per Agent within one Client and therefore belongs on the sample rather than on the
   Resource — while the OTLP Resource carries `os.type`, `host.arch` and `os.description` beside
   what identifies the Client. A series can be read as "this Agent, of this type, on this platform"
@@ -3827,7 +3827,7 @@ a test dependency updated. **What to do:** nothing.
   the running version, the configuration file, the state directory, the endpoint and the number of
   Supervisors — the version appeared in no log line until now, so a file a self-update left behind
   ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md),
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)) could not be
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)) could not be
   attributed to the version that wrote it — and then the trust and the client certificate actually
   in force, which is a Server-issued one no `supervisor.toml` mentions when there is one
   ([SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md)).
@@ -3864,7 +3864,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **A `[telemetry_offer]` now says what an Agent reports — and can take a destination away**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Own telemetry
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). Own telemetry
   could be switched on and moved from the Server, and never switched off: a destination once in
   force survived reconnects and restarts, and every message that would have ended it was read as
   "unchanged". An offer that names any of the three signals is now the whole truth about own
@@ -3885,7 +3885,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **Own telemetry now carries the operator's name for the Agent it came from.**
   `service.instance.name`
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)) is
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)) is
   non-identifying, so it was filtered out of the OTLP Resource and every series arrived labelled
   with
   a `service.instance.id` uuid and nothing an operator could place against the fleet view they had
@@ -3921,7 +3921,7 @@ a test dependency updated. **What to do:** nothing.
   to it. `http://` is now accepted to loopback and to `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16` and `fc00::/7`, and refused everywhere else — reported back with the reason, as
   before, never warned about and never downgraded
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). The
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). The
   judgement is made on the **address**, so a cleartext *host name* is still refused whatever it
   resolves to: an admission test a later DNS change can flip is not one an offer can be trusted
   against. Link-local and carrier-grade NAT are private but not the operator's, and stay refused.
@@ -3935,7 +3935,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A fresh Client calls itself `Supervisor Agent`.** The top-level `name` — your name for *this*
   Client, reported as `service.instance.name` — defaulted to the program's own name, which since
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) reads exactly
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md) reads exactly
   like the Agent *type* it sits beside in the fleet view. It is now a display name instead: spaces
   and capitals, because nothing resolves a path or a service from this key.
   **What to do:** nothing. A host whose configuration names this Client keeps that name; only a
@@ -3949,16 +3949,16 @@ a test dependency updated. **What to do:** nothing.
   same name. `.tar.gz` is what every other agent's package already ships as — the only container
   that carries the executable bit, unpacked the same way on every platform — and `supervisor` is the
   name of the Set these files become since
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md). The documented
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md). The documented
   upload procedure was building its Set at `.../packages/opamp-fleet-client/opamp-fleet-client/...`,
-  whose second field is the Agent type: since CLT-installed-service-capped-log no Client reports
+  whose second field is the Agent type: since CLT-installed-service-and-layout no Client reports
   that type, so the Set fitted nobody and the release was publishing a package the fleet could not
   install. **What to do:** three things, and the second is the one that bites.
   1. Scripts that fetch release assets by name need the new name and extension. There is no
      transition window — the old name published a package that no longer installs.
   2. **A Client already in the field will refuse the renamed package** until its `client.toml`
      agrees. The self-update gate is the package name, so a host configured before
-     CLT-installed-service-capped-log reports *"this Agent installs only the package
+     CLT-installed-service-and-layout reports *"this Agent installs only the package
      "opamp-fleet-client"; the Server offered "supervisor""* and stays on its version — loud,
      harmless, and stuck. Fix it on the host before rolling out: set `package = "supervisor"` under
      `[self_update]`, or delete the section and take the default, which is now that same string.
@@ -3988,8 +3988,8 @@ a test dependency updated. **What to do:** nothing.
   (`supervisor-prod` for a named instance) on systemd, launchd and the SCM, the version directories
   are `supervisor-<version>-<hash>`, the `PATH` symlink is `/usr/bin/supervisor`, the log file is
   `supervisor.<date>.log`, and `client.toml` is **`supervisor.toml`**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) on the two
-  names). It completes what CLT-installed-service-capped-log began: one word from the
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md) on the two
+  names). It completes what CLT-installed-service-and-layout began: one word from the
   Agent type in the fleet view down to the unit you restart. The top-level `name` default follows
   it; a host that set one of its own keeps it.
 
@@ -3998,7 +3998,7 @@ a test dependency updated. **What to do:** nothing.
   `opamp-fleet-client`, does not find it, and stays exactly where it is — loud, and harmless. There
   is no compatibility
   name: carrying both would re-create the two-names-for-one-file problem
-  CLT-installed-service-capped-log removed.
+  CLT-installed-service-and-layout removed.
 
   **What to do on every host**, in this order:
 
@@ -4025,8 +4025,8 @@ a test dependency updated. **What to do:** nothing.
 
 - **The Client's own Agent now reports the type `supervisor`, and takes its own updates under that
   name** — it used to report and consent to `opamp-fleet-client`
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md), changing one
-  value of [CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Two
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md), changing one
+  value of [CLT-client-measures](docs/adr/CLT-client-measures.md)). Two
   strings change, and they are the same string: the `service.name` every Client reports, and the
   default
   `[self_update] package` it consents to. The program, its service and its configuration file take
@@ -4055,7 +4055,7 @@ a test dependency updated. **What to do:** nothing.
 - **The Client now consents to its own updates unless you say otherwise** — a behaviour change on
   hosts that are already installed
   ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md), superseding
-  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) point 4). Until
+  [CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md) point 4). Until
   now an absent `[self_update]` section meant *no consent*, so a Client installed the documented way
   declared no package capability at all and the Server could never replace its binary — which made
   the Client the one program in the fleet left to patch by hand on every host. That is now the wrong
@@ -4086,7 +4086,7 @@ a test dependency updated. **What to do:** nothing.
   nothing; files already on disk are untouched, and the fix only affects newly written ones. If you
   hit this, move the uncommented key above the first `[section]`.
 - **Both of the Server's listeners now hang up on a connection that never finishes its request**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md)). A
   peer gets 30 seconds for its request line and headers and 10 seconds for the TLS handshake; until
   now it got forever, because hyper's own 30-second default is silently discarded while no timer is
   installed and neither axum nor axum-server installs one. The bound is on connection *setup* only:
@@ -4144,7 +4144,7 @@ a test dependency updated. **What to do:** nothing.
   every host anyone ever installed. It now installs under `<base>/<product>` alone:
   `/opt/opamp-fleet` and `/var/lib/opamp-fleet` on Linux, `%ProgramData%\opamp-fleet` on Windows,
   `/Library/Application Support/opamp-fleet` on macOS
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The product's
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). The product's
   name is fixed at build time (`OPAMP_FLEET_PRODUCT_NAME`, default `opamp-fleet`), and a second
   installation on one host is a **second build** rather than a runtime flag — the flag was
   reachable from no delivery path we ship, was read by nothing at runtime, and could not be
@@ -4269,7 +4269,7 @@ a test dependency updated. **What to do:** nothing.
   The refusal now reaches the Server as a `FAILED` status naming what was dropped, including one
   found at startup when persisted settings are put back in force. An offered client `certificate` is
   now honoured rather than ignored
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)):
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)):
   the exporter presents it, paired with the key this Client generated for its signing request. A
   `private_key` *in the offer* is refused by name — this Client's private key never leaves its host
   and is never accepted from the Server.
@@ -4353,7 +4353,7 @@ a test dependency updated. **What to do:** nothing.
   `/api/v1/…`, the OpenAPI document, `/api/v1/docs`, and the UI at `/`. A request without a matching
   credential is answered `401` with a `WWW-Authenticate: Basic` challenge, which is what makes a
   browser ask for the password, so the bundled UI needs no login page and no session. Absent, the
-  plane stays open exactly as before — the loopback default of SEC-tls13-bounded-input-capped-waits
+  plane stays open exactly as before — the loopback default of SEC-tls13-transports-bounded
   is what protects it then. **What to do:** nothing, unless you publish that plane. If you do, add
   the section — and pair it with `[tls]` or a TLS-terminating proxy, since Basic sends the password
   on every request; the Server warns at startup if you have not. Existing tooling needs no new flag:
@@ -4365,7 +4365,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **The REST API and the UI moved to their own port, on loopback**
-  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
+  ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md),
   superseding the single-listener decision of
   [DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). The Server
   now serves two planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the
@@ -4469,7 +4469,7 @@ a test dependency updated. **What to do:** nothing.
 ### Changed
 
 - **Removing a Supervisor now deletes its directory**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). When
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)). When
   an applied Supervisor set removes a Supervisor, the Client stops it as before and then deletes
   `<supervisor_dir>/<name>/` whole — the Client-owned program, staged packages, written
   configuration entries, and the `instance-uid`. Re-adding the same name later starts a genuinely
@@ -4537,9 +4537,9 @@ a test dependency updated. **What to do:** nothing.
 ### Security
 
 - **A Server-delivered `[[supervisor]]` block may name only a program the Client owns**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
   A Configuration typed `opamp-fleet-client` that pushes a Supervisor set
-  (CLT-server-manages-set-and-logging) is now refused (`FAILED`, nothing stopped or written) if
+  (CLT-supervisor-set-and-log-level) is now refused (`FAILED`, nothing stopped or written) if
   any block
   names its program by an **absolute path** — that would let the Server spawn a machine binary that
   never passed through package signing. A bare file name — the Client-owned, package-updatable case
@@ -4557,7 +4557,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **The Server warns at startup when a credential-bearing offer runs without `[auth]`.** A
   `[connection_offer]` credential (SEC-connection-settings-never-plaintext) or `[telemetry_offer]`
-  headers (CLT-agent-and-gateway-measures) are handed to any Agent that connects; with the OpAMP
+  headers (CLT-client-measures) are handed to any Agent that connects; with the OpAMP
   endpoint open (no `[auth]`), that means any anonymous peer. The offer still works — this is a loud
   log
   line, not a refusal, so zero-config operation is unchanged.
@@ -4588,7 +4588,7 @@ a test dependency updated. **What to do:** nothing.
   one extra publication call.
 
 - **A configuration offered to the Client's own Agent now means something — its Supervisor set**
-  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). A
+  ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)). A
   Configuration typed `opamp-fleet-client` carries `[[supervisor]]` blocks; a matching Client
   stops what left the set, writes the blocks into its own `client.toml` (preserving the
   operator's comments and everything outside them), and starts what arrived — unchanged
@@ -4635,7 +4635,7 @@ a test dependency updated. **What to do:** nothing.
   systemd start it (`status=203/EXEC`); `client.toml` and `state/` stay at
   `/var/lib/opamp-fleet/client/<instance>`, and `--root` still puts everything under the one
   directory it names
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). **What to
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). **What to
   do:** nothing on a packaged (`.deb`/`.rpm`) host — the upgrade re-registers the unit against
   `/opt`,
   restarts the service if it was running, moves no data, and cleans the orphaned binaries out of
@@ -4700,7 +4700,7 @@ a test dependency updated. **What to do:** nothing.
   `host.cpu.model.name` and, where the platform stamps one, `os.build_id`. The fleet table gains a
   **Network** column — the first address of each kind at a glance, the full lists in the tooltip
   and the attribute chips — and everything stays searchable like any other reported attribute
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Addresses are
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). Addresses are
   re-read on each description, so a DHCP move shows up. No operator action required; note that host
   addresses
   are now visible to anyone who can read the fleet API.
@@ -4710,7 +4710,7 @@ a test dependency updated. **What to do:** nothing.
 - **The Linux packages put a symlink on `PATH`, and removing them uninstalls every staged
   version.** The `.deb` and `.rpm` now deliver the binary to `/usr/libexec/opamp-fleet-client`;
   `/usr/bin/opamp-fleet-client` becomes a symlink through the install layout's `current` pointer
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)), so
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)), so
   `opamp-fleet-client --version` — and every other CLI call — answers for the binary the service
   actually runs, even after a fleet self-update or a hand-reinstalled older package. A real removal
   (`apt remove`, `dnf remove`) now also deletes the staged `versions/` and the `current` pointer,
@@ -4722,7 +4722,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **The MSI's endpoint page comes prefilled with the development default**
   (`http://localhost:4320/v1/opamp`) instead of empty, so a local evaluation install is a
-  click-through (CLT-installed-service-capped-log). Interactive installs only: clearing the field
+  click-through (CLT-installed-service-and-layout). Interactive installs only: clearing the field
   still means "configure later", a value passed as `ENDPOINT=` on the `msiexec` command line still
   wins, and a silent install (`/qn`) without one still writes no configuration — unattended
   deployments are unaffected.
@@ -4768,7 +4768,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **A Gateway now serves its downstream hop over TLS, and `[gateway.tls] client_ca_file` gates who
   may connect.** The `[gateway.tls]` section
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md),
   [SEC-admission-bootstrap-ca-optional](docs/adr/SEC-admission-bootstrap-ca-optional.md))
   was read and
   then ignored: the endpoint stayed plaintext and the client CA verified nobody, so the downstream
@@ -4784,7 +4784,7 @@ a test dependency updated. **What to do:** nothing.
   warning saying so.
 
 - **A Server-offered self-update version can no longer escape the install layout.** The offered
-  version string becomes a directory name under `versions/` (CLT-installed-service-capped-log); a
+  version string becomes a directory name under `versions/` (CLT-installed-service-and-layout); a
   crafted value carrying `..` or a path separator (e.g. `1.0.0+../../../…`) could place the staged
   binary outside the layout
   and repoint `current` at it — an escape the package hash and signature never covered, because they
@@ -4881,7 +4881,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **A release now ships native installers: `.deb`, `.rpm` and `.msi`**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). They sit
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). They sit
   *beside* the five `.7z`
   archives, which are unchanged and are still the artifact a Server offers for a Client self-update
   —
@@ -4911,7 +4911,7 @@ a test dependency updated. **What to do:** nothing.
   shows an unknown publisher and `rpm` reports no signature. macOS keeps the archive only.
 
 - **`service install --endpoint <url>`** writes the first configuration file without asking
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
   It is what the installers above use, and what a provisioning run that has an endpoint but no
   terminal needs — `--interactive` is an error without one, on purpose. It writes the same file, is
   mutually exclusive with `--interactive`, and keeps an existing configuration rather than
@@ -4931,8 +4931,8 @@ a test dependency updated. **What to do:** nothing.
 
 - **A Gateway now accepts a gzipped report.** Accepting `Content-Encoding: gzip` is a Baseline MUST
   for anything serving OpAMP, and a Client in Gateway Mode
-  ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)) *is* an OpAMP server to the Agents
-  behind it. The
+  ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)) *is* an OpAMP server to
+  the Agents behind it. The
   Server's endpoint implemented the rule; the Gateway's did not, and handed the compressed bytes
   straight to the protobuf decoder — so an Agent that compressed its reports worked against the
   Server and was answered `400 unreadable report` the moment a Gateway was put in front of it.
@@ -4963,7 +4963,7 @@ a test dependency updated. **What to do:** nothing.
   what it always was, and no Agent, configuration or stored file is touched.
 
 - **The fleet view shows an Agent's Instance UID again.** It had been the line under the agent name
-  until [CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md) gave a
+  until [CLT-client-measures](docs/adr/CLT-client-measures.md) gave a
   row both the operator's name for an Agent and the type it reports, and the UID moved into the name
   link's tooltip — where nothing on a printed, screenshotted or scrolled-past row carried it. It is
   a
@@ -5098,8 +5098,8 @@ a test dependency updated. **What to do:** nothing.
 
   The **name** now stands alone on the first line, and is filled in rather than asked for: from the
   chosen artifact's file name, which states the package it belongs to
-  (CLT-installed-service-capped-log), else a source url's last segment, else the Agent type folded
-  into the CLT-installed-service-capped-log name grammar. It is derived again when a request is
+  (CLT-installed-service-and-layout), else a source url's last segment, else the Agent type folded
+  into the CLT-installed-service-and-layout name grammar. It is derived again when a request is
   actually sent, so an artifact chosen and uploaded in one motion is named after itself. A name
   typed by hand outranks all three, and one that names a package that exists is not renamed by a
   correction to that package's type.
@@ -5139,7 +5139,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **A Client running as a service now writes its own log to disk**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)), at
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)), at
   `<state_dir>/logs/`, one file per day with seven days kept.
 
   **On Windows this closes a hole**: the SCM discards a service's stderr, so a Client installed
@@ -5150,7 +5150,7 @@ a test dependency updated. **What to do:** nothing.
 
   Running the Client in the foreground writes no file; stderr is already in front of you.
 
-  It is not a replacement for `ReportsOwnLogs` (CLT-agent-and-gateway-measures): that ships to a
+  It is not a replacement for `ReportsOwnLogs` (CLT-client-measures): that ships to a
   destination the Server offers, over a connection that must already work, and the failures most
   worth reading are the ones where it does not.
 
@@ -5171,7 +5171,7 @@ a test dependency updated. **What to do:** nothing.
   and the package list in the UI shows `⚠ reaches no agent` when it is zero.
 
   This closes a silent failure the follow-ups of PKG-signed-packages-and-delivery and
-  CLT-agent-and-gateway-measures both named: a package can target nobody — through an Agent type
+  CLT-client-measures both named: a package can target nobody — through an Agent type
   that is unset or misspelled, artifacts for platforms nobody runs, or a Selector that matches no
   one — and
   none of those is an upload error. The package stored fine and reached no one, and nothing said so
@@ -5223,8 +5223,8 @@ a test dependency updated. **What to do:** nothing.
   Nothing changes for a stale Agent — it keeps its configuration, its packages, and its identity,
   and its next report clears the flag. Nothing is stored and no timer runs.
 
-- **Gateway Mode** ([CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)): a Client can now
-  stand at a network
+- **Gateway Mode** ([CLT-modes-and-gateway-bounds](docs/adr/CLT-modes-and-gateway-bounds.md)): a
+  Client can now stand at a network
   boundary, accept OpAMP from other Clients, and carry them upstream over a small pool of
   connections. This is the last of the specification's goals to be built.
 
@@ -5260,7 +5260,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **Every Agent can now report its own telemetry** — metrics, logs, and traces — to a destination
   the **Server** names
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
 
   Add a `[telemetry_offer]` section to `server.toml` with any of `metrics_endpoint`,
   `traces_endpoint`, `logs_endpoint` — full OTLP/HTTP URLs **with path**, e.g.
@@ -5339,7 +5339,7 @@ a test dependency updated. **What to do:** nothing.
   a fresh host cannot guess (endpoint, Agent name, credential, a private CA when the endpoint is
   `wss://`/`https://`, and last, defaulting to *no*, consent for the Server to update this Client's
   own binary), writes the file, and validates it before registering the service
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)).
 
   Nothing about existing invocations changes: the flag is opt-in, an existing file is kept rather
   than overwritten, and `--interactive` without a terminal on stdin fails instead of blocking a
@@ -5445,7 +5445,7 @@ a test dependency updated. **What to do:** nothing.
 
 - **The connection-settings hash now covers the whole offer**, not just its OpAMP part — it has to,
   now that one offer can also carry telemetry destinations
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)).
 
   One consequence on upgrade: every Agent's stored hash stops matching, so the Server sends its
   standing offer once more and each Agent verifies and re-applies it. That is one extra exchange per
@@ -5509,7 +5509,7 @@ a test dependency updated. **What to do:** nothing.
   unit**,
   inside the install root, instead of `client.toml` resolved against whatever the working directory
   happened to be
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). A service
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). A service
   manager's working directory is `/` or `System32`, so the old default pointed at a file the
   service could not have been relying on unless the install was run from exactly the right
   directory. **If you installed by running `install` from the directory holding your
@@ -5559,7 +5559,7 @@ a test dependency updated. **What to do:** nothing.
 - **On macOS, a Client installed as a service could never update itself** — every offer was refused
   with "this Client does not run from a versioned install layout", and a torn `current` pointer was
   never repaired either. The service is registered against `<root>/current/client`
-  (CLT-installed-service-capped-log), and asking the operating system what is running answers with
+  (CLT-installed-service-and-layout), and asking the operating system what is running answers with
   that path on macOS and with the version directory behind it on Linux; only the second shape says
   where in the layout the binary sits. The path is now resolved before the layout is looked for, so
   both platforms answer the same. Nothing to change on a host: an affected Client picks its updates
@@ -5614,7 +5614,7 @@ a test dependency updated. **What to do:** nothing.
   **New route** `PUT /api/v1/packages/{name}/type`; `PackageView` gains `service_name`.
 
 - **`service.name` now reports the Agent *type*, not the Agent's name**
-  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). The name an
+  ([CLT-client-measures](docs/adr/CLT-client-measures.md)). The name an
   operator gives an Agent moved to a new attribute, `service.instance.name`. Before, a
   `[[supervisor]]` block's `name` was reported as `service.name` — the slot the protocol reserves
   for "a reverse FQDN that uniquely identifies the Agent type" — and a Collector carrying the
@@ -5715,7 +5715,7 @@ a test dependency updated. **What to do:** nothing.
   the name and version it has to strip first.
 
 - **The service is registered as `opamp-fleet-client` on every platform**
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). It used to be
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). It used to be
   `opamp-fleet-client.default.service` on systemd and `io.opamp-fleet.client.default` on launchd and
   the Windows SCM — two names nobody chose, both falling out of how a reverse-DNS label happens to
   be split. Now: `systemctl status opamp-fleet-client`, `launchctl list opamp-fleet-client`,
@@ -5727,7 +5727,7 @@ a test dependency updated. **What to do:** nothing.
   layout and the state directory are untouched by either.
 
   On Windows the services list now shows **OpAMP Fleet Client** — the readable name
-  CLT-installed-service-capped-log promised and never actually set.
+  CLT-installed-service-and-layout promised and never actually set.
 
 - **A version is compared and shown without its build metadata**
   ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)). Two
@@ -5752,7 +5752,7 @@ a test dependency updated. **What to do:** nothing.
   `opamp-fleet-client-<version>-<os>-<arch>.7z`, the file it installs is `opamp-fleet-client`
   (`.exe` on Windows), and the version directory beside it is
   `versions/opamp-fleet-client-<version>-<commit>/`
-  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). One name from
+  ([CLT-installed-service-and-layout](docs/adr/CLT-installed-service-and-layout.md)). One name from
   the download to the process in `ps` to the Agent in the fleet view.
 
   **Nothing in a fleet has to be migrated, because nothing has been released yet** — this is the one

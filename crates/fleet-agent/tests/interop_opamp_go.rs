@@ -460,8 +460,8 @@ fn our_client(dir: &Path, endpoint: &str) -> (OurClient, PathBuf) {
 /// the CA it trusts, and a member of its fleet: `member`, its certificate and key, stand in its
 /// state directory as the pair a Server issued. opamp-go signs no CSR, and a Client holding only a
 /// configured certificate enrols first over plain HTTP, sending its request and nothing else
-/// until a Server answers it (CLT-modes-and-gateway §24), so the reports these tests read come from a
-/// Client that has enrolled.
+/// until a Server answers it (CLT-modes-and-gateway-bounds §24), so the reports these tests read
+/// come from a Client that has enrolled.
 fn our_client_with(
     dir: &Path,
     endpoint: &str,
@@ -930,7 +930,7 @@ fn our_client_against_go_tls_server(scheme: &str) {
     );
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
+// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_tls_and_admission() {
@@ -943,7 +943,7 @@ async fn opamp_go_client_against_our_tls_and_admission() {
 mod ml_dsa_pki;
 
 /// Our Server as [`our_tls_server`] sets it up, with an ML-DSA pair beside the classical one and
-/// the ML-DSA CA in `client_ca_file` beside `pki`'s (SEC-agent-plane-ml-dsa-chains §6, §9).
+/// the ML-DSA CA in `client_ca_file` beside `pki`'s (SEC-post-quantum-hybrid §35, §38).
 async fn our_server_with_both_chains(
     pki: &TestPki,
 ) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
@@ -992,7 +992,7 @@ async fn our_server_with_both_chains(
 
 /// `opamp-go`'s Client with a classical member certificate against our Server serving both
 /// chains: it names no ML-DSA CA, so it is shown the classical chain, and is admitted and
-/// reports as before (SEC-agent-plane-ml-dsa-chains §9).
+/// reports as before (SEC-post-quantum-hybrid §38).
 async fn go_client_against_both_chains(scheme: &str) {
     let pki = TestPki::new("interop-fleet-ca");
     let (addr, state, _dir) = our_server_with_both_chains(&pki).await;
@@ -1018,7 +1018,7 @@ async fn go_client_against_both_chains(scheme: &str) {
     .await;
 }
 
-// Verifies: SEC-agent-plane-ml-dsa-chains, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_server_serving_both_chains() {
@@ -1026,7 +1026,7 @@ async fn opamp_go_client_against_our_server_serving_both_chains() {
     go_client_against_both_chains("https").await;
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
+// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_requiring_a_client_certificate() {
@@ -1037,7 +1037,7 @@ fn our_client_against_opamp_go_server_requiring_a_client_certificate() {
 /// `opamp-go`'s Client offering the classical key exchange groups alone, X25519 and P-256, against
 /// our Server's TLS and admission: it is admitted and reports. The test build carries the
 /// post-quantum feature, and Go offers X25519MLKEM768 first, so only this run meets our Server with
-/// the key exchange a build without the feature makes (DEV-post-quantum-in-tls-pki §6).
+/// the key exchange a build without the feature makes (SEC-post-quantum-hybrid §6).
 async fn go_client_over_classical_groups(scheme: &str) {
     let pki = TestPki::new("interop-fleet-ca");
     let (addr, state, _dir) = our_tls_server(&pki).await;
@@ -1063,7 +1063,7 @@ async fn go_client_over_classical_groups(scheme: &str) {
     .await;
 }
 
-// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_over_classical_groups_against_our_tls_server() {
@@ -1073,7 +1073,7 @@ async fn opamp_go_client_over_classical_groups_against_our_tls_server() {
 
 /// Our Client against an `opamp-go` Server that accepts the classical key exchange groups alone:
 /// it reports over TLS, as a Client built without the post-quantum feature does, though the test
-/// build offers X25519MLKEM768 first (DEV-post-quantum-in-tls-pki §6).
+/// build offers X25519MLKEM768 first (SEC-post-quantum-hybrid §6).
 fn our_client_over_classical_groups(scheme: &str) {
     let pki = TestPki::new("interop-go-ca");
     let go = Harness::spawn(&[
@@ -1103,7 +1103,7 @@ fn our_client_over_classical_groups(scheme: &str) {
     drop(client);
 }
 
-// Verifies: DEV-post-quantum-in-tls-pki, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_over_classical_groups() {

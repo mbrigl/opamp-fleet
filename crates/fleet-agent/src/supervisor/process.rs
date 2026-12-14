@@ -75,9 +75,9 @@ pub struct Launch {
     /// In order; a later entry for the same key wins.
     pub env: Vec<(String, String)>,
     /// The Supervisor Endpoint's token, set as [`ENDPOINT_TOKEN_ENV`] after every entry of
-    /// [`Launch::env`], so none can replace it (CLT-modes-and-gateway). Held in a `Zeroizing` buffer; the
-    /// copies the spawn and the program keep are beyond this code's reach
-    /// (SEC-secrets-wiped-client-copies-locked §4).
+    /// [`Launch::env`], so none can replace it (CLT-modes-and-gateway-bounds). Held in a
+    /// `Zeroizing` buffer; the copies the spawn and the program keep are beyond this code's reach
+    /// (SEC-client-secrets-kept-close §4).
     #[serde(with = "zeroizing_token")]
     pub endpoint_token: Option<zeroize::Zeroizing<String>>,
     pub working_dir: Option<PathBuf>,
@@ -112,7 +112,7 @@ impl std::fmt::Debug for Launch {
 }
 
 /// The token of a [`Launch`] on the channel: written from its `Zeroizing` buffer, and read into
-/// one straight from the string the decoder made (SEC-secrets-wiped-client-copies-locked §3).
+/// one straight from the string the decoder made (SEC-client-secrets-kept-close §3).
 mod zeroizing_token {
     use serde::{Deserialize, Deserializer, Serializer};
     use zeroize::Zeroizing;
@@ -156,7 +156,7 @@ impl Spawner {
     /// program and one momentarily busy are still told apart.
     pub async fn spawn(&self, supervisor: &str, launch: Launch) -> std::io::Result<ManagedChild> {
         // The name is what a program's output is logged under, whoever starts the program
-        // (CLT-agent-and-gateway-measures §22).
+        // (CLT-client-measures §29).
         match self {
             Spawner::Local => spawn_local(supervisor, &launch).map(ManagedChild::Local),
             Spawner::Channel(channel) => channel
@@ -247,7 +247,8 @@ impl Spawner {
 }
 
 /// `launch` as the Client starts it itself: taken along when its runner is dropped without a
-/// graceful stop, and with the soft core limit the Client found (SEC-client-out-of-core-dumps §5).
+/// graceful stop, and with the soft core limit the Client found (SEC-client-secrets-kept-close
+/// §12).
 fn local_command(launch: &Launch) -> Command {
     let mut command = Command::new(&launch.program);
     command.args(&launch.args).kill_on_drop(true);
@@ -263,7 +264,7 @@ fn local_command(launch: &Launch) -> Command {
 fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
     let mut command = local_command(launch);
     // Its output is the Client's to log, line by line under the Supervisor's name, as the second
-    // service's is (CLT-agent-and-gateway-measures §22); its input is closed.
+    // service's is (CLT-client-measures §29); its input is closed.
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -286,7 +287,7 @@ fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
 }
 
 /// Logs what a program the Client started writes on one of its streams, until the pipe closes
-/// (CLT-agent-and-gateway-measures §22). Read at all times, so the program waits on the pipe only
+/// (CLT-client-measures §29). Read at all times, so the program waits on the pipe only
 /// while the Client's own log does; a long line is logged in pieces.
 async fn log_output(supervisor: String, stream: Stream, pipe: impl tokio::io::AsyncRead + Unpin) {
     let mut lines = Lines::new(pipe);
@@ -776,15 +777,16 @@ pub struct VersionProbe {
 /// [`ProcessSpec`], or `None` while the process should not run (a Collector before any
 /// configuration arrived).
 /// The environment variable a Managed Process finds the Supervisor Endpoint's token in
-/// (CLT-modes-and-gateway): an `opampextension` presents it as `Authorization: Bearer ${env:OPAMP_SUPERVISOR_TOKEN}`.
+/// (CLT-modes-and-gateway-bounds): an `opampextension` presents it as
+/// `Authorization: Bearer ${env:OPAMP_SUPERVISOR_TOKEN}`.
 pub const ENDPOINT_TOKEN_ENV: &str = "OPAMP_SUPERVISOR_TOKEN";
 
 pub struct Runner {
     pub name: String,
-    /// Handed to the Managed Process as [`ENDPOINT_TOKEN_ENV`] (CLT-modes-and-gateway); locked
-    /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Empty
+    /// Handed to the Managed Process as [`ENDPOINT_TOKEN_ENV`] (CLT-modes-and-gateway-bounds);
+    /// locked against swap and wiped when it is dropped (SEC-client-secrets-kept-close). Empty
     /// where the kind declares that its program gets no token, because it never connects to the
-    /// Supervisor Endpoint, and an empty one is not set (CLT-modes-and-gateway §28).
+    /// Supervisor Endpoint, and an empty one is not set (CLT-modes-and-gateway-bounds §39).
     pub endpoint_token: crate::platform::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
@@ -819,11 +821,11 @@ pub struct Runner {
     pub events: EventSender,
     pub commands: mpsc::Receiver<ProcessCommand>,
     pub build: Box<dyn Fn() -> Option<ProcessSpec> + Send + Sync>,
-    /// What it measures of the Managed Process (CLT-agent-and-gateway-measures §15).
+    /// What it measures of the Managed Process (CLT-client-measures §15).
     pub measures: Measures,
 }
 
-/// What a Runner measures of its Managed Process (CLT-agent-and-gateway-measures §15): whether it
+/// What a Runner measures of its Managed Process (CLT-client-measures §15): whether it
 /// has started yet and the cause of its next start, and when the apply in flight was handed over.
 ///
 /// The cause is set where the run loop decides what it does, and read where a start succeeds: the
@@ -1030,7 +1032,7 @@ impl Runner {
                         // stopped (CLT-plugins-act-through-the-core): a package that could never have run costs no
                         // downtime, and the reason it could not is the linker's own.
                         //
-                        // The install's trace came with the command (CLT-agent-and-gateway-measures): every phase below
+                        // The install's trace came with the command (CLT-client-measures): every phase below
                         // runs inside it, so the download that started it and the rollback that may
                         // end it are one trace across two tasks.
                         let prepared = self.stage_and_check(&staged).instrument(span.clone()).await;
@@ -1129,7 +1131,7 @@ impl Runner {
     }
 
     /// Reports the answer to an apply, with how long the apply took when it is the answer to the
-    /// one handed over (CLT-agent-and-gateway-measures §15).
+    /// one handed over (CLT-client-measures §15).
     async fn answer(&self, event: ProcessEvent) {
         let took = match &event {
             ProcessEvent::ConfigApplied { hash, result } => self
@@ -1152,7 +1154,7 @@ impl Runner {
 
     /// Unpacks the artifact beside what runs and — when the plugin said how — proves the staged
     /// program starts. Nothing that runs is touched here; that is the whole point (CLT-plugins-act-through-the-core).
-    /// The `stage` phase of an install's trace (CLT-agent-and-gateway-measures); the preflight below is its own child.
+    /// The `stage` phase of an install's trace (CLT-client-measures); the preflight below is its own child.
     ///
     /// Beside the staged package: whether the preflight ran. One that did not reach the second
     /// service proves nothing either way, and the package waits for the service unchecked
@@ -1487,7 +1489,7 @@ impl Runner {
         match (&outcome, has_backup) {
             // Roll back to what ran before, so the next respawn is the old, known one.
             (GraceOutcome::Failed(_), true) => {
-                // A phase of its own in the trace (CLT-agent-and-gateway-measures): a rollback is the part of a failed
+                // A phase of its own in the trace (CLT-client-measures): a rollback is the part of a failed
                 // install an operator most wants timed, and its own failure is the one that leaves
                 // a host with no program at all.
                 let _rollback = tracing::info_span!("rollback").entered();
@@ -1618,7 +1620,7 @@ impl Runner {
     /// `waiting`, and the streak is not counted for it (CLT-accounts-network-and-sysusers §17).
     async fn respawn_or_hold(&self, s: &mut Supervision, shutdown: &mut Shutdown) -> bool {
         // Only ever a respawn after the process ended: a start that follows an apply's start and
-        // its crash is the crash's (CLT-agent-and-gateway-measures §15).
+        // its crash is the crash's (CLT-client-measures §15).
         self.measures.because(RestartCause::Exit);
         let delay = match s.policy.failed() {
             AfterFailure::Retry => s.backoff.advance(),
@@ -1888,8 +1890,9 @@ impl Runner {
             Some(_) => crate::config::file::absolute(&spec.program),
             None => spec.program.clone(),
         };
-        // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a
-        // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-client-copies-locked).
+        // Set after every entry of `env`, so no block's `env` can replace it
+        // (CLT-modes-and-gateway-bounds); a `Zeroizing` copy until the spawn hands it on
+        // (SEC-client-secrets-kept-close).
         let endpoint_token = (!self.endpoint_token.is_empty())
             .then(|| zeroize::Zeroizing::new(String::clone(&self.endpoint_token)));
         let launch = Launch {
@@ -2776,8 +2779,8 @@ mod tests {
 
     /// Every line a program the Client started writes is logged under its Supervisor's name, from
     /// both streams, escaped: a program cannot write a line that reads as one of the Client's
-    /// (CLT-agent-and-gateway-measures §22).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §29).
+    /// Verifies: CLT-client-measures
     #[cfg(unix)]
     #[test]
     fn what_a_program_the_client_starts_writes_is_logged_under_its_supervisor() {
@@ -2832,8 +2835,8 @@ mod tests {
 
     /// Every start after the first says why it happened: the Restart command, a configuration
     /// applied by restarting, and an exit of the process's own. The first start is no restart
-    /// (CLT-agent-and-gateway-measures §15).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §15).
+    /// Verifies: CLT-client-measures
     #[cfg(unix)]
     #[tokio::test]
     async fn a_restart_names_its_cause() {
@@ -2901,8 +2904,8 @@ mod tests {
     }
 
     /// An apply is timed from its hand-over to the Runner to the answer the Runner reports for the
-    /// same hash, and the measure follows the answer (CLT-agent-and-gateway-measures §15).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// same hash, and the measure follows the answer (CLT-client-measures §15).
+    /// Verifies: CLT-client-measures
     #[cfg(unix)]
     #[tokio::test]
     async fn an_apply_is_timed_from_its_hand_over() {
@@ -3858,7 +3861,7 @@ mod tests {
     /// the block's `env` and the Supervisor Endpoint's token, last, and nothing else — the program
     /// takes the rest from the second service (CLT-accounts-network-and-sysusers §22). A Runner holding no token sets
     /// none.
-    /// Verifies: CLT-accounts-network-and-sysusers, CLT-modes-and-gateway
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-modes-and-gateway-bounds
     #[cfg(unix)]
     #[tokio::test]
     async fn a_start_through_the_second_service_carries_only_the_blocks_env_and_the_token() {
@@ -3901,7 +3904,7 @@ mod tests {
         );
 
         // A Runner holding no token, as a kind whose program never connects to the Supervisor
-        // Endpoint builds it, sets none (CLT-modes-and-gateway §28).
+        // Endpoint builds it, sets none (CLT-modes-and-gateway-bounds §39).
         let (peer, mut asked) = answering(Stream::Stdout, "", 0).await;
         runner.endpoint_token = crate::supervisor::endpoint::no_token();
         runner.spawner = Spawner::Channel(peer.channel.clone());
@@ -4190,8 +4193,8 @@ mod tests {
 
     /// A Managed Process the Client starts gets back the soft core limit the Client found at its
     /// start, not the zero the Client set for itself: the program the Supervisor runs and the
-    /// probe that runs it to its end alike (SEC-client-out-of-core-dumps §5).
-    /// Verifies: SEC-client-out-of-core-dumps
+    /// probe that runs it to its end alike (SEC-client-secrets-kept-close §12).
+    /// Verifies: SEC-client-secrets-kept-close
     #[cfg(unix)]
     #[tokio::test]
     async fn a_managed_process_starts_with_the_soft_core_limit_the_client_found() {

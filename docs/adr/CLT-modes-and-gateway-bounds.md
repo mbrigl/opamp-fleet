@@ -1,9 +1,9 @@
-# CLT-modes-and-gateway: Client modes, the Supervisor Endpoint and the Gateway
+# CLT-modes-and-gateway-bounds: Client modes, the Supervisor Endpoint, and a bounded Gateway that applies the Server's admission
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/gateway/ (endpoint, upstream pool and its release, downstream admission, the enrolling peer, forwarding and routing, bindings in `policy.rs` and `cache.rs`, their store under `<state_dir>/gateway-packages/bindings`), crates/fleet-agent/src/supervisor/endpoint.rs, the token threaded through `SupervisorContext` and `Runner` in crates/fleet-agent/src/supervisor/, the environment every Managed Process is started with, the `[gateway]` and `[gateway.tls]` sections of `supervisor.toml` and their parsing in crates/fleet-agent/src/config/mod.rs, every place either end keeps per-Agent state, the renewal and enrolment CSR in crates/fleet-agent/src/connection/csr.rs and crates/fleet-agent/src/service/enrol.rs, the reading of a CSR and its renewal and bootstrap proofs in crates/fleet-core/ and crates/fleet-server/src/trust/ca.rs, the host and predecessor a CSR is issued to in crates/fleet-server/src/fleet/approval.rs, the requester an enrolment request is filed under in crates/fleet-server/src/trust/enrolment.rs and `crates/fleet-server/src/agent_plane/agent_cases.rs`, the admission throttle's buckets in `crates/fleet-server/src/agent_plane/agent_cases.rs` and crates/fleet-server/src/trust/agent_rate.rs, the revocation list a Gateway reads in `crates/fleet-core/src/revocation_list.rs`, the host derived for a certificate that names none in crates/fleet-core/src/host.rs, the `opampextension` configuration the documentation shows, and every document that tells an operator what a Gateway passes on or keeps on disk, how an Agent behind one is bound to its host or renews its certificate, or how a host behind one enrols
+- **Applies to:** crates/fleet-agent/src/gateway/ (endpoint, downstream accept and its cap, upstream pool and its release, the hand-over of a Server message to a downstream peer in `registry.rs` and `pool.rs`, downstream admission, the buckets per downstream host, the enrolling peer, forwarding and routing, bindings in `policy.rs` and `cache.rs`, their store under `<state_dir>/gateway-packages/bindings`), the serving of a connection past the cap in crates/hivevm-transport/src/server/listen.rs, crates/fleet-agent/src/supervisor/endpoint.rs, the token threaded through `SupervisorContext` and `Runner` in crates/fleet-agent/src/supervisor/, the environment every Managed Process is started with, the `[gateway]`, `[gateway.tls]` and `[gateway.rate_limit]` sections of `supervisor.toml` and their parsing in crates/fleet-agent/src/config/mod.rs, the Gateway's refusal measure in crates/fleet-agent/src/observability/telemetry.rs, every place either end keeps per-Agent state, the renewal and enrolment CSR in crates/fleet-agent/src/connection/csr.rs and crates/fleet-agent/src/service/enrol.rs, the reading of a CSR and its renewal and bootstrap proofs in crates/fleet-core/ and crates/fleet-server/src/trust/ca.rs, the host and predecessor a CSR is issued to in crates/fleet-server/src/fleet/approval.rs, the requester an enrolment request is filed under in crates/fleet-server/src/trust/enrolment.rs and `crates/fleet-server/src/agent_plane/agent_cases.rs`, the admission throttle's buckets in `crates/fleet-server/src/agent_plane/agent_cases.rs` and crates/fleet-server/src/trust/agent_rate.rs, the revocation list a Gateway reads in `crates/fleet-core/src/revocation_list.rs`, the host derived for a certificate that names none in crates/fleet-core/src/host.rs, the `opampextension` configuration the documentation shows, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons, or tells an operator what a Gateway passes on or keeps on disk, how it bounds what a host behind it sends, how an Agent behind one is bound to its host or renews its certificate, or how a host behind one enrols
 
 ## Context
 
@@ -39,7 +39,7 @@ revoked. Q-1 admits no Agent onto the Server or a Gateway without a client certi
 **Behind a Gateway the handshake is the only proof of membership.** No per-Agent proof crosses a
 terminating Gateway: the Server sees the Gateway's certificate, and the downstream one stays on
 the downstream hop. A host an operator marked as a Gateway speaks for any Agent
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 This ADR closes what follows from that:
 
 - A CSR without a renewal proof renews the certificate its connection presented. Behind a Gateway
@@ -63,11 +63,13 @@ This ADR closes what follows from that:
 - Two PEM readers that may choose different blocks of one crafted input let a proof be checked
   against one request while the key of another is signed.
 
-**A Gateway must not invent messages.** The specification forbids resolving a protocol gap with
-semantics of this project's own. When something fails on one side of a hop, synthesising a
-message toward the other is the tempting fix, and it is exactly what is not available. Nor is a
-connection an identity in either direction: upstream connection state says nothing about whether
-a downstream Client is alive.
+**A Gateway must not invent messages on an Agent's behalf.** The specification forbids resolving a
+protocol gap with semantics of this project's own. When something fails on one side of a hop,
+synthesising a message toward the other is the tempting fix, and it is exactly what is not
+available. Nor is a connection an identity in either direction: upstream connection state says
+nothing about whether a downstream Client is alive. The one answer a Gateway writes itself is the
+Server's own answer to a throttled message (clause 30). It names no capabilities and speaks for
+nobody.
 
 **A pool that is a fixed cost is a pool nobody keeps small.** The prior art opens ten connections
 at startup, and ten connections for a Gateway in front of three Agents are worse than three. A
@@ -84,21 +86,72 @@ readable by the child and by root, not by other accounts. The `opampextension` s
 headers on its WebSocket, and a Collector configuration reads an environment variable with
 `${env:…}`.
 
-**What a peer can grow is capped.** Q-2 asks that every parser of untrusted bytes enforce its
-size limit before it allocates, and that every wait, connection count and queue a peer can grow be
-capped. A Gateway reads certificates, reports and a revocation list from its peers and its Server.
-It holds bindings, offers and places per host, which its downstream peers grow. Each of these is
-bounded below, and a certificate the Gateway's list cannot judge is refused.
-
 **Not every Managed Process connects to its Supervisor Endpoint.** A program that never connects
 has no use for the token. Where that program runs what others send it, as an inventory agent's
 task runs what its server sends, the token serves no connection and reaches whatever the program
 starts.
 
+**What a peer can grow is capped.** Q-2 asks that every parser of untrusted bytes enforce its
+size limit before it allocates, and that every wait, connection count and queue a peer can grow be
+capped. A Gateway reads certificates, reports and a revocation list from its peers and its Server.
+It holds bindings, offers and places per host, which its downstream peers grow. Each of these is
+bounded below, and a certificate the Gateway's list cannot judge is refused. Three more paths of a
+Gateway need such a bound:
+
+- **The number of downstream connections.** Clause 4 bounds the Agents one connection carries
+  (`max_carried_agents`), not how many connections the Gateway holds.
+  [SEC-tls13-transports-bounded §25](SEC-tls13-transports-bounded.md) caps the
+  Server's planes and leaves a cap on the Gateway endpoint out of its scope. Every peer needs a
+  certificate from the Gateway's client CA or bootstrap CA, so a stranger cannot open many. A
+  misbehaving member host can: a crash loop of a downstream Client, or a script that opens
+  connections and never closes them. Each holds a descriptor, a TLS session and its buffers. When
+  the descriptors run out, the Gateway accepts nothing, and every host behind it loses the fleet.
+- **The hand-over of a Server message.** The reader of an upstream connection decodes each
+  message and hands it to the downstream peer it is for. That peer's queue holds 64 messages. A
+  hand-over that waits for room stops the reader, and the upstream connection carries many
+  Agents. One peer that reads slowly would stall the messages of every Agent on that connection.
+- **The rate of one downstream host.** The Server counts what a Gateway forwards in two buckets
+  (clause 26): one per Agent, keyed by the Gateway's host and the message's `instance_uid`, and
+  the Gateway's aggregate, 500 messages a second with a burst of 10 000 by default. A message that
+  finds either bucket empty is answered `Unavailable` with `RetryInfo`
+  ([SEC-tls13-transports-bounded §44](SEC-tls13-transports-bounded.md)). Every
+  host behind the Gateway shares the aggregate, and the Server cannot tell them apart. One host
+  may speak for up to `max_carried_agents` `instance_uid`s (clause 15). Each of them has its own
+  per-Agent bucket at the Server, so together they can drain the aggregate. Every other host
+  behind that Gateway is then answered `Unavailable` until the aggregate refills. The same host
+  can do the same with downloads, which the Server counts in the aggregate alone, and an enrolling
+  peer with its one request. The Gateway knows each downstream host, since it binds every
+  `instance_uid` to the host of the certificate that reported it (clause 15). It is therefore the
+  one place that can hold a host behind it to a budget of its own before the host's messages reach
+  the shared one. G-15 asks a Gateway to scale connections, not identities. The Gateway's table of
+  buckets grows with the hosts behind it.
+
+A connection past the downstream cap that is answered still costs something until it closes:
+
+- a TLS handshake of up to 10 seconds, then a wait of up to 30 seconds for its first request;
+- with no rate of new connections on the Gateway, nothing else bounds how many such connections
+  are open at once.
+
+ALPN does not keep HTTP/2 out of an answered connection. axum-server 0.9.2 serves a connection
+with `serve_connection_with_upgrades` unless a version is set, and the auto builder of hyper-util
+detects the HTTP/2 preface whatever ALPN chose. A peer that sends the preface therefore gets
+HTTP/2, where `Connection: close` has no effect and the connection can stay open. This was read in
+the library source, not reproduced.
+
+A downstream peer whose connection ends reconnects with the backoff of
+[SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md) and sends a
+full status report. Neither end keys state on a connection (clause 3). So ending a connection
+loses nothing the next one does not restore.
+
+The human chose a default of 10 000 downstream connections, as the Server's Agent plane has, and
+to disconnect a slow peer rather than drop its message. The human also chose a fixed budget for
+the connections answered past the cap, held from accept, and HTTP/1.1 alone with one answer on
+each.
+
 ## Decision
 
-We will ship one Client binary with two independent modes, route by `instance_uid`, and run the
-Gateway as a hop applying the Server's admission.
+We will ship one Client binary with two independent modes, route by host-bound `instance_uid`,
+and run the Gateway as a bounded hop applying the Server's admission and rate.
 
 1. **Two modes, freely composable, neither implying the other.** Supervisor Mode (`[[supervisor]]`
    blocks) and Gateway Mode (`[gateway]`) run alone or together in one process. A mode is a
@@ -115,31 +168,39 @@ Gateway as a hop applying the Server's admission.
    - For a Managed Process that speaks no OpAMP nothing ever connects, and that is the whole of
      the handling.
 
-   The Supervisor Endpoint is not a mode.
+   The Supervisor Endpoint is not a mode. Clauses 38 to 41 decide its token.
 
 3. **Neither end keys state on a connection.** The Server indexes Agents by `instance_uid` only.
    The Client maps Agents onto connections without assuming one-to-one. *n* Agents ride *m*
    connections (*n* ≥ *m* ≥ 1). The pool size is a deployment choice, not a consequence of the
    Agent count.
 
-4. **`[gateway]` arms Gateway Mode.**
-
-   | Key | Default | Rule |
-   |---|---|---|
-   | `listen` | none | Required. A Gateway that binds nothing is a configuration error; loopback is the Supervisor Endpoint's job. A bind failure fails startup. |
-   | `upstream_connections` | `10` | The pool's cap, not its size. `0` is refused at load. |
-   | `max_carried_agents` | `10000` | The most distinct Agents one downstream connection may carry. Past it a report for a *new* Agent is dropped and logged; Agents already carried keep working. `0` is refused at load. |
-   | `[gateway.tls]` | none | Required, with `cert_file`, `key_file` and `client_ca_file` for the downstream hop. A Gateway without it, or without `client_ca_file`, is refused at startup, on a loopback `listen` too. `cert_file_ml_dsa` and `key_file_ml_dsa`, both or neither, add the downstream ML-DSA chain and key ([SEC-agent-plane-ml-dsa-chains §7](SEC-agent-plane-ml-dsa-chains.md)). |
+4. **`[gateway]` arms Gateway Mode.** Its keys:
+   - `listen`: no default, required. A Gateway that binds nothing is a configuration error;
+     loopback is the Supervisor Endpoint's job. A bind failure fails startup.
+   - `upstream_connections`: default `10`. It is the pool's cap, not its size. The Client refuses
+     `0` at load.
+   - `max_carried_agents`: default `10000`. It is the most distinct Agents one downstream
+     connection may carry. Past it the Gateway drops and logs a report for a *new* Agent; Agents
+     already carried keep working. The Client refuses `0` at load.
+   - `max_connections`: the cap on downstream connections of clause 32.
+   - `[gateway.tls]`: no default, required, with `cert_file`, `key_file` and `client_ca_file` for
+     the downstream hop. The Client refuses a Gateway without it, or without `client_ca_file`, at
+     startup, on a loopback `listen` too. `cert_file_ml_dsa` and `key_file_ml_dsa`, both or
+     neither, add the downstream ML-DSA chain and key
+     ([SEC-post-quantum-hybrid §36](SEC-post-quantum-hybrid.md)).
+   - `[gateway.rate_limit]`: the bucket per downstream host of clause 29.
 
    The Client's own `endpoint` must be `ws://` or `wss://` when `[gateway]` is present. A polling
    connection cannot carry what the Server sends unasked to the Agents behind the Gateway.
 
 5. **The downstream endpoint serves both transports.**
    - A downstream Client picks its transport by the scheme of its endpoint
-     ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+     ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
    - The Gateway therefore serves a WebSocket upgrade and a plain-HTTP POST on `/v1/opamp`.
    - It enforces the Baseline's message size limit, protobuf media type and gzip rules per hop.
-     It does so through the shared `hivevm_opamp::endpoint` helpers
+     It does so through the shared `hivevm_opamp::endpoint` helpers, which the
+     `hivevm_opamp_connect::server` router applies
      ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 
 6. **axum serves it, as an ordinary dependency of the Client crate behind no Cargo feature.**
@@ -168,10 +229,10 @@ Gateway as a hop applying the Server's admission.
    existing Agents when it adds a connection.
 
 9. **A dropped upstream connection re-homes its Agents and says nothing on their behalf.** The
-   Gateway re-assigns an Agent whose connection is gone by clause 7, on its next report. That report
-   is forwarded over the new connection. The Gateway sends no `agent_disconnect` for the Agent. The
-   Server marks those Agents disconnected because their owning connection dropped, and their next
-   report corrects that.
+   Gateway re-assigns an Agent whose connection is gone by clause 7, on its next report. That
+   report is forwarded over the new connection. The Gateway sends no `agent_disconnect` for the
+   Agent. The Server marks those Agents disconnected because their owning connection dropped, and
+   their next report corrects that.
 
 10. **A downstream Client that vanishes is reported by its absence, not by a message.** The Gateway
     forwards an `agent_disconnect` the Client sends like any other message. If the Client just goes
@@ -188,8 +249,8 @@ Gateway as a hop applying the Server's admission.
       one never reaches OpAMP.
     - The downstream listener chooses its chain by the peer's `certificate_authorities`, and
       verifies an ML-DSA-65 client certificate as it verifies a classical one
-      ([SEC-agent-plane-ml-dsa-chains §9](SEC-agent-plane-ml-dsa-chains.md),
-      [SEC-agent-plane-ml-dsa-chains §10](SEC-agent-plane-ml-dsa-chains.md)). The Gateway holds no
+      ([SEC-post-quantum-hybrid §38](SEC-post-quantum-hybrid.md),
+      [SEC-post-quantum-hybrid §39](SEC-post-quantum-hybrid.md)). The Gateway holds no
       policy of its own for either.
     - `client_ca_file` must be the fleet's client CA, never a bootstrap CA. `bootstrap_ca_file`
       holds the public certificate of `[enrolment] bootstrap_ca_file` on the Server and no key. A
@@ -217,11 +278,13 @@ Gateway as a hop applying the Server's admission.
       - it refuses a report under a binding that is another host's;
       - it answers `404` for an artifact too large for its cache or whose fetch failed;
       - it answers `503` while a fetch runs.
+    - The bounds of clauses 27 to 37 refuse by rate and by load, never by who a peer is. They are
+      no admission policy.
     - The client CA, the bootstrap CA and the list are the Server's. The Gateway thus applies the
       Server's admission policy and holds none of its own. Mutual TLS per hop is
       [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)'s. What a
       certificate proves is
-      [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)'s.
+      [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)'s.
     - Upstream the Gateway presents the Client's own identity, so every downstream Agent arrives
       as a member, under the Gateway's certificate. The Gateway forwards no `Authorization`. It
       ignores one a downstream peer sends, never refuses it, and sends nothing upstream in its
@@ -238,7 +301,7 @@ Gateway as a hop applying the Server's admission.
       forwards it upstream only when its `instance_uid` is bound to the host of the certificate
       that sent it. Only then does the connection or exchange that carried it become the Agent's
       route.
-    - A report for an `instance_uid` bound to another host, or one the Gateway could not bind, is
+    - A report for an `instance_uid` bound to another host, or one the Gateway failed to bind, is
       not forwarded and creates no route:
       - over WebSocket the Gateway drops it;
       - over plain HTTP it answers `403`, with a message saying that the `instance_uid` is not
@@ -264,10 +327,10 @@ Gateway as a hop applying the Server's admission.
       `REVOCATION_REFRESH` (30 s), conditionally on the list it holds. It keeps the list in memory
       only.
     - **Refusal.** The Gateway answers `401` to a downstream peer whose certificate is on the list,
-      on both transports. It answers after the handshake and before anything is forwarded. It closes
-      an open downstream WebSocket session whose certificate the list newly names with `1008` and
-      the reason `revoked`, as the Server closes its own. It does not forward a report arriving on a
-      session the list no longer admits.
+      on both transports. It answers after the handshake and before anything is forwarded. It
+      closes an open downstream WebSocket session whose certificate the list newly names with
+      `1008` and the reason `revoked`, as the Server closes its own. It does not forward a report
+      arriving on a session the list no longer admits.
     - **Start.** The Gateway starts serving once its first fetch has answered or failed. It
       starts at most `REVOCATION_FIRST_WAIT` (5 s) after it started, so its first peers are not
       refused for want of a list.
@@ -286,12 +349,12 @@ Gateway as a hop applying the Server's admission.
     - **Binding.** The Gateway binds an `instance_uid` to the host of the certificate of the first
       downstream connection that reports for it. The Server binds an `instance_uid` to the host
       that first reports it in the same way
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
       It keeps the binding across its restarts (clause 16) until the binding ends (clause 17).
       - The host is the one the certificate names (`urn:opamp-fleet:host:<id>`).
       - A certificate that names none is a host of its own. The Gateway computes that host as
         the Server derives it from the certificate's issuer and serial when it first renews it
-        ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+        ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
         So it neither shares a binding with another certificate nor takes one over, and the
         certificate its renewal brings names the same host.
       - The derived host binds for routing only. The Gateway records and serves offers and
@@ -299,10 +362,10 @@ Gateway as a hop applying the Server's admission.
       - A host holds at most `max_carried_agents` bindings, the number clause 4 bounds a
         connection by.
       - Past that, the host's report for a new `instance_uid` takes the place of one of its own
-        bindings. That binding is its least recently reported one whose `instance_uid` has neither a
-        downstream route nor a current offer. A host whose Agents come and go is thus never shut out
-        by its own past. When the host has no such binding, the report binds nothing, and the
-        Gateway logs that.
+        bindings. That binding is its least recently reported one whose `instance_uid` has
+        neither a downstream route nor a current offer. A host whose Agents come and go is thus
+        never shut out by its own past. When the host has no such binding, the report binds
+        nothing, and the Gateway logs that.
       - The Gateway holds at most 1 000 000 bindings in all. Past that, a new binding takes the
         place of the reporting host's own binding as above, and never another host's. When the
         reporting host has none to give, the report binds nothing, and the Gateway logs that.
@@ -401,9 +464,9 @@ Gateway as a hop applying the Server's admission.
       validity by.
     - Every binding of a host ends when the end the Gateway keeps for that host has passed. It
       also ends when the revocation list the Gateway holds (clause 11) lists that certificate. Its
-      route, its current offer and its place upstream go with it, as with a binding that makes room
-      (clause 7). The Gateway removes it from the store and logs the host and how many bindings
-      went.
+      route, its current offer and its place upstream go with it, as with a binding that makes
+      room (clause 7). The Gateway removes it from the store and logs the host and how many
+      bindings went.
     - The Gateway checks at start, whenever its revocation list changes, and once an hour.
     - A host whose certificate is renewed reports under the new one, which moves the end forward.
       A host that can no longer report keeps no `instance_uid` bound, and the `instance_uid`'s
@@ -428,7 +491,7 @@ Gateway as a hop applying the Server's admission.
       register holds, the Host is the register entry's, not the one the certificate names. For a
       certificate the register does not hold, the Host is the one derived from its issuer and
       serial, never the one its SAN names. A move to ML-DSA follows
-      [SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md). These rules hold in
+      [SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md). These rules hold in
       every build (human, 2026-12-05).
     - The Server enters that certificate as the predecessor in its register of what it signed
       ([SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md)). This holds through
@@ -441,7 +504,7 @@ Gateway as a hop applying the Server's admission.
       - the Server answers any other `BadRequest`, with a message saying that a certificate
         requested through a Gateway needs a renewal or a bootstrap proof. It signs nothing and
         records the refusal as it records every refused CSR
-        ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
+        ([SEC-audit-records-chained](SEC-audit-records-chained.md)).
     - This holds whatever `instance_uid` the message names, and for the Gateway's own Agent too.
 
 19. **Behind a Gateway the Gateway refuses what the Server revoked.** An operator revokes a
@@ -454,10 +517,10 @@ Gateway as a hop applying the Server's admission.
     therefore ends no certificate renewed through it.
 
 20. **The bootstrap proof.**
-    - An enrolling Client adds to its CSR the SAN URI `urn:opamp-fleet:bootstrap:v1:`. The URI goes
-      on with the base64url, without padding, of two parts:
-      - the bootstrap certificate's DER, prefixed by its length as four big-endian bytes, as in the
-        renewal proof (clause 18);
+    - An enrolling Client adds to its CSR the SAN URI `urn:opamp-fleet:bootstrap:v1:`. The URI
+      goes on with the base64url, without padding, of two parts:
+      - the bootstrap certificate's DER, prefixed by its length as four big-endian bytes, as in
+        the renewal proof (clause 18);
       - a signature made with its key over
         `opamp-fleet-bootstrap-v1\n<SHA-256 of the new SubjectPublicKeyInfo, lowercase hex>\n`.
     - The statement differs from the renewal's, so neither proof can stand for the other.
@@ -490,7 +553,7 @@ Gateway as a hop applying the Server's admission.
     - The Server reads the six attributes from the bootstrap certificate the request proves
       (clause 22). That certificate may come from a foreign PKI. The Server therefore applies
       again the rules by which the operator names the six attributes
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
     - The approval fails (`409`), with a message naming the attribute, when:
       - an attribute appears twice, or has the wrong encoding or length;
       - a `country` is not two upper-case letters;
@@ -520,7 +583,7 @@ Gateway as a hop applying the Server's admission.
     - The Gateway does not check the proof's signature; the Server does.
     - The Gateway records no offer for an enrolling peer and serves it no download.
     - The Client re-sends its request until it is answered, as on a direct enrolment connection
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
       It collects its certificate in the reply to the request that finds it approved.
     - A Client that holds no issued certificate, and whose endpoint is `https://` or `http://`,
       sends its CSR alone from its first report on. A Gateway therefore relays it. Answered
@@ -548,8 +611,8 @@ Gateway as a hop applying the Server's admission.
       a bootstrap certificate sends such a proof. The Server then reads the CSR as one without a
       proof (clause 18).
 
-26. **Which bucket a message or a download is counted in.** The key comes from the certificate
-    admission proved (`Proofs` in
+26. **Which bucket of the Server a message or a download is counted in.** The key comes from the
+    certificate admission proved (`Proofs` in
     [`transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs)):
     - **A certificate that names a host:** that host.
     - **A member's certificate that names no host** (one an operator provisioned that has not
@@ -560,7 +623,7 @@ Gateway as a hop applying the Server's admission.
       issuer and serial would put every enrolling host in one bucket. The enrolment window
       ([SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md)), the bound on the
       queue and the operator's approval
-      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md))
+      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md))
       already bound what enrolment costs.
     - **A host marked as a Gateway** (`Revocations::is_gateway`), in two buckets. A message must
       take a token from both:
@@ -594,21 +657,126 @@ Gateway as a hop applying the Server's admission.
     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). It is
     counted by its peer address.
 
-27. **A Supervisor Endpoint token per start.** The Supervisor makes the token when it starts: 32
+27. **Each downstream host has one bucket at the Gateway.**
+    - The key is the host the downstream certificate names.
+    - For a certificate that names no host, the key is the host derived from its issuer and serial
+      (clause 15).
+    - The Gateway keys an enrolling peer on its one enrolment request by its address. It keys an
+      IPv6 address by its /64. The Server keys it the same way (clause 26). The reason: one
+      bootstrap certificate may serve the whole fleet.
+    - A new connection, a new `instance_uid` or a renewed certificate of the same host takes from
+      the same bucket.
+
+28. **What the Gateway counts.** The Gateway counts each of the following as the Server counts it
+    ([SEC-tls13-transports-bounded §43](SEC-tls13-transports-bounded.md)):
+    - every `AgentToServer` message on the downstream `/v1/opamp`, over a WebSocket and over plain
+      HTTP;
+    - a message there that cannot be decoded;
+    - every request on the downstream package download route;
+    - an enrolling peer's request.
+
+    Further:
+    - Each takes one token once the downstream handshake and the revocation verdict have admitted
+      it.
+    - It takes the token before the Gateway does anything else with it. That means before the
+      Gateway reads a CSR, binds an `instance_uid`, touches the package cache or forwards anything
+      upstream.
+    - The Gateway does not count its own Supervisors or its upstream connection.
+
+29. **The bucket is set in `[gateway.rate_limit]`.**
+    - `messages_per_sec` (default `10`) is the number of tokens added per second, continuously.
+    - `burst` (default `300`) is the bucket's capacity.
+    - These defaults are the values the Server gives a host
+      ([SEC-tls13-transports-bounded §41](SEC-tls13-transports-bounded.md)).
+    - A new bucket starts full.
+    - The Client refuses `0` for either key at startup, naming the key. No value turns the limit
+      off.
+    - The Client refuses any other key of the section, as in every section.
+
+30. **A message past the limit gets what the Server would answer.**
+    - The Gateway does not forward a report or an enrolment request that finds no whole token, and
+      the message binds nothing.
+    - The Gateway answers it with a `ServerToAgent` that carries the message's own `instance_uid`
+      and an `error_response` of type `Unavailable`.
+    - The `error_response` carries an `error_message` saying that too many messages arrive, and a
+      `RetryInfo` of 30 seconds, the Server's own
+      ([SEC-tls13-transports-bounded §44](SEC-tls13-transports-bounded.md),
+      [SEC-tls13-transports-bounded §46](SEC-tls13-transports-bounded.md)).
+    - The Gateway answers a message that cannot be decoded the same way, without an `instance_uid`.
+    - The reply names no capabilities, since the Gateway does not speak for the Server. A Client
+      reads none from it.
+    - The WebSocket stays open.
+    - The Gateway answers a download past the limit with `429` and `Retry-After: 30`, and does not
+      read the artifact
+      ([SEC-tls13-transports-bounded §45](SEC-tls13-transports-bounded.md)).
+    - The Gateway logs what it refuses once per host per minute, with the host and how many it
+      refused.
+
+31. **The buckets are bounded.**
+    - They live in memory, and nothing persists them.
+    - They hold at most 1 000 000 entries, the Gateway's total of bindings (clause 15).
+    - When the table is full, a new key evicts the bucket used least recently. An eviction only
+      grants tokens and never withholds them
+      ([SEC-tls13-transports-bounded §47](SEC-tls13-transports-bounded.md)).
+
+32. **`[gateway] max_connections` caps the downstream connections.**
+    - The default is 10 000.
+    - The Client must refuse `0` when it loads its configuration.
+    - The Gateway counts a connection from its accept until it closes.
+
+33. **A connection past the cap is answered and closed, within the budget of clause 36.**
+    - The Gateway must answer a WebSocket upgrade or a plain HTTP request past the cap with `503`.
+    - The answer must carry a `Retry-After` of whole seconds drawn uniformly from 1 to 30.
+    - The Gateway then closes that connection, as clause 37 states.
+    - The connections already open keep working.
+
+34. **The hand-over of a Server message never waits.**
+    - The Gateway must hand a message to a downstream peer's queue without waiting for room.
+    - When the queue is full, the Gateway must end that peer's connection and drop the message.
+    - The reader of the upstream connection then goes on with its next message.
+    - The Gateway hands a reply to a plain HTTP exchange into that exchange's slot, which holds one
+      reply. This clause leaves that hand-over as it is.
+
+35. **Each refusal of clauses 33, 34 and 36 is logged and counted.**
+    - The Gateway logs a warning that names the peer's host, and the Agent where one is known.
+    - It counts the refusal in `opamp_fleet.gateway.refusals`
+      ([CLT-client-measures §18](CLT-client-measures.md)).
+    - `refusal.reason` has two values for them: `connection_cap` for clause 33 and `slow_reader`
+      for clause 34.
+
+36. **The answered connections have a budget of their own.**
+    - The Gateway must answer at most 64 connections past the cap at once.
+    - The budget is a named constant, not a configuration key.
+    - An answered connection holds its place in the budget from its accept until it closes. The
+      TLS handshake and the wait for the first request count.
+    - The Gateway must close a connection that finds the budget full right after its accept,
+      before the TLS handshake. It sends that connection no answer.
+    - The Gateway logs and counts that refusal as clause 35 states, with the reason
+      `connection_cap`. The warning names the peer's address, since no certificate is known yet.
+
+37. **An answered connection is served HTTP/1.1 alone, and answered once.**
+    - The Gateway must serve an answered connection with HTTP/1.1 alone, whatever ALPN chose and
+      whatever the peer sends.
+    - A peer that sends the HTTP/2 preface on it gets no HTTP/2. The Gateway closes the connection
+      without an answer.
+    - The Gateway must close an answered connection after its one `503`, whatever the request
+      asked for.
+
+38. **A Supervisor Endpoint token per start.** The Supervisor makes the token when it starts: 32
     bytes from the system's secure random source, in hex. It keeps the token in memory only. A
     restart of the Supervisor makes a new one.
 
-28. **Handed to the process, last.** The Runner sets `OPAMP_SUPERVISOR_TOKEN` in the environment of
+39. **Handed to the process, last.** The Runner sets `OPAMP_SUPERVISOR_TOKEN` in the environment of
     every Managed Process it starts. It sets it after the block's own `env`, so no block can replace
     it. A kind whose program never connects to its Supervisor Endpoint may declare that the program
     gets no token. The Runner then sets none: the token would serve no connection and would reach
     whatever that program starts.
 
-29. **Asked of every connection to the Supervisor Endpoint.** The endpoint compares the
+40. **Asked of every connection to the Supervisor Endpoint.** The endpoint compares the
     `Authorization` value of the upgrade request with `Bearer <token>` in constant time. It
     answers `401` before the upgrade when the two do not match. It logs a refusal at `warn`.
 
-30. **The Collector presents it from its configuration.** A Collector configuration that reports
+41. **The Collector presents it from its configuration.** A Collector configuration that reports
     through the endpoint names the header:
     `headers: { Authorization: "Bearer ${env:OPAMP_SUPERVISOR_TOKEN}" }`. A configuration without
     it loses the Collector's own reports, not its supervision.
@@ -619,6 +787,7 @@ Gateway as a hop applying the Server's admission.
   `instance_uid` alone;
 - consolidating the three places TLS material is configured on a Client;
 - authenticating the Supervisor to the Managed Process, and a Supervisor Endpoint token on disk;
+- a cap on the connections of the Supervisor Endpoint, which carries the Supervisors of one host;
 - binding at the Server the `instance_uid`s a Gateway carries, so that a member connecting
   directly cannot claim one first;
 - a command to end a binding by hand;
@@ -628,8 +797,26 @@ Gateway as a hop applying the Server's admission.
   `all_packages_hash` stands
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md));
 - bindings shared between Gateways, so a host that reports through two keeps an end at each;
-- the rate a Gateway holds each downstream host to
-  ([CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md));
+- a cap on the connections of one downstream host, which clauses 27 to 31 bound by rate instead;
+- a bucket per `instance_uid` at the Gateway, which the Server keeps;
+- a rate the Server tells the Gateway;
+- a limit on the downstream fetch of the package floors;
+- a change to the Server's aggregate;
+- the length of a downstream peer's queue, 64 messages;
+- a bound of its own on the Gateway's send of an upstream message, left open on purpose:
+  - The send waits only while the endpoint upstream reads nothing of the connection.
+  - `hivevm-opamp-connect`'s endpoint stops reading only while eight messages or the message limit
+    wait, or while it sends ([SEC-tls13-transports-bounded §40](SEC-tls13-transports-bounded.md)).
+  - A handling that stalls sends nothing and answers no ping. The silence bound of
+    [SEC-tls13-transports-bounded §35](SEC-tls13-transports-bounded.md) then ends the connection.
+  - A handling that goes on sends its replies and reads again. The send then waits on the
+    Server's own pace.
+  - While the endpoint sends, the Gateway reads on (clause 34). The write floor of
+    [SEC-tls13-transports-bounded §27](SEC-tls13-transports-bounded.md) bounds that send.
+  - A deadline on the send would refuse a large message on a slow link, the reason
+    SEC-tls13-transports-bounded gives against one;
+- the connections the Server answers past its rate of new connections, which
+  [SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md) governs;
 - a bootstrap certificate issued below an intermediate CA, which cannot enrol through a Gateway,
   since the proof carries no chain;
 - a member certificate issued below an intermediate of the client CA. A Gateway with
@@ -639,6 +826,10 @@ Gateway as a hop applying the Server's admission.
 - enrolment through nested Gateways, where the outer Gateway sees the inner one's certificate;
 - telling an enrolling peer behind a Gateway of its approval over WebSocket, and telling a Gateway
   whether a window is open.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -791,6 +982,46 @@ Gateway as a hop applying the Server's admission.
 - **Throttling enrolment by bootstrap certificate everywhere.** On a direct connection a
   fleet-wide bootstrap certificate would put every enrolling host in one bucket. The bucket per
   bootstrap certificate applies through a Gateway only.
+- **A bucket per `instance_uid` at the Gateway too, as the Server keeps.** It repeats what the
+  Server already does per Agent and leaves the host's sum unbounded.
+- **A bucket per certificate at the Gateway, by issuer and serial.** A renewal would hand the host
+  a fresh, full bucket. The host, which the bindings already key on, is the key instead.
+- **Rate values the Server sends the Gateway.** One setting for the fleet, but it needs a path
+  from the Server to the Gateway that does not exist.
+- **A fixed rate with no keys.** A site whose hosts legitimately send more cannot raise it.
+- **Closing the connection, or `429`, past the rate limit.** Only a WebSocket Agent with a backoff
+  would behave well, and the protocol's one retryable answer would go unused.
+- **Counting at the Server by a header the Gateway sets.** The Server would have to trust the
+  Gateway's word about which host sent what. This ADR rejects that trust for the bindings too
+  (*Binding at the Server*).
+- **Closing every downstream connection past the cap on accept, before the TLS handshake, without
+  an answer,** as the Server does
+  ([SEC-tls13-transports-bounded §25](SEC-tls13-transports-bounded.md)). It
+  saves the handshake and needs no budget. The refused peers lose the `Retry-After` hint and
+  come back on their backoff ladder, together after a Gateway restart. The human rejected it for
+  that reason. Clause 36 keeps it only for the connections past the budget.
+- **Answered connections without a bound of their own.** A script that opens connections holds
+  descriptors and handshakes the cap was meant to bound.
+- **A budget as a configuration key.** No installation needs another value yet. The HTTP bounds
+  of [SEC-tls13-transports-bounded §24](SEC-tls13-transports-bounded.md) are named
+  constants for the same reason. A key is added when a site needs one.
+- **A budget that grows with `max_connections`.** The budget bounds a burst of refusals, not the
+  size of the site. A fixed number is simpler to reason about and to test.
+- **A rate of new connections on the Gateway.** It bounds how fast connections arrive, not how
+  many stay open. An answered connection that speaks HTTP/2 would still stay.
+- **HTTP/2 kept out by ALPN alone.** The library serves HTTP/2 to a peer that sends the preface,
+  whatever ALPN chose.
+- **No default cap on downstream connections, set only by the operator.** It changes nothing for
+  an operator who never reads the key, and the failure stays where it is.
+- **Dropping the message for a slow peer and keeping its connection.** The peer stays connected
+  and misses a message. A missed remote configuration or package offer then waits for the next
+  full snapshot, and nothing tells the peer. Ending the connection makes it reconnect and report
+  in full, and the Server sends it what it is owed.
+- **A larger queue.** It moves the stall later and multiplies the memory per peer by the fleet.
+- **A timeout on the hand-over.** It still stalls every Agent on the connection for the timeout,
+  once per message.
+- **Doing nothing about the downstream connections and the hand-over.** One runaway or slow host
+  behind a Gateway can cut a site off from the fleet.
 - **A written statement that single-purpose hosts are assumed, instead of the endpoint token.** It
   leaves shared hosts forgeable, where the specification asks for the secure default.
 - **A Unix socket with file permissions for the Supervisor Endpoint.** The `opampextension` speaks
@@ -803,7 +1034,7 @@ Gateway as a hop applying the Server's admission.
 - **Handing the Supervisor Endpoint token to every Managed Process without exception.** A program
   that never connects to its Supervisor Endpoint has no use for the token. Where that program runs
   what others send it, the token would reach whatever it starts. A kind may therefore declare
-  that its program gets none (clause 28).
+  that its program gets none (clause 39).
 
 ## Sources / Prior art
 
@@ -811,6 +1042,12 @@ Gateway as a hop applying the Server's admission.
   `ServerToAgent.instance_uid`](https://github.com/open-telemetry/opamp-spec/blob/main/specification.md)
   — the protocol's own provision for multiplexing through a terminating proxy; its
   Agent-initiated CSR flow, in which the Agent requests and the Server decides what it signs.
+- [OpAMP specification](https://opentelemetry.io/docs/specs/opamp/) — the full status report after
+  a reconnect; *Throttling*: a Server answers `UNAVAILABLE` with `RetryInfo`, and an Agent retries
+  no sooner than it says. The throttling passage was recalled, not re-read for this record. The
+  answer the Gateway gives is the one
+  [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md) decides for the
+  Server.
 - [OpAMP Gateway
   Extension](https://bindplane.com/blog/opamp-for-opentelemetry-managing-collector-fleets-and-introducing-the-new-opamp-gateway-extension)
   — an OpAMP server downstream and a client upstream, a pool of ten by default with
@@ -839,12 +1076,30 @@ Gateway as a hop applying the Server's admission.
 - The append-only journal with periodic compaction of Redis' AOF rewrite and of LevelDB's log;
   the sync before acknowledging is the write-ahead rule of PostgreSQL's WAL (*Reliability and the
   Write-Ahead Log*).
-- This repository: `crates/fleet-agent/src/gateway/pool.rs` (stickiness by `instance_uid` and the
-  release that skips an Agent still routed), `crates/fleet-agent/src/gateway/mod.rs` (the places
-  released at the end of an enrolment exchange and when a downstream WebSocket closes),
-  `crates/fleet-agent/src/gateway/policy.rs` (the bindings), and
-  [`docs/HARDENING.md`](../HARDENING.md), the Supervisor Endpoint's token under *What already
-  holds* and the Gateway entry of *Where each bound applies today*.
+- axum-server 0.9.2, `src/server.rs`: `serve_connection_with_upgrades` when no HTTP version is
+  set.
+- hyper-util 0.1.21, `src/server/conn/auto/mod.rs`: the auto builder reads the HTTP/2 preface to
+  choose the version.
+- Tokio, `mpsc::Sender::try_send`, which hands over without waiting and names a full queue:
+  <https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send>.
+- This repository:
+  - [SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md), the spread
+    `Retry-After` and HTTP/1.1 alone past the rate;
+    [SEC-tls13-transports-bounded §25](SEC-tls13-transports-bounded.md), the
+    Server's cap closed on accept;
+    [SEC-tls13-transports-bounded §41](SEC-tls13-transports-bounded.md) and
+    [SEC-tls13-transports-bounded §43](SEC-tls13-transports-bounded.md) to
+    [SEC-tls13-transports-bounded §47](SEC-tls13-transports-bounded.md), the
+    Server's buckets, their answers and their bound.
+  - [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md), the bound on a blocked
+    send, which clause 34 settles for the Gateway.
+  - `crates/fleet-agent/src/gateway/pool.rs` (stickiness by `instance_uid` and the release that
+    skips an Agent still routed), `crates/fleet-agent/src/gateway/mod.rs` (the places released at
+    the end of an enrolment exchange and when a downstream WebSocket closes),
+    `crates/fleet-agent/src/gateway/policy.rs` (the bindings), and
+    `crates/fleet-server/src/trust/agent_rate.rs` (the Server's buckets).
+  - [`docs/HARDENING.md`](../HARDENING.md), the Supervisor Endpoint's token under *What already
+    holds* and the Gateway entry of *Where each bound applies today*.
 
 ## Consequences
 
@@ -874,10 +1129,17 @@ Gateway as a hop applying the Server's admission.
 - Positive: a host that only a Gateway reaches can enrol, with the same window, queue and approval
   as one that connects directly, and its certificate is its own host's. A proof and the key the
   Server signs always come from the same request.
+- Positive: one host behind a Gateway cannot exhaust the aggregate the Server gives the Gateway,
+  so the other hosts keep reaching the Server. A host behind a Gateway gets the budget a directly
+  connected one gets.
+- Positive: one host behind a Gateway can neither exhaust its descriptors nor stall the other
+  Agents on an upstream connection. The Gateway holds at most `max_connections` plus 64
+  downstream connections. A burst of peers past the cap still learns when to come back, up to the
+  budget.
 - Negative / trade-offs: behind a Gateway the Server judges no proof of a downstream Agent's
   membership; the Gateway's handshake and the list are the whole admission. A compromised Gateway
   speaks for any Agent, which the admission decision already accepts for a marked Gateway
-  ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). A
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). A
   Gateway whose `client_ca_file` names anything but the fleet's client CA admits what the Server
   never issued, and the Server cannot see that file; the manual and review hold it. An unmarked
   Gateway is refused the list and so admits nobody, which keeps that reliance to the hosts an
@@ -923,15 +1185,26 @@ Gateway as a hop applying the Server's admission.
   Endpoint must name the header; one that does not stops reporting its own state. A process
   running as root, or as the Client's own account, can still read the token from the child's
   environment.
+- Negative / trade-offs: one more section of `supervisor.toml` and one more table in the Gateway's
+  memory. A host whose Agents legitimately send more than its bucket allows needs it raised at
+  each Gateway it reports through. A host that reports through two Gateways has a bucket at each.
+- Negative / trade-offs: a peer that is slow for a moment, under a burst of offers, is
+  disconnected and reconnects. That costs a handshake and a full report. A site larger than
+  10 000 connections behind one Gateway raises `max_connections` together with the process's
+  descriptor limit.
+- Negative / trade-offs: a flood past the budget of answered connections writes one warning per
+  connection, as clause 35 states for every refusal.
 - Follow-ups: re-balancing when the pool grows, if a real fleet is ever lopsided enough;
   consolidating TLS material on the Client if a fourth place appears; binding at the Server what a
   Gateway carries; a command to end a binding by hand; moving a binding with a re-keyed
   `instance_uid`; offers that outlast a restart; enrolment through nested Gateways; telling an
-  enrolling peer of its approval without a poll.
+  enrolling peer of its approval without a poll; rate values the Server tells its Gateways; a cap
+  per downstream host, if a real site needs one beside the rate limit; whether the Server's
+  connections past its rate meet the same HTTP/2 preface.
 
 ## Enforcement
 
-These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also carries
+These tests carry `Verifies: CLT-modes-and-gateway-bounds`. Those marked Q-2 also carry
 `Verifies: Q-2`.
 
 - The modes and the Client's configuration:
@@ -944,26 +1217,30 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
   - [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `the_gateway_agent_cap_defaults_and_rejects_zero` (clause 4);
     `a_gateway_without_mutual_tls_is_refused_at_load`, with no `[gateway.tls]` and with a section
-    without `client_ca_file` (clause 4).
+    without `client_ca_file` (clause 4);
+    `a_gateway_max_connections_of_zero_is_refused` (clause 32);
+    `the_gateway_rate_limit_defaults_and_refuses_zero_and_unknown_keys` (clause 29).
+    `[gateway.rate_limit]` with `0` for either key, or with another key, fails startup naming it.
+    The defaults are `10` and `300`.
 - The Supervisor Endpoint and its token:
   -
     [`crates/fleet-agent/src/supervisor/endpoint.rs`](../../crates/fleet-agent/src/supervisor/endpoint.rs):
     `extension_reports_are_folded_into_process_events` and `shutdown_stops_the_endpoint`
-    (clause 2); `the_endpoint_admits_only_the_token_it_handed_out` (clauses 27, 29).
+    (clause 2); `the_endpoint_admits_only_the_token_it_handed_out` (clauses 38, 40).
   -
     [`crates/fleet-agent/tests/collector_extension_e2e.rs`](../../crates/fleet-agent/tests/collector_extension_e2e.rs):
     `a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_agent` (clauses 2,
-    30).
+    41).
   -
     [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs):
     `the_managed_process_is_handed_the_endpoint_token` and
-    `a_managed_process_whose_kind_declares_no_token_finds_none` (clause 28).
+    `a_managed_process_whose_kind_declares_no_token_finds_none` (clause 39).
   - [`crates/fleet-agent/src/supervisor/host.rs`](../../crates/fleet-agent/src/supervisor/host.rs):
-    `a_manifest_that_declares_no_connection_hands_no_token` (clause 28).
+    `a_manifest_that_declares_no_connection_hands_no_token` (clause 39).
   -
     [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):
     `a_start_through_the_second_service_carries_only_the_blocks_env_and_the_token`. A Runner
-    holding no token sets none (clause 28).
+    holding no token sets none (clause 39).
 - Routing by `instance_uid` and the downstream endpoint:
   - [`crates/fleet-agent/tests/gateway_e2e.rs`](../../crates/fleet-agent/tests/gateway_e2e.rs):
     `two_agents_reach_the_server_over_one_folded_connection` (clauses 3, 13);
@@ -1124,7 +1401,7 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
       `a_bootstrap_certificate_shared_by_two_addresses_is_two_buckets`,
       `enrolments_through_a_gateway_cannot_starve_its_members` and
       `a_proof_copying_the_gateways_issuer_and_serial_spends_no_members_tokens` (clause 26).
-- The buckets of clause 26:
+- The Server's buckets of clause 26:
   -
     [`crates/fleet-server/src/trust/agent_rate.rs`](../../crates/fleet-server/src/trust/agent_rate.rs):
     `a_host_is_one_bucket_whatever_its_agents_report`,
@@ -1136,11 +1413,62 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     `enrolments_through_a_gateway_are_counted_in_an_aggregate_of_their_own`.
   - [`crates/fleet-server/src/listeners/tls.rs`](../../crates/fleet-server/src/listeners/tls.rs):
     `a_proven_bootstrap_certificate_is_checked_as_the_handshake_checks_it`.
+- The Gateway's bucket per downstream host:
+  - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
+    - `a_host_past_its_burst_is_answered_unavailable_and_another_is_forwarded` (clauses 28, 30).
+      A host past its burst gets `Unavailable` with `RetryInfo`, over a WebSocket and over plain
+      HTTP. Its report is not forwarded and binds nothing, and the WebSocket stays open. Another
+      host behind the same Gateway is forwarded.
+    - `every_connection_uid_and_renewed_certificate_of_a_host_takes_from_one_bucket` (clause 27).
+    - `an_enrolling_peer_is_counted_by_its_address_before_its_request_is_read` (clauses 27, 28).
+  - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
+    `a_download_past_the_hosts_limit_is_answered_429_and_reads_no_artifact` (clause 30).
+  - [`crates/fleet-agent/src/gateway/rate.rs`](../../crates/fleet-agent/src/gateway/rate.rs):
+    - `a_hosts_bucket_holds_its_burst_and_refills_at_its_rate` (clause 29);
+    - `an_enrolling_peer_is_keyed_by_its_address_an_ipv6_one_by_its_64` (clause 27);
+    - `a_full_table_evicts_the_bucket_used_least_recently` (clause 31);
+    - `refusals_are_logged_once_per_host_per_minute_with_their_count` (clause 30);
+    - `a_refusal_names_its_own_agent_says_unavailable_and_when_to_retry` (clause 30).
+  - [`crates/fleet-core/src/rate.rs`](../../crates/fleet-core/src/rate.rs), the buckets the
+    Gateway shares with the Server (clauses 27, 29, 31):
+    - `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst`;
+    - `a_full_table_forgets_the_bucket_used_least_recently`;
+    - `an_ipv6_peer_is_counted_by_its_64_and_a_mapped_one_as_ipv4`.
+  -
+    [`crates/fleet-server/src/trust/agent_rate.rs`](../../crates/fleet-server/src/trust/agent_rate.rs),
+    the Server's table built on the same buckets:
+    `a_full_table_evicts_the_bucket_used_least_recently` (clause 31; Q-2).
+- The downstream connection cap and the hand-over:
+  - [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs),
+    against a running Gateway over mutual TLS:
+    - `a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after` (clauses 32, 33, 35;
+      Q-2);
+    - `a_closed_connection_makes_room_for_a_new_one` (clause 32; Q-2);
+    - `an_answered_connection_holds_its_place_until_it_closes` (clause 36; Q-2). Peers past the
+      cap stall before the handshake and fill the budget.
+    - `a_connection_past_the_budget_is_closed_before_the_handshake` (clauses 35, 36; Q-2);
+    - `an_answered_connection_that_sends_the_http2_preface_is_closed` (clause 37);
+    - `an_answered_connection_is_closed_after_its_one_answer` (clause 37). The peer sends a
+      second request with keep-alive on the same connection.
+  - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
+    `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 34, 35; Q-2). Two
+    Agents share one upstream connection. One downstream peer reads nothing. The other keeps
+    receiving while the first one's queue fills, and the first one's connection ends.
+  -
+    [`crates/hivevm-opamp-connect/tests/server_endpoint.rs`](../../crates/hivevm-opamp-connect/tests/server_endpoint.rs):
+    `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 34;
+    Q-2). The endpoint's session is blocked in a send to a peer that reads nothing. Its outbound
+    side cuts it, and the session closes.
+  -
+    [`crates/hivevm-transport/tests/server_listen.rs`](../../crates/hivevm-transport/tests/server_listen.rs):
+    `a_plain_listener_answers_past_its_cap_over_http1_within_its_budget` (clauses 36, 37; Q-2).
+    The listener the Gateway is served with answers past its cap over HTTP/1.1 alone, and at most
+    the budget at once.
 
 Clause 23 is decided by `a_bootstrap_subject_is_carried_only_when_well_formed` in
 [`crates/fleet-server/src/trust/ca.rs`](../../crates/fleet-server/src/trust/ca.rs). It carries this
 record's marker and that of
-[SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md).
+[SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md).
 
 **Not mechanically decidable:** that no message is synthesised on an Agent's behalf (clauses 9,
 10) is an absence; review holds it.

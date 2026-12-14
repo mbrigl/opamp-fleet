@@ -41,7 +41,7 @@ impl AppState {
                     .unwrap_or_default()
                     .to_string()
             };
-            // The names as the list derives them (CLT-agent-and-gateway-measures §1 and §2), so the two cannot
+            // The names as the list derives them (CLT-client-measures §1 and §2), so the two cannot
             // differ.
             let (service_name, service_instance_name) =
                 crate::domain::listing::names(record.description.as_ref());
@@ -315,7 +315,7 @@ impl AppState {
         };
 
         // Why the Package the channel holds is no candidate for an Agent that requires both
-        // signatures (PKG-signatures-hybrid-ml-dsa §11).
+        // signatures (SEC-post-quantum-hybrid §26).
         let package_signature_missing = self
             .packages()
             .zip(claimed)
@@ -391,12 +391,12 @@ pub struct HostAgentView {
 pub struct AgentView {
     pub instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-agent-and-gateway-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     pub service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-and-gateway-measures). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-client-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     pub service_instance_name: String,
@@ -482,7 +482,7 @@ pub struct AgentView {
     pub package_conflict: Option<String>,
     /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
     /// the Agent reports that its Client holds both package keys, and the entry for its Platform
-    /// carries no ML-DSA-65 signature (PKG-signatures-hybrid-ml-dsa §11). Absent otherwise.
+    /// carries no ML-DSA-65 signature (SEC-post-quantum-hybrid §26). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
@@ -741,8 +741,8 @@ mod tests {
     /// The fleet view says why a Package is no candidate for an Agent that requires both
     /// signatures: the entry for its Platform carries no ML-DSA-65 signature. Once it does, the
     /// Package waits for the press; an Agent without the attribute is never told
-    /// (PKG-signatures-hybrid-ml-dsa §11).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §26).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_view_says_the_ml_dsa_signature_is_missing_for_an_agent_with_both_keys() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1082,7 +1082,7 @@ mod tests {
 
         // A label stored under a key no label may set, as one written before the key was
         // reserved, matches nothing: only a report can say a Client requires both signatures
-        // (PKG-signatures-hybrid-ml-dsa §11).
+        // (SEC-post-quantum-hybrid §26).
         let hybrid = (
             fleet_core::package::SIGNATURE_ATTRIBUTE,
             fleet_core::package::SIGNATURE_HYBRID,
@@ -1413,9 +1413,9 @@ mod tests {
 
     /// The Hosts view shows an Agent's service name and instance name as its listed record does:
     /// the service name only from the identifying attributes, the instance name only from the
-    /// non-identifying ones (CLT-agent-and-gateway-measures §1 and §2), so an Agent that reports either in the
+    /// non-identifying ones (CLT-client-measures §1 and §2), so an Agent that reports either in the
     /// other set shows it in neither view.
-    /// Verifies: CLT-agent-and-gateway-measures, SRV-fleet-record-agents-hosts
+    /// Verifies: CLT-client-measures, SRV-fleet-record-agents-hosts
     #[test]
     fn the_hosts_view_shows_an_agents_names_as_its_listed_record() {
         let dir = tempfile::tempdir().expect("tempdir");

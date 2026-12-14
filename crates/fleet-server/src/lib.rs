@@ -1,4 +1,4 @@
-//! The OpAMP Fleet Server (DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits): the
+//! The OpAMP Fleet Server (DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded): the
 //! control plane that tells Agents which configuration they should run and records what they report
 //! back.
 //!
@@ -175,7 +175,7 @@ impl Records {
         }
     }
 
-    /// The enrolment tokens (SEC-enrolment-by-token §7).
+    /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
     #[must_use]
     pub fn enrolment_tokens(&self) -> Box<dyn trust::enrolment_token::EnrolmentTokenStore> {
         match self {
@@ -410,7 +410,7 @@ impl trust::bootstrap::BootstrapCertificates {
     }
 }
 
-/// The **Agent plane** (SEC-tls13-bounded-input-capped-waits): the OpAMP endpoint, guarded by Admission (SEC-admission-bootstrap-ca-optional), and the
+/// The **Agent plane** (SEC-tls13-transports-bounded): the OpAMP endpoint, guarded by Admission (SEC-admission-bootstrap-ca-optional), and the
 /// package download route beside it — behind the same handshake, and reached only with a
 /// certificate of the fleet (SEC-admission-bootstrap-ca-optional §18).
 ///
@@ -418,7 +418,7 @@ impl trust::bootstrap::BootstrapCertificates {
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
 /// `download_url` is resolved against the Agent's own endpoint.
 pub fn agent_app(state: Arc<AppState>, admission: agent_plane::agent_cases::Admission) -> Router {
-    // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
+    // The plane reaches state through its use cases alone (SRV-server-grouped-and-ranked §4).
     let cases = Arc::new(agent_plane::agent_cases::AgentCases::new(state, admission));
     agent_plane::transport::router(cases.clone()).merge(agent_plane::transport::guard_download(
         agent_plane::transport::download_router(cases.clone()),
@@ -426,8 +426,8 @@ pub fn agent_app(state: Arc<AppState>, admission: agent_plane::agent_cases::Admi
     ))
 }
 
-/// The **enrolment listener** (SEC-enrolment-by-token §1): `/v1/opamp` alone, admitted by an
-/// enrolment token instead of a client certificate, for an enrolment request and nothing else.
+/// The **enrolment listener** (SEC-enrolment-bootstrap-or-token §9): `/v1/opamp` alone, admitted by
+/// an enrolment token instead of a client certificate, for an enrolment request and nothing else.
 pub fn enrolment_app(
     state: Arc<AppState>,
     admission: agent_plane::agent_cases::Admission,
@@ -437,14 +437,14 @@ pub fn enrolment_app(
     )))
 }
 
-/// The **Operator plane** (SEC-tls13-bounded-input-capped-waits): the REST API, its OpenAPI document and docs page, and the
+/// The **Operator plane** (SEC-tls13-transports-bounded): the REST API, its OpenAPI document and docs page, and the
 /// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
 /// (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is what its loopback default is for.
 pub fn operator_app(
     state: Arc<AppState>,
     auth: Option<operator_plane::operator_cases::OperatorAuth>,
 ) -> Router {
-    // The plane reaches state through its use cases alone (SRV-server-grouped-by-concern §4).
+    // The plane reaches state through its use cases alone (SRV-server-grouped-and-ranked §4).
     operator_plane::api::router(Arc::new(
         operator_plane::operator_cases::OperatorCases::new(state, auth),
     ))

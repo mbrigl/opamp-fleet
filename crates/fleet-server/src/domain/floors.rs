@@ -21,7 +21,7 @@ use crate::domain::packages::{
 ///
 /// `signature` is the Ed25519 signature alone, 64 bytes, or the pair a Client with both keys
 /// checks, Ed25519 then ML-DSA-65, [`PAIR_LEN`](fleet_core::package::PAIR_LEN) bytes
-/// (PKG-signatures-hybrid-ml-dsa §12). The halves are read through [`Floor::ed25519`] and
+/// (SEC-post-quantum-hybrid §27). The halves are read through [`Floor::ed25519`] and
 /// [`Floor::ml_dsa`]; each store keeps them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Floor {
@@ -130,7 +130,7 @@ pub struct PackageFloors {
     /// The operator's public key, `[packages] verification_key`, when the Server holds it.
     verifier: Option<Box<dyn SignatureVerifier>>,
     /// The operator's ML-DSA-65 public key, `[packages] verification_key_ml_dsa`, when the Server
-    /// holds it (PKG-signatures-hybrid-ml-dsa §6).
+    /// holds it (SEC-post-quantum-hybrid §21).
     ml_dsa_verifier: Option<Box<dyn SignatureVerifier>>,
 }
 
@@ -162,7 +162,7 @@ impl PackageFloors {
     }
 
     /// Checks every floor's ML-DSA-65 signature against the operator's second public key
-    /// (PKG-signatures-hybrid-ml-dsa §6) — feedback only.
+    /// (SEC-post-quantum-hybrid §21) — feedback only.
     #[must_use]
     pub fn with_ml_dsa_verifier(mut self, verifier: Option<Box<dyn SignatureVerifier>>) -> Self {
         self.ml_dsa_verifier = verifier;
@@ -170,7 +170,7 @@ impl PackageFloors {
     }
 
     /// What the Server found when it checked the ML-DSA-65 signature of the floor of
-    /// `agent_type` (PKG-signatures-hybrid-ml-dsa §6): `Missing` without one, `Unchecked` without
+    /// `agent_type` (SEC-post-quantum-hybrid §21): `Missing` without one, `Unchecked` without
     /// a key. One over another version, as an instance of 0.8.10 leaves it when it raises the
     /// floor, is `Invalid`.
     pub fn ml_dsa_state(&self, agent_type: &str, floor: &Floor) -> SignatureState {
@@ -249,7 +249,7 @@ impl PackageFloors {
     /// Stores the floor of `agent_type` at `version` with `signature` and, when given, the
     /// ML-DSA-65 signature `signature_ml_dsa`, and says what the check of `signature` found. The
     /// pair is written as given, so a floor written without `signature_ml_dsa` carries none
-    /// (PKG-signatures-hybrid-ml-dsa §12). An `Invalid` one is stored all the same: the Server's
+    /// (SEC-post-quantum-hybrid §27). An `Invalid` one is stored all the same: the Server's
     /// key may lag behind the operator's, and the Client's check decides
     /// (PKG-versions-high-water-mark-floor §15).
     ///
@@ -424,7 +424,7 @@ pub(crate) mod tests {
     /// A floor holds an ML-DSA-65 signature beside its Ed25519 one, written as given: a write
     /// without it leaves the floor without one, one of another length is refused and changes
     /// nothing, and the Server's check reads the Ed25519 signature alone.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_holds_an_ml_dsa_signature_written_as_given() {
         use ring::signature::{Ed25519KeyPair, KeyPair as _};
@@ -468,8 +468,8 @@ pub(crate) mod tests {
     /// With the ML-DSA-65 key, each floor's ML-DSA-65 signature is reported valid or invalid and
     /// stored either way: one over the version before, as an instance of 0.8.10 leaves it when it
     /// raises the floor, is invalid. A floor without one is missing; without the key, one is
-    /// unchecked (PKG-signatures-hybrid-ml-dsa §6).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// unchecked (SEC-post-quantum-hybrid §21).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_ml_dsa_signature_is_checked_and_never_refused() {
         use ring::rand::SecureRandom as _;

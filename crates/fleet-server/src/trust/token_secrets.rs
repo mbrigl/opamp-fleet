@@ -1,6 +1,6 @@
 //! The system's secure randomness and a constant-time comparison: the adapter behind
 //! [`TokenSecrets`](crate::trust::enrolment_token::TokenSecrets), on `ring` and `constant_time_eq`
-//! (SEC-enrolment-by-token §2, §4).
+//! (SEC-enrolment-bootstrap-or-token §10, §12).
 
 use crate::trust::enrolment_token::TokenSecrets;
 
@@ -24,7 +24,7 @@ mod tests {
 
     /// Two fills differ, and the comparison tells equal bytes from bytes that differ, in length
     /// too.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn fills_differ_and_the_comparison_tells_equal_from_unequal() {
         let (mut a, mut b) = ([0u8; 32], [0u8; 32]);

@@ -1,4 +1,4 @@
-//! The WebSocket transport end to end (SEC-tls13-bounded-input-capped-waits): framed exchange, the pushed offer on a config
+//! The WebSocket transport end to end (SEC-tls13-transports-bounded): framed exchange, the pushed offer on a config
 //! change, and disconnect handling.
 
 mod support;
@@ -57,7 +57,7 @@ async fn recv(socket: &mut Socket) -> ServerToAgent {
     }
 }
 
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_framed_report_is_answered() {
     let server = spawn().await;
@@ -77,8 +77,8 @@ async fn a_framed_report_is_answered() {
 
 /// The Server answers a WebSocket ping with a pong carrying its payload, on a session that has
 /// sent nothing yet and after a report: the sign of life an Agent waits for
-/// (API-silent-websocket-is-ended §1).
-/// Verifies: API-silent-websocket-is-ended
+/// (SEC-tls13-transports-bounded §34).
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn the_server_answers_a_ping_with_a_pong() {
     async fn pong(socket: &mut Socket, payload: &'static [u8]) {
@@ -391,11 +391,11 @@ async fn a_duplicate_uid_on_a_second_connection_is_rekeyed() {
     panic!("the rekeyed clone never went down alone — or took the original with it");
 }
 
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn two_agents_share_one_connection() {
-    // The multiplexing provision of CLT-modes-and-gateway: n Agents over one connection, told apart by
-    // instance_uid alone.
+    // The multiplexing provision of CLT-modes-and-gateway-bounds: n Agents over one connection,
+    // told apart by instance_uid alone.
     let server = spawn().await;
     let mut socket = connect(server.addr).await;
     let first = InstanceUid::default();
@@ -416,7 +416,7 @@ async fn two_agents_share_one_connection() {
 
 /// The Baseline (message size limits): a WebSocket message past the receive limit is malformed,
 /// and the Server closes the connection with status code 1009 rather than acting on it.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn an_oversized_frame_closes_the_connection_with_1009() {
     let server = support::spawn_with_limit(1024).await;
@@ -463,7 +463,7 @@ const SMALL: fleet_server::trust::agent_rate::Limits = fleet_server::trust::agen
 /// A member past its burst is answered `Unavailable` with a `retry_info` of exactly 30 s, addressed
 /// to the Agent that sent the message; the session stays open, the Agent's record is untouched, and
 /// once the bucket refills the next message is processed and asked for a full report.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_session_past_its_burst_is_answered_unavailable_with_retry_info() {
     use hivevm_opamp::proto::server_error_response::Details;
@@ -514,7 +514,7 @@ async fn a_session_past_its_burst_is_answered_unavailable_with_retry_info() {
 /// work. A session is told why it ends — the close code for a server going away — and it is over,
 /// its Agent marked disconnected, by the time `serve` returns.
 ///
-/// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-fleet-record-agents-hosts
+/// Verifies: SEC-tls13-transports-bounded, SRV-fleet-record-agents-hosts
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;

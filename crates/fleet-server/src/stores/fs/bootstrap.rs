@@ -1,4 +1,4 @@
-//! The bootstrap certificates the Server issued, on the filesystem (SEC-bootstrap-certificates-and-enrolment, SRV-state-stores-contract-pair): the
+//! The bootstrap certificates the Server issued, on the filesystem (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair): the
 //! default adapter behind [`BootstrapStore`](crate::trust::bootstrap::BootstrapStore).
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use crate::trust::revocation::CertId;
 
 /// One JSON file per certificate under `<data_dir>/bootstrap/`, named after its issuer and serial
 /// as the register names a certificate, in a directory only its owner enters, and beside it the
-/// certificate's PKCS#12 file, `<issuer>-<serial>.p12`, when one was made (SEC-bootstrap-certificates-and-enrolment, SRV-state-stores-contract-pair).
+/// certificate's PKCS#12 file, `<issuer>-<serial>.p12`, when one was made (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair).
 pub struct FsBootstrapStore {
     dir: PathBuf,
 }
@@ -144,7 +144,7 @@ mod tests {
 
     /// The PKCS#12 file lies beside its entry, owner-only, and goes with it; one beside no entry
     /// is no part of the layout.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SRV-state-stores-contract-pair
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair
     #[test]
     fn a_pkcs12_file_is_kept_owner_only_and_removed_with_its_entry() {
         let dir = tempfile::tempdir().expect("tempdir");

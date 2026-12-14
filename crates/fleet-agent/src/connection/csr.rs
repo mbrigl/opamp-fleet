@@ -33,7 +33,7 @@ const RENEW_AFTER: f64 = 2.0 / 3.0;
 /// right now.
 ///
 /// A request in flight is re-sent unchanged until it is answered: an enrolment waits for an
-/// operator, and the Server's queue knows a request by its public key (SEC-bootstrap-certificates-and-enrolment §9).
+/// operator, and the Server's queue knows a request by its public key (SEC-enrolment-bootstrap-or-token §14).
 /// Generating one **writes the private key** to the state directory before the request goes out,
 /// as a pending key beside the one in force, so an answer arriving after a restart is still usable
 /// and the certificate in force keeps its own key until the new one is proved.
@@ -73,7 +73,7 @@ pub fn accept(state_dir: &Path, cert_pem: &[u8]) -> Result<(), String> {
 }
 
 /// [`accept`], keeping the end of the certificate then in force in `ends`: a renewed certificate
-/// replaces the end kept before it (CLT-certificate-expiry-measured §3).
+/// replaces the end kept before it (CLT-client-measures §27).
 fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Result<(), String> {
     let pending = state_dir.join(PENDING_KEY_FILE);
     if !pending.exists() {
@@ -171,7 +171,7 @@ fn certifies(dir: &HeldDir, cert_pem: &[u8], key_name: &str) -> bool {
 }
 
 /// The SHA-256 fingerprint of the key a request in flight asks to be certified — the one logged
-/// when the request was generated, and the `id` the Server's queue lists it under (SEC-bootstrap-certificates-and-enrolment §10).
+/// when the request was generated, and the `id` the Server's queue lists it under (SEC-enrolment-bootstrap-or-token §16).
 /// `None` when no request is in flight or its key cannot be read.
 #[must_use]
 pub fn pending_fingerprint(state_dir: &Path) -> Option<String> {
@@ -251,8 +251,8 @@ pub fn validity(cert_pem: &[u8]) -> Result<Validity, String> {
 }
 
 /// Reads the end of the certificate `cert_pem` of `role` and keeps it in `ends`
-/// (CLT-certificate-expiry-measured §3). The first end kept for a role is checked at once, as the
-/// start of the Client's hourly check (CLT-certificate-expiry-measured §4).
+/// (CLT-client-measures §27). The first end kept for a role is checked at once, as the
+/// start of the Client's hourly check (CLT-client-measures §28).
 pub fn keep_end(ends: &CertificateEnds, role: CertificateRole, cert_pem: &[u8]) {
     match validity(cert_pem) {
         Ok(validity) => {
@@ -271,7 +271,7 @@ pub fn keep_end(ends: &CertificateEnds, role: CertificateRole, cert_pem: &[u8]) 
 }
 
 /// Warns for each certificate kept in `ends` that has less than a sixth of its validity left at
-/// `now` (CLT-certificate-expiry-measured §4).
+/// `now` (CLT-client-measures §28).
 pub fn warn_near_end(ends: &CertificateEnds, now: i64) {
     for role in [CertificateRole::Client, CertificateRole::Gateway] {
         if let Some(validity) = ends.kept(role) {
@@ -329,20 +329,22 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // Server to match on (SEC-admission-bootstrap-ca-optional): identity is `instance_uid`, and the Server may re-key it.
     let mut params = CertificateParams::new(vec![config.name.clone()])
         .map_err(|e| format!("cannot build a certificate request: {e}"))?;
-    // The subject an operator reads in the enrolment queue (SEC-bootstrap-certificates-and-enrolment §10); rcgen's default
+    // The subject an operator reads in the enrolment queue (SEC-enrolment-bootstrap-or-token §16); rcgen's default
     // names every host alike.
     params
         .distinguished_name
         .push(rcgen::DnType::CommonName, config.name.clone());
-    // A renewal says which certificate it renews, signed with that certificate's key (CLT-modes-and-gateway §18):
-    // the Server carries the host on from it even when a Gateway is in between.
+    // A renewal says which certificate it renews, signed with that certificate's key
+    // (CLT-modes-and-gateway-bounds §18): the Server carries the host on from it even when a
+    // Gateway is in between.
     if let Some(proof) = renewal_proof(config, &key) {
         let uri = rcgen::string::Ia5String::try_from(proof)
             .map_err(|e| format!("cannot build a renewal proof: {e}"))?;
         params.subject_alt_names.push(rcgen::SanType::URI(uri));
     } else if let Some(proof) = bootstrap_proof(config, &key) {
         // An enrolment says which bootstrap certificate it enrols with, signed with its key
-        // (CLT-modes-and-gateway): the Server files the request under it, directly or through a Gateway.
+        // (CLT-modes-and-gateway-bounds): the Server files the request under it, directly or
+        // through a Gateway.
         let uri = rcgen::string::Ia5String::try_from(proof)
             .map_err(|e| format!("cannot build a bootstrap proof: {e}"))?;
         params.subject_alt_names.push(rcgen::SanType::URI(uri));
@@ -368,7 +370,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // The key is written no wider than its owner, the mode set in the open call so it is never on
     // disk at the umask default even briefly; it replaces a key file a prior enrolment left at a
     // wider mode. On Windows the state directory's ACL under `%ProgramData%` protects it
-    // (CLT-installed-service-capped-log).
+    // (CLT-installed-service-and-layout).
     dir.write(
         PENDING_KEY_FILE,
         Zeroizing::new(key.serialize_pem()).as_bytes(),
@@ -379,7 +381,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // may pass through (CLT-accounts-network-and-sysusers §21).
     dir.write(PENDING_CSR_FILE, csr.as_bytes(), 0o600)
         .map_err(|e| format!("cannot store the certificate request: {e}"))?;
-    // What the operator matches in the enrolment queue (SEC-bootstrap-certificates-and-enrolment §10): the same SHA-256 the
+    // What the operator matches in the enrolment queue (SEC-enrolment-bootstrap-or-token §16): the same SHA-256 the
     // Server lists as the request's key fingerprint.
     {
         use sha2::{Digest, Sha256};
@@ -419,12 +421,13 @@ fn renewal_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     ))
 }
 
-/// The bootstrap proof for `new_key` (CLT-modes-and-gateway), while this Client holds no certificate the Server
-/// issued: the certificate it presents — the bootstrap certificate it enrols with — and a signature
-/// with that certificate's key. `None` with nothing to present, or when the pair cannot be read or
-/// its key cannot sign; the Server then reads the certificate from the handshake of a direct
-/// connection. A certificate an operator provisioned cannot be told apart from a bootstrap one
-/// here, so it is proved the same way, and the Server renews it as one without a proof.
+/// The bootstrap proof for `new_key` (CLT-modes-and-gateway-bounds), while this Client holds no
+/// certificate the Server issued: the certificate it presents — the bootstrap certificate it enrols
+/// with — and a signature with that certificate's key. `None` with nothing to present, or when the
+/// pair cannot be read or its key cannot sign; the Server then reads the certificate from the
+/// handshake of a direct connection. A certificate an operator provisioned cannot be told apart
+/// from a bootstrap one here, so it is proved the same way, and the Server renews it as one without
+/// a proof.
 fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     use base64::Engine as _;
     use rcgen::{PublicKeyData as _, SigningKey as _};
@@ -788,7 +791,7 @@ mod tests {
     /// An enrolling Client proves in its request the bootstrap certificate it presents — from the
     /// configured pair, and from the identity a `bootstrap.p12` opened to — signed with its key;
     /// once it holds a certificate the Server issued, its renewal carries a renewal proof alone.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn an_enrolment_request_proves_its_bootstrap_certificate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -875,8 +878,8 @@ mod tests {
     }
 
     /// A renewed certificate replaces the end kept for the one before it, so the next reading
-    /// carries the new end (CLT-certificate-expiry-measured §3).
-    /// Verifies: CLT-certificate-expiry-measured
+    /// carries the new end (CLT-client-measures §27).
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_accepted_certificate_replaces_the_kept_end() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -923,8 +926,8 @@ mod tests {
 
     /// Less than a sixth of the validity left is warned about, naming the role, the end and the
     /// time left; more is not. The first end kept is checked at once, as the check at start
-    /// (CLT-certificate-expiry-measured §4).
-    /// Verifies: CLT-certificate-expiry-measured
+    /// (CLT-client-measures §28).
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_certificate_with_less_than_a_sixth_left_is_warned_about() {
         const DAY: i64 = 86_400;

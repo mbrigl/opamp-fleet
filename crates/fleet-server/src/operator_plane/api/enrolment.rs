@@ -1,5 +1,5 @@
 //! Enrolment: the window, the requests an operator decides, the bootstrap certificates and the
-//! enrolment tokens (SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token).
+//! enrolment tokens (SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token).
 
 use super::*;
 
@@ -20,7 +20,7 @@ pub(super) struct OpenWindow {
     open_for_secs: u64,
 }
 
-/// One enrolment request waiting for an operator (SEC-bootstrap-certificates-and-enrolment §10).
+/// One enrolment request waiting for an operator (SEC-enrolment-bootstrap-or-token §16).
 #[derive(Serialize, ToSchema)]
 struct PendingEnrolment {
     /// What `approve` and `reject` name: the SHA-256 fingerprint of the requested public key.
@@ -29,19 +29,20 @@ struct PendingEnrolment {
     /// The address the request came from, on a direct connection.
     #[serde(skip_serializing_if = "Option::is_none")]
     peer: Option<String>,
-    /// The host of the Gateway the request came through, in place of a peer address (CLT-modes-and-gateway §11).
+    /// The host of the Gateway the request came through, in place of a peer address
+    /// (CLT-modes-and-gateway-bounds §11).
     #[serde(skip_serializing_if = "Option::is_none")]
     gateway: Option<String>,
     /// The SHA-256 fingerprint of the requested public key, hex — the Client logs the same value,
     /// so an operator can match a request to a host.
     key_fingerprint: String,
     /// The six subject values of the bootstrap certificate the request proves: what an
-    /// approval carries into the host certificate (SEC-bootstrap-certificates-and-enrolment §10). The request's own subject
+    /// approval carries into the host certificate (SEC-enrolment-bootstrap-or-token §16). The request's own subject
     /// is not listed, because it is neither trusted nor carried. Absent when that certificate's
     /// subject cannot be carried — `subject_refusal` then says why.
     #[serde(skip_serializing_if = "Option::is_none")]
     bootstrap_subject: Option<HostSubject>,
-    /// Why the bootstrap certificate's subject breaks the rules of SEC-bootstrap-certificates-and-enrolment §1, naming the
+    /// Why the bootstrap certificate's subject breaks the rules of SEC-enrolment-bootstrap-or-token §1, naming the
     /// attribute: an approval is refused `409` with this reason, and nothing is signed. Absent
     /// when the values can be carried.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,8 +54,8 @@ struct PendingEnrolment {
     /// Server issued it. Absent on a request by token.
     #[serde(skip_serializing_if = "Option::is_none")]
     bootstrap_serial: Option<String>,
-    /// The id of the enrolment token the request came with (SEC-enrolment-by-token §5). Absent on
-    /// a request by bootstrap certificate.
+    /// The id of the enrolment token the request came with (SEC-enrolment-bootstrap-or-token §15).
+    /// Absent on a request by bootstrap certificate.
     #[serde(skip_serializing_if = "Option::is_none")]
     token: Option<String>,
     /// The six subject values of that token: what an approval carries into the host
@@ -64,7 +65,7 @@ struct PendingEnrolment {
     token_subject: Option<HostSubject>,
 }
 
-/// What an operator asks a bootstrap certificate for (SEC-bootstrap-certificates-and-enrolment §1 and §3 and
+/// What an operator asks a bootstrap certificate for (SEC-enrolment-bootstrap-or-token §1 and §3 and
 /// OPS-operator-program-fleetctl §14).
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -76,12 +77,12 @@ struct IssueBootstrapRequest {
     /// 1 to 90; 10 when absent. Cut to the bootstrap CA's end.
     #[serde(default)]
     validity_days: Option<u32>,
-    /// 8 to 128 characters without a control character (SEC-bootstrap-certificates-and-enrolment). Required: the Server keeps a PKCS#12
+    /// 8 to 128 characters without a control character (SEC-enrolment-bootstrap-or-token). Required: the Server keeps a PKCS#12
     /// file of the certificate and its key under this password, to be downloaded until the
     /// certificate ends or is revoked; the key is never answered in PEM. The password is kept
     /// nowhere. Read as absent when it is missing, so the refusal names it.
     // Wiped when it is dropped, from the moment it is read
-    // (SEC-secrets-wiped-client-copies-locked).
+    // (SEC-client-secrets-kept-close).
     #[serde(default)]
     #[schema(value_type = Option<String>, format = Password, required = true)]
     password: Option<crate::trust::bootstrap::Password>,
@@ -90,7 +91,7 @@ struct IssueBootstrapRequest {
 /// The subject of a bootstrap certificate: these attributes only, `organization` and
 /// `organizational_unit` required and the others optional; the Server sets the common name. Every
 /// host certificate issued from it carries them, and they describe and select the Host through
-/// `fleet.host.*`; they authorize nothing (SEC-bootstrap-certificates-and-enrolment §1).
+/// `fleet.host.*`; they authorize nothing (SEC-enrolment-bootstrap-or-token §1).
 #[derive(Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct BootstrapSubject {
@@ -111,7 +112,7 @@ struct BootstrapSubject {
 }
 
 /// An issued bootstrap certificate, never with its private key: the key is in the PKCS#12 file of
-/// `GET /api/v1/bootstrap-certificates/{serial}/p12` (SEC-bootstrap-certificates-and-enrolment §3).
+/// `GET /api/v1/bootstrap-certificates/{serial}/p12` (SEC-enrolment-bootstrap-or-token §3).
 #[derive(Serialize, ToSchema)]
 struct IssuedBootstrap {
     /// What a revocation names, with the authority `bootstrap`.
@@ -171,8 +172,8 @@ pub(super) async fn list_bootstrap_certificates(
 /// Issues a bootstrap certificate with the subject an operator names, which holds at least an
 /// organization and an organizational unit, under the password the request names. The key is in no
 /// answer: the Server keeps it, encrypted under that password in a PKCS#12 file, for download
-/// (SEC-bootstrap-certificates-and-enrolment §3). A host with it may only ask to enrol, inside an open window, and
-/// an operator approves (SEC-bootstrap-certificates-and-enrolment §9 and §10).
+/// (SEC-enrolment-bootstrap-or-token §3). A host with it may only ask to enrol, inside an open window, and
+/// an operator approves (SEC-enrolment-bootstrap-or-token §14 and §16).
 #[utoipa::path(
     post,
     path = "/api/v1/bootstrap-certificates",
@@ -215,7 +216,7 @@ pub(super) async fn issue_bootstrap_certificate(
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
     // Off the async workers: sealing a PKCS#12 file takes the better part of a second, as
-    // password hashing does (SEC-bootstrap-certificates-and-enrolment).
+    // password hashing does (SEC-enrolment-bootstrap-or-token).
     let issuer = state.clone();
     let issued = match tokio::task::spawn_blocking(move || issuer.issue_bootstrap(&request)).await {
         Ok(Some(issued)) => issued,
@@ -224,7 +225,7 @@ pub(super) async fn issue_bootstrap_certificate(
     };
     match issued {
         Ok(pair) => {
-            // The key leaves only once the issuance is on the record (SEC-append-only-audit-record): a refused record
+            // The key leaves only once the issuance is on the record (SEC-audit-records-chained): a refused record
             // leaves a listed, revocable entry and no key in anyone's hands.
             let recorded = state.record(
                 crate::domain::audit::Entry::new("enrolment.bootstrap_issued", "issued")
@@ -280,7 +281,7 @@ pub(super) async fn issue_bootstrap_certificate(
     }
 }
 
-/// What an operator asks an enrolment token for (SEC-enrolment-by-token §3).
+/// What an operator asks an enrolment token for (SEC-enrolment-bootstrap-or-token §11).
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct IssueTokenRequest {
@@ -302,7 +303,7 @@ struct IssueTokenRequest {
 
 /// A bound of a token as the request names it: absent, or a whole number that fits a `u32`, which
 /// the issue then holds to its range; anything else is out of bounds, naming the field
-/// (SEC-enrolment-by-token §3).
+/// (SEC-enrolment-bootstrap-or-token §11).
 fn token_bound(field: &str, value: Option<serde_json::Value>) -> Result<Option<u32>, String> {
     match value {
         None | Some(serde_json::Value::Null) => Ok(None),
@@ -314,7 +315,8 @@ fn token_bound(field: &str, value: Option<serde_json::Value>) -> Result<Option<u
     }
 }
 
-/// An enrolment token as the operator lists it (SEC-enrolment-by-token §3): never its secret.
+/// An enrolment token as the operator lists it (SEC-enrolment-bootstrap-or-token §11): never its
+/// secret.
 #[derive(Serialize, ToSchema)]
 struct TokenView {
     id: String,
@@ -328,7 +330,7 @@ struct TokenView {
 }
 
 /// Every enrolment token, the oldest first, with how many keys each has filed, and never a secret
-/// (SEC-enrolment-by-token §3). An ended token is listed until it is deleted.
+/// (SEC-enrolment-bootstrap-or-token §11). An ended token is listed until it is deleted.
 #[utoipa::path(
     get,
     path = "/api/v1/enrolment-tokens",
@@ -358,8 +360,8 @@ pub(super) async fn list_enrolment_tokens(State(state): State<Arc<OperatorCases>
     }
 }
 
-/// Deletes an enrolment token at once (SEC-enrolment-by-token §3): the next request with it is
-/// answered `401`. Requests it filed stay in the queue for the operator to decide.
+/// Deletes an enrolment token at once (SEC-enrolment-bootstrap-or-token §11): the next request with
+/// it is answered `401`. Requests it filed stay in the queue for the operator to decide.
 #[utoipa::path(
     delete,
     path = "/api/v1/enrolment-tokens/{id}",
@@ -378,7 +380,7 @@ pub(super) async fn delete_enrolment_token(
     Path(id): Path<String>,
 ) -> Response {
     use crate::trust::enrolment_token::DeleteError;
-    // On the record before it is deleted (SEC-append-only-audit-record §5), by its id alone.
+    // On the record before it is deleted (SEC-audit-records-chained §5), by its id alone.
     let recorded = |token: &crate::trust::enrolment_token::Token| {
         state
             .record(
@@ -404,7 +406,8 @@ pub(super) async fn delete_enrolment_token(
     }
 }
 
-/// An enrolment token just issued: the one answer that shows it (SEC-enrolment-by-token §2).
+/// An enrolment token just issued: the one answer that shows it (SEC-enrolment-bootstrap-or-token
+/// §10).
 #[derive(Serialize, ToSchema)]
 struct IssuedToken {
     /// What the queue and the audit record name the token by.
@@ -419,9 +422,9 @@ struct IssuedToken {
     max_hosts: u32,
 }
 
-/// Issues an enrolment token for a rollout (SEC-enrolment-by-token §3). A host with it may only
-/// ask to enrol on the enrolment listener, inside an open window, and an operator approves
-/// (SEC-enrolment-by-token §4 and §5). The token is shown in this answer alone.
+/// Issues an enrolment token for a rollout (SEC-enrolment-bootstrap-or-token §11). A host with it
+/// may only ask to enrol on the enrolment listener, inside an open window, and an operator approves
+/// (SEC-enrolment-bootstrap-or-token §12 and §15). The token is shown in this answer alone.
 #[utoipa::path(
     post,
     path = "/api/v1/enrolment-tokens",
@@ -470,8 +473,8 @@ pub(super) async fn issue_enrolment_token(
         Some(Err(IssueError::Invalid(e))) => return error(StatusCode::BAD_REQUEST, e),
         Some(Err(IssueError::Failed(e))) => return error(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
-    // The token leaves only once its issue is on the record (SEC-append-only-audit-record §5),
-    // which names its id and never its secret (SEC-enrolment-by-token §2 and §3).
+    // The token leaves only once its issue is on the record (SEC-audit-records-chained §5),
+    // which names its id and never its secret (SEC-enrolment-bootstrap-or-token §10 and §11).
     let recorded = state.record(
         crate::domain::audit::Entry::new("enrolment.token_issued", "issued")
             .with("id", issued.id.clone())
@@ -571,7 +574,7 @@ pub(super) async fn download_bootstrap_p12(
 }
 
 /// Deletes a revoked bootstrap certificate's entry, and any PKCS#12 file of it, from the record.
-/// Its revocation stays on the list, so it stays refused for as long as it is valid (SEC-bootstrap-certificates-and-enrolment §7).
+/// Its revocation stays on the list, so it stays refused for as long as it is valid (SEC-enrolment-bootstrap-or-token §7).
 #[utoipa::path(
     delete,
     path = "/api/v1/bootstrap-certificates/{serial}",
@@ -801,7 +804,7 @@ pub(super) async fn list_enrolments(State(state): State<Arc<OperatorCases>>) -> 
         (status = 204, description = "Approved and signed"),
         (status = 403, description = "Refused as a cross-site request (Sec-Fetch-Site)", body = ErrorBody),
         (status = 404, description = "No such pending request, or enrolment is not configured", body = ErrorBody),
-        (status = 409, description = "The CA could not sign the request, its bootstrap certificate is revoked, that certificate's subject breaks the rules of SEC-bootstrap-certificates-and-enrolment §1 — the message names the attribute —, or another Server instance is deciding the request at this moment; nothing is signed", body = ErrorBody),
+        (status = 409, description = "The CA could not sign the request, its bootstrap certificate is revoked, that certificate's subject breaks the rules of SEC-enrolment-bootstrap-or-token §1 — the message names the attribute —, or another Server instance is deciding the request at this moment; nothing is signed", body = ErrorBody),
         (status = 500, description = "The approval could not be persisted; the request still waits", body = ErrorBody),
         (status = 503, description = "The audit record cannot be written; nothing was changed — retry after Retry-After", content_type = "text/plain", body = String, headers(("Retry-After" = u64, description = "Seconds to wait before asking again")))
     )

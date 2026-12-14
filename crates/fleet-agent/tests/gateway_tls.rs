@@ -1,7 +1,8 @@
-//! The downstream hop's TLS (CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional): a Gateway serves the downstream endpoint over
-//! mutual TLS 1.3 only, and *requires* a downstream Agent to present a certificate that chains to
-//! `client_ca_file`. Without the full `[gateway.tls]` section it does not start. That handshake is
-//! the admission: nothing a downstream peer presents beyond it travels upstream.
+//! The downstream hop's TLS (CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional): a
+//! Gateway serves the downstream endpoint over mutual TLS 1.3 only, and *requires* a downstream
+//! Agent to present a certificate that chains to `client_ca_file`. Without the full `[gateway.tls]`
+//! section it does not start. That handshake is the admission: nothing a downstream peer presents
+//! beyond it travels upstream.
 
 mod common {
     pub mod log;
@@ -240,7 +241,7 @@ fn client(pki: &Pki, identity: Option<(String, String)>) -> reqwest::Client {
 /// With a client CA configured, a downstream Agent that presents a certificate reaches the Server
 /// through the Gateway over TLS — and its reply comes back addressed to it. This is the hop working
 /// end to end, encrypted, with the CA accepting a valid peer.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional, G-15, G-17
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional, G-15, G-17
 #[tokio::test]
 async fn a_downstream_agent_with_a_certificate_reaches_the_server_over_tls() {
     let (server, state, _server_dir) = spawn_server().await;
@@ -275,7 +276,7 @@ async fn a_downstream_agent_with_a_certificate_reaches_the_server_over_tls() {
 /// cap of one, both Agents reach the Server over the single connection the Gateway opened. The pool
 /// is not divided by downstream peer, because nothing sent upstream depends on which peer an Agent
 /// came through.
-/// Verifies: CLT-modes-and-gateway, G-15
+/// Verifies: CLT-modes-and-gateway-bounds, G-15
 #[tokio::test]
 async fn downstream_peers_with_different_certificates_share_one_upstream_connection() {
     let (server, state, seen, _server_dir) = spawn_watched_server().await;
@@ -330,7 +331,7 @@ async fn downstream_peers_with_different_certificates_share_one_upstream_connect
 /// A downstream peer that sends an `Authorization` header is admitted by its certificate as any
 /// other, and the Server receives no `Authorization` from the Gateway: not that one, and none in
 /// its place.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_authorization_header_is_ignored_and_not_forwarded() {
     let (server, state, seen, _server_dir) = spawn_watched_server().await;
@@ -370,7 +371,7 @@ async fn a_downstream_authorization_header_is_ignored_and_not_forwarded() {
 /// The same on the other transport: a downstream WebSocket peer whose upgrade carries an
 /// `Authorization` header is admitted by its certificate and answered, and the Server receives no
 /// `Authorization` from the Gateway.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarded() {
     use futures_util::{SinkExt as _, StreamExt as _};
@@ -443,7 +444,7 @@ async fn a_downstream_websocket_authorization_header_is_ignored_and_not_forwarde
 
 /// A peer presenting *no* certificate is turned away at the handshake.
 ///
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_downstream_peer_without_a_certificate_is_refused() {
     let (server, _state, _server_dir) = spawn_server().await;
@@ -464,7 +465,7 @@ async fn a_downstream_peer_without_a_certificate_is_refused() {
 
 /// A Gateway serving TLS does not also answer plaintext on the same port: a cleartext HTTP request
 /// fails rather than exposing the hop the section was configured to protect.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn the_tls_endpoint_does_not_answer_plaintext() {
     hivevm_tls::install_ring_provider();
@@ -487,7 +488,7 @@ async fn the_tls_endpoint_does_not_answer_plaintext() {
 /// A peer presenting a certificate from *another* CA is turned away at the handshake: only the
 /// configured `client_ca_file` admits.
 ///
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_peer_with_a_certificate_from_another_ca_is_refused() {
     let (server, state, _server_dir) = spawn_server().await;
@@ -511,7 +512,7 @@ async fn a_downstream_peer_with_a_certificate_from_another_ca_is_refused() {
 /// A Gateway whose `[gateway.tls]` lacks `client_ca_file` does not start: the load refuses the
 /// file, and `run_on` refuses the configuration rather than serving without client certificates.
 ///
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_gateway_without_a_client_ca_does_not_start() {
     let (server, _state, _server_dir) = spawn_server().await;
@@ -542,7 +543,7 @@ async fn a_gateway_without_a_client_ca_does_not_start() {
 /// A Gateway without `[gateway.tls]` does not start, on the loopback too: `run_on` refuses the
 /// configuration rather than serving the downstream endpoint in plaintext.
 ///
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_gateway_without_tls_on_loopback_does_not_start() {
     let (server, _state, _server_dir) = spawn_server().await;
@@ -568,7 +569,7 @@ async fn a_gateway_without_tls_on_loopback_does_not_start() {
 /// the mutual-TLS handshake and then never finishes its request headers is hung up on, as the
 /// Server's Agent plane does (`connection_setup.rs`). The handshake bound is 10 seconds; closing well
 /// inside it shows the header bound did the work.
-/// Verifies: DEV-ten-crates-drivers-apart, CLT-modes-and-gateway
+/// Verifies: DEV-ten-crates-drivers-apart, CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on() {
     use std::io::{Read as _, Write as _};
@@ -616,7 +617,7 @@ async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on()
 
 /// A Gateway serves on its download route only what it relayed an offer of: the Server behind it
 /// serves the artifact, and the Gateway, which relayed no offer of it, answers `404`
-/// (CLT-modes-and-gateway §15).
+/// (CLT-modes-and-gateway-bounds §15).
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_gateway_serves_no_artifact_it_relayed_no_offer_for() {
@@ -750,7 +751,7 @@ fn spread_retry_after(response: &reqwest::Response) -> u64 {
 /// With `max_connections = 2` and two downstream connections open, a third peer is answered `503`
 /// with a `Retry-After` drawn from 1 to 30 seconds, and each refusal is logged by the peer's host,
 /// where it is counted under `connection_cap`. The two connections already open keep working.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, Q-2
 #[tokio::test]
 async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
     let log = common::log::captured_log();
@@ -795,7 +796,7 @@ async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
 
 /// Once one of the two connections a Gateway with `max_connections = 2` holds closes, a new peer
 /// is admitted.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, Q-2
 #[tokio::test]
 async fn a_closed_connection_makes_room_for_a_new_one() {
     let pki = Pki::new();
@@ -993,7 +994,7 @@ async fn fill_the_answered_budget(full: &Full) -> Filled {
 /// Past the cap, an answered connection holds its place in the budget from its accept until it
 /// closes: a peer that completed its handshake and peers stalled before theirs fill the budget,
 /// and the place one of them leaves when it closes is taken again.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, Q-2
 #[tokio::test]
 async fn an_answered_connection_holds_its_place_until_it_closes() {
     let full = spawn_full_gateway().await;
@@ -1026,7 +1027,7 @@ async fn an_answered_connection_holds_its_place_until_it_closes() {
 /// With the budget of answered connections full, a new connection is closed before its handshake,
 /// with no answer. The Gateway refuses it by its address, as it logs and counts a refusal under
 /// `connection_cap`.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, Q-2
 #[tokio::test]
 async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
     let log = common::log::captured_log();
@@ -1062,7 +1063,7 @@ async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
 
 /// An answered connection is served HTTP/1.1 alone: a peer that offered `h2` and sends the HTTP/2
 /// preface anyway gets no answer, and the connection is closed.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn an_answered_connection_that_sends_the_http2_preface_is_closed() {
     use std::io::Write as _;
@@ -1087,7 +1088,7 @@ async fn an_answered_connection_that_sends_the_http2_preface_is_closed() {
 
 /// An answered connection is closed after its one `503`, though the peer asked to keep it alive
 /// and sends a second request on it.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn an_answered_connection_is_closed_after_its_one_answer() {
     use std::io::{Read as _, Write as _};

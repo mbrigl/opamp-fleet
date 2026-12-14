@@ -244,7 +244,7 @@ Both binaries hold their configuration to a strict parse.
      `hyper` nor `hyper-util`.
    - `hivevm-opamp-connect` and `hivevm-transport` have no `post-quantum` feature, and name
      neither `ml-dsa` nor `libcrux-ml-kem`; that feature lives in `hivevm-tls` and `hivevm-pki`
-     alone ([DEV-post-quantum-in-tls-pki](DEV-post-quantum-in-tls-pki.md)).
+     alone ([SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md)).
    - Its tests take `flate2` as a dev-dependency, to send a body under gzip as an Agent would.
    - `tokio-tungstenite` is the client's own WebSocket library, so both sides frame alike.
    - The lint runs `hivevm-opamp` with no feature.
@@ -257,11 +257,11 @@ Both binaries hold their configuration to a strict parse.
 
 4. **`hivevm-tls` is the TLS every end shares.**
    - It installs the ring provider, never a system library
-     ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)).
+     ([SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md)).
    - Its provider orders the suites as
-     [SEC-suites-prefer-256-bit-keys](SEC-suites-prefer-256-bit-keys.md) decides.
+     [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md) decides.
    - With `post-quantum`, its provider offers the group X25519MLKEM768 as
-     [SEC-key-exchange-hybrid-ml-kem](SEC-key-exchange-hybrid-ml-kem.md) decides.
+     [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) decides.
    - It reads certificates and a private key from PEM bytes. An empty result is an error.
    - It carries an `Identity`, a certificate chain and its key as PEM.
    - The key of an `Identity` is a `Zeroizing<Vec<u8>>`, so it is overwritten when the `Identity`
@@ -291,16 +291,16 @@ Both binaries hold their configuration to a strict parse.
      reader that follows the frame headers as they arrive. So it knows whether a data message has
      begun and how much of it has come, apart from the control frames between its fragments.
      `hivevm-opamp-connect` reads OpAMP messages from that socket. This serves the pace floor
-     ([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)).
+     ([SEC-tls13-transports-bounded §24](SEC-tls13-transports-bounded.md)).
 
 6. **The server listener.** `hivevm_transport::server::listen` builds the rustls `ServerConfig`
    with `hivevm-tls` from a certificate, a key and a client-certificate rule. The rule is none,
    optional, or required against a CA. It sets the ALPN protocols.
    - `serve` runs a router on a bound listener with two bounds:
      - a 30-second header read, with the timer it needs
-       ([SEC-tls13-bounded-input-capped-waits §15](SEC-tls13-bounded-input-capped-waits.md));
+       ([SEC-tls13-transports-bounded §21](SEC-tls13-transports-bounded.md));
      - a 10-second TLS handshake
-       ([SEC-tls13-bounded-input-capped-waits §16](SEC-tls13-bounded-input-capped-waits.md)).
+       ([SEC-tls13-transports-bounded §22](SEC-tls13-transports-bounded.md)).
    - `serve` puts the verified peer certificate and the peer address into every request, on every
      listener it serves.
    - A handle shuts listeners down. One handle may drain several. The application states how long
@@ -412,8 +412,8 @@ Both binaries hold their configuration to a strict parse.
     - The OpAMP endpoint of the Server, of the Gateway and of the Supervisor Endpoint is
       `hivevm_opamp_connect::server`'s. The listener it is served on is `hivevm-transport`'s
       (clauses 5 and 6).
-    - [SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md) and
-      [SEC-tls13-bounded-input-capped-waits §14](SEC-tls13-bounded-input-capped-waits.md) decide
+    - [SEC-tls13-transports-bounded §13](SEC-tls13-transports-bounded.md) and
+      [SEC-tls13-transports-bounded §20](SEC-tls13-transports-bounded.md) decide
       which listeners exist.
 
 14. **The bundled UI is static files embedded in the Server binary.** The UI is plain HTML, CSS
@@ -422,7 +422,8 @@ Both binaries hold their configuration to a strict parse.
 
 15. **CI enforces the Definition of Done on this stack.**
     - On Linux, CI builds the workspace and runs its tests under cargo-nextest and its doctests
-      under `cargo test --doc` ([DEV-tests-run-by-nextest](DEV-tests-run-by-nextest.md)). It runs
+      under `cargo test --doc`
+      ([DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)). It runs
       `cargo fmt --check` and `cargo clippy` with warnings denied.
     - CI also checks and tests the Client on Windows and macOS.
     - CI release-builds the Client on all three.
@@ -474,7 +475,7 @@ Both binaries hold their configuration to a strict parse.
       file means is known.
     - `hivevm-pki`, behind its `pkcs12` feature: the PKCS#12 codec, `seal` and `open` over bytes,
       and the PEM writer `pem_block`, which writes one PEM block in a buffer wiped on drop
-      ([SEC-secrets-wiped-client-copies-locked](SEC-secrets-wiped-client-copies-locked.md)).
+      ([SEC-client-secrets-kept-close](SEC-client-secrets-kept-close.md)).
     - `hivevm-nofollow`: `nofollow`, the file operations that follow no link
       ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
     - `hivevm-archive`:
@@ -489,7 +490,7 @@ Both binaries hold their configuration to a strict parse.
       - `attributes`, this project's own `supervisor.*` keys, which the Client states and the
         Server reads: `SUPERVISOR_PREFIX`, `SUPERVISOR_KIND_PREFIX` and
         `SUPERVISOR_PACKAGE_VERSION`
-        ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md));
+        ([CLT-client-measures](CLT-client-measures.md));
       - `version`, the version helper
         ([OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md));
       - `platform`, the platform alias table
@@ -504,26 +505,25 @@ Both binaries hold their configuration to a strict parse.
         ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md));
       - `pkcs12`, the bootstrap certificate's file under this project's rules, sealed and opened
         by the codec of `hivevm-pki`
-        ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+        ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
       - `password`, with `read_password_file`, which reads the first line of a password file;
       - `identity`, with `BootstrapIdentity`, a certificate and its key as PEM, and its opening
         from a bootstrap PKCS#12 file
-        ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md),
-        [SEC-secrets-wiped-client-copies-locked](SEC-secrets-wiped-client-copies-locked.md));
+        ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md),
+        [SEC-client-secrets-kept-close](SEC-client-secrets-kept-close.md));
       - `host`, `csr`, `renewal` and `bootstrap_proof`: the URI that names a client certificate's
         host and its reading, and the proofs a renewal and an enrolment request carry in their
         CSR. The Server and a Gateway read them alike, through `hivevm-pki`
-        ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+        ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
       - `rate`, the token buckets a sender is counted in on the Server and on a Gateway
-        ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
-        [CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md));
+        ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md),
+        [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
       - `revocation_list`, the path and the body of the list of revoked certificates the Server
         hands a Gateway and the Gateway reads
         ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
-        [CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+        [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
       - `audit_chain`, the link of an audit record's hash chain, which the Server's record and the
-        Client's share ([SEC-append-only-audit-record](SEC-append-only-audit-record.md),
-        [SEC-client-audit-record-chained](SEC-client-audit-record-chained.md));
+        Client's share ([SEC-audit-records-chained](SEC-audit-records-chained.md));
       - `pkcs11`, behind its feature, what the Server's token adapter and the operator tool alike
         do on a PKCS#11 token
         ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
@@ -603,7 +603,7 @@ Both binaries hold their configuration to a strict parse.
       and building of a request, `verify`, and the subject and SAN types its `Authority` and
       `Leaf` take, and answers whether the build carries ML-DSA-65. Only the code that links
       `ml-dsa` and `x509-cert` stands behind `post-quantum`; without it each ML-DSA-65 operation
-      fails ([DEV-post-quantum-in-tls-pki §4](DEV-post-quantum-in-tls-pki.md)).
+      fails ([SEC-post-quantum-hybrid §4](SEC-post-quantum-hybrid.md)).
     - Behind `issue`, it holds what signs a certificate:
       - `issue`, with the random serial, the clock skew, the leaf by its role and the authority
         built from a CA's certificate and key; the reading of a key file goes to the programs
@@ -621,12 +621,12 @@ Both binaries hold their configuration to a strict parse.
       store and `Identity` (clause 4).
     - In every build, `ml_dsa` and its public items stand, and `hivevm-tls` answers whether its
       provider offers X25519MLKEM768 and whether it verifies and loads ML-DSA-65
-      ([DEV-post-quantum-in-tls-pki §4](DEV-post-quantum-in-tls-pki.md)). Behind `post-quantum`,
+      ([SEC-post-quantum-hybrid §4](SEC-post-quantum-hybrid.md)). Behind `post-quantum`,
       it holds:
       - `x25519_mlkem768`, the hybrid group, with `libcrux-ml-kem`;
       - ML-DSA-65 in the provider: the verification algorithm and the key provider;
       - the strict ML-DSA anchor rule
-        ([SEC-agent-plane-ml-dsa-chains §11](SEC-agent-plane-ml-dsa-chains.md)).
+        ([SEC-post-quantum-hybrid §40](SEC-post-quantum-hybrid.md)).
     - Its `ml_dsa` loads and signs with the ML-DSA-65 key of `hivevm-pki`. It restates no key
       code.
     - Behind `client`, it holds `ClientTls`, `Timeouts` and the HTTPS client builder, with
@@ -693,14 +693,14 @@ Both binaries hold their configuration to a strict parse.
     - Behind `client`, it holds:
       - `client::Backoff`, exponential from one second to a minute with equal jitter. It draws
         the first wait after a lost connection over a window, and it floors and caps a named wait
-        ([SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md));
+        ([SEC-tls13-transports-bounded §4](SEC-tls13-transports-bounded.md));
       - `client::ws::open`, the opening of a WebSocket, with the socket type `client::ws::Socket`
         and the connect error `client::ws::Connect`. One bound holds the name's resolution, and
         one bound holds each address in turn
-        ([API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md));
+        ([SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md));
       - `client::ws::Silence`, the ping and end bounds of a silent WebSocket;
       - `client::ws::Liveness`, the watch that reads a WebSocket and says, as `Live`, when to ping
-        it and when to end it ([API-silent-websocket-is-ended](API-silent-websocket-is-ended.md)).
+        it and when to end it ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
         The caller sends the ping and ends the connection itself. `hivevm-opamp-connect`'s
         WebSocket driver and the Gateway's upstream pool both watch their WebSocket with it;
       - `proxy` and `client::https`, the proxy of
@@ -756,7 +756,7 @@ Both binaries hold their configuration to a strict parse.
     - `server` adds `tokio`, `tracing`, `ring`, `axum`, `axum-server`, `hyper`, `hyper-util`,
       `socket2`, `tokio-tungstenite`, `futures-util`, `rustls` and `hivevm-tls`.
     - A listener serves a second, ML-DSA identity
-      ([SEC-agent-plane-ml-dsa-chains §9](SEC-agent-plane-ml-dsa-chains.md)) where `hivevm-tls`
+      ([SEC-post-quantum-hybrid §38](SEC-post-quantum-hybrid.md)) where `hivevm-tls`
       answers that ML-DSA-65 is in the build, and refuses it otherwise, naming the feature.
       `hivevm-transport` has no `post-quantum` feature of its own.
     - Every public item of `hivevm-transport` is stable API. No item carries `#[doc(hidden)]`, and
@@ -818,9 +818,9 @@ Both binaries hold their configuration to a strict parse.
 - how each binary finds its configuration file and whether its environment adds to it
   ([SRV-configuration-toml-and-environment](SRV-configuration-toml-and-environment.md));
 - where an installed service looks for its configuration file on each OS
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md));
 - the listener layout
-  ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md));
+  ([SEC-tls13-transports-bounded §13](SEC-tls13-transports-bounded.md));
 - whether a release ships the operator tools, which
   [OPS-operator-program-fleetctl §2](OPS-operator-program-fleetctl.md) decides;
 - how the `CONNECT` tunnel works, which

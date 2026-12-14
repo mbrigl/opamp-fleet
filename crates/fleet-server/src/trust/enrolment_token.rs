@@ -1,8 +1,8 @@
-//! Enrolment tokens (SEC-enrolment-by-token §2, §3 and §7): permission to ask for enrolment on the
-//! enrolment listener without a certificate, never admission. An operator issues one for a rollout
-//! with the subject values its hosts take; the Server shows it once and keeps only the SHA-256 of
-//! its secret, beside its id, its subject values, its end and `max_hosts`, through the
-//! [`EnrolmentTokenStore`] port. A request on the enrolment listener carries it as
+//! Enrolment tokens (SEC-enrolment-bootstrap-or-token §10, §11 and §13): permission to ask for
+//! enrolment on the enrolment listener without a certificate, never admission. An operator issues
+//! one for a rollout with the subject values its hosts take; the Server shows it once and keeps
+//! only the SHA-256 of its secret, beside its id, its subject values, its end and `max_hosts`,
+//! through the [`EnrolmentTokenStore`] port. A request on the enrolment listener carries it as
 //! `Authorization: Bearer ofe1.<id>.<secret>`, and [`EnrolmentTokens::admit`] reads it.
 //!
 //! No log line and no audit entry carries a secret: the issued token lives in a buffer wiped when
@@ -29,13 +29,13 @@ pub const ID_BYTES: usize = 12;
 pub const SECRET_BYTES: usize = 32;
 
 /// The longest `Authorization` value the enrolment listener reads; a longer one is refused unread
-/// (SEC-enrolment-by-token §4).
+/// (SEC-enrolment-bootstrap-or-token §12).
 pub const MAX_HEADER_BYTES: usize = 256;
 
-/// The days a token lives where the operator names none (SEC-enrolment-by-token §3).
+/// The days a token lives where the operator names none (SEC-enrolment-bootstrap-or-token §11).
 pub const DEFAULT_VALIDITY_DAYS: u32 = 10;
 
-/// The keys a token files where the operator names no bound (SEC-enrolment-by-token §3).
+/// The keys a token files where the operator names no bound (SEC-enrolment-bootstrap-or-token §11).
 pub const DEFAULT_MAX_HOSTS: u32 = 1;
 
 /// The first release that files a request by token. A release before it reads a pending request
@@ -43,10 +43,10 @@ pub const DEFAULT_MAX_HOSTS: u32 = 1;
 /// token wait (SRV-peer-is-host-or-certificate §16).
 pub const FIRST_RELEASE: &str = "0.8.11";
 
-/// The most days a token lives (SEC-enrolment-by-token §3).
+/// The most days a token lives (SEC-enrolment-bootstrap-or-token §11).
 pub const MAX_VALIDITY_DAYS: u32 = 90;
 
-/// The most keys a token files (SEC-enrolment-by-token §3).
+/// The most keys a token files (SEC-enrolment-bootstrap-or-token §11).
 pub const MAX_MAX_HOSTS: u32 = 1024;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
@@ -70,7 +70,7 @@ pub struct Token {
     pub filed: Vec<String>,
 }
 
-/// The tokens as `enrolment-tokens.json` holds them (SEC-enrolment-by-token §7).
+/// The tokens as `enrolment-tokens.json` holds them (SEC-enrolment-bootstrap-or-token §13).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Persisted {
@@ -78,7 +78,7 @@ pub struct Persisted {
     pub tokens: Vec<Token>,
 }
 
-/// What filing a key under a token came to (SEC-enrolment-by-token §4, §5 and §7).
+/// What filing a key under a token came to (SEC-enrolment-bootstrap-or-token §12, §15 and §13).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filing {
     /// The key is filed now, and counts toward `max_hosts`.
@@ -140,7 +140,7 @@ pub trait EnrolmentTokenStore: Send + Sync {
     fn remove(&self, id: &str) -> Result<bool, String>;
 
     /// Files `key` under the token `id` at `now_ms`, checking the token's end and `max_hosts`
-    /// and counting the key in one atomic step (SEC-enrolment-by-token §7).
+    /// and counting the key in one atomic step (SEC-enrolment-bootstrap-or-token §13).
     ///
     /// # Errors
     /// Returns an error when the record cannot be read or written; nothing is then filed.
@@ -167,7 +167,7 @@ pub trait EnrolmentTokenStore: Send + Sync {
 /// A token just issued: the one answer that holds its secret.
 pub struct Issued {
     pub id: String,
-    /// `ofe1.<id>.<secret>`, wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    /// `ofe1.<id>.<secret>`, wiped when it is dropped (SEC-client-secrets-kept-close).
     pub token: Zeroizing<String>,
     pub subject: SubjectValues,
     pub not_after_ms: u64,
@@ -214,7 +214,7 @@ pub struct Admitted {
 }
 
 /// The `400` text for a `validity_days` or `max_hosts` out of its bounds, naming the field
-/// (SEC-enrolment-by-token §3).
+/// (SEC-enrolment-bootstrap-or-token §11).
 #[must_use]
 pub fn out_of_bounds(field: &str) -> String {
     let max = if field == "max_hosts" {
@@ -257,7 +257,7 @@ impl EnrolmentTokens {
     ///
     /// # Errors
     /// Returns [`IssueError::Invalid`] for a subject that breaks
-    /// SEC-bootstrap-certificates-and-enrolment §1, naming the attribute, or a bound out of its
+    /// SEC-enrolment-bootstrap-or-token §1, naming the attribute, or a bound out of its
     /// range, naming the field; and [`IssueError::Failed`] when it cannot be made or persisted.
     pub fn issue(
         &self,
@@ -330,8 +330,8 @@ impl EnrolmentTokens {
         self.store.list()
     }
 
-    /// Deletes the token `id` at once (SEC-enrolment-by-token §3), once `recorded` has put its
-    /// deletion on the audit record. Requests it filed stay in the queue.
+    /// Deletes the token `id` at once (SEC-enrolment-bootstrap-or-token §11), once `recorded` has
+    /// put its deletion on the audit record. Requests it filed stay in the queue.
     ///
     /// # Errors
     /// Returns [`DeleteError::NotFound`] for no such token, [`DeleteError::Unrecorded`] when
@@ -354,9 +354,10 @@ impl EnrolmentTokens {
     }
 
     /// The token an `Authorization` value names, when it exists, its secret matches, and it has
-    /// not ended (SEC-enrolment-by-token §4). A value longer than [`MAX_HEADER_BYTES`] is not
-    /// read. `None` says nothing of which check failed. A token that has filed `max_hosts` keys
-    /// still admits: its request may re-send a key it filed, which [`file`](Self::file) decides.
+    /// not ended (SEC-enrolment-bootstrap-or-token §12). A value longer than [`MAX_HEADER_BYTES`]
+    /// is not read. `None` says nothing of which check failed. A token that has filed `max_hosts`
+    /// keys still admits: its request may re-send a key it filed, which [`file`](Self::file)
+    /// decides.
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
@@ -382,7 +383,7 @@ impl EnrolmentTokens {
         Ok(self.store.get(id)?.and_then(|token| self.in_force(&token)))
     }
 
-    /// Files `key` under the token `id` now (SEC-enrolment-by-token §5 and §7).
+    /// Files `key` under the token `id` now (SEC-enrolment-bootstrap-or-token §15 and §13).
     ///
     /// # Errors
     /// Returns an error when the store cannot be read or written; nothing is then filed.
@@ -601,7 +602,7 @@ pub(crate) mod tests {
 
     /// A token is `ofe1.<id>.<secret>` of 12 and 32 random bytes; it admits while it has not
     /// ended, by its secret alone; the store keeps the hash of its secret and never the secret.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_token_admits_by_its_secret_and_is_kept_as_a_hash() {
         let clock = Arc::new(At(1_000.into()));
@@ -669,7 +670,7 @@ pub(crate) mod tests {
     }
 
     /// An `Authorization` value longer than 256 bytes is not read, however it ends.
-    /// Verifies: SEC-enrolment-by-token, Q-2
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-2
     #[test]
     fn a_header_past_256_bytes_is_not_read() {
         let tokens = EnrolmentTokens::open_on(
@@ -688,7 +689,7 @@ pub(crate) mod tests {
 
     /// A subject that breaks the rules of a bootstrap certificate's is refused, naming the field,
     /// and nothing is kept.
-    /// Verifies: SEC-enrolment-by-token, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_subject_without_organization_is_refused() {
         let kept = Arc::new(Kept::default());
@@ -716,7 +717,7 @@ pub(crate) mod tests {
     }
 
     /// A token withdrawn is gone from the store and admits nothing.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_withdrawn_token_admits_nothing() {
         let kept = Arc::new(Kept::default());

@@ -13,8 +13,8 @@
 //! certificate and its key in a PKCS#12 file and opens one. Every failure is an [`Error`].
 
 // DEV-ten-crates-drivers-apart §24, §27; SEC-admission-bootstrap-ca-optional,
-// SEC-bootstrap-certificates-and-enrolment §11; SEC-agent-plane-ml-dsa-chains,
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-enrolment-bootstrap-or-token §17; SEC-post-quantum-hybrid,
+// SEC-post-quantum-hybrid §4.
 
 #![forbid(unsafe_code)]
 

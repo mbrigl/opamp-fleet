@@ -341,7 +341,7 @@ We will release to Agents by these rules:
 
 25. **A Supervisor reports the version of the Package it installed.**
     - A Supervisor-backed Agent reports the non-identifying attribute `supervisor.package.version`
-      ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)).
+      ([CLT-client-measures §5](CLT-client-measures.md)).
       It is the version of the Package whose program its Supervisor installed and starts. It
       comes from the record of the last install that survived its apply grace
       ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)), restored when the
@@ -351,9 +351,9 @@ We will release to Agents by these rules:
       install and a rollback leave the record of the predecessor, which is what then runs.
     - The Supervisor alone states it:
       - the fold of a Managed Process's description drops every `supervisor.*` key
-        ([CLT-agent-and-gateway-measures §8](CLT-agent-and-gateway-measures.md));
+        ([CLT-client-measures §8](CLT-client-measures.md));
       - `[attributes]` refuses one at startup
-        ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md));
+        ([CLT-client-measures §10](CLT-client-measures.md));
       - the Server refuses a label in that namespace and ignores one already stored
         ([SRV-fleet-record-agents-hosts §20](SRV-fleet-record-agents-hosts.md)).
 
@@ -449,7 +449,7 @@ We will release to Agents by these rules:
   would carry the operator tool's numbering rule, and a program that numbers itself `1.19` would
   still give it nothing to compare.
 - **Report the Package's version as `service.version`.** That is the program's own statement
-  ([CLT-agent-and-gateway-measures §4](CLT-agent-and-gateway-measures.md))
+  ([CLT-client-measures §4](CLT-client-measures.md))
   and the version the fleet view shows. Overwriting it hides what the program says it is.
 - **Compare against `agent_has_version` alone.** It cannot reach a Client that reports no package
   version, and it believes a claim the Agent's own program contradicts.

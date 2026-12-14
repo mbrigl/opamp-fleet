@@ -1,6 +1,6 @@
 //! The REST API v1 — the Server's integration contract (DEV-ten-crates-drivers-apart,
 //! SRV-configurations-compose-one-map) — and the bundled rudimentary UI. Both belong to the
-//! Operator plane and are served on its own listener (SEC-tls13-bounded-input-capped-waits); the
+//! Operator plane and are served on its own listener (SEC-tls13-transports-bounded); the
 //! Agent-facing artifact download is the Agent plane's, in `transport`.
 //!
 //! The OpenAPI document is generated code-first with `utoipa`: the same annotations that register
@@ -77,7 +77,7 @@ use paging::Asked;
 struct ApiDoc;
 
 /// Records every mutating act on the Operator plane, before it runs and once it has run; an act
-/// that cannot be recorded is not run (SEC-append-only-audit-record §1 and §5).
+/// that cannot be recorded is not run (SEC-audit-records-chained §1 and §5).
 async fn record_act(
     State(cases): State<Arc<OperatorCases>>,
     request: Request,
@@ -221,7 +221,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
                 std::future::ready(body.into_response())
             }),
         )
-        // The interactive API docs (SEC-tls13-bounded-input-capped-waits): a Redoc page rendering /api/v1/openapi.json, with
+        // The interactive API docs (SEC-tls13-transports-bounded): a Redoc page rendering /api/v1/openapi.json, with
         // Redoc vendored and served from this same origin so the docs work offline.
         .route("/api/v1/docs", get(docs))
         .route("/api/v1/docs/redoc.js", get(redoc_js))
@@ -230,7 +230,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         .route("/shiki.js", get(shiki_js))
         .with_state(state.clone());
     // Inside the guard, so an act is recorded only once it is authenticated, and named by the
-    // operator who made it (SEC-append-only-audit-record §1).
+    // operator who made it (SEC-audit-records-chained §1).
     let router = if state.audits() {
         router.layer(middleware::from_fn_with_state(state.clone(), record_act))
     } else {
@@ -281,7 +281,7 @@ static CONTENT_SECURITY_POLICY: std::sync::LazyLock<header::HeaderValue> =
 
 /// The response headers of the Operator plane: its policy, no framing, no content sniffing, no
 /// referrer, no cached `/api/v1` answer, and HSTS. The plane serves TLS on every address
-/// (SEC-tls13-bounded-input-capped-waits), so a browser that once reached it by name never tries `http://` for it again,
+/// (SEC-tls13-transports-bounded), so a browser that once reached it by name never tries `http://` for it again,
 /// where an active attacker could answer and ask for the Basic credentials; browsers ignore the
 /// header for an IP address. It names no subdomains: what else runs on the plane's domain is not
 /// the plane's to bind.
@@ -343,7 +343,7 @@ fn stylesheet(css: &'static str) -> Response {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response()
 }
 
-/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle (SEC-tls13-bounded-input-capped-waits).
+/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle (SEC-tls13-transports-bounded).
 async fn docs() -> Html<&'static str> {
     Html(include_str!("../../static/docs.html"))
 }
@@ -549,7 +549,7 @@ mod tests {
     /// A revocation whose store answers an error may have been made all the same, so its place is
     /// written with the outcome `unknown`, naming the certificate as a revocation that was made
     /// would, and a restore sets it again.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[tokio::test]
     async fn a_revocation_whose_store_answer_was_lost_is_recorded_as_unknown() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -689,7 +689,7 @@ mod tests {
     /// so its place is written with the outcome `unknown` and what it was asked to do, and a
     /// restore repeats it; a window closed here is closed whatever its store answers, so its entry
     /// says `closed`.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[tokio::test]
     async fn an_act_withdrawing_trust_whose_store_answered_an_error_is_recorded_all_the_same() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -783,7 +783,7 @@ mod tests {
     /// recorded as `enrolment.rejected` with `queued` false, and refuses that request when it
     /// arrives in a window; one queued is recorded with `queued` true. An id that is not 64
     /// lowercase hexadecimal digits is answered `400` and recorded nowhere.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[tokio::test]
     async fn an_id_not_queued_is_rejected_and_a_malformed_one_is_refused() {
         use crate::trust::enrolment::tests::{key, request, requester};

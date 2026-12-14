@@ -1,24 +1,25 @@
-# SEC-bootstrap-certificates-and-enrolment: Bootstrap certificates as password-protected PKCS#12 files, enrolment by their subject values, and a rejected key refused for good
+# SEC-enrolment-bootstrap-or-token: Enrolment by bootstrap certificate or token, approved by an operator, for at most 90 days
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-05
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/stores/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/stores/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/trust/sections.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-core/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
+- **Applies to:** the bootstrap-certificate, enrolment and `/api/v1/enrolment-tokens` routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates and the life a classical or an ML-DSA-65 client certificate takes in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue, its requesters and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, the enrolment tokens in `crates/fleet-server/src/trust/enrolment_token.rs`, the filesystem and PostgreSQL adapters of the queue and the tokens under `crates/fleet-server/src/stores/fs/` and `crates/fleet-server/src/stores/postgres/` and their tables in the schema, the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section and `[client_ca] validity_days` of `server.toml` and their checks in `crates/fleet-server/src/trust/sections.rs`, `config/server.toml`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-core/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate or an enrolment token, approve an enrolment, install a Client or enrol a host, or that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
-A host becomes a Host by enrolment. It presents a bootstrap certificate, files a CSR, and waits
-until an operator approves it. Admission itself is by the client certificate the Server issues
-then ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). This ADR
-governs the bootstrap certificate from its issue to the host certificate it leads to, and the
-install that carries it onto a host.
+A host becomes a Host by enrolment. It asks with a bootstrap certificate or with an enrolment
+token, files a CSR, and waits until an operator approves it. Admission itself is by the client
+certificate the Server issues then
+([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). This ADR governs
+both ways in, from the bootstrap certificate's or the token's issue to the host certificate it
+leads to, the life of that certificate, and the install that carries the credential onto a host.
 
 The specification forbids the Server to hand a host the private key of its client certificate.
 That key is made on the host. The bootstrap key is the one key the Server makes, good only to ask
 for enrolment ([specification](../SPECIFICATION.md), *Threats & Forbidden Actions*). How that key
-leaves the Server is what this ADR has to decide.
+leaves the Server is part of this decision. With a token the Server makes no key at all.
 
-The forces:
+The forces of the bootstrap certificate:
 
 - **The bootstrap key must not travel in the clear.** Between the UI and the host a plaintext key
   is a file in a download folder, a ticket or a mail. Whoever holds it can join the enrolment queue
@@ -30,7 +31,7 @@ The forces:
   password". OpenSSL, Windows, macOS Keychain and Java import it. OpenSSL 3 writes it by default
   with AES-256-CBC under PBKDF2 and an HMAC-SHA-256 MAC. `rustls` and `rcgen` read PEM and DER
   only, and OpenSSL is banned from the build (`deny.toml`,
-  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+  [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
 - **The password protects one thing:** the bootstrap key inside `bootstrap.p12`. That key does not
   admit a host. It lets a host file an enrolment request while a window is open, and every request
   waits for an operator. A leaked file is attacked offline, where no rate limit applies. The
@@ -41,10 +42,10 @@ The forces:
   until the window closes. A bound per certificate must still let a whole site enrol at once.
 - **A Host is described by its subject values:** country, state, locality, organization,
   organizational unit, organization identifier. They are carried over from the bootstrap
-  certificate it enrolled with and enter the effective description as `fleet.host.*`. A Selector
-  can then target a customer or a site by values the Server issued and no Agent can forge. The
-  certificate carries what is stable and assigns responsibility; anything that changes belongs
-  elsewhere.
+  certificate or the token it enrolled with and enter the effective description as `fleet.host.*`.
+  A Selector can then target a customer or a site by values the Server issued and no Agent can
+  forge. The certificate carries what is stable and assigns responsibility; anything that changes
+  belongs elsewhere.
 - **A bootstrap certificate may come from a foreign PKI** when the Server holds no
   `bootstrap_ca_key_file`. The Server cannot assume that what it reads from one is well-formed. The
   host itself chooses the CSR's subject, which is never trusted.
@@ -56,7 +57,7 @@ The forces:
   on Linux. Its post-install must not enrol: the enrolment waits for an operator, and `apt` or
   `dnf` would hold the package database while it waits. The `.msi` takes the fleet's files and
   leaves the enrolment to the service, which
-  [CLT-msi-enrols-in-one-step](CLT-msi-enrols-in-one-step.md) decides.
+  [CLT-install-and-uninstall](CLT-install-and-uninstall.md) decides.
 - **A request's id is its key's fingerprint, and the Client re-sends it until it is answered.** A
   rejection the queue forgets when its window closes lets the same key wait again in the next
   window. A database restored from before an approval no longer knows it, and the host sends the
@@ -68,19 +69,74 @@ The forces:
   *Shipping a production UI*); the Server's page serves basic operation. Any UI drives the fleet
   through the REST API alone (G-5), so the Enrolments tab uses no route the API does not offer.
 
+The forces of the enrolment token:
+
+- **Automation finds the bootstrap certificate awkward.** A provisioning tool such as cloud-init,
+  an MDM or Ansible has to deliver a PKCS#12 file and its password to each host. A string in one
+  file is what such tools pass most easily. Other systems enrol by such a string: Kubernetes'
+  kubelet TLS bootstrap, Elastic Fleet's enrolment tokens, SPIRE's join tokens.
+- **A listener has one client-certificate rule.**
+  [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) considered *a
+  bootstrap token in a header instead of a bootstrap certificate* and rejected it: a token in HTTP
+  would make the Agent plane's certificate optional, or need a third listener. The human chose the
+  third listener, so the Agent plane keeps `ClientAuth::Required` without an exception. The
+  specification's *Threats* section names the enrolment listener as the one place a peer reaches
+  the Server without a client certificate, and only to send a certificate request.
+- **The approval stays.** The human requires that an operator approves every host. A token is
+  permission to ask, never admission. An intercepted token therefore files a request the operator
+  sees with its key's fingerprint, and enrols nothing unseen.
+- **A token is a secret that travels.** It crosses the network on every enrolment request and can
+  reach a proxy or a log on the way. So it opens as little as possible, ends early, and is stored on
+  the Server only as a hash.
+- **The key stays on the host.** The Client makes the key and sends a CSR, as with a bootstrap
+  certificate.
+- **Q-2 bounds every input and queue.** A listener open to peers without a certificate is the
+  first place an unauthenticated peer reaches. It reads the token before anything else, and the
+  admission throttle counts every refused token.
+- **One token serves a rollout.** The human chose a token for several hosts, with an end and a
+  bounded number of hosts, as a bootstrap certificate serves several hosts.
+- **Both ways stay.** The human keeps the bootstrap certificate beside the token.
+- **A Gateway comes later.** The human leaves enrolment by token through a Gateway out. A Gateway
+  admits no peer without a certificate.
+
+The forces of the client certificate's life:
+
+- **Q-7** of the [specification](../SPECIFICATION.md) asks that every client certificate the
+  Server issues end at most 90 days after it is issued. **Q-1**'s refusals set the pattern: a
+  setting that breaks a quality goal stops the start, naming the setting.
+- [SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md) has the Server
+  sign CSRs as a local CA while `[client_ca]` is configured. It sets `validity_days` to 30 by
+  default and refuses `0`, and bounds nothing above.
+  [SEC-post-quantum-hybrid §35](SEC-post-quantum-hybrid.md) lets the ML-DSA client CA
+  take the same `validity_days`, so an ML-DSA-65 client certificate needs the same bound.
+- **The bound adds to the record and contradicts none of it.** The default of 30 stays, and so
+  does the refusal of `0`. Only the values above 90 are refused.
+- **A bootstrap certificate is bounded already.** `MAX_VALIDITY_DAYS = 90` in
+  `crates/fleet-server/src/trust/bootstrap.rs` caps the life an operator may ask for
+  ([OPS-operator-program-fleetctl §14](OPS-operator-program-fleetctl.md)). That cap answers a
+  request on the Operator plane with `400`. The bound on the client certificate is on a file read
+  at startup. The two numbers agree, but each follows its own reason.
+- **A host has ten days to renew.** The Client renews at two thirds of the life (`RENEW_AFTER`
+  in `crates/fleet-agent/src/connection/csr.rs`,
+  [SEC-admission-bootstrap-ca-optional §10](SEC-admission-bootstrap-ca-optional.md)). A host
+  that leaves just before that point has a third of 30 days, ten days, before its certificate
+  ends, as [SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md)
+  states.
+- **The refusal breaks a configuration with a longer life.** An operator who chose a longer life
+  must lower it before the upgrade, or the Server does not start.
+
 This serves **G-17** (the connection is secured and the Agent is identified), **G-11** (the Client
 runs as an OS service, installed by script), **G-15** (a host only a Gateway reaches enrols
 through it), **G-5** (any UI drives the fleet through the REST API alone), **Q-1** (no credential
-travels unencrypted beyond the loopback), **Q-2** (untrusted input is bounded and fuzzed) and
-**Q-3** (a new dependency passes the supply-chain gate). The subject values describe and select;
-they authorize nothing, and the specification's Non-Goal *Authorization and multi-tenancy* stands.
+travels unencrypted beyond the loopback), **Q-2** (untrusted input is bounded and fuzzed), **Q-3**
+(a new dependency passes the supply-chain gate) and **Q-7** (a client certificate ends on its
+own). The subject values describe and select; they authorize nothing, and the specification's
+Non-Goal *Authorization and multi-tenancy* stands.
 
 ## Decision
 
-We will issue every bootstrap certificate as a password-protected PKCS#12 file the Server keeps
-for download, carry its subject values into every host certificate an enrolment yields and every
-renewal after it, bound the enrolment queue per bootstrap certificate, and have the Client's install
-find the bootstrap identity beside its program and enrol with it.
+We will let a host ask for enrolment with a bootstrap certificate or an enrolment token, and sign
+its CSR only on an operator's approval into a client certificate of at most 90 days.
 
 1. **The operator names six subject attributes, organization and organizational unit required and
    the others optional, and the Server the rest.** `subject` takes:
@@ -110,9 +166,9 @@ find the bootstrap identity beside its program and enrol with it.
      ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md)).
    - Its other attributes are what the issuing request names (clause 1), not the bootstrap CA's.
      The organization behind the CA is read from its issuer.
-   - A host certificate carries the bootstrap certificate's values (clause 12, and the approval's
-     copy of them in [CLT-modes-and-gateway](CLT-modes-and-gateway.md)). It carries its own common
-     name under that rule.
+   - A host certificate carries the bootstrap certificate's values (clause 18, and the approval's
+     copy of them in [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). It carries
+     its own common name under that rule.
 
 3. **The Server issues a bootstrap certificate on request, always as a PKCS#12 file.**
    - The request is `POST /api/v1/bootstrap-certificates` with a JSON body
@@ -144,7 +200,7 @@ find the bootstrap identity beside its program and enrol with it.
    - Key and certificate are encrypted with PBES2: PBKDF2-HMAC-SHA-256 at 600 000 iterations and
      AES-256-CBC.
    - The file carries an HMAC-SHA-256 MAC at 600 000 iterations.
-   - The Server writes the file and the Client reads it with `p12-keystore` (clause 13).
+   - The Server writes the file and the Client reads it with `p12-keystore` (clause 24).
 
 5. **A password is 8 to 128 characters of UTF-8 without control characters.**
    - The Server answers anything else `400`.
@@ -157,9 +213,9 @@ find the bootstrap identity beside its program and enrol with it.
 6. **The server CA stays a file of its own.**
    - `server-ca.pem` is the trust anchor. It is written as `[tls] ca_file` and kept for every later
      connection and renewal, while the bootstrap identity serves once and is removed
-     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
+     ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)).
    - It may hold the classical and the ML-DSA server CA
-     ([SEC-agent-plane-ml-dsa-chains §4](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §33](SEC-post-quantum-hybrid.md)).
    - It comes from the operator's offline directory, not from the Server it is meant to verify.
    - The Server never puts it into a PKCS#12 file.
 
@@ -195,44 +251,120 @@ find the bootstrap identity beside its program and enrol with it.
      A revoked one has a **Delete** press that asks first and then deletes its entry through the
      route of clause 7.
    - Each pending request shows the subject values, serial and end of the entry its
-     `bootstrap_serial` names (clause 10). It says so when no entry matches.
+     `bootstrap_serial` names (clause 16). It says so when no entry matches.
    - The tab uses no route the REST API does not offer.
 
-9. **An enrolment connection may only send a CSR, the CSR waits for an operator, and one bootstrap
-   certificate holds at most a share of the queue.**
-   - The Server admits an enrolment connection only while the window is open.
-   - Outside a window it answers `503`. The throttle of failed handshakes per address
-     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) does not count
-     that answer, so hosts waiting for an operator cannot throttle the members behind the same
-     address.
-   - The Server reads nothing from its messages but
-     `connection_settings_request.opamp.certificate_request`. It creates no Agent record, assigns
-     nothing, and makes no offer but the issued certificate.
-   - The Server answers a message without a CSR with its capabilities and nothing else, so the
-     Client learns that it may send one.
-   - The CSR enters a pending queue keyed by its public key, so a re-sent CSR joins its own entry.
-     The Client keeps its pending key and re-sends the same CSR until it is answered.
-   - Once the deferred move of the fleet to ML-DSA is under way, the queue also holds the moves
-     that wait for an operator
-     ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)). A member sends a
-     move on its own connection, with the window open or closed.
-   - The queue holds at most 1024 requests, enrolments and moves together.
-   - The requests of one bootstrap certificate, by its issuer and serial, hold at most
-     `[enrolment] max_pending_per_bootstrap` of them, 256 by default. The value runs from 1 to
-     1024. Anything else fails startup, naming the key.
-   - The Server answers a CSR beyond either bound with `ServerErrorResponse` `Unavailable` and
-     `retry_info`. It audits one beyond the share of its bootstrap certificate once per certificate
-     and window as `enrolment.refused`, with the reason.
-   - The moves of one Host hold at most one entry, beside the share of a bootstrap certificate.
-   - Neither bound ever refuses a re-sent CSR that already has its entry.
-   - On approval the Server signs the CSR
-     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). It offers the
-     certificate on that connection the way it offers any certificate, and the Agent then
-     reconnects with it.
-   - On rejection the Server answers the CSR `BadRequest`. It closes an enrolment connection, and
-     leaves the member's connection of a rejected move open.
+9. **The enrolment listener.**
+   - `[enrolment] token_listen` in `server.toml` names its address. Without the key the Server
+     opens no enrolment listener and accepts no token.
+   - The key needs `[enrolment]` and `[client_ca]`. An address equal to the Agent plane's or the
+     Operator plane's fails startup, naming the key.
+   - An `[enrolment]` with `token_listen` needs no `bootstrap_ca_file`
+     ([SEC-admission-bootstrap-ca-optional §17](SEC-admission-bootstrap-ca-optional.md)).
+   - An instance opens the listener exactly when it opens the Agent plane
+     ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). It opens no plane
+     of its own.
+   - The listener serves TLS 1.3 with the Agent plane's server certificate and key (`[tls]`). Its
+     handshake asks for no client certificate.
+   - It serves `/v1/opamp` over WebSocket and plain HTTP, and nothing else. Every other path answers
+     `404`.
 
-10. **Pending requests are listed and decided through the REST API, by the values that will be
+10. **An enrolment token.**
+    - A token is `ofe1.<id>.<secret>`. `<id>` is 12 random bytes and `<secret>` 32 random bytes,
+      each base64url without padding.
+    - For each token the Server keeps:
+      - the id and the SHA-256 of the secret;
+      - the subject values, the end, and when it was issued;
+      - `max_hosts` and the keys it has filed.
+    - The Server never keeps the secret.
+    - The Server shows the token once, in the answer to its issue. Nothing logs or audits the
+      secret, on the Server or on the host.
+    - The Server compares the secret's hash in constant time.
+
+11. **The Operator plane issues, lists and deletes tokens.**
+    - `POST /api/v1/enrolment-tokens` takes `{"subject": {…}, "validity_days": n, "max_hosts": m}`.
+    - `subject` follows the six attributes of clause 1. The Server refuses the request `400` as that
+      clause does.
+    - `validity_days` is 1 to 90 and defaults to 10. `max_hosts` is 1 to 1024 and defaults to 1. The
+      Server answers any other value `400`, naming the field.
+    - The Server answers `201` with `id`, `token`, `subject`, `not_after_ms` and `max_hosts`.
+    - `GET /api/v1/enrolment-tokens` lists every token with its id, subject, end, `max_hosts` and
+      the number of keys it has filed. It never lists a secret.
+    - `DELETE /api/v1/enrolment-tokens/{id}` deletes a token at once. Requests it has filed stay in
+      the queue for the operator to decide.
+    - The Server audits `enrolment.token_issued` and `enrolment.token_deleted` with the token's id.
+    - The routes are cross-site protected, as every changing route of the plane is.
+
+12. **The listener admits a token, and nothing else.**
+    - A request carries the token as `Authorization: Bearer <token>`: the WebSocket upgrade, or each
+      plain-HTTP POST.
+    - The Server admits the request only while an enrolment window is open.
+    - It admits only a token that exists, matches, has not ended, and has filed fewer keys than
+      `max_hosts`.
+    - It admits a re-sent CSR whose key the token has filed while the token has not ended.
+    - Outside a window the Server answers `503`, as on the Agent plane. Every other refusal is `401`
+      and does not say which check failed.
+    - Each refusal counts as a failure in the admission throttle of the peer's address
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
+    - The Server reads the header before it reads a body. A header longer than 256 bytes is refused
+      unread.
+
+13. **The token records live with the other enrolment records.**
+    - With the filesystem store the Server keeps them in `data_dir/enrolment-tokens.json`, readable
+      by the Server's account alone.
+    - With PostgreSQL it keeps them in a table of their own, so every instance admits the same
+      tokens ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)).
+    - Counting a filed key and checking `max_hosts` is one atomic step on either store.
+
+14. **An enrolment connection may only send a CSR, the CSR waits for an operator, and one bootstrap
+    certificate holds at most a share of the queue.**
+    - The Server admits an enrolment connection only while the window is open.
+    - Outside a window it answers `503`. The throttle of failed handshakes per address
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) does not count
+      that answer, so hosts waiting for an operator cannot throttle the members behind the same
+      address.
+    - The Server reads nothing from its messages but
+      `connection_settings_request.opamp.certificate_request`. It creates no Agent record, assigns
+      nothing, and makes no offer but the issued certificate.
+    - The Server answers a message without a CSR with its capabilities and nothing else, so the
+      Client learns that it may send one.
+    - The CSR enters a pending queue keyed by its public key, so a re-sent CSR joins its own entry.
+      The Client keeps its pending key and re-sends the same CSR until it is answered.
+    - Once the deferred move of the fleet to ML-DSA is under way, the queue also holds the moves
+      that wait for an operator
+      ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)). A member sends a
+      move on its own connection, with the window open or closed.
+    - The queue holds at most 1024 requests, enrolments and moves together.
+    - The requests of one bootstrap certificate, by its issuer and serial, hold at most
+      `[enrolment] max_pending_per_bootstrap` of them, 256 by default. The value runs from 1 to
+      1024. Anything else fails startup, naming the key.
+    - The Server answers a CSR beyond either bound with `ServerErrorResponse` `Unavailable` and
+      `retry_info`. It audits one beyond the share of its bootstrap certificate once per certificate
+      and window as `enrolment.refused`, with the reason.
+    - The moves of one Host hold at most one entry, beside the share of a bootstrap certificate.
+    - Neither bound ever refuses a re-sent CSR that already has its entry.
+    - On approval the Server signs the CSR
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). It offers the
+      certificate on that connection the way it offers any certificate, and the Agent then
+      reconnects with it.
+    - On rejection the Server answers the CSR `BadRequest`. It closes an enrolment connection, and
+      leaves the member's connection of a rejected move open.
+
+15. **A request the enrolment listener admits is an enrolment request like any other.**
+    - From the admission on, clauses 14, 16 and 17 hold as for an enrolment connection. The Server
+      reads only a CSR, files it under its key, and an operator approves or rejects it.
+    - The requester of the request is the token, by its id, beside the peer's address. The queue and
+      the audit entry `enrolment.queued` name it.
+    - `max_pending_per_bootstrap` bounds the requests of one token as of one bootstrap certificate.
+    - A key the token files counts toward `max_hosts` when it enters the queue. A rejected key still
+      counts.
+    - An approval signs the CSR with the token's subject values, as it signs with a bootstrap
+      certificate's. A key rejected for good stays rejected, whichever way it asks.
+    - On approval the Server offers the certificate on that connection.
+    - The Client then reconnects to its `endpoint` with it, as after an enrolment by bootstrap
+      certificate.
+
+16. **Pending requests are listed and decided through the REST API, by the values that will be
     carried.**
     - `GET /api/v1/enrolments` lists each pending request with:
       - its id, its arrival time and the peer address;
@@ -240,9 +372,9 @@ find the bootstrap identity beside its program and enrol with it.
       - the bootstrap certificate's fingerprint and serial (`bootstrap_serial`), in the lowercase
         hex without leading zeros that `GET /api/v1/bootstrap-certificates` lists;
       - the six subject values an approval would carry, read under the approval's rules
-        ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). Where those rules refuse them, it
-        lists `subject_refusal` instead: the reason, naming the attribute. The operator sees before
-        pressing Approve what the certificate will carry or why it will be refused.
+        ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). Where those rules refuse
+        them, it lists `subject_refusal` instead: the reason, naming the attribute. The operator
+        sees before pressing Approve what the certificate will carry or why it will be refused.
     - The list does not carry the CSR's subject, which is neither trusted nor carried.
     - The Server derives both serials with one function, so a request carrying a certificate it
       issued names that entry.
@@ -252,7 +384,7 @@ find the bootstrap identity beside its program and enrol with it.
       - The Server answers `404` to an approval of an id no request waits under, whether unknown,
         decided or expired.
       - It answers `204` to a rejection of an id the queue does not hold, with the window open or
-        closed: the key is rejected before its request arrives (clause 16).
+        closed: the key is rejected before its request arrives (clause 27).
       - It answers `400` to an id that is not 64 lowercase hexadecimal digits, the form of a key's
         fingerprint.
       - It answers `404` to a rejection of a request the queue holds decided.
@@ -264,20 +396,20 @@ find the bootstrap identity beside its program and enrol with it.
       ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) and never
       enters the queue. The one exception, once the deferred move of the fleet to ML-DSA is under
       way, is a move that the Server does not sign at once
-      ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
+      ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)).
     - The list and the Enrolments tab show such a move with its fields of
-      [SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md). An enrolment's entry
+      [SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md). An enrolment's entry
       carries the `kind` `enrolment` and keeps its fields. The same routes decide both kinds.
 
-11. **A certificate proves membership and its host, and carries its bootstrap certificate's
+17. **A certificate proves membership and its host, and carries its bootstrap certificate's
     subject values.**
     - The Server does not require the subject to match `instance_uid`, `service.instance.name`, or
       anything else an Agent reports.
     - The request dictates neither the certificate's subject nor its powers. The Server sets the
       subject to:
       - the six attributes of clause 1, copied from the bootstrap certificate an approval reads
-        ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)) or from the certificate a renewal
-        renews (clause 12);
+        ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)) or from the certificate a
+        renewal renews (clause 18);
       - the common name the rule of the fleet's certificate names derives
         ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md)).
     - The Server signs a client-authentication leaf only: `CA:FALSE`, `digitalSignature`,
@@ -287,12 +419,12 @@ find the bootstrap identity beside its program and enrol with it.
       ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) and never
       copies it.
     - The host is minted when an operator approves an enrolment and carried on by every renewal
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - A certificate the register of signed certificates does not hold gets a host at its first
       renewal. That host is derived from its issuer and serial, whether or not its SAN names one.
       This holds in every build (the human, 2026-12-05). A move to ML-DSA from a chain rooted in
       such a certificate waits for an operator
-      ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
+      ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)).
     - An `instance_uid` is spoken for by the host whose certificate first reported it:
       - A connection that presents another host's certificate and reports for it is re-keyed
         through `AgentIdentification` to an identity of its own.
@@ -306,9 +438,9 @@ find the bootstrap identity beside its program and enrol with it.
     - `GET /api/v1/hosts` lists each host, whether it is a Gateway, what it speaks for and how many
       valid certificates it holds.
 
-12. **A renewal carries the predecessor's values unchanged.**
-    - A renewal ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)) of a certificate the register
-      holds copies the six attributes from that certificate's register entry.
+18. **A renewal carries the predecessor's values unchanged.**
+    - A renewal ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)) of a certificate
+      the register holds copies the six attributes from that certificate's register entry.
     - A renewal of any other certificate copies them from the certificate it renews, and only from
       it.
     - It does not apply the rules of clause 1 again, so a host whose certificate was provisioned
@@ -317,14 +449,34 @@ find the bootstrap identity beside its program and enrol with it.
     - The Server checks that the new certificate carries exactly those values.
     - A Host's subject values change only through a new enrolment.
 
-13. **Issuance adds `rcgen`, `time`, `x509-parser` and `p12-keystore`, and no system
+19. **`[client_ca] validity_days` runs from 1 to 90.**
+    - The Server must refuse a value above 90 at startup.
+    - The refusal must name `[client_ca] validity_days` and the bound of 90.
+    - The default of 30 and the refusal of `0` stay as
+      [SEC-admission-bootstrap-ca-optional §8](SEC-admission-bootstrap-ca-optional.md) decides
+      them.
+
+20. **The bound holds for both client CAs.** The ML-DSA client CA takes the same `validity_days`
+    ([SEC-post-quantum-hybrid §35](SEC-post-quantum-hybrid.md)), so the one refusal
+    bounds the classical and the ML-DSA-65 client certificate.
+
+21. **The Server refuses and never adjusts.** The Server must not shorten a value it is given. It
+    must issue for exactly the `validity_days` it accepted.
+
+22. **The bound is one constant in the Server's configuration.** The constant must cite Q-7. It
+    must not be shared with the bootstrap certificate's cap, whose reason is its own.
+
+23. **The upgrade says it before it breaks.** The upgrade notes of the manual and the changelog
+    must name the refusal and the fix: lower `validity_days` to 90 or less before upgrading.
+
+24. **Issuance adds `rcgen`, `time`, `x509-parser` and `p12-keystore`, and no system
     dependency.**
     - `rcgen`, with the features `crypto`, `ring`, `pem` and `x509-parser` stated, generates the CSR
       and signs it.
     - `time` expresses validity.
     - `x509-parser` reads a certificate's validity for the renewal window.
     - The `ring` backend is the provider
-      [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) already
+      [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md) already
       installs, so no OpenSSL and no cmake enter the build. `ring` compiles C and assembly in its
       build script, so a C compiler is needed either way. What this keeps is the absence of system
       libraries.
@@ -334,19 +486,19 @@ find the bootstrap identity beside its program and enrol with it.
       only, and the TLS handshake stays on `ring`.
     - For ML-DSA, the Server reaches `x509-cert` and `ml-dsa` through `hivevm-pki`, which takes
       them behind its `post-quantum` feature
-      ([SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md),
-      [DEV-post-quantum-in-tls-pki §1](DEV-post-quantum-in-tls-pki.md)). `x509-cert` builds every
+      ([SEC-post-quantum-hybrid §32](SEC-post-quantum-hybrid.md),
+      [SEC-post-quantum-hybrid §1](SEC-post-quantum-hybrid.md)). `x509-cert` builds every
       ML-DSA certificate and reads every ML-DSA CSR.
     - `dialoguer` gains its `password` feature for the hidden question. Its one dependency,
       `zeroize`, is already in the tree.
 
-14. **Beside the program is the directory of the running executable, unless `--fleet-files` names
+25. **Beside the program is the directory of the running executable, unless `--fleet-files` names
     another.**
     - The install reads the directory from the operating system (`std::env::current_exe`) before
       the program is staged. It is therefore where the operator ran the program from.
     - `service install --fleet-files <dir>` names the directory the install looks in instead, for
       all of the fleet's files, with or without `--interactive`. Wherever this ADR or
-      [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) says "beside the
+      [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) says "beside the
       program", that directory is meant when the flag is given.
     - A `<dir>` that is not a readable directory fails the install before anything is written,
       naming the flag.
@@ -362,7 +514,7 @@ find the bootstrap identity beside its program and enrol with it.
     - `package-signing-key.pub` counts when its content, trimmed, is 64 hexadecimal digits. The
       install names any other content in a warning and does not use it.
 
-15. **The Client reads a `bootstrap.p12` bounded and in memory.**
+26. **The Client reads a `bootstrap.p12` bounded and in memory.**
     - The Client refuses a file over 64 KiB before it reads it.
     - The file must decrypt and pass its MAC under the password.
     - It must use only the schemes of the family of clause 4: PBES2 with PBKDF2-HMAC-SHA-2 and AES.
@@ -372,13 +524,13 @@ find the bootstrap identity beside its program and enrol with it.
     - The Client holds the key and the certificate in memory for the enrolment and never writes the
       decrypted key to disk.
     - The one exception is `service install --no-wait`
-      ([CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md)). It leaves the opened
+      ([CLT-install-and-uninstall §13](CLT-install-and-uninstall.md)). It leaves the opened
       certificate and key in the state directory for the service to enrol with. The service deletes
       them once the issued certificate is stored, and `service uninstall` deletes them too.
-    - The identity the enrolment then makes and stores is the Client's own (clause 9), as with the
+    - The identity the enrolment then makes and stores is the Client's own (clause 14), as with the
       pair.
 
-16. **The questionnaire asks only what has no useful default on a fresh host, and offers no answer
+27. **The questionnaire asks only what has no useful default on a fresh host, and offers no answer
     the Client would refuse.** It asks:
     - for the Server `endpoint`, suggesting `wss://127.0.0.1:4320/v1/opamp`.
       - It refuses a `ws://` or `http://` endpoint unless its host is a loopback IP literal,
@@ -392,7 +544,7 @@ find the bootstrap identity beside its program and enrol with it.
       directory holds no certificate the Server issued.
       - It asks first for the bootstrap certificate, a PEM certificate or a PKCS#12 file.
       - It reads a path ending in `.p12` or `.pfx` as PKCS#12. It asks for the password next, with
-        input hidden, unless `--bootstrap-password-file` gave it (clause 18). It asks again for a
+        input hidden, unless `--bootstrap-password-file` gave it (clause 29). It asks again for a
         password the file does not open under.
       - It reads any other path as PEM, and asks for its private key next;
     - for the package verification key, written as `[packages] verification_key`. It accepts an
@@ -400,10 +552,10 @@ find the bootstrap identity beside its program and enrol with it.
       included, until a key is configured.
 
     **Each question's default is what the file holds, else what lies beside the program**
-    (clause 14), else none. The password has no default.
+    (clause 25), else none. The password has no default.
     - The questionnaire neither copies the bootstrap identity nor writes it into the file. It enrols
       with it directly against the Server, after the file is written:
-      - it connects with the identity where it lies and sends the CSR (clause 9);
+      - it connects with the identity where it lies and sends the CSR (clause 14);
       - it prints the request's key fingerprint and waits until an operator approves it;
       - it stores the issued certificate in the state directory, where the Client looks for it
         first.
@@ -443,7 +595,7 @@ find the bootstrap identity beside its program and enrol with it.
       Server never signs a rejected key.
     - No route lifts a rejection. The keys grow only by an operator's rejections.
 
-17. **`service install --endpoint <URL>` writes the first configuration without a terminal, with
+28. **`service install --endpoint <URL>` writes the first configuration without a terminal, with
     what lies beside the program.**
     - It writes the file `--interactive` writes, through the same renderer, with the endpoint given
       rather than asked: the same shape, mode `0600`, never overwriting an existing file.
@@ -454,11 +606,11 @@ find the bootstrap identity beside its program and enrol with it.
       ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
     - For a `wss://` or `https://` endpoint it copies a `server-ca.pem` beside the program and
       writes it as `[tls] ca_file`, as the questionnaire's answer would be. Beside the program
-      means in the directory `--fleet-files` names, when given (clause 14). It writes a
+      means in the directory `--fleet-files` names, when given (clause 25). It writes a
       `package-signing-key.pub` beside it as `[packages] verification_key`.
     - It prints each file it takes.
     - It has no flag naming the CA file or the client identity one by one. `--fleet-files` names
-      the one directory the fixed names are looked up in. `--bootstrap-password-file` (clause 18)
+      the one directory the fixed names are looked up in. `--bootstrap-password-file` (clause 29)
       names the password of a `bootstrap.p12`, which is not a credential.
     - It takes no credential, since there is none.
     - The installers do not write TOML themselves.
@@ -466,17 +618,17 @@ find the bootstrap identity beside its program and enrol with it.
       prints a value the Client would refuse at startup. None writes a setting that stands in for a
       client certificate.
 
-18. **A non-interactive install enrols with a bootstrap identity it finds.**
+29. **A non-interactive install enrols with a bootstrap identity it finds.**
     - The install enrols when all of these hold:
       - the configuration, written by `--endpoint` or already on disk, has a `wss://` or `https://`
         endpoint;
       - the Client is not enrolled;
       - a bootstrap identity lies beside the program.
-    - Without `--no-wait` it enrols as the questionnaire does (clause 16). It prints the request's
+    - Without `--no-wait` it enrols as the questionnaire does (clause 27). It prints the request's
       key fingerprint, waits until an operator approves it or the wait is interrupted, and stores
       the issued certificate. It needs no terminal.
     - With `--no-wait` it leaves the enrolment to the service, as
-      [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) decides.
+      [CLT-install-and-uninstall §13](CLT-install-and-uninstall.md) decides.
     - An installer that runs the program without `--no-wait` from a directory holding a bootstrap
       identity therefore waits for an approval. One that runs it from where none lies does not.
     - **For `bootstrap.p12` the password comes from
@@ -489,7 +641,7 @@ find the bootstrap identity beside its program and enrol with it.
     - The flag names a password, not an identity or a credential.
     - There is no environment variable and no command-line value for the password.
 
-19. **A host installed from a Linux package enrols in a step after the package.**
+30. **A host installed from a Linux package enrols in a step after the package.**
     - The post-install of the `.deb` and the `.rpm` runs `service install` from the payload path,
       as the install of the Linux packages states
       ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md)).
@@ -497,7 +649,7 @@ find the bootstrap identity beside its program and enrol with it.
     - The step the post-install prints enrols the host
       ([CLT-accounts-network-and-sysusers §9](CLT-accounts-network-and-sysusers.md)).
       That step runs interactively, or as a script. The script puts the fleet's files in a
-      directory, names it with `--fleet-files`, and runs the non-interactive install of clause 18:
+      directory, names it with `--fleet-files`, and runs the non-interactive install of clause 29:
 
       ```console
       sudo opamp-fleet service install --endpoint wss://<server>/v1/opamp \
@@ -505,13 +657,33 @@ find the bootstrap identity beside its program and enrol with it.
       sudo systemctl start opamp-fleet
       ```
 
-    - That step waits for the operator's approval as clause 18 states. A configuration-management
+    - That step waits for the operator's approval as clause 29 states. A configuration-management
       tool runs it as a task that may wait.
     - Removing the directory afterwards is the script's.
     - The `.msi` enrols in its own way.
-      [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) and
-      [CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md) decide it: the install leaves
+      [CLT-install-and-uninstall §13](CLT-install-and-uninstall.md) and
+      [CLT-install-and-uninstall §14](CLT-install-and-uninstall.md) decide it: the install leaves
       the bootstrap identity to the service, and the service enrols when it starts.
+
+31. **The Client enrols with a token from a file.**
+    - `[enrolment] token_file` in `supervisor.toml` names the file. `[enrolment] endpoint` names the
+      enrolment listener's URL, `wss://` or `https://`. A `ws://` or `http://` URL is accepted on a
+      loopback IP literal alone, as for `endpoint`.
+    - With `token_file` set, `[tls] cert_file` and `key_file` are not required. Naming both a token
+      and a bootstrap pair fails startup, naming the keys.
+    - The Client reads at most 256 bytes from the file. It refuses the file, naming it:
+      - on Unix, when its own account does not own it or others can read or change it;
+      - on Windows, when its access list opens it to anyone beyond the Client's account, SYSTEM and
+        the Administrators. The Client does not check who owns the file there (the human,
+        2026-12-10).
+    - The Client sends the token to `[enrolment] endpoint` alone, and only on an enrolment request.
+    - Once it has connected to `endpoint` with its issued certificate, the Client deletes the token
+      file. A file it cannot delete is logged as a warning, naming the file.
+    - `service install --enrolment-token-file <path> --enrolment-endpoint <URL>` writes the keys and
+      copies the token into the state directory as `enrolment-token`, readable by the Client's
+      account alone. The questionnaire offers the token as a second way beside the bootstrap pair.
+    - The install does not enrol with a token. The service enrols once the operator starts it.
+    - `service uninstall` deletes the copy.
 
 **Out of scope:**
 
@@ -521,8 +693,8 @@ find the bootstrap identity beside its program and enrol with it.
   password; the operator issues a new certificate.
 - A strength rule for the password beyond its length, and a password the Server generates.
 - Removing `bootstrap.p12` or the password file from the host after enrolment, as
-  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) leaves it for the pair.
-- Reading a PKCS#12 file made by another tool beyond what clause 15 accepts.
+  [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) leaves it for the pair.
+- Reading a PKCS#12 file made by another tool beyond what clause 26 accepts.
 - Asking anything in a package's post-install, or preseeding answers through debconf or RPM
   macros.
 - Deleting host certificates or their register entries; deleting a valid, unrevoked bootstrap
@@ -538,6 +710,19 @@ find the bootstrap identity beside its program and enrol with it.
   PKI does not need.
 - A rate per bootstrap certificate, as opposed to a share of the queue; a bound per bootstrap
   certificate on how many hosts it may enrol in all.
+- Enrolment by token through a Gateway; a Gateway still admits no peer without a certificate.
+- A token for a single host that replaces the approval.
+- Retiring the bootstrap certificate.
+- The operator's own credential on the Operator plane.
+- The life of a bootstrap certificate, which
+  [OPS-operator-program-fleetctl §14](OPS-operator-program-fleetctl.md) bounds.
+- The default of 30 days for a client certificate, and the point of renewal.
+- Certificates an operator provisions by hand in `supervisor.toml`, which the Server does not
+  issue.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -557,7 +742,7 @@ find the bootstrap identity beside its program and enrol with it.
 - **The `p12` crate.** It reads and writes only the legacy schemes (RC2, 3DES, SHA-1 MAC), which
   OpenSSL 3 no longer writes by default.
 - **OpenSSL's PKCS#12 support.** OpenSSL is banned from the build
-  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md), `deny.toml`).
+  ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md), `deny.toml`).
 - **The Server keeps the PEM key and hands it out again.** It would hold plaintext keys of every
   valid bootstrap certificate. The kept PKCS#12 file is useless without a password the Server
   never stores.
@@ -591,7 +776,7 @@ find the bootstrap identity beside its program and enrol with it.
   password protects nothing the file's mode does not. Enrolling with the pair named in
   `supervisor.toml` is rejected as well. Where the service enrols when it starts, it does so with
   an identity the install opened and left in the state directory, never with a password
-  ([CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md)).
+  ([CLT-install-and-uninstall §14](CLT-install-and-uninstall.md)).
 - **Preseeding the post-install (debconf, RPM macros).** debconf exists for the `.deb` only and
   keeps its answers in its database. The post-install would wait for the approval while it holds
   the package database.
@@ -655,26 +840,55 @@ find the bootstrap identity beside its program and enrol with it.
 - **An enrolment request matched to its bootstrap certificate by the certificate's
   fingerprint.** The record would keep the SHA-256 of the whole certificate as well. But the
   operator revokes and reads the audit by serial, so the fingerprint is a second name for the same
-  entry (clause 10).
+  entry (clause 16).
 - **A rejection held by the queue alone, forgotten when its window closes, and a rejection of an
   id the queue does not hold answered `404`.** The same key could wait again in the next window. A
   database restored from before an approval would let the host's repeated request be signed anew.
-  The operator could not refuse a key before its request arrives. Rejected; clause 16 keeps the
-  rejected keys durably, and clause 10 rejects a key the queue does not hold.
+  The operator could not refuse a key before its request arrives. Rejected; clause 27 keeps the
+  rejected keys durably, and clause 16 rejects a key the queue does not hold.
+- **The token on the Agent plane, with its client certificate made optional.** No extra port. But
+  `/v1/opamp` would then hang on a check above the handshake. One mistake there would admit a peer
+  without a certificate as an Agent. The human chose the listener of its own.
+- **The token on the Operator plane.** No extra port either. But hosts would have to reach the
+  Operator plane, which is often reachable only by the operators.
+- **A token for one host, used once.** It binds more tightly. But automation would need to fetch
+  and deliver one token per host, and the approval already stops a stranger. `max_hosts = 1` gives
+  the same where an operator wants it.
+- **A token that replaces the approval.** It enrols without an operator. The human requires the
+  approval. A token intercepted on the way would enrol a stranger unseen.
+- **The token in place of the bootstrap certificate.** Less code, but a break for every rollout
+  that delivers `bootstrap.p12`. The human keeps both.
+- **A token with a password hash such as Argon2.** It slows a guess of a low-entropy secret. A
+  secret of 32 random bytes cannot be guessed, so SHA-256 is enough, and the listener does not pay
+  for a slow hash on every refused request.
+- **A token the Server can show again.** It would need the secret in clear or encrypted on the
+  Server. The operator issues a new one instead.
+- **Clamp a client certificate's longer life to 90, with a warning.** The Server would start, and
+  Q-7 would hold. An operator's explicit value would be overridden, and a warning in a startup log
+  is easily missed. The certificate would then end earlier than the configuration says, and nobody
+  reading the file would know.
+- **Warn only about a longer life.** The Server would start and issue as configured. Q-7 says a
+  certificate *shall* end within 90 days, and a warning lets one live longer.
+- **Carry the bound by superseding the admission record.** That record decides admission, the
+  Operator plane's guard, the revocation list and where the CA keys live. Restating all of it to
+  add one bound is heavy, and a normalization restates the record anyway.
+- **Share `MAX_VALIDITY_DAYS` of the bootstrap certificate.** One number would serve both. The
+  bootstrap cap follows from a request on the Operator plane, the client certificate's bound from
+  Q-7. A change of one would silently move the other.
 
 ## Sources / Prior art
 
 - [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) (admission, the
-  Operator plane, revocation), [CLT-modes-and-gateway](CLT-modes-and-gateway.md) (approval through
-  a proved bootstrap certificate, renewal, enrolment through a Gateway),
-  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) and
+  Operator plane, revocation), [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)
+  (approval through a proved bootstrap certificate, renewal, enrolment through a Gateway),
+  [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) and
   [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) (the installed service
-  and the Linux packages), [CLT-msi-enrols-in-one-step](CLT-msi-enrols-in-one-step.md) (the
+  and the Linux packages), [CLT-install-and-uninstall](CLT-install-and-uninstall.md) (the
   `.msi` and the service that enrols when it starts),
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) (the record of issued
   bootstrap certificates),
   [OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md) (certificate names,
-  `pki p12-extract`), [SEC-append-only-audit-record](SEC-append-only-audit-record.md) (the audit
+  `pki p12-extract`), [SEC-audit-records-chained](SEC-audit-records-chained.md) (the audit
   record).
 - RFC 7292, PKCS #12 v1.1: <https://www.rfc-editor.org/rfc/rfc7292>. RFC 8018, PKCS #5 v2.1
   (PBES2, PBKDF2): <https://www.rfc-editor.org/rfc/rfc8018>.
@@ -705,11 +919,33 @@ find the bootstrap identity beside its program and enrol with it.
 - ETSI EN 319 412-1, section 5.1.4: the structured semantics of `organizationIdentifier` for eIDAS
   certificates, which this decision does not adopt.
 - ISO 3166-1 alpha-2 for the country codes.
+- Kubernetes, *TLS bootstrapping* —
+  <https://kubernetes.io/docs/reference/access-authn-authz/kubelet-tls-bootstrapping/>: a kubelet
+  authenticates with a bootstrap token to submit a CSR, an outside process, possibly a person,
+  approves it, and the kubelet then uses its own key and signed certificate. The page does not say
+  how the token travels.
+- Kubernetes, *Authenticating with bootstrap tokens* —
+  <https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/>: a token of a public
+  id and a secret, with an expiration.
+- Elastic, *Fleet enrollment tokens* —
+  <https://www.elastic.co/guide/en/fleet/current/fleet-enrollment-tokens.html>: a token that
+  enrols many agents into a policy, revocable by the operator.
+- SPIFFE/SPIRE, *Join tokens* —
+  <https://spiffe.io/docs/latest/deploying/configuring/#join-token>: a single-use token that
+  attests a node once.
+- RFC 6750, *The OAuth 2.0 Authorization Framework: Bearer Token Usage* —
+  <https://www.rfc-editor.org/rfc/rfc6750>: the `Authorization: Bearer` header, and that a bearer
+  token is sent only over TLS.
+- The five token pages above were fetched on 2026-12-06 and say what is written above.
+- The number 90 of the client certificate's life is Q-7's.
 - The code: `crates/fleet-server/src/trust/ca.rs` (the host certificate's subject is set, the CSR's
-  discarded), `crates/fleet-server/src/trust/bootstrap.rs` (`Subject`), `MAX_PENDING` and `submit`
-  in `crates/fleet-server/src/trust/enrolment.rs`, where the bootstrap certificate's `CertId` is
-  part of every request's `Requester`, and `enrol` in
-  `crates/fleet-server/src/agent_plane/agent_cases.rs`.
+  discarded, and the life a client certificate is given),
+  `crates/fleet-server/src/trust/bootstrap.rs` (`Subject`, and the cap `MAX_VALIDITY_DAYS`),
+  `MAX_PENDING` and `submit` in `crates/fleet-server/src/trust/enrolment.rs`, where the bootstrap
+  certificate's `CertId` is part of every request's `Requester`, `enrol` in
+  `crates/fleet-server/src/agent_plane/agent_cases.rs`,
+  the check of `[client_ca]` in `crates/fleet-server/src/trust/sections.rs`, and `RENEW_AFTER` in
+  `crates/fleet-agent/src/connection/csr.rs`.
 
 ## Consequences
 
@@ -719,9 +955,14 @@ find the bootstrap identity beside its program and enrol with it.
 - Positive: a scripted install of a PKCS#12 identity needs one flag and one file (G-11). A host
   installed from a `.deb` or `.rpm` is enrolled by configuration management with one command after
   the package, without the package manager waiting.
+- Positive: a provisioning tool enrols a host by writing one string to a file, and the Server makes
+  no key for an enrolment by token.
+- Positive: the Agent plane keeps one rule, a client certificate in every handshake.
+- Positive: every host still waits for an operator's approval, and an intercepted token shows up in
+  the queue with its key's fingerprint.
 - Positive: a host certificate says whom it belongs to, and the Host's subject values come from a
-  certificate the Server signed; an Agent cannot forge a Selector on them. The enrolment queue
-  shows the values that will be carried, not a name the host chose.
+  certificate or token the Server issued; an Agent cannot forge a Selector on them. The enrolment
+  queue shows the values that will be carried, not a name the host chose.
 - Positive: one bootstrap certificate can block at most a quarter of the queue by default. Four
   certificates would be needed to fill it, and each can be revoked on its own.
 - Positive: a rejected key is refused for good, on every instance. A database restored from before
@@ -729,6 +970,9 @@ find the bootstrap identity beside its program and enrol with it.
   opens it after; none of those keys is signed again.
 - Positive: a revoked certificate leaves the list in two presses instead of staying up to 90 days.
   It no longer counts toward the 10 000 entries, and every deletion is on the audit record.
+- Positive: no setting makes host certificates long-lived. A key copied off a host opens nothing
+  after at most 90 days, and a revoked certificate would have ended within the same bound anyway.
+  Q-7 holds by a refusal a test decides, in the pattern of Q-1's refusals.
 - Negative / trade-offs: the Server keeps key material, encrypted, for up to 90 days per bootstrap
   certificate. Whoever reads the kept files and guesses a password joins the enrolment queue. The
   8-character minimum and 600 000 iterations bound the guessing, and the operator's approval still
@@ -751,13 +995,28 @@ find the bootstrap identity beside its program and enrol with it.
 - Negative / trade-offs: a deleted entry's revocation lives on in the revocation list, where only
   `GET /api/v1/revocations` shows it. A pending request that still carries the certificate reads
   *not issued here*, which hides that this Server once issued it.
+- Negative / trade-offs: a third listener and port, its TLS and its firewall rule. It is the first
+  listener on which a peer without a certificate reaches the Server; Q-2 asks for its bounds and a
+  fuzz target for the header.
+- Negative / trade-offs: a token can reach a proxy or a log on its way. It serves a bounded number
+  of hosts and ends within 90 days, but until it ends, a copy fills the queue with requests the
+  operator has to reject.
+- Negative / trade-offs: two ways in to test and document.
+- Negative / trade-offs: a `server.toml` that names a client certificate life of more than 90 stops
+  starting after the upgrade. The operator lowers the value before upgrading. Certificates already
+  issued keep their life until they are renewed, and each renewal then issues for the new value.
+- Negative / trade-offs: even at 90 days, a host that leaves just before its renewal has 30 days
+  before its certificate ends. A host away longer must enrol again.
+- Rollback: an older Server accepts any `[client_ca] validity_days`, so a downgrade starts with the
+  lowered configuration as well as with the old one.
 - Follow-ups: a view of the revocation list in the UI; a rate per bootstrap certificate, which
   enrolment through a Gateway needs, since all of its requests arrive from one address; a password
-  the Server generates.
+  the Server generates; enrolment by token through a Gateway; whether the bootstrap certificate
+  retires once tokens serve every rollout.
 
 ## Enforcement
 
-Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
+Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token`:
 
 - Issuing without `organization`, without `organizational_unit` or without `password` is `400`,
   naming the field. The answer to an issue never carries `private_key_pem` (clauses 1 and 3):
@@ -794,39 +1053,40 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `crates/fleet-server/tests/mutual_tls.rs` `a_subject_value_outside_the_rules_is_refused_400`.
 - A foreign bootstrap certificate without OU is refused at approval with `409` naming
   `organizational_unit`. One from another CA with OU twice is refused at approval with `409`
-  naming the attribute, and nothing is signed (clause 10, and the approval's rules of
-  [CLT-modes-and-gateway](CLT-modes-and-gateway.md)): `crates/fleet-server/tests/mutual_tls.rs`
+  naming the attribute, and nothing is signed (clause 16, and the approval's rules of
+  [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)):
+  `crates/fleet-server/tests/mutual_tls.rs`
   `a_foreign_bootstrap_certificate_without_ou_is_refused_at_approval` and
   `a_foreign_bootstrap_certificate_with_ou_twice_is_refused_at_approval`.
 - Approving a request copies the bootstrap certificate's values into the host certificate and
-  ignores the CSR's subject (clause 11): `crates/fleet-server/src/trust/ca.rs`
+  ignores the CSR's subject (clause 17): `crates/fleet-server/src/trust/ca.rs`
   `a_host_certificate_carries_the_values_and_ignores_the_requests_subject`;
   `crates/fleet-server/tests/mutual_tls.rs`
   `an_enrolment_carries_the_bootstrap_subject_into_the_host_and_its_agents`.
-- A renewal carries the predecessor's values unchanged (clause 12):
+- A renewal carries the predecessor's values unchanged (clause 18):
   `crates/fleet-server/tests/mutual_tls.rs`
   `a_renewal_carries_the_predecessors_values_unchanged`.
 - `GET /api/v1/enrolments` lists the bootstrap certificate's subject values and no CSR subject
-  (clause 10): `crates/fleet-server/tests/mutual_tls.rs`
+  (clause 16): `crates/fleet-server/tests/mutual_tls.rs`
   `an_enrolment_carries_the_bootstrap_subject_into_the_host_and_its_agents`.
 - With `max_pending_per_bootstrap = 2`, a third request of one bootstrap certificate is answered
   `Unavailable` and audited. A request of another bootstrap certificate is still queued, and a
   re-sent request of the first certificate still joins its entry. `max_pending_per_bootstrap = 0`
-  and `= 1025` fail startup naming the key (clause 9): `crates/fleet-server/tests/mutual_tls.rs`
+  and `= 1025` fail startup naming the key (clause 14): `crates/fleet-server/tests/mutual_tls.rs`
   `one_bootstrap_certificate_holds_at_most_its_share_of_the_queue`;
   `crates/fleet-server/src/trust/enrolment.rs` `one_bootstrap_certificate_holds_at_most_its_share`;
   `crates/fleet-server/src/config.rs` `max_pending_per_bootstrap_runs_from_1_to_1024`.
-- Every `Unavailable`, the full enrolment queue's included, carries a `retry_info` (clause 9):
+- Every `Unavailable`, the full enrolment queue's included, carries a `retry_info` (clause 14):
   `crates/fleet-server/src/fleet/session.rs` `unavailable_tells_the_agent_when_to_retry`.
 - A host speaks for at most 256 `instance_uid`s, counted in the database across instances
-  (clause 11): `crates/fleet-server/src/stores/postgres/ledger.rs`
+  (clause 17): `crates/fleet-server/src/stores/postgres/ledger.rs`
   `a_hosts_bound_of_agents_is_counted_in_the_database` and
   `two_instances_binding_to_one_host_at_once_stop_at_the_bound`.
 - Deleting a revoked entry answers `204`, removes the entry and its PKCS#12 file, writes
   `enrolment.bootstrap_deleted`, and leaves the revocation on the list: the certificate is still
-  refused at the handshake. Deleting a valid entry answers `409` and an unknown serial `404` (clause
-  7). A refused audit answers `503` with the entry kept (
-  [SRV-state-stores-contract-pair §11](SRV-state-stores-contract-pair.md)):
+  refused at the handshake. Deleting a valid entry answers `409` and an unknown serial `404`
+  (clause 7). A refused audit answers `503` with the entry kept
+  ([SRV-state-stores-contract-pair §11](SRV-state-stores-contract-pair.md)):
   `crates/fleet-server/tests/mutual_tls.rs`
   `a_revoked_bootstrap_certificate_is_deleted_from_the_list_and_stays_refused`;
   `crates/fleet-server/src/trust/bootstrap.rs`
@@ -834,25 +1094,25 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - `bootstrap.p12` is found beside the program; lying beside a file of the pair, neither is taken.
   With `--fleet-files <dir>` the files are found in `<dir>` and not beside the program, and
   `--endpoint` copies `server-ca.pem` from it. A `<dir>` that is no readable directory fails the
-  install before anything is written (clauses 14 and 17): `crates/fleet-agent/src/config/init.rs`
+  install before anything is written (clauses 25 and 28): `crates/fleet-agent/src/config/init.rs`
   `a_bootstrap_p12_is_found_alone_and_never_beside_the_pair`.
 - The Client refuses a file over 64 KiB before reading it, a wrong password, a PBES1 file, and a
-  file with no key or a key without its certificate (clause 15):
+  file with no key or a key without its certificate (clause 26):
   `crates/fleet-core/src/pkcs12/file.rs`
   `a_file_is_refused_when_large_without_a_mac_or_not_one_key_with_its_certificate`;
   `crates/fleet-core/tests/pkcs12_openssl.rs`
   `a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused`.
 - A non-interactive install with `bootstrap.p12` and `--bootstrap-password-file` enrols. Without
-  the flag, or with the flag and no file, it fails before writing anything (clause 18):
+  the flag, or with the flag and no file, it fails before writing anything (clause 29):
   `crates/fleet-agent/src/config/init.rs`
   `an_unasked_install_opens_a_bootstrap_p12_with_the_password_file_or_fails`.
 - The first step the post-install prints is the questionnaire, and its scripted form names
-  `--fleet-files` (clause 19): `crates/fleet-agent/tests/linux_post_install.rs`
+  `--fleet-files` (clause 30): `crates/fleet-agent/tests/linux_post_install.rs`
   `the_post_install_steps_ask_for_the_client_identity`.
 - A fuzz target for the Client's PKCS#12 reader, `fuzz/fuzz_targets/pkcs12.rs`, runs in CI (Q-2).
 - `cargo deny` keeps `rc2` and `des` out of the graph: a `[bans]` entry in `deny.toml` names them
-  (clause 13).
-- For clauses 10 and 16:
+  (clause 24).
+- For clauses 16 and 27:
   - A request rejected in one window and sent again after the window closed or ran out is
     answered as rejected and not listed. This holds on the filesystem store, on PostgreSQL, on a
     second instance on the database, and after a restart.
@@ -877,7 +1137,7 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   `an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives`.
 
-Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
+Further tests carry `Verifies: SEC-enrolment-bootstrap-or-token`:
 
 - [`crates/fleet-agent/src/cli.rs`](../../crates/fleet-agent/src/cli.rs):
   `an_endpoint_and_interactive_are_refused_together` and
@@ -937,7 +1197,48 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 
 `one_bootstrap_certificate_holds_at_most_its_share` in
 [`enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs) also carries `Verifies: Q-2`. It
-bounds the share of the queue one bootstrap certificate holds (clause 9).
+bounds the share of the queue one bootstrap certificate holds (clause 14).
+
+Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token` decide:
+
+- during a window, a Server with `token_listen` files the CSR of a valid token under the token
+  (clauses 9, 12, 15);
+- the approval of that CSR signs it with the token's subject values (clause 15);
+- the enrolment listener asks for no client certificate and serves no path but `/v1/opamp`
+  (clause 9);
+- the Server answers `401` to a missing token, a wrong secret, or an unknown id (clause 12);
+- the Server answers `401` to an ended token, a deleted token, or one past `max_hosts`
+  (clause 12);
+- outside a window the Server answers `503` (clause 12);
+- a refused token counts in the admission throttle (clause 12);
+- the token list never holds a secret, and the store holds only its hash (clauses 10, 11, 13);
+- `validity_days`, `max_hosts` and the subject outside their bounds are answered `400`
+  (clause 11);
+- `token_listen` equal to another plane's address, or without `[client_ca]`, fails startup naming
+  the key (clause 9);
+- a Client with `token_file` enrols and reconnects with its issued certificate (clause 31);
+- that Client then deletes the token file (clause 31);
+- a Client with both a token and a bootstrap pair fails startup (clause 31);
+- on Windows, a token file open to anyone beyond the Client's account, SYSTEM and the
+  Administrators is refused naming whom, and one granted to the Client's account by an alias is
+  kept (`a_token_file_open_beyond_the_clients_keepers_is_refused_naming_whom`,
+  `a_token_file_granted_to_the_clients_account_by_alias_is_kept`, clause 31);
+- two instances on PostgreSQL never file more keys for one token than `max_hosts` (clause 13);
+- a fuzz target reads the enrolment listener's request head (clause 12):
+  `fuzz/fuzz_targets/enrolment_token_header.rs`.
+
+Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token, Q-7`:
+
+- in `crates/fleet-server/src/config.rs`, that a `server.toml` with `[client_ca] validity_days = 91`
+  fails the load, naming `[client_ca] validity_days` and 90, and that one with 90 loads
+  (clause 19);
+- in `crates/fleet-server/src/config.rs`, in the test build, which carries `post-quantum`, that the
+  same holds for a `[client_ca]` that names its ML-DSA pair (clauses 19, 20);
+- in `crates/fleet-server/src/trust/ca.rs`, that a client CA built from a `[client_ca]` with
+  `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued
+  (clauses 19, 21);
+- in `crates/fleet-server/src/trust/ca.rs`, in the test build, which carries `post-quantum`, that
+  the same holds for an ML-DSA-65 client certificate (clauses 20, 21).
 
 **Not mechanically decidable:** review holds the following (clauses 6, 7 and 8):
 
@@ -946,4 +1247,7 @@ bounds the share of the queue one bootstrap certificate holds (clause 9).
 - the tab offers **Delete** only on revoked rows and asks before it deletes.
 
 Review of `packaging/linux/postinst` holds that the post-install of the `.deb` and `.rpm` enrols
-nothing (clause 19).
+nothing (clause 30).
+
+**Not mechanically decidable:** that no log line or audit entry carries a token's secret
+(clause 10). The review checks every log and audit call on the paths that hold one.

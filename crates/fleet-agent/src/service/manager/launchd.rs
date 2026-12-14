@@ -1,4 +1,4 @@
-//! The launchd backend of the service lifecycle (CLT-installed-service-capped-log): the plists
+//! The launchd backend of the service lifecycle (CLT-installed-service-and-layout): the plists
 //! `service-manager` renders, the second service's socket directory, and what launchd is asked and
 //! reports on macOS.
 
@@ -624,7 +624,7 @@ mod tests {
 
     /// The state directory a launchd plist carries is read from its `ProgramArguments`, in the
     /// XML `service-manager` writes.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_plists_state_directory_is_read_from_its_program_arguments() {
         let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\

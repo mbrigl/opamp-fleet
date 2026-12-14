@@ -1,4 +1,4 @@
-//! The daemon body (CLT-installed-service-capped-log): the same loop whether started standalone in the foreground or
+//! The daemon body (CLT-installed-service-and-layout): the same loop whether started standalone in the foreground or
 //! under a service manager, stopping cleanly on a shutdown request instead of running forever.
 //!
 //! systemd and launchd stop a service with `SIGTERM`; the Windows SCM delivers a Stop control.
@@ -27,7 +27,7 @@ pub struct RunSpec {
     pub config_path: PathBuf,
     /// Overrides the configuration file's `state_dir` when present.
     pub state_dir: Option<PathBuf>,
-    /// Started by the machine's service manager rather than by a person (CLT-installed-service-capped-log). Set from the
+    /// Started by the machine's service manager rather than by a person (CLT-installed-service-and-layout). Set from the
     /// hidden `--service` marker `service install` writes into the command line on every platform,
     /// and the whole of the condition for writing the log file: it says no terminal is watching.
     pub service: bool,
@@ -57,7 +57,8 @@ pub enum Exit {
     RestartForUpdate,
 }
 
-/// Starts Gateway Mode when `[gateway]` arms it (CLT-modes-and-gateway), or nothing when it does not.
+/// Starts Gateway Mode when `[gateway]` arms it (CLT-modes-and-gateway-bounds), or nothing when it
+/// does not.
 ///
 /// It runs as its own task rather than inside the transport loop: the downstream endpoint's
 /// lifetime is the process's, not one upstream connection's, and an Agent behind the Gateway must
@@ -67,7 +68,7 @@ fn spawn_gateway(
     shutdown: &Shutdown,
 ) -> Option<tokio::task::JoinHandle<()>> {
     if config.gateway.is_none() {
-        // No Gateway, no `gateway` point (CLT-certificate-expiry-measured §2).
+        // No Gateway, no `gateway` point (CLT-client-measures §26).
         crate::observability::telemetry::CERTIFICATES
             .forget(crate::observability::telemetry::CertificateRole::Gateway);
         return None;
@@ -96,7 +97,7 @@ pub const DAEMON_STACK_SIZE: usize = 8 * 1024 * 1024;
 ///
 /// A read of a Managed Process's output can outlive the run: on Windows the pipe is read on the
 /// blocking pool, and a process the program left behind keeps the pipe open. Dropping the runtime
-/// would wait for that read without end (CLT-agent-and-gateway-measures §22). The processes are
+/// would wait for that read without end (CLT-client-measures §29). The processes are
 /// stopped by then; what is left is a read nobody needs.
 pub const RUNTIME_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -163,14 +164,14 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-one-lifecycle).
+        // clean exit is precisely what tells them not to (CLT-installed-service-and-layout, CLT-self-update-one-lifecycle).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::packages::update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
 }
 
-/// Opens the Client's own log file for a service run (CLT-installed-service-capped-log).
+/// Opens the Client's own log file for a service run (CLT-installed-service-and-layout).
 ///
 /// **A log that cannot be written never stops the Client.** A directory the installer did not make
 /// writable, or a full disk, is reported on stderr — which the SCM discards, which is the whole
@@ -225,12 +226,12 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
 /// the directory this binary runs from (CLT-accounts-network-and-sysusers), and logged here it lets the file a self-update
-/// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
+/// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
 ///
 /// **The second line is the trust and the identity in force**, resolved through the same two
-/// accessors the transports build their TLS from (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional) rather than read off the
+/// accessors the transports build their TLS from (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional) rather than read off the
 /// configuration — so it states what *will* be presented, including a Server-issued certificate
 /// that no `supervisor.toml` mentions. Without it, a handshake that fails because the identity is
 /// not the one anybody assumed is diagnosed from the peer's error message, which is written by the
@@ -321,8 +322,8 @@ fn ended_before_probation(
 /// a failure here as a failed update attempt ([`ended_before_probation`]).
 ///
 /// Returns how a Client that is not enrolled enrols before anything else runs: with the bootstrap
-/// identity an install left it (CLT-msi-enrols-in-one-step §4), or with the enrolment token its
-/// `[enrolment]` names, read now (SEC-enrolment-by-token §6).
+/// identity an install left it (CLT-install-and-uninstall §14), or with the enrolment token its
+/// `[enrolment]` names, read now (SEC-enrolment-bootstrap-or-token §31).
 fn before_probation(
     spec: &RunSpec,
     config: &mut ClientConfig,
@@ -339,7 +340,7 @@ fn before_probation(
         return Ok(Some(Enrolling::Left(left)));
     }
     // The token is read once, by the Client's own account, and only while it is needed
-    // (SEC-enrolment-by-token §6).
+    // (SEC-enrolment-bootstrap-or-token §31).
     if config.enrolment_token_file().is_some() && !config.is_enrolled() {
         config
             .read_enrolment_token()
@@ -356,17 +357,17 @@ fn before_probation(
 
 /// How a start that is not enrolled enrols before anything else runs.
 enum Enrolling {
-    /// With the bootstrap identity `service install --no-wait` left (CLT-msi-enrols-in-one-step
+    /// With the bootstrap identity `service install --no-wait` left (CLT-install-and-uninstall
     /// §4).
     Left(HeldBootstrapIdentity),
     /// With the enrolment token the configuration holds, read into it
-    /// (SEC-enrolment-by-token §6).
+    /// (SEC-enrolment-bootstrap-or-token §31).
     Token,
 }
 
 /// Deletes the enrolment token file of a Client that connected with its issued certificate
-/// (SEC-enrolment-by-token §6), logging the deletion, or a warning naming the file it cannot
-/// delete. A Client without `[enrolment]` or not enrolled deletes nothing.
+/// (SEC-enrolment-bootstrap-or-token §31), logging the deletion, or a warning naming the file it
+/// cannot delete. A Client without `[enrolment]` or not enrolled deletes nothing.
 fn forget_spent_token(config: &ClientConfig) {
     if !config.is_enrolled() {
         return;
@@ -407,7 +408,7 @@ fn recovery_state_dir(spec: &RunSpec) -> PathBuf {
 }
 
 /// Load the configuration, build the Engine (the configured Supervisors, or the self-Agent when
-/// none are), and run the transport the endpoint selects (SEC-tls13-bounded-input-capped-waits) until `shutdown` fires.
+/// none are), and run the transport the endpoint selects (SEC-tls13-transports-bounded) until `shutdown` fires.
 ///
 /// # Errors
 /// Returns an error if the configuration cannot be loaded or the Agent state cannot be restored.
@@ -421,7 +422,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
     };
-    // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
+    // From here on a panic leaves its record for the next run (CLT-panic-logged-ended-reported §3).
     crate::observability::logging::record_panics_in(&config.state_dir);
     let left = match before_probation(&spec, &mut config) {
         Ok(left) => left,
@@ -437,8 +438,8 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     announce(&config, &spec.config_path);
     // A Client that is not enrolled enrols with the identity the install left, or with its
     // enrolment token, in the log the operator reads its key fingerprint from, and starts no
-    // Supervisor until the issued certificate is stored (CLT-msi-enrols-in-one-step §4,
-    // SEC-enrolment-by-token §6).
+    // Supervisor until the issued certificate is stored (CLT-install-and-uninstall §14,
+    // SEC-enrolment-bootstrap-or-token §31).
     if let Some(enrolling) = left {
         let enrolled = match enrolling {
             Enrolling::Left(identity) => {
@@ -469,7 +470,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         }
     }
     // Connected with the issued certificate by now, or on an earlier start: the token is spent
-    // (SEC-enrolment-by-token §6).
+    // (SEC-enrolment-bootstrap-or-token §31).
     forget_spent_token(&config);
     // Once per start, not per reconnect: a leftover [auth] is ignored and nothing from it is sent
     // (SEC-admission-bootstrap-ca-optional §3).
@@ -531,11 +532,11 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     };
     let mut engine = supervisor::build_engine(&config, &shutdown, spawner)?;
     // The state directory stands now: a torn end of the audit record is repaired before the
-    // run records anything (SEC-client-audit-record-chained §4).
+    // run records anything (SEC-audit-records-chained §21).
     crate::observability::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
     // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
-    // key, a floor is kept only when both its signatures verify (PKG-signatures-hybrid-ml-dsa §9).
+    // key, a floor is kept only when both its signatures verify (SEC-post-quantum-hybrid §24).
     let floors = Arc::new(
         crate::packages::floors::FloorFile::open(
             &config.state_dir,
@@ -547,12 +548,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         ),
     );
     engine.set_floors(floors.clone());
-    // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
+    // The refusals the Agents decide go on the audit record (SEC-audit-records-chained §18).
     engine.set_audit(Arc::new(crate::observability::audit::AuditFile::new(
         &config.state_dir,
     )));
     // A panic of an earlier run is counted once and shown until the version changes
-    // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
+    // (CLT-panic-logged-ended-reported §6 to §8). After `on_start`, since a run that rolls back
     // ends before it reports anything.
     if let Some(note) = take_up_last_panic(
         &config.state_dir,
@@ -606,7 +607,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
         // Counted here, once, where the outcome is handed on: the process that rolled back ended
-        // before any destination was in force (CLT-agent-and-gateway-measures §15).
+        // before any destination was in force (CLT-client-measures §15).
         if let Some(result) = outcome.failure() {
             crate::observability::telemetry::count_self_update(result);
         }
@@ -628,7 +629,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             tokio::spawn(crate::packages::update::installer::watch_retry(watch, left));
         }
     }
-    // Own telemetry (CLT-agent-and-gateway-measures) is owned here rather than by a transport loop, because the
+    // Own telemetry (CLT-client-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
     let telemetry = crate::observability::telemetry::Telemetry::new();
@@ -638,12 +639,13 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let sampling = engine.sampling_handle();
     let measured = engine.measured_handle();
 
-    // Gateway Mode (CLT-modes-and-gateway), if armed: a downstream endpoint and an upstream pool, running
-    // beside everything else. It is restarted when a verified offer moves this Client's endpoint,
-    // since the pool dials that endpoint and would otherwise keep reaching for the old one.
+    // Gateway Mode (CLT-modes-and-gateway-bounds), if armed: a downstream endpoint and an upstream
+    // pool, running beside everything else. It is restarted when a verified offer moves this
+    // Client's endpoint, since the pool dials that endpoint and would otherwise keep reaching for
+    // the old one.
     let mut gateway = spawn_gateway(&config, &shutdown);
     // The ends kept as each certificate loads are checked once an hour; the first check of each
-    // runs as it is kept (CLT-certificate-expiry-measured §4).
+    // runs as it is kept (CLT-client-measures §28).
     tokio::spawn(check_certificate_ends(shutdown.clone()));
     if let Some(stored) = connection::settings::load(&config.state_dir) {
         // A restarted Client reports the persisted settings APPLIED, so the Server does not
@@ -656,7 +658,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // And the Server hears about it. The line above just reported these settings APPLIED;
             // saying nothing here would have this Client claim, on every reconnect for the life of
             // the state directory, that a destination is in force which it refused to use
-            // (CLT-agent-and-gateway-measures: refused *and reported*).
+            // (CLT-client-measures: refused *and reported*).
             let error = refused.join("; ");
             tracing::warn!(reason = %error, "not reporting own telemetry");
             engine.connection_settings_outcome(&stored.hash, Err(&error));
@@ -680,7 +682,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             telemetry.sample_interval(),
             || telemetry.reporting(),
             // What the adapters measured is drained on every tick: recorded where a metrics
-            // destination is in force, and nowhere otherwise (CLT-agent-and-gateway-measures §15).
+            // destination is in force, and nowhere otherwise (CLT-client-measures §15).
             || {
                 let drained: Vec<_> = measured
                     .lock()
@@ -750,7 +752,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     }
 }
 
-/// Takes up the record of an earlier run's panic in `state_dir` (CLT-panic-reported-after-restart).
+/// Takes up the record of an earlier run's panic in `state_dir` (CLT-panic-logged-ended-reported).
 ///
 /// - A record not yet counted is counted through `count` and marked counted.
 /// - A record of another version than `version` is removed, and nothing is reported.
@@ -790,7 +792,7 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
     ))
 }
 
-/// Puts a panic an earlier run left on the audit record (SEC-client-audit-record-chained §1).
+/// Puts a panic an earlier run left on the audit record (SEC-audit-records-chained §18).
 fn panic_found(state_dir: &Path, record: &crate::observability::logging::LastPanic) {
     crate::observability::audit::record(
         state_dir,
@@ -803,11 +805,11 @@ fn panic_found(state_dir: &Path, record: &crate::observability::logging::LastPan
 }
 
 /// How often the kept certificate ends are checked against their validity
-/// (CLT-certificate-expiry-measured §4).
+/// (CLT-client-measures §28).
 const CERTIFICATE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// Warns once an hour about each kept certificate with less than a sixth of its validity left,
-/// until `shutdown` fires (CLT-certificate-expiry-measured §4).
+/// until `shutdown` fires (CLT-client-measures §28).
 async fn check_certificate_ends(mut shutdown: Shutdown) {
     let start = tokio::time::Instant::now() + CERTIFICATE_CHECK_INTERVAL;
     let mut tick = tokio::time::interval_at(start, CERTIFICATE_CHECK_INTERVAL);
@@ -825,7 +827,7 @@ async fn check_certificate_ends(mut shutdown: Shutdown) {
 }
 
 /// Drives `transport` to its end, calling `sample` every `interval` while `reporting` says a
-/// destination is in force (CLT-agent-and-gateway-measures).
+/// destination is in force (CLT-client-measures).
 ///
 /// `reporting` is asked on every tick, not once: a destination offered over the connection that is
 /// running comes into force halfway through `transport`. Asked once — as a `select!` precondition,
@@ -1070,8 +1072,8 @@ mod tests {
 
     /// The shutdown signal's handlers are in place once `shutdown_signal` returns: a `SIGTERM`
     /// raised before its future is first polled is caught, and resolves it, instead of ending
-    /// the process by its default disposition (CLT-installed-service-capped-log §18).
-    /// Verifies: CLT-installed-service-capped-log
+    /// the process by its default disposition (CLT-installed-service-and-layout §18).
+    /// Verifies: CLT-installed-service-and-layout
     #[cfg(unix)]
     #[tokio::test]
     async fn a_sigterm_before_the_first_poll_is_caught() {
@@ -1321,7 +1323,7 @@ mod tests {
     }
 
     /// A panic an earlier run left is on the audit record once, when a start first finds it.
-    /// Verifies: SEC-client-audit-record-chained
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_found_panic_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1340,8 +1342,8 @@ mod tests {
 
     /// A start that finds a record counts one panic and marks the record counted; a later start
     /// counts none. A record of another version is counted all the same before it goes
-    /// (CLT-panic-reported-after-restart §2).
-    /// Verifies: CLT-panic-reported-after-restart
+    /// (CLT-panic-logged-ended-reported §6).
+    /// Verifies: CLT-panic-logged-ended-reported
     #[test]
     fn a_recorded_panic_is_counted_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1366,8 +1368,8 @@ mod tests {
     /// While the record's version is the running one, the Client Agent's health says where, when
     /// and with what message a run panicked, beside any other text and with its status as it was.
     /// A run of another version removes the record, and the health says nothing more of it
-    /// (CLT-panic-reported-after-restart §3, §4).
-    /// Verifies: CLT-panic-reported-after-restart
+    /// (CLT-panic-logged-ended-reported §7, §8).
+    /// Verifies: CLT-panic-logged-ended-reported
     #[test]
     fn a_recorded_panic_shows_in_last_error_until_the_version_changes() {
         let dir = tempfile::tempdir().expect("tempdir");

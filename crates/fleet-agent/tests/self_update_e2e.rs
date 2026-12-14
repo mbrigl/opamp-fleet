@@ -1,4 +1,4 @@
-//! The Client updating itself, end to end (CLT-self-update-one-lifecycle, CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers) — the one path in this
+//! The Client updating itself, end to end (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers) — the one path in this
 //! project whose failure takes a host out of the fleet's reach for good, and the only major
 //! feature that had no test across the process boundary.
 //!
@@ -196,9 +196,9 @@ impl Supervised {
     }
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-and-gateway-measures). The Client's
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures). The Client's
 /// configured `name` is its *instance* name; its `service.name` is the constant type `supervisor`
-/// (CLT-installed-service-capped-log), the same on every host in the fleet, which is what a Selector aiming the Client's own
+/// (CLT-installed-service-and-layout), the same on every host in the fleet, which is what a Selector aiming the Client's own
 /// package matches on.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
@@ -250,7 +250,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    // The Client's own Agent reports the constant type `supervisor` (CLT-agent-and-gateway-measures, CLT-installed-service-capped-log), and a Set
+    // The Client's own Agent reports the constant type `supervisor` (CLT-client-measures, CLT-installed-service-and-layout), and a Set
     // reaches only Agents of its type — the type is part of its identity (PKG-signed-packages-and-delivery). Its name is
     // the same string, which is what the consent below is narrowed to.
     let set =
@@ -301,7 +301,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 
     // The configured `name` names this instance; the type is the constant `supervisor`, the same
     // for every Client in the fleet, so one Selector aims the Client's package at all of them
-    // without naming a host (CLT-agent-and-gateway-measures, CLT-installed-service-capped-log).
+    // without naming a host (CLT-client-measures, CLT-installed-service-and-layout).
     assert_eq!(
         view(&state.snapshot(), "self-updating-client")
             .expect("the client's own agent")
@@ -1442,8 +1442,8 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
 /// A Client holding both keys checks its own update as it checks any package: offered a pair
 /// whose ML-DSA-65 half does not verify, it fails the self-update with `InstallFailed` naming the
 /// ML-DSA-65 signature, stages nothing and keeps running the version it runs
-/// (PKG-signatures-hybrid-ml-dsa §8).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// (SEC-post-quantum-hybrid §23).
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
     clients_built().await;

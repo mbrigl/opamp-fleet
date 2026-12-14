@@ -1,5 +1,5 @@
 //! The certificates the ML-DSA tests of `hivevm-opamp` build: ML-DSA-65 ones with `x509-cert` and
-//! `ml-dsa`, classical ones with `rcgen` (SEC-agent-plane-ml-dsa-chains §3). Included by the test
+//! `ml-dsa`, classical ones with `rcgen` (SEC-post-quantum-hybrid §32). Included by the test
 //! files that need them, each of which uses a part.
 #![allow(dead_code)]
 

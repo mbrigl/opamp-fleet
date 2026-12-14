@@ -43,7 +43,7 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
 - `utoipa` generates the OpenAPI document code-first.
 
 1. **The name follows the name grammar** of
-   [CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md):
+   [CLT-installed-service-and-layout §2](CLT-installed-service-and-layout.md):
    - 1 to 32 characters of lowercase letters, digits, and `-`;
    - not starting or ending with `-`;
    - not a Windows device name.
@@ -105,7 +105,7 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
    - The Server registers each route once, so document and behaviour cannot drift.
    - The Server serves the document at `/api/v1/openapi.json`.
    - The Server serves the API on the Operator plane
-     ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md)).
+     ([SEC-tls13-transports-bounded §13](SEC-tls13-transports-bounded.md)).
    - The API sits behind the plane's authentication
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - It sits beside the rendered docs page

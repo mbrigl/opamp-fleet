@@ -11,14 +11,14 @@
 #
 # A Configuration's name is the file name its entry gets in the Supervisor's config directory,
 # so a block that reads one must read exactly that path. Names carry no extension: they follow the
-# CLT-installed-service-capped-log grammar (lowercase letters, digits and '-'), which admits no dot.
+# CLT-installed-service-and-layout grammar (lowercase letters, digits and '-'), which admits no dot.
 #
 # Two modes:
 #   scripts/seed_test_configs.sh [server-url]
 #       PUTs each Configuration to a running Server's REST API, puts it into its Deployment and
 #       rolls the Deployment out — the act that assigns it to the Agents the Deployment claims
 #       (SRV-deployments-and-pinned-rollouts); a PUT alone reaches nobody.
-#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS (SEC-tls13-bounded-input-capped-waits); the
+#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS (SEC-tls13-transports-bounded); the
 #       CA curl trusts is $SEED_CACERT, or .dev-pki/offline/server-ca.pem when scripts/dev-pki.sh
 #       made one.
 #   scripts/seed_test_configs.sh --offline [data-dir]
@@ -32,9 +32,9 @@
 #       POST /api/v1/deployments/<name>/rollout, or the Deployments tab).
 #   scripts/seed_test_configs.sh --enrol [server-url]
 #       For the development set of scripts/dev-pki.sh, whose Client enrols like any other host
-#       (SEC-bootstrap-certificates-and-enrolment): asks the Server for a fresh bootstrap certificate for the customer and site
+#       (SEC-enrolment-bootstrap-or-token): asks the Server for a fresh bootstrap certificate for the customer and site
 #       "Development" under a throwaway password, downloads its bootstrap.p12 — the Server hands
-#       the key out in no other form (SEC-bootstrap-certificates-and-enrolment) — and extracts the pair with
+#       the key out in no other form (SEC-enrolment-bootstrap-or-token) — and extracts the pair with
 #       `opamp-fleetctl pki p12-extract` where the development supervisor.toml names it
 #       ($SEED_BOOTSTRAP_DIR, default .dev-pki/offline/), replacing a pair already there,
 #       opens the enrolment window for ten minutes, waits up to two minutes for
@@ -99,7 +99,7 @@ if [ "$mode" = enrol ]; then
     bootstrap_dir="$(cd "${SEED_BOOTSTRAP_DIR:-$ROOT/.dev-pki/offline}" && pwd)"
     # A fresh certificate every time, so one that has ended since the last run is never reused.
     # The Server keeps its key only in a PKCS#12 file under the password the request names
-    # (SEC-bootstrap-certificates-and-enrolment): a throwaway one opens the file once, and nothing keeps it.
+    # (SEC-enrolment-bootstrap-or-token): a throwaway one opens the file once, and nothing keeps it.
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     (

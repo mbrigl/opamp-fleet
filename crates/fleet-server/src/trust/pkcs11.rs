@@ -408,7 +408,7 @@ impl rcgen::SigningKey for TokenKey {
 }
 
 /// The audit key signs checkpoints through the signer port
-/// (SEC-append-only-audit-record §10): one
+/// (SEC-audit-records-chained §10): one
 /// `C_Sign` over the digest the writer computes. The checkpoint is its own signature's entry, so
 /// no `pkcs11.signed` is written beside it.
 impl crate::trust::signing::CheckpointSigner for TokenKey {

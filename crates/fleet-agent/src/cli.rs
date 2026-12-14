@@ -1,11 +1,11 @@
-//! The command-line surface (CLT-installed-service-capped-log).
+//! The command-line surface (CLT-installed-service-and-layout).
 //!
 //! A `clap` subcommand CLI that stays deliberately thin: it only parses arguments and hands off.
 //! A bare invocation with no subcommand defaults to `run`, so `supervisor --config <path>` keeps
 //! working unchanged. The Client is file-configured (SRV-configuration-toml-and-environment) — there are no environment
 //! fallbacks; the flags only say where the file and the state directory are.
 //!
-//! There is no `--instance` (CLT-installed-service-capped-log §10). One build installs one service under the
+//! There is no `--instance` (CLT-installed-service-and-layout §10). One build installs one service under the
 //! product's name, so the service verbs have nothing to look up and take no name at all; a second
 //! installation is a second build. The *grammar* that flag used survives as
 //! [`parse_instance_name`], because `[[supervisor]]` block names still need it.
@@ -32,7 +32,7 @@ pub struct Cli {
     pub config: PathBuf,
     /// Overrides the configuration file's state directory. `service install` bakes this into the
     /// unit so an installed service never depends on a relative path, and every later install
-    /// keeps the one the unit names unless this flag names another (CLT-installed-service-capped-log). It is how an
+    /// keeps the one the unit names unless this flag names another (CLT-installed-service-and-layout). It is how an
     /// operator names a state directory outside the data root and the layout root: one the file
     /// names there is refused.
     #[arg(long, global = true)]
@@ -43,7 +43,7 @@ pub struct Cli {
 }
 
 /// A parsed command line, plus the one thing the parsed struct cannot say: whether `--config`
-/// carries a path the operator named or the default that stands in for one (CLT-installed-service-capped-log).
+/// carries a path the operator named or the default that stands in for one (CLT-installed-service-and-layout).
 ///
 /// The distinction is load-bearing exactly once. `service install` bakes an absolute config path
 /// into the service unit, and when nobody named a path, the right one is not the default resolved
@@ -137,7 +137,7 @@ pub enum Command {
     SelfCheck,
 }
 
-// SEC-client-audit-record-chained §5.
+// SEC-audit-records-chained §22.
 /// What `audit` does with the record in the state directory.
 #[derive(Debug, Subcommand)]
 pub enum AuditAction {
@@ -151,7 +151,7 @@ pub enum AuditAction {
 pub struct RunArgs {
     /// Set by `service install` on every platform. On Windows it routes into the SCM dispatcher;
     /// everywhere it says the machine's service manager started this process and no terminal is
-    /// watching, which is what turns on the log file (CLT-installed-service-capped-log).
+    /// watching, which is what turns on the log file (CLT-installed-service-and-layout).
     #[arg(long, hide = true)]
     pub service: bool,
     /// Run as the second service instead of the Client (CLT-accounts-network-and-sysusers): listen on this socket and
@@ -287,11 +287,11 @@ fn parse_sid(text: &str) -> Result<crate::platform::win32::Sid, String> {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum ServiceAction {
-    // CLT-installed-service-capped-log and CLT-accounts-network-and-sysusers decide the layout this lays out.
+    // CLT-installed-service-and-layout and CLT-accounts-network-and-sysusers decide the layout this lays out.
     /// Register this instance as a system (or `--user`) service and lay out the versioned
     /// install.
     Install(InstallArgs),
-    // CLT-installed-service-capped-log §23 and §24 and SEC-bootstrap-certificates-and-enrolment §16.
+    // CLT-installed-service-and-layout §23 and §24 and SEC-enrolment-bootstrap-or-token §27.
     /// Ask the questionnaire of `install --interactive` again, offering what the configuration
     /// holds as the defaults, and enrol with the Server if this Client holds no certificate yet.
     ///
@@ -314,14 +314,14 @@ pub struct InstallArgs {
     #[command(flatten)]
     pub scope: ScopeArgs,
     /// The layout root, holding `versions/` and the `current` pointer. Defaults to
-    /// `<base>/<PRODUCT_NAME>` for the scope — no path is ever fixed (CLT-installed-service-capped-log §11).
+    /// `<base>/<PRODUCT_NAME>` for the scope — no path is ever fixed (CLT-installed-service-and-layout §11).
     ///
     /// Given **alone** it collapses layout and data into the one directory it names, exactly as
-    /// CLT-installed-service-capped-log defined it, and the labeling and permissions of that directory are then yours to
+    /// CLT-installed-service-and-layout defined it, and the labeling and permissions of that directory are then yours to
     /// manage.
     #[arg(long)]
     pub root: Option<PathBuf>,
-    // CLT-installed-service-capped-log §12.
+    // CLT-installed-service-and-layout §12.
     /// The data root, holding `supervisor.toml` and the state directory — everything a reinstall
     /// cannot recreate.
     ///
@@ -331,7 +331,7 @@ pub struct InstallArgs {
     /// that is given and the platform default otherwise.
     #[arg(long)]
     pub data_root: Option<PathBuf>,
-    // CLT-installed-service-capped-log.
+    // CLT-installed-service-and-layout.
     /// Ask for the settings a fresh host cannot guess, write the configuration file, and enrol
     /// this host with the Server if it holds no certificate yet, before registering the service.
     ///
@@ -341,7 +341,7 @@ pub struct InstallArgs {
     /// come.
     #[arg(long)]
     pub interactive: bool,
-    // SEC-bootstrap-certificates-and-enrolment.
+    // SEC-enrolment-bootstrap-or-token.
     /// Write the configuration file with this Server endpoint instead of asking for it.
     ///
     /// The non-interactive half of `--interactive`, for an install driven by a packaged installer:
@@ -367,7 +367,7 @@ pub struct InstallArgs {
     /// untouched, as it is for every other answer here.
     #[arg(long, conflicts_with = "interactive")]
     pub no_self_update: bool,
-    // SEC-bootstrap-certificates-and-enrolment.
+    // SEC-enrolment-bootstrap-or-token.
     /// Look for the fleet's files in this directory instead of beside the program:
     /// `server-ca.pem`, `package-signing-key.pub`, and the bootstrap identity — `bootstrap.pem` with
     /// `bootstrap-key.pem`, or `bootstrap.p12`. A `package-signing-key-ml-dsa.pub` beside
@@ -378,7 +378,7 @@ pub struct InstallArgs {
     /// these files. The install never looks in both places.
     #[arg(long, value_name = "DIR")]
     pub fleet_files: Option<PathBuf>,
-    // SEC-bootstrap-certificates-and-enrolment.
+    // SEC-enrolment-bootstrap-or-token.
     /// Read the password of a `bootstrap.p12` from the first line of this file, instead of asking
     /// for it.
     ///
@@ -427,7 +427,7 @@ pub struct InstallArgs {
         requires_all = ["proxy", "proxy_username"]
     )]
     pub proxy_password_file: Option<PathBuf>,
-    // SEC-enrolment-by-token §6.
+    // SEC-enrolment-bootstrap-or-token §31.
     /// Enrol with the enrolment token in the first line of this file, instead of a bootstrap
     /// identity, sending it to `--enrolment-endpoint` alone.
     ///
@@ -444,12 +444,12 @@ pub struct InstallArgs {
         conflicts_with = "interactive"
     )]
     pub enrolment_token_file: Option<PathBuf>,
-    // SEC-enrolment-by-token §6.
+    // SEC-enrolment-bootstrap-or-token §31.
     /// The Server's enrolment listener, `wss://` or `https://`, that `--enrolment-token-file`'s
     /// token goes to: its `[enrolment] token_listen`.
     #[arg(long, value_name = "URL", requires = "enrolment_token_file")]
     pub enrolment_endpoint: Option<String>,
-    // CLT-msi-enrols-in-one-step.
+    // CLT-install-and-uninstall.
     /// Leave the enrolment to the service instead of waiting for an operator's approval.
     ///
     /// Where this install would enrol with the bootstrap identity it finds, it opens that identity,
@@ -459,7 +459,7 @@ pub struct InstallArgs {
     /// install would not enrol, the flag changes nothing. The `.msi` passes it with `FLEETFILES`.
     #[arg(long, conflicts_with = "interactive")]
     pub no_wait: bool,
-    // CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers.
+    // CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers.
     /// Run the service as this account, and hand this installation's files — both roots — over
     /// to it.
     ///
@@ -472,7 +472,7 @@ pub struct InstallArgs {
     /// account must exist. On Windows only passwordless account forms are accepted — the
     /// service's own virtual account (`NT SERVICE\<service name>`), a gMSA (`name$`),
     /// `NT AUTHORITY\LocalService`/`NetworkService`, or `LocalSystem`; a password is never taken
-    /// here — it would stand in the process list and in the installer log (CLT-installed-service-capped-log,
+    /// here — it would stand in the process list and in the installer log (CLT-installed-service-and-layout,
     /// CLT-accounts-network-and-sysusers).
     #[arg(long, value_name = "ACCOUNT", conflicts_with = "user")]
     pub run_as: Option<String>,
@@ -497,7 +497,7 @@ pub struct InstallArgs {
 }
 
 /// Arguments for `service config`: where the installed configuration is, named as `install`
-/// named it (CLT-installed-service-capped-log §23).
+/// named it (CLT-installed-service-and-layout §23).
 #[derive(Debug, clap::Args)]
 pub struct ConfigArgs {
     /// System or `--user` scope.
@@ -513,14 +513,14 @@ pub struct ConfigArgs {
 
 impl ConfigArgs {
     /// The data root these flags name, if they name one: `--data-root`, else `--root`, the way
-    /// `install` resolves them (CLT-installed-service-capped-log §12).
+    /// `install` resolves them (CLT-installed-service-and-layout §12).
     #[must_use]
     pub fn data_root(&self) -> Option<&PathBuf> {
         self.data_root.as_ref().or(self.root.as_ref())
     }
 }
 
-/// Arguments for `service uninstall` (CLT-uninstall-purges-guarded-roots).
+/// Arguments for `service uninstall` (CLT-install-and-uninstall).
 #[derive(Debug, clap::Args)]
 pub struct UninstallArgs {
     /// System or `--user` scope.
@@ -547,7 +547,7 @@ pub struct UninstallArgs {
 
 impl UninstallArgs {
     /// The data root these flags name, if they name one: `--data-root`, else `--root`, the way
-    /// `install` resolves them (CLT-installed-service-capped-log §12).
+    /// `install` resolves them (CLT-installed-service-and-layout §12).
     #[must_use]
     pub fn data_root(&self) -> Option<&PathBuf> {
         self.data_root.as_ref().or(self.root.as_ref())
@@ -592,7 +592,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn bare_invocation_has_no_subcommand() {
         // No subcommand → the caller (main) defaults to `run`.
@@ -601,10 +601,10 @@ mod tests {
         assert_eq!(cli.config, PathBuf::from("supervisor.toml"));
     }
 
-    /// CLT-installed-service-capped-log §10: removed, not hidden and not accepted-and-ignored. A unit written by an
+    /// CLT-installed-service-and-layout §10: removed, not hidden and not accepted-and-ignored. A unit written by an
     /// older install would carry it, and this is what makes that fail loudly instead of running a
     /// Client whose paths silently mean something else.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn instance_is_not_a_flag_any_more() {
         assert!(
@@ -635,10 +635,10 @@ mod tests {
         assert_eq!(cli.config, PathBuf::from("x.toml"));
     }
 
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_installed_command_line_parses() {
-        // What `service install` writes into the unit (CLT-installed-service-capped-log).
+        // What `service install` writes into the unit (CLT-installed-service-and-layout).
         let cli = parse(&[
             "client",
             "run",
@@ -937,7 +937,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn service_verbs_parse_with_scope_and_root() {
         let cli = parse(&["client", "service", "install", "--user", "--root", "/opt/x"]);
@@ -960,9 +960,9 @@ mod tests {
         ));
     }
 
-    /// CLT-installed-service-capped-log §12: the two halves can be named apart, which is what the Linux system-scope
+    /// CLT-installed-service-and-layout §12: the two halves can be named apart, which is what the Linux system-scope
     /// split needs and what the manual tells an operator to do on a host that wants them apart.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn both_roots_can_be_named() {
         let args = install(&[
@@ -980,7 +980,7 @@ mod tests {
 
     /// `service config` finds the configuration with the flags `install` took, `--data-root`
     /// winning over `--root` exactly as there.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn config_takes_the_install_roots() {
         let config = |args: &[&str]| match parse(args).command {
@@ -1009,9 +1009,9 @@ mod tests {
         assert_eq!(both.data_root(), Some(&PathBuf::from("/var/lib/x")));
     }
 
-    /// CLT-installed-service-capped-log: interactivity is something the operator asks for. Every invocation that existed
+    /// CLT-installed-service-and-layout: interactivity is something the operator asks for. Every invocation that existed
     /// before this flag keeps meaning what it meant.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn install_is_not_interactive_unless_asked() {
         let quiet = parse(&["client", "service", "install"]);
@@ -1085,9 +1085,9 @@ mod tests {
         }
     }
 
-    /// CLT-msi-enrols-in-one-step §3: `--no-wait` rides the non-interactive install, off by
+    /// CLT-install-and-uninstall §13: `--no-wait` rides the non-interactive install, off by
     /// default, and is refused beside `--interactive`, which waits for the operator by asking.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn install_leaves_the_enrolment_to_the_service_only_when_told() {
         let waiting = install(&[
@@ -1118,9 +1118,9 @@ mod tests {
         );
     }
 
-    /// SEC-bootstrap-certificates-and-enrolment §17: a packaged install passes the answer it collected. The endpoint is not
+    /// SEC-enrolment-bootstrap-or-token §28: a packaged install passes the answer it collected. The endpoint is not
     /// validated here — the loader's own rule does that, once, in `config::init`.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn install_takes_an_endpoint_without_a_terminal() {
         let told = parse(&[
@@ -1145,7 +1145,7 @@ mod tests {
 
     /// The two ways of writing the first configuration cannot both be asked for: one blocks on a
     /// terminal and the other exists precisely because there is none.
-    /// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_endpoint_and_interactive_are_refused_together() {
         let err = Cli::try_parse_from([
@@ -1203,7 +1203,7 @@ mod tests {
     }
 
     /// The default value of `--config` must not be mistaken for a path someone chose: it decides
-    /// whether `install` writes into the install root or where the operator pointed (CLT-installed-service-capped-log).
+    /// whether `install` writes into the install root or where the operator pointed (CLT-installed-service-and-layout).
     #[test]
     fn a_named_config_is_told_apart_from_the_default() {
         let default = parse_from(["client", "service", "install"]).expect("parse");
@@ -1366,8 +1366,8 @@ mod tests {
 
     /// The token rides `--endpoint` as the proxy does: `--enrolment-token-file` and
     /// `--enrolment-endpoint` stand together, need the endpoint, and are no questionnaire's
-    /// (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn install_takes_the_enrolment_token_beside_the_endpoint() {
         let base = [

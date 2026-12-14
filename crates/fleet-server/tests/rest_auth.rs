@@ -168,7 +168,7 @@ async fn the_ui_and_the_api_docs_are_guarded_too() {
 
 /// The half that must NOT change: guarding the operator's plane locks nothing out of the fleet's.
 /// An Agent carries no operator credential, and a Client downloading a package carries none either
-/// (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional) — so a rollout keeps working.
+/// (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional) — so a rollout keeps working.
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn the_agent_plane_is_untouched_by_the_operator_credential() {

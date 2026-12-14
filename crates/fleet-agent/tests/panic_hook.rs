@@ -1,4 +1,4 @@
-//! A panic ends the Client's process, logged first (CLT-panic-ends-the-client).
+//! A panic ends the Client's process, logged first (CLT-panic-logged-ended-reported).
 //!
 //! The program under test is this test binary, run again as a child: [`panicking_client`] sets up
 //! what `main` sets up first, the panic hook and the log file, on the daemon's runtime, and panics
@@ -76,8 +76,8 @@ fn log_of(dir: &Path) -> String {
 
 /// A panic in a task the runtime runs is written to the log file with its message, its place and
 /// its thread, and ends the process with exit code 101 at once: the Client does not run on without
-/// the task (CLT-panic-ends-the-client §1 to §3).
-/// Verifies: CLT-panic-ends-the-client
+/// the task (CLT-panic-logged-ended-reported §1, §2 and §4).
+/// Verifies: CLT-panic-logged-ended-reported
 #[test]
 fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -104,8 +104,9 @@ fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
 
 /// A Client on probation after a self-update that panics ends without committing the new
 /// version, and the next start counts the run as a failed attempt: the marker's attempts go up
-/// with each run that panics (CLT-panic-ends-the-client §3, CLT-self-update-one-lifecycle §27).
-/// Verifies: CLT-panic-ends-the-client, CLT-self-update-one-lifecycle
+/// with each run that panics (CLT-panic-logged-ended-reported §4, CLT-self-update-one-lifecycle
+/// §27).
+/// Verifies: CLT-panic-logged-ended-reported, CLT-self-update-one-lifecycle
 #[test]
 fn a_panic_on_probation_counts_as_a_failed_attempt() {
     // Beside this test binary, so that the new version's program is a hard link to it.
@@ -154,8 +155,8 @@ fn a_panic_on_probation_counts_as_a_failed_attempt() {
 /// A run that knows its state directory leaves a record of its panic there: the time, the
 /// version, the place, the thread, and the message cut at 256 bytes on a character's boundary.
 /// It replaces an earlier record. A record that cannot be written does not keep the process from
-/// ending with 101 (CLT-panic-reported-after-restart §1, §4).
-/// Verifies: CLT-panic-reported-after-restart
+/// ending with 101 (CLT-panic-logged-ended-reported §3, §8).
+/// Verifies: CLT-panic-logged-ended-reported
 #[test]
 fn a_panic_leaves_a_record_in_the_state_directory() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -214,9 +215,9 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
 /// The Client binary itself installs the hook: a panic on its main thread, once the run knows its
 /// state directory, leaves its record there. The panic is the program's own: its last line of
 /// stderr goes to a pipe nobody reads, and printing it panics. Without the hook the process ends
-/// with 101 all the same, and leaves no record (CLT-panic-ends-the-client §1,
-/// CLT-panic-reported-after-restart §1).
-/// Verifies: CLT-panic-ends-the-client, CLT-panic-reported-after-restart
+/// with 101 all the same, and leaves no record (CLT-panic-logged-ended-reported §1,
+/// CLT-panic-logged-ended-reported §3).
+/// Verifies: CLT-panic-logged-ended-reported
 #[test]
 fn the_client_binary_records_a_panic_of_its_own() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -4,7 +4,7 @@
 //! by it and never by the connection, so it gets a real type here instead of `Vec<u8>` scattered
 //! through both crates.
 
-// CLT-modes-and-gateway.
+// CLT-modes-and-gateway-bounds.
 
 use std::fmt;
 

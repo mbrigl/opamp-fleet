@@ -1,9 +1,9 @@
-//! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-agent-plane-ml-dsa-chains §4, §16 to §18): the
+//! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-post-quantum-hybrid §33, §45 to §47): the
 //! ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate, built with
 //! `hivevm_pki::ml_dsa` on its subject and name types and written as its PEM, in the shapes the
 //! classical ones have (OPS-operator-program-fleetctl §9, §10, §13 and §18). The module stands in
 //! every build; in a build without ML-DSA-65, `hivevm-pki` makes no key, and `run` refuses every
-//! ML-DSA option before it reaches here (DEV-post-quantum-in-tls-pki §4, §5).
+//! ML-DSA option before it reaches here (SEC-post-quantum-hybrid §4, §5).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -103,7 +103,7 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
     })
 }
 
-/// An ML-DSA-65 server certificate of `ca` (OPS-operator-program-fleetctl §10, §13; SEC-agent-plane-ml-dsa-chains
+/// An ML-DSA-65 server certificate of `ca` (OPS-operator-program-fleetctl §10, §13; SEC-post-quantum-hybrid
 /// §17): every name and both loopback addresses in its SAN, its role in its subject, the CA's O
 /// and OU unless `organization` replaces either, and a life that never reaches past the CA's end.
 pub(super) fn server_certificate(

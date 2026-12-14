@@ -2,7 +2,7 @@
 #
 # Installs, starts, kills, restarts, updates, stops, and uninstalls the Client as a real service on the
 # platform it runs on, with the process account of CLT-accounts-network-and-sysusers and the enrolment of the install
-# (SEC-bootstrap-certificates-and-enrolment §19); .github/workflows/service-smoke.yml says per platform what that asserts.
+# (SEC-enrolment-bootstrap-or-token §30); .github/workflows/service-smoke.yml says per platform what that asserts.
 # The 'smoke' job runs it on Windows, Linux, and macOS. It registers services and accounts on the
 # machine, so it runs on a throwaway one only: in a CI run (CI=true), or where
 # FLEET_SMOKE_THROWAWAY=1 says the machine is one. Elsewhere it says so and skips.

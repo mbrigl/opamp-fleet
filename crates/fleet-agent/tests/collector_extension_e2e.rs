@@ -56,8 +56,8 @@ fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
 /// The extension's report reaches the Server on its Supervisor's Agent, but only its `service.*`
 /// attributes do: where the Agent runs and what kind of Agent it is stay the Supervisor's word,
 /// and so does the Agent's type, whatever `dist.name` the Collector states.
-/// Verifies: CLT-agent-and-gateway-measures
-// Verifies: G-16, CLT-modes-and-gateway
+/// Verifies: CLT-client-measures
+// Verifies: G-16, CLT-modes-and-gateway-bounds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_agent() {
     hivevm_tls::install_ring_provider();
@@ -167,12 +167,12 @@ async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_
                 string_attr("service.instance.id", "the-extensions-own-id"),
                 string_attr("service.instance.name", "the-extensions-own-name"),
                 // A `dist.name` that is not the block's type, which the Supervisor drops
-                // (CLT-agent-and-gateway-measures).
+                // (CLT-client-measures).
                 string_attr("service.name", "otelcol-contrib"),
                 string_attr("service.version", "0.142.0"),
             ],
             // And, as a process the Supervisor does not vouch for may, another host and the
-            // attribute only a Client's own Agent reports (CLT-agent-and-gateway-measures).
+            // attribute only a Client's own Agent reports (CLT-client-measures).
             non_identifying_attributes: vec![
                 string_attr("host.name", "elsewhere"),
                 string_attr("supervisor.kind.collector", "true"),

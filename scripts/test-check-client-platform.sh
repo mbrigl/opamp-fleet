@@ -2,7 +2,7 @@
 #
 # Self-test of the crates scripts/check-client-platform.sh tests on macOS and Windows, and of the
 # runs of the default build of hivevm-pki and hivevm-tls.
-# Verifies: DEV-post-quantum-in-tls-pki
+# Verifies: SEC-post-quantum-hybrid
 #
 # Each case writes a Cargo workspace of empty library crates under a temporary directory and runs
 # the check with --list against it, which prints the crates it would test and runs nothing. The
@@ -142,7 +142,7 @@ check "this workspace's list holds only crates under crates/" test -z "$outside"
 [[ -z "$outside" ]] || echo "    outside crates/:$outside" >&2
 
 # The check names the post-quantum feature of no crate: the products' development dependencies
-# turn it on in hivevm-pki and hivevm-tls in every build of all targets (DEV-post-quantum-in-tls-pki
+# turn it on in hivevm-pki and hivevm-tls in every build of all targets (SEC-post-quantum-hybrid
 # §6).
 check "the check names no crate's post-quantum feature" \
   test "$(grep -c '/post-quantum' "$CHECK")" -eq 0

@@ -1,6 +1,6 @@
-//! Entry point: parse the CLI (CLT-installed-service-capped-log) and hand off — `run` to the daemon runtime, the
+//! Entry point: parse the CLI (CLT-installed-service-and-layout) and hand off — `run` to the daemon runtime, the
 //! `service` verbs to the cross-platform lifecycle. The daemon loads `supervisor.toml`, restores the
-//! Agent's identity, and runs the transport the endpoint selects (SEC-tls13-bounded-input-capped-waits) until stopped.
+//! Agent's identity, and runs the transport the endpoint selects (SEC-tls13-transports-bounded) until stopped.
 
 use std::path::{Path, PathBuf};
 
@@ -13,11 +13,11 @@ use fleet_agent::service::{enrol, layout, manager, run_as, windows_rights, Servi
 fn main() {
     // A panic on any thread is logged and ends the process with exit code 101, so the service
     // manager restarts the Client rather than leave it running without the task that panicked
-    // (CLT-panic-ends-the-client). First, so that it covers everything below.
+    // (CLT-panic-logged-ended-reported). First, so that it covers everything below.
     fleet_agent::observability::logging::install_panic_hook();
     // Every process of the program keeps itself out of core dumps before it does anything else:
     // before its command line is parsed, before its log is set up, and before it reads a secret
-    // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches
+    // (SEC-client-secrets-kept-close). Not dumpable on Linux, so no process of its account reaches
     // into it either; the second service does not listen where that mark is not set
     // (CLT-accounts-network-and-sysusers §19). What fails is logged once the log is up, below.
     fleet_agent::platform::process_marks::mark();
@@ -32,8 +32,8 @@ fn main() {
         );
     }
     // stderr as always, plus two empty slots the OTLP exporters are dropped into once the Server
-    // names a destination: the log bridge for events (CLT-agent-and-gateway-measures) and the span layer for traces
-    // (CLT-agent-and-gateway-measures). Both have to exist from the start: `tracing` takes one subscriber for the
+    // names a destination: the log bridge for events (CLT-client-measures) and the span layer for traces
+    // (CLT-client-measures). Both have to exist from the start: `tracing` takes one subscriber for the
     // process, and it is installed long before any destination is known.
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
@@ -42,7 +42,7 @@ fn main() {
     let (bridge, bridge_handle) = tracing_subscriber::reload::Layer::new(None);
     fleet_agent::observability::telemetry::hold_log_bridge(bridge_handle);
     // The filter is a slot too: the Server raises the level for a bounded time, for every layer
-    // below it alike (CLT-log-level-raised-remotely).
+    // below it alike (CLT-supervisor-set-and-log-level).
     let (start, directives) = fleet_agent::observability::logging::start_filter();
     let (filter, filter_handle) = tracing_subscriber::reload::Layer::new(start);
     fleet_agent::observability::logging::hold_filter(filter_handle, directives);
@@ -59,7 +59,7 @@ fn main() {
             tracing_subscriber::fmt::layer()
                 .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())),
         )
-        // The log file (CLT-installed-service-capped-log), which discards everything until a service run opens it — the
+        // The log file (CLT-installed-service-and-layout), which discards everything until a service run opens it — the
         // state directory is not known until the command line is parsed, a few lines below. No
         // colour: this one is read with a pager, not a terminal.
         .with(
@@ -70,13 +70,13 @@ fn main() {
         .init();
     fleet_agent::platform::process_marks::log_failures();
 
-    // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
+    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system library.
     hivevm_tls::install_ring_provider();
 
     let cli::Parsed { cli, config_named } = cli::parse();
     let result = match cli.command {
         // A bare invocation defaults to `run`, preserving the pre-subcommand contract.
-        // A bare invocation is a person at a terminal, so it writes no log file (CLT-installed-service-capped-log).
+        // A bare invocation is a person at a terminal, so it writes no log file (CLT-installed-service-and-layout).
         None => runtime::run_foreground(RunSpec {
             config_path: cli.config,
             state_dir: cli.state_dir,
@@ -121,7 +121,7 @@ fn main() {
 }
 
 /// `audit verify`: walks the audit record of the state directory that `--state-dir` names, or else
-/// the configuration (SEC-client-audit-record-chained §5). A break is an error, so the process
+/// the configuration (SEC-audit-records-chained §22). A break is an error, so the process
 /// exits 1 naming it.
 fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), String> {
     let state_dir = match state_dir {
@@ -142,7 +142,7 @@ fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), Stri
 }
 
 /// `run`: the foreground daemon — except under the Windows SCM, where the hidden `--service`
-/// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-capped-log). The runtime (or
+/// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-and-layout). The runtime (or
 /// the shim) owns the tokio runtime; `main` stays synchronous.
 fn run_command(spec: RunSpec, args: cli::RunArgs) -> Result<(), String> {
     // The second service (CLT-accounts-network-and-sysusers): it reads neither the configuration nor the state directory.
@@ -164,7 +164,7 @@ fn agents_service(socket: &Path, client_uid: u32) -> Result<(), String> {
     use fleet_agent::supervisor::channel::{run_service, Served};
     if run_service(socket, client_uid)? == Served::Superseded {
         // Non-zero, as the Client's own exit for an update is: the service manager restarts only
-        // a service that failed (CLT-installed-service-capped-log §17).
+        // a service that failed (CLT-installed-service-and-layout §17).
         std::process::exit(update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
@@ -176,7 +176,7 @@ fn agents_service(pipe: &Path, client: fleet_agent::platform::win32::Sid) -> Res
     fleet_agent::service::windows::run_agents_as_service(pipe, client)
 }
 
-/// Dispatch a `service` verb (CLT-installed-service-capped-log).
+/// Dispatch a `service` verb (CLT-installed-service-and-layout).
 fn service_command(
     config_path: &Path,
     config_named: bool,
@@ -199,10 +199,10 @@ fn service_command(
                 }
             }
             // Found while the registration still names the configuration and the state directory,
-            // and guarded before anything is stopped (CLT-uninstall-purges-guarded-roots §7).
+            // and guarded before anything is stopped (CLT-install-and-uninstall §29).
             let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
             // Where a bootstrap identity an install left may lie, found while the registration
-            // still names it (CLT-msi-enrols-in-one-step §4).
+            // still names it (CLT-install-and-uninstall §14).
             // One that cannot be found stops no uninstall.
             let left_in =
                 manager::installed_state_dir(args, config_named.then_some(config_path), state_dir)
@@ -224,8 +224,8 @@ fn service_command(
             )?;
             // The decrypted key of a bootstrap identity, and the copy of an enrolment token,
             // outlive no install: a host whose request was never approved keeps nothing of them
-            // once the service is gone (SEC-enrolment-by-token §6). A purge removed them with the
-            // state directory already.
+            // once the service is gone (SEC-enrolment-bootstrap-or-token §31). A purge removed them
+            // with the state directory already.
             if let Some(state_dir) = &left_in {
                 if enrol::forget_left_in(state_dir)? {
                     println!(
@@ -286,7 +286,7 @@ fn complete_withdrawal(
     kept: &[(fleet_agent::service::withdrawal::Part, &str)],
 ) -> Result<(), String> {
     // The layout root is among the roots the record names, and every directory of them is held
-    // across all the walks, not opened anew for each account (CLT-layout-root-held-on-windows). A
+    // across all the walks, not opened anew for each account (CLT-installed-service-and-layout). A
     // file the record names is walked as it is; a root that cannot be held is walked by none.
     let mut held = Vec::new();
     for root in &pending.roots {
@@ -412,9 +412,9 @@ fn uninstall(level: ServiceLevel) -> Result<(), String> {
     manager::uninstall(level)
 }
 
-/// `service install`: write the configuration if asked to (CLT-installed-service-capped-log), validate it, lay out the
+/// `service install`: write the configuration if asked to (CLT-installed-service-and-layout), validate it, lay out the
 /// versioned install at the chosen root, and register the service against the `current` pointer
-/// (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
+/// (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
 fn install(
     config_path: &Path,
     config_named: bool,
@@ -426,16 +426,16 @@ fn install(
     // Ask whether this process may register a service at all, before the first thing is written.
     // On Windows the SCM refuses a non-elevated process and nothing here can raise its own rights,
     // while `%ProgramData%` happily takes the layout — so without this the install staged a version
-    // and swung `current` at it and only then failed (CLT-installed-service-capped-log: fail with a clear message).
+    // and swung `current` at it and only then failed (CLT-installed-service-and-layout: fail with a clear message).
     windows_rights::ensure_can_register(level)?;
     // One install at a time: two would rewrite the record of what is left to finish over each
     // other.
     #[cfg(windows)]
     let _held = hold_install_lock()?;
 
-    // Two roots and two flags (CLT-installed-service-capped-log §12). The executable layout and the data default to
+    // Two roots and two flags (CLT-installed-service-and-layout §12). The executable layout and the data default to
     // different places on Linux at system scope — and only there — because systemd may not execute
-    // from `/var/lib` under SELinux. `--root` alone keeps CLT-installed-service-capped-log's meaning and collapses both
+    // from `/var/lib` under SELinux. `--root` alone keeps CLT-installed-service-and-layout's meaning and collapses both
     // halves into the one directory the operator named, whose labeling and permissions are then
     // the operator's business; `--data-root` names the other half when they must stay apart.
     let (layout_root, data_root) = match (&args.root, &args.data_root) {
@@ -450,8 +450,8 @@ fn install(
             manager::default_root(level)?,
         ),
     };
-    // Where the state directory comes from (CLT-installed-service-capped-log §14): `--state-dir`, else the existing
-    // registration — so an upgrade keeps it (CLT-installed-service-capped-log §13) — and only then the configuration,
+    // Where the state directory comes from (CLT-installed-service-and-layout §14): `--state-dir`, else the existing
+    // registration — so an upgrade keeps it (CLT-installed-service-and-layout §13) — and only then the configuration,
     // which the service's account may rewrite, and from that only beneath these roots.
     let roots = layout::Roots {
         named: state_dir_named.map(absolute).transpose()?,
@@ -528,7 +528,7 @@ fn install(
     // Everything baked into the unit is absolute: a service's working directory is `/` or
     // `System32`, so a relative path would silently point nowhere. An operator who named no path
     // gets one inside the install root rather than one resolved against this shell's working
-    // directory, which the service manager will not share (CLT-installed-service-capped-log).
+    // directory, which the service manager will not share (CLT-installed-service-and-layout).
     let config_path = if config_named {
         absolute(config_path)?
     } else {
@@ -536,9 +536,9 @@ fn install(
     };
 
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
-    // or in the directory `--fleet-files` names (SEC-bootstrap-certificates-and-enrolment §14).
+    // or in the directory `--fleet-files` names (SEC-enrolment-bootstrap-or-token §25).
     // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
-    // (CLT-msi-enrols-in-one-step §1).
+    // (CLT-install-and-uninstall §11).
     let beside = match &args.fleet_files {
         Some(dir) => config::init::Beside::in_named_dir(&absolute(dir)?)?,
         None => config::init::Beside::the_program(),
@@ -555,7 +555,7 @@ fn install(
         })
         .transpose()?;
     // Not asked, the bootstrap identity found enrols a Client that holds no issued certificate,
-    // over TLS (SEC-bootstrap-certificates-and-enrolment §18) — decided, and a `bootstrap.p12` opened, before anything is
+    // over TLS (SEC-enrolment-bootstrap-or-token §29) — decided, and a `bootstrap.p12` opened, before anything is
     // written, against the file this install is about to write or keep.
     let unasked = if args.interactive {
         None
@@ -574,7 +574,7 @@ fn install(
         )?
     };
     // A token and a bootstrap identity found are two ways in; the install takes one
-    // (SEC-enrolment-by-token §6).
+    // (SEC-enrolment-bootstrap-or-token §31).
     if let (Some(_), Some(bootstrap)) = (&args.enrolment_token_file, &unasked) {
         return Err(format!(
             "--enrolment-token-file and the bootstrap identity {} name two ways in: remove the \
@@ -585,7 +585,7 @@ fn install(
     // Held from the first write to the last, so the account cannot swap the data root for a link
     // while this privileged run writes into it (CLT-accounts-network-and-sysusers). The layout root
     // likewise: every step beneath it goes through the one handle held here
-    // (CLT-layout-root-held-on-windows).
+    // (CLT-installed-service-and-layout).
     let mut held_root = hold_data_root(&data_root)?;
     let held_layout = hold_layout(&layout_root)?;
     let mut written = config::init::Written::default();
@@ -597,10 +597,10 @@ fn install(
             password.as_deref().map(String::as_str),
         )?;
     } else if let Some(endpoint) = &args.endpoint {
-        // The same file, from an answer given rather than asked for (SEC-bootstrap-certificates-and-enrolment): this is the branch
+        // The same file, from an answer given rather than asked for (SEC-enrolment-bootstrap-or-token): this is the branch
         // the MSI's custom action and a `%post` script take. The self-update consent travels with
         // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
-        // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
+        // and the verification key beside the program (SEC-enrolment-bootstrap-or-token §28).
         let self_update = !args.no_self_update;
         // The proxy rides along, into a file this install creates, and its password file is
         // copied beside it (CLT-proxy-tunnel-in-fleet-transport §10).
@@ -616,7 +616,7 @@ fn install(
         });
         // So does the enrolment token: `[enrolment]` names its copy in the state directory the
         // service runs with, and the token is read once, before anything is written, as the
-        // administrator's file (SEC-enrolment-by-token §6).
+        // administrator's file (SEC-enrolment-bootstrap-or-token §31).
         let enrolment = args
             .enrolment_endpoint
             .as_deref()
@@ -671,7 +671,7 @@ fn install(
     let state_dir = config.service_state_dir(&roots)?;
     let state_dir_source = config.service_state_dir_source(&roots);
     config.state_dir.clone_from(&state_dir);
-    // A registration an earlier install wrote is kept wherever it points (CLT-installed-service-capped-log §14), and
+    // A registration an earlier install wrote is kept wherever it points (CLT-installed-service-and-layout §14), and
     // that install may have taken it from a file the service's account had rewritten. Said, so an
     // operator who did not choose it sees it on every upgrade.
     if roots.named.is_none()
@@ -811,9 +811,9 @@ fn install(
             }
             written.bootstrap = Some(bootstrap);
         }
-        // Before anything is staged or registered (CLT-installed-service-capped-log §26): an enrolment that is stopped
+        // Before anything is staged or registered (CLT-installed-service-and-layout §26): an enrolment that is stopped
         // leaves the answered file and nothing else. With `--no-wait` the identity opened is left in
-        // the state directory instead, and the service enrols with it (CLT-msi-enrols-in-one-step §3).
+        // the state directory instead, and the service enrols with it (CLT-install-and-uninstall §13).
         let left = if args.no_wait {
             enrol::leave(&config, &written, &[&data_root, &layout_root])?
         } else {
@@ -822,8 +822,8 @@ fn install(
         };
         // The token this run answered goes into the state directory, after the cut on Windows
         // and before the hand-over. The install starts no service for it
-        // (CLT-accounts-network-and-sysusers §9, CLT-msi-enrols-in-one-step §3): the service enrols
-        // with it once the operator starts it (SEC-enrolment-by-token §6).
+        // (CLT-accounts-network-and-sysusers §9, CLT-install-and-uninstall §13): the service enrols
+        // with it once the operator starts it (SEC-enrolment-bootstrap-or-token §31).
         if let Some(token) = &written.enrolment_token {
             let copy = enrol::leave_token(&config, token)?;
             println!(
@@ -835,7 +835,7 @@ fn install(
         }
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
-        // the service refuses to run until the file names one (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Said loudly
+        // the service refuses to run until the file names one (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers). Said loudly
         // here. A Client left a bootstrap identity holds one once the service has enrolled.
         if left {
             println!(
@@ -917,7 +917,7 @@ fn install(
             process.share_layout(&held_layout.layout().versions_dir())?;
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
-        // A Client left a bootstrap identity starts, to enrol with it (CLT-msi-enrols-in-one-step
+        // A Client left a bootstrap identity starts, to enrol with it (CLT-install-and-uninstall
         // §3).
         #[cfg(unix)]
         if halted.is_some() || left {
@@ -1052,7 +1052,7 @@ fn agents_spec(
 }
 
 /// `service config`: the questionnaire of `install --interactive` against an installed Client, and
-/// its enrolment when it holds no certificate yet — registering nothing (CLT-installed-service-capped-log §23).
+/// its enrolment when it holds no certificate yet — registering nothing (CLT-installed-service-and-layout §23).
 fn configure(
     config_path: &Path,
     config_named: bool,
@@ -1081,10 +1081,10 @@ fn configure(
     };
     // Held while this privileged run writes into it, as `install` holds it
     // (CLT-accounts-network-and-sysusers), and the layout root with it, where a state directory
-    // beneath it is written (CLT-layout-root-held-on-windows).
+    // beneath it is written (CLT-installed-service-and-layout).
     let _held_root = hold_data_root(&data_root)?;
     let _held_layout = hold_layout(&roots.layout)?;
-    // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-capped-log, out of scope).
+    // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-and-layout, out of scope).
     let written = ask(&config_path, &roots, &config::init::Beside::default(), None)?;
 
     let mut config = ClientConfig::load_held(&config_path)?;
@@ -1092,7 +1092,7 @@ fn configure(
     config.state_dir.clone_from(&state_dir);
     enrol::run(&config, &written, &[&data_root, &roots.layout])?;
     // A token answered goes into the state directory; the service enrols with it once restarted
-    // (SEC-enrolment-by-token §6).
+    // (SEC-enrolment-bootstrap-or-token §31).
     if let Some(token) = &written.enrolment_token {
         let copy = enrol::leave_token(&config, token)?;
         println!("copied the enrolment token to {}", copy.display());
@@ -1127,7 +1127,7 @@ fn configure(
 
 /// The questionnaire against the file at `config_path`, offering what it holds and asking for the
 /// bootstrap identity only while the service's state directory holds no issued certificate
-/// (CLT-installed-service-capped-log §24 and SEC-bootstrap-certificates-and-enrolment §16). That directory is decided, and refused, before anything is asked.
+/// (CLT-installed-service-and-layout §24 and SEC-enrolment-bootstrap-or-token §27). That directory is decided, and refused, before anything is asked.
 fn ask(
     config_path: &Path,
     roots: &layout::Roots,
@@ -1162,7 +1162,7 @@ fn hold_data_root(data_root: &Path) -> Result<Option<hivevm_nofollow::HeldDir>, 
 }
 
 /// The layout root, held as the data root is ([`hold_data_root`]) where it exists already; `None`
-/// where it does not yet (CLT-layout-root-held-on-windows).
+/// where it does not yet (CLT-installed-service-and-layout).
 fn hold_layout(layout_root: &Path) -> Result<Option<layout::HeldLayout>, String> {
     if std::fs::symlink_metadata(layout_root)
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)

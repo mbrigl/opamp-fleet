@@ -172,7 +172,7 @@ fn report(uid: &[u8], sequence_num: u64) -> AgentToServer {
     }
 }
 
-/// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-bounded-input-capped-waits); install the one every
+/// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-transports-bounded); install the one every
 /// binary installs, once, even though these exchanges are plaintext.
 fn client() -> reqwest::Client {
     hivevm_tls::install_ring_provider();
@@ -371,7 +371,7 @@ async fn a_websocket_carries_replies_and_pushes() {
 
 /// A session blocked in a send to a peer that reads nothing ends once its outbound side cuts it:
 /// the message in flight is reported unsent, and the connection closes.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
     const LARGE: usize = 1 << 20;
@@ -624,7 +624,7 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
 /// `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut`. It decides
 /// `close_or_cut`, which all three closes share. The `1001` and `1008` call sites are then not
 /// tested on Windows.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+/// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[cfg_attr(
     windows,
@@ -657,7 +657,7 @@ async fn an_oversized_websocket_message_is_closed_with_1009() {
 /// unread when it closes. It closes the connection gracefully all the same: the peer reads the
 /// `1009` close and then the end of the stream, not a reset. A socket dropped with unread data is
 /// reset, and on Windows the reset discards the close frame the peer has not read yet.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn an_oversized_message_left_unread_is_answered_by_a_graceful_close() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

@@ -97,8 +97,8 @@ fn the_server_signs_with_what_token_init_made() {
 
 /// With `--ml-dsa`, `pki init --ca-keys-on-token` and then `pki token-init` leave the classical
 /// client CA's key on the token and the ML-DSA client CA as files beside `client-cas.pem`, and a
-/// Server configured from both fragments starts on them (SEC-agent-plane-ml-dsa-chains §16).
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Server configured from both fragments starts on them (SEC-post-quantum-hybrid §45).
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
     let Some(test) = token::TestToken::named() else {

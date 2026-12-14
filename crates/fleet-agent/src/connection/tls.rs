@@ -1,4 +1,4 @@
-//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits,
+//! Which TLS material the Client uses (SEC-tls13-transports-bounded,
 //! SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
 //! [`ClientTls`] (DEV-ten-crates-drivers-apart).
 //!
@@ -27,10 +27,10 @@ pub const PENDING_KEY_FILE: &str = "client-key.pending.pem";
 /// swap cut short is completed at the next start rather than leaving a mismatched pair.
 pub const PENDING_CERT_FILE: &str = "client-cert.pending.pem";
 /// The request in flight, re-sent unchanged until it is answered — the enrolment queue knows a
-/// request by its public key (SEC-bootstrap-certificates-and-enrolment §9).
+/// request by its public key (SEC-enrolment-bootstrap-or-token §14).
 pub const PENDING_CSR_FILE: &str = "client-csr.pending.pem";
 /// The certificate of the bootstrap identity `service install --no-wait` opened and left the
-/// service to enrol with (CLT-msi-enrols-in-one-step §3), deleted once the issued certificate is
+/// service to enrol with (CLT-install-and-uninstall §13), deleted once the issued certificate is
 /// stored.
 pub const LEFT_CERT_FILE: &str = "bootstrap-cert.left.pem";
 /// The private key of [`LEFT_CERT_FILE`], with the access of [`ISSUED_KEY_FILE`].
@@ -79,10 +79,10 @@ pub fn client_tls_for(
             })
         }
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
-        // Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15); the issued one outranks both.
+        // Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26); the issued one outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
             // `hivevm-opamp` takes the key as its own buffer: the copy is made here, and it is not
-            // locked (SEC-secrets-wiped-client-copies-locked).
+            // locked (SEC-client-secrets-kept-close).
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
                 key_pem: Zeroizing::new(bootstrap.key_pem.to_vec()),
@@ -105,7 +105,7 @@ pub fn client_tls_for(
         },
     };
     // The end of the certificate in force, kept as it is loaded; a candidate is not in force yet
-    // (CLT-certificate-expiry-measured §3).
+    // (CLT-client-measures §27).
     if let (None, Some(identity)) = (candidate_cert, &identity) {
         crate::connection::csr::keep_end(
             &crate::observability::telemetry::CERTIFICATES,
@@ -124,7 +124,7 @@ pub fn client_tls_for(
 /// anchor the trust holds. Only a connection that clause 11 exempts may take it: the Client's own
 /// telemetry, which only sends outward, and a package download from a third-party mirror, whose
 /// package the hybrid signatures protect; the Client has no mirror path yet
-/// (SEC-agent-plane-ml-dsa-chains §11). A connection to the Server's origin takes
+/// (SEC-post-quantum-hybrid §40). A connection to the Server's origin takes
 /// [`client_tls`]. Reads no identity, so a client certificate that cannot be read does not stop it.
 ///
 /// # Errors
@@ -159,7 +159,7 @@ pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, Stri
 
 /// A PEM file holding a private key, parsed here so that a bad one is named by its path. The key
 /// is held, and parsed, in buffers wiped when they are dropped
-/// (SEC-secrets-wiped-client-copies-locked).
+/// (SEC-client-secrets-kept-close).
 pub(crate) fn key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     key_in(path, read(path)?)
 }
@@ -186,7 +186,7 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 pub(crate) const MAX_PEM_BYTES: u64 = 1 << 20;
 
 /// The bytes of the regular file at `path`, of at most [`MAX_PEM_BYTES`], in a buffer wiped when
-/// it is dropped (SEC-secrets-wiped-client-copies-locked). The error says why, and leaves naming
+/// it is dropped (SEC-client-secrets-kept-close). The error says why, and leaves naming
 /// the file to the caller.
 ///
 /// Anything but a regular file is refused before it is opened, and again by what was opened, so
@@ -261,9 +261,9 @@ mod tests {
     }
 
     /// A `bootstrap.p12` opens to PEM in memory and stands in for the configured identity until
-    /// the Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15). The bound its read is held to is
+    /// the Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26). The bound its read is held to is
     /// `config::init`'s, tested there.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {
         use hivevm_pki::pkcs12::OpenError;
@@ -328,7 +328,7 @@ mod tests {
     /// The Client's secrets are held in buffers wiped when they are dropped: the key a
     /// `bootstrap.p12` opens to, a key file and a bootstrap password.
     /// Were any of them a plain buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
         use fleet_core::identity::BootstrapIdentity;
@@ -366,7 +366,7 @@ mod tests {
     /// the Supervisor Endpoint token from the Endpoint to the Runner, the `[proxy]` password, and
     /// the enrolment token the running Client reads.
     /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
         use crate::config::HeldBootstrapIdentity;

@@ -1,5 +1,5 @@
 //! The ML-DSA-65 verification of `hivevm_pki`, which `hivevm_tls`'s verification algorithm takes
-//! (SEC-agent-plane-ml-dsa-chains §1, §3), over the public key, the message and the signature a
+//! (SEC-post-quantum-hybrid §30, §32), over the public key, the message and the signature a
 //! peer chose: a certificate's and a CertificateVerify's. The input is a public key's 1 952
 //! bytes, a signature's 3 309 and the message; a shorter input is a shorter key or signature,
 //! which never verifies. A signature that verifies does not verify for another message.

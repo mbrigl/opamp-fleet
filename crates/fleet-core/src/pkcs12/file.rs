@@ -1,4 +1,4 @@
-//! The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment §4 and §15), sealed and
+//! The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token §4 and §26), sealed and
 //! opened by the codec of `hivevm-pki` under this project's rules: [`ITERATIONS`] for the
 //! encryption and the MAC, and [`MAX_FILE_BYTES`] as the most a file holds
 //! (DEV-ten-crates-drivers-apart §17). The codec holds every file to the family of clause 4 before
@@ -29,7 +29,7 @@ pub fn seal(
 }
 
 /// The certificate and key in the bootstrap file `bytes`, under `password`
-/// (SEC-bootstrap-certificates-and-enrolment §15). A file over [`MAX_FILE_BYTES`] is refused
+/// (SEC-enrolment-bootstrap-or-token §26). A file over [`MAX_FILE_BYTES`] is refused
 /// before it is parsed.
 ///
 /// # Errors
@@ -60,7 +60,7 @@ mod tests {
 
     const PASSWORD: &str = "correct horse battery";
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_sealed_file_opens_under_its_password_to_exactly_the_certificate_and_its_key() {
         let (certificate, key) = pair("bootstrap");
@@ -80,7 +80,7 @@ mod tests {
 
     /// The key a file opens to is held in a buffer wiped when it is dropped: were it a plain
     /// buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_key_a_file_opens_to_is_held_in_a_zeroizing_buffer() {
         fn key_of(identity: Identity) -> Zeroizing<Vec<u8>> {
@@ -98,9 +98,9 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// The file is the scheme SEC-bootstrap-certificates-and-enrolment §4 names: PBES2 with AES-256 and a SHA-256 MAC, at
+    /// The file is the scheme SEC-enrolment-bootstrap-or-token §4 names: PBES2 with AES-256 and a SHA-256 MAC, at
     /// 600 000 iterations.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_sealed_file_is_pbes2_with_aes_256_and_a_sha_256_mac() {
         let (certificate, key) = pair("bootstrap");
@@ -121,7 +121,7 @@ mod tests {
         assert!(text.contains(aes256), "AES-256-CBC");
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_file_is_refused_when_large_without_a_mac_or_not_one_key_with_its_certificate() {
         assert!(matches!(

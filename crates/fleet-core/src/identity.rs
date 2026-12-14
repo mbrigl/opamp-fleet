@@ -1,12 +1,12 @@
-//! A bootstrap certificate and its key as PEM (SEC-bootstrap-certificates-and-enrolment §15).
+//! A bootstrap certificate and its key as PEM (SEC-enrolment-bootstrap-or-token §26).
 //! Every key is held in a buffer wiped when it is dropped
-//! (SEC-secrets-wiped-client-copies-locked). A value only, so a core module of the Client
+//! (SEC-client-secrets-kept-close). A value only, so a core module of the Client
 //! may name it (DEV-ports-and-adapters); [`pkcs12`] opens one from a file.
 
 pub mod pkcs12;
 
-/// A bootstrap certificate and its key as PEM, held in memory (SEC-bootstrap-certificates-and-enrolment §15), the key in a
-/// buffer wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Its `Debug` names
+/// A bootstrap certificate and its key as PEM, held in memory (SEC-enrolment-bootstrap-or-token §26), the key in a
+/// buffer wiped when it is dropped (SEC-client-secrets-kept-close). Its `Debug` names
 /// neither.
 #[derive(Clone, PartialEq, Eq)]
 pub struct BootstrapIdentity {

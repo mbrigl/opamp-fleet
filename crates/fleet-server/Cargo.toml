@@ -1,6 +1,6 @@
 [package]
 name = "fleet-server"
-description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits)"
+description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,14 +13,14 @@ name = "server"
 path = "src/main.rs"
 
 [features]
-# PKG-signatures-hybrid-ml-dsa §14: the check of ML-DSA-65 signatures against `[packages]
+# SEC-post-quantum-hybrid §29: the check of ML-DSA-65 signatures against `[packages]
 # verification_key_ml_dsa` only in a build with this feature, off by default and on in the release
 # artifacts. Without it the key fails the start, and the signatures are still stored, offered and
 # served as bytes.
-# It also turns on the hybrid TLS key exchange of `hivevm-tls` (SEC-key-exchange-hybrid-ml-kem §7),
+# It also turns on the hybrid TLS key exchange of `hivevm-tls` (SEC-post-quantum-hybrid §13),
 # and its ML-DSA-65, so the Agent plane serves its ML-DSA-65 chain, and the ML-DSA-65 of
-# `hivevm-pki`, which signs that plane's ML-DSA-65 certificates (SEC-agent-plane-ml-dsa-chains §3).
-# It forwards and gates no code of this crate (DEV-post-quantum-in-tls-pki §3).
+# `hivevm-pki`, which signs that plane's ML-DSA-65 certificates (SEC-post-quantum-hybrid §32).
+# It forwards and gates no code of this crate (SEC-post-quantum-hybrid §3).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
 [dependencies]
@@ -78,8 +78,8 @@ object_store.workspace = true
 reqwest.workspace = true
 webpki-roots.workspace = true
 # The audit record's export as OTLP/HTTP log records
-# (SEC-append-only-audit-record §15):
-# the OpenTelemetry crates the Client's own telemetry is built on (CLT-agent-and-gateway-measures), already
+# (SEC-audit-records-chained §15):
+# the OpenTelemetry crates the Client's own telemetry is built on (CLT-client-measures), already
 # in the lock. The exporter sends through the reqwest client above, on TLS 1.3 *ring*, behind the
 # `opentelemetry-http` client trait, which drops every header the configuration does not set.
 opentelemetry.workspace = true
@@ -93,14 +93,14 @@ async-trait.workspace = true
 tokio-postgres.workspace = true
 deadpool-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
-# SEC-secrets-wiped-client-copies-locked: the CA keys, the keys sealed into a PKCS#12 file, a
+# SEC-client-secrets-kept-close: the CA keys, the keys sealed into a PKCS#12 file, a
 # bootstrap password and a Basic password before it is verified are held in buffers wiped on drop.
-# No TLS or crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
+# No TLS or crypto backend comes with it (SEC-tls13-transports-bounded).
 zeroize.workspace = true
 
 [dev-dependencies]
 # The one test build carries ML-DSA-65 and the hybrid key exchange; a test of a default build's
-# refusal passes the capability as absent (DEV-post-quantum-in-tls-pki §6).
+# refusal passes the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["post-quantum"] }
 # The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
 hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }
@@ -118,8 +118,8 @@ syn.workspace = true
 quote.workspace = true
 proc-macro2.workspace = true
 # The tests sign the ML-DSA-65 signatures the Server checks with `[packages]
-# verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6).
+# verification_key_ml_dsa` (SEC-post-quantum-hybrid §21).
 ml-dsa = { workspace = true, features = ["getrandom"] }
 # The browser tests run the bundled UI's JavaScript in headless Chromium, the one the Dev
-# Container and the runner install (DEV-ui-tests-drive-headless-chromium §1).
+# Container and the runner install (DEV-tests-nextest-events-chromium §12).
 chromiumoxide.workspace = true

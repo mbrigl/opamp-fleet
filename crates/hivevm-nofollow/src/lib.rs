@@ -30,7 +30,7 @@
 //!
 //! [`create_private_dir`] creates a directory only its owner may enter.
 
-// CLT-accounts-network-and-sysusers; SEC-secrets-wiped-client-copies-locked.
+// CLT-accounts-network-and-sysusers; SEC-client-secrets-kept-close.
 // Not `forbid(unsafe_code)`: `at` makes the `*at` system calls through `libc` on Unix, each in
 // one `unsafe` block beside the call (scripts/check-build-hardening.sh lists the crate roots that
 // forbid it, and this one is not among them).
@@ -278,7 +278,7 @@ pub fn read(path: &Path, limit: u64) -> Result<Zeroizing<Vec<u8>>, Error> {
 /// # Errors
 /// Returns an error when the file is no regular file, holds more than `limit` bytes, or cannot be
 /// read. It leaves naming the file to the caller.
-// SEC-secrets-wiped-client-copies-locked.
+// SEC-client-secrets-kept-close.
 pub fn read_opened(file: std::fs::File, limit: u64) -> Result<Zeroizing<Vec<u8>>, Error> {
     use std::io::Read as _;
     let over = || {

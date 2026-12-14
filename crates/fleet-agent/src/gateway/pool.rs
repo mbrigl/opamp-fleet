@@ -1,19 +1,21 @@
-//! The upstream Connection Pool (CLT-modes-and-gateway): *m* WebSocket connections carrying *n* Agents.
+//! The upstream Connection Pool (CLT-modes-and-gateway-bounds): *m* WebSocket connections carrying
+//! *n* Agents.
 //!
 //! Two rules do the work. The pool **grows lazily** to its configured cap — a Gateway in front of
 //! three Agents holds three connections, not ten — and an Agent is **stuck to its connection** by
 //! `instance_uid` for as long as that connection lives and the Gateway carries the Agent: while a
-//! downstream WebSocket that reported for it is open, or while its binding stands (CLT-modes-and-gateway). Its
-//! place goes the moment the Gateway stops carrying it, and its next report is placed anew.
-//! Nothing in the protocol requires the stickiness; it keeps one Agent's `sequence_num` stream and
-//! its `ReportFullState` exchanges on a single socket, which is what makes a fleet debuggable.
+//! downstream WebSocket that reported for it is open, or while its binding stands
+//! (CLT-modes-and-gateway-bounds). Its place goes the moment the Gateway stops carrying it, and its
+//! next report is placed anew. Nothing in the protocol requires the stickiness; it keeps one
+//! Agent's `sequence_num` stream and its `ReportFullState` exchanges on a single socket, which is
+//! what makes a fleet debuggable.
 //!
 //! The pool is WebSocket-only, and the configuration refuses anything else at startup: a polling
 //! upstream could not carry the Server's pushes to the Agents behind the Gateway.
 //!
 //! Any live connection carries any downstream Agent: every one is opened with this Gateway's own
 //! identity and nothing else, so nothing on it depends on the peer an Agent came through
-//! (CLT-modes-and-gateway).
+//! (CLT-modes-and-gateway-bounds).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,13 +73,14 @@ impl Pool {
 
     /// Forwards one report upstream on its Agent's connection, opening or re-homing as needed.
     ///
-    /// The message is forwarded **unchanged** (CLT-modes-and-gateway): this encodes exactly what arrived.
+    /// The message is forwarded **unchanged** (CLT-modes-and-gateway-bounds): this encodes exactly
+    /// what arrived.
     pub async fn forward(&self, uid: InstanceUid, report: &AgentToServer) -> Result<(), String> {
         let frame = hivevm_opamp::frame::encode_within(report, self.limit)
             .map_err(|e| format!("cannot forward a report of {uid}: {e}"))?;
 
         // Two attempts: the assigned connection may have died between the last send and this one,
-        // and re-homing is exactly what CLT-modes-and-gateway §9 asks for.
+        // and re-homing is exactly what CLT-modes-and-gateway-bounds §9 asks for.
         let outbound = self.connection_for(uid).await?;
         if outbound
             .send(Message::Binary(frame.clone().into()))
@@ -113,7 +116,7 @@ impl Pool {
                 }
             }
             // Grow only when every existing connection already carries something, and only to the
-            // cap: the pool costs what it uses (CLT-modes-and-gateway §8).
+            // cap: the pool costs what it uses (CLT-modes-and-gateway-bounds §8).
             let live = inner
                 .connections
                 .iter()
@@ -150,12 +153,13 @@ impl Pool {
     /// Opens one upstream connection and starts its reader and writer tasks.
     async fn open(&self, uid: InstanceUid) -> Result<mpsc::Sender<Message>, String> {
         // This Gateway's own identity, and no `Authorization`: a downstream peer's is never
-        // forwarded, and nothing is sent in its place (CLT-modes-and-gateway §11, SEC-admission-bootstrap-ca-optional).
+        // forwarded, and nothing is sent in its place (CLT-modes-and-gateway-bounds §11,
+        // SEC-admission-bootstrap-ca-optional).
         let mut upstream = crate::connection::transport::connection(&self.config)?;
         upstream.max_message_size = self.limit;
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping
         // sent half-way, is taken for lost, by `hivevm-transport`'s watch; opening is bounded by
-        // `connect_websocket` (API-silent-websocket-is-ended).
+        // `connect_websocket` (SEC-tls13-transports-bounded).
         let silence = hivevm_opamp_connect::client::ws::silence_of(upstream.heartbeat);
         let socket = upstream
             .connect_websocket()
@@ -214,8 +218,9 @@ impl Pool {
                     Ok(_) => continue,
                 };
                 match hivevm_opamp::frame::decode::<ServerToAgent>(&payload, limit) {
-                    // Routing is by `instance_uid` alone (CLT-modes-and-gateway §13): a message for an Agent
-                    // this Gateway has never carried is dropped, never broadcast.
+                    // Routing is by `instance_uid` alone (CLT-modes-and-gateway-bounds §13): a
+                    // message for an Agent this Gateway has never carried is dropped, never
+                    // broadcast.
                     Ok(reply) => match InstanceUid::from_wire(&reply.instance_uid) {
                         Some(uid) => registry.deliver(uid, reply),
                         None => warn!("dropping a Server message with a malformed instance_uid"),
@@ -263,8 +268,8 @@ impl Pool {
         Ok(tx)
     }
 
-    /// Drops an Agent's assignment so the next report re-homes it (CLT-modes-and-gateway §9). Nothing is
-    /// said upstream on its behalf: it never disconnected.
+    /// Drops an Agent's assignment so the next report re-homes it (CLT-modes-and-gateway-bounds
+    /// §9). Nothing is said upstream on its behalf: it never disconnected.
     fn forget_connection_of(&self, uid: InstanceUid) {
         let mut inner = self.inner.lock().expect("pool lock");
         if let Some(index) = inner.assigned.remove(&uid) {
@@ -276,8 +281,8 @@ impl Pool {
 
     /// Releases the places of Agents no downstream connection carries any more, so a peer that
     /// keeps coming back under new `instance_uid`s grows nothing here. Nothing is said upstream on
-    /// their behalf (CLT-modes-and-gateway §10). The registry is asked under the pool's lock, so an Agent
-    /// claimed again in between keeps the place its next report is forwarded on.
+    /// their behalf (CLT-modes-and-gateway-bounds §10). The registry is asked under the pool's
+    /// lock, so an Agent claimed again in between keeps the place its next report is forwarded on.
     pub fn release(&self, uids: impl IntoIterator<Item = InstanceUid>) {
         let mut inner = self.inner.lock().expect("pool lock");
         for uid in uids {

@@ -1,4 +1,4 @@
-//! The OpAMP endpoint — both transports on one path (SEC-tls13-bounded-input-capped-waits) — and
+//! The OpAMP endpoint — both transports on one path (SEC-tls13-transports-bounded) — and
 //! the rest of the Agent plane: the package download, the Gateways' revocation list and the
 //! package floors.
 //!
@@ -8,7 +8,7 @@
 //! the Supervisor Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`]
 //! handler, which hands every decoded report to [`AgentCases`], so transport is carriage, never
 //! semantics. Every route of the plane reaches state through [`AgentCases`] alone
-//! (SRV-server-grouped-by-concern §4).
+//! (SRV-server-grouped-and-ranked §4).
 
 use std::sync::Arc;
 
@@ -43,7 +43,7 @@ const NO_LEASE: &str = "this instance holds no lease it can prove; connect again
 
 /// `401` without a challenge: the Agent plane admits by certificate, which no header can supply
 /// (SEC-admission-bootstrap-ca-optional §1), and the enrolment listener asks for a token it reads
-/// from the request (SEC-enrolment-by-token).
+/// from the request (SEC-enrolment-bootstrap-or-token).
 fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }
@@ -55,7 +55,7 @@ pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 pub const PACKAGE_FLOORS_PATH: &str = "/v1/package-floors";
 
 /// Where a member that holds both package keys fetches the floors that carry both signatures
-/// (PKG-signatures-hybrid-ml-dsa §12).
+/// (SEC-post-quantum-hybrid §27).
 pub const PACKAGE_FLOOR_PAIRS_PATH: &str = "/v1/package-floors/ml-dsa-65";
 
 /// The Agent plane's OpAMP endpoint and its two member routes, guarded by admission when
@@ -85,20 +85,21 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
     router
 }
 
-/// The enrolment listener's router (SEC-enrolment-by-token §1 and §4): `/v1/opamp` on both
-/// transports, behind the admission by token, and nothing else — every other path answers `404`.
-/// The listener asks for no client certificate, and nothing here reads one.
+/// The enrolment listener's router (SEC-enrolment-bootstrap-or-token §9 and §12): `/v1/opamp` on
+/// both transports, behind the admission by token, and nothing else — every other path answers
+/// `404`. The listener asks for no client certificate, and nothing here reads one.
 pub fn enrolment_router(cases: Arc<AgentCases>) -> Router {
     let settings = Settings::new(cases.max_message_size());
     hivevm_opamp_connect::server::router(Arc::new(Fleet(cases.clone())), settings)
         // On the routes alone: a path the listener does not serve is `404` before any token is
-        // read (SEC-enrolment-by-token §1).
+        // read (SEC-enrolment-bootstrap-or-token §9).
         .route_layer(middleware::from_fn_with_state(cases, admit_token))
 }
 
 /// Admits every plain-HTTP POST and the upgrade GET of the enrolment listener by the token in its
-/// `Authorization` value, read before the body (SEC-enrolment-by-token §4). Every refusal but the
-/// closed window is the same `401`, without a challenge, and says nothing of which check failed.
+/// `Authorization` value, read before the body (SEC-enrolment-bootstrap-or-token §12). Every
+/// refusal but the closed window is the same `401`, without a challenge, and says nothing of which
+/// check failed.
 async fn admit_token(
     State(cases): State<Arc<AgentCases>>,
     mut request: Request,
@@ -285,7 +286,7 @@ const CHUNK: usize = 64 * 1024;
 /// never holds up the runtime. Each chunk is read when the response asks for it, on a thread of
 /// the blocking pool held for that one read alone. A download whose peer takes nothing holds no
 /// thread, and at most the one chunk read last. The store's reader stays open until the response
-/// ends (SEC-writes-held-to-pace-floor §3).
+/// ends (SEC-tls13-transports-bounded §29).
 fn read_chunks(
     bytes: Box<dyn std::io::Read + Send>,
 ) -> impl futures_util::Stream<Item = std::io::Result<Vec<u8>>> {
@@ -362,7 +363,7 @@ async fn package_floors(State(cases): State<Arc<AgentCases>>, request: Request) 
 }
 
 /// The floors that carry both signatures, for every admitted member that holds both keys
-/// (PKG-signatures-hybrid-ml-dsa §12). Admitted and refused as [`package_floors`] is.
+/// (SEC-post-quantum-hybrid §27). Admitted and refused as [`package_floors`] is.
 async fn package_floor_pairs(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
     let enrolling = matches!(
         request.extensions().get::<Peer>(),
@@ -383,7 +384,7 @@ fn floors_answer(body: Option<String>) -> Response {
     }
 }
 
-/// The answer to a download past the sender's rate (SEC-tls13-bounded-input-capped-waits §26): `429`, retry in 30 s.
+/// The answer to a download past the sender's rate (SEC-tls13-transports-bounded §45): `429`, retry in 30 s.
 fn over_rate() -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -449,7 +450,7 @@ impl Outbound for Session {
     }
 
     /// A revocation or an expiry ends the session while a send waits for its peer
-    /// (SEC-writes-held-to-pace-floor §4).
+    /// (SEC-tls13-transports-bounded §30).
     async fn cut(&mut self) {
         Session::cut(self).await;
     }
@@ -651,8 +652,8 @@ mod tests {
 
     /// A download whose peer reads nothing holds no thread of the blocking pool while it waits:
     /// on a runtime with one blocking thread, a `spawn_blocking` still runs
-    /// (SEC-writes-held-to-pace-floor §3).
-    /// Verifies: SEC-writes-held-to-pace-floor, PKG-signed-packages-and-delivery, Q-2
+    /// (SEC-tls13-transports-bounded §29).
+    /// Verifies: SEC-tls13-transports-bounded, PKG-signed-packages-and-delivery, Q-2
     #[test]
     fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -706,8 +707,8 @@ mod tests {
     }
 
     /// The download reads a chunk only when its response asks for it, so it holds at most the
-    /// one chunk read last and not yet taken (SEC-writes-held-to-pace-floor §3).
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// one chunk read last and not yet taken (SEC-tls13-transports-bounded §29).
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_download_reads_one_chunk_ahead_of_its_peer_at_most() {
         use futures_util::StreamExt as _;

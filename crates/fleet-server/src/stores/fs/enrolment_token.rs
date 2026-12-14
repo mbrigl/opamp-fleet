@@ -1,5 +1,5 @@
-//! The enrolment tokens on the filesystem (SEC-enrolment-by-token §7): the default adapter behind
-//! [`EnrolmentTokenStore`](crate::trust::enrolment_token::EnrolmentTokenStore).
+//! The enrolment tokens on the filesystem (SEC-enrolment-bootstrap-or-token §13): the default
+//! adapter behind [`EnrolmentTokenStore`](crate::trust::enrolment_token::EnrolmentTokenStore).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -134,7 +134,7 @@ mod tests {
     /// The tokens persist in `enrolment-tokens.json`, owner-only, holding the hash of each secret
     /// and never the secret; tokens opened on it again admit the same token; a file that does not
     /// parse fails the open naming it.
-    /// Verifies: SEC-enrolment-by-token, SRV-state-stores-contract-pair
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair
     #[test]
     fn the_tokens_persist_in_enrolment_tokens_json_as_hashes() {
         let dir = tempfile::tempdir().expect("tempdir");

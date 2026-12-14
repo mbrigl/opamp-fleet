@@ -18,9 +18,9 @@ git2.workspace = true
 # names (DEV-ten-crates-drivers-apart §26). Without `issue`, so the Client links no issuing code
 # through this crate (DEV-ten-crates-drivers-apart §24). The ML-DSA-65 half of a package or floor
 # pair is verified through its `ml_dsa`, which carries ML-DSA code only when a binary turns on its
-# `post-quantum` (DEV-post-quantum-in-tls-pki §1, §3). With `pkcs12`, its codec seals and opens
+# `post-quantum` (SEC-post-quantum-hybrid §1, §3). With `pkcs12`, its codec seals and opens
 # the bootstrap certificate's PKCS#12 file under this crate's rules (DEV-ten-crates-drivers-apart
-# §17, SEC-bootstrap-certificates-and-enrolment).
+# §17, SEC-enrolment-bootstrap-or-token).
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The shape of the Gateways' revocation list, which the Server writes and a Gateway reads; already
 # linked by both ends.
@@ -30,7 +30,7 @@ serde.workspace = true
 rcgen.workspace = true
 x509-parser = { workspace = true, features = ["verify"] }
 # The host a certificate that names none is taken for, on the Server and on a Gateway alike
-# (CLT-modes-and-gateway): the SHA-256 of its issuer and serial.
+# (CLT-modes-and-gateway-bounds): the SHA-256 of its issuer and serial.
 sha2.workspace = true
 hex.workspace = true
 # `time`, the date type rcgen speaks, which `ending::read` gives a certificate's end in — already
@@ -40,7 +40,7 @@ time.workspace = true
 # behind the `pkcs11` feature: only those two turn it on, so the Client does not build it.
 cryptoki = { workspace = true, optional = true }
 # A password read from a file and a bootstrap identity's key are held in buffers wiped on drop
-# (SEC-secrets-wiped-client-copies-locked).
+# (SEC-client-secrets-kept-close).
 zeroize.workspace = true
 
 [features]
@@ -57,11 +57,11 @@ der.workspace = true
 # The tests sign the Ed25519 half of what the pair check verifies with `ring`.
 ring.workspace = true
 # The ML-DSA-65 test that needs both crates issues its certificates with `hivevm-pki`, on its own
-# subject and name types (DEV-post-quantum-in-tls-pki §4). The one test build carries ML-DSA-65
-# (DEV-post-quantum-in-tls-pki §6).
+# subject and name types (SEC-post-quantum-hybrid §4). The one test build carries ML-DSA-65
+# (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # The tests sign what the pair check verifies; signing needs the system's randomness, which only
-# the tests and the operator program turn on (PKG-signatures-hybrid-ml-dsa §1).
+# the tests and the operator program turn on (SEC-post-quantum-hybrid §16).
 ml-dsa = { workspace = true, features = ["getrandom"] }
 # The dependency direction reads the sources through the Server's reader of shipped code, a syntax
 # tree whose tokens keep their lines (DEV-ports-and-adapters).

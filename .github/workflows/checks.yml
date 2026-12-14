@@ -294,7 +294,7 @@ jobs:
       - name: Install SoftHSM2
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
       # The runner of the workspace's tests, at the version the Dev Container installs
-      # (DEV-tests-run-by-nextest); scripts/test-check-rust.sh fails where they differ.
+      # (DEV-tests-nextest-events-chromium); scripts/test-check-rust.sh fails where they differ.
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest@0.9.152
@@ -305,12 +305,12 @@ jobs:
       - name: Self-test the Rust check and its changed mode
         run: bash scripts/test-check-rust.sh
       # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
-      # found as `chromium` on PATH, so no step installs it (DEV-ui-tests-drive-headless-chromium
+      # found as `chromium` on PATH, so no step installs it (DEV-tests-nextest-events-chromium
       # §5).
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
-  # CLT-installed-service-capped-log: the client carries platform-specific service paths (the Windows SCM shim, launchd
+  # CLT-installed-service-and-layout: the client carries platform-specific service paths (the Windows SCM shim, launchd
   # semantics) that a Linux-only lint never compiles. Keep them honest: clippy and tests on the
   # real platforms. Actual service registration still needs the manual smoke checklist
   # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.
@@ -340,7 +340,7 @@ jobs:
       - name: Clippy and test
         shell: bash
         run: bash scripts/check-client-platform.sh
-      # CLT-install-script-holds-its-msi: install.ps1, rendered as a release renders it, against a
+      # CLT-install-and-uninstall: install.ps1, rendered as a release renders it, against a
       # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
       # A third names the dummy's checksum and a plain-HTTP base: a run that got past the elevation
       # check is refused there, before any download.
@@ -363,8 +363,8 @@ jobs:
       # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
-      # Verifies: CLT-install-script-holds-its-msi
-      # Verifies: CLT-msi-enrols-in-one-step
+      # Verifies: CLT-install-and-uninstall
+      # Verifies: CLT-install-and-uninstall
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell
         run: |
@@ -520,7 +520,7 @@ jobs:
             }
           }
 
-          # CLT-msi-enrols-in-one-step: -FleetFiles and -BootstrapPasswordFile, each refused before
+          # CLT-install-and-uninstall: -FleetFiles and -BootstrapPasswordFile, each refused before
           # any download, by the check its message names: without -Endpoint, the password file
           # without -FleetFiles, with a quote, a line break or another control character, as a
           # relative path that exists from the working directory, or where it names nothing of

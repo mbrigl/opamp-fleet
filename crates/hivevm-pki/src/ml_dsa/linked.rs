@@ -14,7 +14,7 @@
 //! - Every verifier takes ML-DSA-65 alone. A key, a request, a certificate or a signature of
 //!   ML-DSA-44 or ML-DSA-87 is refused with a message naming its parameter set.
 
-// SEC-agent-plane-ml-dsa-chains §1 to §5; SEC-secrets-wiped-client-copies-locked.
+// SEC-post-quantum-hybrid §30 to §34; SEC-client-secrets-kept-close.
 
 #[cfg(feature = "issue")]
 use std::time::{Duration, SystemTime};
@@ -395,7 +395,7 @@ impl Held {
 
     /// [`super::Authority::issue`] in a build with `post-quantum`.
     pub(super) fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, Error> {
-        // An ML-DSA CA certifies ML-DSA-65 keys alone (SEC-agent-plane-ml-dsa-chains §2).
+        // An ML-DSA CA certifies ML-DSA-65 keys alone (SEC-post-quantum-hybrid §31).
         verifying_key(&leaf.key)?;
         let names = leaf
             .names
@@ -614,7 +614,7 @@ mod tests {
 
     /// A CA refuses to certify a key that is no ML-DSA-65 key, and a key that is not its
     /// certificate's is not taken as its key.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "issue")]
     #[test]
     fn an_ml_dsa_ca_certifies_ml_dsa_65_keys_alone() {
@@ -631,7 +631,7 @@ mod tests {
 
     /// A signature is hedged: the same message signed twice gives two signatures, and both
     /// verify.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_signature_is_hedged() {
         let key = MlDsaKey::generate().expect("key");
@@ -669,7 +669,7 @@ mod tests {
     /// PKCS#8 `seed` form: the seed file `opamp-fleetctl package keygen --ml-dsa` writes keeps
     /// the key it names. What it signs verifies under its public key; a seed of another length
     /// is refused.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_key_from_its_seed_is_the_key_ml_dsa_derives() {
         let (seed, derived) = seeded();
@@ -690,7 +690,7 @@ mod tests {
 
     /// A v2 PKCS#8 key (RFC 5958) loads from its seed, and the `[1]` public key beside it, here
     /// another key's, is ignored.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_v2_key_loads_from_its_seed_and_ignores_the_public_key_beside_it() {
         let (seed, derived) = seeded();
@@ -726,7 +726,7 @@ mod tests {
     /// A v1 PKCS#8 key with `[0]` attributes loads from its seed. `pkcs8` 0.11 encodes no
     /// attributes, so the DER is built by hand: one `friendlyName` attribute (PKCS#9) appended
     /// to the `seed` form.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_v1_key_with_attributes_loads_from_its_seed() {
         let (seed, derived) = seeded();
@@ -787,7 +787,7 @@ mod tests {
 
     /// A request, a certificate and a proof of an ML-DSA-44 or ML-DSA-87 key are refused, naming
     /// the parameter set.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "issue")]
     #[test]
     fn ml_dsa_44_and_87_are_refused_naming_the_set() {
@@ -813,7 +813,7 @@ mod tests {
     /// The verification from a SubjectPublicKeyInfo and the one from the raw key that rustls hands
     /// over agree: on a good signature, a flipped bit, another message, and a key or a signature
     /// of ML-DSA-44's or ML-DSA-87's length.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_two_entries_of_the_one_verification_agree() {
         let key = MlDsaKey::generate().expect("a key");
@@ -840,7 +840,7 @@ mod tests {
 
     /// A subject is encoded as `x509-cert` parses the same attributes: in its order, each in an
     /// RDN of its own, a country as a `PrintableString` and the rest as `UTF8String`s.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_subject_is_encoded_in_its_order_and_string_types() {
         let mut subject = Subject::new();
@@ -861,7 +861,7 @@ mod tests {
 
     /// A DNS name or a URI outside ASCII is refused with the text `x509-cert` gives it, the text
     /// `AltName::encodable` answers with in every build.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "issue")]
     #[test]
     fn a_name_outside_ascii_is_refused_with_x509_certs_text() {
@@ -882,7 +882,7 @@ mod tests {
     /// A request built on the crate's own subject reads back with its key and its SAN URIs, and one
     /// with a flipped bit in its signature, or a request of a classical key, is not taken as
     /// ML-DSA-65.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_request_reads_back_and_a_flipped_signature_is_refused() {
         let key = MlDsaKey::generate().expect("key");
@@ -922,7 +922,7 @@ mod tests {
     /// 16-byte positive serial and starts a little before it was signed; the CA is recognised as
     /// its issuer and an impostor CA of the same name is not. The CA itself is `CA:TRUE` with a
     /// path length of zero.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "issue")]
     #[test]
     fn an_ml_dsa_ca_issues_a_client_leaf_of_the_classical_shape() {

@@ -187,7 +187,7 @@ impl Captured {
 /// directories of the Supervisors one apply purges, all of them together and reaching the service
 /// included: as long as a program has to end when the Client's connection closes. However many
 /// Supervisors are purged and however much the process account wrote, a purge that
-/// outlasts it leaves an orphan, as one the Client cannot delete does (CLT-server-manages-set-and-logging §9), and
+/// outlasts it leaves an orphan, as one the Client cannot delete does (CLT-supervisor-set-and-log-level §14), and
 /// the Client's management goes on (CLT-accounts-network-and-sysusers §17).
 pub(crate) const PURGE_ANSWER: Duration = CLOSE_GRACE;
 
@@ -282,7 +282,7 @@ impl Stream {
 }
 
 /// Logs one line a Managed Process wrote, under its Supervisor's name and escaped, so a program
-/// cannot pass a line of its own off as one of the Client's (CLT-agent-and-gateway-measures §22).
+/// cannot pass a line of its own off as one of the Client's (CLT-client-measures §29).
 /// The same for a program the second service relayed and one the Client started itself.
 pub(crate) fn log_line(supervisor: &str, stream: Stream, line: &str) {
     info!(supervisor = %supervisor, stream = %stream.name(), line = ?line, "output");
@@ -299,7 +299,7 @@ fn this_build() -> &'static str {
 /// Returns `InvalidInput` for a message larger than [`MAX_FRAME`], which no peer would read.
 pub(crate) fn encode<T: Serialize>(message: &T) -> io::Result<Zeroizing<Vec<u8>>> {
     // A start carries the Supervisor Endpoint's token, so every frame is wiped
-    // (SEC-secrets-wiped-client-copies-locked). The frame is sized before it is written: a buffer
+    // (SEC-client-secrets-kept-close). The frame is sized before it is written: a buffer
     // that grew would leave copies behind unwiped.
     let mut count = Count(0);
     serde_json::to_writer(&mut count, message).map_err(io::Error::other)?;
@@ -462,7 +462,7 @@ pub enum Served {
 
 /// `supervisor run --agents <socket> --client-uid <uid>`: the second service (CLT-accounts-network-and-sysusers), until
 /// `SIGTERM` or `SIGINT`, or until a self-update leaves it behind. `SIGHUP` is ignored, as the
-/// Client ignores it (CLT-installed-service-capped-log §18): its default disposition would end the service and leave
+/// Client ignores it (CLT-installed-service-and-layout §18): its default disposition would end the service and leave
 /// its programs running.
 ///
 /// # Errors
@@ -1016,7 +1016,7 @@ fn start(launch: &Launch) -> io::Result<(Child, Tree)> {
     // The program keeps the service's own umask, never one widened for the Client's sake
     // (CLT-accounts-network-and-sysusers §20): what it makes that the Client cannot remove, the service removes for
     // it when the Supervisor is purged (`Request::Purge`). It gets back the soft core limit the
-    // service found, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
+    // service found, not the zero the service set for itself (SEC-client-secrets-kept-close §12).
     crate::platform::process_marks::keep_their_core_limit(&mut command);
     let child = command.spawn()?;
     let group = child.id();
@@ -3004,8 +3004,8 @@ mod tests {
     }
 
     /// A program the second service starts gets back the soft core limit the service found at its
-    /// start, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
-    /// Verifies: SEC-client-out-of-core-dumps
+    /// start, not the zero the service set for itself (SEC-client-secrets-kept-close §12).
+    /// Verifies: SEC-client-secrets-kept-close
     #[tokio::test]
     async fn a_program_starts_with_the_soft_core_limit_the_service_found() {
         let found = crate::platform::process_marks::found_for_tests();
@@ -3210,7 +3210,7 @@ mod tests {
     /// root's and the Client's account's — and not its own: it runs as the process account, which
     /// is not the Client's. Run unprivileged, a link of this test's own account is refused where
     /// the Client is another account; run as root, a link of the Client's account is followed and
-    /// one of a third account is refused (CLT-accounts-network-and-sysusers §20, CLT-server-manages-set-and-logging §8).
+    /// one of a third account is refused (CLT-accounts-network-and-sysusers §20, CLT-supervisor-set-and-log-level §13).
     /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_purge_follows_the_clients_links_above_the_root_and_not_the_services() {
@@ -3251,7 +3251,7 @@ mod tests {
     /// so whoever serves the process account's socket holds it [`PURGE_ANSWER`] and no longer,
     /// however many entries the process account wrote: a service that answers each request just
     /// before the Client gives up on it is asked once, and one that never answers is given up on
-    /// (CLT-accounts-network-and-sysusers §17, CLT-server-manages-set-and-logging §9).
+    /// (CLT-accounts-network-and-sysusers §17, CLT-supervisor-set-and-log-level §14).
     /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_purge_waits_for_the_service_once_however_much_was_written() {
@@ -4553,7 +4553,7 @@ mod tests {
 
     /// A frame is written into a buffer of its final size, so no outgrown copy of a start's token
     /// is left unwiped.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_frame_never_outgrows_its_buffer() {
         for size in [0, 1, 100, 4_000, 70_000] {

@@ -1,7 +1,7 @@
 //! The WebSocket transport: one connection, reconnected with backoff, carrying every Agent of the
 //! session, any number of Agents over one connection.
 
-// CLT-modes-and-gateway.
+// CLT-modes-and-gateway-bounds.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -52,7 +52,7 @@ pub const WITHOUT_HEARTBEAT: Duration = Duration::from_secs(30);
 /// The bounds of a silent connection with the heartbeat `heartbeat`, as `hivevm-transport`'s
 /// `Silence` holds them: the end after one interval, the ping after half of one. What a heartbeat
 /// interval means is OpAMP's, so this stays here.
-// API-silent-websocket-is-ended; DEV-ten-crates-drivers-apart §29.
+// SEC-tls13-transports-bounded; DEV-ten-crates-drivers-apart §29.
 #[must_use]
 pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
     let end_after = heartbeat
@@ -155,7 +155,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
                     "admission failed: the server refused this client (HTTP 401)"
                 );
             }
-            // Throttled (SEC-tls13-bounded-input-capped-waits §4): the Server asked
+            // Throttled (SEC-tls13-transports-bounded §4): the Server asked
             // to be given this long, and is given at least that.
             Err(Connect::Refused(WsError::Http(response)))
                 if response.status() == StatusCode::SERVICE_UNAVAILABLE
@@ -211,7 +211,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
 /// failed attempt rather than a wait without end, and one dead address does not hide the next.
 /// Through the settings' proxy, where it carries the endpoint, the same bound holds the proxy's
 /// name and each of its addresses.
-// API-silent-websocket-is-ended §3; CLT-proxy-tunnel-in-fleet-transport §6.
+// SEC-tls13-transports-bounded §36; CLT-proxy-tunnel-in-fleet-transport §6.
 pub(crate) async fn open(settings: &Settings, local: Option<IpAddr>) -> Result<Socket, Connect> {
     hivevm_transport::client::ws::open_through(
         &settings.endpoint,
@@ -261,7 +261,7 @@ async fn serve<S: Session, X: StopSignal>(
 
     // A Server that sends nothing for a heartbeat interval, not even the pong to a ping sent
     // half-way, is taken for lost: frozen, without power or cut off, it closes nothing, and TCP
-    // would hold the connection for many minutes (API-silent-websocket-is-ended).
+    // would hold the connection for many minutes (SEC-tls13-transports-bounded).
     // `hivevm-transport`'s watch says when to ping and when to end.
     let mut liveness = Liveness::new(silence_of(settings.heartbeat));
     // Whether a reply has been handled on this connection, not one that throttled.
@@ -330,7 +330,7 @@ async fn serve<S: Session, X: StopSignal>(
                         };
                         if let Some(delay) = session.on_reply(&reply) {
                             // The server is throttling: drop the connection and come back after
-                            // the wait it named (SEC-tls13-bounded-input-capped-waits's *Context*).
+                            // the wait it named (SEC-tls13-transports-bounded's *Context*).
                             let _ = socket.close(None).await;
                             return Served::Throttled {
                                 wait: delay,
@@ -460,7 +460,7 @@ mod tests {
     /// A refused upgrade waits its `Retry-After` or the next exponential step, whichever is
     /// longer, and one of zero or without the header waits the step; a connection that stood and
     /// was lost draws its first reconnect over `[0, 30 s)`.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_refused_upgrade_waits_its_retry_after_or_the_next_step() {
         let mut backoff = Backoff::new();
@@ -488,7 +488,7 @@ mod tests {
     /// A wait the Server names past the cap waits the cap: a refused upgrade with a
     /// `Retry-After` of a day reconnects after 300 seconds, whatever step the backoff stands at,
     /// and the step stays the floor of a shorter one.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn a_named_wait_past_the_cap_waits_the_cap() {
         let day = Some(Duration::from_secs(86_400));
@@ -511,7 +511,7 @@ mod tests {
     /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
     /// seconds, not the day: the core hands the wait on as named, and the driver floors it at the
     /// backoff step and caps it.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-transports-bounded, Q-2
     #[test]
     fn an_unavailable_of_a_day_waits_the_cap() {
         use hivevm_opamp::client::protocol::AgentProtocol;
@@ -761,8 +761,8 @@ mod tests {
 
     /// A lost connection is told to the session before the driver waits to open the next one, so
     /// an application that tracks whether it hears from the Server learns that it does not
-    /// (CLT-agent-and-gateway-measures §15).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §15).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_lost_connection_is_told_to_the_session() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -967,10 +967,10 @@ mod tests {
     /// An `Unavailable` the Client honours keeps it away the wait the Server named, or the next
     /// backoff step when that is longer, and no draw over the window after a lost connection is
     /// added on top: the Client closed the connection itself, the Server did not lose it, so the
-    /// wait is the one a refused upgrade waits (SEC-tls13-bounded-input-capped-waits's *Context* and clause 4's refused upgrade). Twice in a
+    /// wait is the one a refused upgrade waits (SEC-tls13-transports-bounded's *Context* and clause 4's refused upgrade). Twice in a
     /// row, so a draw over `[0, 30 s)` on top cannot pass by landing low; each connection handles
     /// a reply first, so each starts the steps again.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top() {
         const WAIT: Duration = Duration::from_secs(1);
@@ -1040,8 +1040,8 @@ mod tests {
     /// Consecutive `Unavailable`s grow along the backoff: a named wait of zero, as a Server that
     /// leaves `retry_after_nanoseconds` unset sends, is not a reconnect a second for ever. A named
     /// wait longer than the step is waited, not added to it. A connection whose reply was handled
-    /// before the next `Unavailable` starts the steps again (SEC-tls13-bounded-input-capped-waits §4).
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// before the next `Unavailable` starts the steps again (SEC-tls13-transports-bounded §4).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled() {
         const NAMED: Duration = Duration::from_millis(2500);
@@ -1133,8 +1133,8 @@ mod tests {
 
     /// The bounds follow the heartbeat: a ping after half an interval of silence, the end after a
     /// whole one; without a heartbeat, the default interval of 30 seconds
-    /// (API-silent-websocket-is-ended §2).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §35).
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_bounds_follow_the_heartbeat_and_are_thirty_seconds_without_one() {
         let thirty = Silence {
@@ -1199,8 +1199,8 @@ mod tests {
 
     /// A session busy with each reply for longer than an interval keeps a connection to a server
     /// that answers everything: its own delay is not the server's silence
-    /// (API-silent-websocket-is-ended §1).
-    /// Verifies: API-silent-websocket-is-ended
+    /// (SEC-tls13-transports-bounded §34).
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_session_busy_for_longer_than_an_interval_keeps_a_live_connection() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -1285,9 +1285,9 @@ mod tests {
 
     /// A connection on which nothing arrives for one heartbeat interval is ended as a lost one,
     /// with a log line naming the bound, and no sooner than the bound
-    /// (API-silent-websocket-is-ended §1,
+    /// (SEC-tls13-transports-bounded §34,
     /// 4).
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_connection_on_which_nothing_arrives_for_a_heartbeat_interval_is_ended() {
         let written = Written::default();
@@ -1331,9 +1331,9 @@ mod tests {
 
     /// A server that answers pings and sends nothing else keeps the connection over many bounds:
     /// the pongs are signs of life
-    /// (API-silent-websocket-is-ended §1,
+    /// (SEC-tls13-transports-bounded §34,
     /// 2).
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn a_server_that_answers_only_pings_keeps_the_connection() {
         const PINGS: usize = 8;

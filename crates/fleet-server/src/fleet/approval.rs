@@ -1,12 +1,12 @@
-//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment): the approval of an
+//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token): the approval of an
 //! enrolment and its take-back, the answer an enrolling Agent is given, the issuing and renewal of
 //! a host certificate on the connection the request arrived over, the records of what was issued
-//! and signed, each written with its decision, and the mark of a host as a Gateway (SEC-bootstrap-certificates-and-enrolment §11).
+//! and signed, each written with its decision, and the mark of a host as a Gateway (SEC-enrolment-bootstrap-or-token §17).
 //! Its entry points are methods of `AppState`.
 //!
 //! It also holds the answers every refused report gets (`bad_request`, `unavailable` and what a
 //! refused certificate request is told), which it answers with itself and which `session` uses:
-//! `approval` ranks below `session` (SRV-fleet-contexts-call-by-rank).
+//! `approval` ranks below `session` (SRV-server-grouped-and-ranked).
 
 use hivevm_opamp::proto::{
     OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, TlsCertificate,
@@ -26,10 +26,10 @@ use crate::trust::signing::{CertificateSigner, KeyKind, UseCase};
 
 impl AppState {
     /// Records a certificate the client CA signed on a renewal, before it is offered (SRV-state-stores-contract-pair §9,
-    /// SEC-append-only-audit-record §1). An approval records through [`Approving`].
+    /// SEC-audit-records-chained §1). An approval records through [`Approving`].
     ///
     /// For a move, `moves_to` picks the issuers of the kind it moves to, and the register checks
-    /// again in its write that the Host has not moved meanwhile (SEC-agent-plane-ml-dsa-chains
+    /// again in its write that the Host has not moved meanwhile (SEC-post-quantum-hybrid
     /// §14). That refusal is answered [`HOST_MOVED`](crate::trust::revocation::HOST_MOVED),
     /// unprefixed, so the caller can tell it from a write that failed.
     fn record_issued(
@@ -58,7 +58,7 @@ impl AppState {
         })
     }
 
-    /// The audit entry of a signature, `issuance.signed` (SEC-append-only-audit-record §1): `predecessor` for a
+    /// The audit entry of a signature, `issuance.signed` (SEC-audit-records-chained §1): `predecessor` for a
     /// renewal, and for an enrolment the request it approves.
     fn signature_entry(
         &self,
@@ -96,15 +96,16 @@ impl AppState {
             .with("request", request.map(str::to_string))
     }
 
-    /// What a CSR renews, the host the new certificate is for (CLT-modes-and-gateway §18), and the
-    /// subject values it carries on (SEC-bootstrap-certificates-and-enrolment §12). A renewal proof names the certificate
-    /// whose key signed the new one — through a Gateway too — and the host and the values carry
-    /// on from it; without one, the certificate the connection presented is renewed, unless its
-    /// host is marked as a Gateway (CLT-modes-and-gateway §18). A bootstrap proof makes the request an
-    /// enrolment, which a member does not make (CLT-modes-and-gateway §25) — unless it proves the very
-    /// certificate the connection presented: a Client cannot tell a certificate an operator
-    /// provisioned from a bootstrap certificate, and proves whichever it holds. The host and the
-    /// values come from the register, as [`carried_on`](Self::carried_on) says.
+    /// What a CSR renews, the host the new certificate is for (CLT-modes-and-gateway-bounds §18),
+    /// and the subject values it carries on (SEC-enrolment-bootstrap-or-token §18). A renewal proof
+    /// names the certificate whose key signed the new one — through a Gateway too — and the host
+    /// and the values carry on from it; without one, the certificate the connection presented is
+    /// renewed, unless its host is marked as a Gateway (CLT-modes-and-gateway-bounds §18). A
+    /// bootstrap proof makes the request an enrolment, which a member does not make
+    /// (CLT-modes-and-gateway-bounds §25) — unless it proves the very certificate the connection
+    /// presented: a Client cannot tell a certificate an operator provisioned from a bootstrap
+    /// certificate, and proves whichever it holds. The host and the values come from the register,
+    /// as [`carried_on`](Self::carried_on) says.
     fn renews(
         &self,
         ca: &dyn CertificateSigner,
@@ -145,9 +146,10 @@ impl AppState {
                 )?;
                 // Behind a Gateway the presented certificate is the Gateway's, and its host carries
                 // the mark: a CSR without a proof would hand the Gateway's powers to whoever sent
-                // it (CLT-modes-and-gateway §18). The host the certificate names is asked too, as
-                // the connection speaks for it: a Gateway on a certificate an operator provisioned
-                // is marked under that host, while its renewal lands under the derived one.
+                // it (CLT-modes-and-gateway-bounds §18). The host the certificate names is asked
+                // too, as the connection speaks for it: a Gateway on a certificate an operator
+                // provisioned is marked under that host, while its renewal lands under the derived
+                // one.
                 let named = presented.host.clone().unwrap_or_else(|| {
                     fleet_core::host::derived(&presented.id.issuer, &presented.id.serial)
                 });
@@ -183,12 +185,12 @@ impl AppState {
     }
 
     /// The host and the subject values a renewal of the certificate `id` carries on, in every
-    /// build (SEC-agent-plane-ml-dsa-chains §14). A certificate the register holds carries on the
+    /// build (SEC-post-quantum-hybrid §43). A certificate the register holds carries on the
     /// register entry's, whatever it names itself, and one the register holds under another key
     /// is a twin, minted with the client CA's key, and refused. A certificate the register does
     /// not hold, one an operator provisioned or one minted, gets the host derived from its issuer
     /// and serial, the same on every retry, whatever its SAN names, so it neither lands under a
-    /// real host nor counts toward that host's bound (SEC-bootstrap-certificates-and-enrolment §11),
+    /// real host nor counts toward that host's bound (SEC-enrolment-bootstrap-or-token §17),
     /// and carries on the values it names. The register is asked as the store holds it now, as
     /// another instance may have registered it a moment ago; a store that cannot be read is
     /// answered `Unavailable`, never taken for a register without it. A state without a
@@ -221,7 +223,7 @@ impl AppState {
     }
 
     /// Whether a request for an ML-DSA-65 key that renews `renewed`, for `host`, is signed at once
-    /// (SEC-agent-plane-ml-dsa-chains §14), once [`renews`](Self::renews) has applied the rules
+    /// (SEC-post-quantum-hybrid §43), once [`renews`](Self::renews) has applied the rules
     /// every renewal follows. An ML-DSA renewal of an ML-DSA certificate is signed when the
     /// register holds that certificate. A **move**, an ML-DSA request that renews a classical
     /// certificate, is signed when the register holds the renewed certificate, its chain goes
@@ -280,7 +282,7 @@ impl AppState {
     }
 
     /// Whether this Server signs the kind of key `csr_pem` asks to be certified
-    /// (SEC-agent-plane-ml-dsa-chains §14): what an enrolment request is checked for before it
+    /// (SEC-post-quantum-hybrid §43): what an enrolment request is checked for before it
     /// waits, so one an approval could not sign never reaches the queue. A Server without a
     /// client CA leaves it to the queue's own refusal.
     ///
@@ -293,8 +295,9 @@ impl AppState {
         }
     }
 
-    /// Approves one pending enrolment request: the client CA signs it (SEC-bootstrap-certificates-and-enrolment §10), with
-    /// the subject values of the bootstrap certificate the request came with (CLT-modes-and-gateway §23).
+    /// Approves one pending enrolment request: the client CA signs it
+    /// (SEC-enrolment-bootstrap-or-token §16), with the subject values of the bootstrap certificate
+    /// the request came with (CLT-modes-and-gateway-bounds §23).
     ///
     /// # Errors
     /// Returns [`DecisionError::NotFound`] when enrolment is off or the id is unknown,
@@ -305,7 +308,7 @@ impl AppState {
         let signer = self.client_ca.as_deref().ok_or_else(|| {
             DecisionError::Sign("this Server issues no client certificates".into())
         })?;
-        // A new host: its identity is minted here and carried by every renewal (SEC-bootstrap-certificates-and-enrolment §11).
+        // A new host: its identity is minted here and carried by every renewal (SEC-enrolment-bootstrap-or-token §17).
         let host = InstanceUid::default().to_string();
         let revoked = |bootstrap: &CertId| {
             self.revocations
@@ -373,7 +376,7 @@ impl AppState {
         Ok(taken)
     }
 
-    /// What an enrolment connection is told (SEC-bootstrap-certificates-and-enrolment §9): the capabilities that say it may
+    /// What an enrolment connection is told (SEC-enrolment-bootstrap-or-token §14): the capabilities that say it may
     /// send a CSR, and — once its request is approved — the issued certificate, as an ordinary
     /// connection-settings offer with no private key in it.
     pub fn enrolment_answer(
@@ -409,7 +412,7 @@ impl AppState {
     /// connection it arrived over, is the whole of the approval, since admission already required
     /// every proof this endpoint asks of any message, which is what the Baseline's flow means by
     /// awaiting one. A request the Server refuses, or one whose record cannot be written, which
-    /// the Agent retries (SEC-append-only-audit-record §5), is answered here, the report's record persisted.
+    /// the Agent retries (SEC-audit-records-chained §5), is answered here, the report's record persisted.
     pub(super) fn issue(
         &self,
         csr: Vec<u8>,
@@ -420,7 +423,7 @@ impl AppState {
     ) -> Result<TlsCertificate, Box<Processed>> {
         let uid = ending.uid;
         // `Ok(Err(..))` is a request the Server refuses; `Err(..)` a record it cannot write,
-        // which the Agent retries (SEC-append-only-audit-record §5).
+        // which the Agent retries (SEC-audit-records-chained §5).
         let outcome: Result<Result<Signed, String>, String> = match &self.client_ca {
             // The Baseline's MUST when the Server cannot act on the request. An Agent reaching
             // here ignored the undeclared capability, so it is a client error.
@@ -480,7 +483,7 @@ impl AppState {
     /// Signs the request `csr` that `sender` sent over a connection that presented `presented`,
     /// and records it: the claims, what it renews, the rules of its key's kind, the signature and
     /// the register entry, in that order (SEC-admission-bootstrap-ca-optional,
-    /// SEC-agent-plane-ml-dsa-chains §14).
+    /// SEC-post-quantum-hybrid §43).
     fn sign_and_record(
         &self,
         ca: &dyn CertificateSigner,
@@ -490,7 +493,7 @@ impl AppState {
     ) -> Result<Signed, Refusal> {
         // The message's own instance_uid, before any re-key (SEC-admission-bootstrap-ca-optional).
         ca.check_claims(csr, sender)?;
-        // The Gateway exception comes first (SEC-agent-plane-ml-dsa-chains §14).
+        // The Gateway exception comes first (SEC-post-quantum-hybrid §43).
         let (predecessor, host, subject, use_case) = self.renews(ca, csr, presented)?;
         let moves = ca.requested_kind(csr)? == KeyKind::MlDsa65
             && self.signs_ml_dsa_at_once(ca, predecessor.as_ref(), &host)?;
@@ -512,7 +515,7 @@ impl AppState {
         Ok(signed)
     }
 
-    /// Marks `host` as a Gateway, or not (SEC-bootstrap-certificates-and-enrolment §11); answers whether this Server knows
+    /// Marks `host` as a Gateway, or not (SEC-enrolment-bootstrap-or-token §17); answers whether this Server knows
     /// the host. The mark decides whether the Agents arriving over it carry its values and how
     /// they group (SRV-fleet-record-agents-hosts §18 and §19), so every Agent is placed again.
     ///
@@ -609,18 +612,20 @@ pub fn bad_request(message: &str) -> ServerToAgent {
     hivevm_opamp::server::protocol::bad_request(&[], SERVER_CAPABILITIES, message)
 }
 
-/// What a CSR with a bootstrap proof over a member's certificate is answered (CLT-modes-and-gateway §25).
+/// What a CSR with a bootstrap proof over a member's certificate is answered
+/// (CLT-modes-and-gateway-bounds §25).
 pub const MEMBER_DOES_NOT_ENROL: &str =
     "a certificate signing request with a bootstrap proof is an enrolment, and a member does not \
      enrol";
 
-/// What a CSR with neither proof over a Gateway's certificate is answered (CLT-modes-and-gateway §18).
+/// What a CSR with neither proof over a Gateway's certificate is answered
+/// (CLT-modes-and-gateway-bounds §18).
 pub const NEEDS_A_PROOF: &str =
     "a certificate requested through a Gateway needs a renewal proof or a bootstrap proof";
 
 /// Why a certificate request is not signed: `BadRequest`, which the Agent does not retry as it
 /// is, or `Unavailable`, a record the Server cannot read or write now, which it retries
-/// (SEC-append-only-audit-record §5).
+/// (SEC-audit-records-chained §5).
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
     BadRequest(String),
@@ -634,12 +639,12 @@ impl From<String> for Refusal {
 }
 
 /// What a renewal of a twin is told: a certificate whose issuer and serial the register holds
-/// under another key (SEC-agent-plane-ml-dsa-chains §14).
+/// under another key (SEC-post-quantum-hybrid §43).
 pub const RENEWS_A_TWIN: &str =
     "the certificate this request renews is registered under another key";
 
 /// What a request for an ML-DSA-65 key is told when it renews a classical certificate and is not
-/// signed at once (SEC-agent-plane-ml-dsa-chains §14). The pending queue of moves is deferred to
+/// signed at once (SEC-post-quantum-hybrid §43). The pending queue of moves is deferred to
 /// the backlog, so such a move is refused.
 pub const MOVE_NOT_AT_ONCE: &str =
     "this Server signs a move to ML-DSA-65 only at once, and this one it does not sign";
@@ -655,7 +660,7 @@ fn moved_already() -> Refusal {
 }
 
 /// What an ML-DSA renewal of an ML-DSA certificate the register does not hold is told
-/// (SEC-agent-plane-ml-dsa-chains §14).
+/// (SEC-post-quantum-hybrid §43).
 pub const RENEWS_AN_UNREGISTERED_ML_DSA: &str =
     "the ML-DSA certificate this request renews is not in the register of signed certificates";
 
@@ -665,7 +670,7 @@ pub const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 /// The `ServerToAgent` for a report the Server is momentarily unable to accept — the Baseline's
 /// `Unavailable`, which unlike `BadRequest` tells the Agent to **retry later** rather than give up,
 /// and with `retry_info` says when. It carries the `instance_uid` of the message it answers, the
-/// field a Client and a Gateway route a reply by (SEC-tls13-bounded-input-capped-waits §27).
+/// field a Client and a Gateway route a reply by (SEC-tls13-transports-bounded §46).
 pub fn unavailable(instance_uid: &[u8], message: &str) -> ServerToAgent {
     hivevm_opamp::server::protocol::unavailable(
         instance_uid,
@@ -962,7 +967,7 @@ mod tests {
         );
     }
 
-    // ---- A renewal carries on what the register holds, in every build (SEC-agent-plane-ml-dsa-chains §14) ----
+    // ---- A renewal carries on what the register holds, in every build (SEC-post-quantum-hybrid §43) ----
 
     /// The client CA of a fleet `enrolling_fleet` made.
     fn ca_of(state: &AppState) -> &dyn CertificateSigner {
@@ -1085,7 +1090,7 @@ mod tests {
     /// A twin, a certificate under a registered issuer and serial with another key, is refused
     /// at its renewal, by its proof and presented, and nothing is signed; the certificate the
     /// register holds still renews.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_renewal_of_a_twin_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1122,7 +1127,7 @@ mod tests {
 
     /// A renewal of a registered certificate carries on the Host and the subject values of its
     /// register entry, not the ones the certificate names, by its proof and presented.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_renewal_carries_on_the_host_and_values_the_register_holds() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1149,8 +1154,8 @@ mod tests {
     /// A certificate outside the register that names a registered Host renews under the Host
     /// derived from its issuer and serial, by its proof and presented, so it neither lands under
     /// that Host nor counts toward its bound: the Host's own renewal is signed after three such.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-post-quantum-hybrid
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_renewal_outside_the_register_lands_under_its_derived_host() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1268,7 +1273,7 @@ mod tests {
     /// hold yet, is asked of the store: it carries on its register entry's Host, and its twin is
     /// refused. A store that cannot be read is answered `Unavailable`, which the Agent retries,
     /// and nothing is signed: it is never taken for a register without the certificate.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_renewal_asks_a_shared_register_and_waits_while_it_cannot_be_read() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1319,7 +1324,7 @@ mod tests {
         }
     }
 
-    // ---- A Host moves to ML-DSA at once only once, from an approved enrolment (SEC-agent-plane-ml-dsa-chains §14) ----
+    // ---- A Host moves to ML-DSA at once only once, from an approved enrolment (SEC-post-quantum-hybrid §43) ----
 
     /// The fleet of `enrolling_fleet` whose client CA also holds an ML-DSA CA, kept in `dir`.
     fn moving_fleet(dir: &std::path::Path) -> AppState {
@@ -1393,7 +1398,7 @@ mod tests {
     /// A classical member whose chain the register roots in an approved enrolment moves at once,
     /// by its proof and presented: the ML-DSA client CA signs for its Host, and the register
     /// holds the new certificate with that predecessor and that Host.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_hosts_first_move_from_an_approved_enrolment_is_signed_at_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1426,7 +1431,7 @@ mod tests {
     /// A move from a certificate the register does not hold, such as one an operator provisioned,
     /// and one from a twin, sign nothing; an ML-DSA request to a Server without an ML-DSA client
     /// CA neither.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_move_from_outside_the_register_or_from_a_twin_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1461,7 +1466,7 @@ mod tests {
 
     /// A certificate minted outside the register, renewed once at once, roots a chain of its own:
     /// its move signs nothing, and leaves the move of the Host its SAN names signed at once.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_move_from_a_minted_certificate_renewed_once_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1488,7 +1493,7 @@ mod tests {
     /// An adversary with a Host's recovered classical key renews its certificate A to A' and
     /// moves from A': that move is signed. The real host's move from A afterwards signs nothing,
     /// as the Host has moved.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn after_a_move_with_a_recovered_key_the_real_hosts_move_signs_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1513,7 +1518,7 @@ mod tests {
     /// An ML-DSA renewal of an ML-DSA certificate the register holds is signed, its proof checked
     /// with ML-DSA-65 and the chain following it; one of a certificate the register does not hold
     /// signs nothing.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_renewal_is_signed_only_for_a_registered_certificate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1547,7 +1552,7 @@ mod tests {
 
     /// An enrolment request for an ML-DSA-65 key, once approved, is signed with the ML-DSA client
     /// CA, for the key the queue listed.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_approved_ml_dsa_enrolment_is_signed_by_the_ml_dsa_client_ca() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1620,7 +1625,7 @@ mod tests {
     /// A move asks a shared register whether its Host has moved on another instance: a Host the
     /// store holds an ML-DSA certificate of signs nothing, and a store that cannot be read is
     /// answered `Unavailable`, which the Agent retries, and signs nothing either.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_move_asks_a_shared_register_whether_its_host_has_moved() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1742,7 +1747,7 @@ mod tests {
     /// Two moves of one Host at once, each past the check that the Host has not moved, sign one
     /// certificate the register holds: the register asks again in its write, and the other move
     /// is refused as one whose Host has moved already.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn two_moves_of_one_host_at_once_register_one() {
         let dir = tempfile::tempdir().expect("tempdir");

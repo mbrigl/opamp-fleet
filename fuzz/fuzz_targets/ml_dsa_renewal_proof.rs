@@ -1,5 +1,5 @@
-//! A renewal proof (CLT-modes-and-gateway §18) whose certificate's key may be ML-DSA-65
-//! (SEC-agent-plane-ml-dsa-chains §14), checked as the Server checks it, from bytes a peer chose.
+//! A renewal proof (CLT-modes-and-gateway-bounds §18) whose certificate's key may be ML-DSA-65
+//! (SEC-post-quantum-hybrid §43), checked as the Server checks it, from bytes a peer chose.
 //! A proof that holds for one new key does not hold for another. Verifies: Q-2
 #![no_main]
 

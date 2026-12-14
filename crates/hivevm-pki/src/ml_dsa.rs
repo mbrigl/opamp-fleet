@@ -20,8 +20,8 @@
 //! signing key is ever made, no `Authority` is either. The code that links `ml-dsa` and
 //! `x509-cert` stands only in a build with `post-quantum`, in the module `linked`.
 
-// SEC-agent-plane-ml-dsa-chains §1 to §5; PKG-signatures-hybrid-ml-dsa §1, §3;
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §30 to §34; SEC-post-quantum-hybrid §16, §18;
+// SEC-post-quantum-hybrid §4.
 
 #[cfg(feature = "post-quantum")]
 mod linked;
@@ -52,7 +52,7 @@ pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65, and nothing else: no
 /// error is built for another parameter set. It compares names alone, in every build; a product
 /// asks it only where [`available`] answers that the build carries ML-DSA-65.
-// DEV-post-quantum-in-tls-pki §5.
+// SEC-post-quantum-hybrid §5.
 #[must_use]
 pub fn names_ml_dsa_65(oid: &str) -> bool {
     oid == ID_ML_DSA_65
@@ -66,7 +66,7 @@ const PARAMETER_SETS: [(&str, &str); 3] = [
 ];
 
 /// The one parameter set taken.
-// SEC-agent-plane-ml-dsa-chains §1.
+// SEC-post-quantum-hybrid §30.
 const ML_DSA_65: &str = "ML-DSA-65";
 
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65: `Ok(false)` for an
@@ -75,7 +75,7 @@ const ML_DSA_65: &str = "ML-DSA-65";
 ///
 /// # Errors
 /// Returns why `what` is refused when `oid` names ML-DSA-44 or ML-DSA-87, naming the set.
-// DEV-post-quantum-in-tls-pki §5.
+// SEC-post-quantum-hybrid §5.
 pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, Error> {
     match PARAMETER_SETS.iter().find(|(id, _)| *id == oid) {
         None => Ok(false),
@@ -89,7 +89,7 @@ pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, Error> {
 
 /// Whether this build carries ML-DSA-65: `true` only with `post-quantum`. A product passes this
 /// answer to each check that differs with it.
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §4.
 #[must_use]
 pub const fn available() -> bool {
     cfg!(feature = "post-quantum")
@@ -97,7 +97,7 @@ pub const fn available() -> bool {
 
 /// An ML-DSA-65 public key, decoded once. Without `post-quantum` no value of it exists:
 /// [`PublicKey::from_bytes`] fails.
-// PKG-signatures-hybrid-ml-dsa §5 and §6.
+// SEC-post-quantum-hybrid §20 and §21.
 #[derive(Clone)]
 pub struct PublicKey(Decoded);
 
@@ -154,7 +154,7 @@ impl PublicKey {
 
     /// Whether `signature` is an ML-DSA-65 signature over `message` by this key: the pure variant
     /// with an empty context string.
-    // PKG-signatures-hybrid-ml-dsa §1.
+    // SEC-post-quantum-hybrid §16.
     #[must_use]
     pub fn verifies(&self, message: &[u8], signature: &[u8]) -> bool {
         #[cfg(feature = "post-quantum")]
@@ -178,7 +178,7 @@ impl std::fmt::Debug for PublicKey {
 /// is built with `zeroize`. Without `post-quantum` no value of it exists: [`MlDsaKey::generate`],
 /// [`MlDsaKey::from_seed`] and [`MlDsaKey::from_pkcs8_der`] fail saying the build carries no
 /// ML-DSA-65.
-// SEC-secrets-wiped-client-copies-locked.
+// SEC-client-secrets-kept-close.
 pub struct MlDsaKey(Signing);
 
 /// The signing key, boxed: it is a few kilobytes.
@@ -198,7 +198,7 @@ impl std::fmt::Debug for MlDsaKey {
 
 /// The operations of a signing key in a build without `post-quantum`, with the signatures a build
 /// with it has: a key is never made, so the rest never runs.
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §4.
 #[cfg(not(feature = "post-quantum"))]
 impl MlDsaKey {
     /// A fresh key; fails, as the build carries no ML-DSA-65.
@@ -337,7 +337,7 @@ pub fn request(der: &[u8]) -> Result<Option<Request>, Error> {
 /// # Errors
 /// Returns an error when an attribute or a URI cannot be encoded, or the request cannot be encoded
 /// or signed. Without `post-quantum` no key exists to call it with.
-// SEC-agent-plane-ml-dsa-chains §13.
+// SEC-post-quantum-hybrid §42.
 pub fn build_request(key: &MlDsaKey, subject: &Subject, uris: &[String]) -> Result<Vec<u8>, Error> {
     #[cfg(feature = "post-quantum")]
     return linked::build_request(key, subject, uris);
@@ -431,7 +431,7 @@ impl Authority {
     /// # Errors
     /// Returns an error when an attribute cannot be encoded, the system has no secure random
     /// source, or the certificate cannot be built.
-    // SEC-agent-plane-ml-dsa-chains §2.
+    // SEC-post-quantum-hybrid §31.
     pub fn self_signed(
         key: MlDsaKey,
         subject: &Subject,
@@ -484,7 +484,7 @@ mod tests {
     use super::*;
 
     /// The run-time answer is the feature: "absent" without it, "present" with it.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_answer_is_whether_the_build_carries_the_feature() {
         assert_eq!(available(), cfg!(feature = "post-quantum"));
@@ -493,7 +493,7 @@ mod tests {
     /// Without the feature a key of the right length, in bytes or hex, is refused saying the build
     /// carries no ML-DSA-65, and no signature verifies; one of another length is refused by it,
     /// as in a build with the feature.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn without_the_feature_a_key_is_refused_and_nothing_verifies() {
@@ -528,7 +528,7 @@ mod tests {
     /// Without the feature no signing key is made, fresh, from its 32-byte seed or read from a
     /// PKCS#8 `seed` form, and a key file of ML-DSA-65 is no key at all; the identifier is still
     /// told apart by its name.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn without_the_feature_no_signing_key_is_made() {
@@ -565,7 +565,7 @@ mod tests {
     /// leaf: reading one fails saying the build carries no ML-DSA-65, and so does the key that
     /// building a request or making an `Authority` takes; nothing verifies, and no PEM is given of
     /// what would be built. A classical request is not told apart either.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn without_the_feature_no_request_is_read_or_built_and_no_ca_issues() {
@@ -602,7 +602,7 @@ mod tests {
 
     /// With the feature a key reads back from its bytes and its hex form, verifies what its
     /// signing key signed, and refuses a flipped signature.
-    /// Verifies: DEV-post-quantum-in-tls-pki, PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "post-quantum")]
     #[test]
     fn with_the_feature_a_key_reads_back_and_verifies() {

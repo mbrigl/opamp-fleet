@@ -94,7 +94,7 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
     )
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-and-gateway-measures), which is the
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures), which is the
 /// `[[supervisor]]` block's `name`. The block below is deliberately named something other than its
 /// program, so looking up by `service.name` would find nothing: that attribute is the Agent type,
 /// and with no `service_name` set it falls back to the program's file name.
@@ -203,7 +203,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     // Name and type are the two things this block states separately, and they differ here: the
     // operator called the Supervisor `myagent`, its program is `managed-agent`, and with no
-    // `service_name` set the program's file name is what the Agent reports as its type (CLT-agent-and-gateway-measures).
+    // `service_name` set the program's file name is what the Agent reports as its type (CLT-client-measures).
     let agent = view(&state.snapshot(), "myagent")
         .expect("the agent is found by the operator's name for it")
         .service_name
@@ -220,8 +220,8 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
 /// A Client holding both keys reports that it requires both signatures, is offered the pair the
 /// Server builds from the entry's two signatures, verifies both on the staged bytes and installs
-/// the package (PKG-signatures-hybrid-ml-dsa §7, §8 and §11).
-/// Verifies: PKG-signatures-hybrid-ml-dsa
+/// the package (SEC-post-quantum-hybrid §22, §23 and §26).
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both() {
     let artifact = std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("read stub");

@@ -114,7 +114,7 @@ fn kinds() -> Vec<Box<dyn Plugin>> {
 /// there would tell the fleet something it could not act on.
 ///
 /// The keys are the build's statement alone: `[attributes]` refuses every `supervisor.*` key
-/// (CLT-agent-and-gateway-measures §10), and a value under one of them is
+/// (CLT-client-measures §10), and a value under one of them is
 /// replaced by what this build carries.
 fn kind_attributes(mut attributes: BTreeMap<String, String>) -> BTreeMap<String, String> {
     for plugin in kinds() {
@@ -153,9 +153,9 @@ pub fn build_engine(
     let storage = Storage::client(config.state_dir.clone(), config.process_account_group)
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
     // A host that keeps its Supervisor set takes none from the Server, and the set stored from
-    // before leaves rather than be reported as applied (CLT-server-manages-set-and-logging §14 and §16).
+    // before leaves rather than be reported as applied (CLT-supervisor-set-and-log-level §22 and §24).
     // A host that let the Server manage its set reports the stored set as applied only while its
-    // blocks still equal it (CLT-supervisor-set-reconciled-at-start).
+    // blocks still equal it (CLT-supervisor-set-and-log-level).
     let self_state = if config.server_manages_set() {
         AgentState::new_reconciled(
             config.name.clone(),
@@ -287,7 +287,7 @@ fn declare_heartbeat(config: &ClientConfig, mut state: AgentState) -> AgentState
 
 /// Validates one `[[supervisor]]` block exactly as [`start_supervisor`] would read it — plugin
 /// known, program key present and well-shaped, plugin settings parsing strictly — without
-/// touching the filesystem or starting anything (CLT-server-manages-set-and-logging). What an offered Supervisor set is
+/// touching the filesystem or starting anything (CLT-supervisor-set-and-log-level). What an offered Supervisor set is
 /// checked against before any running process is stopped.
 ///
 /// # Errors
@@ -298,8 +298,8 @@ pub fn validate_block(config: &ClientConfig, block: &SupervisorBlock) -> Result<
     resolved.plugin.check(&block.name, resolved.settings)
 }
 
-/// What a Server-delivered block may not bring (CLT-server-manages-set-and-logging §10 and §11; for a Supervisor whose
-/// remote configuration is switched off, CLT-server-manages-set-and-logging §26), checked against `running` — the
+/// What a Server-delivered block may not bring (CLT-supervisor-set-and-log-level §5 and §7; for a Supervisor whose
+/// remote configuration is switched off, CLT-supervisor-set-and-log-level §34), checked against `running` — the
 /// configuration in force, whose `[supervisors]` section the Server cannot change and whose block
 /// of the same name the delivered one may repeat.
 ///
@@ -321,7 +321,7 @@ pub fn check_delivered_block(
 
 /// The program a block resolves to, for callers that must inspect ownership rather than just
 /// spawn it. The Supervisor-set apply uses it to keep a Server-delivered block to a Client-owned
-/// program (CLT-server-manages-set-and-logging).
+/// program (CLT-supervisor-set-and-log-level).
 pub fn resolve_block_program(
     config: &ClientConfig,
     block: &SupervisorBlock,
@@ -334,7 +334,7 @@ pub fn resolve_block_program(
 
 /// Start one Supervisor at `index`: its state restored, its Endpoint bound, its adapter task
 /// running, with its plugin from `plugins`. Used at startup for every configured block and at
-/// runtime for a block an applied Supervisor set added or changed (CLT-server-manages-set-and-logging).
+/// runtime for a block an applied Supervisor set added or changed (CLT-supervisor-set-and-log-level).
 ///
 /// # Errors
 /// Returns an error when the block's state cannot be restored, its Endpoint port cannot be
@@ -384,7 +384,7 @@ pub fn start_supervisor(
     );
 
     // Switched off, the Server's last configuration leaves before the kind starts, and what the
-    // operator placed in `config/` stays (CLT-server-manages-set-and-logging §24).
+    // operator placed in `config/` stays (CLT-supervisor-set-and-log-level §32).
     let remote_config = !config.remote_config_disabled(&block.name);
     if !remote_config {
         drop_stored_remote_config(&block.name, &storage)?;
@@ -440,10 +440,10 @@ pub fn start_supervisor(
     let (stop_tx, stop) = shutdown_channel();
     forward_shutdown(shutdown.clone(), stop_tx.clone());
 
-    // The Supervisor Endpoint is intrinsic to every Supervisor (CLT-modes-and-gateway): bound
-    // unconditionally, before the process starts — a taken port fails startup, not later.
-    // Only the Managed Process may report through it (CLT-modes-and-gateway): a token fresh for every start,
-    // handed to the process in its environment and asked of every connection.
+    // The Supervisor Endpoint is intrinsic to every Supervisor (CLT-modes-and-gateway-bounds):
+    // bound unconditionally, before the process starts — a taken port fails startup, not later.
+    // Only the Managed Process may report through it (CLT-modes-and-gateway-bounds): a token fresh
+    // for every start, handed to the process in its environment and asked of every connection.
     let endpoint_token = endpoint::new_token()?;
     endpoint::start(
         block.name.clone(),
@@ -482,7 +482,7 @@ pub fn start_supervisor(
 }
 
 /// Removes what a remote configuration stored for the Supervisor `name` before its remote
-/// configuration was switched off, and says what it did (CLT-server-manages-set-and-logging §24).
+/// configuration was switched off, and says what it did (CLT-supervisor-set-and-log-level §32).
 ///
 /// # Errors
 /// Returns an error when a file that has to go cannot be deleted — the Supervisor must not start
@@ -509,7 +509,7 @@ fn drop_stored_remote_config(name: &str, storage: &Storage) -> Result<(), String
 }
 
 /// Removes the Supervisor set the Client's own Agent stored before the host kept its set, and says
-/// what it did (CLT-server-manages-set-and-logging §16). Nothing runs on those files — the set is already in
+/// what it did (CLT-supervisor-set-and-log-level §24). Nothing runs on those files — the set is already in
 /// `supervisor.toml` — so a file that cannot go is a warning, not a reason to stay offline.
 fn drop_stored_supervisor_set(storage: &Storage) {
     match storage.drop_stored_set() {
@@ -546,7 +546,7 @@ fn drop_stored_supervisor_set(storage: &Storage) {
     }
 }
 
-/// The startup notices `[supervisors] remote_config_disabled` earns (CLT-server-manages-set-and-logging §21): a listed
+/// The startup notices `[supervisors] remote_config_disabled` earns (CLT-supervisor-set-and-log-level §29): a listed
 /// name no `[[supervisor]]` block carries, since the set may arrive later, and one that is the
 /// Client's own name, whose Agent the switch does not cover.
 #[must_use]
@@ -1057,8 +1057,8 @@ mod tests {
 
     /// With both package keys every Agent of the Client, its own included, reports the attribute
     /// that asks for both signatures; with the Ed25519 key alone none does
-    /// (PKG-signatures-hybrid-ml-dsa §7).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// (SEC-post-quantum-hybrid §22).
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn every_agent_of_a_client_with_both_keys_reports_the_hybrid_attribute() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1399,8 +1399,8 @@ mod tests {
     }
 
     /// A listed name no block carries starts the Client and earns one notice naming it; one equal
-    /// to the Client's own name says that Agent is not covered (CLT-server-manages-set-and-logging §21).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// to the Client's own name says that Agent is not covered (CLT-supervisor-set-and-log-level §29).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_name_without_a_block_is_a_notice_not_a_refusal() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1418,8 +1418,8 @@ mod tests {
 
     /// Switching off takes the Server's last configuration out of force before the kind starts:
     /// the entry files it wrote and `.supplementary` go while their bytes are still the stored
-    /// ones, an overwritten entry and an operator's own file stay, and the `.pb` goes (CLT-server-manages-set-and-logging §6).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// ones, an overwritten entry and an operator's own file stay, and the `.pb` goes (CLT-supervisor-set-and-log-level §11).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_supervisor_drops_the_stored_remote_config_and_keeps_the_operators_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1453,8 +1453,8 @@ mod tests {
 
     /// A stored configuration whose files cannot be removed stops the Supervisor before its kind
     /// starts on them, and at startup that fails the whole Client: it fails closed rather than run
-    /// the Server's configuration under a switch that says it does not (CLT-server-manages-set-and-logging §24).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// the Server's configuration under a switch that says it does not (CLT-supervisor-set-and-log-level §32).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_stored_remote_config_that_cannot_be_removed_fails_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1478,8 +1478,8 @@ mod tests {
     }
 
     /// A stored `.pb` that does not decode is deleted, and `config/` is left exactly as it is,
-    /// since nothing says which of its files the Server wrote (CLT-server-manages-set-and-logging §24).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// since nothing says which of its files the Server wrote (CLT-supervisor-set-and-log-level §32).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_undecodable_stored_remote_config_is_deleted_and_config_is_left_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1503,8 +1503,8 @@ mod tests {
     }
 
     /// A listed Supervisor restarted over a stored configuration reports no status and no hash,
-    /// and declares neither remote-configuration capability (CLT-server-manages-set-and-logging §22 and §24).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// and declares neither remote-configuration capability (CLT-supervisor-set-and-log-level §30 and §32).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_supervisor_reports_no_remote_config_status_after_a_restart() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1536,9 +1536,9 @@ mod tests {
     }
 
     /// The switch covers Supervisors only: the Client's own name in the list earns a notice, and
-    /// its Agent still declares `AcceptsRemoteConfig` for its Supervisor set (CLT-server-manages-set-and-logging §21
+    /// its Agent still declares `AcceptsRemoteConfig` for its Supervisor set (CLT-supervisor-set-and-log-level §29
     /// and out of scope).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn the_clients_own_agent_keeps_accepting_its_supervisor_set_when_its_name_is_listed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1576,8 +1576,8 @@ mod tests {
     /// On a host that keeps its set, the set the Client's own Agent stored before is removed at
     /// start — the `.pb` and the unchanged entry copies, not a copy changed since — and is not
     /// reported; the Agent declares neither remote-configuration bit. With the key `true` the same
-    /// stored set is restored as applied (CLT-server-manages-set-and-logging §14 and §16).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// stored set is restored as applied (CLT-supervisor-set-and-log-level §22 and §24).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_host_that_keeps_its_set_drops_the_stored_set_and_reports_no_status() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1611,7 +1611,7 @@ mod tests {
         let other = tempfile::tempdir().expect("tempdir");
         let managed = kept_set_config(other.path(), true);
         // The stored set carries the file's block, or it is not restored as applied
-        // (CLT-supervisor-set-reconciled-at-start §5).
+        // (CLT-supervisor-set-and-log-level §20).
         {
             use crate::supervisor::ports::AgentStorage as _;
             let block = "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\n\
@@ -1642,8 +1642,8 @@ mod tests {
     }
 
     /// A `remote-config.pb` that cannot be read or deleted is a warning, not a refusal: nothing
-    /// runs on it, and it is still not reported (CLT-server-manages-set-and-logging §16).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// runs on it, and it is still not reported (CLT-supervisor-set-and-log-level §24).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_stored_set_that_cannot_be_removed_does_not_stop_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1658,8 +1658,8 @@ mod tests {
     }
 
     /// `remote-config.pb` goes before the copies, so a copy that cannot be removed leaves no hash
-    /// behind: switched back on, the next start reports none (CLT-server-manages-set-and-logging §16 and §19).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// behind: switched back on, the next start reports none (CLT-supervisor-set-and-log-level §24 and §27).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_copy_that_cannot_be_removed_still_leaves_no_hash_to_report() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1689,7 +1689,7 @@ mod tests {
     }
 
     /// A stored set that does not decode is deleted, and `config/` is left as it is (CLT-plugins-act-through-the-core §29).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_undecodable_stored_set_is_deleted_and_config_is_left_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1715,8 +1715,8 @@ mod tests {
     }
 
     /// The removal is logged once naming the stored hash, and a set offered to the built Client
-    /// anyway is logged once per hash (CLT-server-manages-set-and-logging §15 and §16).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// anyway is logged once per hash (CLT-supervisor-set-and-log-level §23 and §24).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn the_removed_stored_set_is_logged_naming_its_hash() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1756,10 +1756,10 @@ mod tests {
         assert!(ignored[1].contains(&hex::encode(b"set-b")), "{log}");
     }
 
-    /// The notice for the Client's own name in `remote_config_disabled` (CLT-server-manages-set-and-logging §21) points
+    /// The notice for the Client's own name in `remote_config_disabled` (CLT-supervisor-set-and-log-level §29) points
     /// at `server_manages_set`, and on a host that keeps its set says the set is the host's
-    /// already (CLT-server-manages-set-and-logging).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// already (CLT-supervisor-set-and-log-level).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn the_own_name_notice_points_at_server_manages_set() {
         let dir = tempfile::tempdir().expect("tempdir");

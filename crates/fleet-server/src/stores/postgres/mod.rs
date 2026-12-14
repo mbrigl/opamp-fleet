@@ -32,7 +32,7 @@ mod notify;
 mod packages;
 mod schema;
 
-// The interface of the PostgreSQL adapter (SRV-server-grouped-by-concern §2): its files stay
+// The interface of the PostgreSQL adapter (SRV-server-grouped-and-ranked §2): its files stay
 // private to the group, and what the crate root and the tests take from them is re-exported here.
 pub use agents::PgAgentStore;
 pub use audit::{archive_in, verify as verify_audit, PgAuditStore, Verified};
@@ -277,7 +277,7 @@ impl Database {
         )?;
         let tls = tls(config)?;
         // `tokio-postgres` copies the password into its own `Config`; the one read is wiped when it
-        // is dropped (SEC-secrets-wiped-client-copies-locked §3 and §4).
+        // is dropped (SEC-client-secrets-kept-close §3 and §4).
         let origin = new_origin()?;
         let mut pg = pg_config(config, &password, schema);
         // Every connection names this instance as the origin of what it announces
@@ -721,7 +721,7 @@ pub(crate) fn blob_lock_refused(error: tokio_postgres::Error) -> String {
 /// A session-level advisory lock on a connection of its own, outside the pool: the one way the
 /// Server holds such a lock. It is the exclusive lock of an instance that must be alone
 /// (SRV-peer-is-host-or-certificate §2), the blob store's lock (SRV-state-stores-contract-pair §14), the audit prune lock (SRV-state-stores-contract-pair §12),
-/// or the lock of the audit's signer (SEC-append-only-audit-record §11).
+/// or the lock of the audit's signer (SEC-audit-records-chained §11).
 ///
 /// The lock goes with its session, so the session's connection is watched: when it ends while the
 /// lock is held, the lock is gone, and [`lost`](Self::lost) says so from then on. A holder that
@@ -2893,7 +2893,7 @@ mod tests {
 
     /// This release serves beside a live lease of the release before it, which its newest
     /// migration names as the oldest Server (SRV-peer-is-host-or-certificate §16): 0.8.11 beside
-    /// 0.8.10, over the column migration 22 adds (PKG-signatures-hybrid-ml-dsa §10).
+    /// 0.8.10, over the column migration 22 adds (SEC-post-quantum-hybrid §25).
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn this_release_serves_beside_a_lease_of_the_release_before_it() {

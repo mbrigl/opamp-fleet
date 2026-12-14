@@ -1,6 +1,6 @@
 //! The `[proxy]` password is held in the locked buffer: locked while the configuration holds it,
 //! and its page unlocked once it is dropped (CLT-proxy-tunnel-in-fleet-transport §7,
-//! SEC-secrets-wiped-client-copies-locked §5).
+//! SEC-client-secrets-kept-close §5).
 //!
 //! A test of its own process, as `locked_pages` is: no other locked buffer shares a page with the
 //! one under test. Linux only, where `/proc/self/smaps` tells it.
@@ -36,7 +36,7 @@ fn locked_in_kernel(address: usize) -> bool {
 
 /// The password `[proxy] password_file` holds is read by the running Client into a locked buffer of its own
 /// kind, and a drop of the configuration unlocks its page.
-/// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-secrets-wiped-client-copies-locked
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-client-secrets-kept-close
 #[test]
 fn the_proxy_password_is_locked_while_held_and_its_page_unlocked_on_drop() {
     let dir = tempfile::tempdir().expect("tempdir");

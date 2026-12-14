@@ -557,7 +557,7 @@ async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
 /// A server that speaks TLS 1.2 alone never completes the handshake with this client, on either
 /// transport: the client offers TLS 1.3 and nothing older. The server holds every suite of ring,
 /// those of TLS 1.2 among them, so the refusal is the client's.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-3
+/// Verifies: SEC-tls13-transports-bounded, Q-3
 #[tokio::test]
 async fn a_tls12_only_server_fails_the_handshake() {
     hivevm_tls::install_ring_provider();
@@ -635,7 +635,7 @@ impl Handler for Mirror {
 /// Both ends read into a buffer far smaller than the limit; a message many times that buffer, and
 /// one just under the limit, still cross the Client's socket and the Server's endpoint whole, in
 /// both directions, while one past the limit is still refused.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
     const LIMIT: usize = 1 << 20;
@@ -763,7 +763,7 @@ async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(),
 
 /// A Client with an ML-DSA anchor is shown the ML-DSA chain by a listener that serves both, on
 /// either transport, though its file also holds the classical CA.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transports() {
     let fleet = Fleet::new();
@@ -819,7 +819,7 @@ async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transport
 /// Through a proxy, the ML-DSA anchor rule decides the TLS as on a direct connection: a Client
 /// with the anchor takes the ML-DSA chain of a listener that serves both, and refuses one that
 /// serves the classical chain alone (CLT-proxy-tunnel-in-fleet-transport §5).
-/// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-agent-plane-ml-dsa-chains
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-post-quantum-hybrid
 #[tokio::test]
 async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connection() {
     let fleet = Fleet::new();
@@ -854,7 +854,7 @@ async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connect
 /// A Client with an ML-DSA anchor refuses a listener that serves the classical chain alone, on
 /// either transport, though its file also holds the classical CA that issued that chain. It
 /// offers `0x0905` alone, which a classical key cannot sign, so the handshake ends in an alert.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_transports() {
     let fleet = Fleet::new();
@@ -906,7 +906,7 @@ async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_tran
 
 /// The exempt form of the same trust offers and accepts the classical chain: the form of the
 /// Client's own telemetry and of a third-party mirror.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
     let fleet = Fleet::new();
@@ -922,7 +922,7 @@ async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
 
 /// A Client with an ML-DSA anchor and an ML-DSA identity presents that identity to a listener
 /// whose client CAs include the ML-DSA one.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_identity_presents_it_on_both_transports() {
     let fleet = Fleet::new();
@@ -943,7 +943,7 @@ async fn a_client_with_an_ml_dsa_identity_presents_it_on_both_transports() {
 
 /// A Client whose trust holds the classical CA alone connects to a listener with both chains
 /// over the classical one, as before ML-DSA: the ML-DSA chain would not verify against its file.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test]
 async fn a_client_without_an_ml_dsa_anchor_connects_over_the_classical_chain() {
     let fleet = Fleet::new();
@@ -956,7 +956,7 @@ async fn a_client_without_an_ml_dsa_anchor_connects_over_the_classical_chain() {
 /// The ClientHello of a Client with an ML-DSA anchor names every ML-DSA CA of its file and not
 /// the classical one, and offers `0x0905` alone; its exempt form names none and offers the
 /// classical schemes.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
     let fleet = Fleet::new();

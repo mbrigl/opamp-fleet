@@ -32,7 +32,7 @@ impl UseCase {
 }
 
 /// The kind of a key a request asks to be certified, or a CA signs with
-/// (SEC-agent-plane-ml-dsa-chains §14).
+/// (SEC-post-quantum-hybrid §43).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyKind {
     /// ECDSA, Ed25519 or RSA.
@@ -47,7 +47,7 @@ pub enum KeyKind {
 pub trait CertificateSigner: Send + Sync {
     /// The signed certificate, PEM, for a CSR in PEM, and what it says about itself. Its subject
     /// carries `subject` — the values copied from the bootstrap certificate or the predecessor
-    /// (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and never the
+    /// (CLT-modes-and-gateway-bounds §23 and SEC-enrolment-bootstrap-or-token §18) — and never the
     /// request's. `use_case` is what asked for it, which the audit entry of a signature with a
     /// token key names (SEC-admission-bootstrap-ca-optional §38).
     ///
@@ -62,15 +62,15 @@ pub trait CertificateSigner: Send + Sync {
     ) -> Result<Signed, String>;
 
     /// The certificate a CSR proves it renews, when it carries a renewal proof
-    /// (CLT-modes-and-gateway §18); `Ok(None)` when it carries none.
+    /// (CLT-modes-and-gateway-bounds §18); `Ok(None)` when it carries none.
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a proof that does not hold.
     fn renewal_proof(&self, csr_pem: &str) -> Result<Option<Facts>, String>;
 
     /// The issuer and serial of the bootstrap certificate a CSR's bootstrap proof names
-    /// (CLT-modes-and-gateway §18), read without checking the proof; `Ok(None)` when it carries
-    /// none.
+    /// (CLT-modes-and-gateway-bounds §18), read without checking the proof; `Ok(None)` when it
+    /// carries none.
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a proof that does not parse.
@@ -84,7 +84,7 @@ pub trait CertificateSigner: Send + Sync {
     fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String>;
 
     /// The kind of the key a CSR asks to be certified, which the rules of signing turn on
-    /// (SEC-agent-plane-ml-dsa-chains §14). A signer that holds no CA of that kind refuses it,
+    /// (SEC-post-quantum-hybrid §43). A signer that holds no CA of that kind refuses it,
     /// and so is a request for an ML-DSA-44 or ML-DSA-87 key refused. Every signer answers it, so
     /// none takes an ML-DSA request for a classical one by default.
     ///

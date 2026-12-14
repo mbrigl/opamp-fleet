@@ -1,9 +1,9 @@
 //! Entry point: load the configuration from `server.toml` and the environment (SRV-configuration-toml-and-environment), bind the
-//! two listeners (plain or TLS) — the Agent plane and the Operator plane (SEC-tls13-bounded-input-capped-waits) — and serve
+//! two listeners (plain or TLS) — the Agent plane and the Operator plane (SEC-tls13-transports-bounded) — and serve
 //! both until interrupted.
 //!
 //! Both planes are served the same way whether or not TLS is configured, so that what bounds a
-//! connection before it becomes a request holds on all four surfaces (SEC-tls13-bounded-input-capped-waits). Only the acceptor
+//! connection before it becomes a request holds on all four surfaces (SEC-tls13-transports-bounded). Only the acceptor
 //! differs.
 
 use std::net::SocketAddr;
@@ -29,14 +29,14 @@ fn usage() -> ! {
     std::process::exit(2);
 }
 
-/// `server audit-verify <dir>` (SEC-append-only-audit-record §3): walks the audit record's files in order and
+/// `server audit-verify <dir>` (SEC-audit-records-chained §3): walks the audit record's files in order and
 /// names the first entry whose `prev` does not match the entry before it. `server audit-verify
 /// --config <server.toml> [--archive <dir>]` walks every chain of the record in the database
 /// instead, lists the open ones, and checks the archive a move from files left
-/// (SEC-append-only-audit-record §8 and §9). Either form, given `--audit-key <PEM file>`, checks every chain
+/// (SEC-audit-records-chained §8 and §9). Either form, given `--audit-key <PEM file>`, checks every chain
 /// against the signed checkpoints too, from the saved checkpoint line in the file `--since` names
 /// where one is given, and prints the newest checkpoint's line after `checkpoint: `
-/// (SEC-append-only-audit-record §13).
+/// (SEC-audit-records-chained §13).
 fn audit_verify(mut args: impl Iterator<Item = String>) -> ! {
     let (mut dir, mut config, mut archive, mut key, mut since) = (None, None, None, None, None);
     while let Some(arg) = args.next() {
@@ -224,7 +224,7 @@ fn pki(mut args: impl Iterator<Item = String>) -> ! {
         println!("{}", ending.line(now));
     }
     // The audit key's public half, for the operator to keep where the Server cannot rewrite it
-    // (SEC-append-only-audit-record §12).
+    // (SEC-audit-records-chained §12).
     match pki::audit_key(config.pkcs11.as_ref(), config.audit.key_label.as_deref()) {
         Ok(None) => {}
         Ok(Some((label, pem, sha256))) => {
@@ -447,7 +447,7 @@ fn hash_credential(scheme: Option<String>) -> ! {
     };
     let hashed = hash(&secret);
     // `exit` runs no destructor: the secret is wiped before it
-    // (SEC-secrets-wiped-client-copies-locked).
+    // (SEC-client-secrets-kept-close).
     drop(secret);
     match hashed {
         Ok(entry) => {
@@ -464,7 +464,7 @@ fn hash_credential(scheme: Option<String>) -> ! {
 /// One line from standard input, the trailing newline dropped. On a Unix terminal echo is off while
 /// it is typed, so the secret does not stand on the screen. It is held in a buffer wiped when it is
 /// dropped, sized for any password a person types so it is not grown and left behind
-/// (SEC-secrets-wiped-client-copies-locked). The copy in the buffer of the process-wide standard
+/// (SEC-client-secrets-kept-close). The copy in the buffer of the process-wide standard
 /// input, which the standard library keeps, is not wiped.
 fn read_secret() -> std::io::Result<zeroize::Zeroizing<String>> {
     use std::io::{BufRead as _, IsTerminal as _};
@@ -627,7 +627,7 @@ async fn serve() {
         ))
         .init();
 
-    // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
+    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system library.
     hivevm_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
@@ -642,7 +642,7 @@ async fn serve() {
     info!("{}", opens.startup_line());
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
-    // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional).
+    // to know which CA issued what (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional).
     let ml_dsa_65 = hivevm_tls::ml_dsa::available();
     let planes = match config
         .tls
@@ -731,7 +731,8 @@ async fn serve() {
         }
     };
     let limits = config.admission_throttle.limits();
-    // The enrolment tokens, where the enrolment listener is configured (SEC-enrolment-by-token §7).
+    // The enrolment tokens, where the enrolment listener is configured
+    // (SEC-enrolment-bootstrap-or-token §13).
     let token_listen = config
         .enrolment
         .as_ref()
@@ -806,7 +807,7 @@ async fn serve() {
             std::process::exit(1);
         }
     };
-    // The bootstrap CA's key, when the Server issues bootstrap certificates (SEC-bootstrap-certificates-and-enrolment).
+    // The bootstrap CA's key, when the Server issues bootstrap certificates (SEC-enrolment-bootstrap-or-token).
     let bootstrap = match config.enrolment.as_ref().map(|enrolment| {
         fleet_server::trust::ca::BootstrapCa::from_config_on(
             enrolment,
@@ -857,7 +858,7 @@ async fn serve() {
         .map(fleet_server::fleet::TelemetryOffer::from_config)
         .unwrap_or_default();
     if config.telemetry_offer.is_some() {
-        // CLT-agent-and-gateway-measures.
+        // CLT-client-measures.
         info!("offering the fleet somewhere to send its own telemetry");
     }
     // What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional), kept beside the fleet's records.
@@ -873,9 +874,9 @@ async fn serve() {
     // The floor of each Agent type (PKG-versions-high-water-mark-floor), checked against the same key as the package
     // signatures, and served to every member.
     // Beside it, the ML-DSA-65 key the second signature of each is checked against
-    // (PKG-signatures-hybrid-ml-dsa §6). A build without the `post-quantum` feature has none, its
+    // (SEC-post-quantum-hybrid §21). A build without the `post-quantum` feature has none, its
     // start refused a key, and it reports each ML-DSA-65 signature unchecked
-    // (PKG-signatures-hybrid-ml-dsa §14).
+    // (SEC-post-quantum-hybrid §29).
     let ml_dsa_key = match config.packages.verification_key_ml_dsa() {
         Ok(key) => key,
         Err(e) => {
@@ -955,7 +956,7 @@ async fn serve() {
         }
     };
     // The audit record's export, where `[audit.export]` names a receiver: started before the
-    // lease, whose first entry it carries too (SEC-append-only-audit-record §15). Without the section
+    // lease, whose first entry it carries too (SEC-audit-records-chained §15). Without the section
     // the Server opens no such connection.
     let export = match config.audit.export.as_ref().map(|export| {
         fleet_server::stores::audit_export::AuditExport::start(
@@ -976,7 +977,7 @@ async fn serve() {
     let lease = match &records {
         fleet_server::Records::Postgres(database) => {
             // The audit files a Server on PostgreSQL kept before its record moved into the
-            // database stay as the archive, which the first chain names (SEC-append-only-audit-record §9).
+            // database stay as the archive, which the first chain names (SEC-audit-records-chained §9).
             // Only while the database holds no chain: a later start never reads them.
             // With S3 too there is no data directory, and no archive to offer.
             let archive = match config.data_dir().map(|data_dir| {
@@ -1032,13 +1033,13 @@ async fn serve() {
         staging.stage_under(lease.held());
         lease.on_each_takeover(move || staging.run());
     }
-    // The audit record (SEC-append-only-audit-record), opened before anything is decided: one chain in files, or on
+    // The audit record (SEC-audit-records-chained), opened before anything is decided: one chain in files, or on
     // PostgreSQL the chain of each lease
-    // (SEC-append-only-audit-record).
+    // (SEC-audit-records-chained).
     let sink = export.as_ref().map(|export| export.sink());
     // With the audit key, the heads of every chain are signed about once a minute and at the
     // shutdown's close; without it the chains alone are the record, and the Server says so
-    // (SEC-append-only-audit-record §11 and §14).
+    // (SEC-audit-records-chained §11 and §14).
     if audit_key.is_none() {
         tracing::warn!(
             "the heads of the audit record are not signed: [audit] key_label names no audit key \
@@ -1149,7 +1150,7 @@ async fn serve() {
         }
     });
     if let Some(warning) = config.rate_limit_warning() {
-        // SEC-tls13-bounded-input-capped-waits §23.
+        // SEC-tls13-transports-bounded §42.
         warn!("{warning}");
     }
     let agent_rate = Arc::new(fleet_server::trust::agent_rate::AgentRate::new(
@@ -1201,18 +1202,19 @@ async fn serve() {
             std::process::exit(1);
         }
     }
-    // Two planes, two listeners (SEC-tls13-bounded-input-capped-waits): Agents reach the OpAMP endpoint and the package
+    // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and the package
     // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
     // plane's use cases and router are built only where the instance opens that plane
     // (SRV-peer-is-host-or-certificate §24).
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
     // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
-    // counts as a failed handshake of its address (SEC-enrolment-by-token §4).
+    // counts as a failed handshake of its address (SEC-enrolment-bootstrap-or-token §12).
     let agent_throttle = Arc::new(fleet_server::trust::throttle::Throttle::new(
         limits,
         clock.clone(),
     ));
-    // The enrolment listener opens exactly where the Agent plane does (SEC-enrolment-by-token §1).
+    // The enrolment listener opens exactly where the Agent plane does
+    // (SEC-enrolment-bootstrap-or-token §9).
     let enrolling = token_listen.filter(|_| opens.agent).map(|address| {
         info!("the enrolment listener admits a certificate request by enrolment token");
         (
@@ -1264,7 +1266,7 @@ async fn serve() {
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
             // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never crosses a network in clear
-            // (SEC-tls13-bounded-input-capped-waits).
+            // (SEC-tls13-transports-bounded).
             info!("the REST API and the UI require authentication");
         }
         fleet_server::operator_app(state.clone(), operator_auth)
@@ -1300,7 +1302,7 @@ async fn serve() {
     // sent as soon as the log says so drains the planes rather than ending the process.
     let shutdown = shutdown_signal();
     // Every listener the instance opens is bound before any serves, and none other
-    // (SEC-tls13-bounded-input-capped-waits §14).
+    // (SEC-tls13-transports-bounded §20).
     let agent_listener = agents
         .as_ref()
         .map(|_| bind(config.listen, "the Agent plane"));
@@ -1320,7 +1322,7 @@ async fn serve() {
         info!(listen = %config.rest.listen, "serving the REST API, the API docs, and the UI over TLS");
     }
     // One signal, every plane the instance opens: the interrupt is watched once, and the planes
-    // drain together within a bounded window (SEC-tls13-bounded-input-capped-waits §17).
+    // drain together within a bounded window (SEC-tls13-transports-bounded §23).
     let served = fleet_server::instance::serve(
         fleet_server::instance::Planes {
             agent: agents.zip(agent_listener).map(|(router, listener)| {
@@ -1389,9 +1391,9 @@ async fn serve() {
         }
     }
     // What is still queued for the audit record is written before the process, and the writer
-    // thread with it, ends (SEC-append-only-audit-record); on PostgreSQL the chain is closed then, and the lease
+    // thread with it, ends (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease
     // released only once it is, so that a chain left open is closed by the instance that takes
-    // over the lapsed lease (SEC-append-only-audit-record §7).
+    // over the lapsed lease (SEC-audit-records-chained §7).
     // The export's count of what it dropped is written once more before the record closes, and
     // what the record holds then is given its five seconds to reach the receiver.
     if let Some(export) = &export {
@@ -1425,7 +1427,7 @@ async fn serve() {
         );
     }
     // Nothing is recorded after the close: a decision taken since is refused, and counted here
-    // (SEC-append-only-audit-record §5).
+    // (SEC-audit-records-chained §5).
     let unrecorded = audit_log.unrecorded_count();
     if unrecorded > 0 {
         error!(unrecorded, "decisions went unrecorded at shutdown");

@@ -1,4 +1,4 @@
-//! The Agent's own telemetry (CLT-agent-and-gateway-measures): OTLP/HTTP to the destinations the Server names.
+//! The Agent's own telemetry (CLT-client-measures): OTLP/HTTP to the destinations the Server names.
 //!
 //! Three capabilities, one mechanism. `ReportsOwnMetrics`, `ReportsOwnTraces`, and `ReportsOwnLogs`
 //! each mean "the Agent can report own <signal> to the destination specified by the Server via
@@ -79,13 +79,13 @@ const SCOPE: &str = "opamp-fleet-client";
 /// one by one rather than taken as a bag.
 ///
 /// **Why a list and not "everything non-identifying".** That bag also holds `host.ip`, `host.mac`
-/// and whatever the operator wrote under `[attributes]` in `supervisor.toml`. CLT-agent-and-gateway-measures says out loud
+/// and whatever the operator wrote under `[attributes]` in `supervisor.toml`. CLT-client-measures says out loud
 /// that the Resource is what leaves the host for a destination the *Server* named, so widening this
 /// to the whole bag is a decision about what gets sent somewhere else — naming what describes the
 /// platform is not.
 ///
 /// - `service.instance.name` is non-identifying only because the Baseline has no key for a human
-///   instance name and identity stays `service.instance.id` (CLT-agent-and-gateway-measures) — that is a statement about
+///   instance name and identity stays `service.instance.id` (CLT-client-measures) — that is a statement about
 ///   *identity*, not about what the telemetry is worth carrying. Without it every series at the
 ///   receiving end is a uuid the operator cannot place against the fleet view they searched by.
 /// - `os.type` and `host.arch` are the two halves this project calls a platform (PKG-signed-packages-and-delivery), and
@@ -100,7 +100,7 @@ const DESCRIPTIVE_ATTRIBUTES: [&str; 4] =
     [SERVICE_INSTANCE_NAME, OS_TYPE, HOST_ARCH, OS_DESCRIPTION];
 
 /// The layer the `tracing` subscriber reserves for the OTLP bridge, so a destination that arrives
-/// at runtime has somewhere to go (CLT-agent-and-gateway-measures).
+/// at runtime has somewhere to go (CLT-client-measures).
 ///
 /// A global, because the subscriber it belongs to is one: `tracing` has exactly one, installed
 /// before anything is configured, and the bridge cannot be added to it afterwards without a slot
@@ -114,12 +114,12 @@ type BridgeLayer = Option<
 static BRIDGE: std::sync::OnceLock<tracing_subscriber::reload::Handle<BridgeLayer, WithSpans>> =
     std::sync::OnceLock::new();
 
-/// The second slot, for the span exporter (CLT-agent-and-gateway-measures). The appender above converts `tracing`
+/// The second slot, for the span exporter (CLT-client-measures). The appender above converts `tracing`
 /// *events* and says so in its own documentation; this is what converts `tracing` *spans*, and
 /// without it the `own_traces` exporter has nothing to export.
 ///
 /// Two slots rather than one, because the two destinations are independent: an offer may name
-/// traces and not logs, or withdraw one and keep the other (CLT-agent-and-gateway-measures).
+/// traces and not logs, or withdraw one and keep the other (CLT-client-measures).
 ///
 /// Public because `main` builds the slot and has to name what it holds — the subscriber is
 /// installed there, long before this module has anything to put in it.
@@ -149,7 +149,7 @@ pub fn hold_log_bridge(handle: tracing_subscriber::reload::Handle<BridgeLayer, W
     let _ = BRIDGE.set(handle);
 }
 
-/// The same, for the span slot (CLT-agent-and-gateway-measures).
+/// The same, for the span slot (CLT-client-measures).
 pub fn hold_span_layer(
     handle: tracing_subscriber::reload::Handle<SpanLayer, tracing_subscriber::Registry>,
 ) {
@@ -173,7 +173,7 @@ pub use crate::observability::span::{failed, succeeded, STATUS_CODE, STATUS_DESC
 /// when nothing is being traced, which is every run with no destination offered.
 ///
 /// Exists so a caller can persist a trace across something a span cannot survive: the self-update's
-/// restart (CLT-agent-and-gateway-measures §27), where the process that stages a version is not the process that
+/// restart (CLT-client-measures §34), where the process that stages a version is not the process that
 /// commits or rolls back one. The OpenTelemetry types stay here; what leaves this module is two
 /// strings.
 #[must_use]
@@ -230,7 +230,7 @@ fn set_bridge(provider: Option<&SdkLoggerProvider>) {
 
 pub use crate::engine::SamplingTarget;
 
-/// The names of the events this Client counts (CLT-agent-and-gateway-measures §15). No semantic
+/// The names of the events this Client counts (CLT-client-measures §15). No semantic
 /// convention covers an agent supervisor's events, so they are this project's vocabulary, under a
 /// namespace of its own, as the operation span names are.
 const RESTARTS: &str = "opamp_fleet.agent.restarts";
@@ -238,19 +238,19 @@ const APPLY_DURATION: &str = "opamp_fleet.apply.duration";
 const SELF_UPDATE_RESULTS: &str = "opamp_fleet.self_update.results";
 const CONNECTION_UP: &str = "opamp_fleet.connection.up";
 const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
-/// A panic of the Client, counted by the run after it (CLT-panic-reported-after-restart §2).
+/// A panic of the Client, counted by the run after it (CLT-panic-logged-ended-reported §6).
 const PANICS: &str = "opamp_fleet.client.panics";
-/// What a Gateway and a package download count (CLT-agent-and-gateway-measures §16),
+/// What a Gateway and a package download count (CLT-client-measures §16),
 /// under the same namespace.
 const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
 const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
 const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
-/// The bytes a Gateway's package cache holds, and its bound (CLT-gateway-cache-size-measured).
+/// The bytes a Gateway's package cache holds, and its bound (CLT-client-measures).
 const GATEWAY_CACHE_SIZE: &str = "opamp_fleet.gateway.cache.size";
 const GATEWAY_CACHE_LIMIT: &str = "opamp_fleet.gateway.cache.limit";
 const DOWNLOAD_DURATION: &str = "opamp_fleet.package.download.duration";
 const DOWNLOAD_SIZE: &str = "opamp_fleet.package.download.size";
-/// The seconds left on each certificate the Client presents (CLT-certificate-expiry-measured §1).
+/// The seconds left on each certificate the Client presents (CLT-client-measures §25).
 const CERTIFICATE_REMAINING: &str = "opamp_fleet.certificate.remaining";
 
 /// Who a per-Agent event is about: the three names a sample carries too, for the same reason
@@ -278,7 +278,7 @@ impl AgentIds<'_> {
 pub use crate::supervisor::ports::ApplyKind;
 
 /// How a self-update ended, as the process that learns it counts it
-/// (CLT-agent-and-gateway-measures §15).
+/// (CLT-client-measures §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateResult {
     /// The new version committed itself.
@@ -300,7 +300,7 @@ impl UpdateResult {
 }
 
 /// Why a Gateway refused what a downstream peer sent
-/// (CLT-agent-and-gateway-measures §18).
+/// (CLT-client-measures §18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// Past the host's rate limit.
@@ -312,10 +312,10 @@ pub enum Refusal {
     /// An enrolling peer's message that is not one plain enrolment request.
     Enrolment,
     /// A downstream connection past `[gateway] max_connections`
-    /// (CLT-gateway-bounds-answered-downstreams §4).
+    /// (CLT-modes-and-gateway-bounds §35).
     ConnectionCap,
     /// A downstream peer whose queue was full, and whose connection was ended
-    /// (CLT-gateway-bounds-answered-downstreams §4).
+    /// (CLT-modes-and-gateway-bounds §35).
     SlowReader,
 }
 
@@ -343,7 +343,7 @@ impl Refusal {
     }
 }
 
-/// How a Gateway's download route answered (CLT-agent-and-gateway-measures §19).
+/// How a Gateway's download route answered (CLT-client-measures §19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadAnswer {
     /// A held artifact was sent, whole with `200` or its rest with `206`.
@@ -374,7 +374,7 @@ impl DownloadAnswer {
 }
 
 /// How full a Gateway's package cache is, read when the reader collects
-/// (CLT-gateway-cache-size-measured).
+/// (CLT-client-measures).
 pub trait CacheFill: Send + Sync {
     /// The bytes of the artifacts the cache holds, summed now.
     fn held_bytes(&self) -> u64;
@@ -382,7 +382,7 @@ pub trait CacheFill: Send + Sync {
     fn limit_bytes(&self) -> u64;
 }
 
-/// What a Gateway counts (CLT-agent-and-gateway-measures), as running totals.
+/// What a Gateway counts (CLT-client-measures), as running totals.
 ///
 /// Plain atomics, not instruments: the Gateway counts on every connection and message whether a
 /// metrics destination is in force or not, and the instruments read the totals when the reader
@@ -424,7 +424,7 @@ impl GatewayCounts {
     }
 
     /// The Gateway's package cache is open: its size and bound are reported from now on
-    /// (CLT-gateway-cache-size-measured).
+    /// (CLT-client-measures).
     pub fn watch_cache<C: CacheFill + 'static>(&self, cache: &std::sync::Arc<C>) {
         let weak: std::sync::Weak<C> = std::sync::Arc::downgrade(cache);
         *self
@@ -443,7 +443,7 @@ impl GatewayCounts {
     }
 
     /// A downstream connection was accepted; it counts until the returned guard drops
-    /// (CLT-agent-and-gateway-measures §17).
+    /// (CLT-client-measures §17).
     #[must_use]
     pub fn opened(&'static self) -> OpenConnection {
         self.connections
@@ -451,13 +451,13 @@ impl GatewayCounts {
         OpenConnection(self)
     }
 
-    /// Counts one refusal by its reason (CLT-agent-and-gateway-measures §18).
+    /// Counts one refusal by its reason (CLT-client-measures §18).
     pub fn refused(&self, why: Refusal) {
         self.refusals[why as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Counts one answer of the download route by its result
-    /// (CLT-agent-and-gateway-measures §19).
+    /// (CLT-client-measures §19).
     pub fn answered(&self, answer: DownloadAnswer) {
         self.answers[answer as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
@@ -488,7 +488,7 @@ impl Default for GatewayCounts {
 }
 
 /// One open downstream connection of a Gateway, counted until it drops, whichever side ended it
-/// (CLT-agent-and-gateway-measures §17).
+/// (CLT-client-measures §17).
 #[derive(Debug)]
 pub struct OpenConnection(&'static GatewayCounts);
 
@@ -500,10 +500,10 @@ impl Drop for OpenConnection {
     }
 }
 
-/// The Gateway's totals of this process (CLT-agent-and-gateway-measures).
+/// The Gateway's totals of this process (CLT-client-measures).
 pub static GATEWAY: GatewayCounts = GatewayCounts::new();
 
-/// Which certificate a kept validity belongs to (CLT-certificate-expiry-measured §2).
+/// Which certificate a kept validity belongs to (CLT-client-measures §26).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CertificateRole {
     /// The certificate the Client presents upstream, issued or provisioned.
@@ -533,7 +533,7 @@ pub struct Validity {
 }
 
 /// The validity of each certificate the Client presents, read when the certificate is loaded or
-/// accepted and kept here, so a reading reads no file (CLT-certificate-expiry-measured §3).
+/// accepted and kept here, so a reading reads no file (CLT-client-measures §27).
 ///
 /// One per process in production, [`CERTIFICATES`]; a test keeps its own. A role nothing has kept
 /// reports no point.
@@ -580,7 +580,7 @@ impl Default for CertificateEnds {
     }
 }
 
-/// The certificates' validities of this process (CLT-certificate-expiry-measured).
+/// The certificates' validities of this process (CLT-client-measures).
 pub static CERTIFICATES: CertificateEnds = CertificateEnds::new();
 
 /// The current time in seconds since the Unix epoch, as a certificate's validity counts it.
@@ -594,7 +594,7 @@ pub fn unix_seconds() -> i64 {
 }
 
 /// The gauge of the seconds left on each certificate kept in `ends`: its end minus the time of the
-/// reading, negative once it has ended (CLT-certificate-expiry-measured §1, §2).
+/// reading, negative once it has ended (CLT-client-measures §25, §26).
 fn certificate_instrument(
     meter: &opentelemetry::metrics::Meter,
     ends: &'static CertificateEnds,
@@ -634,12 +634,12 @@ struct Instruments {
         opentelemetry::metrics::ObservableCounter<u64>,
         opentelemetry::metrics::ObservableCounter<u64>,
     ),
-    /// Observed from [`GATEWAY`]'s cache when the reader collects (CLT-gateway-cache-size-measured).
+    /// Observed from [`GATEWAY`]'s cache when the reader collects (CLT-client-measures).
     _cache: (
         opentelemetry::metrics::ObservableGauge<u64>,
         opentelemetry::metrics::ObservableGauge<u64>,
     ),
-    /// Observed from [`CERTIFICATES`] when the reader collects (CLT-certificate-expiry-measured).
+    /// Observed from [`CERTIFICATES`] when the reader collects (CLT-client-measures).
     _certificates: opentelemetry::metrics::ObservableGauge<i64>,
 }
 
@@ -700,7 +700,7 @@ impl Instruments {
 }
 
 /// The Gateway's three instruments, observing `counts` while a Gateway runs
-/// (CLT-agent-and-gateway-measures §16).
+/// (CLT-client-measures §16).
 fn gateway_instruments(
     meter: &opentelemetry::metrics::Meter,
     counts: &'static GatewayCounts,
@@ -754,7 +754,7 @@ fn gateway_instruments(
 }
 
 /// The two gauges of a Gateway's package cache, observing the cache `counts` watches: none while
-/// no cache is open (CLT-gateway-cache-size-measured).
+/// no cache is open (CLT-client-measures).
 fn cache_instruments(
     meter: &opentelemetry::metrics::Meter,
     counts: &'static GatewayCounts,
@@ -791,14 +791,14 @@ fn cache_instruments(
 ///
 /// One per process, like the `tracing` slots: an event is counted where it happens, deep in the
 /// Engine, the transport or the update, and none of them holds the [`Telemetry`]. With no metrics
-/// destination, counting one is a look at an empty slot (CLT-agent-and-gateway-measures §15).
+/// destination, counting one is a look at an empty slot (CLT-client-measures §15).
 struct Counted {
     instruments: std::sync::RwLock<Option<Instruments>>,
     /// A self-update's result is learnt as the process starts, before any destination is in force,
-    /// so it waits here for one (CLT-agent-and-gateway-measures §15).
+    /// so it waits here for one (CLT-client-measures §15).
     held: std::sync::Mutex<Vec<UpdateResult>>,
     /// A panic is learnt as the next run starts, so it waits for a destination too
-    /// (CLT-panic-reported-after-restart §2).
+    /// (CLT-panic-logged-ended-reported §6).
     held_panics: std::sync::atomic::AtomicU64,
     up: std::sync::atomic::AtomicBool,
     /// Whether the connection has been up yet: coming up again after that is a reconnect.
@@ -952,8 +952,8 @@ impl Counted {
 static COUNTED: Counted = Counted::new();
 
 /// Records what was measured of an Agent: a restart by its cause, an apply by its kind, outcome and
-/// duration (CLT-agent-and-gateway-measures §15), or a package download by its outcome, duration
-/// and size (CLT-agent-and-gateway-measures §20).
+/// duration (CLT-client-measures §15), or a package download by its outcome, duration
+/// and size (CLT-client-measures §20).
 pub fn record(measured: &crate::engine::Measured) {
     let agent = AgentIds {
         uid: &measured.uid,
@@ -972,20 +972,20 @@ pub fn record(measured: &crate::engine::Measured) {
 }
 
 /// Counts how a self-update ended, holding the count until a metrics destination is in force
-/// (CLT-agent-and-gateway-measures §15).
+/// (CLT-client-measures §15).
 pub fn count_self_update(result: UpdateResult) {
     COUNTED.self_update(result);
 }
 
 /// Counts a panic of an earlier run, holding the count until a metrics destination is in force
-/// (CLT-panic-reported-after-restart §2).
+/// (CLT-panic-logged-ended-reported §6).
 pub fn count_panic() {
     COUNTED.panic();
 }
 
 /// Whether the Client hears from the Server: up on a reply, down when an exchange fails, a
 /// connection ends or the run ends; up again after down is a reconnect
-/// (CLT-agent-and-gateway-measures §15).
+/// (CLT-client-measures §15).
 pub fn connection_up(up: bool) {
     COUNTED.set_up(up);
 }
@@ -996,7 +996,7 @@ pub fn connection_up(up: bool) {
 /// arrives from the Server and can change. Applying a new offer means building fresh providers and
 /// shutting these down, which needs a handle on exactly what is running.
 ///
-/// **Interior mutability, deliberately.** The exporters outlive a connection (CLT-agent-and-gateway-measures), so this is
+/// **Interior mutability, deliberately.** The exporters outlive a connection (CLT-client-measures), so this is
 /// owned by the runtime loop — but a destination is put in force from *inside* a transport, where
 /// the offer's acknowledgement is composed (SEC-connection-settings-never-plaintext). Both the sampler arm of the runtime's
 /// `select!` and the transport future it drives therefore hold this at once, which `&mut self`
@@ -1035,8 +1035,8 @@ struct Retired {
 /// What an offer put in force, per signal: a digest of the whole offered settings. An offer that
 /// repeats them rebuilds nothing. One that changes any part, a header or a certificate as well as
 /// the endpoint, rebuilds the providers, since the offer is the whole truth about own telemetry
-/// (CLT-agent-and-gateway-measures §34). A digest rather than a copy, because a header may carry a
-/// token and a certificate a key (SEC-secrets-wiped-client-copies-locked).
+/// (CLT-client-measures §41). A digest rather than a copy, because a header may carry a
+/// token and a certificate a key (SEC-client-secrets-kept-close).
 ///
 /// A rebuild starts the cumulative counters again from zero, with a new start time. That holds for
 /// a rotated header as it does for a moved endpoint. Rotations are rare, and a receiver reads the
@@ -1103,7 +1103,7 @@ impl Telemetry {
             {
                 Ok(provider) => {
                     opentelemetry::global::set_tracer_provider(provider.clone());
-                    // The spans themselves come from this Client's `tracing` spans (CLT-agent-and-gateway-measures); the
+                    // The spans themselves come from this Client's `tracing` spans (CLT-client-measures); the
                     // global provider above is for anything reaching the OpenTelemetry API
                     // directly, which nothing here does.
                     set_spans(Some(&provider));
@@ -1128,7 +1128,7 @@ impl Telemetry {
         if this.any() {
             info!("reporting own telemetry to the destinations the Server offered");
         } else if refused.is_empty() {
-            // Only a withdrawal reaches here (CLT-agent-and-gateway-measures): an offer that changes nothing returned
+            // Only a withdrawal reaches here (CLT-client-measures): an offer that changes nothing returned
             // above, and one whose destinations were refused has something in `refused` to report.
             // An operator switching telemetry off from the fleet should see it land on the host.
             info!("the Server withdrew every own-telemetry destination; no longer reporting");
@@ -1182,7 +1182,7 @@ impl Telemetry {
     }
 
     /// Records what the Client samples of itself beside its processes: the connection's state
-    /// (CLT-agent-and-gateway-measures §15).
+    /// (CLT-client-measures §15).
     pub fn sample_client(&self) {
         COUNTED.sample();
     }
@@ -1302,7 +1302,7 @@ impl Retired {
 
 /// The destination a field offers, if it offers one.
 ///
-/// An endpoint offered **empty** is a withdrawal (CLT-agent-and-gateway-measures), not a malformed URL: the exporter for
+/// An endpoint offered **empty** is a withdrawal (CLT-client-measures), not a malformed URL: the exporter for
 /// that signal is shut down, nothing is built in its place, and nothing is reported about it. The
 /// Server is saying stop, and stopping is not a failure to be handed back as one.
 fn offered(settings: Option<&TelemetryConnectionSettings>) -> Option<&TelemetryConnectionSettings> {
@@ -1324,7 +1324,7 @@ fn digest_of(settings: Option<&TelemetryConnectionSettings>) -> Option<[u8; 32]>
 ///
 /// The Resource carries the Agent's identifying attributes and the log records carry whatever this
 /// Client logs, so plaintext is refused anywhere but on the host itself: the loopback literals
-/// `127.0.0.1` and `::1` (CLT-agent-and-gateway-measures). A private address is not a private network, and a name is
+/// `127.0.0.1` and `::1` (CLT-client-measures). A private address is not a private network, and a name is
 /// not an address. `tls` and `proxy` are refused for the same reasons they are on the OpAMP
 /// settings (SEC-connection-settings-never-plaintext §8).
 fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), String> {
@@ -1348,7 +1348,7 @@ fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), Stri
     if settings.proxy.is_some() {
         unhonoured.push("proxy");
     }
-    // An offered certificate *is* honoured (CLT-agent-and-gateway-measures §39) — but only its `cert`, paired with
+    // An offered certificate *is* honoured (CLT-client-measures §46) — but only its `cert`, paired with
     // the key this Client already holds. A `private_key` in the offer is a key the Server generated
     // for us, and SEC-admission-bootstrap-ca-optional's rule is that this Client's private key never leaves its host and is
     // never handed to it: that is the whole point of asking for a certificate through a CSR.
@@ -1385,8 +1385,8 @@ fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), Stri
 ///
 /// This is not a consequence of supplying our own client: with the `reqwest-client` feature
 /// `opentelemetry-otlp` builds exactly the same asynchronous client when given none, so the fault
-/// comes with the feature CLT-agent-and-gateway-measures chose and shows only once a destination is actually offered.
-/// CLT-agent-and-gateway-measures's reasoning — *"this Client is a tokio process"* — is true of the process and false of
+/// comes with the feature CLT-client-measures chose and shows only once a destination is actually offered.
+/// CLT-client-measures's reasoning — *"this Client is a tokio process"* — is true of the process and false of
 /// the thread the export happens on.
 ///
 /// The fix keeps the asynchronous client the ADR chose and puts the work where it belongs: every
@@ -1431,7 +1431,7 @@ impl std::fmt::Debug for RuntimeBoundClient {
 /// The TLS of the OTLP exporters: this Client's trust, and the certificate the offer named with
 /// the key on disk. It is the exempt form, which accepts a collector's classical chain whatever
 /// ML-DSA anchor the trust holds: telemetry only sends outward
-/// (SEC-agent-plane-ml-dsa-chains §11).
+/// (SEC-post-quantum-hybrid §40).
 fn exporter_tls(
     settings: &TelemetryConnectionSettings,
     config: &ClientConfig,
@@ -1453,12 +1453,12 @@ fn exporter_tls(
 
 /// The HTTP client the OTLP exporters send through: this Client's TLS trust, plus the client
 /// certificate the offer named, if it named one. Without an offered certificate it presents none —
-/// the fleet identity is for the Server, not for a telemetry destination (CLT-agent-and-gateway-measures) — and it
+/// the fleet identity is for the Server, not for a telemetry destination (CLT-client-measures) — and it
 /// follows no redirect, so a destination cannot steer the export to another host or to plaintext.
 /// It goes through `[proxy]` where the proxy's decision carries the destination, as every
 /// connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2).
 ///
-/// The certificate machinery is SEC-admission-bootstrap-ca-optional's, reused as-is (CLT-agent-and-gateway-measures §39): the offered `cert`
+/// The certificate machinery is SEC-admission-bootstrap-ca-optional's, reused as-is (CLT-client-measures §46): the offered `cert`
 /// is paired with the key already on disk — the one the CSR was made for — because that key is what
 /// proves the certificate belongs to this host, and it never travels.
 ///
@@ -1620,7 +1620,7 @@ mod tests {
 
     /// With nothing offered nothing is built — the capability says the Client *can* report, and the
     /// Server's offer is what arms it.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn no_destination_builds_nothing() {
         let telemetry = Telemetry::new();
@@ -1635,7 +1635,7 @@ mod tests {
 
     /// The Baseline's "MAY refuse" for cleartext, taken — and refused *loudly*, so the Server is
     /// told rather than left believing the telemetry flows.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_cleartext_destination_beyond_the_private_network_is_refused() {
         let telemetry = Telemetry::new();
@@ -1649,10 +1649,10 @@ mod tests {
         assert!(!telemetry.reporting());
     }
 
-    /// The loopback literals are where cleartext is admitted and where it stops (CLT-agent-and-gateway-measures). The
+    /// The loopback literals are where cleartext is admitted and where it stops (CLT-client-measures). The
     /// private ranges, the name `localhost`, and the rest of 127.0.0.0/8 are all refused, and so is
     /// a host *name* whose first labels read like an address.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn cleartext_is_admitted_by_address_and_nowhere_else() {
         for allowed in [
@@ -1685,8 +1685,8 @@ mod tests {
     }
 
     /// A Collector on the LAN rather than on the host is one hop out, and that hop is a network:
-    /// in cleartext it is refused and reported, and nothing is exported (CLT-agent-and-gateway-measures).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// in cleartext it is refused and reported, and nothing is exported (CLT-client-measures).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_private_network_destination_is_refused_in_cleartext() {
         hivevm_tls::install_ring_provider();
@@ -1704,7 +1704,7 @@ mod tests {
 
     /// Loopback is the innermost case: a Collector on the same host over plain HTTP is the ordinary
     /// development and sidecar shape, and nothing leaves the machine at all.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_loopback_destination_is_allowed_in_cleartext() {
         hivevm_tls::install_ring_provider();
@@ -1719,10 +1719,10 @@ mod tests {
         telemetry.shutdown();
     }
 
-    /// A destination offered with an empty endpoint is a withdrawal (CLT-agent-and-gateway-measures §35): the
+    /// A destination offered with an empty endpoint is a withdrawal (CLT-client-measures §42): the
     /// exporter is shut down and **nothing is refused**. Reporting it back as a malformed URL
     /// would answer "stop" with `FAILED`, which is the one answer the Server cannot act on.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_empty_endpoint_stops_reporting_and_refuses_nothing() {
         hivevm_tls::install_ring_provider();
@@ -1749,8 +1749,8 @@ mod tests {
     }
 
     /// The same two fields refused on the OpAMP settings are refused here, and for the same
-    /// reasons — named, not dropped in silence (SEC-admission-bootstrap-ca-optional, CLT-agent-and-gateway-measures).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// reasons — named, not dropped in silence (SEC-admission-bootstrap-ca-optional, CLT-client-measures).
+    /// Verifies: CLT-client-measures
     #[test]
     fn offered_tls_settings_are_refused_by_name() {
         let telemetry = Telemetry::new();
@@ -1772,10 +1772,10 @@ mod tests {
     }
 
     /// An offer that keeps the endpoint and changes anything else is put in force again, since the
-    /// offer is the whole truth about own telemetry (CLT-agent-and-gateway-measures §34). A rotated
+    /// offer is the whole truth about own telemetry (CLT-client-measures §41). A rotated
     /// header would otherwise wait for a restart. The change here is a `tls` block, which the
     /// Client refuses by name, so the test sees that the second offer was judged at all.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_changed_offer_on_the_same_endpoint_is_put_in_force_again() {
         hivevm_tls::install_ring_provider();
@@ -1807,11 +1807,11 @@ mod tests {
         telemetry.shutdown();
     }
 
-    /// CLT-agent-and-gateway-measures §39: the offered `certificate` is *honoured*, not refused — the SEC-admission-bootstrap-ca-optional
+    /// CLT-client-measures §46: the offered `certificate` is *honoured*, not refused — the SEC-admission-bootstrap-ca-optional
     /// machinery is reused as-is, which means the offered `cert` is paired with the key this Client
     /// already generated for its CSR. With that key present, an offer naming a certificate builds
     /// an exporter that presents it.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_offered_certificate_is_presented_by_the_exporter() {
         hivevm_tls::install_ring_provider();
@@ -1855,7 +1855,7 @@ mod tests {
     /// And an offered certificate with no key to go with it is refused *by name* rather than
     /// dropped: without the CSR key there is nothing to prove possession with, so an exporter that
     /// silently connected without the certificate would be reporting success it did not have.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_offered_certificate_without_its_key_is_refused_and_named() {
         hivevm_tls::install_ring_provider();
@@ -1887,7 +1887,7 @@ mod tests {
     /// But a private key *in the offer* is refused by name. SEC-admission-bootstrap-ca-optional's rule is that this Client's
     /// private key never leaves its host and is never handed to it — which is the whole reason the
     /// certificate is obtained through a CSR.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_offered_private_key_is_refused_by_name() {
         let telemetry = Telemetry::new();
@@ -1919,7 +1919,7 @@ mod tests {
     /// defaults to 60 s, so an exporter built without an explicit interval reports six times more
     /// slowly than recommended and nothing says so. Sampling and export share the constant, so this
     /// guards both.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn metrics_are_reported_at_the_interval_the_baseline_recommends() {
         assert_eq!(Telemetry::new().sample_interval(), Duration::from_secs(10));
@@ -1928,7 +1928,7 @@ mod tests {
     /// The Resource carries what identifies the Agent, which is what makes one host's several
     /// Agents distinguishable at the receiving end — and the operator's name for it beside them,
     /// which is what makes the result placeable against the fleet view.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn the_resource_carries_the_agents_identifying_attributes() {
         let resource = resource(&description());
@@ -1952,7 +1952,7 @@ mod tests {
     /// operating system and an architecture (PKG-signed-packages-and-delivery) cannot be read against a fleet whose Agents
     /// do not all run the same one. It sits on the Resource: every Agent in one export runs on the
     /// host this Resource describes, so per-sample it would be a constant repeated on every point.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn the_resource_carries_the_platform() {
         let mut description = description();
@@ -1976,7 +1976,7 @@ mod tests {
     /// addresses and whatever the operator tagged this Agent with (SRV-configurations-compose-one-map) — the Resource is what
     /// leaves the host for a destination the *Server* named, so what goes in it is a named list,
     /// not the bag. This is the test that fails if that list is ever replaced by a filter.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn the_resource_carries_no_other_non_identifying_attribute() {
         let mut description = description();
@@ -1996,7 +1996,7 @@ mod tests {
 
     /// The instance name is non-identifying, so it is reported where an Agent has one and left out
     /// where it does not — an absent attribute says "unknown" where an empty one says nothing true.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_agent_without_an_instance_name_reports_none() {
         let mut description = description();
@@ -2010,7 +2010,7 @@ mod tests {
     /// itself — the next interval is a fresh request — so what is worth a test is the one that
     /// does not: a socket accepted and then left silent, which without this holds the exporter
     /// thread for good and takes own telemetry down until the process restarts.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_export_to_a_destination_that_never_answers_gives_up() {
         hivevm_tls::install_ring_provider();
@@ -2072,7 +2072,7 @@ mod tests {
     /// Replacing a destination returns at once even when the old one has gone silent: the flush of
     /// the replaced exporter, which waits out its export timeout, happens off the caller — the
     /// transport that applies the offer — and only `shutdown` on the way out waits for it.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn replacing_a_silent_destination_does_not_wait_for_its_flush() {
         hivevm_tls::install_ring_provider();
@@ -2115,7 +2115,7 @@ mod tests {
 
     /// A destination that refuses the connection costs nothing but the failed exports: sampling
     /// goes on, a new offer is applied, and shutting down ends.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_destination_that_refuses_the_connection_stops_nothing() {
         hivevm_tls::install_ring_provider();
@@ -2202,7 +2202,7 @@ mod tests {
     /// The exporter's client offers TLS 1.3 and nothing older, so a destination that speaks only
     /// TLS 1.2 cannot complete a handshake with it. Read off the wire: the ClientHello it sends
     /// names TLS 1.3 alone in `supported_versions` and only the TLS 1.3 suites.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn the_exporter_client_speaks_tls_1_3_alone() {
         use tokio::io::AsyncReadExt as _;
@@ -2275,14 +2275,14 @@ mod tests {
         );
     }
 
-    /// The whole chain the traces half rests on (CLT-agent-and-gateway-measures): a `tracing` span this Client writes,
+    /// The whole chain the traces half rests on (CLT-client-measures): a `tracing` span this Client writes,
     /// through the layer, the provider and the exporter, to the destination the Server offered.
     ///
     /// Worth an end-to-end test rather than a unit one because every link was already in place
     /// *except* the first, and the failure it guards against is silent: the exporter builds, the
     /// offer is acknowledged, the dashboard stays empty. It asserts the span's name and its
     /// recorded status, which is what makes a trace worth reading.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_span_this_client_writes_reaches_the_offered_destination() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -2440,9 +2440,9 @@ mod tests {
 
     /// Each event the Client counts reaches the offered destination under its own name, with its
     /// attributes: a restart and its cause, an apply and its outcome, a self-update's result, the
-    /// connection's state and a reconnect (CLT-agent-and-gateway-measures §15), and a panic of an
-    /// earlier run (CLT-panic-reported-after-restart §2).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// connection's state and a reconnect (CLT-client-measures §15), and a panic of an
+    /// earlier run (CLT-panic-logged-ended-reported §6).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn the_events_the_client_counts_reach_the_offered_destination() {
         let counted = Counted::new();
@@ -2487,8 +2487,8 @@ mod tests {
     /// What a Gateway and a package download count reaches the offered destination under its own
     /// name, with its unit's attributes: the Gateway's totals once a Gateway runs, a download's
     /// duration and size with the Agent's names
-    /// (CLT-agent-and-gateway-measures §16, §21).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §16, §21).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn gateway_and_download_measures_reach_the_destination_with_their_attributes() {
         let counted = Counted::new();
@@ -2533,8 +2533,8 @@ mod tests {
     }
 
     /// A Client that runs no Gateway reports none of its totals
-    /// (CLT-agent-and-gateway-measures).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_unarmed_gateway_reports_nothing() {
         let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
@@ -2573,8 +2573,8 @@ mod tests {
     }
 
     /// A Gateway's cache size and bound reach the offered destination, each in bytes, read from
-    /// the cache when the reader collects (CLT-gateway-cache-size-measured §1, §2).
-    /// Verifies: CLT-gateway-cache-size-measured
+    /// the cache when the reader collects (CLT-client-measures §22, §23).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_gateway_exports_its_cache_size_and_limit() {
         // Totals of the test's own: watching a cache with the process's would change what every
@@ -2599,8 +2599,8 @@ mod tests {
     }
 
     /// A Client without a Gateway opens no package cache and reports neither gauge, nor does one
-    /// whose cache is gone (CLT-gateway-cache-size-measured §3).
-    /// Verifies: CLT-gateway-cache-size-measured
+    /// whose cache is gone (CLT-client-measures §24).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_client_without_a_gateway_exports_no_cache() {
         let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
@@ -2622,8 +2622,8 @@ mod tests {
     }
 
     /// The client certificate's seconds left reach the offered destination with its role, and a
-    /// Client without a Gateway reports no `gateway` point (CLT-certificate-expiry-measured §1, §2).
-    /// Verifies: CLT-certificate-expiry-measured
+    /// Client without a Gateway reports no `gateway` point (CLT-client-measures §25, §26).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn the_client_certificates_remaining_seconds_are_exported() {
         // Ends of the test's own: keeping one in the process's would change what every later test
@@ -2665,8 +2665,8 @@ mod tests {
     }
 
     /// A certificate that has ended is exported with a negative value: its end minus the time of
-    /// the reading (CLT-certificate-expiry-measured §2).
-    /// Verifies: CLT-certificate-expiry-measured
+    /// the reading (CLT-client-measures §26).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_ended_certificates_remaining_seconds_are_negative() {
         let ends: &'static CertificateEnds = Box::leak(Box::new(CertificateEnds::new()));
@@ -2695,9 +2695,9 @@ mod tests {
     }
 
     /// A self-update's result is learnt before any destination is in force, so it waits for one
-    /// instead of being lost (CLT-agent-and-gateway-measures §15). So does a panic of an earlier
-    /// run (CLT-panic-reported-after-restart §2).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// instead of being lost (CLT-client-measures §15). So does a panic of an earlier
+    /// run (CLT-panic-logged-ended-reported §6).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn a_self_update_result_waits_for_a_metrics_destination() {
         let counted = Counted::new();
@@ -2722,8 +2722,8 @@ mod tests {
     }
 
     /// The connection came up before the metrics destination was in force: the next sample still
-    /// records it (CLT-agent-and-gateway-measures §15).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// records it (CLT-client-measures §15).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn the_connection_state_is_recorded_on_every_sample() {
         let counted = Counted::new();
@@ -2736,12 +2736,12 @@ mod tests {
         assert!(body.contains(CONNECTION_UP), "the sample records the state");
     }
 
-    /// CLT-agent-and-gateway-measures §27: an operation that outlives the process it started in stays **one** trace.
+    /// CLT-client-measures §34: an operation that outlives the process it started in stays **one** trace.
     ///
     /// Asserted through the two functions the self-update uses — the ids it writes into its marker,
     /// and the parent it builds from them afterwards — because what the restart breaks is exactly
     /// the link between those two, and nothing else about it can be tested in one process.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_trace_survives_being_written_down_and_picked_up_again() {
         use tracing_subscriber::layer::SubscriberExt as _;
@@ -2770,7 +2770,7 @@ mod tests {
 
     /// And an unusable pair changes nothing: the ids come from a file an older version wrote, and
     /// an update is not worth failing over a trace.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_unreadable_trace_reference_is_ignored() {
         use tracing_subscriber::layer::SubscriberExt as _;
@@ -2834,7 +2834,7 @@ mod tests {
     /// With an ML-DSA anchor in `[tls] ca_file`, the Client's own telemetry and a connection to
     /// a third-party mirror take the exempt form and accept a classical chain; a connection to
     /// the Server does not.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
         hivevm_tls::install_ring_provider();

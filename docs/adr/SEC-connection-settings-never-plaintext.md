@@ -103,7 +103,7 @@ state how Server capabilities bind the Client.
    - It includes the message whenever an Agent's reported `last_connection_settings_hash` differs.
    - The OpAMP half goes only to Agents that declare `AcceptsOpAMPConnectionSettings`. Each
      telemetry destination goes only to an Agent that declares the matching signal
-     ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
+     ([CLT-client-measures](CLT-client-measures.md)).
    - With only telemetry to offer, the telemetry is the whole offer, with no `hivevm-opamp` block.
    - A certificate issued in answer to a CSR
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) travels as the
@@ -152,12 +152,12 @@ state how Server capabilities bind the Client.
      that is down does not make an offer wrong.
    - Before it puts a destination in force, the Client checks what it can decide alone: the
      cleartext rule and the unhonoured fields of
-     [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md). It reports a refusal
+     [CLT-client-measures](CLT-client-measures.md). It reports a refusal
      and never swallows it.
    - The Client applies a telemetry-only offer in place. Its acknowledgement rides the reports
      already owed, and the transport loop carries on.
    - The headers of a telemetry destination belong to an OTLP receiver, not to admission. They stay
-     as CLT-agent-and-gateway-measures has them, offered only on member connections
+     as CLT-client-measures has them, offered only on member connections
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). Clause 8 does
      not reach them.
 
@@ -176,7 +176,7 @@ state how Server capabilities bind the Client.
    - The Client refuses `TLSConnectionSettings` on merit. A Server able to command
      `insecure_skip_verify` can switch off the check that proves it is the Server. Trust is an
      operator's file
-     ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)).
+     ([SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md)).
    - The Client refuses `ProxyConnectionSettings` on merit as well. A Server that set the proxy
      would route the fleet's connections through a host of its choosing. The proxy is the
      operator's local decision
@@ -199,7 +199,7 @@ state how Server capabilities bind the Client.
    - The file carries an `hivevm-opamp` block only when an offer, or the state it folds into, had
      one.
    - How the telemetry destinations fold is
-     [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)'s.
+     [CLT-client-measures](CLT-client-measures.md)'s.
    - At startup the persisted settings override the `endpoint` and the heartbeat and poll intervals
      of `supervisor.toml`. The persisted hash restores the status to report.
    - A persisted `ws://` or `http://` endpoint that differs from the endpoint of `supervisor.toml`
@@ -215,7 +215,7 @@ state how Server capabilities bind the Client.
     ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)).
 
 11. **Settings are connection-scoped; offers are per Agent.** One connection may carry n Agents
-    ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+    ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)).
     - The Server offers to each of them.
     - The Client keeps one pending offer and verifies and switches once per hash.
     - The Client reports status for every Agent it carries.
@@ -268,11 +268,11 @@ state how Server capabilities bind the Client.
   ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 - Plaintext that an operator writes into `supervisor.toml` themselves. It stays allowed on a
   loopback IP literal
-  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+  ([SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)).
 - The audit entries an offer leaves.
 - `AcceptsOtherConnectionSettings`.
 - What own telemetry is, which destinations an offer sets, and how they and their headers fold
-  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
+  ([CLT-client-measures](CLT-client-measures.md)).
 - `connection_settings_status` in the fleet view and the REST API.
 - An audit of the Server's own use of Agent capabilities under the same rule.
 

@@ -6,7 +6,7 @@
 //!
 //! It also builds the state, arms the host register, and reads the fleet from a shared store, since
 //! each ends by placing the Agents and the module root names no context
-//! (SRV-fleet-contexts-call-by-rank). For the same reason `Group`, `Placement` and the index
+//! (SRV-server-grouped-and-ranked). For the same reason `Group`, `Placement` and the index
 //! `Groups`, parts of the state, stand in the root.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -128,7 +128,7 @@ pub fn place_group(
 
 /// The construction of the state, the arming of the host register, and the reads of the fleet
 /// from a shared store: each ends by placing the Agents, so each stands in `placement`, not in the
-/// module root, which names no context (SRV-fleet-contexts-call-by-rank).
+/// module root, which names no context (SRV-server-grouped-and-ranked).
 impl AppState {
     /// Builds the state on any backend for the Agent records, their labels included (SRV-fleet-record-agents-hosts), and
     /// the Configurations (SRV-deployments-and-pinned-rollouts). The ports are the only thing the fleet logic knows about that

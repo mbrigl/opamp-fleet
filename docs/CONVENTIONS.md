@@ -29,15 +29,15 @@ skimmed. The design revision drops what prevented nothing
   line or on a comment line right above it.
   `scripts/sensor-timed-waits.sh --require` fails on a sleep a change adds without one, and
   lists a `Duration` literal without one
-  ([DEV-timed-waits-need-reasons](adr/DEV-timed-waits-need-reasons.md)). Review judges what the
-  check cannot: whether a reason holds, and whether a listed literal is a wait that needs one.
-  Review also catches the waits the sensor misses, a bare `sleep(` after a `use` or a `Duration`
-  held in a constant.
+  ([DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md)). Review judges
+  what the check cannot: whether a reason holds, and whether a listed literal is a wait that needs
+  one. Review also catches the waits the sensor misses, a bare `sleep(` after a `use` or a
+  `Duration` held in a constant.
 - **A test helper names each bound a dependency waits on** — where a dependency's builder holds
   a timeout by default, the helper sets it under a constant with its `// timed:` reason, as its
   own waits carry theirs
-  ([DEV-timed-waits-need-reasons](adr/DEV-timed-waits-need-reasons.md)). The sensor sees no
-  default, and chromiumoxide's start of 20 seconds turned all four browser tests red in CI
+  ([DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md)). The sensor sees
+  no default, and chromiumoxide's start of 20 seconds turned all four browser tests red in CI
   (f9257a1e6, #299).
 - **A test fails where what it decides is gone** — before a test is handed off, its author asks
   whether it would still pass without the path or the rule it names. One that takes the same
@@ -74,7 +74,7 @@ skimmed. The design revision drops what prevented nothing
 - **An item lives in the context it changes, and a test with the context it verifies** — in a module
   split by context, such as the Server's `fleet`, a method goes to the context whose state it
   changes, not to the one it reads. One that two contexts claim, or that a context ranked below
-  calls, goes down below its callers (SRV-fleet-contexts-call-by-rank §4): to a context whose file
+  calls, goes down below its callers (SRV-server-grouped-and-ranked §10): to a context whose file
   an ADR already binds it by, and to the module root only where it names no context (`persist` went
   to the root, then to `ownership`). A unit test goes to the context whose behaviour it decides,
   with the helpers only it uses. A reviewer reads from the file which context a change may affect,
@@ -93,7 +93,7 @@ skimmed. The design revision drops what prevented nothing
 - **An ADR claims only what its author found in the tree** — each behaviour its *Context* or
   *Consequences* states of the code, and each test its *Enforcement* names, is read before the
   ADR is proposed. An accepted record cannot be corrected outside a supersession. One said that
-  the Gateway holds a thread per download (SEC-writes-held-to-pace-floor), and one named seven
+  the Gateway holds a thread per download (SEC-tls13-transports-bounded), and one named seven
   tests without its marker (5b559150b).
 - **A departure from an accepted ADR waits for its successor, never for the next normalization**
   — a normalization changes no decision
@@ -105,7 +105,7 @@ skimmed. The design revision drops what prevented nothing
   name and no other, and the name means the capability alone. `dependency_direction.rs` finds a
   capability check by that parameter, so one named otherwise escapes it and production may pass
   it a literal unseen
-  (DEV-post-quantum-in-tls-pki §5; the hand-off of ticket 05 of `pq-one-place`). A test where the
+  (SEC-post-quantum-hybrid §5; the hand-off of ticket 05 of `pq-one-place`). A test where the
   capability is not under test passes `true`, the one test build's answer.
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the

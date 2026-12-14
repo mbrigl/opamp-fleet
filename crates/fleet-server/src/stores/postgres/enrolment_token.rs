@@ -1,9 +1,9 @@
-//! The enrolment tokens in PostgreSQL (SEC-enrolment-by-token §7): the PostgreSQL adapter behind
-//! [`EnrolmentTokenStore`](crate::trust::enrolment_token::EnrolmentTokenStore), one row per token
-//! in `enrolment_tokens`, the keys it filed in the row. Every act reads the table, so every
-//! instance on the database admits the same tokens and sees a deletion at once; a filing holds the
-//! token's row while it checks the end and `max_hosts` and counts the key, so instances filing at
-//! once never file more keys than `max_hosts` between them.
+//! The enrolment tokens in PostgreSQL (SEC-enrolment-bootstrap-or-token §13): the PostgreSQL
+//! adapter behind [`EnrolmentTokenStore`](crate::trust::enrolment_token::EnrolmentTokenStore), one
+//! row per token in `enrolment_tokens`, the keys it filed in the row. Every act reads the table, so
+//! every instance on the database admits the same tokens and sees a deletion at once; a filing
+//! holds the token's row while it checks the end and `max_hosts` and counts the key, so instances
+//! filing at once never file more keys than `max_hosts` between them.
 
 use std::sync::Arc;
 
@@ -214,14 +214,14 @@ mod tests {
     use crate::stores::postgres::testing::TestDatabase;
     use crate::trust::enrolment_token::contract;
 
-    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_enrolment_token_port_contract_holds_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         contract(&|| Box::new(FsEnrolmentTokenStore::open(dir.path())));
     }
 
-    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_enrolment_token_port_contract_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -232,8 +232,8 @@ mod tests {
     }
 
     /// Two instances file a key each under a token with one place left, behind a barrier, round
-    /// after round, and exactly one key is filed each time (SEC-enrolment-by-token §7).
-    /// Verifies: SEC-enrolment-by-token, SRV-peer-is-host-or-certificate
+    /// after round, and exactly one key is filed each time (SEC-enrolment-bootstrap-or-token §13).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
     #[test]
     fn two_instances_filing_at_once_never_pass_max_hosts() {
         let Some(test) = TestDatabase::named() else {

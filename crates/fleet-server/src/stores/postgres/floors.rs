@@ -129,7 +129,7 @@ pub(crate) async fn read_all(
 /// The floor a row of `agent_type, version, signature, signature_ml_dsa` holds. An instance of
 /// 0.8.10 names `signature_ml_dsa` in no statement: raising a floor it leaves the ML-DSA-65
 /// signature of the version before, which a Client with both keys then refuses to keep
-/// (PKG-signatures-hybrid-ml-dsa §12). A half whose length is not a signature's is read as
+/// (SEC-post-quantum-hybrid §27). A half whose length is not a signature's is read as
 /// absent, and warned of, rather than failing every floor. A row whose Ed25519 signature is not
 /// 64 bytes, which no write of any release stores, is not read at all, and warned of: no Client
 /// verifies it, and its bytes would otherwise read as a pair.
@@ -253,7 +253,7 @@ mod tests {
 
     /// A floor's ML-DSA-65 signature through the port on either store: stored beside the Ed25519
     /// one and read back by a Server opened anew, answered with the stored floor to a write below
-    /// it, and removed by a write without it (PKG-signatures-hybrid-ml-dsa §12).
+    /// it, and removed by a write without it (SEC-post-quantum-hybrid §27).
     fn pair_contract(open: &dyn Fn() -> Box<dyn FloorStore>) {
         let ml_dsa = vec![5; hivevm_pki::ML_DSA_65_SIGNATURE_LEN];
         let floors = PackageFloors::open(open()).expect("open");
@@ -285,7 +285,7 @@ mod tests {
 
     /// The file names `signature_ml_dsa` only for a floor that carries one, so a file of floors
     /// without one is the file the release before wrote.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_pair_holds_on_the_filesystem_and_alone_writes_the_file_of_before() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -331,7 +331,7 @@ mod tests {
         assert!(error.contains("signature_ml_dsa"), "{error}");
     }
 
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_pair_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -344,7 +344,7 @@ mod tests {
     /// The rows an instance of 0.8.10 leaves load: one it raised beside the ML-DSA-65 signature
     /// of the version before is read as it stands, which a Client with both keys refuses to keep,
     /// and a half of the wrong length is read as absent.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_floors_an_instance_of_0_8_10_leaves_load() {
         let Some(test) = TestDatabase::named() else {
@@ -380,7 +380,7 @@ mod tests {
 
     /// A floors file whose Ed25519 signature is not 64 bytes, a pair's length included, or whose
     /// ML-DSA-65 signature is not 3 309, fails the open naming the type: none reads as a pair.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floors_file_with_a_signature_of_another_length_is_refused() {
         let ml_dsa = hex::encode([5u8; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]);
@@ -421,7 +421,7 @@ mod tests {
 
     /// A row whose Ed25519 signature is not 64 bytes, a pair's length included, is not read, and
     /// a write replaces it; a half of another length beside a good signature is read as absent.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_row_with_a_signature_of_another_length_is_not_read_as_a_pair() {
         let Some(test) = TestDatabase::named() else {

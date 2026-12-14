@@ -79,7 +79,7 @@ pub struct Facts {
     pub key_fingerprint: String,
     /// Milliseconds since the Unix epoch.
     pub not_after_ms: u64,
-    /// The host the certificate was issued to (SEC-bootstrap-certificates-and-enrolment §11) — the stable identity a host
+    /// The host the certificate was issued to (SEC-enrolment-bootstrap-or-token §17) — the stable identity a host
     /// keeps across renewals and re-keys; `None` for a certificate an operator provisioned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
@@ -148,11 +148,11 @@ pub struct Presented {
     /// Its `not_after`: every admission moves its Host's valid until forward to it (SRV-fleet-record-agents-hosts §15).
     pub not_after_ms: u64,
     /// The SHA-256 of its public key, which a renewal of it must match in the register
-    /// (SEC-agent-plane-ml-dsa-chains §14).
+    /// (SEC-post-quantum-hybrid §43).
     pub key_fingerprint: String,
 }
 
-/// A Host: what a client certificate's host id names (SEC-bootstrap-certificates-and-enrolment §11, SRV-fleet-record-agents-hosts §15).
+/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17, SRV-fleet-record-agents-hosts §15).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Host {
     /// A Gateway carries other hosts' Agents, so its certificate binds none of them.
@@ -201,7 +201,7 @@ pub enum SpeaksFor {
 /// A version of the hosts, numbered so no older one is written over a newer.
 type HostsVersion = (u64, BTreeMap<String, Host>);
 
-/// The certificates one host may hold at once (SEC-bootstrap-certificates-and-enrolment §11): the one in force, its renewal,
+/// The certificates one host may hold at once (SEC-enrolment-bootstrap-or-token §17): the one in force, its renewal,
 /// and one more for a renewal whose answer was lost.
 pub const MAX_PER_HOST: usize = 3;
 
@@ -309,7 +309,7 @@ pub trait LedgerStore: Send + Sync {
 
     /// The one register entry of `id` as stored now, which another instance may have written a
     /// moment ago. A store that is its only writer answers `None`: what the Server holds in
-    /// memory is all it holds (SEC-agent-plane-ml-dsa-chains §14).
+    /// memory is all it holds (SEC-post-quantum-hybrid §43).
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
@@ -317,7 +317,7 @@ pub trait LedgerStore: Send + Sync {
 
     /// Whether the register as stored now holds a certificate of `host` that one of `issuers`
     /// issued, which another instance may have written a moment ago: what a move asks to learn
-    /// whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14). A store that is its only
+    /// whether its Host has moved (SEC-post-quantum-hybrid §43). A store that is its only
     /// writer answers `false`: what the Server holds in memory is all it holds.
     ///
     /// # Errors
@@ -349,7 +349,7 @@ pub trait LedgerStore: Send + Sync {
     /// that only puts what the Server decided in memory is answered `Registered`.
     /// A move's `bounds.moves_to` is refused as [`Registered::Moved`] by a store other instances
     /// share; a store that is its only writer leaves it to the register in memory, which asks it
-    /// under its lock (SEC-agent-plane-ml-dsa-chains §14).
+    /// under its lock (SEC-post-quantum-hybrid §43).
     ///
     /// # Errors
     /// Returns an error when it cannot be written; the register is then as it was.
@@ -548,7 +548,7 @@ pub struct RegisterBounds {
     pub per_root: usize,
     /// For a move, the issuers of the kind the Host moves to: the write is refused as
     /// [`Registered::Moved`] when the register holds a certificate of the entry's Host that one of
-    /// them issued (SEC-agent-plane-ml-dsa-chains §14). Empty for every other write.
+    /// them issued (SEC-post-quantum-hybrid §43). Empty for every other write.
     pub moves_to: Vec<String>,
 }
 
@@ -1053,7 +1053,7 @@ impl Revocations {
 
     /// The register entry of a certificate as this instance holds it, else as the store holds it
     /// now, since another instance may have registered it a moment ago: what a renewal carries
-    /// on from (SEC-agent-plane-ml-dsa-chains §14).
+    /// on from (SEC-post-quantum-hybrid §43).
     ///
     /// # Errors
     /// Returns an error when the store cannot be read; the certificate is then not known to be
@@ -1067,7 +1067,7 @@ impl Revocations {
 
     /// Whether the chain of predecessors of the registered certificate `id` goes back, through
     /// the register, to an enrolment: an entry without a predecessor, which an operator's
-    /// approval registers (SRV-state-stores-contract-pair §9, SEC-agent-plane-ml-dsa-chains §14).
+    /// approval registers (SRV-state-stores-contract-pair §9, SEC-post-quantum-hybrid §43).
     /// A chain that leaves the register, at a certificate the Server did not sign, does not.
     /// Each link is read as [`registered`](Self::registered) reads it. An entry `Admission::open`
     /// registers, which no Server serves, has no predecessor either and so counts as a root.
@@ -1092,7 +1092,7 @@ impl Revocations {
     /// Whether the register holds a certificate of `host` whose issuer `issued_by` picks: as this
     /// instance holds it, else as the store holds it now, asked for the issuers among this
     /// Server's authorities that `issued_by` picks, as another instance may have registered one
-    /// a moment ago (SEC-agent-plane-ml-dsa-chains §14).
+    /// a moment ago (SEC-post-quantum-hybrid §43).
     ///
     /// # Errors
     /// Returns an error when the store cannot be read; the Host is then not known not to hold one.
@@ -1137,7 +1137,7 @@ impl Revocations {
     }
 
     /// [`record`](Self::record) for a **move**, a certificate of the kind whose issuers
-    /// `issued_by` picks that renews one of another kind (SEC-agent-plane-ml-dsa-chains §14).
+    /// `issued_by` picks that renews one of another kind (SEC-post-quantum-hybrid §43).
     /// Whether the Host holds a certificate of that kind is asked again in the write itself:
     /// under this register's lock, against what this instance holds, and by the store in the
     /// transaction that writes the entry, against what every instance on it holds. So of two
@@ -1427,7 +1427,7 @@ impl Revocations {
     }
 
     /// Whether a connection presenting a certificate of `host` may report for `instance_uid`
-    /// (SEC-bootstrap-certificates-and-enrolment §11), binding nothing: [`check_report`](Self::check_report) binds it once
+    /// (SEC-enrolment-bootstrap-or-token §17), binding nothing: [`check_report`](Self::check_report) binds it once
     /// the report is admitted.
     ///
     /// # Errors
@@ -1438,7 +1438,7 @@ impl Revocations {
     }
 
     /// Whether a connection presenting a certificate of `host` may report for `instance_uid`
-    /// (SEC-bootstrap-certificates-and-enrolment §11). An `instance_uid` first heard from a host is bound to it; one bound to
+    /// (SEC-enrolment-bootstrap-or-token §17). An `instance_uid` first heard from a host is bound to it; one bound to
     /// another host is refused. A Gateway's certificate binds nothing — it carries other hosts'
     /// Agents. A certificate an operator provisioned with a host id makes its Host here, at its
     /// first report, with `subject` — the values of the certificate it presented (SRV-fleet-record-agents-hosts §15).
@@ -1704,7 +1704,7 @@ impl Revocations {
     }
 
     /// Moves a binding to the `instance_uid` the Server re-keyed an Agent to — a re-key never
-    /// orphans a host's certificate (SEC-bootstrap-certificates-and-enrolment §11).
+    /// orphans a host's certificate (SEC-enrolment-bootstrap-or-token §17).
     ///
     /// # Errors
     /// Returns an error when the binding cannot be written.

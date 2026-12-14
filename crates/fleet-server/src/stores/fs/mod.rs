@@ -62,7 +62,7 @@ pub const ENROLMENT: &str = "enrolment.json";
 /// The floor of each Agent type (PKG-versions-high-water-mark-floor §15).
 pub const PACKAGE_FLOORS: &str = "package-floors.json";
 
-/// The enrolment tokens (SEC-enrolment-by-token §7).
+/// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
 pub const ENROLMENT_TOKENS: &str = "enrolment-tokens.json";
 
 /// Every file the layout names.

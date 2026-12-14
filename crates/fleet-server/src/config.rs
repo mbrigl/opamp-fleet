@@ -12,16 +12,16 @@ use serde::Deserialize;
 
 use crate::fleet::{ConnectionOffer, TelemetryOffer};
 
-/// The default Agent-plane address: the Baseline's port, on the loopback (SEC-tls13-bounded-input-capped-waits). Serving the
+/// The default Agent-plane address: the Baseline's port, on the loopback (SEC-tls13-transports-bounded). Serving the
 /// estate is a line an operator writes deliberately, together with the TLS it needs.
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 
-/// The default Operator-plane address (SEC-tls13-bounded-input-capped-waits): the port above the protocol's, on loopback.
+/// The default Operator-plane address (SEC-tls13-transports-bounded): the port above the protocol's, on loopback.
 /// Loopback because that plane is open until `[rest.auth]` guards it (SEC-admission-bootstrap-ca-optional) — until then its
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
-// The sections each group reads live in that group (SRV-server-grouped-by-concern §3); the
+// The sections each group reads live in that group (SRV-server-grouped-and-ranked §1); the
 // configuration composes them.
 pub use crate::domain::lease::OpenPlanes;
 pub use crate::listeners::sections::RestTlsConfig;
@@ -40,11 +40,11 @@ pub use crate::trust::sections::{
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     /// Address and port the **Agent plane** binds: the OpAMP endpoint and the package download
-    /// route the offers point at (SEC-tls13-bounded-input-capped-waits).
+    /// route the offers point at (SEC-tls13-transports-bounded).
     #[serde(default = "default_listen")]
     pub listen: SocketAddr,
     /// The **Operator plane** — REST API, API docs, and the bundled UI — on its own listener
-    /// (SEC-tls13-bounded-input-capped-waits). Absent means the default, which is loopback.
+    /// (SEC-tls13-transports-bounded). Absent means the default, which is loopback.
     #[serde(default)]
     pub rest: RestConfig,
     /// Where the Server keeps what it keeps on its own disk, one subdirectory per domain
@@ -57,7 +57,7 @@ pub struct ServerConfig {
     /// an older installation there. Read only so that a leftover key can be named.
     pub config_dir: Option<IgnoredAny>,
     /// TLS for the Agent plane, and for the Operator plane unless `[rest.tls]` names its own
-    /// (SEC-tls13-bounded-input-capped-waits). Required: a Server without it is refused at startup. It is an
+    /// (SEC-tls13-transports-bounded). Required: a Server without it is refused at startup. It is an
     /// `Option` only so that its absence can be named.
     pub tls: Option<TlsConfig>,
     /// Refused at startup: the Agent plane admits by client certificate alone and has no credential
@@ -68,7 +68,7 @@ pub struct ServerConfig {
     /// Optional certificate authority for signing Agent CSRs (SEC-admission-bootstrap-ca-optional); absent means the Server
     /// issues nothing and does not declare `AcceptsConnectionSettingsRequest`.
     pub client_ca: Option<ClientCaConfig>,
-    /// Optional destinations for the Agents' own telemetry (CLT-agent-and-gateway-measures); absent means none is
+    /// Optional destinations for the Agents' own telemetry (CLT-client-measures); absent means none is
     /// offered and no Agent reports any.
     pub telemetry_offer: Option<TelemetryOfferConfig>,
     /// Refused at startup, like `config_dir` (SRV-state-stores-contract-pair). Read only so that a leftover key can be
@@ -118,13 +118,13 @@ pub struct ServerConfig {
     /// limit.
     #[serde(default = "default_max_agents")]
     pub max_agents: usize,
-    /// The connections the Agent plane holds at once (SEC-tls13-bounded-input-capped-waits). Past it a connection is closed on
+    /// The connections the Agent plane holds at once (SEC-tls13-transports-bounded). Past it a connection is closed on
     /// accept; the ones held keep working. A fleet larger than the default raises this together
     /// with the process's file-descriptor limit. `0` is refused at load.
     #[serde(default = "default_agent_max_connections")]
     pub max_connections: usize,
     /// The new Agent-plane connections taken a second; one past it is answered `503` with a
-    /// spread `Retry-After` (SEC-tls13-bounded-input-capped-waits §4). `0` is
+    /// spread `Retry-After` (SEC-tls13-transports-bounded §4). `0` is
     /// refused at load.
     #[serde(default = "default_max_new_connections_per_sec")]
     pub max_new_connections_per_sec: u32,
@@ -144,7 +144,7 @@ pub struct ServerConfig {
     /// How repeated admission failures from one peer address are throttled (SEC-admission-bootstrap-ca-optional §19).
     #[serde(default)]
     pub admission_throttle: AdmissionThrottleConfig,
-    /// How large the audit record grows and how much of it is kept (SEC-append-only-audit-record), and the audit key
+    /// How large the audit record grows and how much of it is kept (SEC-audit-records-chained), and the audit key
     /// on the token.
     #[serde(default)]
     pub audit: AuditConfig,
@@ -152,12 +152,12 @@ pub struct ServerConfig {
     /// (SEC-admission-bootstrap-ca-optional);
     /// absent, every CA key is a file and there is no audit key.
     pub pkcs11: Option<Pkcs11Config>,
-    /// How often an admitted peer may be heard on the Agent plane (SEC-tls13-bounded-input-capped-waits).
+    /// How often an admitted peer may be heard on the Agent plane (SEC-tls13-transports-bounded).
     #[serde(default)]
     pub agent_rate_limit: AgentRateLimitConfig,
 }
 
-/// The `[agent_rate_limit]` section (SEC-tls13-bounded-input-capped-waits §22). Every key has a default, and none is `0`:
+/// The `[agent_rate_limit]` section (SEC-tls13-transports-bounded §41). Every key has a default, and none is `0`:
 /// no value switches the limit off.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -214,8 +214,8 @@ impl AgentRateLimitConfig {
     }
 }
 
-/// The Agents a host may speak for at most (SEC-bootstrap-certificates-and-enrolment §11), which the limit has to carry at
-/// the fleet's heartbeat (SEC-tls13-bounded-input-capped-waits §23).
+/// The Agents a host may speak for at most (SEC-enrolment-bootstrap-or-token §17), which the limit has to carry at
+/// the fleet's heartbeat (SEC-tls13-transports-bounded §42).
 const AGENTS_PER_HOST: u64 = 256;
 
 /// The heartbeat the Baseline uses when none is offered.
@@ -318,13 +318,13 @@ pub struct PackagesConfig {
     /// verification_key` uses. Absent, every signature is reported `unchecked`.
     pub verification_key: Option<String>,
     /// The hex-encoded ML-DSA-65 public key, in the format the Client's `[packages]
-    /// verification_key_ml_dsa` uses (PKG-signatures-hybrid-ml-dsa §6). Absent, every ML-DSA-65
+    /// verification_key_ml_dsa` uses (SEC-post-quantum-hybrid §21). Absent, every ML-DSA-65
     /// signature is reported `unchecked`.
     pub verification_key_ml_dsa: Option<String>,
 }
 
 impl PackagesConfig {
-    /// The decoded ML-DSA-65 key, or `None` when none is set (PKG-signatures-hybrid-ml-dsa §6).
+    /// The decoded ML-DSA-65 key, or `None` when none is set (SEC-post-quantum-hybrid §21).
     ///
     /// # Errors
     /// Returns an error naming the key when it is not hex or not the 1 952 bytes of an ML-DSA-65
@@ -342,9 +342,9 @@ impl PackagesConfig {
     }
 
     /// Whether the ML-DSA-65 key may stand in this build: `ml_dsa_65` is whether the build
-    /// carries ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (DEV-post-quantum-in-tls-pki
+    /// carries ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers (SEC-post-quantum-hybrid
     /// §5). A build without the `post-quantum` feature has no check to hold the key to, so a key
-    /// named there fails the start (PKG-signatures-hybrid-ml-dsa §14). With the feature, whether
+    /// named there fails the start (SEC-post-quantum-hybrid §29). With the feature, whether
     /// it decodes.
     ///
     /// # Errors
@@ -662,9 +662,9 @@ impl crate::domain::packages::SignatureVerifier for Ed25519Verifier {
 
 /// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::domain::packages::SignatureVerifier):
 /// the operator's second public key from `[packages] verification_key_ml_dsa`, checked with the
-/// core's pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). A
+/// core's pair check, the one the Client verifies with (SEC-post-quantum-hybrid §18 and §21). A
 /// build without the `post-quantum` feature reads no key, so it makes none
-/// (PKG-signatures-hybrid-ml-dsa §14).
+/// (SEC-post-quantum-hybrid §29).
 pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
 
 impl MlDsa65Verifier {
@@ -715,7 +715,7 @@ impl AdmissionThrottleConfig {
     }
 }
 
-/// The `[rest]` section (SEC-tls13-bounded-input-capped-waits): the Operator plane's own listener. It is a section rather than
+/// The `[rest]` section (SEC-tls13-transports-bounded): the Operator plane's own listener. It is a section rather than
 /// a bare key because the plane is what grows next — an authentication decision belongs inside it,
 /// not beside it.
 #[derive(Debug, Deserialize)]
@@ -726,10 +726,10 @@ pub struct RestConfig {
     pub listen: SocketAddr,
     /// Optional Basic authentication over the whole plane (SEC-admission-bootstrap-ca-optional); required off the loopback.
     pub auth: Option<RestAuthConfig>,
-    /// The connections the Operator plane holds at once (SEC-tls13-bounded-input-capped-waits). `0` is refused at load.
+    /// The connections the Operator plane holds at once (SEC-tls13-transports-bounded). `0` is refused at load.
     #[serde(default = "default_rest_max_connections")]
     pub max_connections: usize,
-    /// The Operator plane's own certificate and key (SEC-tls13-bounded-input-capped-waits); without it, `[tls]`'s.
+    /// The Operator plane's own certificate and key (SEC-tls13-transports-bounded); without it, `[tls]`'s.
     pub tls: Option<RestTlsConfig>,
 }
 
@@ -804,13 +804,13 @@ impl ConnectionOfferConfig {
     }
 }
 
-/// The `[telemetry_offer]` section (CLT-agent-and-gateway-measures): where Agents send their own telemetry.
+/// The `[telemetry_offer]` section (CLT-client-measures): where Agents send their own telemetry.
 ///
 /// The endpoints are full OTLP/HTTP URLs *with path*, which is what the Baseline requires of them;
 /// this Server does not append `/v1/metrics` for you, because guessing a receiver's routing is how
 /// telemetry disappears into a 404 nobody looks at.
 ///
-/// **What this section says, it says about all three signals** (CLT-agent-and-gateway-measures). A signal left out is
+/// **What this section says, it says about all three signals** (CLT-client-measures). A signal left out is
 /// offered no destination and is *stopped* on an Agent that was reporting it, and an endpoint set
 /// to the empty string is an explicit withdrawal — the one way to say "stop all three", since a
 /// Server that offers nothing at all is a Server that says nothing at all. Removing the section
@@ -836,7 +836,7 @@ impl TelemetryOfferConfig {
     /// every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
-    /// (CLT-agent-and-gateway-measures), which is a thing to be said rather than a URL to be
+    /// (CLT-client-measures), which is a thing to be said rather than a URL to be
     /// checked.
     fn check(&self) -> Result<(), String> {
         let endpoints = [
@@ -980,8 +980,8 @@ fn listeners_collide(a: SocketAddr, b: SocketAddr) -> bool {
 
 impl ServerConfig {
     /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
-    /// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
-    /// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
+    /// (SEC-tls13-transports-bounded), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
+    /// each ML-DSA file beside its classical twin (SEC-post-quantum-hybrid §35). Each file once.
     #[must_use]
     pub fn certificate_files(&self) -> Vec<PathBuf> {
         let mut files = Vec::new();
@@ -1008,7 +1008,7 @@ impl ServerConfig {
     /// The CA bundles among [`certificate_files`](Self::certificate_files): `[tls] client_ca_file`,
     /// which holds every client CA, and `[enrolment] bootstrap_ca_file`. Each CA of a bundle is
     /// read and judged; of every other file, a certificate chain, the first certificate alone, as
-    /// before (SEC-agent-plane-ml-dsa-chains §4).
+    /// before (SEC-post-quantum-hybrid §33).
     #[must_use]
     pub fn ca_bundles(&self) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = Vec::new();
@@ -1150,7 +1150,7 @@ impl ServerConfig {
     /// The startup checks every layered document passes, its source aside. `ml_dsa_65` is
     /// whether the build serves and signs ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers;
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
-    /// (DEV-post-quantum-in-tls-pki §5).
+    /// (SEC-post-quantum-hybrid §5).
     fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
         // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
@@ -1212,7 +1212,7 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        // The two planes are two listeners (SEC-tls13-bounded-input-capped-waits). Addresses that collide would surface as the
+        // The two planes are two listeners (SEC-tls13-transports-bounded). Addresses that collide would surface as the
         // second bind failing with "address already in use" — a message about sockets for what is
         // really a configuration mistake, so it is refused here, by name.
         if listeners_collide(self.listen, self.rest.listen) {
@@ -1359,7 +1359,7 @@ impl ServerConfig {
     }
 
     /// A warning when one host cannot report for all the Agents it may speak for at the fleet's
-    /// heartbeat (SEC-tls13-bounded-input-capped-waits §23): `messages_per_sec` times the offered heartbeat interval, or
+    /// heartbeat (SEC-tls13-transports-bounded §42): `messages_per_sec` times the offered heartbeat interval, or
     /// the Baseline's 30 s, below 256. A limit set too low costs availability, not security, so
     /// the Server starts.
     #[must_use]
@@ -1382,7 +1382,7 @@ impl ServerConfig {
         })
     }
 
-    /// The transport rules of the specification's Q-1 (SEC-tls13-bounded-input-capped-waits): the Agent plane always serves
+    /// The transport rules of the specification's Q-1 (SEC-tls13-transports-bounded): the Agent plane always serves
     /// TLS, and the Operator plane off the loopback requires authentication.
     fn check_secure(&self, ml_dsa_65: bool) -> Result<(), String> {
         let Some(tls) = &self.tls else {
@@ -1401,7 +1401,7 @@ impl ServerConfig {
             );
         }
         // A Server that serves the ML-DSA chain also signs ML-DSA requests
-        // (SEC-agent-plane-ml-dsa-chains §6).
+        // (SEC-post-quantum-hybrid §35).
         for (key, named) in [
             ("[tls] cert_file_ml_dsa", tls.cert_file_ml_dsa.is_some()),
             ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
@@ -1424,7 +1424,7 @@ impl ServerConfig {
             );
         }
         // The enrolment listener is a listener of its own beside both planes, and a token's request
-        // is signed by the client CA (SEC-enrolment-by-token §1).
+        // is signed by the client CA (SEC-enrolment-bootstrap-or-token §9).
         if let Some(token_listen) = self
             .enrolment
             .as_ref()
@@ -1776,7 +1776,7 @@ impl ConnectionOffer {
     }
 }
 
-/// The `[telemetry_offer]` section as the destinations the fleet offers (CLT-agent-and-gateway-measures).
+/// The `[telemetry_offer]` section as the destinations the fleet offers (CLT-client-measures).
 impl TelemetryOffer {
     pub fn from_config(config: &TelemetryOfferConfig) -> Self {
         let headers = (!config.headers.is_empty()).then(|| Headers {
@@ -1794,7 +1794,7 @@ impl TelemetryOffer {
                 .as_ref()
                 .map(|endpoint| TelemetryConnectionSettings {
                     destination_endpoint: endpoint.clone(),
-                    // A withdrawal names nothing else (CLT-agent-and-gateway-measures): an empty endpoint stops that
+                    // A withdrawal names nothing else (CLT-client-measures): an empty endpoint stops that
                     // signal, and the backend's credential travelling with it would be a token
                     // handed out for a connection nobody is going to open.
                     headers: headers.clone().filter(|_| !endpoint.is_empty()),
@@ -1840,9 +1840,9 @@ mod tests {
         assert!(cfg.tls.is_none());
     }
 
-    /// SEC-tls13-bounded-input-capped-waits: the Operator plane is a second listener, and by default it is on loopback — the
+    /// SEC-tls13-transports-bounded: the Operator plane is a second listener, and by default it is on loopback — the
     /// only protection it has while nothing authenticates it.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_operator_plane_defaults_to_loopback_and_is_configurable() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -1858,7 +1858,7 @@ mod tests {
 
     /// `[rest.tls]` takes a certificate and its key and nothing else: the Operator plane asks for
     /// no client certificate, so a `client_ca_file` there is refused, and so is a missing key.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn rest_tls_takes_a_certificate_and_its_key_and_nothing_else() {
         let cfg: ServerConfig =
@@ -1880,8 +1880,8 @@ mod tests {
     }
 
     /// Two planes, two sockets: an address that cannot be bound twice is a configuration mistake,
-    /// and it is named as one rather than surfacing as "address already in use" (SEC-tls13-bounded-input-capped-waits).
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// and it is named as one rather than surfacing as "address already in use" (SEC-tls13-transports-bounded).
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn two_planes_on_one_address_are_refused() {
         assert!(listeners_collide(
@@ -1926,7 +1926,7 @@ mod tests {
     /// it is dropped, its surrounding whitespace trimmed inside it: were `read_secret_file` to
     /// return a plain `String` again, this would not compile. A file that is not UTF-8 text is
     /// refused naming the key, without its bytes.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_secret_file_is_read_into_a_zeroizing_buffer() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1986,8 +1986,8 @@ mod tests {
 
     /// `[packages] verification_key_ml_dsa` is the operator's ML-DSA-65 public key, hex, as the
     /// Client's key of the same name: absent by default, decoded when given, and a malformed one
-    /// fails startup naming it (PKG-signatures-hybrid-ml-dsa §6).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// fails startup naming it (SEC-post-quantum-hybrid §21).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_malformed_ml_dsa_verification_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2025,8 +2025,8 @@ mod tests {
 
     /// Without ML-DSA-65 in the build, the capability passed as absent, `[packages]
     /// verification_key_ml_dsa` fails startup naming the key and the feature, a well-formed key
-    /// included; unset, the Server starts (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// included; unset, the Server starts (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_an_ml_dsa_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2109,9 +2109,9 @@ mod tests {
     }
 
     /// The three shapes `[telemetry_offer]` admits: a destination, a withdrawal, and a mistake.
-    /// The withdrawal is the one CLT-agent-and-gateway-measures adds — an empty endpoint is a thing to say, not a URL to
+    /// The withdrawal is the one CLT-client-measures adds — an empty endpoint is a thing to say, not a URL to
     /// check — and it must not be waved through for a value that is merely wrong.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_empty_endpoint_is_a_withdrawal_and_a_wrong_one_is_still_an_error() {
         let section = |body: &str| {
@@ -2446,8 +2446,8 @@ mod tests {
 
     /// `[enrolment] token_listen` on the Agent plane's or the Operator plane's address, without
     /// `[client_ca]` fails startup naming the key; on an address of its own it starts, beside the
-    /// PostgreSQL store too (SEC-enrolment-by-token §7).
-    /// Verifies: SEC-enrolment-by-token
+    /// PostgreSQL store too (SEC-enrolment-bootstrap-or-token §13).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn token_listen_needs_an_address_of_its_own_and_the_client_ca() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2506,7 +2506,7 @@ mod tests {
 
     /// The share of the enrolment queue one bootstrap certificate may hold runs from 1 to 1024,
     /// 256 by default; anything else fails startup naming the key.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn max_pending_per_bootstrap_runs_from_1_to_1024() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2548,7 +2548,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn max_connections_defaults_per_plane_and_zero_is_refused() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2563,7 +2563,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_agent_rate_limit_defaults_and_refuses_zero() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2605,7 +2605,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_limit_below_the_heartbeat_for_256_agents_warns_naming_both_keys() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2631,14 +2631,14 @@ mod tests {
         assert_eq!(config.rate_limit_warning(), None, "10 times 30 carries 300");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_agent_plane_defaults_to_the_loopback() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
         assert_eq!(cfg.listen, "127.0.0.1:4320".parse().expect("address"));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional, Q-1
+    /// Verifies: SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional, Q-1
     #[test]
     fn a_server_without_tls_is_refused_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2651,7 +2651,7 @@ mod tests {
         assert!(err.contains("[tls] is required"), "{err}");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
+    /// Verifies: SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_operator_plane_requires_authentication_off_the_loopback() {
         let tls = TLS;
@@ -3253,7 +3253,7 @@ mod tests {
 
     /// The rate of new Agent-plane connections defaults to 200 a second and the drain to 20
     /// seconds; a rate of zero and a drain past 300 seconds fail startup naming the key.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-peer-is-host-or-certificate
+    /// Verifies: SEC-tls13-transports-bounded, SRV-peer-is-host-or-certificate
     #[test]
     fn the_new_connection_rate_and_the_drain_are_bounded() {
         let load = |keys: &str| {
@@ -3560,7 +3560,7 @@ mod tests {
     /// whose `[rest.tls]` key file cannot be read, and an Operator plane off the loopback without
     /// `[rest.auth]`; and it starts with the same valid configuration, its startup log naming the
     /// plane it opens and the plane it leaves closed.
-    /// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-transports-bounded
     #[test]
     fn an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message() {
         hivevm_tls::install_ring_provider();
@@ -3787,7 +3787,7 @@ mod tests {
     /// The `[audit]` keys apply to one store each: `max_file_bytes` and `keep_files` to the files,
     /// `retain_days` (default 365, at least 1) to PostgreSQL. A key set for the other store fails
     /// startup naming it (SRV-state-stores-contract-pair §12).
-    /// Verifies: SRV-state-stores-contract-pair, SEC-append-only-audit-record
+    /// Verifies: SRV-state-stores-contract-pair, SEC-audit-records-chained
     #[test]
     fn each_audit_key_applies_to_its_own_store_alone() {
         let load = |text: &str| {
@@ -3848,7 +3848,7 @@ mod tests {
     /// `[audit.export]` is off unless named; it names an `https://` endpoint, or an `http://` one
     /// on a loopback IP literal, and a `ca_file`. Plaintext elsewhere, another scheme and any other
     /// key fail startup naming the section.
-    /// Verifies: SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-audit-records-chained, SEC-tls13-transports-bounded
     #[test]
     fn the_audit_export_is_off_unless_named_and_never_plaintext_off_the_loopback() {
         let load = |text: &str| {
@@ -4105,7 +4105,7 @@ mod tests {
     }
 
     /// The configuration `load_ml_dsa` loads, held to the start's checks with `ml_dsa_65` as the
-    /// capability, as a build without ML-DSA-65 passes it (DEV-post-quantum-in-tls-pki §5).
+    /// capability, as a build without ML-DSA-65 passes it (SEC-post-quantum-hybrid §5).
     fn check_ml_dsa(tls_extra: &str, client_ca_extra: &str, ml_dsa_65: bool) -> Result<(), String> {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = write_ml_dsa(dir.path(), tls_extra, client_ca_extra);
@@ -4144,7 +4144,7 @@ mod tests {
 
     /// A client certificate lives at most 90 days: `[client_ca] validity_days = 91` fails the
     /// start, naming the setting and the bound, and 90 starts.
-    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7
     #[test]
     fn a_client_certificate_life_above_90_days_fails_the_start() {
         let refused = load_ml_dsa("", "validity_days = 91\n").expect_err("91 days");
@@ -4158,7 +4158,7 @@ mod tests {
 
     /// The ML-DSA client CA takes the same `validity_days`, so a `[client_ca]` that names its
     /// ML-DSA pair holds the same bound.
-    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7
     #[test]
     fn the_ml_dsa_client_ca_holds_the_same_bound() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
@@ -4172,7 +4172,7 @@ mod tests {
     }
 
     /// Each ML-DSA pair is named both or neither, naming the keys.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_pair_is_named_both_or_neither() {
         for (tls, client_ca, section) in [
@@ -4196,7 +4196,7 @@ mod tests {
     /// Without ML-DSA-65, as a build without the `post-quantum` feature answers, any `[tls]` or
     /// `[client_ca]` `_ml_dsa` key fails the start with today's text naming the key and the
     /// feature, `[client_ca]` first; without a key it starts as before.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_an_ml_dsa_key_fails_the_start() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
@@ -4227,7 +4227,7 @@ mod tests {
 
     /// A Server that serves the ML-DSA chain signs ML-DSA requests too: `[tls] cert_file_ml_dsa`
     /// with a `[client_ca]` without its ML-DSA pair fails the start, naming the keys.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn serving_the_ml_dsa_chain_needs_the_ml_dsa_client_ca() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";

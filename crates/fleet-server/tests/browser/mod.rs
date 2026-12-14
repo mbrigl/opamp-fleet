@@ -1,5 +1,5 @@
 //! The headless Chromium the tests of the bundled UI drive over the DevTools Protocol
-//! (DEV-ui-tests-drive-headless-chromium).
+//! (DEV-tests-nextest-events-chromium).
 //!
 //! [`Ui::open`] starts a browser of its own for one test, with a profile directory in a temporary
 //! directory of its own, and loads the page from the Operator plane the test serves. It names the
@@ -60,7 +60,7 @@ const REQUEST_BOUND: Duration = Duration::from_secs(90);
 
 /// The executable the tests start: the path `chrome` names when set, which is `CHROME`, else
 /// `chromium` found on `PATH`. Never chromiumoxide's own detection, which takes Google Chrome
-/// before Chromium (DEV-ui-tests-drive-headless-chromium §4). Without one, the error names
+/// before Chromium (DEV-tests-nextest-events-chromium §15). Without one, the error names
 /// [`INSTALL`] (§6).
 pub fn executable(chrome: Option<OsString>) -> Result<PathBuf, String> {
     if let Some(chrome) = chrome {

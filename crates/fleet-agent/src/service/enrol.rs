@@ -1,6 +1,6 @@
-//! The questionnaire's enrolment (SEC-bootstrap-certificates-and-enrolment §16): a host not yet enrolled is carried to its
+//! The questionnaire's enrolment (SEC-enrolment-bootstrap-or-token §27): a host not yet enrolled is carried to its
 //! first certificate before its service is registered, with the bootstrap pair where it lies, or
-//! the identity a `bootstrap.p12` opened to, in memory (SEC-bootstrap-certificates-and-enrolment).
+//! the identity a `bootstrap.p12` opened to, in memory (SEC-enrolment-bootstrap-or-token).
 //!
 //! Nothing here is a second enrolment. It is the Client's own upstream connection (SEC-admission-bootstrap-ca-optional) —
 //! the same CSR, the same pending key, the same acceptance of the offered certificate into the
@@ -41,7 +41,7 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
         .map(|name| state_dir.join(name)),
     );
     // The enrolment's entry on the audit record: on a state directory this run made, the
-    // directory and its first file (SEC-client-audit-record-chained §1).
+    // directory and its first file (SEC-audit-records-chained §18).
     let audit = state_dir.join(crate::observability::audit::DIR);
     files.push(audit.join(crate::observability::audit::first_file()));
     files.push(audit);
@@ -95,7 +95,7 @@ pub async fn run_until(
 }
 
 /// Connect with `bootstrap` as the client identity and keep the connection until the Server's
-/// certificate is in the state directory (SEC-bootstrap-certificates-and-enrolment §9 and §10).
+/// certificate is in the state directory (SEC-enrolment-bootstrap-or-token §14 and §16).
 ///
 /// The request's key fingerprint is logged as the request is generated, and printed here for a
 /// request an earlier, interrupted run left in flight — what the operator matches in the
@@ -213,7 +213,7 @@ async fn until_issued(
     }
 }
 
-/// `service install --no-wait` (CLT-msi-enrols-in-one-step §3): where `written` holds a bootstrap
+/// `service install --no-wait` (CLT-install-and-uninstall §13): where `written` holds a bootstrap
 /// identity to enrol with, reads it as [`run`] reads it — a `bootstrap.p12` was opened under its
 /// password already — and leaves its certificate and key in the state directory, with the access
 /// of the Client's own key, for the service to enrol with when it starts. Never the password, and
@@ -258,10 +258,10 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
 
 /// Writes the enrolment token an install answered into `config`'s state directory, as
 /// [`ENROLMENT_TOKEN_FILE`](crate::config::ENROLMENT_TOKEN_FILE), for the service to enrol with
-/// when it starts (SEC-enrolment-by-token §6): owner-only, through a temporary name and a rename
-/// in the held directory, never through a link at the name, as [`leave`] leaves an identity. The
-/// install hands the state directory to the service's account, and on Windows has cut it off
-/// from other users first. Returns the copy's path.
+/// when it starts (SEC-enrolment-bootstrap-or-token §31): owner-only, through a temporary name and
+/// a rename in the held directory, never through a link at the name, as [`leave`] leaves an
+/// identity. The install hands the state directory to the service's account, and on Windows has cut
+/// it off from other users first. Returns the copy's path.
 ///
 /// # Errors
 /// Returns an error when the state directory cannot be prepared or the copy written.
@@ -274,7 +274,7 @@ pub fn leave_token(
     let dir = crate::connection::csr::held(&config.state_dir)?;
     let copy = config.state_dir.join(crate::config::ENROLMENT_TOKEN_FILE);
     // Sized before it is filled, so no growth leaves an unwiped copy behind
-    // (SEC-secrets-wiped-client-copies-locked §2).
+    // (SEC-client-secrets-kept-close §2).
     let mut contents = zeroize::Zeroizing::new(String::with_capacity(token.len() + 1));
     contents.push_str(token);
     contents.push('\n');
@@ -287,9 +287,9 @@ pub fn leave_token(
     Ok(copy)
 }
 
-/// The bootstrap identity `service install --no-wait` left the service (CLT-msi-enrols-in-one-step
+/// The bootstrap identity `service install --no-wait` left the service (CLT-install-and-uninstall
 /// §4), read once into memory and bounded as a `bootstrap.p12` is
-/// (SEC-bootstrap-certificates-and-enrolment §15), where this Client is not enrolled. An enrolled
+/// (SEC-enrolment-bootstrap-or-token §26), where this Client is not enrolled. An enrolled
 /// Client ignores it and deletes it. `None` where nothing was left.
 ///
 /// # Errors
@@ -337,7 +337,7 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     ))
 }
 
-/// The service's enrolment with the identity [`take_left`] read (CLT-msi-enrols-in-one-step §4):
+/// The service's enrolment with the identity [`take_left`] read (CLT-install-and-uninstall §14):
 /// the request and the wait of the install's, the key fingerprint logged, and the identity left
 /// deleted once the issued certificate is stored. `false` where `shutdown` ended the wait first,
 /// which leaves it.
@@ -374,10 +374,10 @@ pub async fn with_left(
 }
 
 /// The service's enrolment with the enrolment token `config` holds, read at start
-/// (SEC-enrolment-by-token §6): the request goes to `[enrolment] endpoint` with the token as
-/// `Authorization: Bearer`, its key fingerprint is logged, and the wait lasts until the issued
-/// certificate, proved by a connection to `endpoint`, is stored. `false` where `shutdown` ended the
-/// wait first. The token file is deleted by the start that goes on, once enrolled.
+/// (SEC-enrolment-bootstrap-or-token §31): the request goes to `[enrolment] endpoint` with the
+/// token as `Authorization: Bearer`, its key fingerprint is logged, and the wait lasts until the
+/// issued certificate, proved by a connection to `endpoint`, is stored. `false` where `shutdown`
+/// ended the wait first. The token file is deleted by the start that goes on, once enrolled.
 ///
 /// # Errors
 /// Returns an error when the enrolment cannot run.
@@ -407,11 +407,11 @@ pub async fn with_token(config: ClientConfig, shutdown: Shutdown) -> Result<bool
     Ok(issued)
 }
 
-/// `service uninstall` (CLT-msi-enrols-in-one-step §4, SEC-enrolment-by-token §6): deletes the
-/// bootstrap identity and the copy of the enrolment token an install left in `state_dir`, and
-/// keeps everything else there. A link at any of these names is removed as a link, its target
-/// kept. A state directory that is gone holds nothing to delete; one that is a link is refused.
-/// Returns whether anything was deleted.
+/// `service uninstall` (CLT-install-and-uninstall §14, SEC-enrolment-bootstrap-or-token §31):
+/// deletes the bootstrap identity and the copy of the enrolment token an install left in
+/// `state_dir`, and keeps everything else there. A link at any of these names is removed as a link,
+/// its target kept. A state directory that is gone holds nothing to delete; one that is a link is
+/// refused. Returns whether anything was deleted.
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be deleted, or the state directory that cannot
@@ -527,7 +527,7 @@ fn take_answered(config: &mut ClientConfig, answered: &Answered) {
 /// Reads what a privileged enrolment connects with, once, into `config`: the certificates of
 /// `[tls] ca_file`, the password of `[proxy] password_file` where none is held yet, and the
 /// bootstrap identity, which a `bootstrap.p12` already opened to in memory
-/// (SEC-bootstrap-certificates-and-enrolment §15). The connection then reads none of these files
+/// (SEC-enrolment-bootstrap-or-token §26). The connection then reads none of these files
 /// again.
 ///
 /// `service install` and `service config` run as root or an Administrator, and these paths come
@@ -1121,7 +1121,7 @@ mod tests {
 
     /// A run with no bootstrap identity, an enrolled Client's, enrols nothing and reads nothing:
     /// the identity it would enrol with is the one `Written` holds, taken from nowhere else.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_run_with_no_bootstrap_identity_enrols_nothing() {
         let account = tempfile::tempdir().expect("account");
@@ -1234,7 +1234,7 @@ mod tests {
     /// opened to in the state directory, owner-only. It connects to nothing — the endpoint names a
     /// port nothing listens on, and it returns. No file it leaves holds the password, and the
     /// fleet's files stay where they are.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn leaving_writes_the_opened_identity_and_no_password_and_returns() {
         let account = tempfile::tempdir().expect("account");
@@ -1313,7 +1313,7 @@ mod tests {
 
     /// A run with no bootstrap identity to enrol with leaves nothing, and the state directory is
     /// not made for it.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_run_with_no_bootstrap_identity_leaves_nothing() {
         let account = tempfile::tempdir().expect("account");
@@ -1326,7 +1326,7 @@ mod tests {
     /// The service takes up what the install left as the identity it was opened to, and the
     /// connection presents it while the Client is not enrolled; an enrolled Client deletes it
     /// unread, and takes up nothing.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_left_identity_is_taken_up_until_enrolled_and_then_deleted() {
         let account = tempfile::tempdir().expect("account");
@@ -1380,7 +1380,7 @@ mod tests {
     }
 
     /// A left file over the bound of a `bootstrap.p12` is refused, naming it, and not taken up.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_left_identity_over_the_bound_is_refused() {
         let account = tempfile::tempdir().expect("account");
@@ -1415,7 +1415,7 @@ mod tests {
     /// `service uninstall` deletes the identity an install left and keeps everything else in the
     /// state directory. A link at a name of it goes as a link, and what it leads to stays. A state
     /// directory that is gone holds nothing to delete.
-    /// Verifies: CLT-msi-enrols-in-one-step
+    /// Verifies: CLT-install-and-uninstall
     #[test]
     fn an_uninstall_deletes_the_left_identity_and_keeps_the_rest() {
         let account = tempfile::tempdir().expect("account");
@@ -1459,7 +1459,7 @@ mod tests {
 
     /// `service uninstall` deletes the copy of the enrolment token an install left, through the
     /// held state directory, a link at its name as a link, and keeps everything else there.
-    /// Verifies: SEC-enrolment-by-token
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_uninstall_deletes_the_token_copy_an_install_left() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1600,8 +1600,9 @@ mod tests {
 
     /// The token an install answered lands in the state directory as `enrolment-token`, its line
     /// alone, readable by its owner alone, and over a link at the name the link goes and its
-    /// target stays as it was (SEC-enrolment-by-token §6, CLT-accounts-network-and-sysusers §15).
-    /// Verifies: SEC-enrolment-by-token
+    /// target stays as it was (SEC-enrolment-bootstrap-or-token §31,
+    /// CLT-accounts-network-and-sysusers §15).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_answered_token_is_left_in_the_state_directory_owner_only() {
         let dir = tempfile::tempdir().expect("tempdir");

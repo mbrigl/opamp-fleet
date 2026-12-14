@@ -9,7 +9,7 @@
 //! MAC of HMAC with SHA-2, and every encryption PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC — no
 //! PBES1, no scrypt, no AES-GCM, no key in the clear. `p12-keystore` would read several of those.
 
-// SEC-bootstrap-certificates-and-enrolment §4 and §15; DEV-ten-crates-drivers-apart §17, §24.
+// SEC-enrolment-bootstrap-or-token §4 and §26; DEV-ten-crates-drivers-apart §17, §24.
 
 use std::fmt;
 
@@ -58,7 +58,7 @@ pub fn seal(
 
 /// What a file holds: the certificate and its key, DER, the key PKCS#8 and wiped when it is
 /// dropped. Its `Debug` names neither.
-// SEC-secrets-wiped-client-copies-locked.
+// SEC-client-secrets-kept-close.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     pub certificate_der: Vec<u8>,
@@ -114,7 +114,7 @@ impl OpenError {
 /// private key that does not parse, and [`OpenError::Invalid`] for a file over `max_bytes`, one
 /// without a MAC, one in a scheme this build does not read, and one that holds anything but exactly
 /// one private key with exactly the one certificate whose public key is its own.
-// SEC-bootstrap-certificates-and-enrolment §15.
+// SEC-enrolment-bootstrap-or-token §26.
 pub fn open(bytes: &[u8], password: &str, max_bytes: u64) -> Result<Identity, OpenError> {
     let invalid = |why: String| OpenError::Invalid(why);
     if bytes.len() as u64 > max_bytes {
@@ -134,7 +134,7 @@ pub fn open(bytes: &[u8], password: &str, max_bytes: u64) -> Result<Identity, Op
         )));
     };
     // `p12-keystore` keeps its own copy, which it does not wipe
-    // (SEC-secrets-wiped-client-copies-locked §4).
+    // (SEC-client-secrets-kept-close §4).
     let private_key_der = Zeroizing::new(key.key.as_der().to_vec());
     let public = rcgen::KeyPair::try_from(private_key_der.as_slice())
         .map_err(|e| OpenError::unreadable("its private key cannot be read", e))?;
@@ -173,7 +173,7 @@ const ENCRYPTED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.1
 /// is decrypted: a MAC — without one anyone could swap the certificate without the password — of
 /// HMAC with SHA-2, and every encrypted part PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC. A key in
 /// the clear, and any bag but an encrypted key and a certificate, is refused.
-// SEC-bootstrap-certificates-and-enrolment §4.
+// SEC-enrolment-bootstrap-or-token §4.
 fn of_the_family(pfx: &::pkcs12::pfx::Pfx) -> Result<(), OpenError> {
     let der = |e: der::Error| OpenError::unreadable(NOT_PKCS12, e);
     let invalid = OpenError::Invalid;
@@ -282,7 +282,7 @@ fn public_key_of(certificate_der: &[u8]) -> Option<Vec<u8>> {
 
 /// `der` as one PEM block under `label`, lines of 64 characters, in buffers wiped when they are
 /// dropped and sized up front, so none is grown and left behind.
-// SEC-secrets-wiped-client-copies-locked.
+// SEC-client-secrets-kept-close.
 #[must_use]
 pub fn pem_block(label: &str, der: &[u8]) -> Zeroizing<String> {
     use base64::Engine as _;
@@ -323,7 +323,7 @@ mod tests {
     /// A file sealed at the iterations named opens to its certificate and key under its password
     /// alone; a file over the bound named, a file of another family and a key without its
     /// certificate are `Invalid`.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment, DEV-ten-crates-drivers-apart
+    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-ten-crates-drivers-apart
     #[test]
     fn a_sealed_file_opens_under_its_password_within_its_bound() {
         let (certificate, key) = pair("bootstrap");
@@ -380,7 +380,7 @@ mod tests {
     }
 
     /// A PEM block is the label's frame around the base64 of the DER, 64 characters a line.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_pem_block_frames_its_der_in_lines_of_64() {
         let der = vec![0xA5_u8; 100];

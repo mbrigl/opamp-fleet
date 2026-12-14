@@ -48,7 +48,7 @@ pub enum ProcessCommand {
     /// a start does (CLT-accounts-network-and-sysusers §17).
     ApplyConfig {
         config: AgentRemoteConfig,
-        /// The span of the apply this command is one half of (CLT-agent-and-gateway-measures). The core opens it when the
+        /// The span of the apply this command is one half of (CLT-client-measures). The core opens it when the
         /// configuration is handed over and the adapter's phases hang off it, so one trace covers
         /// the restart and its health gate rather than ending where the message does.
         span: tracing::Span,
@@ -66,7 +66,7 @@ pub enum ProcessCommand {
         staged: PathBuf,
         version: String,
         hash: Vec<u8>,
-        /// The span of the install (CLT-agent-and-gateway-measures), opened where the download started. Carried rather
+        /// The span of the install (CLT-client-measures), opened where the download started. Carried rather
         /// than reopened here: staging, preflight, swap, gate and rollback happen in the adapter's
         /// task, and a trace that ended at the hand-over would stop one phase before the failures
         /// worth tracing.
@@ -92,7 +92,7 @@ pub enum ProcessEvent {
     /// The process's own description (reported through the Supervisor Endpoint), folded into
     /// the Agent's — its identity (`service.instance.id`) stays the Supervisor's.
     Description(AgentDescription),
-    /// The pid of the running Managed Process, or `None` once it is gone (CLT-agent-and-gateway-measures). It is what
+    /// The pid of the running Managed Process, or `None` once it is gone (CLT-client-measures). It is what
     /// lets this Client sample the process's own CPU and memory from the outside, which is the
     /// only honest reading of "own telemetry" for a process whose configuration it must not touch
     /// (CLT-plugins-act-through-the-core).
@@ -121,12 +121,12 @@ pub enum ProcessEvent {
     /// the retired kind could not undo, which the operator otherwise learns from nothing.
     Uninstalled { result: Result<(), String> },
     /// What the adapter measured of its Managed Process, for the Client's own metrics
-    /// (CLT-agent-and-gateway-measures §15). The core hands it on with the Agent's names; it changes
+    /// (CLT-client-measures §15). The core hands it on with the Agent's names; it changes
     /// nothing the Agent reports.
     Measured(Measure),
 }
 
-/// What an adapter measures of its Managed Process (CLT-agent-and-gateway-measures §15). Measured
+/// What an adapter measures of its Managed Process (CLT-client-measures §15). Measured
 /// where the clock is, in the adapter, and handed on as plain data, since the core reads none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Measure {
@@ -139,7 +139,7 @@ pub enum Measure {
         took: Duration,
     },
     /// A package download, from its first request to its verified artifact or its failure, and the
-    /// bytes it received (CLT-agent-and-gateway-measures §20). Measured by the
+    /// bytes it received (CLT-client-measures §20). Measured by the
     /// transport that runs the download, not by an adapter, and handed on the same way.
     Downloaded {
         ok: bool,
@@ -148,7 +148,7 @@ pub enum Measure {
     },
 }
 
-/// What was handed to a Supervisor to apply (CLT-agent-and-gateway-measures §15).
+/// What was handed to a Supervisor to apply (CLT-client-measures §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApplyKind {
     Config,
@@ -166,7 +166,7 @@ impl ApplyKind {
     }
 }
 
-/// Why a Managed Process was started again (CLT-agent-and-gateway-measures §15).
+/// Why a Managed Process was started again (CLT-client-measures §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestartCause {
     /// It ended on its own, or went with the second service.
@@ -279,7 +279,7 @@ pub struct InstalledPackage {
 }
 
 /// The echo of a Supervisor Agent's failed or refused offer, persisted so a restarted Client still
-/// echoes the offer and reports the failure (CLT-supervisor-echo-outlasts-restarts §1). The
+/// echoes the offer and reports the failure (CLT-supervisor-set-and-log-level §41). The
 /// Client's own Agent keeps its echo apart, with its self-update.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PackageEcho {
@@ -313,7 +313,7 @@ pub trait HighWaterMarks: Send + Sync {
     fn raise(&self, agent_type: &str, version: &str);
 }
 
-/// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
+/// The Client's record of its security decisions (SEC-audit-records-chained §18), as an
 /// Agent's decisions reach it. The filesystem adapter is
 /// [`AuditFile`](crate::observability::audit::AuditFile). `agent` names a Supervisor; `None` is the
 /// Client's own Agent.
@@ -390,7 +390,7 @@ pub trait AgentStorage: Send + Sync {
     fn forget_package(&self) -> std::io::Result<()>;
 
     /// The echo of a failed or refused offer, if one was recorded
-    /// (CLT-supervisor-echo-outlasts-restarts). An unreadable record is none, with a warning.
+    /// (CLT-supervisor-set-and-log-level). An unreadable record is none, with a warning.
     fn load_package_echo(&self) -> Option<PackageEcho>;
 
     /// Persists the echo of a failed or refused offer.
@@ -425,7 +425,7 @@ pub struct OsInfo {
 }
 
 /// What the host says about itself — the Baseline's `os.*` and `host.*`
-/// (CLT-agent-and-gateway-measures) — and the time by its clock. Each fact is best effort: what the
+/// (CLT-client-measures) — and the time by its clock. Each fact is best effort: what the
 /// platform cannot answer is `None` and is then not reported at all. The platform adapter is
 /// [`SystemHost`](crate::platform::host::SystemHost).
 pub trait HostFacts: Send + Sync {
@@ -451,9 +451,10 @@ pub trait HostFacts: Send + Sync {
 pub struct SupervisorContext {
     /// The Supervisor's name (the TOML `name`; the Agent's `service.name`).
     pub name: String,
-    /// What the Supervisor Endpoint asks the Managed Process to present (CLT-modes-and-gateway); handed to the
-    /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked
-    /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    /// What the Supervisor Endpoint asks the Managed Process to present
+    /// (CLT-modes-and-gateway-bounds); handed to the process as
+    /// [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked against swap
+    /// and wiped when it is dropped (SEC-client-secrets-kept-close).
     pub endpoint_token: crate::platform::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
     /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
@@ -523,7 +524,7 @@ pub trait PluginRegistry: Send + Sync {
     ///
     /// # Errors
     /// Each answer, in the order of `removed`, is why something is left: the purge then leaves an
-    /// orphan, with a warning (CLT-server-manages-set-and-logging §9).
+    /// orphan, with a warning (CLT-supervisor-set-and-log-level §14).
     fn purge<'a>(&'a self, removed: &'a [(String, std::path::PathBuf)]) -> Purged<'a> {
         Box::pin(std::future::ready(removed.iter().map(|_| Ok(())).collect()))
     }

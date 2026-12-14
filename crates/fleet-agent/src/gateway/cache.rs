@@ -1,11 +1,14 @@
-//! The Gateway's package cache (PKG-signed-packages-and-delivery §41–§46 and CLT-modes-and-gateway §15): each uploaded
-//! artifact the Gateway relays an offer of is fetched from the Server once, with the Gateway's own
-//! certificate, and passed on only to a downstream host whose Agent it relayed that offer to.
+//! The Gateway's package cache (PKG-signed-packages-and-delivery §41–§46 and
+//! CLT-modes-and-gateway-bounds §15): each uploaded artifact the Gateway relays an offer of is
+//! fetched from the Server once, with the Gateway's own certificate, and passed on only to a
+//! downstream host whose Agent it relayed that offer to.
 //!
 //! What is kept here:
 //! - the **bindings**: each `instance_uid` to the host of the first report for it, as the Server
-//!   binds on first report (SEC-bootstrap-certificates-and-enrolment §11), kept across restarts in the store beside the held
-//!   artifacts ([`store`](crate::gateway::store), CLT-modes-and-gateway §16) and relied on only once the
+//!   binds on first report (SEC-enrolment-bootstrap-or-token §17), kept across restarts in the
+//!   store beside the held
+//!   artifacts ([`store`](crate::gateway::store), CLT-modes-and-gateway-bounds §16) and relied on
+//!   only once the
 //!   store holds them;
 //! - the **offers**: per `instance_uid`, the Server-hosted artifacts its last recorded
 //!   `packages_available` named, indexed by host;
@@ -58,13 +61,13 @@ const ROUTE_PREFIX: &str = "/api/v1/packages/";
 /// artifacts at once, and each one holds a reservation of up to the per-artifact limit.
 const CONCURRENT_FETCHES: usize = 4;
 
-/// The most `instance_uid`s bound at once, over all hosts (CLT-modes-and-gateway §15).
+/// The most `instance_uid`s bound at once, over all hosts (CLT-modes-and-gateway-bounds §15).
 pub(crate) const MAX_BINDINGS: usize = 1_000_000;
 
 /// How many lines per host and minute are logged one by one (PKG-signed-packages-and-delivery §44).
 const LINES_PER_MINUTE: u32 = 5;
 
-/// What a request is told to wait while a fetch runs (CLT-modes-and-gateway §15).
+/// What a request is told to wait while a fetch runs (CLT-modes-and-gateway-bounds §15).
 const RETRY_AFTER_SECS: &str = "30";
 
 /// One artifact as an offer names it: the path on the Server's route, query included, and the
@@ -103,8 +106,9 @@ pub fn host_of(der: &[u8]) -> Option<String> {
     fleet_core::host::read::host(&hivevm_pki::read::certificate(der).ok()?)
 }
 
-/// The host a downstream certificate speaks as (CLT-modes-and-gateway §15): the one it names, else the
-/// one the Server derives for it from its issuer and serial and names in its first renewal.
+/// The host a downstream certificate speaks as (CLT-modes-and-gateway-bounds §15): the one it
+/// names, else the one the Server derives for it from its issuer and serial and names in its first
+/// renewal.
 #[must_use]
 pub fn speaker_of(der: &[u8]) -> Option<String> {
     host_of(der).or_else(|| {
@@ -113,8 +117,9 @@ pub fn speaker_of(der: &[u8]) -> Option<String> {
     })
 }
 
-/// Where a downstream certificate ends, as the Gateway keeps it for its host (CLT-modes-and-gateway §16):
-/// its `notAfter`, and the certificate as the revocation list names it.
+/// Where a downstream certificate ends, as the Gateway keeps it for its host
+/// (CLT-modes-and-gateway-bounds §16): its `notAfter`, and the certificate as the revocation list
+/// names it.
 #[must_use]
 pub fn end_of(der: &[u8]) -> Option<End> {
     let cert = hivevm_pki::read::certificate(der).ok()?;
@@ -204,7 +209,7 @@ impl RefusalLog {
 /// Answered once the changes it waits for are written and synced, with whether they were.
 pub type Ticket = tokio::sync::oneshot::Receiver<bool>;
 
-/// What a report's binding came to before the store is asked (CLT-modes-and-gateway §16).
+/// What a report's binding came to before the store is asked (CLT-modes-and-gateway-bounds §16).
 pub enum Begun {
     /// Bound to the reporting host, with nothing new to write.
     Bound,
@@ -218,7 +223,7 @@ pub enum Begun {
 
 #[derive(Default)]
 struct Inner {
-    /// Each `instance_uid` to the host of its first report (CLT-modes-and-gateway §15).
+    /// Each `instance_uid` to the host of its first report (CLT-modes-and-gateway-bounds §15).
     bindings: Bindings,
     /// The changes to the bindings not yet handed to the store, in the order they were made.
     queue: Vec<Change>,
@@ -411,7 +416,7 @@ fn owners() -> MutexGuard<'static, Vec<(PathBuf, Weak<PackageCache>)>> {
 /// Held while a store is opened, so that one open ends before the next begins. A Gateway
 /// restarted while it starts aborts the task that opens its store but not the open, which goes
 /// on in the blocking pool; the new Gateway's open empties the same directory and deleted the
-/// store's new file before it was renamed (CLT-modes-and-gateway §16).
+/// store's new file before it was renamed (CLT-modes-and-gateway-bounds §16).
 fn opening() -> MutexGuard<'static, ()> {
     static OPENING: Mutex<()> = Mutex::new(());
     #[cfg(test)]
@@ -547,7 +552,7 @@ pub struct PackageCache {
     /// Wakes the one task that writes the store ([`write_store`]).
     wake: Arc<tokio::sync::Notify>,
     /// Why the store could not be read at start, while it cannot: the Gateway then carries no
-    /// downstream Agent (CLT-modes-and-gateway §16).
+    /// downstream Agent (CLT-modes-and-gateway-bounds §16).
     unreadable: Option<String>,
     inner: Mutex<Inner>,
     /// A test makes the size of every held artifact unreadable to the download route.
@@ -556,7 +561,7 @@ pub struct PackageCache {
 }
 
 /// What a Gateway reports of its cache: the bytes held, summed as the bound sums them, and the
-/// bound (CLT-gateway-cache-size-measured).
+/// bound (CLT-client-measures).
 impl crate::observability::telemetry::CacheFill for PackageCache {
     fn held_bytes(&self) -> u64 {
         self.inner().held_bytes()
@@ -602,8 +607,8 @@ enum Opened {
 
 /// Opens the Gateway's directory `dir` without following a link, empties it of every artifact an
 /// earlier run left (PKG-signed-packages-and-delivery §45) and keeps the store, reads the bindings from it and
-/// rewrites it whole from what they are with `create` (CLT-modes-and-gateway §16). A store that cannot
-/// be read or rewritten is [`Opened::Unreadable`]: the Gateway does not rely on it.
+/// rewrites it whole from what they are with `create` (CLT-modes-and-gateway-bounds §16). A store
+/// that cannot be read or rewritten is [`Opened::Unreadable`]: the Gateway does not rely on it.
 fn open_dir(
     dir: &Path,
     create: fn(HeldDir, &[Change]) -> std::io::Result<Journal>,
@@ -632,7 +637,7 @@ fn open_dir(
         Err(e) => return Ok(Opened::Unreadable(format!("{}: {e}", path.display()))),
     };
     // What ended while the Gateway was down ends now, and the rewrite below leaves it out
-    // (CLT-modes-and-gateway §17); the revocation list is asked once the Gateway holds one.
+    // (CLT-modes-and-gateway-bounds §17); the revocation list is asked once the Gateway holds one.
     for (host, uids) in bindings.end(now(), None) {
         log_ended(&host, uids.len());
     }
@@ -654,7 +659,7 @@ pub(crate) fn now() -> i64 {
         })
 }
 
-/// Logs that a host's bindings ended with its certificate (CLT-modes-and-gateway §17).
+/// Logs that a host's bindings ended with its certificate (CLT-modes-and-gateway-bounds §17).
 fn log_ended(host: &str, count: usize) {
     info!(
         %host, bindings = count,
@@ -663,7 +668,7 @@ fn log_ended(host: &str, count: usize) {
 }
 
 /// Logs that the Gateway carries no downstream Agent while its store cannot be read, and what
-/// lets it start again: at start, and once an hour (CLT-modes-and-gateway §16).
+/// lets it start again: at start, and once an hour (CLT-modes-and-gateway-bounds §16).
 pub fn log_unreadable(why: &str, store: &Path) {
     error!(
         reason = %why,
@@ -675,7 +680,7 @@ pub fn log_unreadable(why: &str, store: &Path) {
 
 impl PackageCache {
     /// The cache of the Gateway `config` arms, its directory emptied of artifacts (PKG-signed-packages-and-delivery §45)
-    /// and its bindings read from the store (CLT-modes-and-gateway §16).
+    /// and its bindings read from the store (CLT-modes-and-gateway-bounds §16).
     ///
     /// # Errors
     /// Returns an error when a directory left by an earlier run cannot be emptied. A store that
@@ -766,12 +771,12 @@ impl PackageCache {
     }
 
     /// Binds `uid` to `host` unless it is bound already: the first report wins, and every report
-    /// refreshes when it was last reported (CLT-modes-and-gateway §15). `host` is the one a downstream
-    /// certificate speaks as ([`speaker_of`]), `end` where that certificate ends ([`end_of`]). A host
-    /// binds at most `max_carried_agents`, the Gateway at most its global cap; past either the
-    /// host's own least recently reported binding whose `instance_uid` has neither a route
-    /// (`routed`) nor a current offer makes room, never another host's, and without one nothing is
-    /// bound.
+    /// refreshes when it was last reported (CLT-modes-and-gateway-bounds §15). `host` is the one a
+    /// downstream certificate speaks as ([`speaker_of`]), `end` where that certificate ends
+    /// ([`end_of`]). A host binds at most `max_carried_agents`, the Gateway at most its global cap;
+    /// past either the host's own least recently reported binding whose `instance_uid` has neither
+    /// a route (`routed`) nor a current offer makes room, never another host's, and without one
+    /// nothing is bound.
     ///
     /// The first half of a bind: [`PackageCache::written`] waits for the ticket of a
     /// [`Begun::Writing`], and [`PackageCache::finish_bind`] decides. A report for an `instance_uid`
@@ -850,16 +855,17 @@ impl PackageCache {
         ticket
     }
 
-    /// Whether the changes `ticket` waits for are written and synced (CLT-modes-and-gateway §16): by the
-    /// store's one writer, off the async workers, with whatever else is queued by then.
+    /// Whether the changes `ticket` waits for are written and synced (CLT-modes-and-gateway-bounds
+    /// §16): by the store's one writer, off the async workers, with whatever else is queued by
+    /// then.
     pub async fn written(ticket: Ticket) -> bool {
         ticket.await.unwrap_or(false)
     }
 
     /// The second half of a bind: whether `uid` is now bound to `host` and its report may be
-    /// forwarded and its reply routed back (CLT-modes-and-gateway §13). A new binding the store could not
-    /// take, `written` false, is not made, and that is logged. Called under the same lock as the
-    /// route it decides on, so no binding gives way between the two.
+    /// forwarded and its reply routed back (CLT-modes-and-gateway-bounds §13). A new binding the
+    /// store could not take, `written` false, is not made, and that is logged. Called under the
+    /// same lock as the route it decides on, so no binding gives way between the two.
     pub fn finish_bind(&self, uid: InstanceUid, host: &str, written: bool) -> bool {
         let mut inner = self.inner();
         if written {
@@ -881,8 +887,8 @@ impl PackageCache {
     /// Writes the queued changes and answers who waits for them. A store that cannot take an
     /// append is rewritten whole from the bindings, which hold the queued changes too; so is one
     /// that has grown to twice the lines it holds live, or whose lines of reports have outgrown
-    /// [`REPORT_LINES_PER_LIVE`] times them (CLT-modes-and-gateway §16). Each call is announced once its
-    /// moved ends are settled.
+    /// [`REPORT_LINES_PER_LIVE`] times them (CLT-modes-and-gateway-bounds §16). Each call is
+    /// announced once its moved ends are settled.
     fn flush(&self) {
         let mut guard = self
             .journal
@@ -954,8 +960,8 @@ impl PackageCache {
         written
     }
 
-    /// Writes the order in which the bindings were reported since the last call (CLT-modes-and-gateway §16):
-    /// once a minute and at shutdown.
+    /// Writes the order in which the bindings were reported since the last call
+    /// (CLT-modes-and-gateway-bounds §16): once a minute and at shutdown.
     pub async fn write_reports(&self) {
         let reports = self.inner().bindings.reports();
         if reports.is_empty() {
@@ -972,10 +978,11 @@ impl PackageCache {
     }
 
     /// Ends every binding of each host whose kept certificate end has passed by `now`, or, when
-    /// `revoked` is given, whose certificate it says the revocation list names (CLT-modes-and-gateway §16), each host logged with how many went. Their current offers go with them, and their
-    /// removals are queued for the store. Returns the `instance_uid`s whose bindings ended, whose
-    /// routes and places upstream the caller releases, and the ticket their removals are written
-    /// under.
+    /// `revoked` is given, whose certificate it says the revocation list names
+    /// (CLT-modes-and-gateway-bounds §16), each host logged with how many went. Their current
+    /// offers go with them, and their removals are queued for the store. Returns the `instance_uid`
+    /// s whose bindings ended, whose routes and places upstream the caller releases, and the ticket
+    /// their removals are written under.
     pub fn end_certificates(
         &self,
         now: i64,
@@ -1077,9 +1084,10 @@ impl PackageCache {
 
     /// Records what a `ServerToAgent` relayed to `uid` offers, over a downstream connection whose
     /// certificate names `host`, and starts fetching each Server-hosted artifact it names that may
-    /// be fetched (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway §15). A message without `packages_available` leaves the offer
-    /// standing; an offer over a certificate that names no host, or for an `instance_uid` bound to
-    /// another host, is not recorded and starts nothing.
+    /// be fetched (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway-bounds §15). A
+    /// message without `packages_available` leaves the offer standing; an offer over a certificate
+    /// that names no host, or for an `instance_uid` bound to another host, is not recorded and
+    /// starts nothing.
     pub fn observe(
         self: &Arc<Self>,
         uid: InstanceUid,
@@ -1155,11 +1163,11 @@ impl PackageCache {
             .cloned()
     }
 
-    /// What a request for an offered artifact gets (CLT-modes-and-gateway §15): the held file, opened;
-    /// `Busy` while a fetch of it runs, or once a request starts the one refetch the current offer
-    /// allows; `Unreadable` when the held copy cannot be opened; otherwise `Nothing`. A held copy
-    /// whose file is gone when it is opened — evicted in between, or removed from under the cache
-    /// — is forgotten, and the request decided again.
+    /// What a request for an offered artifact gets (CLT-modes-and-gateway-bounds §15): the held
+    /// file, opened; `Busy` while a fetch of it runs, or once a request starts the one refetch the
+    /// current offer allows; `Unreadable` when the held copy cannot be opened; otherwise `Nothing`.
+    /// A held copy whose file is gone when it is opened — evicted in between, or removed from under
+    /// the cache — is forgotten, and the request decided again.
     async fn request(self: &Arc<Self>, artifact: &Artifact) -> Answer {
         let mut decision = Self::decide(&mut self.inner(), artifact);
         loop {
@@ -1453,7 +1461,7 @@ impl PackageCache {
     }
 
     /// Why the bindings' store could not be read at start, while the Gateway carries no downstream
-    /// Agent for it (CLT-modes-and-gateway §16).
+    /// Agent for it (CLT-modes-and-gateway-bounds §16).
     #[must_use]
     pub fn unreadable(&self) -> Option<&str> {
         self.unreadable.as_deref()
@@ -1465,13 +1473,14 @@ impl PackageCache {
         self.dir.join(store::NAME)
     }
 
-    /// Whether `uid` is bound to a host (CLT-modes-and-gateway §15).
+    /// Whether `uid` is bound to a host (CLT-modes-and-gateway-bounds §15).
     pub fn is_bound(&self, uid: &InstanceUid) -> bool {
         self.inner().bindings.host_of(uid).is_some()
     }
 
     /// Logs one refusal of an enrolling peer's report or upgrade, aggregated per host it speaks as,
-    /// as every refusal of the Gateway is (PKG-signed-packages-and-delivery §44, CLT-modes-and-gateway §24).
+    /// as every refusal of the Gateway is (PKG-signed-packages-and-delivery §44,
+    /// CLT-modes-and-gateway-bounds §24).
     pub fn log_enrolment_refusal(&self, speaker: &str, peer: &str, why: &str) {
         match self.inner().refusals.note(speaker, Instant::now()) {
             Note::Log => warn!(host = %speaker, %peer, "refusing an enrolling peer: {why}"),
@@ -1505,7 +1514,7 @@ impl PackageCache {
     }
 
     /// Logs a held artifact the download route cannot read, aggregated per host as its refusals
-    /// are (CLT-agent-and-gateway-measures §19).
+    /// are (CLT-client-measures §19).
     fn log_unreadable_artifact(&self, host: &str, path: &str, held: &Path, why: &str) {
         let held = held.display();
         match self.inner().refusals.note(host, Instant::now()) {
@@ -1524,7 +1533,7 @@ impl PackageCache {
     }
 
     /// Logs a range past an artifact's end, aggregated per host as its refusals are
-    /// (CLT-agent-and-gateway-measures §19).
+    /// (CLT-client-measures §19).
     fn log_past_the_end(&self, host: &str, path: &str, size: u64) {
         match self.inner().refusals.note(host, Instant::now()) {
             Note::Log => {
@@ -1546,15 +1555,16 @@ impl PackageCache {
 pub struct Downloads {
     pub cache: Arc<PackageCache>,
     pub revocations: RevocationList,
-    /// Tells an enrolling peer, which is served no download, from a member (CLT-modes-and-gateway §24).
+    /// Tells an enrolling peer, which is served no download, from a member
+    /// (CLT-modes-and-gateway-bounds §24).
     pub members: crate::gateway::Members,
-    /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
+    /// The downstream hosts' buckets, which every download request takes a token from (CLT-modes-and-gateway-bounds).
     pub rate: Arc<crate::gateway::rate::HostRate>,
-    /// Where the route counts its answers and refusals (CLT-agent-and-gateway-measures).
+    /// Where the route counts its answers and refusals (CLT-client-measures).
     pub counts: &'static crate::observability::telemetry::GatewayCounts,
 }
 
-/// The download route on the downstream listener (CLT-modes-and-gateway §15).
+/// The download route on the downstream listener (CLT-modes-and-gateway-bounds §15).
 pub fn router(downloads: Arc<Downloads>) -> axum::Router {
     axum::Router::new()
         .route(ROUTE, axum::routing::get(serve))
@@ -1580,15 +1590,15 @@ fn busy() -> Response {
 }
 
 /// What every downstream request but an enrolling peer's is answered while the bindings' store
-/// cannot be read (CLT-modes-and-gateway §16).
+/// cannot be read (CLT-modes-and-gateway-bounds §16).
 pub const STORE_UNREADABLE: &str = "the Gateway cannot read the store of its bindings";
 
 fn store_unreadable() -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, STORE_UNREADABLE).into_response()
 }
 
-/// The answer to a download past the host's rate limit, as the Server gives it (SEC-tls13-bounded-input-capped-waits §26,
-/// CLT-gateway-rate-limits-hosts §4).
+/// The answer to a download past the host's rate limit, as the Server gives it (SEC-tls13-transports-bounded §45,
+/// CLT-modes-and-gateway-bounds §30).
 fn over_rate() -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -1607,9 +1617,10 @@ async fn serve(
 ) -> Response {
     // The answers before the artifact is looked up count in no download result: the store's
     // `503`, the stale list's `503` and the unreadable certificate's `401` are out of scope of
-    // CLT-agent-and-gateway-measures, and a revoked certificate and the rate limit count
+    // CLT-client-measures, and a revoked certificate and the rate limit count
     // as refusals (its §3).
-    // No Agent is carried while the bindings' store cannot be read (CLT-modes-and-gateway §16).
+    // No Agent is carried while the bindings' store cannot be read (CLT-modes-and-gateway-bounds
+    // §16).
     if downloads.cache.unreadable().is_some() {
         return store_unreadable();
     }
@@ -1619,7 +1630,8 @@ async fn serve(
         .and_then(|peer| peer.0.as_ref())
         .map(|cert| cert.as_ref().to_vec())
         .unwrap_or_default();
-    // The admission of `/v1/opamp`, and nothing beyond it (CLT-modes-and-gateway §11 and §14).
+    // The admission of `/v1/opamp`, and nothing beyond it (CLT-modes-and-gateway-bounds §11 and
+    // §14).
     match downloads.revocations.verdict(&certificate) {
         Verdict::Admit => {}
         Verdict::Revoked => {
@@ -1636,7 +1648,8 @@ async fn serve(
         }
     }
     // The host's token, once the certificate is admitted and before anything of the package cache
-    // is looked up: past the limit the artifact is not read (CLT-gateway-rate-limits-hosts §2 and §4).
+    // is looked up: past the limit the artifact is not read (CLT-modes-and-gateway-bounds §28 and
+    // §30).
     let enrolling = downloads.members.enrolling(&certificate);
     let peer = request
         .extensions()
@@ -1656,8 +1669,8 @@ async fn serve(
         .uri()
         .path_and_query()
         .map_or("", |path| path.as_str());
-    // An enrolling peer is offered nothing, so it is served nothing (CLT-modes-and-gateway §24), whatever
-    // host its certificate names.
+    // An enrolling peer is offered nothing, so it is served nothing (CLT-modes-and-gateway-bounds
+    // §24), whatever host its certificate names.
     let host = (!enrolling).then(|| host_of(&certificate)).flatten();
     let Some(artifact) = host
         .as_deref()
@@ -1699,7 +1712,7 @@ async fn serve(
     #[cfg(test)]
     let size = downloads.cache.size_as_read(size);
     // `served` once the response is built; a `416` and a cached artifact it cannot read are
-    // `refused` (CLT-agent-and-gateway-measures §19).
+    // `refused` (CLT-client-measures §19).
     match send(file, size, request.headers()).await {
         Sent::Served(response) => {
             downloads.counts.answered(DownloadAnswer::Served);
@@ -2076,7 +2089,7 @@ mod tests {
 
     /// A download past the host's limit is answered `429` with `Retry-After: 30`, and the
     /// artifact is not read; within its limit the host is served.
-    /// Verifies: CLT-gateway-rate-limits-hosts
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_download_past_the_hosts_limit_is_answered_429_and_reads_no_artifact() {
         let bytes = b"the-binary".to_vec();
@@ -2137,8 +2150,8 @@ mod tests {
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host and for a
     /// range past the end; a request past the rate limit counts as a refusal and as no answer
-    /// (CLT-agent-and-gateway-measures §18 and §19).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// (CLT-client-measures §18 and §19).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
         use crate::observability::telemetry::GatewayCounts;
@@ -2220,7 +2233,7 @@ mod tests {
     /// size cannot be read, or whose file cannot be opened, `404`; each counts once as `refused`,
     /// and none as `served`. The log names each with the host and the path, and the error of an
     /// unreadable one. Counted on this Gateway's own totals, which no other test raises.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_range_past_the_end_and_an_unreadable_artifact_count_as_refused() {
         // A current-thread runtime: every task of the test runs on this thread, whose log
@@ -2414,7 +2427,7 @@ mod tests {
     /// What an earlier run left in the cache directory is gone once the Gateway opens it, the
     /// bindings' store aside, which is none of the cache's artifacts; and the directory is the
     /// owner's alone.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn the_cache_is_emptied_at_start_and_owner_only() {
         let bytes = b"the-binary".to_vec();
@@ -2467,8 +2480,8 @@ mod tests {
 
     /// The size the cache reports follows what it holds: nothing at first, each artifact cached,
     /// and less once room is made; its bound is `package_cache_bytes`
-    /// (CLT-gateway-cache-size-measured §1, §2).
-    /// Verifies: CLT-gateway-cache-size-measured
+    /// (CLT-client-measures §22, §23).
+    /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn the_cache_size_follows_what_it_holds() {
         use crate::observability::telemetry::CacheFill;
@@ -2673,7 +2686,7 @@ mod tests {
     /// the Gateway's total cannot free another host's binding to claim it: at the total a host
     /// without an idle binding of its own binds nothing and every binding stays, while a host with
     /// one gives it up for its new Agent, whose offer is then recorded.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn at_the_total_a_new_binding_never_takes_another_hosts_place() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3368,7 +3381,7 @@ mod tests {
 
     /// An offer relayed over a certificate that names no host is not recorded and starts no fetch,
     /// although its Agent is bound under the host derived for it: that host binds for routing only.
-    /// Verifies: CLT-modes-and-gateway, PKG-signed-packages-and-delivery
+    /// Verifies: CLT-modes-and-gateway-bounds, PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn an_offer_over_a_certificate_naming_no_host_records_nothing_and_fetches_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3445,7 +3458,7 @@ mod tests {
 
     /// The store is rewritten whole at start, to one line per binding and per host, and again once
     /// it has grown to twice that; either way it reads back to the bindings the Gateway holds.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn the_store_is_compacted_at_start_and_at_twice_its_live_lines() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3473,7 +3486,7 @@ mod tests {
 
     /// The order in which bindings were reported is written, and outlasts a restart: past its
     /// share a host still gives up its least recently reported binding.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn the_order_of_reports_outlasts_a_restart() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3497,7 +3510,7 @@ mod tests {
 
     /// While the store cannot be read, every download is answered `503`, an offered one too, and
     /// the store is not rewritten.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn an_unreadable_store_answers_every_download_unavailable() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3534,7 +3547,7 @@ mod tests {
 
     /// A store that fails an append is rewritten whole, and the binding is made: what the failed
     /// append wrote is cut back, and the store reads back to the bindings held.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_failed_append_falls_back_to_a_rewrite() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3553,7 +3566,7 @@ mod tests {
     /// A rewrite that fails once its new file is in place makes nothing: the report is refused,
     /// and nothing is appended afterwards to a file that may no longer be the store; the next
     /// report's binding is written by a rewrite and outlasts a restart.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_rewrite_that_fails_after_its_rename_binds_nothing_and_appends_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3575,7 +3588,7 @@ mod tests {
 
     /// A store that cannot be rewritten at start is not relied on: the Gateway carries no
     /// downstream Agent, as for one it cannot read.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_store_that_cannot_be_rewritten_at_start_carries_no_agent() {
         fn full(_: HeldDir, _: &[Change]) -> std::io::Result<Journal> {
@@ -3602,7 +3615,7 @@ mod tests {
     /// directory under it, the store's new file included, before that file was renamed. Another
     /// test of this process that opens a store meanwhile can only let the first go sooner, which
     /// the order the fix keeps does not depend on.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_gateway_restarted_while_it_opens_its_store_waits_for_that_open() {
         use std::sync::Condvar;
@@ -3678,7 +3691,7 @@ mod tests {
 
     /// An open that reaches its turn after a later open of the same store took one leaves the
     /// directory alone, whichever of the two holds the lock first; the later open reads the store.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_open_overtaken_by_a_later_one_leaves_the_store_alone() {
         const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
@@ -3741,7 +3754,7 @@ mod tests {
     /// An offer relayed while an `instance_uid`'s binding is still being written is not recorded,
     /// and a binding the store could not take leaves no offer behind; once the store holds the
     /// binding, its offers are recorded.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn an_offer_is_recorded_only_for_a_binding_the_store_holds() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3774,7 +3787,7 @@ mod tests {
     /// A report under a renewed certificate is forwarded only once the store holds the host's
     /// moved end; when the store cannot take it the report is refused and the end the store holds
     /// stands, also in memory.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_moved_end_the_store_cannot_take_is_undone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3806,7 +3819,7 @@ mod tests {
 
     /// A Gateway restarted in the same process takes its store over from the cache it replaces,
     /// which binds nothing more: nothing it writes can land beside or over the store.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn a_cache_that_replaces_another_alone_writes_the_store() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3838,7 +3851,7 @@ mod tests {
 
     /// A host's report refreshes its own binding's order, and another host's report for it does
     /// not: neither its order nor the reports the store is told of.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn only_the_bound_hosts_report_orders_its_binding() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3858,7 +3871,7 @@ mod tests {
 
     /// The lines of reports, which grow with the Agents carried, do not count toward the rewrite
     /// at twice the live lines; the store is rewritten once they pass their own bound.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn reports_are_rewritten_by_a_bound_of_their_own() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3880,7 +3893,7 @@ mod tests {
 
     /// The task that writes a cache's store ends once the cache is gone, so a Gateway restarted
     /// in the same process leaves none behind.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[tokio::test]
     async fn the_stores_writer_ends_with_its_cache() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -105,7 +105,7 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
             }
         }
         // The ML-DSA-65 signature stands beside an Ed25519 one, never alone, and is held to its
-        // length as a write is (PKG-signatures-hybrid-ml-dsa §10).
+        // length as a write is (SEC-post-quantum-hybrid §25).
         let signature_ml_dsa = entry
             .signature_ml_dsa_hex
             .map(hex::decode)
@@ -268,7 +268,7 @@ struct EntryMeta {
     /// The operator's Ed25519 signature over this entry, hex (PKG-signed-packages-and-delivery); absent while unsigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_hex: Option<String>,
-    /// The operator's ML-DSA-65 signature over this entry, hex (PKG-signatures-hybrid-ml-dsa §10);
+    /// The operator's ML-DSA-65 signature over this entry, hex (SEC-post-quantum-hybrid §25);
     /// absent while the entry carries none, so an entry without one is written as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_ml_dsa_hex: Option<String>,

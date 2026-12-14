@@ -318,7 +318,7 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
         let k = c.bind(key.clone());
         // A label in the Supervisor's space, or under any other key no label may set, matches
         // nothing, so only what is reported can (SRV-fleet-record-agents-hosts §20,
-        // PKG-signatures-hybrid-ml-dsa §11).
+        // SEC-post-quantum-hybrid §26).
         if crate::domain::labels::is_reserved_label(key) {
             c.clauses
                 .push(format!("coalesce(v.reported ->> {k} = {v}, false)"));

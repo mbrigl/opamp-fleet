@@ -8,7 +8,7 @@
 # place to retain and delete, and joins *across* signals that three separate stores cannot do at
 # all. What it costs is named in README.md — read it before assuming this is strictly better.
 #
-# Nothing shipped depends on it. It exists so own telemetry (CLT-agent-and-gateway-measures) can be looked at while
+# Nothing shipped depends on it. It exists so own telemetry (CLT-client-measures) can be looked at while
 # working on the Client and the Server, and it runs on the *host*, apart from the Dev Container:
 # start it when you want it, from this directory or with `-f observability/compose.yaml`. The Dev
 # Container reaches the Collector through the host (README.md → "Reaching it from the Dev

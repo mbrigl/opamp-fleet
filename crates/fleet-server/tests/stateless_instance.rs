@@ -969,8 +969,8 @@ fn takes(port: u16) -> bool {
 /// instance of the Operator plane writes no presence batch while the instance of the Agent plane
 /// beside it writes them. A bind that fails names the plane
 /// (SRV-peer-is-host-or-certificate §1, §24, §25 and §26,
-/// SEC-tls13-bounded-input-capped-waits §14).
-// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-bounded-input-capped-waits
+/// SEC-tls13-transports-bounded §20).
+// Verifies: SRV-peer-is-host-or-certificate, SEC-tls13-transports-bounded
 #[test]
 fn an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task() {
     hivevm_tls::install_ring_provider();
@@ -1375,8 +1375,8 @@ fn blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it() {
 /// `server audit-verify --config`, with no schema named, reads the record in the schema that is
 /// the role's default, where the Server wrote it: it lists the Server's chain and exits 0 while
 /// the record holds, and exits 1 naming the entry once a line is changed
-/// (SEC-append-only-audit-record §8).
-// Verifies: SEC-append-only-audit-record
+/// (SEC-audit-records-chained §8).
+// Verifies: SEC-audit-records-chained
 #[test]
 fn audit_verify_with_no_schema_named_reads_the_default_and_fails_where_the_record_does_not_hold() {
     hivevm_tls::install_ring_provider();

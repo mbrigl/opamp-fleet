@@ -1,7 +1,8 @@
-//! A Gateway refuses what its Server revoked, end to end (CLT-modes-and-gateway §14, SEC-admission-bootstrap-ca-optional §34):
-//! the real Server on mutual TLS with its register, the real Gateway fetching the list from it,
-//! and a downstream peer whose certificate the Server revokes. The floors the Gateway hands down
-//! are held to the same admission (PKG-versions-high-water-mark-floor §16).
+//! A Gateway refuses what its Server revoked, end to end (CLT-modes-and-gateway-bounds §14,
+//! SEC-admission-bootstrap-ca-optional §34): the real Server on mutual TLS with its register, the
+//! real Gateway fetching the list from it, and a downstream peer whose certificate the Server
+//! revokes. The floors the Gateway hands down are held to the same admission
+//! (PKG-versions-high-water-mark-floor §16).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -78,7 +79,7 @@ impl Fleet {
         Fleet::start_with(mark, None).await
     }
 
-    /// The same, with the Server's rate limit on the Agent plane armed (SEC-tls13-bounded-input-capped-waits).
+    /// The same, with the Server's rate limit on the Agent plane armed (SEC-tls13-transports-bounded).
     async fn start_with(
         mark: bool,
         agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
@@ -396,7 +397,7 @@ async fn closed_with(
 
 /// A certificate the Server revokes is refused behind the Gateway within one refresh, and the
 /// session it holds there is closed with `1008` and the reason `revoked`; another is unaffected.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional, G-15
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional, G-15
 #[tokio::test]
 async fn a_certificate_the_server_revokes_is_refused_behind_the_gateway() {
     let fleet = Fleet::start(true).await;
@@ -488,7 +489,7 @@ async fn a_host_behind_the_gateway_is_handed_the_floors_it_fetched_behind_the_ad
 }
 
 /// A Gateway whose host the operator has not marked is handed no list, and so admits nobody.
-/// Verifies: CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional
+/// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn an_unmarked_gateway_admits_nobody() {
     let fleet = Fleet::start(false).await;
@@ -501,7 +502,7 @@ async fn an_unmarked_gateway_admits_nobody() {
 
 /// A Gateway that cannot renew its list for longer than the maximum age admits nobody, and ends
 /// the sessions it holds with `1008` and the reason `revocation list stale`.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_gateway_whose_list_goes_stale_admits_nobody() {
     let fleet = Fleet::start(true).await;
@@ -526,7 +527,7 @@ async fn a_gateway_whose_list_goes_stale_admits_nobody() {
 /// `Unavailable`, routed back to it by its `instance_uid`; its neighbour's reports keep being
 /// processed, because behind a marked Gateway each Agent has a bucket of its own inside the
 /// Gateway's aggregate.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway
+/// Verifies: SEC-tls13-transports-bounded, CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_throttled_agent_behind_a_gateway_hears_unavailable_and_its_neighbour_does_not() {
     let unavailable = |reply: &hivevm_opamp::proto::ServerToAgent| {

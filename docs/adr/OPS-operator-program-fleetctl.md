@@ -10,13 +10,13 @@
 An Agent proves fleet membership with a client certificate in the TLS handshake and nothing else.
 The Server presents a certificate of its own on both planes
 ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
-[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)). That takes three
+[SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md)). That takes three
 certificate authorities, each with one job:
 
 - the **server CA** signs the Server's certificate and a Gateway's downstream certificate;
 - the **client CA** signs every host's certificate, and only the Server signs with it;
 - the **bootstrap CA** signs the certificates a new host enrols with
-  ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
 
 The Server makes every host certificate itself, with `rcgen`, and issues every bootstrap
 certificate. A host obtains its first host certificate only through an enrolment an operator opens
@@ -44,7 +44,7 @@ The forces:
   the loopback Operator plane is reachable through a tunnel. A tool that knows these rules writes
   them once; a manual can only list them.
 - **`openssl` would be a system dependency of the setup.** The build keeps system libraries out
-  ([SEC-bootstrap-certificates-and-enrolment §13](SEC-bootstrap-certificates-and-enrolment.md)),
+  ([SEC-enrolment-bootstrap-or-token §24](SEC-enrolment-bootstrap-or-token.md)),
   and the operator's machine need not carry one either. Its command-line behaviour differs between
   OpenSSL 1.1, 3.x and LibreSSL. OpenSSL 1.1 cannot read the PBES2/AES `bootstrap.p12` the Server
   hands out at all, and OpenSSL 3 needs the right options to open it.
@@ -76,9 +76,9 @@ The forces:
   tells an enrolment connection from a member's by its issuer, names a host by the SAN URI it puts
   in, and decides a renewal by its proof
   ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
-  [CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The subject is free to say what an auditor
-  needs. The name an operator wants there is that of their own installation, which no build constant
-  knows.
+  [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). The subject is free to say what
+  an auditor needs. The name an operator wants there is that of their own installation, which no
+  build constant knows.
 - **The operator's own machine comes first.** It is where an operator works before any Server
   exists. Whoever holds the package signing key and can make an offer runs code on every host it
   reaches. That is why the Client installs only what a key the operator holds has signed
@@ -102,7 +102,7 @@ The forces:
   fed the pair, a tool that reads PEM only, an operator who wants to see what the file holds. The
   Client's install reads the file with a bounded reader in `fleet-core`, on the PKCS#12 codec of
   `hivevm-pki`
-  ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). The
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)). The
   operator program depends on both crates already.
 - **Some upstreams ship no artifact a Client can run as shipped.** The operator program unpacks
   such a release on the operator's host and repacks the tree before it is signed. A tree package
@@ -193,22 +193,22 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      Entry of its platform.
    - An upload made by hand anyway installs nothing. The Client's self-update refuses an artifact
      whose member is not `supervisor`
-     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
+     ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)).
 
 5. **No dependency beyond the issuance crates, the PKCS#12 reader the Client shares, and
    `cryptoki` for a token.**
    - The `pki` commands use `rcgen` with the features
-     [SEC-bootstrap-certificates-and-enrolment §13](SEC-bootstrap-certificates-and-enrolment.md)
+     [SEC-enrolment-bootstrap-or-token §24](SEC-enrolment-bootstrap-or-token.md)
      states for issuance, and `time`.
    - `p12-extract` also reads through `fleet_core::identity::pkcs12::open`, the reader the
      Client's install uses. That reader reads through `fleet_core::pkcs12::file` and the codec of
      `hivevm-pki` on `p12-keystore`
-     ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+     ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
    - `pki token-init` and `pki bootstrap-ca --pkcs11-module` reach a PKCS#11 token through
      `cryptoki`. The Server uses the same wrapper for the same token
      ([SEC-admission-bootstrap-ca-optional §35](SEC-admission-bootstrap-ca-optional.md)).
    - Every classical key is ECDSA P-256. Every ML-DSA key is ML-DSA-65
-     ([SEC-agent-plane-ml-dsa-chains §1](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §30](SEC-post-quantum-hybrid.md)).
    - A key written to a file is PKCS#8 PEM, the form `[client_ca]` loads. A key made on a token
      stays on it.
    - Every certificate is PEM.
@@ -223,10 +223,10 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      the Server or for a Gateway.
    - `opamp-fleetctl pki bootstrap-ca` makes a new bootstrap CA to replace the Server's.
    - `opamp-fleetctl pki add-ml-dsa` adds the ML-DSA CAs and server certificate to an existing fleet
-     ([SEC-agent-plane-ml-dsa-chains §18](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §47](SEC-post-quantum-hybrid.md)).
    - `opamp-fleetctl pki retire-classical-client-ca` writes a client CA file and a `[client_ca]`
      fragment without the classical client CA
-     ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). It waits for the
+     ([SEC-post-quantum-hybrid §48](SEC-post-quantum-hybrid.md)). It waits for the
      deferred move of the fleet to ML-DSA and is not built yet.
    - `opamp-fleetctl pki status` says when the certificates in the offline directory end.
      `server pki status` says when those of the Server host end.
@@ -235,7 +235,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - The Server binary carries no code that makes a CA or a server certificate. It signs host
      certificates ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md))
      and bootstrap certificates
-     ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+     ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
    - One rule in `fleet-core`, plain date arithmetic, decides when a certificate counts as ending
      (clause 21).
    - One function in `fleet-core` reads a certificate's end, the days it has left, and the line
@@ -272,7 +272,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      - For the host's fragment it is `--host-path`, by default the absolute path of
        `--offline-dir`.
    - With `--ml-dsa`, `init` also makes the ML-DSA server CA, the ML-DSA client CA and the ML-DSA
-     server certificate ([SEC-agent-plane-ml-dsa-chains §16](SEC-agent-plane-ml-dsa-chains.md)):
+     server certificate ([SEC-post-quantum-hybrid §45](SEC-post-quantum-hybrid.md)):
      - an ML-DSA file is named as its classical twin with `-ml-dsa` before the extension, such as
        `client-ca-ml-dsa.pem` and `client-ca-ml-dsa-key.pem`;
      - `server-ca.pem` holds both server CAs, the classical one first;
@@ -300,8 +300,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - Without `--ml-dsa`, it writes no key to a file.
    - With `--ml-dsa`, it also writes the ML-DSA client CA and its key as files to `--out`, with
      `client-cas.pem`. No ML-DSA key lives on the token
-     ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md),
-     [SEC-agent-plane-ml-dsa-chains §16](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-post-quantum-hybrid §34](SEC-post-quantum-hybrid.md),
+     [SEC-post-quantum-hybrid §45](SEC-post-quantum-hybrid.md)).
    - It makes no server CA and no key that stays offline.
    - It refuses a label the token already holds, naming the label.
 
@@ -309,7 +309,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - The three CAs are `CN=<product> Server CA`, `CN=<product> Client CA` and
      `CN=<product> Bootstrap CA` (clause 17).
    - The ML-DSA CAs are `CN=<product> ML-DSA Server CA` and `CN=<product> ML-DSA Client CA`
-     ([SEC-agent-plane-ml-dsa-chains §4](SEC-agent-plane-ml-dsa-chains.md)). The bootstrap CA stays
+     ([SEC-post-quantum-hybrid §33](SEC-post-quantum-hybrid.md)). The bootstrap CA stays
      classical.
    - The bootstrap CA therefore never shares a subject with the client CA
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
@@ -332,11 +332,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - For the Server, they replace the files of `[tls]`, and the operator restarts the Server on
       them.
     - For a Gateway, they are its `[gateway.tls]` `cert_file` and `key_file`
-      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). The Agents behind it verify them against
-      the same `server-ca.pem`.
+      ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). The Agents behind it verify
+      them against the same `server-ca.pem`.
     - The fleet's trust does not change, so no host's configuration does.
     - `pki server-cert --ml-dsa` signs an ML-DSA server certificate with the ML-DSA server CA in the
-      same way ([SEC-agent-plane-ml-dsa-chains §17](SEC-agent-plane-ml-dsa-chains.md)).
+      same way ([SEC-post-quantum-hybrid §46](SEC-post-quantum-hybrid.md)).
 
 12. **A new bootstrap CA replaces the Server's.**
     - `opamp-fleetctl pki bootstrap-ca --out <dir>` makes a new bootstrap CA, with the subject a
@@ -366,7 +366,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - Host certificates are the running Server's. It signs them for `[client_ca] validity_days`, as
       [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) states.
     - These lifetimes hold for the ML-DSA CAs and certificates as for their classical twins
-      ([SEC-agent-plane-ml-dsa-chains §4](SEC-agent-plane-ml-dsa-chains.md)).
+      ([SEC-post-quantum-hybrid §33](SEC-post-quantum-hybrid.md)).
 
 14. **A bootstrap certificate lives 10 days by default and at most 90, never past its CA.**
     - `validity_days` of the issuing request runs from 1 to 90. The Server answers anything else
@@ -390,7 +390,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       non-extractable. The Server uses it only through `C_Sign` and never reads it.
     - The secrets left on the Server's host are the PIN file and the TLS listener's key.
     - Where the fleet has them, the ML-DSA client CA's key file and the ML-DSA listener's key are
-      secrets left there too ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md)).
+      secrets left there too ([SEC-post-quantum-hybrid §34](SEC-post-quantum-hybrid.md)).
     - With SoftHSM2, its token directory is one too. With the PIN, it is a copy of every key on
       the token.
 
@@ -443,7 +443,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - The Server logs an ending certificate as a warning naming the file, its subject and the
       date. It records it in the audit as `pki.expiring`.
     - The Server logs a certificate that has ended as an error. It records it as `pki.expired`
-      ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
+      ([SEC-audit-records-chained](SEC-audit-records-chained.md)).
     - Neither stops the Server. The hosts it serves decide for themselves, and nobody can tell a
       Server that refuses to start to renew.
 
@@ -455,7 +455,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       `2` when one has ended. A monitoring job may so run it.
     - Once the deferred move of the fleet to ML-DSA is under way, `server pki status` also prints
       the register's summary of the move
-      ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). A Host still on a
+      ([SEC-post-quantum-hybrid §48](SEC-post-quantum-hybrid.md)). A Host still on a
       classical certificate changes no exit code. A store it cannot read makes it exit `1` at least,
       the code of an ending certificate.
 
@@ -475,9 +475,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - `opamp-fleetctl pki p12-extract <file> --out <dir>` opens `<file>` with
       `fleet_core::identity::pkcs12::open`, the reader the Client's install uses.
     - It therefore takes exactly the bootstrap PKCS#12 files that two clauses describe:
-      - [SEC-bootstrap-certificates-and-enrolment §4](SEC-bootstrap-certificates-and-enrolment.md),
+      - [SEC-enrolment-bootstrap-or-token §4](SEC-enrolment-bootstrap-or-token.md),
         by the file's form;
-      - [SEC-bootstrap-certificates-and-enrolment §15](SEC-bootstrap-certificates-and-enrolment.md),
+      - [SEC-enrolment-bootstrap-or-token §26](SEC-enrolment-bootstrap-or-token.md),
         by how the Client reads it.
     - It refuses the rest, naming why. That covers these:
       - a file over the reader's size bound;
@@ -495,7 +495,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 26. **What `p12-extract` writes.**
     - It writes `<dir>/bootstrap.pem`, the certificate, and `<dir>/bootstrap-key.pem`, the key as
       unencrypted PKCS#8. These are the names of the pair the Client's install finds
-      ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
+      ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)).
     - On Unix it writes the key `0600`.
     - It creates `<dir>` when it is missing.
     - It overwrites nothing (clause 15). If either file exists, it writes neither and names the one
@@ -623,7 +623,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - issuing a host certificate by any route other than enrolment, which the specification rules out;
 - how the Server issues, records, hands out and revokes bootstrap certificates, and what of their
   subject a host certificate carries
-  ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
+  ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md));
 - customers as a resource of the Server;
 - attributes other than O, OU and CN in what `pki init`, `pki token-init`, `pki server-cert` and
   `pki bootstrap-ca` write;
@@ -690,7 +690,7 @@ None.
 - **Name it `opamp-operator` or `opamp-fleet`.** The first says who uses it, but a name ending in
   `-ctl` says it is the command-line tool of a system, which is what an operator looks for. The
   second is the build-time product name the Client's service is registered under
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), so a program of that
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)), so a program of that
   name reads as the Client.
 - **All five targets, Windows included.** Windows needs its own way to keep a key readable by its
   user alone, a piece of work this decision does not take on.
@@ -760,7 +760,7 @@ None.
   `fleet-core`, which both use.
 - **`p12-extract` writes the key encrypted (PKCS#8 `ENCRYPTED PRIVATE KEY`).** The key stays
   protected at rest. But the Client's install reads the pair in the clear
-  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and neither `rustls`
+  ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)), and neither `rustls`
   nor `rcgen` reads an encrypted key. Permissions for the file's user alone are what every other key
   is given ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 - **`p12-extract` writes the certificate only.** The key never leaves the file. But the operator
@@ -882,14 +882,14 @@ None.
 - This project's own requirements:
   [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) on admission, the
   client CA and how the Server signs;
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md) on the
+  [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md) on the
   bootstrap CA, the crates issuance adds, the `bootstrap.p12` file and its reader;
-  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) on the planes;
+  [SEC-tls13-transports-bounded](SEC-tls13-transports-bounded.md) on the planes;
   [`docs/SPECIFICATION.md`](../SPECIFICATION.md) on how an Agent obtains its certificate and which
   private key the Server may make;
   [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) on why a package is signed
   by a key the operator holds and what a tree package may carry;
-  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) on the member a package
+  [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) on the member a package
   artifact carries; [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) on
   the release, its naming and its files.
 

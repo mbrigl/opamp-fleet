@@ -4,7 +4,7 @@
 # .github/workflows/ci.yml runs it for the Client on Linux, Windows, and macOS and for the Server
 # on Linux, the platforms each ships on (docs/SPECIFICATION.md). It shows on every pull request
 # that a release would build; the release itself builds in .github/workflows/release.yml. It builds
-# with the post-quantum feature, as the release does (PKG-signatures-hybrid-ml-dsa §14); the default
+# with the post-quantum feature, as the release does (SEC-post-quantum-hybrid §29); the default
 # build is scripts/check-rust.sh's.
 # scripts/check-all.sh runs it for both programs on the local platform.
 #

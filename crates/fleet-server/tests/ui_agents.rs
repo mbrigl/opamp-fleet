@@ -1,5 +1,5 @@
 //! The Agents tab of the bundled UI, laid out in headless Chromium against the real Operator plane
-//! (DEV-ui-tests-drive-headless-chromium): the heads of the fleet's table at the widths an
+//! (DEV-tests-nextest-events-chromium): the heads of the fleet's table at the widths an
 //! operator's browser has.
 
 mod browser;
@@ -16,7 +16,7 @@ const OVERFLOWING_HEADS: &str = "JSON.stringify([...document.querySelectorAll('#
 /// At a desktop browser's widths, every head of the Agents table fits its column, so no label is
 /// written across its neighbour's; from 1440 px on the table fits the page without scrolling,
 /// and below it the table scrolls rather than squeeze its columns.
-/// Verifies: DEV-ui-tests-drive-headless-chromium
+/// Verifies: DEV-tests-nextest-events-chromium
 #[tokio::test]
 async fn every_head_of_the_agents_table_fits_its_column() {
     let server = support::spawn().await;

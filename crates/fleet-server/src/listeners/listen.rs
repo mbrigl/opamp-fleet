@@ -1,7 +1,7 @@
-//! How the planes an instance opens are served (SEC-tls13-bounded-input-capped-waits §15). The
+//! How the planes an instance opens are served (SEC-tls13-transports-bounded §21). The
 //! listener, its TLS and its bounds on connection setup are `hivevm-transport`'s
 //! (DEV-ten-crates-drivers-apart §6); what is the Server's is that the planes it opens share one
-//! handle and one idea of shutting down (SEC-tls13-bounded-input-capped-waits §17).
+//! handle and one idea of shutting down (SEC-tls13-transports-bounded §23).
 
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
@@ -14,8 +14,8 @@ use rustls::ServerConfig;
 use crate::fleet::{AppState, PlaneName};
 
 /// A plane on an already-bound listener, over TLS when `tls` is given, holding at most
-/// `max_connections` at once (SEC-tls13-bounded-input-capped-waits). `handle` is shared by every plane the instance
-/// opens, so one signal drains them all (SEC-tls13-bounded-input-capped-waits §17).
+/// `max_connections` at once (SEC-tls13-transports-bounded). `handle` is shared by every plane the instance
+/// opens, so one signal drains them all (SEC-tls13-transports-bounded §23).
 #[must_use]
 pub fn plane(
     listener: TcpListener,
@@ -32,7 +32,7 @@ pub fn plane(
 
 /// What `plane` tells the Server of each connection its listener cut below the write floor: an
 /// entry `write.stalled` in the audit record, naming the plane. It runs on the connection's task,
-/// so it hands the entry over and waits for nothing (SEC-writes-held-to-pace-floor §5).
+/// so it hands the entry over and waits for nothing (SEC-tls13-transports-bounded §31).
 pub(crate) fn stalled_writes(
     state: Arc<AppState>,
     plane: PlaneName,

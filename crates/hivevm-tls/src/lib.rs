@@ -14,8 +14,8 @@
 //!   on the key of `hivevm-pki`, and `x25519_mlkem768` the hybrid key exchange.
 //!   [`offers_x25519mlkem768`] answers whether the provider offers it.
 
-// DEV-ten-crates-drivers-apart §4, §25, §27; SEC-agent-plane-ml-dsa-chains;
-// SEC-key-exchange-hybrid-ml-kem; DEV-post-quantum-in-tls-pki §4.
+// DEV-ten-crates-drivers-apart §4, §25, §27; SEC-post-quantum-hybrid;
+// SEC-post-quantum-hybrid; SEC-post-quantum-hybrid §4.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -41,7 +41,7 @@ pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::
 
 /// Whether [`provider`] offers the hybrid key exchange X25519MLKEM768: `true` only with
 /// `post-quantum`. Whether it verifies and loads ML-DSA-65 is [`ml_dsa::available`].
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §4.
 #[must_use]
 pub const fn offers_x25519mlkem768() -> bool {
     cfg!(feature = "post-quantum")
@@ -58,8 +58,8 @@ pub const fn offers_x25519mlkem768() -> bool {
 /// ring's X25519, P-256 and P-384, which stay for a classical peer. It also verifies ML-DSA-65
 /// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
 /// handing every other key to `ring`.
-// DEV-ten-crates-drivers-apart; SEC-suites-prefer-256-bit-keys §1; SEC-key-exchange-hybrid-ml-kem
-// §5; SEC-agent-plane-ml-dsa-chains §3.
+// DEV-ten-crates-drivers-apart; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
+// §5; SEC-post-quantum-hybrid §32.
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
@@ -94,7 +94,7 @@ pub fn provider() -> CryptoProvider {
 /// algorithms and its random source are not. So this takes the rest from the deprecated function,
 /// rather than copying rustls' private table and naming `ring` in every build.
 /// The `post-quantum` feature adds what ring lacks on top of this provider.
-// SEC-key-exchange-hybrid-ml-kem §5.
+// SEC-post-quantum-hybrid §11.
 #[allow(deprecated)]
 pub(crate) fn ring() -> CryptoProvider {
     use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
@@ -110,7 +110,7 @@ pub(crate) fn ring() -> CryptoProvider {
 /// builds a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a
 /// process provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build;
 /// and since reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.
-// SEC-tls13-bounded-input-capped-waits; SEC-key-exchange-hybrid-ml-kem.
+// SEC-tls13-transports-bounded; SEC-post-quantum-hybrid.
 pub fn install_ring_provider() {
     if CryptoProvider::get_default().is_none() {
         // A concurrent second install can still lose the race; losing to the same provider is fine.
@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded, SEC-connection-settings-never-plaintext, Q-3
     #[test]
     fn the_provider_offers_tls_1_3_suites_alone() {
         let provider = provider();
@@ -333,7 +333,7 @@ mod tests {
 
     /// The two suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
     /// AES-128-GCM last — in a build with the feature and without.
-    /// Verifies: SEC-suites-prefer-256-bit-keys
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_provider_prefers_the_suites_with_256_bit_keys() {
         use rustls::CipherSuite;
@@ -355,7 +355,7 @@ mod tests {
     /// The answers are what the provider does: it offers the hybrid group exactly when
     /// `offers_x25519mlkem768` says so, and maps `0x0905` to an algorithm of ML-DSA-65 exactly
     /// when `ml_dsa::available` says so; both are the feature.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_answers_are_what_the_provider_does() {
         use rustls::pki_types::alg_id;
@@ -381,7 +381,7 @@ mod tests {
 
     /// A default build offers ring's groups alone, X25519, P-256 and P-384, and no hybrid, and
     /// answers so.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_offers_no_hybrid_group() {
@@ -401,7 +401,7 @@ mod tests {
     /// A default build verifies no ML-DSA signature and loads no ML-DSA key, and answers so: its
     /// provider maps no `0x0905` and holds no algorithm of ML-DSA-65, and a seed-form ML-DSA-65
     /// key is refused, so no listener can present an ML-DSA identity on it.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_verifies_and_loads_no_ml_dsa() {
@@ -428,7 +428,7 @@ mod tests {
     }
 
     /// A build with the feature offers the hybrid first, and ring's groups beside it.
-    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "post-quantum")]
     #[test]
     fn a_build_with_the_feature_offers_the_hybrid_first_and_x25519_beside_it() {

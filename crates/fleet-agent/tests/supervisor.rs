@@ -265,10 +265,10 @@ fn a_collector_supervisor_leaves_supplementary_entries_out_of_its_config_flags()
     common::stop_client(&mut client);
 }
 
-/// CLT-server-manages-set-and-logging §25 end to end: a listed Collector runs on the files the operator placed in its
+/// CLT-supervisor-set-and-log-level §33 end to end: a listed Collector runs on the files the operator placed in its
 /// `config/` directory, and the Server's last configuration stored there before the switch is not
 /// among what it is started with.
-/// Verifies: CLT-server-manages-set-and-logging
+/// Verifies: CLT-supervisor-set-and-log-level
 #[test]
 fn a_listed_collector_runs_on_the_entries_the_operator_placed() {
     use fleet_agent::supervisor::ports::AgentStorage as _;

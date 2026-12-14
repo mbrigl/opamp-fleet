@@ -23,7 +23,7 @@ and filtered, sorted and counted in the browser, each response would grow with t
 The other lists do not grow with it. An operator makes Configurations, Deployments, Packages and
 bootstrap certificates one at a time, and they stay few. The enrolment queue holds at most 1024
 requests
-([SEC-bootstrap-certificates-and-enrolment §9](SEC-bootstrap-certificates-and-enrolment.md)).
+([SEC-enrolment-bootstrap-or-token §14](SEC-enrolment-bootstrap-or-token.md)).
 
 A fleet is up to about 100 000 Agents (the specification's *Assumptions*), held in PostgreSQL and
 served by several Server instances. At that size a whole array is tens of megabytes every two

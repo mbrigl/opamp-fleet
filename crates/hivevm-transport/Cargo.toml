@@ -33,15 +33,15 @@ server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server",
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 # The spread of a throttled peer's `Retry-After`, of a drain's closing instants and of a client's
-# backoff, from the `ring` the TLS already links (SEC-tls13-bounded-input-capped-waits).
+# backoff, from the `ring` the TLS already links (SEC-tls13-transports-bounded).
 ring = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 # TLS termination with a handshake bound, and the hyper timer without which the header-read bound
-# of SEC-tls13-bounded-input-capped-waits silently does nothing.
+# of SEC-tls13-transports-bounded silently does nothing.
 axum-server = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
-# The send threshold of an accepted socket (SEC-writes-held-to-pace-floor).
+# The send threshold of an accepted socket (SEC-tls13-transports-bounded).
 socket2 = { workspace = true, optional = true }
 # The one WebSocket configuration of both sides, and a client's opening of a WebSocket.
 tokio-tungstenite = { workspace = true, optional = true }
@@ -63,7 +63,7 @@ thiserror = { workspace = true, optional = true }
 [dev-dependencies]
 # The TLS of the peers in the tests, which a build with `client` alone does not name. The one test
 # build carries ML-DSA-65 and the hybrid key exchange; a test of a default build's refusal passes
-# the capability as absent (DEV-post-quantum-in-tls-pki §6).
+# the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-tls = { workspace = true, features = ["post-quantum"] }
 # Virtual time, so a test of a floor's window decides it when every task waits, not after a wait.
 tokio = { workspace = true, features = ["test-util"] }

@@ -3,14 +3,14 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-supervisor-set-and-log-level governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
 
 ## Context
 
 Supervisors are the reason the client side exists
-([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). A Client runs many Managed Processes, each
-appearing to the Server as its own Agent, multiplexed by `instance_uid` (G-6, G-14). A Managed
-Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.md)):
+([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)). A Client runs many Managed
+Processes, each appearing to the Server as its own Agent, multiplexed by `instance_uid` (G-6, G-14).
+A Managed Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.md)):
 
 - a Collector carrying the `opampextension`, which reports its own description, health and
   effective configuration to the Supervisor Endpoint (G-16);
@@ -26,7 +26,7 @@ modules until a need makes them crates, and requires a typo in the hand-edited T
 at startup. serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`
 (serde-rs/serde#1547), so a block whose kind-specific keys sit beside the common ones cannot be one
 strict struct. The Server-managed set, its two switches and the repeated offer of a configuration
-are decided in [CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md).
+are decided in [CLT-supervisor-set-and-log-level](CLT-supervisor-set-and-log-level.md).
 
 **The boundary.** How a Plugin reaches the host decides whether the core's checks hold for every
 kind. Q-5 keeps a Plugin, as it keeps a remote configuration, inside its Supervisor, reaching
@@ -119,7 +119,7 @@ a file nobody writes to.
 
 **The `supervisor.` namespace is the Supervisor's own statement.** `[attributes]` refuses every
 `supervisor.*` key
-([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)),
+([CLT-client-measures §10](CLT-client-measures.md)),
 so the kinds a Client Agent reports are the kinds it was compiled with (clause 24).
 
 **Without this decision,** a wrapped kind that runs its own programs stays without a process
@@ -354,7 +354,7 @@ core grants.
 
 15. **A block is parsed in two stages.**
    - The core takes the common keys: `type`, `name`, `service_name`
-     ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)), `endpoint_port`,
+     ([CLT-client-measures](CLT-client-measures.md)), `endpoint_port`,
      `program_path`
      ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)),
      `stop_timeout_secs`, `apply_grace_secs` and `retain_previous_secs`. It also takes the program
@@ -362,14 +362,14 @@ core grants.
      resolves.
    - Everything else is the kind's, parsed with `deny_unknown_fields`.
    - `name` follows the instance-name grammar of
-     [CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md), because it is a
+     [CLT-installed-service-and-layout §2](CLT-installed-service-and-layout.md), because it is a
      directory name. It is unique across blocks.
 
 16. **Each Supervisor is one Agent; the pool is one connection.**
    - Every Supervisor has its own persisted `instance_uid`, `sequence_num` and capability set.
    - All of them ride the Client's single upstream connection, disambiguated by `instance_uid`
-     alone. That is the n-over-m model of [CLT-modes-and-gateway](CLT-modes-and-gateway.md) with
-     m fixed at one.
+     alone. That is the n-over-m model of
+     [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md) with m fixed at one.
    - The Client Agent
      ([CLT-self-update-one-lifecycle §1](CLT-self-update-one-lifecycle.md))
      is always present beside them, with or without any `[[supervisor]]` block.
@@ -392,7 +392,7 @@ core grants.
      `Child::kill`.
    - On Client shutdown the Managed Processes stop first, then each Agent's `agent_disconnect` goes
      out, within the service managers' stop budgets
-     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
+     ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)).
    - The Collector Supervisor passes each written configuration entry as its own `--config`, never
      a supplementary entry
      ([SRV-configurations-compose-one-map](SRV-configurations-compose-one-map.md)). It appends its
@@ -461,7 +461,7 @@ core grants.
     - There is one key per kind, because a Selector is equality over string values and the question
       is about one member of the set.
     - An operator cannot state one: `[attributes]` refuses every `supervisor.*` key at startup
-      ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
+      ([CLT-client-measures §10](CLT-client-measures.md)).
     - `AvailableComponents` is not used for this. The message is *Development* in the pinned
       Baseline ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), and
       Selectors do not match it.
@@ -592,7 +592,7 @@ core grants.
 - plain-HTTP polling on the Supervisor Endpoint;
 - injecting the `opampextension` configuration into a Collector's configuration;
 - connection pools larger than one (Gateway Mode,
-  [CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+  [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
 - reporting the kinds through `AvailableComponents`;
 - a machine-readable artifact manifest shared by tool and kind;
 - an opt-in reaping of orphaned directories;
@@ -602,7 +602,7 @@ core grants.
 - how a multi-file tree is unpacked and swapped
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md));
 - a group stop through a job object for a program the Client starts itself on Windows;
-- everything [CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md)
+- everything [CLT-supervisor-set-and-log-level](CLT-supervisor-set-and-log-level.md)
   decides.
 
 ## Latitude

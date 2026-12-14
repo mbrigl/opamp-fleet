@@ -5,7 +5,7 @@
 //! `AppState`.
 //!
 //! It also holds the types of what waits for an Agent and of a Deployment's reach, which `views`
-//! shows: `rollout` computes them and ranks below `views` (SRV-fleet-contexts-call-by-rank).
+//! shows: `rollout` computes them and ranks below `views` (SRV-server-grouped-and-ranked).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

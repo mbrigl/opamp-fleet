@@ -27,7 +27,7 @@ pub const FILE: &str = "package-floors.json";
 pub const PATH: &str = "/v1/package-floors";
 
 /// Where a Client that holds both package keys fetches the floors that carry both signatures, on
-/// the Agent plane and downstream of a Gateway alike (PKG-signatures-hybrid-ml-dsa §9).
+/// the Agent plane and downstream of a Gateway alike (SEC-post-quantum-hybrid §24).
 pub const PATH_ML_DSA: &str = "/v1/package-floors/ml-dsa-65";
 
 /// How often the floors are fetched while nothing is offered.
@@ -58,7 +58,7 @@ pub struct Floor {
 pub type Floors = BTreeMap<String, Floor>;
 
 /// One floor as [`PATH_ML_DSA`] serves it: the version, the operator's Ed25519 signature and its
-/// ML-DSA-65 signature over the floor statement, each in hex (PKG-signatures-hybrid-ml-dsa §9).
+/// ML-DSA-65 signature over the floor statement, each in hex (SEC-post-quantum-hybrid §24).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FloorPair {
@@ -81,7 +81,7 @@ pub fn parse_pairs(body: &[u8]) -> Result<FloorPairs, String> {
 
 /// Whether `floor` is the operator's for `agent_type` by both keys: its version SemVer, its
 /// Ed25519 signature one `key` verifies and its ML-DSA-65 signature one `ml_dsa_key` verifies,
-/// both over the floor statement (PKG-signatures-hybrid-ml-dsa §3 and §9).
+/// both over the floor statement (SEC-post-quantum-hybrid §18 and §24).
 #[must_use]
 pub fn verifies_pair(
     key: &[u8],
@@ -149,10 +149,10 @@ pub struct FloorFile {
     /// and no package is taken anyway (PKG-signed-packages-and-delivery).
     key: Option<Vec<u8>>,
     /// `[packages] verification_key_ml_dsa`: with it, a floor is fetched from [`PATH_ML_DSA`] and
-    /// kept only when both signatures verify (PKG-signatures-hybrid-ml-dsa §9).
+    /// kept only when both signatures verify (SEC-post-quantum-hybrid §24).
     ml_dsa_key: Option<Vec<u8>>,
     /// Whether the build carries ML-DSA-65: without it, the floors with both signatures are never
-    /// fetched (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5).
+    /// fetched (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid §5).
     ml_dsa_65: bool,
     kept: Mutex<Result<Floors, String>>,
     /// When a fetch was last tried, whatever came of it.
@@ -190,9 +190,9 @@ impl FloorFile {
     }
 
     /// Requires both signatures of every floor kept from now on: `key` is the raw ML-DSA-65
-    /// public key of `[packages] verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §9), and
+    /// public key of `[packages] verification_key_ml_dsa` (SEC-post-quantum-hybrid §24), and
     /// `ml_dsa_65` whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available` answers
-    /// (DEV-post-quantum-in-tls-pki §5).
+    /// (SEC-post-quantum-hybrid §5).
     #[must_use]
     pub fn with_ml_dsa_key(mut self, key: Option<Vec<u8>>, ml_dsa_65: bool) -> Self {
         self.ml_dsa_key = key;
@@ -231,7 +231,7 @@ impl FloorFile {
     /// Keeps, per Agent type, each served floor whose two signatures both verify and that orders
     /// above the one kept, as [`take`](Self::take) does for one signature. The file keeps its
     /// format: the version and the Ed25519 signature, so a Client of the release before reads it
-    /// (PKG-signatures-hybrid-ml-dsa §9). Nothing is kept without both keys.
+    /// (SEC-post-quantum-hybrid §24). Nothing is kept without both keys.
     pub fn take_pairs(&self, served: FloorPairs) {
         let (Some(key), Some(ml_dsa_key)) = (&self.key, &self.ml_dsa_key) else {
             return;
@@ -314,8 +314,8 @@ impl FloorFile {
     /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
     /// failed fetch keeps the floors held, and is logged. Nothing is fetched without a key. With
     /// the ML-DSA-65 key too, the floors with both signatures are fetched from [`PATH_ML_DSA`]
-    /// (PKG-signatures-hybrid-ml-dsa §9). A build without ML-DSA-65, the `post-quantum` feature,
-    /// fetches the floors with one signature alone (PKG-signatures-hybrid-ml-dsa §14).
+    /// (SEC-post-quantum-hybrid §24). A build without ML-DSA-65, the `post-quantum` feature,
+    /// fetches the floors with one signature alone (SEC-post-quantum-hybrid §29).
     pub async fn update(&self, config: &ClientConfig) {
         if self.key.is_none() {
             return;
@@ -703,7 +703,7 @@ mod tests {
     /// A Client with both keys keeps a floor whose two signatures verify, and not one where either
     /// fails, nor one with an Ed25519 signature alone. The kept file holds the version and the
     /// Ed25519 signature, as the release before writes it, so that release reads it.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_with_both_keys_keeps_a_floor_only_when_both_signatures_verify() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -771,7 +771,7 @@ mod tests {
 
     /// Each half is held to its own length: a valid pair split at another byte, which adds up to
     /// the same bytes, does not verify.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_floor_pair_split_at_another_byte_does_not_verify() {
         let operator = keypair();
@@ -804,7 +804,7 @@ mod tests {
 
     /// A Client with both keys fetches [`PATH_ML_DSA`], not [`PATH`], and keeps what verifies
     /// there; a Client with the Ed25519 key alone fetches [`PATH`] as before.
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn a_client_with_both_keys_fetches_the_floors_with_both_signatures() {
         hivevm_tls::install_ring_provider();
@@ -853,8 +853,8 @@ mod tests {
 
     /// Without ML-DSA-65 in the build, the capability passed as absent, a floor file handed an
     /// ML-DSA-65 key all the same never fetches [`PATH_ML_DSA`]: it fetches [`PATH`], and keeps
-    /// nothing from it with that key (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// nothing from it with that key (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[tokio::test]
     async fn without_ml_dsa_65_the_floors_with_both_signatures_are_never_fetched() {
         use std::sync::atomic::{AtomicUsize, Ordering};

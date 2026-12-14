@@ -49,7 +49,8 @@ impl Ca {
     }
 
     /// A bootstrap certificate and its key like [`issue`](Self::issue), naming the customer and
-    /// the site an approval requires of every bootstrap certificate (CLT-modes-and-gateway §23).
+    /// the site an approval requires of every bootstrap certificate (CLT-modes-and-gateway-bounds
+    /// §23).
     fn issue_bootstrap(&self, dir: &Path, name: &str) {
         let issuer =
             Issuer::from_ca_cert_pem(&self.pem, KeyPair::from_pem(&self.key_pem).expect("ca key"))
@@ -105,7 +106,7 @@ impl Served {
     }
 
     /// [`start`](Self::start), with the enrolment listener and its tokens
-    /// (SEC-enrolment-by-token §1), as `[enrolment] token_listen` serves them.
+    /// (SEC-enrolment-bootstrap-or-token §9), as `[enrolment] token_listen` serves them.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
     pub async fn start_with_tokens(life: i64) -> Self {
         Self::start_with(life, true, true).await
@@ -337,7 +338,7 @@ impl Served {
 
     /// The real Client with no client certificate in its `supervisor.toml`, over `wss`, and the
     /// bootstrap pair left in its state directory as `service install --no-wait` leaves it
-    /// (CLT-msi-enrols-in-one-step §3), with `settings` after its top-level keys. What it writes
+    /// (CLT-install-and-uninstall §13), with `settings` after its top-level keys. What it writes
     /// to stdout and stderr goes to `output`.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
     pub fn client_left_an_identity(&self, settings: &str, output: &Path) -> ClientUnderTest {

@@ -2,7 +2,7 @@
 //! `hivevm-pki`'s own types: a caller names them in every build, and only a build with
 //! `post-quantum` encodes them, with `x509-cert`.
 
-// DEV-post-quantum-in-tls-pki §4.
+// SEC-post-quantum-hybrid §4.
 
 use std::net::IpAddr;
 
@@ -100,7 +100,7 @@ mod tests {
 
     /// A `PrintableString` takes letters, digits, the space and `'()+,-./:=?`, and nothing else;
     /// a refused value leaves the subject as it was.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_printable_string_takes_its_set_alone() {
         let mut subject = Subject::new();
@@ -122,7 +122,7 @@ mod tests {
 
     /// A DNS name or a URI with a character outside ASCII cannot be encoded; an IP address
     /// always can.
-    /// Verifies: DEV-post-quantum-in-tls-pki
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_dns_name_or_uri_is_ascii_alone() {
         assert_eq!(

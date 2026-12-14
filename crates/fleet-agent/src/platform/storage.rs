@@ -25,7 +25,7 @@ const CONFIG_PB_FILE: &str = "remote-config.pb";
 /// Supervisor's.
 pub(crate) const CONFIG_DIR: &str = "config";
 const PACKAGE_FILE: &str = "installed-package.json";
-/// The echo of a Supervisor Agent's failed or refused offer (CLT-supervisor-echo-outlasts-restarts).
+/// The echo of a Supervisor Agent's failed or refused offer (CLT-supervisor-set-and-log-level).
 const PACKAGE_ECHO_FILE: &str = "package-echo.json";
 
 /// The role each delivered entry carries (SRV-configurations-compose-one-map) — `<name> <role>` per line, written into the
@@ -33,7 +33,7 @@ const PACKAGE_ECHO_FILE: &str = "package-echo.json";
 ///
 /// It lives in that directory because that is where a plugin looks, and it is written only when
 /// there is something to say — a fleet that never sets a role never sees this file. The leading
-/// dot is what keeps it from colliding with an entry: a Configuration name follows the CLT-installed-service-capped-log
+/// dot is what keeps it from colliding with an entry: a Configuration name follows the CLT-installed-service-and-layout
 /// grammar (lowercase letters, digits, `-`) and [`entry_file_name`] strips leading dots, so no
 /// entry file can ever be named this.
 ///
@@ -159,7 +159,7 @@ impl Storage {
     }
 
     /// Takes a stored remote configuration out of force for a Supervisor whose remote
-    /// configuration is switched off (CLT-server-manages-set-and-logging §24): each entry file, and `.supplementary`,
+    /// configuration is switched off (CLT-supervisor-set-and-log-level §32): each entry file, and `.supplementary`,
     /// whose bytes are still the ones the stored map would write is deleted, every other file in
     /// `config/` stays, and `remote-config.pb` goes. A `.pb` that does not decode is deleted and
     /// `config/` is left alone. `None` when nothing was stored.
@@ -198,7 +198,7 @@ impl Storage {
 
 impl Storage {
     /// Takes the Client's own stored Supervisor set out of the way on a host that keeps its set
-    /// (CLT-server-manages-set-and-logging §16): `remote-config.pb` goes **first**, so nothing that fails after it can
+    /// (CLT-supervisor-set-and-log-level §24): `remote-config.pb` goes **first**, so nothing that fails after it can
     /// leave a hash to report, and then each entry copy in `config/` whose bytes are still the
     /// stored ones goes as far as it can. Nothing runs on the copies, so one that cannot be read
     /// or deleted is named in the result, not an error. A `.pb` that does not decode is deleted
@@ -240,7 +240,7 @@ impl Storage {
     }
 }
 
-/// What [`Storage::drop_stored_set`] found and did (CLT-server-manages-set-and-logging §16).
+/// What [`Storage::drop_stored_set`] found and did (CLT-supervisor-set-and-log-level §24).
 #[derive(Debug, PartialEq, Eq)]
 pub enum DroppedStoredSet {
     /// `remote-config.pb` is gone, and so is every entry copy still as stored; `kept` names the
@@ -255,7 +255,7 @@ pub enum DroppedStoredSet {
     Undecodable,
 }
 
-/// What [`Storage::drop_remote_config`] found and did (CLT-server-manages-set-and-logging §24).
+/// What [`Storage::drop_remote_config`] found and did (CLT-supervisor-set-and-log-level §32).
 #[derive(Debug, PartialEq, Eq)]
 pub enum DroppedRemoteConfig {
     /// The stored configuration and the files it wrote are gone; `kept` names the files
@@ -379,7 +379,7 @@ impl AgentStorage for Storage {
             write_shared(&config_dir.join(file_name), &body, self.config_group())?;
         }
         // Last: a store cut short leaves the previous `.pb`, never a new one beside the previous
-        // offer's files, which `drop_remote_config` would keep as the operator's (CLT-server-manages-set-and-logging §6).
+        // offer's files, which `drop_remote_config` would keep as the operator's (CLT-supervisor-set-and-log-level §11).
         write_private(&self.dir.join(CONFIG_PB_FILE), &config.encode_to_vec())
     }
 
@@ -415,11 +415,11 @@ impl AgentStorage for Storage {
     }
 
     /// The echo of a failed or refused offer, if one survived a previous run
-    /// (CLT-supervisor-echo-outlasts-restarts §2). A record that does not parse, or whose hashes
-    /// are not hex, is ignored with a warning (CLT-supervisor-echo-outlasts-restarts §4).
+    /// (CLT-supervisor-set-and-log-level §42). A record that does not parse, or whose hashes
+    /// are not hex, is ignored with a warning (CLT-supervisor-set-and-log-level §44).
     fn load_package_echo(&self) -> Option<PackageEcho> {
         // No record is the ordinary case and quiet; every other read error is warned about
-        // (CLT-supervisor-echo-outlasts-restarts §4).
+        // (CLT-supervisor-set-and-log-level §44).
         let parsed = hivevm_nofollow::read(
             &self.dir.join(PACKAGE_ECHO_FILE),
             hivevm_nofollow::MAX_READ_BYTES,
@@ -445,13 +445,13 @@ impl AgentStorage for Storage {
     }
 
     /// Records the echo of a failed or refused offer, so a restarted Client echoes it and reports
-    /// the failure (CLT-supervisor-echo-outlasts-restarts §1).
+    /// the failure (CLT-supervisor-set-and-log-level §41).
     fn store_package_echo(&self, echo: &PackageEcho) -> io::Result<()> {
         let json = serde_json::to_vec_pretty(echo).expect("a PackageEcho serializes");
         self.write_record(&self.dir.join(PACKAGE_ECHO_FILE), &json)
     }
 
-    /// Drops the echo (CLT-supervisor-echo-outlasts-restarts §3). No record to drop is no error.
+    /// Drops the echo (CLT-supervisor-set-and-log-level §43). No record to drop is no error.
     fn forget_package_echo(&self) -> io::Result<()> {
         match std::fs::remove_file(self.dir.join(PACKAGE_ECHO_FILE)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
@@ -555,7 +555,7 @@ pub fn read_password_file(
 /// no process account is registered the Managed Process runs as this same user, so it still reads
 /// its own config; where one is, what it reads is shared with its group instead
 /// ([`create_shared_dir`]). On Windows the `%ProgramData%` ACL is what protects it
-/// (CLT-installed-service-capped-log).
+/// (CLT-installed-service-and-layout).
 pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     hivevm_nofollow::create_private_dir(dir, hivevm_nofollow::Existing::Narrow)
         .map_err(hivevm_nofollow::PrivateDirError::into_io)
@@ -1722,7 +1722,7 @@ mod tests {
     /// A failure record that cannot be read, does not parse, or whose aggregate is not hex, is
     /// ignored with a warning, as an unreadable installed record is: the start goes on as if no
     /// file were there. No record at all is quiet.
-    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_unreadable_failure_record_is_ignored() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2667,10 +2667,10 @@ mod tests {
 
     /// A store cut short leaves the previous `remote-config.pb`, never a new one beside the
     /// previous offer's files: the drop then still reads the previous map and deletes what it
-    /// wrote instead of keeping it as the operator's (CLT-server-manages-set-and-logging §24). The store is stopped
+    /// wrote instead of keeping it as the operator's (CLT-supervisor-set-and-log-level §32). The store is stopped
     /// by a directory standing where the next offer's entry file goes — `create_private_dir`
     /// resets the mode of `config/`, so a failed removal cannot be staged from here.
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_store_cut_short_leaves_no_previous_entry_file_beside_a_new_pb() {
         let dir = tempfile::tempdir().expect("tempdir");

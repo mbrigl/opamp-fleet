@@ -29,7 +29,7 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
 
 /// Reads the end of every certificate of a PEM file: each CA of a bundle such as
 /// `client_ca_file`, which holds the classical and the ML-DSA client CA
-/// (SEC-agent-plane-ml-dsa-chains §4, OPS-operator-program-fleetctl §21).
+/// (SEC-post-quantum-hybrid §33, OPS-operator-program-fleetctl §21).
 ///
 /// # Errors
 /// Returns the message to print when the file cannot be read or holds no certificate.
@@ -98,7 +98,7 @@ fn watched(files: &[PathBuf], bundles: Vec<PathBuf>) -> Watched {
 /// The audit key `[audit] key_label` names on the `[pkcs11]` token, as `server pki status` prints
 /// it: its label, its public half as PEM, and the SHA-256 of that half the checkpoints carry in
 /// `key`
-/// (SEC-append-only-audit-record §12). `None`
+/// (SEC-audit-records-chained §12). `None`
 /// without an audit key.
 ///
 /// # Errors
@@ -311,8 +311,8 @@ mod tests {
     }
 
     /// The Operator plane's own certificate is one the Server depends on, and a file both
-    /// sections name is watched once (SEC-tls13-bounded-input-capped-waits §13).
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// sections name is watched once (SEC-tls13-transports-bounded §19).
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_operator_planes_certificate_is_watched_once() {
         let config: ServerConfig = toml::from_str(
@@ -352,7 +352,7 @@ mod tests {
     /// `server pki status` and the running Server read the end of every CA of a bundle, such as
     /// a `client_ca_file` with the classical and the ML-DSA client CA, and the ML-DSA files
     /// beside their classical twins; of a certificate chain, the first certificate alone.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-post-quantum-hybrid
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn every_ca_of_a_bundle_and_every_ml_dsa_file_is_read() {

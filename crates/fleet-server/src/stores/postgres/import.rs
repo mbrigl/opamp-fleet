@@ -278,7 +278,7 @@ fn copy(from: &Path, target: Target<'_>, database: &Database) -> Result<Report, 
     let mut report = Report::default();
     // No audit entry is copied: the files stay where they are as the closed archive, and its last
     // entry is recorded for the first chain to name as its predecessor
-    // (SEC-append-only-audit-record §9).
+    // (SEC-audit-records-chained §9).
     let audit = from.join(fs::AUDIT);
     let archive = super::audit::archive_checked(&audit)?;
     let archive_end = archive.map(|archive| {
@@ -827,7 +827,7 @@ mod tests {
     /// into the new `data_dir`, leaves the audit record where it is as the archive and records its
     /// last entry, leaves the old `data_dir` unchanged, and refuses a database that holds the Server's tables and a
     /// `--data-dir` that is not empty (SRV-state-stores-contract-pair §27).
-    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
     fn migrate_to_postgres_carries_every_record_and_leaves_the_old_data_dir() {
         let Some(test) = TestDatabase::named() else {
@@ -896,7 +896,8 @@ mod tests {
         );
         assert_eq!(records.floors().load().expect("load"), expected.floors);
         assert_eq!(expected.floors.len(), 1, "the fixture holds a floor");
-        // The enrolment tokens come along, the keys each filed with them (SEC-enrolment-by-token §7).
+        // The enrolment tokens come along, the keys each filed with them
+        // (SEC-enrolment-bootstrap-or-token §13).
         assert_eq!(
             records.enrolment_tokens().list().expect("tokens"),
             expected.tokens
@@ -1359,7 +1360,7 @@ mod tests {
     /// as its predecessor; `audit-verify --archive` checks the link over the untouched archive and
     /// fails, naming the predecessor, once the archive's last entry was changed or removed;
     /// without `--archive` the predecessor is reported as not checked.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn the_first_chain_names_the_archive_and_audit_verify_checks_the_link() {
         let Some(test) = TestDatabase::named() else {
@@ -1489,7 +1490,7 @@ mod tests {
 
     /// A file record that ends in a torn line stops the copy, naming the file, before anything is
     /// written: its end could never be verified as the first chain's predecessor.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_copy_refuses_an_audit_record_that_ends_in_a_torn_line() {
         let Some(test) = TestDatabase::named() else {

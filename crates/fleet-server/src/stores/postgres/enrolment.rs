@@ -191,9 +191,10 @@ impl EnrolmentStore for PgEnrolmentStore {
         let document = serde_json::to_value(request).expect("a request serializes");
         let id = document["id"].as_str().unwrap_or_default().to_string();
         // The share is counted by the request's bootstrap certificate, or by its token
-        // (SEC-enrolment-by-token §5). For a token request `$1` is the JSON `null`, and no stored
-        // request matches it: a request by token stores no `bootstrap`, so its path is SQL `NULL`.
-        // For a request by bootstrap certificate `$2` is SQL `NULL`, and `=` on it matches nothing.
+        // (SEC-enrolment-bootstrap-or-token §15). For a token request `$1` is the JSON `null`, and
+        // no stored request matches it: a request by token stores no `bootstrap`, so its path is
+        // SQL `NULL`. For a request by bootstrap certificate `$2` is SQL `NULL`, and `=` on it
+        // matches nothing.
         let bootstrap = document["requester"]["bootstrap"].clone();
         let token = document["requester"]["token"].as_str().map(str::to_string);
         self.database.run(move |pool| async move {
@@ -862,7 +863,7 @@ mod tests {
     /// within both bounds, a request held is answered as it stands, a decision is made once and
     /// only on a request that waits, a withdrawal keeps a decided request, and a window ends only
     /// at the end it was given. A token holds its share of the queue as a bootstrap certificate
-    /// does (SEC-enrolment-by-token §5).
+    /// does (SEC-enrolment-bootstrap-or-token §15).
     fn acts(open: &dyn Fn() -> Box<dyn EnrolmentStore>) {
         let store = open();
         let now = 1_000;
@@ -963,14 +964,14 @@ mod tests {
         store.close_window().expect("close");
     }
 
-    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_enrolment_acts_hold_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         acts(&|| Box::new(FsEnrolmentStore::open(dir.path())));
     }
 
-    /// Verifies: SRV-peer-is-host-or-certificate, SEC-enrolment-by-token
+    /// Verifies: SRV-peer-is-host-or-certificate, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_enrolment_acts_hold_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -1857,7 +1858,7 @@ mod tests {
     /// approval's update needs that lock, so a wait would deadlock the two, and the database would
     /// end one of them. The approval is let go once the rejection answered or waits for the row,
     /// and it stands.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rejection_of_a_request_held_by_an_approval_does_not_wait_for_it() {
         let Some(test) = TestDatabase::named() else {
@@ -2009,14 +2010,14 @@ mod tests {
         assert!(!signed.get(), "a rejected key is signed by no approval");
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_rejected_keys_hold_at_the_store_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         rejections(&|| Box::new(FsEnrolmentStore::open(dir.path())));
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_rejected_keys_hold_at_the_store_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -2029,7 +2030,7 @@ mod tests {
     /// An approval of a key another instance rejected, whose request still waits in the database
     /// as an instance of 0.8.0 queued it, signs nothing, records nothing, and is answered as not
     /// found; an instance that reads the queue lists the request as pending no longer.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_approval_signs_no_rejected_key_on_postgres() {
         use crate::trust::enrolment::tests::{
@@ -2067,7 +2068,7 @@ mod tests {
 
     /// A rejected key stays refused beyond its window on PostgreSQL, on every instance on the
     /// database.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_rejected_key_stays_refused_on_postgres() {
         let Some(test) = TestDatabase::named() else {

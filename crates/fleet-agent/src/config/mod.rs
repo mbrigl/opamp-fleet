@@ -14,14 +14,14 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientConfig {
-    /// The Server's OpAMP endpoint. The URL scheme selects the transport (SEC-tls13-bounded-input-capped-waits):
+    /// The Server's OpAMP endpoint. The URL scheme selects the transport (SEC-tls13-transports-bounded):
     /// `ws://` / `wss://` is the WebSocket transport, `http://` / `https://` the polling one.
     #[serde(default = "default_endpoint")]
     pub endpoint: String,
     /// The operator's name for the Client's own Agent, reported as `service.instance.name`
-    /// (CLT-agent-and-gateway-measures) — *which* Client this is. Its `service.name` is the type
+    /// (CLT-client-measures) — *which* Client this is. Its `service.name` is the type
     /// [`CLIENT_AGENT_TYPE`](crate::supervisor::agent::CLIENT_AGENT_TYPE) — `supervisor`, a
-    /// constant (CLT-installed-service-capped-log) — so this key cannot state it: every Client in a fleet is the same kind
+    /// constant (CLT-installed-service-and-layout) — so this key cannot state it: every Client in a fleet is the same kind
     /// of thing.
     #[serde(default = "default_name")]
     pub name: String,
@@ -48,7 +48,7 @@ pub struct ClientConfig {
     /// Managed Processes' programs somewhere `state_dir` cannot go — off a `noexec` mount, or
     /// onto a volume sized for a few hundred megabytes of agent rather than for state.
     pub supervisor_dir: Option<PathBuf>,
-    /// Operator-defined attributes (CLT-agent-and-gateway-measures §10), reported as non-identifying attributes of
+    /// Operator-defined attributes (CLT-client-measures §10), reported as non-identifying attributes of
     /// **every** Agent this Client presents — machine-level tags like `env = "prod"` that
     /// Selectors can match. Attributes the code reports win over configured ones; a configured one
     /// stands against whatever a Managed Process reports. A key in the `supervisor.` namespace,
@@ -57,7 +57,8 @@ pub struct ClientConfig {
     /// tagging one Agent is a Server label's job.
     #[serde(default, deserialize_with = "operator_attributes")]
     pub attributes: BTreeMap<String, String>,
-    /// Optional Gateway Mode (CLT-modes-and-gateway); absent means this Client gateways for nobody.
+    /// Optional Gateway Mode (CLT-modes-and-gateway-bounds); absent means this Client gateways for
+    /// nobody.
     pub gateway: Option<GatewayConfig>,
     /// Optional TLS trust override for `wss://` / `https://` endpoints.
     pub tls: Option<TlsConfig>,
@@ -66,7 +67,8 @@ pub struct ClientConfig {
     pub proxy: Option<ProxyConfig>,
     /// `[enrolment]`: the enrolment token this Client enrols with while it holds no certificate
     /// the Server issued, and the enrolment listener it sends the token to
-    /// (SEC-enrolment-by-token §6); absent means it enrols with a bootstrap identity, if at all.
+    /// (SEC-enrolment-bootstrap-or-token §31); absent means it enrols with a bootstrap identity, if
+    /// at all.
     pub enrolment: Option<EnrolmentConfig>,
     /// An `[auth]` section a file written for an earlier version still holds. The Client sends
     /// no credential (SEC-admission-bootstrap-ca-optional §3): the section is read only so that it does not fail the
@@ -77,7 +79,7 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// Where this Client's own log goes when it runs as a service (CLT-installed-service-capped-log). Absent takes the
+    /// Where this Client's own log goes when it runs as a service (CLT-installed-service-and-layout). Absent takes the
     /// defaults: a rotating file in the state directory, seven days kept.
     #[serde(default)]
     pub logging: LoggingConfig,
@@ -95,7 +97,7 @@ pub struct ClientConfig {
     pub package_key: Option<Vec<u8>>,
     /// The `[packages].verification_key_ml_dsa` decoded once at load — the ML-DSA-65 public key
     /// the second half of a package signature pair is checked against
-    /// (PKG-signatures-hybrid-ml-dsa §5). Set only beside [`package_key`](Self::package_key).
+    /// (SEC-post-quantum-hybrid §20). Set only beside [`package_key`](Self::package_key).
     #[serde(skip)]
     pub package_key_ml_dsa: Option<Vec<u8>>,
     /// The file's own text with secret values masked (see
@@ -106,7 +108,7 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub source: Option<String>,
     /// The path this configuration was loaded from — where an accepted Supervisor set is written
-    /// back to (CLT-server-manages-set-and-logging). Kept even when the file does not exist yet: the first applied offer
+    /// back to (CLT-supervisor-set-and-log-level). Kept even when the file does not exist yet: the first applied offer
     /// creates it. `None` only for a configuration never loaded from a path (tests, defaults).
     #[serde(skip)]
     pub path: Option<PathBuf>,
@@ -116,9 +118,9 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub state_dir_as_written: PathBuf,
     /// The bootstrap identity a `bootstrap.p12` opened to, held in memory for the enrolment and
-    /// never written to disk (SEC-bootstrap-certificates-and-enrolment §15). Presented while the Client holds no issued
+    /// never written to disk (SEC-enrolment-bootstrap-or-token §26). Presented while the Client holds no issued
     /// certificate; set by the install, never by the file. The key is locked against swap
-    /// (SEC-secrets-wiped-client-copies-locked).
+    /// (SEC-client-secrets-kept-close).
     #[serde(skip)]
     pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
@@ -160,15 +162,15 @@ pub struct SupervisorBlock {
     /// The plugin this block selects (the TOML key `type`), e.g. `"collector"` or `"command"`.
     pub kind: String,
     /// The Supervisor's name: the Agent's `service.instance.name` and its state directory name, so
-    /// it follows the instance-name grammar of CLT-installed-service-capped-log. Must be unique across blocks.
+    /// it follows the instance-name grammar of CLT-installed-service-and-layout. Must be unique across blocks.
     ///
     /// It is the operator's name for *this* Agent, never its type — that is
     /// [`service_name`](Self::service_name), which the grammar here could not spell anyway
-    /// (CLT-agent-and-gateway-measures): a reverse FQDN has dots, and this value is a path component on three operating
+    /// (CLT-client-measures): a reverse FQDN has dots, and this value is a path component on three operating
     /// systems.
     pub name: String,
     /// The Agent *type* this Supervisor presents as `service.name` — the Baseline's "reverse FQDN
-    /// that uniquely identifies the Agent type" (CLT-agent-and-gateway-measures). `None` falls back to the program's own
+    /// that uniquely identifies the Agent type" (CLT-client-measures). `None` falls back to the program's own
     /// file name. A Managed Process never overrides it: a type the process reports, such as the
     /// `dist.name` a Collector's `opampextension` states, is dropped with a warning naming this
     /// key.
@@ -316,9 +318,9 @@ pub fn resolve_program(
 }
 
 /// A name validated against the intersection of the systemd-unit, launchd-label, Windows
-/// service-name, and directory-name grammars (CLT-installed-service-capped-log).
+/// service-name, and directory-name grammars (CLT-installed-service-and-layout).
 ///
-/// It names no instance, since there is no instance flag (CLT-installed-service-capped-log §10): it governs
+/// It names no instance, since there is no instance flag (CLT-installed-service-and-layout §10): it governs
 /// `[[supervisor]]` block names, and `build.rs` holds a second copy of the same rules for
 /// `PRODUCT_NAME` — which cannot borrow this one, because a build script cannot depend on the crate
 /// it builds.
@@ -405,7 +407,7 @@ impl TryFrom<toml::Table> for SupervisorBlock {
             .ok_or_else(|| "a [[supervisor]] block needs a `name`".to_string())?;
         parse_instance_name(&name).map_err(|e| format!("invalid supervisor name {name:?}: {e}"))?;
         // Deliberately not run through `parse_instance_name`: a type may be a reverse FQDN
-        // (CLT-agent-and-gateway-measures), which that grammar forbids. Only emptiness is refused — an empty
+        // (CLT-client-measures), which that grammar forbids. Only emptiness is refused — an empty
         // `service.name` would report "no type" as if it were one.
         let service_name = match take_string(&mut table, "service_name")
             .map_err(|e| format!("supervisor {name:?}: {e}"))?
@@ -570,7 +572,7 @@ pub struct PackagesConfig {
     /// it; without it this Client takes no packages at all, its own self-update included
     /// (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle).
     pub verification_key: Option<String>,
-    /// Hex-encoded ML-DSA-65 public key (PKG-signatures-hybrid-ml-dsa §5). With it every offered
+    /// Hex-encoded ML-DSA-65 public key (SEC-post-quantum-hybrid §20). With it every offered
     /// package, this Client's own update included, must carry both an Ed25519 and an ML-DSA-65
     /// signature, and each must verify. Valid only beside `verification_key`. The Server never
     /// sets it.
@@ -579,7 +581,7 @@ pub struct PackagesConfig {
     /// expected unencrypted; an encrypted one then fails to install, naming this key.
     ///
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
-    /// wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    /// wiped when it is dropped (SEC-client-secrets-kept-close).
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
@@ -594,7 +596,7 @@ pub struct PackagesConfig {
 }
 
 /// A bootstrap identity as the Client holds it until it is enrolled: the key in a buffer locked
-/// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Its `Debug`
+/// against swap and wiped when it is dropped (SEC-client-secrets-kept-close). Its `Debug`
 /// names neither.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HeldBootstrapIdentity {
@@ -623,7 +625,7 @@ impl std::fmt::Debug for HeldBootstrapIdentity {
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
-/// `Zeroizing` buffer holds (SEC-secrets-wiped-client-copies-locked).
+/// `Zeroizing` buffer holds (SEC-client-secrets-kept-close).
 impl std::fmt::Debug for PackagesConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PackagesConfig")
@@ -641,7 +643,7 @@ impl std::fmt::Debug for PackagesConfig {
 }
 
 /// A secret of the file, moved into a locked buffer as it is read
-/// (SEC-secrets-wiped-client-copies-locked); what `toml` holds while it parses is its own.
+/// (SEC-client-secrets-kept-close); what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<crate::platform::locked::Locked<String>>, D::Error> {
@@ -656,7 +658,7 @@ fn secret<'de, D: serde::Deserializer<'de>>(
 }
 
 /// `[attributes]`, each value a string, with every key of the `supervisor.` namespace refused by
-/// name (CLT-agent-and-gateway-measures §10). The namespace is refused however
+/// name (CLT-client-measures §10). The namespace is refused however
 /// TOML spells the key: quoted (`"supervisor.kind.x"`), dotted (`supervisor.kind.x`), or as the
 /// sub-table `[attributes.supervisor]`. The last two reach here as a table under `supervisor`,
 /// which a map of strings would refuse only as a type error that names neither the key nor the
@@ -680,7 +682,7 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
             )));
         }
         // Which package signatures this Client requires is said by its keys, never by an
-        // attribute (PKG-signatures-hybrid-ml-dsa §7): set by hand, it would ask the Server for a
+        // attribute (SEC-post-quantum-hybrid §22): set by hand, it would ask the Server for a
         // pair this Client cannot check, or claim a check it does not make.
         if first_leaf(key.clone(), &value) == fleet_core::package::SIGNATURE_ATTRIBUTE {
             return Err(D::Error::custom(format!(
@@ -740,17 +742,17 @@ fn default_rollback_retry_secs() -> u64 {
     21_600
 }
 
-/// The `[logging]` section (CLT-installed-service-capped-log): this Client's own log, on disk, while it runs as a service.
+/// The `[logging]` section (CLT-installed-service-and-layout): this Client's own log, on disk, while it runs as a service.
 ///
 /// It exists because the Windows SCM discards a service's stderr, so a Client installed there had
-/// no readable log at all — and because the OTLP own-logs bridge (CLT-agent-and-gateway-measures) needs a Server that is
+/// no readable log at all — and because the OTLP own-logs bridge (CLT-client-measures) needs a Server that is
 /// already reachable, which is precisely what a startup failure is not. In the foreground nothing
 /// is written: somebody is reading stderr there.
 ///
 /// It is the machine's, never the Server's. A Server able to redirect or silence a Client's own log
 /// could hide its own effects, so nothing here arrives over the wire. The one exception is a log
 /// level, raised by an offer for `remote_level_secs` and never written here
-/// (CLT-log-level-raised-remotely).
+/// (CLT-supervisor-set-and-log-level).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoggingConfig {
@@ -759,7 +761,7 @@ pub struct LoggingConfig {
     #[serde(default = "default_logging_enabled")]
     pub enabled: bool,
     /// Where the file goes. Absent puts it in the instance's state directory, which survives an
-    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-capped-log) — the lifetime a log
+    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-and-layout) — the lifetime a log
     /// wants, since one that vanished with a failed install would be missing exactly when needed.
     pub dir: Option<PathBuf>,
     /// How many daily files to keep. The bound is not optional: `0` is refused at load rather than
@@ -768,17 +770,17 @@ pub struct LoggingConfig {
     #[serde(default = "default_log_keep_days")]
     pub keep: usize,
     /// The size at which a day's file goes on in its next part, `supervisor.<date>.<n>.log`
-    /// (CLT-installed-service-capped-log §20). A Client in an error loop logs on every attempt,
+    /// (CLT-installed-service-and-layout §20). A Client in an error loop logs on every attempt,
     /// and a day bounded by time alone could fill the disk.
     #[serde(default = "default_log_max_file_bytes")]
     pub max_file_bytes: u64,
     /// The size of all the Client's log files beyond which the oldest are deleted, never the one
-    /// being written (CLT-installed-service-capped-log §20).
+    /// being written (CLT-installed-service-and-layout §20).
     #[serde(default = "default_log_max_total_bytes")]
     pub max_total_bytes: u64,
     /// How long a log level the Server raised holds before the start level returns
-    /// (CLT-log-level-raised-remotely §2). `0` is refused at load: a raise that never ends is the
-    /// one this bound exists to prevent.
+    /// (CLT-supervisor-set-and-log-level §37). `0` is refused at load: a raise that never ends is
+    /// the one this bound exists to prevent.
     #[serde(default = "default_remote_level_secs")]
     pub remote_level_secs: u64,
 }
@@ -834,22 +836,22 @@ pub struct SupervisorsConfig {
     #[serde(default = "default_apply_grace_secs")]
     pub apply_grace_secs: u64,
     /// The environment variables a Server-delivered block may set, each name exact or ending in
-    /// `*` as a prefix (CLT-server-manages-set-and-logging §10). Empty — the default — lets a delivered block keep only
+    /// `*` as a prefix (CLT-supervisor-set-and-log-level §5). Empty — the default — lets a delivered block keep only
     /// the environment its running block already has.
     #[serde(default)]
     pub delivered_env: Vec<String>,
     /// Whether a Server-delivered block may state `args` and `version_args` its running block does
-    /// not already have (CLT-server-manages-set-and-logging §10).
+    /// not already have (CLT-supervisor-set-and-log-level §5).
     #[serde(default)]
     pub delivered_args: bool,
-    /// The Supervisors whose Agents neither declare nor act on remote configuration (CLT-server-manages-set-and-logging),
+    /// The Supervisors whose Agents neither declare nor act on remote configuration (CLT-supervisor-set-and-log-level),
     /// by name: each runs only on what the operator placed in its `config/` directory, and a
     /// delivered block brings it no `args`, `version_args` or `env`. Read from this file only —
     /// the Supervisor-set apply never writes this section.
     #[serde(default)]
     pub remote_config_disabled: Vec<String>,
     /// Whether the Server manages the set of `[[supervisor]]` blocks through the Client's own
-    /// Agent (CLT-server-manages-set-and-logging §1 and §13). `false` builds that Agent without remote configuration,
+    /// Agent (CLT-supervisor-set-and-log-level §1 and §21). `false` builds that Agent without remote configuration,
     /// and the blocks in this file are the operator's alone. Read from this file only, like the
     /// rest of the section.
     #[serde(default = "default_server_manages_set")]
@@ -897,10 +899,10 @@ impl Default for UpdatesConfig {
     }
 }
 
-/// The `[gateway]` section (CLT-modes-and-gateway): the Client stands at a network boundary, accepts OpAMP from
-/// other Clients, and folds them onto a small pool of upstream connections. Present arms the mode;
-/// it composes with `[[supervisor]]` blocks on the same host, since the two modes are orthogonal
-/// (CLT-modes-and-gateway).
+/// The `[gateway]` section (CLT-modes-and-gateway-bounds): the Client stands at a network boundary,
+/// accepts OpAMP from other Clients, and folds them onto a small pool of upstream connections.
+/// Present arms the mode; it composes with `[[supervisor]]` blocks on the same host, since the two
+/// modes are orthogonal (CLT-modes-and-gateway-bounds).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayConfig {
@@ -912,18 +914,18 @@ pub struct GatewayConfig {
     #[serde(default = "default_upstream_connections")]
     pub upstream_connections: usize,
     /// The most `instance_uid`s one downstream host may bind, over all its connections
-    /// (CLT-modes-and-gateway §15). It bounds the routing state one host can make this Gateway
-    /// hold: a misbehaving or hostile downstream Client streaming reports under endless fabricated
-    /// `instance_uid`s would otherwise grow the bindings and pool maps without limit. Generous for
-    /// a nested Gateway carrying a real sub-fleet. Past the cap, a report for a *new* Agent takes
-    /// the place of that host's least recently reported binding with neither a route nor an offer;
-    /// without one it is dropped and logged. One downstream connection also carries no more
-    /// Agents than this (CLT-modes-and-gateway §4); past it a report for a new Agent is dropped.
-    /// `0` is refused at load.
+    /// (CLT-modes-and-gateway-bounds §15). It bounds the routing state one host can make this
+    /// Gateway hold: a misbehaving or hostile downstream Client streaming reports under endless
+    /// fabricated `instance_uid`s would otherwise grow the bindings and pool maps without limit.
+    /// Generous for a nested Gateway carrying a real sub-fleet. Past the cap, a report for a *new*
+    /// Agent takes the place of that host's least recently reported binding with neither a route
+    /// nor an offer; without one it is dropped and logged. One downstream connection also carries
+    /// no more Agents than this (CLT-modes-and-gateway-bounds §4); past it a report for a new Agent
+    /// is dropped. `0` is refused at load.
     #[serde(default = "default_max_carried_agents")]
     pub max_carried_agents: usize,
     /// The most downstream connections this Gateway holds at once, counted from the accept until
-    /// the connection closes (CLT-gateway-bounds-answered-downstreams §1). A connection past it is
+    /// the connection closes (CLT-modes-and-gateway-bounds §32). A connection past it is
     /// answered `503` with a spread `Retry-After` and closed, up to a budget of answered ones past
     /// which it is closed on accept. `0` is refused at load.
     #[serde(default = "default_max_connections")]
@@ -934,17 +936,17 @@ pub struct GatewayConfig {
     /// refused at load.
     #[serde(default = "default_package_cache_bytes")]
     pub package_cache_bytes: u64,
-    /// The bucket each downstream host is counted in (CLT-gateway-rate-limits-hosts).
+    /// The bucket each downstream host is counted in (CLT-modes-and-gateway-bounds).
     #[serde(default)]
     pub rate_limit: GatewayRateLimitConfig,
-    /// TLS for the downstream hop, required (CLT-modes-and-gateway). Mutual TLS is per hop: what this verifies
-    /// is the Agents connecting *here*, and the identity presented *upstream* is the Client's own.
-    /// An `Option` only so its absence can be named at load.
+    /// TLS for the downstream hop, required (CLT-modes-and-gateway-bounds). Mutual TLS is per hop:
+    /// what this verifies is the Agents connecting *here*, and the identity presented *upstream* is
+    /// the Client's own. An `Option` only so its absence can be named at load.
     pub tls: Option<GatewayTlsConfig>,
 }
 
-/// The `[gateway.rate_limit]` section (CLT-gateway-rate-limits-hosts §3): the bucket of each downstream host,
-/// sized as the Server sizes a host's (SEC-tls13-bounded-input-capped-waits §22). Both keys have a default, and neither
+/// The `[gateway.rate_limit]` section (CLT-modes-and-gateway-bounds §29): the bucket of each downstream host,
+/// sized as the Server sizes a host's (SEC-tls13-transports-bounded §41). Both keys have a default, and neither
 /// is `0`: no value switches the limit off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -981,8 +983,8 @@ impl GatewayRateLimitConfig {
     }
 }
 
-/// The downstream hop's TLS material (CLT-modes-and-gateway). Separate from the top-level `[tls]`, which is
-/// about reaching the Server: this is about being reached.
+/// The downstream hop's TLS material (CLT-modes-and-gateway-bounds). Separate from the top-level
+/// `[tls]`, which is about reaching the Server: this is about being reached.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayTlsConfig {
@@ -990,12 +992,14 @@ pub struct GatewayTlsConfig {
     pub cert_file: PathBuf,
     /// PEM private key for it.
     pub key_file: PathBuf,
-    /// PEM bundle a downstream Agent's client certificate must chain to, required (CLT-modes-and-gateway): a
-    /// peer without one fails the handshake. An `Option` only so its absence can be named.
+    /// PEM bundle a downstream Agent's client certificate must chain to, required
+    /// (CLT-modes-and-gateway-bounds): a peer without one fails the handshake. An `Option` only so
+    /// its absence can be named.
     pub client_ca_file: Option<PathBuf>,
-    /// The public certificate of the Server's `[enrolment] bootstrap_ca_file`, optional (CLT-modes-and-gateway §18):
-    /// a peer whose certificate chains to it alone passes the handshake as an enrolling
-    /// peer, which may relay one plain-HTTP enrolment request and nothing else.
+    /// The public certificate of the Server's `[enrolment] bootstrap_ca_file`, optional
+    /// (CLT-modes-and-gateway-bounds §18): a peer whose certificate chains to it alone passes the
+    /// handshake as an enrolling peer, which may relay one plain-HTTP enrolment request and nothing
+    /// else.
     #[serde(default)]
     pub bootstrap_ca_file: Option<PathBuf>,
 }
@@ -1038,7 +1042,7 @@ impl GatewayConfig {
             ));
         }
         // A Gateway admits Agents, so the downstream hop is mutual TLS 1.3 and nothing less — on the
-        // loopback too (CLT-modes-and-gateway).
+        // loopback too (CLT-modes-and-gateway-bounds).
         match &self.tls {
             None => Err(
                 "[gateway.tls] is required — a Gateway admits Agents over mutual TLS only; set \
@@ -1079,7 +1083,7 @@ pub struct ProxyConfig {
     inline_password: Option<serde::de::IgnoredAny>,
     /// The password `password_file` holds, read by the running Client alone
     /// ([`ClientConfig::read_proxy_password`]), locked against swap and wiped when it is dropped
-    /// (SEC-secrets-wiped-client-copies-locked §5).
+    /// (SEC-client-secrets-kept-close §5).
     #[serde(skip)]
     pub password: Option<crate::platform::locked::Locked<String>>,
 }
@@ -1248,8 +1252,8 @@ fn proxy_url<'de, D: serde::Deserializer<'de>>(
         .map_err(|e| serde::de::Error::custom(format!("[proxy] url: {e}")))
 }
 
-/// `[enrolment]` (SEC-enrolment-by-token §6): a host enrols by an enrolment token rather than a
-/// bootstrap identity.
+/// `[enrolment]` (SEC-enrolment-bootstrap-or-token §31): a host enrols by an enrolment token rather
+/// than a bootstrap identity.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnrolmentConfig {
@@ -1262,21 +1266,21 @@ pub struct EnrolmentConfig {
     pub endpoint: Option<String>,
     /// The token `token_file` holds, read by the running Client alone
     /// ([`ClientConfig::read_enrolment_token`]), locked against swap and wiped when it is dropped
-    /// (SEC-secrets-wiped-client-copies-locked §5).
+    /// (SEC-client-secrets-kept-close §5).
     #[serde(skip)]
     pub token: Option<crate::platform::locked::Locked<String>>,
 }
 
-/// The most an enrolment token file may hold (SEC-enrolment-by-token §6).
+/// The most an enrolment token file may hold (SEC-enrolment-bootstrap-or-token §31).
 pub const ENROLMENT_TOKEN_LIMIT: u64 = 256;
 
 /// The name of the copy of the enrolment token an install writes into the state directory
-/// (SEC-enrolment-by-token §6).
+/// (SEC-enrolment-bootstrap-or-token §31).
 pub const ENROLMENT_TOKEN_FILE: &str = "enrolment-token";
 
 impl EnrolmentConfig {
     /// Checks the section: `token_file` and `endpoint` stand together, the endpoint is held to the
-    /// transport rule (SEC-tls13-bounded-input-capped-waits), and a token never stands beside a
+    /// transport rule (SEC-tls13-transports-bounded), and a token never stands beside a
     /// bootstrap pair. It reads no file: a privileged step loads the configuration too
     /// (CLT-accounts-network-and-sysusers §11).
     fn check(&self, tls: Option<&TlsConfig>) -> Result<(), String> {
@@ -1310,7 +1314,7 @@ impl EnrolmentConfig {
 }
 
 /// Holds an enrolment endpoint to the rule of the Client's own endpoint
-/// (SEC-tls13-bounded-input-capped-waits): `wss://` or `https://`, plaintext on a loopback IP
+/// (SEC-tls13-transports-bounded): `wss://` or `https://`, plaintext on a loopback IP
 /// literal alone, naming `[enrolment] endpoint`.
 ///
 /// # Errors
@@ -1373,7 +1377,7 @@ impl TlsConfig {
     }
 }
 
-/// The transport the endpoint's scheme selects (SEC-tls13-bounded-input-capped-waits).
+/// The transport the endpoint's scheme selects (SEC-tls13-transports-bounded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportKind {
     WebSocket,
@@ -1382,17 +1386,17 @@ pub enum TransportKind {
 
 fn default_endpoint() -> String {
     // The Baseline's default port and path, over TLS: the Agent plane serves nothing else
-    // (SEC-tls13-bounded-input-capped-waits).
+    // (SEC-tls13-transports-bounded).
     "wss://127.0.0.1:4320/v1/opamp".to_string()
 }
 
 fn default_name() -> String {
-    // A *display* name, and deliberately not the program's own (CLT-installed-service-capped-log): this key is the one
+    // A *display* name, and deliberately not the program's own (CLT-installed-service-and-layout): this key is the one
     // place an operator says which Client this is, and a default that reads exactly like the Agent
-    // type would put the same word in both columns of the fleet view — the collapse CLT-agent-and-gateway-measures ended.
+    // type would put the same word in both columns of the fleet view — the collapse CLT-client-measures ended.
     // Spelled as a person would write it, spaces and capitals included: nothing resolves a path or
-    // a service from it, the grammar of CLT-installed-service-capped-log governs the `--instance` and the `[[supervisor]]`
-    // block names instead, and the questionnaire asks for this one first (SEC-bootstrap-certificates-and-enrolment) so that a fleet
+    // a service from it, the grammar of CLT-installed-service-and-layout governs the `--instance` and the `[[supervisor]]`
+    // block names instead, and the questionnaire asks for this one first (SEC-enrolment-bootstrap-or-token) so that a fleet
     // is told apart by names somebody chose.
     "Supervisor Agent".to_string()
 }
@@ -1406,8 +1410,9 @@ fn default_heartbeat_interval_secs() -> u64 {
     30
 }
 
-/// The pool cap when none is configured — the OpAMP Gateway Extension's default (CLT-modes-and-gateway). It is
-/// a ceiling, not a cost: connections are opened as Agents appear.
+/// The pool cap when none is configured — the OpAMP Gateway Extension's default
+/// (CLT-modes-and-gateway-bounds). It is a ceiling, not a cost: connections are opened as Agents
+/// appear.
 fn default_upstream_connections() -> usize {
     10
 }
@@ -1419,7 +1424,7 @@ fn default_max_carried_agents() -> usize {
 }
 
 /// The Server's Agent plane holds as many: a site behind one Gateway is a fleet of its own
-/// (CLT-gateway-bounds-answered-downstreams §1).
+/// (CLT-modes-and-gateway-bounds §32).
 fn default_max_connections() -> usize {
     10_000
 }
@@ -1534,14 +1539,15 @@ impl ClientConfig {
         self.proxy.as_ref().and_then(|proxy| proxy.url.as_ref())
     }
 
-    /// `[enrolment] token_file`, where the section names one (SEC-enrolment-by-token §6).
+    /// `[enrolment] token_file`, where the section names one (SEC-enrolment-bootstrap-or-token
+    /// §31).
     #[must_use]
     pub fn enrolment_token_file(&self) -> Option<&Path> {
         self.enrolment.as_ref()?.token_file.as_deref()
     }
 
     /// The enrolment listener and the token this Client sends it, while it holds no certificate
-    /// the Server issued and has read a token (SEC-enrolment-by-token §6); `None` else.
+    /// the Server issued and has read a token (SEC-enrolment-bootstrap-or-token §31); `None` else.
     #[must_use]
     pub fn enrolling_by_token(&self) -> Option<(&str, &crate::platform::locked::Locked<String>)> {
         if self.is_enrolled() {
@@ -1556,14 +1562,14 @@ impl ClientConfig {
     /// names the file in the error.
     ///
     /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available`
-    /// answers (DEV-post-quantum-in-tls-pki §5).
+    /// answers (SEC-post-quantum-hybrid §5).
     ///
     /// # Errors
     /// Returns the first rule the configuration breaks, naming the file.
     pub fn checked(self, path: &Path, ml_dsa_65: bool) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
-        // A name no block can ever carry would switch nothing off, silently (CLT-server-manages-set-and-logging §21).
+        // A name no block can ever carry would switch nothing off, silently (CLT-supervisor-set-and-log-level §29).
         for name in &config.supervisor_defaults.remote_config_disabled {
             parse_instance_name(name).map_err(|e| {
                 format!(
@@ -1573,7 +1579,7 @@ impl ClientConfig {
                 )
             })?;
         }
-        // Plaintext is for the loopback alone, and refused rather than warned about (SEC-tls13-bounded-input-capped-waits).
+        // Plaintext is for the loopback alone, and refused rather than warned about (SEC-tls13-transports-bounded).
         config
             .transport()
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1587,7 +1593,7 @@ impl ClientConfig {
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // A token and a bootstrap pair are two ways in, and the token goes to the enrolment
-        // listener alone, held to the transport rule (SEC-enrolment-by-token §6).
+        // listener alone, held to the transport rule (SEC-enrolment-bootstrap-or-token §31).
         if let Some(enrolment) = &config.enrolment {
             enrolment
                 .check(config.tls.as_ref())
@@ -1628,14 +1634,14 @@ impl ClientConfig {
         }
         // The ML-DSA-65 key is decoded at load too, and only stands beside the Ed25519 one: alone
         // it would say both signatures are required where no package is taken at all
-        // (PKG-signatures-hybrid-ml-dsa §5).
+        // (SEC-post-quantum-hybrid §20).
         if let Some(key_hex) = config
             .packages
             .as_ref()
             .and_then(|p| p.verification_key_ml_dsa.as_ref())
         {
             // A build without ML-DSA cannot check the second signature, and a host that names
-            // the key must not take a package on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
+            // the key must not take a package on Ed25519 alone (SEC-post-quantum-hybrid §29).
             if !ml_dsa_65 {
                 return Err(format!(
                     "{}: [packages].verification_key_ml_dsa is set, and this Client is built \
@@ -1678,7 +1684,7 @@ impl ClientConfig {
                 path.display()
             ));
         }
-        // The retention bound is not optional (CLT-installed-service-capped-log). Elsewhere a zero often means "no limit";
+        // The retention bound is not optional (CLT-installed-service-and-layout). Elsewhere a zero often means "no limit";
         // here that is the one setting that fills a disk on a host nobody is watching, so it fails
         // startup instead of being reachable by typing a digit.
         if config.logging.enabled && config.logging.keep == 0 {
@@ -1689,7 +1695,7 @@ impl ClientConfig {
             ));
         }
         // A raised level falls back by itself, and a time of zero would be no time at all
-        // (CLT-log-level-raised-remotely §2).
+        // (CLT-supervisor-set-and-log-level §37).
         if config.logging.remote_level_secs == 0 {
             return Err(format!(
                 "{}: [logging] remote_level_secs must be greater than zero — it bounds how long \
@@ -1697,7 +1703,7 @@ impl ClientConfig {
                 path.display()
             ));
         }
-        // The size bounds are no more optional than the days (CLT-installed-service-capped-log
+        // The size bounds are no more optional than the days (CLT-installed-service-and-layout
         // §20), and a total below one file would delete each part as it fills.
         if config.logging.enabled {
             let logging = &config.logging;
@@ -1726,12 +1732,12 @@ impl ClientConfig {
     }
 
     /// The ML-DSA-65 public key the second half of a package signature pair is verified against
-    /// (PKG-signatures-hybrid-ml-dsa §5), or `None`. With it, a package needs both signatures.
+    /// (SEC-post-quantum-hybrid §20), or `None`. With it, a package needs both signatures.
     pub fn package_key_ml_dsa(&self) -> Option<&[u8]> {
         self.package_key_ml_dsa.as_deref()
     }
 
-    /// The CA bundle that replaces the built-in roots, when one is configured (SEC-tls13-bounded-input-capped-waits).
+    /// The CA bundle that replaces the built-in roots, when one is configured (SEC-tls13-transports-bounded).
     pub fn ca_file(&self) -> Option<&Path> {
         self.tls.as_ref()?.ca_file.as_deref()
     }
@@ -1796,7 +1802,7 @@ impl ClientConfig {
     }
 
     /// Whether the operator switched remote configuration off for the Supervisor `name`
-    /// (CLT-server-manages-set-and-logging).
+    /// (CLT-supervisor-set-and-log-level).
     #[must_use]
     pub fn remote_config_disabled(&self, name: &str) -> bool {
         self.supervisor_defaults
@@ -1805,7 +1811,7 @@ impl ClientConfig {
             .any(|listed| listed == name)
     }
 
-    /// Whether the Server manages this Client's Supervisor set (CLT-server-manages-set-and-logging §13).
+    /// Whether the Server manages this Client's Supervisor set (CLT-supervisor-set-and-log-level §21).
     #[must_use]
     pub fn server_manages_set(&self) -> bool {
         self.supervisor_defaults.server_manages_set
@@ -1846,7 +1852,7 @@ impl ClientConfig {
     }
 
     /// The transport the endpoint names, held to the specification's rule: `wss://` or `https://`,
-    /// and `ws://` or `http://` only to `127.0.0.1` or `::1` (SEC-tls13-bounded-input-capped-waits).
+    /// and `ws://` or `http://` only to `127.0.0.1` or `::1` (SEC-tls13-transports-bounded).
     pub fn transport(&self) -> Result<TransportKind, String> {
         hivevm_transport::loopback::check_url(&self.endpoint)
             .map_err(|e| format!("endpoint {e}"))?;
@@ -1861,8 +1867,8 @@ impl ClientConfig {
 mod tests {
 
     /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
-    /// log line takes (SEC-secrets-wiped-client-copies-locked). Whether a key is set still shows.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// log line takes (SEC-client-secrets-kept-close). Whether a key is set still shows.
+    /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_archive_key_is_redacted_in_debug() {
         let config: super::ClientConfig =
@@ -1972,10 +1978,10 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-capped-log. The log is on by default with a bound that cannot be removed, and `[logging]` is
+    /// CLT-installed-service-and-layout. The log is on by default with a bound that cannot be removed, and `[logging]` is
     /// the machine's — so a typo in it fails startup rather than quietly disabling the one thing
     /// that would have explained the next failure.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_log_file_is_on_by_default_and_its_retention_is_not_optional() {
         let defaults = ClientConfig::default().logging;
@@ -2018,8 +2024,8 @@ mod tests {
 
     /// The log's size bounds default to 100 MiB a file and 1 GiB in all, and neither is a switch:
     /// a zero in either, or a total below one file, fails startup while the file is written
-    /// (CLT-installed-service-capped-log §20).
-    /// Verifies: CLT-installed-service-capped-log
+    /// (CLT-installed-service-and-layout §20).
+    /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn log_size_caps_of_zero_or_a_total_below_a_file_are_refused() {
         let defaults = ClientConfig::default().logging;
@@ -2057,8 +2063,8 @@ mod tests {
     }
 
     /// A raised log level holds for an hour by default, and a time of zero is refused at load,
-    /// whether or not the file is written (CLT-log-level-raised-remotely §2).
-    /// Verifies: CLT-log-level-raised-remotely
+    /// whether or not the file is written (CLT-supervisor-set-and-log-level §37).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_remote_level_time_of_zero_is_refused() {
         assert_eq!(ClientConfig::default().logging.remote_level_secs, 3600);
@@ -2168,7 +2174,7 @@ mod tests {
     /// value shows in the configuration's `Debug`. Half of Basic, an inline `password`, and Basic
     /// to a proxy off the loopback fail the load, naming the key, before any file is touched
     /// (CLT-proxy-tunnel-in-fleet-transport §7).
-    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-secrets-wiped-client-copies-locked
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-client-secrets-kept-close
     #[test]
     fn basic_takes_a_username_and_a_password_file_for_a_loopback_proxy_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2390,7 +2396,7 @@ mod tests {
     /// A single downstream connection's Agent cap bounds the routing state one peer can create; it
     /// has a generous default, and zero is a bound that could carry nothing rather than "unlimited",
     /// so it fails startup.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_gateway_agent_cap_defaults_and_rejects_zero() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2420,7 +2426,7 @@ mod tests {
 
     /// A Gateway holds at most 10 000 downstream connections by default, and a cap of zero, which
     /// would admit nothing, fails startup naming the key.
-    /// Verifies: CLT-gateway-bounds-answered-downstreams
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_gateway_max_connections_of_zero_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2568,7 +2574,7 @@ mod tests {
 
     /// Each downstream host's bucket gains ten tokens a second and holds 300 by default; `0` for
     /// either key fails startup naming it, as does any other key of the section.
-    /// Verifies: CLT-gateway-rate-limits-hosts
+    /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_gateway_rate_limit_defaults_and_refuses_zero_and_unknown_keys() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2617,8 +2623,8 @@ mod tests {
     }
 
     /// A Gateway admits Agents, so it never serves without TLS, nor without a client CA to verify
-    /// them against — on the loopback neither (CLT-modes-and-gateway).
-    /// Verifies: CLT-modes-and-gateway, Q-1
+    /// them against — on the loopback neither (CLT-modes-and-gateway-bounds).
+    /// Verifies: CLT-modes-and-gateway-bounds, Q-1
     #[test]
     fn a_gateway_without_mutual_tls_is_refused_at_load() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2853,7 +2859,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn scheme_selects_the_transport() {
         for (endpoint, kind) in [
@@ -2870,7 +2876,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_default_endpoint_is_wss_on_the_loopback() {
         assert_eq!(
@@ -2879,7 +2885,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-1
+    /// Verifies: SEC-tls13-transports-bounded, Q-1
     #[test]
     fn a_plaintext_endpoint_off_the_loopback_is_refused_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2896,7 +2902,7 @@ mod tests {
         ClientConfig::load(&path).expect("plaintext on a loopback literal loads");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
+    /// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
     #[test]
     fn rejects_an_unknown_scheme_and_unknown_keys() {
         let cfg = ClientConfig {
@@ -3020,8 +3026,8 @@ mod tests {
     }
 
     /// The switch is a list of Supervisor names in `[supervisors]`, empty unless the operator
-    /// writes one (CLT-server-manages-set-and-logging §20).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// writes one (CLT-supervisor-set-and-log-level §28).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn remote_config_disabled_defaults_to_empty_and_lists_supervisor_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3046,8 +3052,8 @@ mod tests {
         assert!(!listed.remote_config_disabled("fluent-bit"));
     }
 
-    /// A value no block can ever carry fails startup, naming the key and the value (CLT-server-manages-set-and-logging §3).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// A value no block can ever carry fails startup, naming the key and the value (CLT-supervisor-set-and-log-level §4).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_remote_config_disabled_name_outside_the_instance_name_grammar_fails_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3065,8 +3071,8 @@ mod tests {
     }
 
     /// The switch is a boolean in `[supervisors]`, `true` unless the operator writes `false`
-    /// (CLT-server-manages-set-and-logging §13).
-    /// Verifies: CLT-server-manages-set-and-logging
+    /// (CLT-supervisor-set-and-log-level §21).
+    /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn server_manages_set_defaults_to_true_and_reads_false() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3110,9 +3116,9 @@ mod tests {
     }
 
     /// The Agent type is a common key like `name`, and — unlike `name` — is not bound by the
-    /// CLT-installed-service-capped-log instance grammar, because the Baseline asks for a reverse FQDN and that grammar
-    /// forbids the dots (CLT-agent-and-gateway-measures).
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// CLT-installed-service-and-layout instance grammar, because the Baseline asks for a reverse FQDN and that grammar
+    /// forbids the dots (CLT-client-measures).
+    /// Verifies: CLT-client-measures
     #[test]
     fn a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted() {
         let cfg: ClientConfig = toml::from_str(
@@ -3138,7 +3144,7 @@ mod tests {
     /// Absent is the documented way to fall back to the program's file name. An empty string is
     /// not the same thing — it would report "no type" as though it were one, which a Selector
     /// could then match.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_empty_agent_type_is_refused_rather_than_treated_as_absent() {
         let err = toml::from_str::<ClientConfig>(
@@ -3166,7 +3172,7 @@ mod tests {
     /// The Client-wide table stays — it describes the *host*, and it is what a fresh Agent carries
     /// into its first message, before there is anything for a Server to label. The block's own
     /// table is gone, and refused by name (CLT-plugins-act-through-the-core).
-    /// Verifies: CLT-plugins-act-through-the-core, CLT-agent-and-gateway-measures
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-client-measures
     #[test]
     fn attributes_describe_the_host_and_a_block_no_longer_tags_one_agent() {
         let cfg: ClientConfig = toml::from_str(
@@ -3198,7 +3204,7 @@ mod tests {
     /// Client Agent, or choose the version a Package is held against: the file is refused,
     /// naming the key and the rule, whichever key of the namespace it is and however TOML spells
     /// it — quoted, dotted, or as the sub-table `[attributes.supervisor]`.
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn an_attribute_in_the_supervisors_namespace_is_refused_by_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3262,7 +3268,7 @@ mod tests {
         assert_eq!(attributes["supervisor"], "night shift");
     }
 
-    /// Verifies: CLT-agent-and-gateway-measures
+    /// Verifies: CLT-client-measures
     #[test]
     fn non_string_attributes_are_rejected() {
         let err =
@@ -3279,7 +3285,7 @@ mod tests {
     /// took then. It loads — a Client the Server updated must keep connecting — the notice names
     /// the section, and nothing from it reaches the connection: no `Authorization` value, and the
     /// effective configuration reported upstream carries none of its secrets.
-    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_leftover_auth_section_is_ignored_with_a_notice() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3454,8 +3460,8 @@ mod tests {
     }
 
     /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or
-    /// malformed, it fails the start naming the key (PKG-signatures-hybrid-ml-dsa §5).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// malformed, it fails the start naming the key (SEC-post-quantum-hybrid §20).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn an_ml_dsa_key_loads_only_beside_the_ed25519_key_and_only_well_formed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3505,8 +3511,8 @@ mod tests {
 
     /// Without ML-DSA-65 in the build, the capability passed as absent, `verification_key_ml_dsa`
     /// fails the start naming the key and the feature, a well-formed key beside the Ed25519 one
-    /// included; the Ed25519 key alone loads as before (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    /// included; the Ed25519 key alone loads as before (SEC-post-quantum-hybrid §29).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn without_ml_dsa_65_an_ml_dsa_key_fails_the_start() {
         let path = Path::new("supervisor.toml");
@@ -3538,8 +3544,8 @@ mod tests {
     }
 
     /// `[attributes]` cannot state which package signatures the Client requires, however TOML
-    /// spells the key: the start fails naming it (PKG-signatures-hybrid-ml-dsa §7).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    /// spells the key: the start fails naming it (SEC-post-quantum-hybrid §22).
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn the_hybrid_attribute_cannot_be_configured() {
         for text in [
@@ -3558,8 +3564,9 @@ mod tests {
     }
 
     /// `[enrolment]` loads with its two keys and reads no file; half of it fails the start naming
-    /// the key missing, and no `[tls]` pair is needed beside it (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// the key missing, and no `[tls]` pair is needed beside it (SEC-enrolment-bootstrap-or-token
+    /// §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_enrolment_section_takes_both_keys_and_no_pair() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3597,8 +3604,8 @@ mod tests {
     }
 
     /// The token file is deleted through no link: a link at its name goes, its target stays, and
-    /// a file already gone is no error (SEC-enrolment-by-token §6).
-    /// Verifies: SEC-enrolment-by-token
+    /// a file already gone is no error (SEC-enrolment-bootstrap-or-token §31).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_spent_token_file_is_deleted_and_a_link_at_it_as_a_link() {
         let dir = tempfile::tempdir().expect("tempdir");

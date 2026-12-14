@@ -1,9 +1,9 @@
 //! The ML-DSA set `opamp-fleetctl pki` makes is what a Server serves both chains with
-//! (SEC-agent-plane-ml-dsa-chains §16 and §18): a Server configured from the fragments, read as
+//! (SEC-post-quantum-hybrid §45 and §47): a Server configured from the fragments, read as
 //! `server.toml` is read, starts and presents the ML-DSA chain to a client that trusts the new
 //! bundle, and the classical chain to one that trusts the classical server CA alone. The program
 //! is run as an operator runs it; the Server runs in this process. The one test build carries
-//! ML-DSA-65 (DEV-post-quantum-in-tls-pki §6).
+//! ML-DSA-65 (SEC-post-quantum-hybrid §6).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -164,7 +164,7 @@ fn first_pem(file: &Path) -> Vec<u8> {
 /// `pki init --ml-dsa`: a Server configured from its fragment presents the ML-DSA chain to a
 /// client that trusts the new `server-ca.pem`, and the classical one to a client that trusts the
 /// classical server CA alone.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
     hivevm_tls::install_ring_provider();
@@ -200,7 +200,7 @@ async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
 
 /// `pki add-ml-dsa` over a fleet `pki init` made: a Server configured from both fragments starts
 /// and serves both chains.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
+/// Verifies: SEC-post-quantum-hybrid
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_add_ml_dsa_fragment_serves_both_chains() {
     hivevm_tls::install_ring_provider();

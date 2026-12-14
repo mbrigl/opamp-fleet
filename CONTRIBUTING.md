@@ -64,7 +64,7 @@ rust-toolchain.toml   # the pinned Rust toolchain
 deny.toml             # cargo-deny: advisories, licences, sources and banned crates
 .cargo/config.toml    # what every cargo command in the checkout takes: libcrux's verified code
 .config/nextest.toml  # cargo-nextest, the runner of the workspace's tests: no retry, and the
-                      # serial group DEV-tests-run-by-nextest names, empty while no test needs it
+                      # serial group DEV-tests-nextest-events-chromium names, empty while no test needs it
 crates/               # the libraries hivevm-opamp, hivevm-opamp-connect, hivevm-transport, hivevm-tls,
                       # hivevm-pki, hivevm-nofollow, hivevm-archive · fleet-core · fleet-server ·
                       # fleet-agent · fleet-tools

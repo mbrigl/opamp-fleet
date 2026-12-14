@@ -1,4 +1,4 @@
-//! The install script and the winget manifest of a release (CLT-install-script-and-winget), run
+//! The install script and the winget manifest of a release (CLT-install-and-uninstall), run
 //! and read as the release renders them.
 //!
 //! The script runs under `/bin/sh` with a `PATH` of stubs alone: `uname`, `id`, the package
@@ -168,8 +168,8 @@ fn stderr(output: &Output) -> String {
 
 /// The `.deb` where `dpkg` exists, installed with `apt-get`, which resolves its dependencies, and
 /// with `dpkg -i` without it; the `.rpm` with `rpm -U` where only `rpm` exists. The package of the
-/// host's architecture in each case (CLT-install-script-and-winget §2, §3).
-// Verifies: CLT-install-script-and-winget
+/// host's architecture in each case (CLT-install-and-uninstall §2, §3).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn the_script_installs_the_deb_where_dpkg_exists_else_the_rpm() {
     let host = Host::new(&["dpkg", "apt-get", "rpm"]);
@@ -228,8 +228,8 @@ fn the_script_installs_the_deb_where_dpkg_exists_else_the_rpm() {
 }
 
 /// A package whose bytes do not match the checksum written into the script is removed, nothing
-/// is installed, and the script fails (CLT-install-script-and-winget §4).
-// Verifies: CLT-install-script-and-winget
+/// is installed, and the script fails (CLT-install-and-uninstall §4).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn a_package_that_does_not_match_its_checksum_is_not_installed() {
     let host = Host::new(&["dpkg", "apt-get"]);
@@ -251,8 +251,8 @@ fn a_package_that_does_not_match_its_checksum_is_not_installed() {
 }
 
 /// Another system, another architecture and a user other than root are each refused, naming the
-/// reason, before anything is downloaded (CLT-install-script-and-winget §2).
-// Verifies: CLT-install-script-and-winget
+/// reason, before anything is downloaded (CLT-install-and-uninstall §2).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn the_script_refuses_another_architecture_and_a_user_other_than_root() {
     for (env, why) in [
@@ -280,8 +280,8 @@ fn the_script_refuses_another_architecture_and_a_user_other_than_root() {
 }
 
 /// `--endpoint` runs `opamp-fleet service install --endpoint` after the package, with the
-/// companions it was given and nothing else (CLT-install-script-and-winget §5).
-// Verifies: CLT-install-script-and-winget
+/// companions it was given and nothing else (CLT-install-and-uninstall §5).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn endpoint_and_its_companions_pass_on_to_service_install() {
     let host = Host::new(&["dpkg", "apt-get", "opamp-fleet"]);
@@ -332,8 +332,8 @@ fn endpoint_and_its_companions_pass_on_to_service_install() {
 }
 
 /// A companion of `--endpoint` without it, or an option the script does not know, is refused
-/// before anything is downloaded (CLT-install-script-and-winget §5).
-// Verifies: CLT-install-script-and-winget
+/// before anything is downloaded (CLT-install-and-uninstall §5).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn companions_without_an_endpoint_are_refused_before_any_download() {
     for args in [
@@ -350,9 +350,9 @@ fn companions_without_an_endpoint_are_refused_before_any_download() {
 }
 
 /// The rendered script names its release, carries the four checksums, and runs only from its
-/// last line; a checksum missing from the list fails the render (CLT-install-script-and-winget
+/// last line; a checksum missing from the list fails the render (CLT-install-and-uninstall
 /// §1, §6).
-// Verifies: CLT-install-script-and-winget
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn the_rendered_script_names_its_release_and_runs_only_on_its_last_line() {
     let host = Host::new(&[]);
@@ -392,8 +392,8 @@ fn the_rendered_script_names_its_release_and_runs_only_on_its_last_line() {
 
 /// The three winget files carry every field the 1.28.0 schema requires, the `.msi`'s identity as
 /// its `.wxs` states it, and the URL and checksum of the release's `.msi`
-/// (CLT-install-script-and-winget §7, §8, CLT-msi-enrols-in-one-step §6).
-// Verifies: CLT-install-script-and-winget
+/// (CLT-install-and-uninstall §16, §17, CLT-install-and-uninstall §18).
+// Verifies: CLT-install-and-uninstall
 #[test]
 fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {
     let out = tempfile::tempdir().expect("tempdir");

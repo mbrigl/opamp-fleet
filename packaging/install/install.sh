@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the OpAMP Fleet Client @VERSION@ on a Linux host from this release's .deb or .rpm
-# (CLT-install-script-and-winget). The release run wrote the version and the SHA-256 of the four
+# (CLT-install-and-uninstall). The release run wrote the version and the SHA-256 of the four
 # Linux packages into this copy; nothing is installed that does not match them.
 #
 #   curl -fsSL https://github.com/<repository>/releases/latest/download/install.sh | sudo sh
@@ -232,7 +232,7 @@ main() {
 		*) die "unknown option: $1 (see --help)" ;;
 		esac
 	done
-	# Refused before anything is downloaded (CLT-install-script-and-winget §5).
+	# Refused before anything is downloaded (CLT-install-and-uninstall §5).
 	if [ -z "$endpoint" ] && [ -n "$fleet_files$password_file$no_self_update" ]; then
 		die "--fleet-files, --bootstrap-password-file and --no-self-update need --endpoint"
 	fi

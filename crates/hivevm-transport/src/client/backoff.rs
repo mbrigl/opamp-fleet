@@ -1,6 +1,6 @@
 //! The backoff a client waits along between its attempts to connect, behind the `client` feature.
 
-// SEC-tls13-bounded-input-capped-waits §4, DEV-ten-crates-drivers-apart §29.
+// SEC-tls13-transports-bounded §4, DEV-ten-crates-drivers-apart §29.
 
 use std::time::Duration;
 
@@ -35,7 +35,7 @@ impl Backoff {
     pub const AFTER_LOSS: Duration = Duration::from_secs(30);
     /// The longest a wait a server names is waited: a `Retry-After`, or a wait the protocol on top
     /// names.
-    // SEC-tls13-bounded-input-capped-waits §4.
+    // SEC-tls13-transports-bounded §4.
     pub const NAMED_WAIT_CAP: Duration = Duration::from_secs(300);
 
     #[must_use]
@@ -53,7 +53,7 @@ impl Backoff {
     /// The draw starts at zero, unlike [`advance`](Self::advance): the floor of equal jitter is
     /// what puts a whole fleet into the same half second once its Server goes away, and a fleet
     /// lost together is what this spreads.
-    // SEC-tls13-bounded-input-capped-waits §4.
+    // SEC-tls13-transports-bounded §4.
     pub fn after_loss(&mut self) -> Duration {
         self.reset();
         let window = u64::try_from(Self::AFTER_LOSS.as_nanos()).unwrap_or(u64::MAX);
@@ -72,7 +72,7 @@ impl Backoff {
     /// names: what the server named, capped at [`NAMED_WAIT_CAP`](Self::NAMED_WAIT_CAP), or the
     /// next step where that is longer, so a wait of zero, or one shorter than the step, still waits
     /// the step. It takes the step, so refusals in a row grow along the backoff.
-    // SEC-tls13-bounded-input-capped-waits §4.
+    // SEC-tls13-transports-bounded §4.
     pub fn at_least_a_step(&mut self, named: Duration) -> Duration {
         named.min(Self::NAMED_WAIT_CAP).max(self.advance())
     }
@@ -84,7 +84,7 @@ mod tests {
 
     /// The ceiling still doubles and still caps; each delay lands in the lower-bounded half of its
     /// ceiling. Bounds rather than exact values, because the jitter is the point.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn backoff_doubles_and_caps_within_its_jittered_bounds() {
         // `half + rand(0, half)` never reaches `half + half`, so the ceiling is exclusive.
@@ -113,7 +113,7 @@ mod tests {
 
     /// The first reconnect after a lost connection is drawn over the whole of `[0, 30 s)`, not its
     /// upper half, and the failures after it start again from the first exponential step.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds() {
         let mut backoff = Backoff::new();
@@ -142,7 +142,7 @@ mod tests {
     /// A wait the Server names is waited as named where it is longer than the next step, and the
     /// step is waited where it is longer, so a `Retry-After` of zero still waits a step; each call
     /// takes a step, so refusals in a row grow along the backoff.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_named_wait_is_floored_at_the_next_step() {
         let mut backoff = Backoff::new();
@@ -163,7 +163,7 @@ mod tests {
     /// the same instant. Drawn over enough attempts that an accidental tie is not a flake — with a
     /// nanosecond-resolution draw over half a second, ten matching pairs is not something that
     /// happens.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn two_backoffs_do_not_produce_the_same_ladder() {
         let mut one = Backoff::new();
