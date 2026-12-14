@@ -4173,17 +4173,30 @@ mod tests {
             .take_while(|l| l.trim_start().starts_with("///"))
             .collect();
         assert!(doc.iter().any(|l| l.contains("Q-7")), "{doc:?}");
-        assert!(!sections.contains("bootstrap::MAX_VALIDITY_DAYS"));
+        assert!(!sections.contains("MAX_VALIDITY_DAYS"));
+        assert!(!include_str!("trust/bootstrap.rs").contains("MAX_CLIENT_CERTIFICATE_DAYS"));
 
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for file in ["docs/manual/upgrade.md", "CHANGELOG.md"] {
+        let words = |file: &str| {
             let text = std::fs::read_to_string(repo.join(file)).expect(file);
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(
-                text.contains("validity_days") && text.contains("to 90 or"),
-                "{file} names the refusal and the fix"
-            );
-        }
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let upgrade = words("docs/manual/upgrade.md");
+        assert!(
+            upgrade.contains(
+                "upgraded to 0.8.11 or later, lower `[client_ca] validity_days` to 90 or"
+            ) && upgrade.contains("the Server refuses a longer life at startup"),
+            "the upgrade page names the refusal and the fix"
+        );
+        let changelog = words("CHANGELOG.md");
+        let entry = changelog
+            .split("- **")
+            .find(|e| e.starts_with("The Server refuses a client certificate life above 90 days"))
+            .expect("the changelog's entry of the refusal");
+        assert!(
+            entry.contains("stops the Server at startup") && entry.contains("to 90 or less"),
+            "the entry names the refusal and the fix: {entry}"
+        );
     }
 
     /// The ML-DSA client CA takes the same `validity_days`, so a `[client_ca]` that names its

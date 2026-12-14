@@ -525,24 +525,31 @@ fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {
             .filter(|l| !l.trim_start().starts_with('#'))
             .collect::<Vec<_>>()
             .join("\n");
+        assert!(
+            !text.contains("InstallerSwitches"),
+            "{file} passes no switch to the .msi"
+        );
         for property in [
+            "INSTALLFOLDER",
             "ENDPOINT",
             "SELFUPDATE",
             "FLEETFILES",
             "BOOTSTRAPPASSWORDFILE",
-            "Custom",
         ] {
             assert!(!text.contains(property), "{file} sets no {property}");
         }
     }
     let manual = std::fs::read_to_string(repo().join("docs/manual/client-install-packages.md"))
         .expect("manual");
-    for line in [
-        r#"winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>""#,
-        r#"winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> SELFUPDATE=0""#,
-    ] {
-        assert!(manual.contains(line), "the manual shows {line}");
-    }
+    let enrolment = r#"winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>""#;
+    assert!(manual.contains(enrolment), "the manual shows {enrolment}");
+    assert!(
+        manual.lines().any(
+            |l| l.contains(r#"winget install OpAMPFleet.Agent --custom ""#)
+                && l.contains("SELFUPDATE=0")
+        ),
+        "the manual passes SELFUPDATE=0 with --custom"
+    );
 }
 
 /// The proxy's password in the tests below, which no command line may hold.

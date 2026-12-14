@@ -577,8 +577,6 @@ These tests carry `Verifies: CLT-install-and-uninstall`.
   [`crates/fleet-agent/src/service/manager/mod.rs`](../../crates/fleet-agent/src/service/manager/mod.rs),
   with a fake manager that records its calls where a test stops or deregisters:
   - `an_uninstall_without_purge_deletes_nothing` (clause 23);
-  - `a_purge_asks_nothing` (clause 27): neither the program's entry nor a service manager reads
-    standard input;
   - `a_purge_removes_both_roots_after_deregistering` (clause 24);
   - `a_purge_stops_both_services_before_it_deregisters` (clause 24);
   - `a_purge_whose_stop_fails_deregisters_and_removes_nothing` (clause 24);
@@ -594,6 +592,8 @@ These tests carry `Verifies: CLT-install-and-uninstall`.
   - `a_purge_refuses_a_data_root_without_a_configuration_or_state` (clause 28);
   - `a_purge_refuses_a_layout_root_the_registration_does_not_name` (clause 28);
   - `a_refused_purge_stops_nothing_and_names_its_reason` (clause 29).
+- In the same file, without a manager: `a_purge_asks_nothing` (clause 27). Neither the program's
+  entry, nor a service manager, nor the layout reads standard input or prompts.
 - In [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs),
   on Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 24, 26 and 30).
 

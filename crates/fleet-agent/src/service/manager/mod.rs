@@ -2802,8 +2802,9 @@ mod tests {
     }
 
     /// `--purge` asks nothing, on a terminal or without one: neither the program's entry, where
-    /// `service uninstall` runs, nor the service managers it purges through read standard input
-    /// or look for a terminal on it (CLT-install-and-uninstall §27).
+    /// `service uninstall` runs, nor the service managers it stops and deregisters through, nor
+    /// the layout whose roots it removes, read standard input, look for a terminal on it, or prompt
+    /// through the prompt library of `config init` (CLT-install-and-uninstall §27).
     /// Verifies: CLT-install-and-uninstall
     #[test]
     fn a_purge_asks_nothing() {
@@ -2814,6 +2815,9 @@ mod tests {
             "service/manager/systemd.rs",
             "service/manager/launchd.rs",
             "service/manager/scm.rs",
+            "service/mod.rs",
+            "service/layout.rs",
+            "service/windows.rs",
         ] {
             let text = std::fs::read_to_string(src.join(file)).expect(file);
             // Spelled in two halves, so this test's own text is no match.
@@ -2821,6 +2825,10 @@ mod tests {
                 concat!("std", "in()"),
                 concat!("read", "_line("),
                 concat!("is_terminal(&std::io::", "stdin"),
+                concat!("dial", "oguer"),
+                concat!(".inter", "act("),
+                concat!(".inter", "act_text("),
+                concat!(".inter", "act_opt("),
             ] {
                 assert!(!text.contains(asks), "{file} holds {asks}");
             }
