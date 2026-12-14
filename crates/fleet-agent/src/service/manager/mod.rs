@@ -2801,6 +2801,32 @@ mod tests {
         }
     }
 
+    /// `--purge` asks nothing, on a terminal or without one: neither the program's entry, where
+    /// `service uninstall` runs, nor the service managers it purges through read standard input
+    /// or look for a terminal on it (CLT-install-and-uninstall §27).
+    /// Verifies: CLT-install-and-uninstall
+    #[test]
+    fn a_purge_asks_nothing() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for file in [
+            "main.rs",
+            "service/manager/mod.rs",
+            "service/manager/systemd.rs",
+            "service/manager/launchd.rs",
+            "service/manager/scm.rs",
+        ] {
+            let text = std::fs::read_to_string(src.join(file)).expect(file);
+            // Spelled in two halves, so this test's own text is no match.
+            for asks in [
+                concat!("std", "in()"),
+                concat!("read", "_line("),
+                concat!("is_terminal(&std::io::", "stdin"),
+            ] {
+                assert!(!text.contains(asks), "{file} holds {asks}");
+            }
+        }
+    }
+
     /// `--purge` removes the layout root and the data root, with everything in them, once the
     /// service is deregistered, and not before
     /// (CLT-install-and-uninstall §24).

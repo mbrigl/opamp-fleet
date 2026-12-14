@@ -4156,6 +4156,36 @@ mod tests {
         assert_eq!(config.client_ca.expect("[client_ca]").validity_days, 90);
     }
 
+    /// The bound is one constant of its own: it cites Q-7 and is written out, not taken from the
+    /// bootstrap certificate's cap, whose reason is another. The upgrade notes of the manual and
+    /// the changelog name the refusal and the fix (SEC-enrolment-bootstrap-or-token §22, §23).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7
+    #[test]
+    fn the_client_certificate_bound_is_its_own_constant_and_the_upgrade_names_it() {
+        assert_eq!(crate::trust::sections::MAX_CLIENT_CERTIFICATE_DAYS, 90);
+        let sections = include_str!("trust/sections.rs");
+        let at = sections
+            .find("pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;")
+            .expect("the constant, written out");
+        let doc: Vec<&str> = sections[..at]
+            .lines()
+            .rev()
+            .take_while(|l| l.trim_start().starts_with("///"))
+            .collect();
+        assert!(doc.iter().any(|l| l.contains("Q-7")), "{doc:?}");
+        assert!(!sections.contains("bootstrap::MAX_VALIDITY_DAYS"));
+
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for file in ["docs/manual/upgrade.md", "CHANGELOG.md"] {
+            let text = std::fs::read_to_string(repo.join(file)).expect(file);
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(
+                text.contains("validity_days") && text.contains("to 90 or"),
+                "{file} names the refusal and the fix"
+            );
+        }
+    }
+
     /// The ML-DSA client CA takes the same `validity_days`, so a `[client_ca]` that names its
     /// ML-DSA pair holds the same bound.
     /// Verifies: SEC-enrolment-bootstrap-or-token, Q-7

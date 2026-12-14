@@ -1238,7 +1238,12 @@ Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token, Q-7`:
   `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued
   (clauses 19, 21);
 - in `crates/fleet-server/src/trust/ca.rs`, in the test build, which carries `post-quantum`, that
-  the same holds for an ML-DSA-65 client certificate (clauses 20, 21).
+  the same holds for an ML-DSA-65 client certificate (clauses 20, 21);
+- in `crates/fleet-server/src/config.rs`,
+  `the_client_certificate_bound_is_its_own_constant_and_the_upgrade_names_it`: the bound is a
+  constant written out that cites Q-7 and takes nothing from the bootstrap certificate's cap, and
+  the upgrade page of the manual and the changelog name `validity_days` and the fix (clauses 22,
+  23).
 
 **Not mechanically decidable:** review holds the following (clauses 6, 7 and 8):
 

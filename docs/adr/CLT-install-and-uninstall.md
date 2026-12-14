@@ -515,7 +515,8 @@ These tests carry `Verifies: CLT-install-and-uninstall`.
   - `endpoint_and_its_companions_pass_on_to_service_install` (clause 5);
   - `companions_without_an_endpoint_are_refused_before_any_download` (clause 5);
   - `the_rendered_script_names_its_release_and_runs_only_on_its_last_line` (clauses 1 and 10);
-  - `the_winget_manifest_carries_every_required_field_and_the_msi_identity` (clauses 16 and 17).
+  - `the_winget_manifest_carries_every_required_field_and_the_msi_identity` (clauses 16 to 18):
+    the manifest's fields set no property of the `.msi`, and the manual shows `--custom`.
 - In [`install_script_windows.rs`](../../crates/fleet-tools/tests/install_script_windows.rs):
   - `the_rendered_script_names_the_release_and_its_checksum` (clause 6);
   - `the_body_is_one_function_called_on_the_last_line` (clause 10);
@@ -576,6 +577,8 @@ These tests carry `Verifies: CLT-install-and-uninstall`.
   [`crates/fleet-agent/src/service/manager/mod.rs`](../../crates/fleet-agent/src/service/manager/mod.rs),
   with a fake manager that records its calls where a test stops or deregisters:
   - `an_uninstall_without_purge_deletes_nothing` (clause 23);
+  - `a_purge_asks_nothing` (clause 27): neither the program's entry nor a service manager reads
+    standard input;
   - `a_purge_removes_both_roots_after_deregistering` (clause 24);
   - `a_purge_stops_both_services_before_it_deregisters` (clause 24);
   - `a_purge_whose_stop_fails_deregisters_and_removes_nothing` (clause 24);

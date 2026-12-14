@@ -391,8 +391,9 @@ fn the_rendered_script_names_its_release_and_runs_only_on_its_last_line() {
 }
 
 /// The three winget files carry every field the 1.28.0 schema requires, the `.msi`'s identity as
-/// its `.wxs` states it, and the URL and checksum of the release's `.msi`
-/// (CLT-install-and-uninstall §16, §17, CLT-install-and-uninstall §18).
+/// its `.wxs` states it, and the URL and checksum of the release's `.msi`. The manifest sets no
+/// property of the `.msi`, and the manual passes them with `--custom`: an enrolment's three, and
+/// `SELFUPDATE=0` (CLT-install-and-uninstall §16 to §18).
 // Verifies: CLT-install-and-uninstall
 #[test]
 fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {
@@ -512,6 +513,36 @@ fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {
     );
     assert!(wxs.contains(&format!("<Package Name=\"{name}\"")), "{name}");
     assert_eq!(field(&locale, "License").as_deref(), Some("Apache-2.0"));
+
+    for file in [
+        "OpAMPFleet.Agent.yaml",
+        "OpAMPFleet.Agent.installer.yaml",
+        "OpAMPFleet.Agent.locale.en-US.yaml",
+    ] {
+        // The fields alone: a comment of the manifest may name `--custom` for a reader.
+        let text: String = read(file)
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for property in [
+            "ENDPOINT",
+            "SELFUPDATE",
+            "FLEETFILES",
+            "BOOTSTRAPPASSWORDFILE",
+            "Custom",
+        ] {
+            assert!(!text.contains(property), "{file} sets no {property}");
+        }
+    }
+    let manual = std::fs::read_to_string(repo().join("docs/manual/client-install-packages.md"))
+        .expect("manual");
+    for line in [
+        r#"winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>""#,
+        r#"winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> SELFUPDATE=0""#,
+    ] {
+        assert!(manual.contains(line), "the manual shows {line}");
+    }
 }
 
 /// The proxy's password in the tests below, which no command line may hold.
