@@ -204,7 +204,8 @@ these too. [`CHANGELOG.md`](../../CHANGELOG.md) has each with its *What to do*:
 
 This part takes a fleet whose Server and Clients run a 0.5 release to 0.8.11, in one pass, and
 [On the way to 0.8.11](#on-the-way-to-0811) lists what changed after 0.7 that it meets too. The
-Server goes first, then the Clients, which update themselves from it. No release in between is
+Server goes to 0.8.11 first, then the Clients, which update themselves from it; "this Server"
+below is that 0.8.11. From there both go on to this release. No release in between is
 needed: a 0.5 Client and 0.8.11 speak the same protocol, over the same TLS 1.3 with the same
 client certificates, and agree on the package offer, the download path, the package signature and
 the renewal proof. A 0.5.2 Client takes the `supervisor` Package of 0.8.11 as it took any other,
