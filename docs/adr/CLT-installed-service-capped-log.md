@@ -212,7 +212,7 @@ service and which native packages deliver. The program:
    - No version directory holds a compatibility link.
    - The loader reads no configuration file but the one it is given.
    - A missing `supervisor.toml` is handled as every missing configuration is. The Client comes up
-     on defaults, says so, and manages nothing. A `client.toml` beside it changes nothing.
+     on defaults, says so, and manages nothing.
    - The self-update refuses an artifact whose member is not `supervisor`. The host stays on the
      version it runs.
 

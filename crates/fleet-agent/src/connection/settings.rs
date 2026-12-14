@@ -502,7 +502,7 @@ mod tests {
 
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
-    fn apply_overrides_client_toml_where_the_server_spoke() {
+    fn apply_overrides_the_configuration_file_where_the_server_spoke() {
         let mut config = ClientConfig {
             endpoint: "ws://file/v1/opamp".to_string(),
             heartbeat_interval_secs: 30,

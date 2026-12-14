@@ -663,7 +663,9 @@ telemetry and measures to the destinations the Server offers.
       *Threats & Forbidden Actions*).
     - It refuses by name a `cert` with no key on disk to pair with.
     - It does not add `ca_cert` to the trust store, as the Baseline advises.
-    - It refuses `tls` and `proxy` and reports them by name.
+    - It refuses `tls` and `proxy` and reports them by name, for the reasons it refuses them on
+      the OpAMP settings
+      ([SEC-connection-settings-never-plaintext §8](SEC-connection-settings-never-plaintext.md)).
 
 40. **The Server offers destinations from a `[telemetry_offer]` section.**
     - The section holds `metrics_endpoint`, `traces_endpoint`, `logs_endpoint`, and one
