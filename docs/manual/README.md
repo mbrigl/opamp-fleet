@@ -12,7 +12,7 @@ is one machine, the Clients are all the others — so each half can be read on i
 | **[Client](client.md)** | run a managed host, from the start page with its diagram and defaults to one page per topic: [installing and removing](client-install.md), [native packages and scripts](client-install-packages.md), the [process account](client-process-account.md), [connecting and enrolment](client-connection.md), [why a client certificate](client-identity.md), [Supervisors](client-supervisors.md), [package updates](client-packages.md), the [self-update](client-self-update.md), [Gateway Mode](client-gateway.md), [logs, audit and telemetry](client-logging-audit.md), the [configuration reference](client-config-reference.md) and [troubleshooting](client-troubleshooting.md) |
 | **[Rollout walkthrough](rollout.md)** | both ends at once, end to end: build an artifact, sign it, upload it, aim it, and watch a Foreign Agent be installed and configured entirely from the Server |
 | **[Command-line tools](tools.md)** | get software into the fleet: fetch a known agent's release and hand it to the Server, or build, hash, and sign an artifact out of any program |
-| **[Upgrading](upgrade.md)** | take a fleet to this release: [from 0.8.8](upgrade.md#from-088-to-089), with what an operator notices and what to do, or [from 0.5](upgrade.md#from-05), in order: the Clients' files, the Server and its records, then the Clients' own update |
+| **[Upgrading](upgrade.md)** | take a fleet to this release, through 0.8.11 from 0.8.8 or earlier: [from 0.8.8](upgrade.md#from-088-to-089), with what an operator notices and what to do, [from 0.6 or 0.7](upgrade.md#from-06-or-07), or [from 0.5](upgrade.md#from-05), in order: the Clients' files, the Server and its records, then the Clients' own update |
 | **[Artifact documents](../artifacts/README.md)** | for maintainers: what each wrapped agent's artifact *is* — source, assets, integrity, repack, the delivered tree, and what the Client derives from it. One per wrapped agent |
 
 The two halves interlock in three places, and each is described on both sides: **authentication**
@@ -30,7 +30,8 @@ Agent gets, the Client decides *whether* it takes one at all).
 - **[`docs/CONFORMANCE.md`](../CONFORMANCE.md)** — how much of the OpAMP protocol each end
   implements, capability by capability, including what is deliberately missing.
 - **[`CHANGELOG.md`](../../CHANGELOG.md)** — what an upgrade needs edited or moved before it will
-  start. [Upgrading](upgrade.md) puts those steps in order, for a fleet on 0.8.8 and for one on 0.5.
+  start. [Upgrading](upgrade.md) puts those steps in order, for a fleet on 0.8.8, on 0.6 or 0.7,
+  and on 0.5.
 
 ## Before you start
 

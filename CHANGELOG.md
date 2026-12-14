@@ -96,7 +96,7 @@ carries a date once its tag exists.
   `update-marker.json` and writes no `update-outcome.json` for a rollback to 0.8.8. Every release
   from 0.5 to 0.8.8 leaves that marker. **What to do:** take a host still on 0.8.8 or earlier to a
   release from 0.8.9 to 0.8.11 first
-  ([Upgrading](docs/manual/upgrade.md#from-088-to-089)).
+  ([Upgrading](docs/manual/upgrade.md)).
 - **A Client no longer refuses to start when it finds a `client.toml` beside a missing
   `supervisor.toml`**
   ([CLT-installed-service-capped-log §8](docs/adr/CLT-installed-service-capped-log.md)). It comes

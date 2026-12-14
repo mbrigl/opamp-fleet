@@ -21,7 +21,8 @@ The page has four parts:
 - [From 0.6 or 0.7](#from-06-or-07): which steps of the next part such a fleet still takes, and
   what changed on the way to 0.8.11 that asks something of it.
 - [From 0.5](#from-05): a fleet on a 0.5 release, to 0.8.11 in one pass. Such a fleet passes
-  0.8.9 too, so the notes of the first two parts hold for it as well.
+  0.8.9 too, so the notes of the first two parts hold for it as well, and so does
+  [On the way to 0.8.11](#on-the-way-to-0811).
 
 [`CHANGELOG.md`](../../CHANGELOG.md) has every change with its own *What to do*. This page puts
 the ones a fleet meets in order, and links to the sections of this manual that describe each
@@ -157,10 +158,11 @@ hosts for a rollback before the stable channel takes the release.
 
 ## From 0.6 or 0.7
 
-A fleet on 0.6 or 0.7 takes the path of [From 0.5](#from-05) to 0.8.11: the Server first, then
-the Clients through a `supervisor` Package of 0.8.11, a canary channel first. Its Client writes
-the same `update-marker.json` as 0.5 and 0.8.8, so 0.8.11 commits or rolls it back alike. Most
-of that part's clean-up landed before 0.6, so a 0.6 or 0.7 fleet meets less of it.
+A fleet on 0.6 or 0.7 takes the path of [From 0.5](#from-05) to 0.8.11: the Server to 0.8.11
+first, then the Clients through a `supervisor` Package of 0.8.11, a canary channel first. From
+there both go on to this release. Its Client writes an `update-marker.json` that 0.8.11 reads as
+it reads one of 0.5 or 0.8.8, so 0.8.11 commits or rolls it back alike. Most of that part's
+clean-up landed before 0.6, so a 0.6 or 0.7 fleet meets less of it.
 
 **What it still takes from [From 0.5](#from-05):**
 
@@ -172,7 +174,9 @@ of that part's clean-up landed before 0.6, so a 0.6 or 0.7 fleet meets less of i
 - [4. Roll the new Client out](#4-roll-the-new-client-out), whole.
 - [5. After the update](#5-after-the-update), as it applies: the floor, which a 0.7.0 Client does
   not read; the Gateway's rate limit on 0.6 and 0.7.0; the systemd unit and the account of a host
-  first installed on 0.5.
+  first installed on 0.5; the `fleet.host.*` values of a certificate first issued before 0.5.5.
+- [What to try on a test host first](#what-to-try-on-a-test-host-first): the self-update and the
+  rollback, on a real state directory.
 
 **On 0.6 only**, from [1. Clean up the Clients' files](#1-clean-up-the-clients-files): rename a
 Supervisor whose directory would collide with the Client's own, and name a Collector's type where
@@ -180,11 +184,13 @@ it differs from its program's file name, both from 0.7.0. On 0.6.0 and 0.6.1, gi
 directory that is a link its real path, and restrict a Windows `supervisor_dir` outside the
 roots, both from 0.6.2.
 
-**What changed on the way to 0.8.11 that asks something before the upgrade.** A 0.5 fleet meets
+### On the way to 0.8.11
+
+What changed between 0.7 and 0.8.11 that asks something before the upgrade. A 0.5 fleet meets
 these too. [`CHANGELOG.md`](../../CHANGELOG.md) has each with its *What to do*:
 
-- **0.8.0, a Server on PostgreSQL:** back up the database, and stop the 0.7.1 Server before the
-  first instance of the new release starts. A 0.7.1 Server refuses the database afterwards, so
+- **0.8.0, a Server on PostgreSQL:** back up the database, and stop the old Server before the
+  first instance of the new release starts. A Server of 0.7.1 refuses the database afterwards, so
   going back needs the backup.
 - **0.8.3:** remove every `[attributes]` key in the `supervisor.` namespace from
   `supervisor.toml`, or the new Client does not start. On S3, lower `max_package_size_bytes` to
@@ -196,7 +202,8 @@ these too. [`CHANGELOG.md`](../../CHANGELOG.md) has each with its *What to do*:
 
 ## From 0.5
 
-This part takes a fleet whose Server and Clients run a 0.5 release to 0.8.11, in one pass. The
+This part takes a fleet whose Server and Clients run a 0.5 release to 0.8.11, in one pass, and
+[On the way to 0.8.11](#on-the-way-to-0811) lists what changed after 0.7 that it meets too. The
 Server goes first, then the Clients, which update themselves from it. No release in between is
 needed: a 0.5 Client and 0.8.11 speak the same protocol, over the same TLS 1.3 with the same
 client certificates, and agree on the package offer, the download path, the package signature and
@@ -249,8 +256,8 @@ the fleet takes these steps.
   once; and a Gateway reads the revocation list within a bound that holds the list of up to
   eight client CA certificates, so keep `client_ca_file` to eight or fewer.
 - **Get 0.8.11 and this release**, the one this manual comes with. The fleet passes 0.8.11,
-  whose Client still commits the update a 0.5 Client starts, and goes on to this release, which
-  holds what this page names, such as the floor. The Server runs from its container image
+  whose Client still commits the update a 0.5 Client starts, and goes on to this release. The
+  Server runs from its container image
   ([In a container](server.md#in-a-container)) or from a build. For the Clients, download
   `supervisor_<version>_<os>_<arch>.tar.gz` of every platform your fleet runs, and
   `opamp-fleetctl` for the machine that holds the signing key. Verify each download against the

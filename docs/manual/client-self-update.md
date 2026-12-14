@@ -192,10 +192,11 @@ has neither. A rollback to it:
 - earns no retry;
 - forgets the failed offer at its next restart, and installs the new version once more.
 
-A self-update that 0.8.8 starts writes `update-marker.json`. From 0.8.12 on, the new version does
-not read it: it starts with no probation, so it neither commits nor rolls back to 0.8.8, and the
-Server hears no outcome. Take a host on 0.8.8 to a release from 0.8.9 to 0.8.11 first, and from
-there to this one.
+A self-update that 0.8.8 or any earlier release starts writes `update-marker.json`. From 0.8.12
+on, the new version does not read it: it starts with no probation, so it neither commits nor
+rolls back, and the Server hears no outcome. Take a host on 0.8.8 or earlier to a release from
+0.8.9 to 0.8.11 first, and from there to this one
+([Upgrading](upgrade.md)).
 
 A version before 0.8.9 refuses keys it does not know, such as `probation_deadline_secs`. Remove them
 before taking a host back by hand. With a process account, see
