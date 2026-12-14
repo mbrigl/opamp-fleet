@@ -40,9 +40,8 @@ afterwards.
 
 The binaries are built with the feature for a release. `.github/workflows/release.yml` passes
 `--features post-quantum` to `fleet-agent`, `fleet-tools` and `fleet-server`, and its SBOM runs
-name four features in `PQ=`: those of `fleet-core`, `fleet-agent`, `fleet-server` and
-`fleet-tools`. `scripts/check-release-build.sh` and `scripts/check-glibc-floor.sh` build the same
-way.
+name those three features in `PQ=`. `scripts/check-release-build.sh` and
+`scripts/check-glibc-floor.sh` build the same way.
 
 ### The libraries
 
