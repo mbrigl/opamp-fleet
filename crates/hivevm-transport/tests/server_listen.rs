@@ -209,7 +209,7 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
         use std::io::Read as _;
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca).expect("root");
-        let config = rustls::ClientConfig::builder()
+        let config = hivevm_tls::client_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         let name = ServerName::try_from("localhost").expect("name");

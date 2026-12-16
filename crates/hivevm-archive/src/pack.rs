@@ -219,7 +219,7 @@ mod tests {
         ));
         assert!(matches!(
             unpacked(&sealed, Some("wrong")),
-            Err(crate::ArchiveError::WrongKey(_))
+            Err(crate::ArchiveError::WrongKey)
         ));
     }
 

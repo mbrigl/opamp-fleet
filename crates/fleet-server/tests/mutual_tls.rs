@@ -4924,7 +4924,7 @@ async fn operator_peer_reading_nothing(
     for certificate in hivevm_tls::certificates(served.ca_pem.as_bytes()).expect("CA") {
         roots.add(certificate).expect("root");
     }
-    let config = rustls::ClientConfig::builder()
+    let config = hivevm_tls::client_builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     let requests = requests.to_vec();

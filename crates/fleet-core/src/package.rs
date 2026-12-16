@@ -67,8 +67,7 @@ pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
 pub const ARCHIVE_KEY_REQUIRED: &str =
     "the archive is encrypted; set [packages] archive_key in supervisor.toml";
 
-/// What both programs say of an archive the key does not open, or a damaged one; a reason the
-/// archive gave follows in parentheses.
+/// What both programs say of an archive the key does not open, or a damaged one.
 pub const ARCHIVE_KEY_WRONG: &str =
     "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
 

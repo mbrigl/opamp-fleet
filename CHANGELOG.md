@@ -15,7 +15,18 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
-## [0.8.14]
+## [0.8.15]
+
+### Changed
+
+- **The 7z reader takes up `sevenz-rust2` 0.28**
+  ([PKG-signed-packages-and-delivery §54](docs/adr/PKG-signed-packages-and-delivery.md)). It checks
+  the CRC that 7-Zip and earlier releases of `opamp-fleetctl` store for an encrypted header, so a
+  wrong `[packages] archive_key` is still named as one, without the reader's own complaint in
+  parentheses behind it. It also refuses some malformed `.7z` artifacts that 0.27 took, such as a
+  block whose inner coder declares far more output than the block. **What to do:** nothing.
+
+## [0.8.14] - 2026-12-14
 
 ### Fixed
 

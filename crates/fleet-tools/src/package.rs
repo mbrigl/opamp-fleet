@@ -516,8 +516,7 @@ fn unpack_error(error: archive::ArchiveError) -> String {
     use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     match error {
         archive::ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
-        archive::ArchiveError::WrongKey(None) => ARCHIVE_KEY_WRONG.to_string(),
-        archive::ArchiveError::WrongKey(Some(reason)) => format!("{ARCHIVE_KEY_WRONG} ({reason})"),
+        archive::ArchiveError::WrongKey => ARCHIVE_KEY_WRONG.to_string(),
         other => crate::error::with_causes(&other),
     }
 }
