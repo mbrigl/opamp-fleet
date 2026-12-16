@@ -72,13 +72,9 @@ pub enum ArchiveError {
     /// The `.7z` is encrypted, and no key was given.
     #[error("the archive is encrypted, and no key was given")]
     KeyRequired,
-    /// The key given does not open the `.7z`, or the archive is damaged. Carries the reader's own
-    /// complaint where the failure did not say "wrong key" itself.
-    #[error(
-        "cannot open the archive — the key is wrong, or the archive is damaged{}",
-        .0.as_ref().map(|e| format!(" ({e})")).unwrap_or_default()
-    )]
-    WrongKey(Option<String>),
+    /// The key given does not open the `.7z`, or the archive is damaged.
+    #[error("cannot open the archive — the key is wrong, or the archive is damaged")]
+    WrongKey,
     /// A `.zip` member is encrypted. Encryption is the `.7z`'s, so a `.zip` is taken unencrypted.
     #[error(
         "the archive holds an encrypted member ({0:?}) — an encrypted artifact is a .7z, not a zip"
@@ -1188,13 +1184,6 @@ fn zip_error(e: zip::result::ZipError) -> ArchiveError {
 
 /// Opens the `.7z` at `archive` with `key`, naming the two failures an operator actually causes —
 /// no key, or the wrong one — as such rather than as a codec complaint.
-///
-/// A wrong key does not always fail as one. `sevenz-rust2` 0.27 checks no CRC over the header it
-/// decrypts: 7-Zip writes that CRC in the substreams info, and the crate reads it only from the
-/// folder. About one wrong key in four thousand decrypts the header to bytes that decompress
-/// without an error, and the crate then reports a broken header instead of a bad password. So a
-/// failure with a key is tried once more without one. An archive that then asks for a key has an
-/// encrypted header, and the key given does not open it.
 fn open_7z(
     archive: &Path,
     key: Option<&str>,
@@ -1202,16 +1191,7 @@ fn open_7z(
     let password = key.map(sevenz_rust2::Password::from).unwrap_or_default();
     sevenz_rust2::ArchiveReader::open(archive, password).map_err(|e| match e {
         sevenz_rust2::Error::PasswordRequired => ArchiveError::KeyRequired,
-        sevenz_rust2::Error::MaybeBadPassword(_) => ArchiveError::WrongKey(None),
-        ref e
-            if key.is_some()
-                && matches!(
-                    sevenz_rust2::ArchiveReader::open(archive, Default::default()),
-                    Err(sevenz_rust2::Error::PasswordRequired)
-                ) =>
-        {
-            ArchiveError::WrongKey(Some(e.to_string()))
-        }
+        sevenz_rust2::Error::MaybeBadPassword(_) => ArchiveError::WrongKey,
         other => ArchiveError::unreadable("cannot read the archive", other),
     })
 }
@@ -1601,22 +1581,12 @@ mod tests {
     /// Builds a `.7z`, encrypted when a key is given — the shape an operator produces for an
     /// artifact that must not be readable wherever it is stored.
     fn seven_z(dir: &Path, members: &[(&str, &[u8])], key: Option<&str>) -> std::path::PathBuf {
-        let aes = key.map(|key| {
-            sevenz_rust2::encoder_options::AesEncoderOptions::new(sevenz_rust2::Password::from(key))
-        });
-        seven_z_with(dir, members, aes)
-    }
-
-    /// Builds a `.7z` encrypted with the given AES options, the salt and IV included, when there
-    /// are any.
-    fn seven_z_with(
-        dir: &Path,
-        members: &[(&str, &[u8])],
-        aes: Option<sevenz_rust2::encoder_options::AesEncoderOptions>,
-    ) -> std::path::PathBuf {
         let path = dir.join("release.7z");
         let mut writer = sevenz_rust2::ArchiveWriter::create(&path).expect("create");
-        if let Some(aes) = aes {
+        if let Some(key) = key {
+            let aes = sevenz_rust2::encoder_options::AesEncoderOptions::new(
+                sevenz_rust2::Password::from(key),
+            );
             writer.set_content_methods(vec![aes.into(), sevenz_rust2::EncoderMethod::LZMA2.into()]);
         }
         for (name, content) in members {
@@ -1677,45 +1647,51 @@ mod tests {
 
         let mut out = File::create(dir.path().join("out3")).expect("create");
         let err = extract_7z(&archive, "otelcol", &mut out, Some("wrong")).expect_err("wrong key");
-        assert!(matches!(err, ArchiveError::WrongKey(_)), "{err}");
+        assert!(matches!(err, ArchiveError::WrongKey), "{err}");
     }
 
-    /// A wrong key fails as a wrong key even where `sevenz-rust2` reports a broken header. The
-    /// crate checks no CRC over the header it decrypts, so about one wrong key in four thousand
-    /// decrypts it to bytes that decompress without an error. With this salt and IV, found by
-    /// search, the key `wrong` is one of them. Without the second open of `open_7z`, the Client
-    /// would tell an operator with the wrong key that the archive is broken.
+    /// A wrong key fails as a wrong key even where it decrypts the header to bytes that decompress
+    /// without an error, as about one in four thousand does. Only the CRC over the header tells
+    /// that noise from a broken archive. 7-Zip, and `sevenz-rust2` up to 0.27, store that CRC in
+    /// the substreams info, where the crate checks it since 0.28.
+    ///
+    /// The archive is one that 0.27 wrote, because the writer of 0.28 stores the CRC in the block,
+    /// which 0.27 checked already. It holds `otelcol` under the key `s3cr3t`, with a salt and an IV
+    /// found by search, so that the key `wrong` decrypts its header to such bytes.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_wrong_key_that_decrypts_the_header_to_noise_is_named_a_wrong_key() {
+        #[rustfmt::skip]
+        const WRITTEN_BY_0_27: &[u8] = &[
+            0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x04, 0x3f, 0x0b, 0x55, 0x2f, 0x60, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x8d, 0x5f, 0x3b, 0x00, 0xe7, 0x7c, 0xd0, 0x10, 0x07, 0x04, 0x6f, 0x54, 0x67, 0x43,
+            0x2d, 0x0f, 0x2b, 0x91, 0x46, 0x00, 0xe3, 0x82, 0x35, 0x81, 0x43, 0xa3, 0x71, 0x12,
+            0xbe, 0x99, 0x9f, 0x51, 0xa2, 0x0d, 0x55, 0x5c, 0x7b, 0xc4, 0xfa, 0x3a, 0xb7, 0x74,
+            0x0a, 0x0a, 0x67, 0x2a, 0x36, 0xa9, 0xdb, 0x1c, 0xaf, 0x40, 0x82, 0x43, 0x7f, 0x38,
+            0xa1, 0x10, 0xca, 0xf2, 0x9c, 0xb8, 0x69, 0x83, 0x13, 0x2f, 0x89, 0xb4, 0x74, 0x12,
+            0x06, 0xc6, 0x13, 0x21, 0xf0, 0x64, 0x73, 0x2f, 0x2a, 0x55, 0x00, 0x92, 0x7d, 0x5b,
+            0x20, 0xdd, 0xbc, 0xe1, 0x87, 0x30, 0x4a, 0xf7, 0x2d, 0x25, 0xf8, 0xe0, 0x19, 0x10,
+            0x4f, 0x77, 0x17, 0x06, 0x10, 0x01, 0x09, 0x50, 0x0a, 0x01, 0x51, 0x78, 0x69, 0xd8,
+            0x00, 0x07, 0x0b, 0x01, 0x00, 0x02, 0x24, 0x06, 0xf1, 0x07, 0x01, 0x22, 0xc8, 0xff,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xb2, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x23, 0x03, 0x01, 0x01, 0x05, 0x5d, 0x00, 0x00, 0x80, 0x00,
+            0x01, 0x00, 0x0c, 0x4b, 0x65, 0x00, 0x08, 0x0a, 0x01, 0xea, 0xc2, 0xcc, 0xd0, 0x00,
+            0x00,
+        ];
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut aes = sevenz_rust2::encoder_options::AesEncoderOptions::new(
-            sevenz_rust2::Password::from("s3cr3t"),
-        );
-        aes.salt = [0; 16];
-        aes.iv = [0; 16];
-        aes.iv[..4].copy_from_slice(&5298u32.to_le_bytes());
-        let archive = seven_z_with(dir.path(), &[("otelcol", b"the-program")], Some(aes));
-
-        // The case this test decides: the crate itself misnames the wrong key. Once a release of
-        // the crate names it, this fails, and the second open in `open_7z` can go. It fails, too,
-        // when a release of the crate encodes the header otherwise, so that this IV decrypts it to
-        // other noise: whoever takes that release searches a new IV or drops this test.
-        let crate_says =
-            sevenz_rust2::ArchiveReader::open(&archive, sevenz_rust2::Password::from("wrong"))
-                .err()
-                .expect("the wrong key does not open it");
-        assert!(
-            !matches!(crate_says, sevenz_rust2::Error::MaybeBadPassword(_)),
-            "{crate_says:?}"
-        );
+        let archive = dir.path().join("release.7z");
+        std::fs::write(&archive, WRITTEN_BY_0_27).expect("write");
 
         let mut out = File::create(dir.path().join("out")).expect("create");
         let err = extract_7z(&archive, "otelcol", &mut out, Some("wrong")).expect_err("wrong key");
-        assert!(matches!(err, ArchiveError::WrongKey(_)), "{err}");
+        assert!(matches!(err, ArchiveError::WrongKey), "{err}");
 
-        let mut out = File::create(dir.path().join("out2")).expect("create");
+        let out_path = dir.path().join("out2");
+        let mut out = File::create(&out_path).expect("create");
         extract_7z(&archive, "otelcol", &mut out, Some("s3cr3t")).expect("the right key opens it");
+        assert_eq!(std::fs::read(&out_path).expect("read"), b"the-program");
     }
 
     #[test]
