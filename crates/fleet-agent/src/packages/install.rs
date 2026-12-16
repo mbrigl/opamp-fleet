@@ -81,8 +81,7 @@ pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
     use hivevm_archive::ArchiveError;
     match error {
         ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
-        ArchiveError::WrongKey(None) => ARCHIVE_KEY_WRONG.to_string(),
-        ArchiveError::WrongKey(Some(reason)) => format!("{ARCHIVE_KEY_WRONG} ({reason})"),
+        ArchiveError::WrongKey => ARCHIVE_KEY_WRONG.to_string(),
         ArchiveError::EncryptedZipMember(name) => format!(
             "the archive holds an encrypted member ({name:?}) — an encrypted artifact is a .7z with \
              [packages] archive_key, not a zip"
@@ -142,17 +141,12 @@ mod tests {
     fn a_key_fault_names_the_archive_key_setting() {
         for error in [
             ArchiveError::KeyRequired,
-            ArchiveError::WrongKey(None),
-            ArchiveError::WrongKey(Some("bad header".into())),
+            ArchiveError::WrongKey,
             ArchiveError::EncryptedZipMember("bin/app".into()),
         ] {
             let message = unpack_error(error);
             assert!(message.contains("[packages] archive_key"), "{message}");
         }
-        assert!(
-            unpack_error(ArchiveError::WrongKey(Some("bad header".into())))
-                .ends_with("(bad header)")
-        );
         let other = ArchiveError::Refused("a member climbs out".into());
         let text = other.to_string();
         assert_eq!(unpack_error(other), text);

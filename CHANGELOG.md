@@ -17,6 +17,13 @@ carries a date once its tag exists.
 
 ## [0.8.14]
 
+### Changed
+
+- **The 7z reader takes up `sevenz-rust2` 0.28**
+  ([PKG-signed-packages-and-delivery §54](docs/adr/PKG-signed-packages-and-delivery.md)). It checks
+  the CRC over an encrypted header itself, so a wrong `[packages] archive_key` is still named as
+  one, now without the reader's own complaint in parentheses behind it. **What to do:** nothing.
+
 ### Fixed
 
 - **A Gateway restarted while it starts opens its store and carries its Agents.** New connection
