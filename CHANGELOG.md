@@ -26,6 +26,14 @@ carries a date once its tag exists.
   parentheses behind it. It also refuses some malformed `.7z` artifacts that 0.27 took, such as a
   block whose inner coder declares far more output than the block. **What to do:** nothing.
 
+- **The Server and a Gateway no longer offer P-384 for the TLS key exchange**
+  ([SEC-post-quantum-hybrid §11](docs/adr/SEC-post-quantum-hybrid.md)). `rustls` 0.23.49 would
+  otherwise choose P-384 for every peer that offers it without X25519MLKEM768, at the cost of a
+  HelloRetryRequest. Such a peer gets X25519 or P-256, whichever it lists first. A peer that offers
+  P-384 alone can no longer connect. The Client and `opamp-fleetctl` still offer P-384, and P-384
+  certificates verify as before. **What to do:** nothing, unless a foreign agent, a browser or a
+  proxy in front of the Server is restricted to P-384; allow it X25519 or P-256.
+
 ## [0.8.14] - 2026-12-14
 
 ### Fixed

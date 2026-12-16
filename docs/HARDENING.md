@@ -398,14 +398,15 @@ signature is Agent specific — so no step breaks the specification; what limits
 the peers support. It goes in three steps, each hybrid so a classical peer still connects:
 
 1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
-   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). A build with the
-   `post-quantum` feature, every release artifact among them, offers the hybrid first on every
-   connection built from `hivevm_tls::provider()`, and X25519, P-256 and P-384 beside it; a
-   classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
-   P-256 or P-384 with one, as before. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and
-   AVX2 code is formally verified, its NEON code is not, so every aarch64 build takes the portable
-   code by a setting in `.cargo/config.toml`; constant time is best-effort, and the crate is not
-   independently audited. X25519 and everything else stay on ring. Nothing requires the hybrid;
+   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). A build with the `post-quantum`
+   feature, every release artifact among them, offers the hybrid first on every connection built
+   from `hivevm_tls::provider()`, and X25519, P-256 and P-384 beside it, a server without P-384; a
+   classical peer that takes X25519 connects without a HelloRetryRequest. A server that takes only
+   P-256 or P-384 costs this project's client one, as before; a client that offers only P-384 is
+   refused. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and AVX2 code is formally
+   verified, its NEON code is not, so every aarch64 build takes the portable code by a setting in
+   `.cargo/config.toml`; constant time is best-effort, and the crate is not independently audited.
+   X25519 and everything else stay on ring. Nothing requires the hybrid;
 2. the package and floor signatures as Ed25519 together with ML-DSA-65 — **taken**
    ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). A host whose
    `supervisor.toml` names both keys, from its first install through the fleet's files or by an
