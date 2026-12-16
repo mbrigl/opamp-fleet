@@ -503,7 +503,7 @@ mod tests {
 
     /// The plain X25519 share beside the hybrid one spares a classical server the
     /// HelloRetryRequest.
-    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_with_the_feature_and_a_classical_server_negotiate_x25519_without_a_retry() {
         let (client, server) =
@@ -513,7 +513,7 @@ mod tests {
         assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
     }
 
-    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_classical_client_and_a_server_with_the_feature_negotiate_x25519() {
         let (client, server) =
@@ -524,7 +524,7 @@ mod tests {
     }
 
     /// A client gets the hybrid wherever it lists it.
-    /// Verifies: SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_that_lists_the_hybrid_last_still_gets_it() {
         let client = offering(
@@ -536,7 +536,7 @@ mod tests {
     }
 
     /// Between X25519 and P-256, the client's order decides.
-    /// Verifies: SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_classical_client_gets_the_first_it_lists_of_x25519_and_p256() {
         for (groups, taken) in [
@@ -549,7 +549,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_that_offers_p384_alone_is_refused() {
         let client = offering(&[SECP384R1], crate::provider());
@@ -560,7 +560,7 @@ mod tests {
     }
 
     /// Our client still reaches a foreign server that takes P-384 alone.
-    /// Verifies: SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_reaches_a_server_that_offers_p384_alone() {
         let server = offering(&[SECP384R1], crate::provider());

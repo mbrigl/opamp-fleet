@@ -60,7 +60,7 @@ pub const fn offers_x25519mlkem768() -> bool {
 /// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
 /// handing every other key to `ring`.
 // DEV-ten-crates-drivers-apart; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
-// §11; SEC-post-quantum-hybrid §32; SEC-server-offers-no-p384 §2.
+// §11; SEC-post-quantum-hybrid §32.
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
@@ -125,7 +125,7 @@ pub fn install_ring_provider() {
 /// A rustls server takes P-384 before X25519 since 0.23.49, whatever the client prefers. That costs
 /// a client without the hybrid a HelloRetryRequest, and the server six times the time. A client
 /// keeps P-384, for a server that takes nothing else.
-// SEC-server-offers-no-p384 §1.
+// SEC-post-quantum-hybrid §11.
 #[must_use]
 pub fn server_builder() -> rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier> {
     let mut provider = provider();
@@ -399,7 +399,7 @@ mod tests {
 
     /// A default build offers ring's groups alone and no hybrid, and answers so: a client X25519,
     /// P-256 and P-384, a server the first two.
-    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_offers_no_hybrid_group() {
@@ -448,7 +448,7 @@ mod tests {
 
     /// A build with the feature offers the hybrid first, and ring's groups beside it, a server
     /// without P-384.
-    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
+    /// Verifies: SEC-post-quantum-hybrid
     #[cfg(feature = "post-quantum")]
     #[test]
     fn a_build_with_the_feature_offers_the_hybrid_first_and_x25519_beside_it() {

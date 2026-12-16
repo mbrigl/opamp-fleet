@@ -1,9 +1,9 @@
 # SEC-post-quantum-hybrid: A `post-quantum` build adds ML-KEM to the key exchange and ML-DSA-65 to signatures and chains
 
-- **Status:** ⚪ superseded by [SEC-server-offers-no-p384](SEC-server-offers-no-p384.md)
-- **Date:** 2026-12-12
+- **Status:** 🟢 accepted
+- **Date:** 2026-12-16
 - **Deciders:** Markus Brigl
-- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate and every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/hivevm-tls/` and `crates/hivevm-pki/` with and without the feature, the key exchange groups, signature verification algorithms, key provider and certificate choice of `hivevm_tls` in `crates/hivevm-tls/src/lib.rs`, `crates/hivevm-tls/src/x25519_mlkem768.rs`, `crates/hivevm-tls/src/ml_dsa.rs` and `crates/hivevm-tls/src/client.rs`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-opamp-connect/src/client/connection.rs`, the CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material and listeners in `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server/src/stores/postgres/enrolment.rs` and `crates/fleet-server/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, `pki status` and the certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and the floors in `crates/fleet-server/src/domain/floors.rs` with their stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api/packages.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[tls]`, `[client_ca]` and `[packages]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Packages and Enrolments tabs of `crates/fleet-server/static/index.html`, the Client's package and self-update checks and floors in `crates/fleet-agent/src/packages/`, the `[packages]` and `[gateway.tls]` sections of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs` and its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener, admission, fetches and floor routes in `crates/fleet-agent/src/gateway/`, the signing files, the `package keygen`, `package sign` and `package floor` commands and the `pki` commands and fleet files of `crates/fleet-tools/`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, the `LIBCRUX_DISABLE_SIMD128` setting of `.cargo/config.toml`, `deny.toml` and its `[graph] targets`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the workflows that build and release the binaries with the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, the structural test `crates/fleet-core/tests/dependency_direction.rs`, and every document that names the TLS key exchange, tells an operator how to make, distribute or check a package signing key, or how a host or a Gateway moves to ML-DSA certificates and the classical client CA is retired
+- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate and every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/hivevm-tls/` and `crates/hivevm-pki/` with and without the feature, the key exchange groups, signature verification algorithms, key provider and certificate choice of `hivevm_tls` in `crates/hivevm-tls/src/lib.rs`, `crates/hivevm-tls/src/x25519_mlkem768.rs`, `crates/hivevm-tls/src/ml_dsa.rs` and `crates/hivevm-tls/src/client.rs`, every rustls server configuration of production code under `crates/`, the `rustls` version in `Cargo.lock` and `fuzz/Cargo.lock`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-opamp-connect/src/client/connection.rs`, the CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material and listeners in `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server/src/stores/postgres/enrolment.rs` and `crates/fleet-server/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, `pki status` and the certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and the floors in `crates/fleet-server/src/domain/floors.rs` with their stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api/packages.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[tls]`, `[client_ca]` and `[packages]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Packages and Enrolments tabs of `crates/fleet-server/static/index.html`, the Client's package and self-update checks and floors in `crates/fleet-agent/src/packages/`, the `[packages]` and `[gateway.tls]` sections of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs` and its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener, admission, fetches and floor routes in `crates/fleet-agent/src/gateway/`, the signing files, the `package keygen`, `package sign` and `package floor` commands and the `pki` commands and fleet files of `crates/fleet-tools/`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, the `LIBCRUX_DISABLE_SIMD128` setting of `.cargo/config.toml`, `deny.toml` and its `[graph] targets`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the workflows that build and release the binaries with the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, the structural test `crates/fleet-core/tests/dependency_direction.rs`, and every document that names the TLS key exchange, tells an operator how to make, distribute or check a package signing key, or how a host or a Gateway moves to ML-DSA certificates and the classical client CA is retired
 
 ## Context
 
@@ -58,10 +58,17 @@ name those three features in `PQ=`. `scripts/check-release-build.sh` and
   `CryptoProvider` lists its groups as `SupportedKxGroup` values, takes its signature
   verification algorithms as a `WebPkiSupportedAlgorithms` and its key loading as a
   `KeyProvider`. A listener takes a `ResolvesServerCert`, a client a `ServerCertVerifier` and a
-  `ResolvesClientCert`. rustls 0.23.48, which the workspace takes, makes a `CryptoProvider`
+  `ResolvesClientCert`. rustls 0.23.49, which the workspace takes, makes a `CryptoProvider`
   run-time data with the public fields `kx_groups`, `signature_verification_algorithms` and
   `key_provider`. So the `ring` provider stays for the suites and the classical signatures and
   gains one group, one verifier and one key loader.
+- **A rustls server ranks the groups itself.** Since 0.23.49 it takes a hybrid both sides list, then
+  P-384, then X25519 or P-256. The client's order decides only within a rank, and no setting
+  changes the rank. Until 0.23.48 the client's order decided alone. A client that offers P-384 and
+  no hybrid would therefore get P-384 from a server that offers it, after a HelloRetryRequest.
+  Measured on 2026-12-16, such a handshake costs the server 0.96 ms, and one over X25519 0.16 ms.
+  A rustls client remembers the group, so only its first handshake costs the retry. Go 1.23, which
+  has no hybrid by default, pays it on every full handshake.
 - **A client can name its trust anchors, and a listener can read them.** A `ServerCertVerifier`
   returns `root_hint_subjects`. rustls sends them as the `certificate_authorities` extension of
   RFC 8446, section 4.2.4, and a listener reads them as `ClientHello::certificate_authorities()`.
@@ -298,15 +305,19 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
       - what it copies inside its calls.
     - No C library may enter the build. `deny.toml` must keep banning `aws-lc-rs` and
       `aws-lc-sys`.
-11. **The hybrid group is offered first, and X25519 stays beside it.**
-    - With the feature, `provider()` must list X25519MLKEM768, then X25519, P-256 and P-384.
-    - A client sends two key shares: the hybrid one and a plain X25519 one, by rustls' hybrid
-      component. A server that takes X25519 needs no HelloRetryRequest. A server that takes only
-      P-256 or P-384 asks for one, as it does today.
-    - A server takes the first group in the client's order that it supports, as rustls does. A
-      client that lists the hybrid before the classical groups negotiates it, a Client built with
-      the feature among them.
-    - A classical client negotiates X25519, P-256 or P-384 as today.
+11. **The hybrid group is offered first, X25519 stays beside it, and a server offers no P-384.**
+    - **The client's groups.** `provider()`, from which every client is built, must list
+      X25519MLKEM768 with `post-quantum`, then X25519, P-256 and P-384.
+    - **The server's groups.** Every rustls server configuration of production code must be built
+      by `hivevm_tls::server_builder()`. It must list X25519MLKEM768 with `post-quantum`, then
+      X25519 and P-256, and no other group.
+    - **The client's shares.** A client with the feature must send two key shares: the hybrid one
+      and a plain X25519 one, by rustls' hybrid component. A server that takes X25519 needs no
+      HelloRetryRequest. A server that takes only P-256 or P-384 asks for one.
+    - **What a server takes.** A peer that offers the hybrid gets it, wherever it stands in the
+      peer's list. Any other peer gets X25519 or P-256, whichever it lists first. A peer that offers
+      neither the hybrid nor one of these two is refused.
+    - An update of rustls must not add a group to either list.
     - No configuration may choose a group, and no peer may be refused for lacking the hybrid.
 12. **The group covers every connection built from `provider()`.** That is the Agent plane, the
     Operator plane, the Gateway, the Client's `wss://` and `https://`, the Server's outbound
@@ -319,7 +330,7 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
       ([SEC-post-quantum-hybrid §4](SEC-post-quantum-hybrid.md)).
     - The `post-quantum` feature of `fleet-agent`, `fleet-server` and `fleet-tools` turns it on,
       beside the ML-DSA of [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md).
-    - A default build offers the groups of today and carries no ML-KEM code.
+    - A default build offers the classical groups of clause 11 and carries no ML-KEM code.
     - The published release artifacts must be built with the feature, as
       [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md) builds them.
 14. **The ClientHello grows by about 1.2 KB.** A client with the feature sends 1 248 bytes of key
@@ -874,6 +885,23 @@ None.
 - **The hybrid group alone, or a setting that requires it.** A quantum computer would then gain
   nothing from a downgrade. Every classical peer would fail: an older Client, a browser without the
   group, a store or a mirror. The human kept the hybrid optional.
+- **The server takes the first group in the client's order**, as clause 11 said until 2026-12-16.
+  Our list could keep P-384 at no cost to a peer that preferred X25519, but a peer that listed P-384
+  first made the server compute it. rustls 0.23.49 ended that order.
+- **Accept the rank of rustls.** Every group stays, nobody is refused, and no code changes. A client
+  without the hybrid then costs the server six times the time and a retry, and gains nothing this
+  project asks for.
+- **P-384 only for a client that offers nothing else.** The listener would read the client's groups
+  first and choose between two configurations. It refuses nobody and costs no other client
+  anything. It adds a choice to every listener for a client nobody knows of.
+- **Drop P-384 from the client too.** One list would serve both ends. A client would then no longer
+  reach a server that takes P-384 alone, such as an operator's store or mirror, and would gain
+  nothing: the server chooses.
+- **Stay on rustls 0.23.48.** Nothing changes. The fixes of later releases then stay out, any
+  security fix among them.
+- **A fork of rustls with the old order.** The project would maintain a TLS library.
+- **Ask rustls for a setting.** It would allow the old order without a fork. Whether and when it
+  comes is open, and this decision does not stand in its way.
 - **Superseding the records whose clauses this decision shapes**, such as
   SEC-tls13-transports-bounded. Each successor would restate dozens of clauses to change a
   few, and their clauses still hold for everything but the post-quantum parts. The human chose to
@@ -1064,12 +1092,24 @@ None.
   reader's signature check. Read in the local cargo registry.
 - [rustls 0.23.46](https://docs.rs/rustls/0.23.46/rustls/crypto/trait.ActiveKeyExchange.html),
   read in its source in the local cargo registry: `SupportedKxGroup`,
-  `ActiveKeyExchange::hybrid_component`, the server's choice of a group in the client's order,
+  `ActiveKeyExchange::hybrid_component`, the server's choice of a group, then in the client's order,
   `enums.rs`, `verify.rs` (`root_hint_subjects`), `client/hs.rs` (the extension sent),
   `server/server_conn.rs` (`ClientHello::certificate_authorities` and `signature_schemes`), the
   `KeyProvider` of `crypto/ring/mod.rs`, and the ML-DSA wiring of `crypto/aws_lc_rs/`.
 - rustls 0.23.48, `src/crypto/mod.rs`: `CryptoProvider` with public fields `kx_groups`,
   `signature_verification_algorithms` and `key_provider`, read in the vendored source.
+- [Release notes of rustls 0.23.49](https://github.com/rustls/rustls/releases/tag/v%2F0.23.49) and
+  [rustls #3507](https://github.com/rustls/rustls/pull/3507): the server's preference, and the
+  client's key shares.
+- rustls 0.23.49, read in its source: `NamedGroup::rank` in `src/msgs/enums.rs`, the choice in
+  `src/server/hs.rs`, `PostQuantumAndClassical` in `src/client/client_conn.rs`, and the hybrid
+  component in `src/client/tls13.rs`.
+- Go 1.23.4 and 1.24.0, read in their source: `crypto/tls/defaults.go` for the default groups, and
+  `crypto/tls/handshake_client.go` for the key shares.
+- The handshake times in the Context: the median of the server's calls over 4 000 full handshakes
+  in one process, without a network, a release build without the hybrid, a P-256 certificate and no
+  client certificate, rustls 0.23.49 and `ring` 0.17.14 on an Intel Core Ultra 7 265H. The program
+  is not kept in the repository.
 - rustls issue #3214 on `signature_algorithms_cert`: found by an earlier agent session, not
   reread.
 - `rustls-pki-types` 1.15.1, `alg_id.rs`: `ML_DSA_65`. Read in the local cargo registry.
@@ -1122,11 +1162,13 @@ None.
   cannot be impersonated by a quantum computer from either end, once the classical client CA is
   retired (G-17). Q-1 is served on the Agent plane alone: an operator's credential taken over the
   classical Operator plane still admits a host (clause 49).
-- Positive: no correct peer and no installed Client breaks. A classical peer negotiates the group
-  it takes today, X25519 without a HelloRetryRequest. A Client without the ML-DSA package key sees
-  the same offers and the same floor body, and can take the update that brings the new check. A
-  foreign agent, a Client without the ML-DSA anchor, and a build without the feature see the
-  classical chain.
+- Positive: no installed Client breaks, and no peer but one that offers P-384 alone. A classical
+  peer that sends a share of X25519 negotiates it without a HelloRetryRequest. A Client without the
+  ML-DSA package key sees the same offers and the same floor body, and can take the update that
+  brings the new check. A foreign agent, a Client without the ML-DSA anchor, and a build without the
+  feature see the classical chain.
+- Positive: no peer can make a server compute P-384 for a key exchange, so the cost of a handshake
+  no longer depends on the order the peer lists.
 - Positive: a defect in the young ML-DSA code opens no package while Ed25519 holds, and the
   opposite holds once a quantum computer exists. A defect in either half of the key exchange
   leaves the other standing, as RFC 10024 intends.
@@ -1140,6 +1182,9 @@ None.
   workspace are gone from the local gate and from CI.
 - Positive: `fleet-core` takes `ml-dsa` for its tests alone, `fleet-server` and `fleet-tools` take
   no `x509-cert`, and the ML-DSA name building lives once, in `hivevm-pki`.
+- Negative: a client that offers P-384 alone cannot connect to the Server or to a Gateway.
+- Negative: the two ends list different groups, which a reader can take for a mistake. The code
+  cites clause 11 at both lists.
 - Negative: the confidentiality of a hybrid connection rests on young, unaudited ML-KEM code
   beside X25519.
 - Negative: authentication over an ML-DSA chain rests on ML-DSA alone, in the young `ml-dsa`
@@ -1214,6 +1259,7 @@ None.
 - Negative: the saving on the disk is not measured. The 127 s of tests of the dropped second pass
   are the only evidenced number.
 - Follow-ups:
+  - a larger hybrid group, should a requirement ask for one;
   - post-quantum authentication of the Operator plane, once browsers offer it;
   - the interop checks that a Go client negotiates the hybrid with a Server built with the
     feature, and that a Go agent moves to an ML-DSA client certificate;
@@ -1284,12 +1330,19 @@ The key exchange:
     (clause 11);
   - that a client with the feature and a server without the group negotiate X25519 without a
     HelloRetryRequest (clause 11);
-  - that a client without the group and a server with the feature negotiate X25519 (clause 11);
+  - that a client without the group and a server with the feature negotiate X25519 without a
+    HelloRetryRequest (clause 11);
+  - that a client that lists the hybrid last still gets it, that a client without it gets the first
+    it lists of X25519 and P-256, that a client that offers P-384 alone is refused, and that a
+    client reaches a server that offers P-384 alone (clause 11);
   - that a tampered server share fails the handshake (clause 9);
   - that the group's key generation and encapsulation give the keys, ciphertext and secret of NIST
     ACVP vectors, and that its decapsulation gives the secret back (clauses 8 and 10);
-- in `crates/hivevm-tls/src/lib.rs`, that a default build's `provider()` offers no hybrid group,
-  and that a build with the feature offers it first and X25519 beside it (clauses 11 and 13).
+- in `crates/hivevm-tls/src/lib.rs`, that `provider()` and `server_builder()` list exactly the
+  groups of clause 11, with and without the feature (clauses 11 and 13).
+
+**Not mechanically decidable:** that production code builds no server configuration beside
+`server_builder()` (clause 11). The review judges it; on 2026-12-16 only tests do.
 
 Package and floor signatures:
 

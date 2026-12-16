@@ -27,7 +27,7 @@ carries a date once its tag exists.
   block whose inner coder declares far more output than the block. **What to do:** nothing.
 
 - **The Server and a Gateway no longer offer P-384 for the TLS key exchange**
-  ([SEC-server-offers-no-p384](docs/adr/SEC-server-offers-no-p384.md)). `rustls` 0.23.49 would
+  ([SEC-post-quantum-hybrid §11](docs/adr/SEC-post-quantum-hybrid.md)). `rustls` 0.23.49 would
   otherwise choose P-384 for every peer that offers it without X25519MLKEM768, at the cost of a
   HelloRetryRequest. Such a peer gets X25519 or P-256, whichever it lists first. A peer that offers
   P-384 alone can no longer connect. The Client and `opamp-fleetctl` still offer P-384, and P-384
