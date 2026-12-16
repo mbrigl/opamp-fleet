@@ -39,8 +39,9 @@ The crate has no post-quantum switch of its own. Where the application's build t
 feature `post-quantum` of `hivevm-tls`, `hivevm_tls::provider()` offers the hybrid TLS 1.3 key
 exchange X25519MLKEM768 in front of ring's X25519, P-256 and P-384, and verifies and loads
 ML-DSA-65, so a listener presents an ML-DSA-65 chain to a peer that names its CA where the
-application passes `hivevm_tls::ml_dsa::available()`. A peer that offers the hybrid first gets it;
-every other peer gets a classical group as before.
+application passes `hivevm_tls::ml_dsa::available()`. A listener gives the hybrid to every peer
+that offers it, and X25519 or P-256 to any other. In every build it offers no P-384, so it refuses
+a peer that offers P-384 alone.
 
 The crate names the items of `hivevm-opamp` and of `hivevm-transport` by their own paths and
 re-exports neither.

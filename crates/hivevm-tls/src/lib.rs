@@ -60,7 +60,7 @@ pub const fn offers_x25519mlkem768() -> bool {
 /// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
 /// handing every other key to `ring`.
 // DEV-ten-crates-drivers-apart; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
-// §11; SEC-post-quantum-hybrid §32.
+// §11; SEC-post-quantum-hybrid §32; SEC-server-offers-no-p384 §2.
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{

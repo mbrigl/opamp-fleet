@@ -3337,13 +3337,17 @@ setting changes it.
 
 **Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
 image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a
-connection recorded today stays confidential against a later quantum computer. The Server takes
-the group in the peer's order, so a peer that lists the hybrid first gets it: a Client built with
-the feature, Chrome from version 131 on the Operator plane, a Go client from Go 1.24. Every other
-peer gets X25519, P-256 or P-384 as before; one that takes X25519 needs no extra round trip.
-Nothing is configured, and no peer is refused for lacking it. The Server's own connections out, to
-its stores, mirrors and telemetry, offer it first the same way. A build without the feature offers
-the classical groups alone.
+connection recorded today stays confidential against a later quantum computer. A peer that offers
+the hybrid gets it, wherever in its list it stands: a Client built with the feature, Chrome from
+version 131 on the Operator plane, a Go client from Go 1.24. Every other peer gets X25519 or P-256,
+whichever it lists first; one that starts with X25519 needs no extra round trip. Nothing is
+configured, and no peer is refused for lacking the hybrid. The Server's own connections out, to its
+stores, mirrors and telemetry, offer it first, then X25519, P-256 and P-384. A build without the
+feature offers the classical groups alone.
+
+**No P-384 for the key exchange.** In every build the Server and a Gateway take no P-384, so a peer
+restricted to P-384 cannot connect: its TLS handshake fails. Allow such a Client, or a proxy in
+front of the Server, X25519 or P-256 as well. Certificates with a P-384 key are not affected.
 
 The same section names the CA a **client certificate** must chain to:
 see [Mutual TLS](#mutual-tls-proving-who-is-on-the-connection).
