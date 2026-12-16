@@ -34,7 +34,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
-# Tests build the `.7z` fixtures they then open; an unpacking build itself only decompresses.
+# Tests build most of the `.7z` fixtures they open; an unpacking build itself only decompresses.
 sevenz-rust2 = { workspace = true, features = ["compress"] }
 
 # docs.rs shows every part, each marked with the feature it needs.
