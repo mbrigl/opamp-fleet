@@ -1,6 +1,6 @@
 # SEC-server-offers-no-p384: A TLS server of this project offers X25519MLKEM768, X25519 and P-256, and a client offers P-384 besides
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-16
 - **Deciders:** Markus Brigl
 - **Applies to:** the clause this decision hands to SEC-post-quantum-hybrid: the key exchange groups of `hivevm_tls::provider()` and `hivevm_tls::server_builder()` in `crates/hivevm-tls/src/lib.rs`, every rustls server configuration of production code under `crates/`, the group tests in `crates/hivevm-tls/src/x25519_mlkem768.rs`, and the `rustls` version in `Cargo.lock` and `fuzz/Cargo.lock`
