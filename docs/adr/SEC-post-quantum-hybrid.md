@@ -67,8 +67,10 @@ name those three features in `PQ=`. `scripts/check-release-build.sh` and
   changes the rank. Until 0.23.48 the client's order decided alone. A client that offers P-384 and
   no hybrid would therefore get P-384 from a server that offers it, after a HelloRetryRequest.
   Measured on 2026-12-16, such a handshake costs the server 0.96 ms, and one over X25519 0.16 ms.
-  A rustls client remembers the group, so only its first handshake costs the retry. Go 1.23, which
-  has no hybrid by default, pays it on every full handshake.
+  That matters most where many peers connect at once, as the Agents of a lost instance do
+  (**G-20**). A rustls client remembers the group, so only its first handshake costs the retry.
+  Go 1.23, whose default groups lack X25519MLKEM768 and include P-384, pays it on every full
+  handshake.
 - **A client can name its trust anchors, and a listener can read them.** A `ServerCertVerifier`
   returns `root_hint_subjects`. rustls sends them as the `certificate_authorities` extension of
   RFC 8446, section 4.2.4, and a listener reads them as `ClientHello::certificate_authorities()`.
@@ -314,9 +316,9 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
     - **The client's shares.** A client with the feature must send two key shares: the hybrid one
       and a plain X25519 one, by rustls' hybrid component. A server that takes X25519 needs no
       HelloRetryRequest. A server that takes only P-256 or P-384 asks for one.
-    - **What a server takes.** A peer that offers the hybrid gets it, wherever it stands in the
-      peer's list. Any other peer gets X25519 or P-256, whichever it lists first. A peer that offers
-      neither the hybrid nor one of these two is refused.
+    - **What a server takes.** From a server with the feature, a peer that offers the hybrid gets
+      it, wherever it stands in the peer's list. Any other peer gets X25519 or P-256, whichever it
+      lists first. A peer that offers no group the server offers is refused.
     - An update of rustls must not add a group to either list.
     - No configuration may choose a group, and no peer may be refused for lacking the hybrid.
 12. **The group covers every connection built from `provider()`.** That is the Agent plane, the
@@ -843,6 +845,7 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
 - where the products' tests take their ML-DSA-65 keys from, through `hivevm-pki` or a development
   dependency of their own;
 - ML-KEM-1024 and the pure ML-KEM groups, and a hybrid on P-256 or P-384;
+- the curves of certificates and their signatures, so an ECDSA P-384 certificate verifies as before;
 - a setting that requires the hybrid key exchange or refuses a classical peer;
 - a fleet-wide rule that refuses an Agent without the package signature attribute, or a Server
   that stops sending Ed25519 alone;
@@ -893,7 +896,9 @@ None.
   project asks for.
 - **P-384 only for a client that offers nothing else.** The listener would read the client's groups
   first and choose between two configurations. It refuses nobody and costs no other client
-  anything. It adds a choice to every listener for a client nobody knows of.
+  anything. It adds a choice to every listener for a client nobody knows of. On 2026-12-16 the human
+  knew of no client of the Agent plane or the Operator plane that may offer P-384 alone, and planned
+  none.
 - **Drop P-384 from the client too.** One list would serve both ends. A client would then no longer
   reach a server that takes P-384 alone, such as an operator's store or mirror, and would gain
   nothing: the server chooses.
@@ -1092,8 +1097,9 @@ None.
   reader's signature check. Read in the local cargo registry.
 - [rustls 0.23.46](https://docs.rs/rustls/0.23.46/rustls/crypto/trait.ActiveKeyExchange.html),
   read in its source in the local cargo registry: `SupportedKxGroup`,
-  `ActiveKeyExchange::hybrid_component`, the server's choice of a group, then in the client's order,
-  `enums.rs`, `verify.rs` (`root_hint_subjects`), `client/hs.rs` (the extension sent),
+  `ActiveKeyExchange::hybrid_component`, the server's choice of a group, which
+  then followed the client's order, `enums.rs`, `verify.rs` (`root_hint_subjects`), `client/hs.rs`
+  (the extension sent),
   `server/server_conn.rs` (`ClientHello::certificate_authorities` and `signature_schemes`), the
   `KeyProvider` of `crypto/ring/mod.rs`, and the ML-DSA wiring of `crypto/aws_lc_rs/`.
 - rustls 0.23.48, `src/crypto/mod.rs`: `CryptoProvider` with public fields `kx_groups`,
