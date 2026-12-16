@@ -191,8 +191,10 @@ impl ActiveKeyExchange for Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1};
+    use rustls::crypto::CryptoProvider;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-    use rustls::{ClientConnection, HandshakeKind, ServerConnection};
+    use rustls::{ClientConnection, HandshakeKind, PeerIncompatible, ServerConnection};
     use std::sync::Arc;
 
     /// The client's half, run by hand: an ML-KEM key pair of fixed randomness and a `ring` X25519
@@ -399,19 +401,35 @@ mod tests {
         )
     }
 
-    /// The provider of a build without the feature: `ring`'s groups alone.
-    fn classical() -> rustls::crypto::CryptoProvider {
-        rustls::crypto::CryptoProvider {
-            kx_groups: crate::ring().kx_groups,
-            ..crate::provider()
+    /// What a server of this crate offers: the provider of `server_builder`.
+    fn served() -> CryptoProvider {
+        CryptoProvider::clone(crate::server_builder().crypto_provider())
+    }
+
+    /// `provider` as a build without the feature has it: without the hybrid.
+    fn classical(mut provider: CryptoProvider) -> CryptoProvider {
+        provider
+            .kx_groups
+            .retain(|group| group.name() != NamedGroup::X25519MLKEM768);
+        provider
+    }
+
+    /// `provider` with `kx_groups` in place of its own.
+    fn offering(
+        kx_groups: &[&'static dyn SupportedKxGroup],
+        provider: CryptoProvider,
+    ) -> CryptoProvider {
+        CryptoProvider {
+            kx_groups: kx_groups.to_vec(),
+            ..provider
         }
     }
 
     /// A client and a server of the given providers, the handshake run in memory. `tamper` sees
     /// every flight the server sends before the client reads it.
     fn handshake(
-        client: rustls::crypto::CryptoProvider,
-        server: rustls::crypto::CryptoProvider,
+        client: CryptoProvider,
+        server: CryptoProvider,
         tamper: impl Fn(&mut Vec<u8>),
     ) -> Result<(ClientConnection, ServerConnection), Error> {
         let (cert, key) = identity();
@@ -478,31 +496,76 @@ mod tests {
     /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_client_and_a_server_with_the_feature_negotiate_the_hybrid() {
-        let (client, server) =
-            handshake(crate::provider(), crate::provider(), |_| {}).expect("handshake");
+        let (client, server) = handshake(crate::provider(), served(), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519MLKEM768);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
     }
 
     /// The plain X25519 share beside the hybrid one spares a classical server the
     /// HelloRetryRequest.
-    /// Verifies: SEC-post-quantum-hybrid
+    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
     #[test]
     fn a_client_with_the_feature_and_a_classical_server_negotiate_x25519_without_a_retry() {
         let (client, server) =
-            handshake(crate::provider(), classical(), |_| {}).expect("handshake");
+            handshake(crate::provider(), classical(served()), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
         assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
     }
 
-    /// Verifies: SEC-post-quantum-hybrid
+    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
     #[test]
     fn a_classical_client_and_a_server_with_the_feature_negotiate_x25519() {
         let (client, server) =
-            handshake(classical(), crate::provider(), |_| {}).expect("handshake");
+            handshake(classical(crate::provider()), served(), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
+        assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
+    }
+
+    /// A client gets the hybrid wherever it lists it.
+    /// Verifies: SEC-server-offers-no-p384
+    #[test]
+    fn a_client_that_lists_the_hybrid_last_still_gets_it() {
+        let client = offering(
+            &[X25519, SECP256R1, SECP384R1, X25519MLKEM768],
+            crate::provider(),
+        );
+        let (client, server) = handshake(client, served(), |_| {}).expect("handshake");
+        assert_eq!(negotiated(&client, &server), NamedGroup::X25519MLKEM768);
+    }
+
+    /// Between X25519 and P-256, the client's order decides.
+    /// Verifies: SEC-server-offers-no-p384
+    #[test]
+    fn a_classical_client_gets_the_first_it_lists_of_x25519_and_p256() {
+        for (groups, taken) in [
+            ([SECP384R1, SECP256R1, X25519], NamedGroup::secp256r1),
+            ([SECP384R1, X25519, SECP256R1], NamedGroup::X25519),
+        ] {
+            let client = offering(&groups, crate::provider());
+            let (client, server) = handshake(client, served(), |_| {}).expect("handshake");
+            assert_eq!(negotiated(&client, &server), taken);
+        }
+    }
+
+    /// Verifies: SEC-server-offers-no-p384
+    #[test]
+    fn a_client_that_offers_p384_alone_is_refused() {
+        let client = offering(&[SECP384R1], crate::provider());
+        assert_eq!(
+            handshake(client, served(), |_| {}).err(),
+            Some(PeerIncompatible::NoKxGroupsInCommon.into())
+        );
+    }
+
+    /// Our client still reaches a foreign server that takes P-384 alone.
+    /// Verifies: SEC-server-offers-no-p384
+    #[test]
+    fn a_client_reaches_a_server_that_offers_p384_alone() {
+        let server = offering(&[SECP384R1], crate::provider());
+        let (client, server) = handshake(crate::provider(), server, |_| {}).expect("handshake");
+        assert_eq!(negotiated(&client, &server), NamedGroup::secp384r1);
     }
 
     /// A ciphertext changed on the way decapsulates to another secret, so the client cannot read
@@ -514,7 +577,7 @@ mod tests {
         let entry = [0x11, 0xEC, 0x04, 0x60];
         for offset in [0, 1087, 1088, 1119] {
             let tampered = std::sync::atomic::AtomicBool::new(false);
-            let result = handshake(crate::provider(), crate::provider(), |flight| {
+            let result = handshake(crate::provider(), served(), |flight| {
                 if let Some(at) = flight.windows(4).position(|w| w == entry) {
                     flight[at + 4 + offset] ^= 0x01;
                     tampered.store(true, std::sync::atomic::Ordering::SeqCst);

@@ -55,7 +55,8 @@ pub const fn offers_x25519mlkem768() -> bool {
 /// AES-128-GCM up is not a harmless tidy-up.
 ///
 /// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
-/// ring's X25519, P-256 and P-384, which stay for a classical peer. It also verifies ML-DSA-65
+/// ring's X25519, P-256 and P-384, which stay for a classical peer. A server offers no P-384, so it
+/// takes its configuration from [`server_builder`]. The provider also verifies ML-DSA-65
 /// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
 /// handing every other key to `ring`.
 // DEV-ten-crates-drivers-apart; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
@@ -118,10 +119,20 @@ pub fn install_ring_provider() {
     }
 }
 
-/// A server configuration builder pinned to [`provider`] and [`PROTOCOL_VERSIONS`].
+/// A server configuration builder pinned to [`provider`] without P-384, and to
+/// [`PROTOCOL_VERSIONS`].
+///
+/// A rustls server takes P-384 before X25519 since 0.23.49, whatever the client prefers. That costs
+/// a client without the hybrid a HelloRetryRequest, and the server six times the time. A client
+/// keeps P-384, for a server that takes nothing else.
+// SEC-server-offers-no-p384 §1.
 #[must_use]
 pub fn server_builder() -> rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier> {
-    rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
+    let mut provider = provider();
+    provider
+        .kx_groups
+        .retain(|group| group.name() != rustls::NamedGroup::secp384r1);
+    rustls::ServerConfig::builder_with_provider(Arc::new(provider))
         .with_protocol_versions(PROTOCOL_VERSIONS)
         .expect("the ring provider supports TLS 1.3")
 }
@@ -379,9 +390,16 @@ mod tests {
         assert_eq!(ml_dsa::available(), cfg!(feature = "post-quantum"));
     }
 
-    /// A default build offers ring's groups alone, X25519, P-256 and P-384, and no hybrid, and
-    /// answers so.
-    /// Verifies: SEC-post-quantum-hybrid
+    /// The groups a server of [`server_builder`] offers.
+    fn server_groups() -> Vec<rustls::NamedGroup> {
+        let builder = server_builder();
+        let groups = &builder.crypto_provider().kx_groups;
+        groups.iter().map(|group| group.name()).collect()
+    }
+
+    /// A default build offers ring's groups alone and no hybrid, and answers so: a client X25519,
+    /// P-256 and P-384, a server the first two.
+    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
     #[cfg(not(feature = "post-quantum"))]
     #[test]
     fn a_default_build_offers_no_hybrid_group() {
@@ -396,6 +414,7 @@ mod tests {
                 NamedGroup::secp384r1
             ]
         );
+        assert_eq!(server_groups(), [NamedGroup::X25519, NamedGroup::secp256r1]);
     }
 
     /// A default build verifies no ML-DSA signature and loads no ML-DSA key, and answers so: its
@@ -427,8 +446,9 @@ mod tests {
         assert!(provider.key_provider.load_private_key(key).is_err());
     }
 
-    /// A build with the feature offers the hybrid first, and ring's groups beside it.
-    /// Verifies: SEC-post-quantum-hybrid
+    /// A build with the feature offers the hybrid first, and ring's groups beside it, a server
+    /// without P-384.
+    /// Verifies: SEC-post-quantum-hybrid, SEC-server-offers-no-p384
     #[cfg(feature = "post-quantum")]
     #[test]
     fn a_build_with_the_feature_offers_the_hybrid_first_and_x25519_beside_it() {
@@ -441,6 +461,14 @@ mod tests {
                 NamedGroup::X25519,
                 NamedGroup::secp256r1,
                 NamedGroup::secp384r1
+            ]
+        );
+        assert_eq!(
+            server_groups(),
+            [
+                NamedGroup::X25519MLKEM768,
+                NamedGroup::X25519,
+                NamedGroup::secp256r1
             ]
         );
     }

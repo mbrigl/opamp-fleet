@@ -12,7 +12,8 @@ Without features it holds:
   `install_ring_provider()` installs it as the process-wide provider, so a TLS stack that builds
   its own configuration cannot negotiate TLS 1.2 either.
 - `server_builder()` and `client_builder()` — rustls configuration builders pinned to that
-  provider and to TLS 1.3.
+  provider and to TLS 1.3. A server offers no P-384 for the key exchange, because rustls would
+  take it before X25519 since 0.23.49.
 - `certificates`, `first_certificate`, `private_key` and `root_store` — the PEM readers. A file
   that holds no certificate or no key is an error, not an empty result.
 - `Identity` — a certificate chain and its key as PEM. The key is wiped when the identity is
