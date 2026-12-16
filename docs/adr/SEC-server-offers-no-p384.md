@@ -86,8 +86,8 @@ None.
 - **Drop P-384 from the client too.** One list would serve both ends. A client would then no longer
   reach a server that takes P-384 alone, such as an operator's store or mirror, and would gain
   nothing: the server chooses.
-- **Stay on rustls 0.23.48.** Nothing changes now. The fixes of later releases then stay out, a
-  security fix among them.
+- **Stay on rustls 0.23.48.** Nothing changes now. The fixes of later releases then stay out,
+  any security fix among them.
 - **A fork of rustls with the old order.** It keeps clause 11 to the letter. The project would
   maintain a TLS library.
 - **Ask rustls for a setting.** It would allow the old order without a fork. Whether and when it
