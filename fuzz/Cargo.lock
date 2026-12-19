@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-agent"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "async-trait",
  "axum",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-core"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "cryptoki",
  "git2",
@@ -1124,7 +1124,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-server"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1469,7 +1469,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hivevm-archive"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "flate2",
  "sevenz-rust2",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-nofollow"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "libc",
  "thiserror 2.0.21",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-opamp-connect"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "axum",
  "futures-util",
@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-pki"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "base64",
  "der 0.8.3",
@@ -1541,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-tls"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "hivevm-pki",
  "libcrux-ml-kem",
@@ -1555,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-transport"
-version = "0.8.14"
+version = "0.8.15"
 dependencies = [
  "axum",
  "axum-server",
