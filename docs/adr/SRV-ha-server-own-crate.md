@@ -40,7 +40,7 @@ What is not:
 - One parse reads the whole of `server.toml`, the keys of the shared stores included, and refuses
   a key it does not know.
 
-Two texts stand in the way. The specification speaks of one Server that offers both kinds of store
+Two things stand in the way. The specification speaks of one Server that offers both kinds of store
 (*Strategy*, G-19). It wins over an ADR, so the human restates it before accepting this one.
 
 And accepted ADRs list the Server's programs, crates, images or stores. A project changes an
@@ -91,14 +91,13 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - `server` then refuses, from the file and from the environment:
      - `[database] store = "postgres"` and any `[database.postgres]`;
      - `[blobs] store = "s3"` and any `[blobs.s3]`.
-   - This refusal comes before every other check of these sections. So an incomplete section and
-     a section beside the wrong store get the same answer.
+   - `server` looks for these in the merged document, before it is read into its sections. So an
+     incomplete section and a section beside the wrong store get the same answer.
    - The message names the key and `server-ha`. `server` gives it before it opens a data
      directory, a key or a listener.
    - Some keys are refused beside `store = "fs"` today: `lease_renew_secs`, `lease_secs`,
      `presence_interval_secs`, `pool_size`, `[audit] retain_days`, and a `planes` that names one
-     plane. They stay refused. In `server` a message that sends the operator to PostgreSQL or S3
-     also names `server-ha`.
+     plane. They stay refused, and in `server` each of these messages also names `server-ha`.
    - `server migrate-to-postgres`, `server blobs-to-s3` and `server audit-verify --config` on such
      a configuration fail and name `server-ha`.
    - `server` never falls back to files, as it would then start with an empty revocation list.

@@ -62,7 +62,7 @@ lock is refused.
    - A `data_dir` that holds nothing but `server.lock` counts as empty, where
      [SRV-state-stores-contract-pair §26](SRV-state-stores-contract-pair.md) and
      [SRV-state-stores-contract-pair §27](SRV-state-stores-contract-pair.md) ask for an empty one.
-   - These are additions to clauses of accepted ADRs, which hold unchanged otherwise. The next
+   - Clauses 1 and 2 add to clauses of accepted ADRs, which hold unchanged otherwise. The next
      normalization takes them in. Who accepts this ADR accepts that form, which stands in for a
      supersession
      ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
