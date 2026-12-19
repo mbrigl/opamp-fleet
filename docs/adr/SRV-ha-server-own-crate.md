@@ -1,6 +1,6 @@
 # SRV-ha-server-own-crate: The Server on files is one program, and the Server on shared stores another, built from a crate of its own
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-server/` with its manifest, its `stores` group, `instance.rs`, `config.rs`, `lib.rs` and `main.rs`, the new crate `crates/fleet-server-ha/`, `Cargo.toml`, `crates/fleet-core/tests/dependency_direction.rs`, the release workflow and `packaging/container/`, the scripts under `scripts/` that name the Server's crate, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator which Server to install
