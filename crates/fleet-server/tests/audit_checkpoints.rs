@@ -18,8 +18,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fleet_server::domain::audit::Audit as _;
-use fleet_server::stores::audit_log::{AuditLog, Limits, Signing};
-use fleet_server::stores::checkpoint::{AuditKey, Check, OneChain};
+use fleet_server::domain::audit::Check;
+use fleet_server::domain::audit::Limits;
+use fleet_server::stores::audit_log::{AuditLog, Signing};
+use fleet_server::stores::checkpoint::{AuditKey, OneChain};
 use fleet_server::trust::signing::CheckpointSigner as _;
 use token::TestToken;
 
@@ -112,12 +114,12 @@ fn the_heads_are_signed_on_the_token_and_verify_against_its_public_half() {
         last.contains("\"event\":\"audit.checkpoint\""),
         "the close's: {last}"
     );
-    let parsed = fleet_server::stores::checkpoint::parse(last).expect("checkpoint");
+    let parsed = fleet_server::domain::audit::parse_checkpoint(last).expect("checkpoint");
     assert_eq!(parsed.heads.len(), 1);
     assert_eq!(parsed.heads[0].chain, "fs");
     assert_eq!(
         parsed.heads[0].hash,
-        fleet_server::stores::audit_log::line_hash(&all[all.len() - 2])
+        fleet_server::domain::audit::line_hash(&all[all.len() - 2])
     );
     assert_eq!(
         parsed.key_sha256,
@@ -442,11 +444,11 @@ fn a_rotation_counts_once_signed_and_a_forged_one_does_not() {
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::stores::audit_log::render(
+    let forged = fleet_server::domain::audit::render(
         last_value["seq"].as_u64().expect("seq") + 1,
         now,
         &entry,
-        &fleet_server::stores::audit_log::line_hash(&last),
+        &fleet_server::domain::audit::line_hash(&last),
     );
     let newest = files.last().expect("a file");
     let mut text = std::fs::read_to_string(newest).expect("read");

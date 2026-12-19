@@ -1,9 +1,28 @@
-//! The audit record's port (SEC-audit-records-chained): what a security decision records, and the trait it is
-//! recorded through. The record itself — the hash chain, the file, the writer — is the adapter
-//! [`crate::stores::audit_log::AuditLog`].
+//! The audit record's port (SEC-audit-records-chained): what a security decision records, and the
+//! trait it is recorded through, with the ports and the rules behind it
+//! (SRV-stores-only-behind-ports): the store's port, the line an entry is written as and its hash,
+//! the refusals counted rather than written, what a chain holds, and a checkpoint as its entry
+//! holds it. The writer that runs them — its thread, its channel, the signing thread — is the
+//! adapter `stores::audit_log`, and the stores behind the port are adapters beside it.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
+
+mod chains;
+mod check;
+mod checkpoint;
+mod line;
+mod refusals;
+mod store;
+mod walk;
+
+pub use self::chains::*;
+pub use self::check::*;
+pub use self::checkpoint::*;
+pub use self::line::*;
+pub use self::refusals::*;
+pub use self::store::*;
+pub use self::walk::*;
 
 /// One field of an entry.
 #[derive(Clone, Debug, PartialEq, Eq)]

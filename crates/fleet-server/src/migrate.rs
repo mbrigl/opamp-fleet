@@ -789,7 +789,7 @@ fn check_opens(data_dir: &Path, report: &mut Report) {
 /// `[enrolment]` and without its `bootstrap_ca`, with the artifacts under `blobs/` and without the
 /// revocation list's authorities, which the list reads only after it opened.
 fn open_every_store(data_dir: &Path) -> Result<(), String> {
-    use crate::stores::audit_log::AuditStore as _;
+    use crate::domain::audit::AuditStore as _;
     fs::open_data_dir(data_dir, true)?;
     let records = crate::Records::Files(data_dir.to_path_buf());
     let clock: std::sync::Arc<dyn crate::domain::time::Clock> = std::sync::Arc::new(Beginning);
@@ -925,11 +925,11 @@ mod tests {
 
         let first = format!(
             r#"{{"seq":1,"prev":"{}","event":"server.started"}}"#,
-            crate::stores::audit_log::GENESIS
+            crate::domain::audit::GENESIS
         );
         let second = format!(
             r#"{{"seq":2,"prev":"{}","event":"enrolment.window"}}"#,
-            crate::stores::audit_log::line_hash(&first)
+            crate::domain::audit::line_hash(&first)
         );
         let audit = format!("{first}\n{second}\n");
         write(&config_dir.join("audit/audit-1.jsonl"), &audit);

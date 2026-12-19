@@ -1,10 +1,10 @@
 //! The audit record on the filesystem (SEC-audit-records-chained): the default adapter behind
-//! [`AuditStore`](crate::stores::audit_log::AuditStore).
+//! [`AuditStore`](crate::domain::audit::AuditStore).
 
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use crate::stores::audit_log::{line_hash, AuditStore, Held, Tail};
+use crate::domain::audit::{line_hash, AuditStore, Held, Tail};
 
 /// `audit-<first seq>.jsonl` files in a directory only the Server's account can enter, each
 /// owner-only, appended to whole lines at a time.
@@ -278,7 +278,7 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     Ok(placed)
 }
 
-/// The audit record in `dir` as [`verify`](crate::stores::audit_log::verify) finds it: how many
+/// The audit record in `dir` as [`verify`](crate::domain::audit::verify) finds it: how many
 /// files it listed, a file a rotation deleted before its read among them, and the chain's [`Held`]
 /// or its first break.
 ///
@@ -289,7 +289,7 @@ pub fn verify_in(dir: &Path) -> Result<(usize, Result<Held, String>), String> {
     let lines = read_lines(&files)?;
     Ok((
         files.len(),
-        crate::stores::audit_log::verify(
+        crate::domain::audit::verify(
             lines
                 .iter()
                 .map(|(place, line)| (place.clone(), line.as_str())),
@@ -309,7 +309,7 @@ fn last_checkpoint_in(file: &Path) -> Result<Option<String>, String> {
         .rev()
         .filter_map(|line| std::str::from_utf8(line).ok())
         .find(|line| {
-            line.contains(CHECKPOINT_EVENT) && crate::stores::checkpoint::parse(line).is_ok()
+            line.contains(CHECKPOINT_EVENT) && crate::domain::audit::parse_checkpoint(line).is_ok()
         })
         .map(str::to_string))
 }
@@ -318,7 +318,7 @@ fn last_checkpoint_in(file: &Path) -> Result<Option<String>, String> {
 /// the last one an `audit.rotated` in it names as removed: what its deletion removes.
 fn removed_in(file: &Path) -> Result<Option<(u64, String)>, String> {
     if let Some(line) = last_checkpoint_in(file)? {
-        let parsed = crate::stores::checkpoint::parse(&line)?;
+        let parsed = crate::domain::audit::parse_checkpoint(&line)?;
         return Ok(Some((parsed.checkpoint_seq, line_hash(&line))));
     }
     rotated_in(file)
@@ -334,7 +334,7 @@ fn rotated_in(file: &Path) -> Result<Option<(u64, String)>, String> {
         .filter(|value| {
             value.get("event").and_then(serde_json::Value::as_str) == Some("audit.rotated")
         })
-        .find_map(|value| crate::stores::checkpoint::removed_checkpoint(&value)))
+        .find_map(|value| crate::domain::audit::removed_checkpoint(&value)))
 }
 
 /// The newest checkpoint the record in `dir` holds, or, where rotation deleted every one, the
@@ -344,12 +344,12 @@ fn rotated_in(file: &Path) -> Result<Option<(u64, String)>, String> {
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
-pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::stores::checkpoint::Tip>, String> {
+pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::domain::audit::Tip>, String> {
     let files = files_in(dir)?;
     for file in files.iter().rev() {
         if let Some(line) = last_checkpoint_in(file)? {
-            let parsed = crate::stores::checkpoint::parse(&line)?;
-            return Ok(Some(crate::stores::checkpoint::Tip {
+            let parsed = crate::domain::audit::parse_checkpoint(&line)?;
+            return Ok(Some(crate::domain::audit::Tip {
                 checkpoint_seq: parsed.checkpoint_seq,
                 hash: line_hash(&line),
                 line: Some(line),
@@ -358,7 +358,7 @@ pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::stores::checkpoint::T
     }
     for file in files.iter().rev() {
         if let Some((checkpoint_seq, hash)) = rotated_in(file)? {
-            return Ok(Some(crate::stores::checkpoint::Tip {
+            return Ok(Some(crate::domain::audit::Tip {
                 checkpoint_seq,
                 hash,
                 line: None,
@@ -377,9 +377,9 @@ pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::stores::checkpoint::T
 /// Returns an error when the files cannot be read.
 pub fn check_checkpoints(
     dir: &Path,
-    mut check: crate::stores::checkpoint::Check,
-) -> Result<crate::stores::checkpoint::Report, String> {
-    use crate::stores::checkpoint::FS_CHAIN;
+    mut check: crate::domain::audit::Check,
+) -> Result<crate::domain::audit::Report, String> {
+    use crate::domain::audit::FS_CHAIN;
     let lines = read_lines(&files_in(dir)?)?;
     let entries: Vec<(u64, &str)> = lines
         .iter()
@@ -575,8 +575,9 @@ mod tests {
     /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_line_torn_inside_a_character_verifies_as_the_store_hashed_it() {
+        use crate::domain::audit::Limits;
         use crate::domain::audit::{Audit as _, Entry};
-        use crate::stores::audit_log::{AuditLog, Limits};
+        use crate::stores::audit_log::AuditLog;
 
         let record = |root: &Path, user: &str| {
             let audit = AuditLog::start(
@@ -615,10 +616,10 @@ mod tests {
     }
 
     fn record_into(root: &Path, entries: &[&str]) {
-        record_with(root, crate::stores::audit_log::Limits::default(), entries);
+        record_with(root, crate::domain::audit::Limits::default(), entries);
     }
 
-    fn record_with(root: &Path, limits: crate::stores::audit_log::Limits, entries: &[&str]) {
+    fn record_with(root: &Path, limits: crate::domain::audit::Limits, entries: &[&str]) {
         use crate::domain::audit::{Audit as _, Entry};
         use crate::stores::audit_log::AuditLog;
 
@@ -680,7 +681,7 @@ mod tests {
     fn a_torn_line_that_opens_a_file_is_linked_to_the_file_before() {
         let dir = tempfile::tempdir().expect("tempdir");
         let audit = dir.path().join("audit");
-        let rotating = crate::stores::audit_log::Limits {
+        let rotating = crate::domain::audit::Limits {
             max_file_bytes: 1,
             keep_files: 16,
         };
@@ -699,7 +700,7 @@ mod tests {
         let repaired = std::fs::read_to_string(newest).expect("read");
         assert!(
             repaired.contains("audit.chain_broken")
-                && !repaired.contains(crate::stores::audit_log::GENESIS),
+                && !repaired.contains(crate::domain::audit::GENESIS),
             "{repaired}"
         );
     }

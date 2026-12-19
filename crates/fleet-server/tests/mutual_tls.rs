@@ -2946,7 +2946,7 @@ fn audit_in(dir: &std::path::Path) -> Arc<dyn fleet_server::domain::audit::Audit
     Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(fleet_server::stores::fs::FsAuditStore::open(dir).expect("store")),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -3597,8 +3597,8 @@ async fn audit_refuses(audit: &Arc<dyn fleet_server::domain::audit::Audit>) {
 #[tokio::test]
 async fn an_audit_that_cannot_write_refuses_admission() {
     struct Broken;
-    impl fleet_server::stores::audit_log::AuditStore for Broken {
-        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
+    impl fleet_server::domain::audit::AuditStore for Broken {
+        fn tail(&mut self) -> Result<Option<fleet_server::domain::audit::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -3615,7 +3615,7 @@ async fn an_audit_that_cannot_write_refuses_admission() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Broken),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -3650,8 +3650,8 @@ async fn an_audit_that_cannot_write_refuses_admission() {
 async fn an_audit_that_cannot_write_issues_no_certificate() {
     use std::sync::atomic::{AtomicBool, Ordering};
     struct Failing(Arc<AtomicBool>);
-    impl fleet_server::stores::audit_log::AuditStore for Failing {
-        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
+    impl fleet_server::domain::audit::AuditStore for Failing {
+        fn tail(&mut self) -> Result<Option<fleet_server::domain::audit::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -3673,7 +3673,7 @@ async fn an_audit_that_cannot_write_issues_no_certificate() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Failing(failing.clone())),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -4104,8 +4104,8 @@ async fn a_bootstrap_certificate_shared_by_two_addresses_is_two_buckets() {
 #[derive(Clone, Default)]
 struct Lines(Arc<std::sync::Mutex<Vec<String>>>);
 
-impl fleet_server::stores::audit_log::AuditStore for Lines {
-    fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
+impl fleet_server::domain::audit::AuditStore for Lines {
+    fn tail(&mut self) -> Result<Option<fleet_server::domain::audit::Tail>, String> {
         Ok(None)
     }
     fn append(&mut self, _: u64, lines: &[&str]) -> Result<(), String> {
@@ -4136,7 +4136,7 @@ async fn a_throttled_message_leaves_an_aggregated_refusal_naming_the_host() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             clock.clone(),
         )
         .expect("audit"),
@@ -4224,7 +4224,7 @@ async fn one_bootstrap_certificate_holds_at_most_its_share_of_the_queue() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             clock.clone(),
         )
         .expect("audit"),
@@ -4360,8 +4360,8 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     // hour, so the member is still admitted after the record fails; its CSR is not signed.
     let failing = Arc::new(std::sync::atomic::AtomicBool::new(false));
     struct Failing(Arc<std::sync::atomic::AtomicBool>);
-    impl fleet_server::stores::audit_log::AuditStore for Failing {
-        fn tail(&mut self) -> Result<Option<fleet_server::stores::audit_log::Tail>, String> {
+    impl fleet_server::domain::audit::AuditStore for Failing {
+        fn tail(&mut self) -> Result<Option<fleet_server::domain::audit::Tail>, String> {
             Ok(None)
         }
         fn append(&mut self, _: u64, _: &[&str]) -> Result<(), String> {
@@ -4381,7 +4381,7 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(Failing(failing.clone())),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit"),
@@ -6802,7 +6802,7 @@ async fn a_gateways_own_request_with_both_proofs_stays_on_its_route() {
     let audit: Arc<dyn fleet_server::domain::audit::Audit> = Arc::new(
         fleet_server::stores::audit_log::AuditLog::start(
             Box::new(lines.clone()),
-            fleet_server::stores::audit_log::Limits::default(),
+            fleet_server::domain::audit::Limits::default(),
             Manual::now(),
         )
         .expect("audit"),

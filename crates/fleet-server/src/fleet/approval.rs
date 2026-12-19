@@ -735,7 +735,7 @@ mod tests {
         let audit = Arc::new(
             crate::stores::audit_log::AuditLog::start(
                 Box::new(crate::stores::fs::FsAuditStore::open(dir).expect("audit")),
-                crate::stores::audit_log::Limits::default(),
+                crate::domain::audit::Limits::default(),
                 clock,
             )
             .expect("audit"),

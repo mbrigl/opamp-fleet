@@ -17,8 +17,7 @@ use std::sync::Arc;
 use super::Cached as GenericClient;
 
 use super::{client, sql, Database};
-use crate::domain::audit::Entry;
-use crate::stores::audit_log::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
+use crate::domain::audit::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
 
 /// The entries read in one round trip while a chain is walked.
 const PAGE: i64 = 5000;
@@ -169,7 +168,7 @@ impl PgAuditStore {
                             .await
                             .map_err(sql)?;
                         // The closed chains it names are named once.
-                        let closed: Vec<String> = crate::stores::checkpoint::parse(line)
+                        let closed: Vec<String> = crate::domain::audit::parse_checkpoint(line)
                             .map(|parsed| parsed.heads)
                             .unwrap_or_default()
                             .into_iter()
@@ -345,9 +344,7 @@ pub(crate) async fn open_chain(
         .await
         .map_err(sql)?
         .get(0);
-    let mut entry = Entry::new("audit.chain_opened", "recorded")
-        .with("chain", chain)
-        .with("host", host);
+    let mut entry = crate::domain::audit::chain_opened_entry(chain, host);
     if first {
         if let Some((seq, hash)) = files {
             transaction
@@ -364,9 +361,11 @@ pub(crate) async fn open_chain(
             .await
             .map_err(sql)?
         {
-            entry = entry
-                .with("predecessor_seq", super::unsigned(row.get::<_, i64>(0)))
-                .with("predecessor_hash", row.get::<_, String>(1));
+            entry = crate::domain::audit::after_predecessor(
+                entry,
+                super::unsigned(row.get::<_, i64>(0)),
+                row.get::<_, String>(1),
+            );
         }
     }
     let time_ms = now_ms();
@@ -406,8 +405,8 @@ pub(crate) enum Ended {
 impl Ended {
     fn reason(self) -> &'static str {
         match self {
-            Ended::Lapsed => "lease_lapsed",
-            Ended::HolderGone => "holder_gone",
+            Ended::Lapsed => crate::domain::audit::CLOSED_LEASE_LAPSED,
+            Ended::HolderGone => crate::domain::audit::CLOSED_HOLDER_GONE,
         }
     }
 }
@@ -436,7 +435,7 @@ pub(crate) async fn close_lapsed(
     if !open {
         return Ok(None);
     }
-    let (seq, prev) = transaction
+    let tail = transaction
         .query_opt(
             "SELECT seq, line FROM audit_entries WHERE chain = $1::text::uuid \
              ORDER BY seq DESC LIMIT 1",
@@ -444,12 +443,16 @@ pub(crate) async fn close_lapsed(
         )
         .await
         .map_err(sql)?
-        .map_or((0, GENESIS.to_string()), |row| {
-            (row.get::<_, i64>(0), line_hash(&row.get::<_, String>(1)))
+        .map(|row| Tail {
+            last_line: row.get::<_, String>(1),
+            last_seq: super::unsigned(row.get::<_, i64>(0)),
+            torn: false,
+            last_whole: None,
         });
-    let entry = Entry::new("audit.chain_closed", "recorded")
+    let (seq, prev) = crate::domain::audit::chain_start(tail.as_ref());
+    let seq = super::signed(seq);
+    let entry = crate::domain::audit::chain_closed_entry(ended.reason())
         .with("chain", chain)
-        .with("reason", ended.reason())
         .with("closed_by", closed_by);
     let time_ms = now_ms();
     let line = render(super::unsigned(seq + 1), time_ms, &entry, &prev);
@@ -488,17 +491,13 @@ pub struct Verified {
 /// What one snapshot of the record holds, walked: each chain with its host and what its walk
 /// found, the archive the database records, and the chain that names a predecessor.
 struct Snapshot {
-    chains: Vec<(
-        String,
-        String,
-        Result<crate::stores::audit_log::Walked, String>,
-    )>,
+    chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)>,
     archive: Option<(u64, String)>,
     /// Every chain that names a predecessor, by its `audit.chain_opened` or by an `audit.pruned`
     /// that carries it on, each once.
     named: Vec<(String, (u64, String))>,
     /// What the check against the checkpoints found, where there was one.
-    checked: Option<crate::stores::checkpoint::Report>,
+    checked: Option<crate::domain::audit::Report>,
 }
 
 /// Walks every chain of the record on `database` without changing anything
@@ -514,7 +513,7 @@ struct Snapshot {
 pub fn verify(
     database: &Database,
     archive: Option<&Path>,
-    mut check: Option<crate::stores::checkpoint::Check>,
+    mut check: Option<crate::domain::audit::Check>,
 ) -> Result<Verified, String> {
     let snapshot = database.run_within(super::IMPORT_TIMEOUT, |pool| async move {
         let mut client = client(&pool).await?;
@@ -582,7 +581,7 @@ pub fn verify(
         // walked again until no further one holds. The newest first, as a prune links older
         // chains from a newer one.
         let mut holding = std::collections::HashSet::new();
-        let mut walks: Vec<Option<Result<crate::stores::audit_log::Walked, String>>> =
+        let mut walks: Vec<Option<Result<crate::domain::audit::Walked, String>>> =
             vec![None; records.len()];
         loop {
             let before = holding.len();
@@ -616,11 +615,7 @@ pub fn verify(
                 .filter(|(source, _)| holding.contains(source))
                 .map(|(_, named)| named),
         );
-        let chains: Vec<(
-            String,
-            String,
-            Result<crate::stores::audit_log::Walked, String>,
-        )> = records
+        let chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)> = records
             .into_iter()
             .zip(walks)
             .map(|((chain, host, _), walked)| {
@@ -801,7 +796,7 @@ async fn walk(
     transaction: &impl GenericClient,
     chain: &str,
     pruned: Vec<(u64, String)>,
-    mut check: Option<&mut crate::stores::checkpoint::Check>,
+    mut check: Option<&mut crate::domain::audit::Check>,
 ) -> Result<Result<ChainWalk, String>, String> {
     let mut walk = ChainWalk::new(chain).pruned_after(pruned);
     let mut after = 0i64;
@@ -909,7 +904,7 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
             dir.display()
         ));
     }
-    let held = crate::stores::audit_log::verify(
+    let held = crate::domain::audit::verify(
         lines
             .iter()
             .map(|(place, line)| (place.clone(), line.as_str())),
@@ -923,6 +918,7 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::audit::Entry;
     use crate::stores::postgres::lease::Terms;
     use crate::stores::postgres::Opening;
     use std::time::Duration;
@@ -932,7 +928,8 @@ mod tests {
     use super::super::testing::TestDatabase;
     use super::*;
     use crate::domain::audit::Audit as _;
-    use crate::stores::audit_log::{AuditLog, Limits};
+    use crate::domain::audit::Limits;
+    use crate::stores::audit_log::AuditLog;
 
     const LAPSE: Duration = Duration::from_secs(30);
 

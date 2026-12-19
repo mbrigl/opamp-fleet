@@ -23,20 +23,23 @@
 //! closes the chain with `audit.chain_closed` ([`AuditLog::close`]), and nothing is recorded after
 //! it.
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde_json::{Map, Value};
 use tracing::{error, info};
 
-use crate::domain::audit::{Audit, Entry, Field, Permit, Unavailable};
+use crate::domain::audit::{
+    aggregate_entry, chain_broken_entry, line_hash, mark, refusal_key, render, rotated_entry,
+    under, Audit, AuditStore, Chain, CheckpointSource, Counted, Entry, Field, Limits, Permit,
+    Prepared, RefusalKey, Refusals, Tip, Unavailable, Under, CHANNEL_CAPACITY, GENESIS,
+    REFUSAL_SHARE,
+};
+use crate::domain::audit::{
+    chain_closed_entry, chain_start, landed, next_chain, resumed_entry, Next, CHAIN_CLOSED,
+    CLOSED_SHUTDOWN,
+};
 use crate::domain::time::Clock;
-
-/// The entries waiting for the writer at most, the places held for entries counted among them
-/// (SEC-audit-records-chained §5).
-pub const CHANNEL_CAPACITY: usize = 10_000;
 
 /// The room the channel keeps beyond [`CHANNEL_CAPACITY`] for the writer's requests, a drain or
 /// the shutdown's close: they find room even while entries and places fill the 10 000, and never
@@ -44,147 +47,8 @@ pub const CHANNEL_CAPACITY: usize = 10_000;
 /// the writer takes it.
 const CONTROL_ROOM: usize = 64;
 
-/// The refusals of one event from one peer written per second before the rest are counted.
-pub const REFUSALS_PER_SECOND: u32 = 10;
-
-/// The entries of the channel refusals may take at once; the rest is kept for every other
-/// decision.
-pub const REFUSAL_SHARE: usize = CHANNEL_CAPACITY / 2;
-
 /// The lines the writer hands the store at most in one append, and so syncs together.
 pub const WRITE_BATCH: usize = 1024;
-
-/// What `taken_under` names for a decision taken while the instance held no lease.
-pub const TAKEN_UNDER_NO_LEASE: &str = "none";
-
-/// The hash a chain starts from.
-pub use fleet_core::audit_chain::GENESIS;
-
-/// Where the record left off.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tail {
-    /// The last non-empty line, whatever it holds: the next entry chains to it.
-    pub last_line: String,
-    /// The highest `seq` an entry near the end carries; the next entry takes the one after it.
-    pub last_seq: u64,
-    /// Whether the record ends in a line that is not a whole entry — a crash mid-write.
-    pub torn: bool,
-    /// With a torn last line, the hash of the last whole entry before it, which the repair names
-    /// as `last_whole`; `None` when the record holds no whole entry before it, or is not torn.
-    pub last_whole: Option<String>,
-}
-
-/// Which chain a store writes the next lines into.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Chain {
-    /// The store's one chain: the filesystem's, which rotates and is never closed.
-    One,
-    /// The chain of the lease held now, by its identifier: one chain per lease.
-    Lease(String),
-    /// No lease is held, so there is no chain to write into until one is.
-    Unleased,
-}
-
-/// The record's port (DEV-ports-and-adapters): where the lines go.
-pub trait AuditStore: Send {
-    /// The chain the next lines go into, as of now; [`tail`](Self::tail), [`append`](Self::append)
-    /// and [`close`](Self::close) act on it until this is asked again. A store of one chain
-    /// answers [`Chain::One`].
-    fn chain(&mut self) -> Chain {
-        Chain::One
-    }
-
-    /// Appends `lines` as [`append`](Self::append) does, the last of them the chain's closing
-    /// entry, and records the chain as closed on that entry's hash, in one write. Only a store of
-    /// one chain per lease closes one.
-    ///
-    /// # Errors
-    /// Returns an error when the lines cannot be written or the chain cannot be closed; then none
-    /// of them is in the store.
-    fn close(&mut self, seq: u64, lines: &[&str]) -> Result<(), String> {
-        let _ = (seq, lines);
-        Err("this record is one chain, which is never closed".to_string())
-    }
-
-    /// The lines the chain of the lease `chain` holds from `seq` on, in order, whether or not it is
-    /// closed: what a write whose answer was lost left there. A store of one chain holds none to
-    /// ask for.
-    ///
-    /// # Errors
-    /// Returns an error when the store cannot be read.
-    fn stored(&mut self, chain: &str, seq: u64) -> Result<Vec<String>, String> {
-        let _ = (chain, seq);
-        Ok(Vec::new())
-    }
-
-    /// Where the record left off, if it holds anything.
-    ///
-    /// # Errors
-    /// Returns an error when the store cannot be read.
-    fn tail(&mut self) -> Result<Option<Tail>, String>;
-
-    /// Appends `lines` in order, each with its newline, to the current file, starting one named
-    /// after `seq`, the first line's, when there is none; flushed to disk once for all of them.
-    ///
-    /// # Errors
-    /// Returns an error when the lines cannot be written and flushed; then none of them is in the
-    /// store.
-    fn append(&mut self, seq: u64, lines: &[&str]) -> Result<(), String>;
-
-    /// The size of the current file.
-    fn current_bytes(&self) -> u64;
-
-    /// Closes the current file so the next append starts one named after its `seq`, and deletes
-    /// the oldest files past `keep`; answers each deleted file's name and its last line.
-    ///
-    /// # Errors
-    /// Returns an error when a file cannot be deleted.
-    fn rotate(&mut self, keep: usize) -> Result<Vec<(String, String)>, String>;
-
-    /// The `checkpoint_seq` and hash of the last checkpoint the file `file`, which the last
-    /// [`rotate`](Self::rotate) deleted, held or named as removed, if any
-    /// (SEC-audit-records-chained §10).
-    fn removed_checkpoint(&mut self, file: &str) -> Option<(u64, String)> {
-        let _ = file;
-        None
-    }
-
-    /// Appends the checkpoint `line`, numbered `checkpoint_seq` after the checkpoint whose hash
-    /// is `checkpoint_prev`, alone, as [`append`](Self::append) does. A store several processes
-    /// write holds at most one checkpoint per `checkpoint_seq` and takes one only while
-    /// `checkpoint_prev` names its newest
-    /// (SEC-audit-records-chained §11).
-    ///
-    /// # Errors
-    /// Returns an error when the line cannot be written, or another checkpoint came first; then
-    /// it is not in the store.
-    fn append_checkpoint(
-        &mut self,
-        seq: u64,
-        line: &str,
-        checkpoint_seq: u64,
-        checkpoint_prev: &str,
-    ) -> Result<(), String> {
-        let _ = (checkpoint_seq, checkpoint_prev);
-        self.append(seq, &[line])
-    }
-}
-
-/// How large a file grows and how many are kept (`[audit]`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    pub max_file_bytes: u64,
-    pub keep_files: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Limits {
-            max_file_bytes: 64 * 1024 * 1024,
-            keep_files: 16,
-        }
-    }
-}
 
 /// What the writer is sent: an entry, or a request to write out everything before it.
 enum Message {
@@ -196,19 +60,6 @@ enum Message {
     /// [`Drain`](Self::Drain), and then the chain closed, where the store keeps one per lease:
     /// `true` once it is.
     Close(std::sync::mpsc::SyncSender<bool>),
-}
-
-/// The lease a decision was taken under, as its entry names it where the store keeps one chain
-/// per lease
-/// (SEC-audit-records-chained §7).
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Under {
-    /// No lease to name: the store keeps one chain, or the writer adds the entry of its own.
-    Unmarked,
-    /// The lease whose chain this is.
-    Lease(String),
-    /// No lease was held: `taken_under` `none` in whichever chain the entry goes into.
-    NoLease,
 }
 
 /// The handle every decision is recorded through.
@@ -238,105 +89,6 @@ pub struct AuditLog {
     places: Arc<AtomicUsize>,
     /// Set once the shutdown's close began: no place is given after it.
     closing: Arc<AtomicBool>,
-}
-
-/// Which refusals are aggregated together: the event and the peer, an IPv6 peer by its /64.
-type RefusalKey = (String, Option<String>);
-
-/// The refusals counted per event and peer, shared by [`AuditLog::record`], which counts them
-/// before they are queued, and the writer, which writes the aggregates.
-#[derive(Default)]
-struct Refusals {
-    /// Each event and peer heard from, at most [`REFUSAL_KEYS`] of them.
-    window: HashMap<RefusalKey, Slot>,
-}
-
-/// The refusals of one event and peer the writer has not yet accounted for.
-#[derive(Clone, Copy)]
-struct Slot {
-    /// The second `count` belongs to.
-    second: u64,
-    count: u32,
-    /// Refusals past the allowance of earlier seconds, not yet written as an aggregate.
-    carried: u32,
-}
-
-/// The events and peers counted at once at most. Only the writer's tick lets go of them, so while
-/// it is stalled a refusal of yet another event or peer finds no room and goes unrecorded.
-pub const REFUSAL_KEYS: usize = CHANNEL_CAPACITY;
-
-/// What becomes of one refusal.
-#[derive(Debug, PartialEq, Eq)]
-enum Counted {
-    /// Among the first [`REFUSALS_PER_SECOND`] of its second: written as it is.
-    Queue,
-    /// Past them: counted for the aggregate.
-    Aggregated,
-    /// No room to count it.
-    NoRoom,
-}
-
-impl Refusals {
-    /// Counts one refusal.
-    fn admit(&mut self, key: RefusalKey, second: u64) -> Counted {
-        if !self.window.contains_key(&key) && self.window.len() >= REFUSAL_KEYS {
-            return Counted::NoRoom;
-        }
-        let slot = self.window.entry(key).or_insert(Slot {
-            second,
-            count: 0,
-            carried: 0,
-        });
-        if slot.second != second {
-            slot.carried = slot
-                .carried
-                .saturating_add(slot.count.saturating_sub(REFUSALS_PER_SECOND));
-            slot.second = second;
-            slot.count = 0;
-        }
-        slot.count = slot.count.saturating_add(1);
-        if slot.count <= REFUSALS_PER_SECOND {
-            Counted::Queue
-        } else {
-            Counted::Aggregated
-        }
-    }
-
-    /// Takes the unwritten counts of every second before `second`, letting go of the events and
-    /// peers that have nothing left in the current one.
-    fn take_passed(&mut self, second: u64) -> Vec<(RefusalKey, u32)> {
-        let mut passed = Vec::new();
-        self.window.retain(|key, slot| {
-            let current = slot.second >= second;
-            let unwritten = if current {
-                slot.carried
-            } else {
-                slot.carried
-                    .saturating_add(slot.count.saturating_sub(REFUSALS_PER_SECOND))
-            };
-            if unwritten > 0 {
-                passed.push((key.clone(), unwritten));
-            }
-            slot.carried = 0;
-            current
-        });
-        passed
-    }
-}
-
-fn refusal_key(entry: &Entry) -> RefusalKey {
-    (
-        entry.event.clone(),
-        // Counted as the throttle counts it: an IPv6 peer by its /64, so new addresses from one
-        // block do not each get ten lines a second.
-        match entry.fields.get("peer") {
-            Some(Field::Text(peer)) => Some(peer.parse::<std::net::IpAddr>().map_or_else(
-                |_| peer.clone(),
-                |ip| crate::trust::throttle::peer_key(ip).to_string(),
-            )),
-            _ => None,
-        },
-    )
 }
 
 impl AuditLog {
@@ -421,15 +173,12 @@ impl AuditLog {
     ) -> Result<Self, String> {
         let chain = store.chain();
         let per_lease = chain != Chain::One;
-        let (seq, prev, torn) = match store.tail()? {
-            None => (0, GENESIS.to_string(), None),
-            Some(tail) => (
-                tail.last_seq,
-                line_hash(&tail.last_line),
-                tail.torn
-                    .then(|| tail.last_whole.unwrap_or_else(|| GENESIS.to_string())),
-            ),
-        };
+        let tail = store.tail()?;
+        let (seq, prev) = chain_start(tail.as_ref());
+        let torn = tail.and_then(|tail| {
+            tail.torn
+                .then(|| tail.last_whole.unwrap_or_else(|| GENESIS.to_string()))
+        });
         let (tx, rx) = std::sync::mpsc::sync_channel(CHANNEL_CAPACITY + CONTROL_ROOM);
         let pending = Arc::new(AtomicUsize::new(0));
         let failing = Arc::new(AtomicBool::new(false));
@@ -463,10 +212,7 @@ impl AuditLog {
         if let Some(last_whole) = torn {
             // The torn piece holds no `prev` of its own; `last_whole` binds what follows to the
             // entries before it.
-            writer.write(
-                Entry::new("audit.chain_broken", "recorded").with("last_whole", last_whole),
-                Under::Unmarked,
-            );
+            writer.write(chain_broken_entry(last_whole), Under::Unmarked);
             writer.commit();
         }
         // A thread of its own: the writes are blocking file I/O, and must not hold a runtime
@@ -582,18 +328,11 @@ impl AuditLog {
     /// every check of [`record`](Audit::record) just before the shutdown's close is counted.
     #[cfg(test)]
     pub(crate) fn aggregate_past_the_checks(&self, event: &str, count: u32) {
-        self.refusals
-            .lock()
-            .expect("audit refusals lock")
-            .window
-            .insert(
-                (event.to_string(), None),
-                Slot {
-                    second: 0,
-                    count: REFUSALS_PER_SECOND + count,
-                    carried: 0,
-                },
-            );
+        self.refusals.lock().expect("audit refusals lock").set(
+            (event.to_string(), None),
+            0,
+            crate::domain::audit::REFUSALS_PER_SECOND + count,
+        );
     }
 
     /// Queues `entry` as decided under no lease past every check of [`record`](Audit::record):
@@ -618,22 +357,6 @@ fn place(pending: &AtomicUsize, bound: usize) -> bool {
             (taken < bound).then_some(taken + 1)
         })
         .is_ok()
-}
-
-/// The lease a decision taken now is taken under, by what `held` names and its proof.
-fn under(
-    held: Option<&(
-        crate::domain::lease::Held,
-        Option<crate::domain::lease::Proof>,
-    )>,
-) -> Under {
-    let Some((held, proof)) = held else {
-        return Under::Unmarked;
-    };
-    if proof.as_ref().is_some_and(|proof| !proof.holds()) {
-        return Under::NoLease;
-    }
-    held.borrow().clone().map_or(Under::NoLease, Under::Lease)
 }
 
 /// A place held in the channel for the entry of one act ([`Audit::reserve`]): given back when it
@@ -687,7 +410,7 @@ impl Audit for AuditLog {
     /// full; the decision is then counted and told in the next entry that is written. A refusal
     /// past the per-second allowance of its event and peer is counted for its aggregate and never
     /// queued; one that finds the refusals' share of the channel taken, or no room to be counted
-    /// ([`REFUSAL_KEYS`]), is counted as unrecorded.
+    /// ([`REFUSAL_KEYS`](crate::domain::audit::REFUSAL_KEYS)), is counted as unrecorded.
     fn record(&self, entry: Entry) -> Result<(), Unavailable> {
         if self.failing.load(Ordering::SeqCst) || self.closed.load(Ordering::SeqCst) {
             return Err(self.unrecorded());
@@ -742,37 +465,6 @@ impl Audit for AuditLog {
         };
         Ok(Permit::new(move |entry| place.write(entry)))
     }
-}
-
-/// The SHA-256 of a line as written, hex.
-#[must_use]
-pub fn line_hash(line: &str) -> String {
-    fleet_core::audit_chain::line_hash(line.as_bytes())
-}
-
-/// An entry as the line it is written as: `seq`, `time` (RFC 3339, UTC, from `time_ms`), `event`,
-/// `outcome`, its fields, and `prev`, one JSON object.
-#[must_use]
-pub fn render(seq: u64, time_ms: u64, entry: &Entry, prev: &str) -> String {
-    let mut line = Map::new();
-    line.insert("seq".into(), seq.into());
-    line.insert("time".into(), rfc3339(time_ms).into());
-    line.insert("event".into(), entry.event.clone().into());
-    line.insert("outcome".into(), entry.outcome.clone().into());
-    for (key, value) in &entry.fields {
-        let value = match value {
-            Field::Text(text) => Value::from(text.clone()),
-            Field::Unsigned(n) => Value::from(*n),
-            Field::Signed(n) => Value::from(*n),
-            Field::Flag(flag) => Value::from(*flag),
-            Field::Json(text) => {
-                serde_json::from_str(text).unwrap_or_else(|_| Value::from(text.clone()))
-            }
-        };
-        line.insert(key.clone(), value);
-    }
-    line.insert("prev".into(), prev.into());
-    Value::Object(line).to_string()
 }
 
 /// Emits a line written to the record as the `tracing` event every entry is also (SEC-audit-records-chained §6).
@@ -892,14 +584,14 @@ impl Writer {
         // batch that failed, which is tried again first.
         if self.failing.load(Ordering::SeqCst) {
             if !self.per_lease || self.batch.is_empty() {
-                self.append(Entry::new("audit.resumed", "recorded"), Under::Unmarked);
+                self.append(resumed_entry(), Under::Unmarked);
             }
             self.commit();
             if self.per_lease
                 && !self.failing.load(Ordering::SeqCst)
                 && self.unrecorded.load(Ordering::SeqCst) > 0
             {
-                self.append(Entry::new("audit.resumed", "recorded"), Under::Unmarked);
+                self.append(resumed_entry(), Under::Unmarked);
                 self.commit();
             }
         }
@@ -941,16 +633,13 @@ impl Writer {
             return false;
         }
         let (seq, prev) = (self.seq, self.prev.clone());
-        self.append(
-            Entry::new("audit.chain_closed", "recorded").with("reason", "shutdown"),
-            Under::Unmarked,
-        );
+        self.append(chain_closed_entry(CLOSED_SHUTDOWN), Under::Unmarked);
         self.commit_as(true);
         if self.failing.load(Ordering::SeqCst) {
             if self
                 .batch
                 .last()
-                .is_some_and(|line| line.entry.event == "audit.chain_closed")
+                .is_some_and(|line| line.entry.event == CHAIN_CLOSED)
             {
                 if self.close_landed() {
                     return true;
@@ -1012,18 +701,13 @@ impl Writer {
 
     /// Writes the aggregate of `count` refusals; after the shutdown's close, counts them as
     /// unrecorded instead.
-    fn write_aggregate(&mut self, (event, peer): &RefusalKey, count: u32) {
+    fn write_aggregate(&mut self, key: &RefusalKey, count: u32) {
         if self.closed.load(Ordering::SeqCst) {
             self.unrecorded
                 .fetch_add(u64::from(count), Ordering::SeqCst);
             return;
         }
-        self.write(
-            Entry::new(&format!("{event}.aggregated"), "refused")
-                .with("peer", peer.clone())
-                .with("count", count),
-            Under::Unmarked,
-        );
+        self.write(aggregate_entry(key, count), Under::Unmarked);
     }
 
     /// Gives the entry its place in the chain and adds it to the batch; rotates first when the file
@@ -1033,25 +717,20 @@ impl Writer {
             self.append(entry, under);
             return;
         }
-        if self.store.current_bytes() + self.batch_bytes >= self.limits.max_file_bytes {
+        if self
+            .limits
+            .full(self.store.current_bytes() + self.batch_bytes)
+        {
             // The batch goes into the file it was counted against; whether that file is full is
             // then up to what landed.
             self.commit();
         }
-        if self.store.current_bytes() >= self.limits.max_file_bytes {
+        if self.limits.full(self.store.current_bytes()) {
             match self.store.rotate(self.limits.keep_files) {
                 Ok(deleted) => {
                     for (file, last) in deleted {
-                        let mut entry = Entry::new("audit.rotated", "recorded")
-                            .with("deleted_last_hash", line_hash(&last));
-                        // The last checkpoint the file held, which a verifier goes on from
-                        // (SEC-audit-records-chained §10).
-                        if let Some((seq, hash)) = self.store.removed_checkpoint(&file) {
-                            entry = entry
-                                .with("checkpoint_seq", seq)
-                                .with("checkpoint_hash", hash);
-                        }
-                        self.append(entry.with("deleted", file), Under::Unmarked);
+                        let checkpoint = self.store.removed_checkpoint(&file);
+                        self.append(rotated_entry(file, &last, checkpoint), Under::Unmarked);
                     }
                 }
                 Err(e) => error!(error = %e, "cannot rotate the audit record"),
@@ -1092,27 +771,12 @@ impl Writer {
     /// under another lease, that lease's chain as `taken_under`, or `none` when it was taken under
     /// no lease.
     fn place(&mut self, line: &mut Line) {
-        let mut entry = line.entry.clone();
-        if line.unrecorded > 0 {
-            entry
-                .fields
-                .insert("unrecorded_before".into(), Field::Unsigned(line.unrecorded));
-        }
-        if let Some(chain) = &self.chain {
-            entry
-                .fields
-                .insert("chain".into(), Field::Text(chain.clone()));
-            let taken_under = match &line.decided_under {
-                Under::Lease(under) if under != chain => Some(under.clone()),
-                Under::NoLease => Some(TAKEN_UNDER_NO_LEASE.to_string()),
-                Under::Lease(_) | Under::Unmarked => None,
-            };
-            if let Some(under) = taken_under {
-                entry
-                    .fields
-                    .insert("taken_under".into(), Field::Text(under));
-            }
-        }
+        let entry = mark(
+            &line.entry,
+            line.unrecorded,
+            self.chain.as_deref(),
+            &line.decided_under,
+        );
         line.seq = self.seq + 1;
         line.text = render(line.seq, line.time_ms, &entry, &self.prev);
         self.prev = line_hash(&line.text);
@@ -1127,20 +791,12 @@ impl Writer {
     fn switch_to(&mut self, chain: String) -> Result<(), String> {
         if let (Some(old), Some(first)) = (self.chain.clone(), self.batch.first().map(|l| l.seq)) {
             let stored = self.store.stored(&old, first)?;
-            let landed = self
-                .batch
-                .iter()
-                .zip(&stored)
-                .take_while(|(line, stored)| line.text == **stored)
-                .count();
+            let landed = landed(self.batch.iter().map(|line| line.text.as_str()), &stored);
             for line in self.batch.drain(..landed) {
                 accepted(self.export.as_ref(), &line);
             }
         }
-        let (seq, prev) = match self.store.tail()? {
-            None => (0, GENESIS.to_string()),
-            Some(tail) => (tail.last_seq, line_hash(&tail.last_line)),
-        };
+        let (seq, prev) = chain_start(self.store.tail()?.as_ref());
         self.chain = Some(chain);
         (self.seq, self.prev) = (seq, prev);
         self.batch_start_prev = self.prev.clone();
@@ -1164,10 +820,10 @@ impl Writer {
         if !self.per_lease {
             return Ok(());
         }
-        match self.store.chain() {
-            Chain::Unleased => Err("no lease is held, so there is no chain to write into".into()),
-            Chain::Lease(chain) if self.chain.as_ref() != Some(&chain) => self.switch_to(chain),
-            Chain::Lease(_) | Chain::One => Ok(()),
+        match next_chain(self.chain.as_deref(), &self.store.chain()) {
+            Next::NoChain => Err("no lease is held, so there is no chain to write into".into()),
+            Next::Switch(chain) => self.switch_to(chain),
+            Next::Stay => Ok(()),
         }
     }
 
@@ -1229,8 +885,8 @@ impl Writer {
 /// audit key, where the heads come from, and how often.
 pub struct Signing {
     pub signer: Arc<dyn crate::trust::signing::CheckpointSigner>,
-    pub source: Box<dyn crate::stores::checkpoint::CheckpointSource>,
-    /// How often a checkpoint is signed: [`crate::stores::checkpoint::INTERVAL`], shorter in tests.
+    pub source: Box<dyn CheckpointSource>,
+    /// How often a checkpoint is signed: [`crate::domain::audit::INTERVAL`], shorter in tests.
     pub interval: Duration,
     /// How long the writer waits for a signature: [`crate::stores::checkpoint::SIGN_WAIT`].
     pub sign_wait: Duration,
@@ -1242,12 +898,12 @@ impl Signing {
     #[must_use]
     pub fn new(
         signer: Arc<dyn crate::trust::signing::CheckpointSigner>,
-        source: Box<dyn crate::stores::checkpoint::CheckpointSource>,
+        source: Box<dyn CheckpointSource>,
     ) -> Self {
         Signing {
             signer,
             source,
-            interval: crate::stores::checkpoint::INTERVAL,
+            interval: crate::domain::audit::INTERVAL,
             sign_wait: crate::stores::checkpoint::SIGN_WAIT,
         }
     }
@@ -1295,9 +951,7 @@ impl Signing {
 /// What the writer asks the thread `audit-sign`.
 enum Job {
     /// The newest checkpoint and the heads to name, or `None` where this process does not sign.
-    Prepare(
-        std::sync::mpsc::SyncSender<Result<Option<crate::stores::checkpoint::Prepared>, String>>,
-    ),
+    Prepare(std::sync::mpsc::SyncSender<Result<Option<Prepared>, String>>),
     /// The signature over a checkpoint's digest.
     Sign(
         [u8; 32],
@@ -1309,9 +963,7 @@ enum Job {
 struct Signer {
     jobs: std::sync::mpsc::SyncSender<Job>,
     /// The heads asked for and not yet answered.
-    asked: Option<
-        std::sync::mpsc::Receiver<Result<Option<crate::stores::checkpoint::Prepared>, String>>,
-    >,
+    asked: Option<std::sync::mpsc::Receiver<Result<Option<Prepared>, String>>>,
     /// When the next checkpoint is due.
     next: std::time::Instant,
     interval: Duration,
@@ -1319,7 +971,7 @@ struct Signer {
     label: String,
     key_sha256: String,
     /// The newest checkpoint this writer wrote.
-    tip: Option<crate::stores::checkpoint::Tip>,
+    tip: Option<Tip>,
 }
 
 impl Signer {
@@ -1401,7 +1053,7 @@ impl Writer {
     fn checkpoint_failed(&mut self, error: &str) {
         error!(error = %error, "the heads of the audit chains were not signed");
         self.write(
-            crate::stores::checkpoint::failed_entry(error),
+            crate::domain::audit::checkpoint_failed_entry(error),
             Under::Unmarked,
         );
         self.commit();
@@ -1411,7 +1063,7 @@ impl Writer {
     /// `deadline`.
     fn prepared(
         &mut self,
-        prepared: Result<Option<crate::stores::checkpoint::Prepared>, String>,
+        prepared: Result<Option<Prepared>, String>,
         deadline: std::time::Instant,
     ) {
         match prepared {
@@ -1425,12 +1077,9 @@ impl Writer {
     /// The checkpoint itself: placed after everything written so far, signed, and written alone.
     /// One that is not signed by `deadline`, or not written, is taken back and never written
     /// again, as its signature covers its place.
-    fn checkpoint(
-        &mut self,
-        prepared: crate::stores::checkpoint::Prepared,
-        deadline: std::time::Instant,
-    ) {
-        use crate::stores::checkpoint::{Head, Tip, FS_CHAIN};
+    fn checkpoint(&mut self, prepared: Prepared, deadline: std::time::Instant) {
+        use crate::domain::audit::Head;
+        use crate::domain::audit::FS_CHAIN;
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
@@ -1482,7 +1131,7 @@ impl Writer {
             || (1, GENESIS.to_string()),
             |tip| (tip.checkpoint_seq + 1, tip.hash.clone()),
         );
-        let entry = crate::stores::checkpoint::unsigned_entry(
+        let entry = crate::domain::audit::unsigned_entry(
             checkpoint_seq,
             &checkpoint_prev,
             &heads,
@@ -1500,7 +1149,7 @@ impl Writer {
             lost: 0,
         };
         self.place(&mut line);
-        let signed = crate::stores::checkpoint::signed_digest(&line.text).and_then(|digest| {
+        let signed = crate::domain::audit::signed_digest(&line.text).and_then(|digest| {
             let (answer, signature) = std::sync::mpsc::sync_channel(1);
             jobs.try_send(Job::Sign(digest, answer))
                 .map_err(|_| "the token is still signing the checkpoint before".to_string())?;
@@ -1562,333 +1211,11 @@ impl Writer {
     }
 }
 
-fn rfc3339(ms: u64) -> String {
-    let nanos = i128::from(ms) * 1_000_000;
-    time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
-        .ok()
-        .and_then(|t| {
-            t.format(&time::format_description::well_known::Rfc3339)
-                .ok()
-        })
-        .unwrap_or_default()
-}
-
-/// A chain [`verify`] found to hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Held {
-    /// How many entries it holds.
-    pub entries: u64,
-    /// Where each repair without a link is: an `audit.chain_broken` after a torn line that names
-    /// no `last_whole`, so the entries before it are not bound by those after it.
-    pub unlinked: Vec<String>,
-}
-
-impl Held {
-    /// One line per repair without a link, for a report.
-    #[must_use]
-    pub fn unlinked_lines(&self) -> Vec<String> {
-        self.unlinked
-            .iter()
-            .map(|place| {
-                format!(
-                    "{place}: a repair without a link — the audit.chain_broken after a torn line \
-                     names no last_whole, so the entries before it are not bound by those after it"
-                )
-            })
-            .collect()
-    }
-}
-
-/// Walks lines in order and names the first whose `prev` does not match the line before it
-/// (SEC-audit-records-chained §3); [`Held`] when the whole chain holds. Lines that are not entries hold when
-/// the file store repaired them: the torn pieces crashes left, the repair's own among them,
-/// followed by one `audit.chain_broken` chained on the last of them and naming as `last_whole` the
-/// hash of the entry before the first. Torn lines nothing follows do not hold. A repair of one
-/// torn line that names no `last_whole` holds and is named in [`Held::unlinked`]; a repair of more
-/// than one must name it.
-///
-/// # Errors
-/// Returns the position of the first break.
-pub fn verify<'a>(lines: impl IntoIterator<Item = (String, &'a str)>) -> Result<Held, String> {
-    /// A run of lines that are not entries, which the next entry must record as broken.
-    struct Torn {
-        /// Where the run starts.
-        place: String,
-        /// Why its first line is not an entry.
-        why: String,
-        /// The hash of its last line, which the repair chains on.
-        hash: String,
-        /// How many lines it holds.
-        lines: usize,
-    }
-    let mut prev: Option<String> = None;
-    let mut torn: Option<Torn> = None;
-    let mut held = Held::default();
-    for (place, line) in lines {
-        let value: Value = match serde_json::from_str(line) {
-            Ok(value) => value,
-            Err(e) => {
-                match &mut torn {
-                    Some(run) => {
-                        run.hash = line_hash(line);
-                        run.lines += 1;
-                    }
-                    None => {
-                        torn = Some(Torn {
-                            place,
-                            why: e.to_string(),
-                            hash: line_hash(line),
-                            lines: 1,
-                        });
-                    }
-                }
-                continue;
-            }
-        };
-        let stated = value
-            .get("prev")
-            .and_then(Value::as_str)
-            .ok_or_else(|| format!("{place}: no prev"))?;
-        if let Some(run) = torn.take() {
-            let torn_place = &run.place;
-            if value.get("event").and_then(Value::as_str) != Some("audit.chain_broken")
-                || stated != run.hash
-            {
-                return Err(format!(
-                    "{torn_place}: not an audit entry: {}, and the entry after it does not \
-                     record it as audit.chain_broken",
-                    run.why
-                ));
-            }
-            match (value.get("last_whole").and_then(Value::as_str), &prev) {
-                (None, _) if run.lines > 1 => {
-                    return Err(format!(
-                        "{torn_place}: {} torn lines in a row, and the repair after them, {place}, \
-                         names no last_whole",
-                        run.lines
-                    ));
-                }
-                (None, _) => held.unlinked.push(place.clone()),
-                (Some(last_whole), Some(prev)) if last_whole != prev => {
-                    return Err(format!(
-                        "{place}: the repair of the torn line {torn_place} names last_whole \
-                         {last_whole}, not the entry before the torn line ({prev})"
-                    ));
-                }
-                // Nothing before the torn line is held, as the first line's `prev` is not
-                // checked either.
-                (Some(_), _) => {}
-            }
-        } else if let Some(prev) = &prev {
-            if stated != prev {
-                return Err(format!(
-                    "{place}: prev {stated} does not match the entry before it ({prev})"
-                ));
-            }
-        }
-        prev = Some(line_hash(line));
-        held.entries += 1;
-    }
-    if let Some(run) = torn {
-        return Err(format!(
-            "{}: not an audit entry: {} — a torn last line a crash left, and no \
-             audit.chain_broken follows it",
-            run.place, run.why
-        ));
-    }
-    Ok(held)
-}
-
-/// A chain of a lease as [`ChainWalk`] found it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Walked {
-    /// How many entries it holds.
-    pub entries: u64,
-    /// Its last entry: `seq`, `event` and `time`.
-    pub last_seq: u64,
-    pub last_event: String,
-    pub last_time: String,
-    /// Whether it is closed: it ends with `audit.chain_closed` on the hash its record holds.
-    pub closed: bool,
-    /// The `seq` and the hash of the archive's last entry, where its `audit.chain_opened` names
-    /// them as its predecessor
-    /// (SEC-audit-records-chained §9).
-    pub predecessor: Option<(u64, String)>,
-}
-
-/// Walks one chain of a lease in `seq` order
-/// (SEC-audit-records-chained §7 and §8):
-/// it starts with `audit.chain_opened` and 64 zeros as `prev`, or, once pruned, after an entry an
-/// `audit.pruned` names as the last it removed; every entry names the chain, carries the `seq`
-/// after the one before and the hash of the one before as its `prev`, and nothing follows an
-/// `audit.chain_closed`. Every error names the chain and the first entry that fails.
-pub struct ChainWalk {
-    chain: String,
-    entries: u64,
-    last: Option<(u64, String, String, String)>,
-    closed_at: Option<u64>,
-    predecessor: Option<(u64, String)>,
-    /// The `last_seq` and `last_hash` of every retained `audit.pruned` that names this chain.
-    pruned: std::collections::BTreeSet<(u64, String)>,
-}
-
-impl ChainWalk {
-    #[must_use]
-    pub fn new(chain: &str) -> Self {
-        ChainWalk {
-            chain: chain.to_string(),
-            entries: 0,
-            last: None,
-            closed_at: None,
-            predecessor: None,
-            pruned: std::collections::BTreeSet::new(),
-        }
-    }
-
-    /// The walk, knowing the `last_seq` and `last_hash` each retained `audit.pruned` names for
-    /// this chain: where the chain may begin once its first entries were pruned.
-    #[must_use]
-    pub fn pruned_after(mut self, links: impl IntoIterator<Item = (u64, String)>) -> Self {
-        self.pruned.extend(links);
-        self
-    }
-
-    /// Takes the entry the store keeps as `seq`, the next in order.
-    ///
-    /// # Errors
-    /// Names the chain and the entry when it does not follow the one before.
-    pub fn step(&mut self, seq: u64, line: &str) -> Result<(), String> {
-        let chain = self.chain.clone();
-        let fail = |what: String| format!("chain {chain}, entry {seq}: {what}");
-        let value: Value =
-            serde_json::from_str(line).map_err(|e| fail(format!("not an audit entry: {e}")))?;
-        let text = |key: &str| value.get(key).and_then(Value::as_str);
-        if value.get("seq").and_then(Value::as_u64) != Some(seq) {
-            return Err(fail(
-                "its seq is not the one it is stored under".to_string(),
-            ));
-        }
-        if text("chain") != Some(chain.as_str()) {
-            return Err(fail("it does not name this chain".to_string()));
-        }
-        if let Some(closed) = self.closed_at {
-            return Err(fail(format!(
-                "it follows the audit.chain_closed of entry {closed}"
-            )));
-        }
-        let event = text("event").unwrap_or_default().to_string();
-        let prev = text("prev").ok_or_else(|| fail("no prev".to_string()))?;
-        match &self.last {
-            None if seq != 1 => {
-                if !self.pruned.contains(&(seq - 1, prev.to_string())) {
-                    return Err(fail(format!(
-                        "the chain does not begin with its audit.chain_opened, and no \
-                         audit.pruned names entry {} with hash {prev} as the last it removed \
-                         from it — entries before this one are missing",
-                        seq - 1
-                    )));
-                }
-            }
-            None => {
-                if event != "audit.chain_opened" {
-                    return Err(fail(
-                        "the chain does not begin with its audit.chain_opened — entries before \
-                         this one are missing"
-                            .to_string(),
-                    ));
-                }
-                if prev != GENESIS {
-                    return Err(fail("its prev is not 64 zeros".to_string()));
-                }
-                if let (Some(seq), Some(hash)) = (
-                    value.get("predecessor_seq").and_then(Value::as_u64),
-                    text("predecessor_hash"),
-                ) {
-                    self.predecessor = Some((seq, hash.to_string()));
-                }
-            }
-            Some((last_seq, last_hash, _, _)) => {
-                if seq != last_seq + 1 {
-                    return Err(fail(format!(
-                        "it follows entry {last_seq} — the entries between are missing"
-                    )));
-                }
-                if prev != last_hash {
-                    return Err(fail(format!(
-                        "its prev {prev} does not match the entry before it ({last_hash})"
-                    )));
-                }
-            }
-        }
-        if event == "audit.chain_closed" {
-            self.closed_at = Some(seq);
-        }
-        let time = text("time").unwrap_or_default().to_string();
-        self.last = Some((seq, line_hash(line), event, time));
-        self.entries += 1;
-        Ok(())
-    }
-
-    /// The chain, once every entry was taken; `closed_hash` is the hash its record holds as its
-    /// closing entry's, if it was closed.
-    ///
-    /// # Errors
-    /// Names the chain when it holds no entry, when entries are missing from the end of a closed
-    /// chain or its last entry is not the recorded one, and when an entry closes a chain whose
-    /// record is not closed.
-    pub fn finish(self, closed_hash: Option<&str>) -> Result<Walked, String> {
-        let Some((last_seq, last_hash, last_event, last_time)) = self.last else {
-            // Pruned whole: a closed chain keeps its record, and an `audit.pruned` names its
-            // closing entry as the last it removed.
-            if let Some(recorded) = closed_hash {
-                if let Some((seq, _)) = self.pruned.iter().find(|(_, hash)| hash == recorded) {
-                    return Ok(Walked {
-                        entries: 0,
-                        last_seq: *seq,
-                        last_event: String::new(),
-                        last_time: String::new(),
-                        closed: true,
-                        predecessor: None,
-                    });
-                }
-                return Err(format!(
-                    "chain {}: it holds no entry, and no audit.pruned names its closing hash \
-                     {recorded} as the last it removed from it",
-                    self.chain
-                ));
-            }
-            return Err(format!("chain {}: it holds no entry", self.chain));
-        };
-        match (closed_hash, self.closed_at) {
-            (Some(recorded), _) if recorded != last_hash || last_event != "audit.chain_closed" => {
-                return Err(format!(
-                    "chain {}, entry {last_seq}: the chain was closed on {recorded}, and its last \
-                     entry is not that one — entries are missing from its end",
-                    self.chain
-                ));
-            }
-            (None, Some(closing)) => {
-                return Err(format!(
-                    "chain {}, entry {closing}: it closes the chain, whose record is not closed",
-                    self.chain
-                ));
-            }
-            _ => {}
-        }
-        Ok(Walked {
-            entries: self.entries,
-            last_seq,
-            last_event,
-            last_time,
-            closed: closed_hash.is_some(),
-            predecessor: self.predecessor,
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::audit::{verify, Tail, REFUSALS_PER_SECOND, REFUSAL_KEYS};
+    use serde_json::Value;
     use std::sync::Mutex;
 
     struct Manual(AtomicU64);
@@ -2333,133 +1660,6 @@ mod tests {
         );
     }
 
-    /// `audit-verify` holds the file store's repair (a torn line, then `audit.chain_broken` chained
-    /// on its hash and naming the entry before it as `last_whole`), and refuses a torn line nothing
-    /// records as broken, in the middle or at the end, and a repair whose `last_whole` is not the
-    /// entry before the torn line.
-    /// Verifies: SEC-audit-records-chained
-    #[test]
-    fn a_torn_line_holds_only_when_the_next_entry_records_it_as_broken() {
-        let first = format!("{{\"seq\":1,\"prev\":\"{GENESIS}\",\"event\":\"a\"}}");
-        let fragment = "{\"seq\":2,\"pr".to_string();
-        let broken = |event: &str, prev: &str, last_whole: &str| {
-            format!(
-                "{{\"seq\":2,\"last_whole\":\"{last_whole}\",\"prev\":\"{prev}\",\
-                 \"event\":\"{event}\"}}"
-            )
-        };
-        let repaired = broken(
-            "audit.chain_broken",
-            &line_hash(&fragment),
-            &line_hash(&first),
-        );
-        let after = format!(
-            "{{\"seq\":3,\"prev\":\"{}\",\"event\":\"a\"}}",
-            line_hash(&repaired)
-        );
-        assert_eq!(
-            check(&[first.clone(), fragment.clone(), repaired.clone(), after]),
-            Ok(Held {
-                entries: 3,
-                unlinked: Vec::new()
-            })
-        );
-        let err = check(&[first.clone(), fragment.clone()]).expect_err("torn at the end");
-        assert!(err.starts_with("1:") && err.contains("torn"), "{err}");
-        let other = broken(
-            "admission.admitted",
-            &line_hash(&fragment),
-            &line_hash(&first),
-        );
-        let err = check(&[first.clone(), fragment.clone(), other]).expect_err("not broken");
-        assert!(err.starts_with("1:"), "{err}");
-        let elsewhere = broken("audit.chain_broken", &line_hash(&first), &line_hash(&first));
-        let err = check(&[first.clone(), fragment.clone(), elsewhere]).expect_err("other prev");
-        assert!(err.starts_with("1:"), "{err}");
-        // A crash during the repair: a run of torn lines closed by one linked repair holds; one
-        // closed by a repair without a link, or by nothing, does not.
-        let torn_repair = "{\"seq\":2,\"last_wh".to_string();
-        let closing = broken(
-            "audit.chain_broken",
-            &line_hash(&torn_repair),
-            &line_hash(&first),
-        );
-        assert_eq!(
-            check(&[
-                first.clone(),
-                fragment.clone(),
-                torn_repair.clone(),
-                closing
-            ])
-            .map(|held| held.entries),
-            Ok(2)
-        );
-        let unlinked = format!(
-            "{{\"seq\":2,\"prev\":\"{}\",\"event\":\"audit.chain_broken\"}}",
-            line_hash(&torn_repair)
-        );
-        let err = check(&[
-            first.clone(),
-            fragment.clone(),
-            torn_repair.clone(),
-            unlinked,
-        ])
-        .expect_err("a run without a link");
-        assert!(
-            err.starts_with("1:") && err.contains("2 torn lines"),
-            "{err}"
-        );
-        let err = check(&[first.clone(), fragment.clone(), torn_repair.clone()])
-            .expect_err("a run at the end");
-        assert!(err.starts_with("1:") && err.contains("torn"), "{err}");
-        let elsewhere = broken(
-            "audit.chain_broken",
-            &line_hash(&torn_repair),
-            &line_hash(&fragment),
-        );
-        let err = check(&[first.clone(), fragment.clone(), torn_repair, elsewhere])
-            .expect_err("linked into the run");
-        assert!(err.starts_with("3:") && err.contains("last_whole"), "{err}");
-
-        // A chain of its own from 64 zeros in place of the entries before the torn line: the
-        // repair still chains on the torn line, but its link names an entry that is gone.
-        let forged = format!("{{\"seq\":1,\"prev\":\"{GENESIS}\",\"event\":\"forged\"}}");
-        let err = check(&[forged, fragment.clone(), repaired.clone()]).expect_err("forged");
-        assert!(err.starts_with("2:") && err.contains("last_whole"), "{err}");
-        // Nothing held before the torn line, as after a rotation: the link has nothing to name.
-        assert_eq!(check(&[fragment, repaired]).map(|held| held.entries), Ok(1));
-    }
-
-    /// A repair that names no `last_whole` holds and is named by its place, as a repair without a
-    /// link.
-    /// Verifies: SEC-audit-records-chained
-    #[test]
-    fn a_repair_without_a_link_holds_and_is_named() {
-        let first = format!("{{\"seq\":1,\"prev\":\"{GENESIS}\",\"event\":\"a\"}}");
-        let fragment = "{\"seq\":2,\"pr".to_string();
-        let repaired = format!(
-            "{{\"seq\":2,\"prev\":\"{}\",\"event\":\"audit.chain_broken\"}}",
-            line_hash(&fragment)
-        );
-        let held = check(&[first, fragment, repaired]).expect("held");
-        assert_eq!(held.entries, 2);
-        assert_eq!(held.unlinked, vec!["2".to_string()]);
-        let lines = held.unlinked_lines();
-        assert!(
-            lines.len() == 1 && lines[0].starts_with("2: a repair without a link"),
-            "{lines:?}"
-        );
-    }
-
-    fn check(lines: &[String]) -> Result<Held, String> {
-        verify(
-            lines
-                .iter()
-                .enumerate()
-                .map(|(i, l)| (i.to_string(), l.as_str())),
-        )
-    }
-
     /// Verifies: SEC-audit-records-chained
     #[test]
     fn refusals_beyond_ten_a_second_are_aggregated_with_their_count() {
@@ -2725,7 +1925,7 @@ mod tests {
             );
         }
         assert!(
-            audit.refusals.lock().expect("lock").window.len() <= REFUSAL_KEYS,
+            audit.refusals.lock().expect("lock").len() <= REFUSAL_KEYS,
             "every peer of a stalled writer is remembered"
         );
         drop(held);
@@ -2767,145 +1967,6 @@ mod tests {
             .find(|l| l.contains("audit.resumed"))
             .expect("a resumption entry");
         assert!(resumed.contains("\"unrecorded_before\":2"), "{resumed}");
-    }
-
-    /// A chain of a lease as its writer and a closing instance write it: `audit.chain_opened`,
-    /// `entries` decisions and, with `closed`, `audit.chain_closed`.
-    fn lease_chain(entries: u64, closed: bool) -> Vec<String> {
-        let mut prev = GENESIS.to_string();
-        let mut lines = Vec::new();
-        let mut push = |entry: Entry| {
-            let line = render(
-                lines.len() as u64 + 1,
-                0,
-                &entry.with("chain", "c-1"),
-                &prev,
-            );
-            prev = line_hash(&line);
-            lines.push(line);
-        };
-        push(Entry::new("audit.chain_opened", "recorded"));
-        for n in 0..entries {
-            push(Entry::new("admission.admitted", "admitted").with("n", n));
-        }
-        if closed {
-            push(Entry::new("audit.chain_closed", "recorded").with("reason", "shutdown"));
-        }
-        lines
-    }
-
-    fn walked(lines: &[String], closed_hash: Option<&str>) -> Result<Walked, String> {
-        let mut walk = ChainWalk::new("c-1");
-        for line in lines {
-            let seq = serde_json::from_str::<Value>(line).expect("json")["seq"]
-                .as_u64()
-                .expect("seq");
-            walk.step(seq, line)?;
-        }
-        walk.finish(closed_hash)
-    }
-
-    /// A pruned chain holds when its first retained entry follows the entry an `audit.pruned` names
-    /// as the last it removed, and a closed chain pruned whole when one names its closing hash;
-    /// a first retained entry no `audit.pruned` links, and a closed empty chain whose closing hash
-    /// none names, fail naming the chain.
-    /// Verifies: SEC-audit-records-chained
-    #[test]
-    fn a_pruned_chain_holds_only_where_an_audit_pruned_links_it() {
-        let chain = lease_chain(4, true);
-        let closing = line_hash(chain.last().expect("closing"));
-        let walk = |links: Vec<(u64, String)>, from: usize| {
-            let mut walk = ChainWalk::new("c-1").pruned_after(links);
-            for line in &chain[from..] {
-                let seq = serde_json::from_str::<Value>(line).expect("json")["seq"]
-                    .as_u64()
-                    .expect("seq");
-                walk.step(seq, line)?;
-            }
-            walk.finish(Some(&closing))
-        };
-        let removed = |seq: u64| {
-            (
-                seq,
-                line_hash(&chain[usize::try_from(seq).expect("seq") - 1]),
-            )
-        };
-
-        let held = walk(vec![removed(3)], 3).expect("linked by audit.pruned");
-        assert!(held.closed);
-        assert_eq!(held.entries, 3);
-        let err = walk(vec![removed(2)], 3).expect_err("linked to another entry");
-        assert!(err.contains("chain c-1, entry 4"), "{err}");
-        assert!(err.contains("audit.pruned"), "{err}");
-        let err = walk(Vec::new(), 3).expect_err("linked by nothing");
-        assert!(err.contains("chain c-1, entry 4"), "{err}");
-
-        let all = u64::try_from(chain.len()).expect("len");
-        let empty = walk(vec![removed(all)], chain.len()).expect("pruned whole");
-        assert!(empty.closed);
-        assert_eq!(empty.entries, 0);
-        let err = walk(vec![removed(all - 1)], chain.len())
-            .expect_err("a closing hash no audit.pruned names");
-        assert!(err.contains("chain c-1"), "{err}");
-        assert!(err.contains(&closing), "{err}");
-    }
-
-    /// A chain of a lease holds when it begins with its `audit.chain_opened` and every entry
-    /// follows the one before; an altered entry, one removed from the end of a closed chain, an
-    /// entry after its `audit.chain_closed`, and a closing the record does not hold each fail,
-    /// naming the chain and the entry; an open chain is reported open with its last entry.
-    /// Verifies: SEC-audit-records-chained
-    #[test]
-    fn a_chain_of_a_lease_fails_where_it_was_cut_or_changed() {
-        let open = lease_chain(3, false);
-        let walked_open = walked(&open, None).expect("an open chain holds");
-        assert!(!walked_open.closed);
-        assert_eq!((walked_open.entries, walked_open.last_seq), (4, 4));
-        assert_eq!(walked_open.last_event, "admission.admitted");
-
-        let closed = lease_chain(3, true);
-        let hash = line_hash(closed.last().expect("closing"));
-        assert!(walked(&closed, Some(&hash)).expect("holds").closed);
-
-        let mut altered = closed.clone();
-        altered[2] = altered[2].replace("\"n\":1", "\"n\":7");
-        let err = walked(&altered, Some(&hash)).expect_err("altered");
-        assert!(err.starts_with("chain c-1, entry 4:"), "{err}");
-
-        let cut = &closed[..closed.len() - 1];
-        let err = walked(cut, Some(&hash)).expect_err("cut at the end");
-        assert!(
-            err.contains("chain c-1, entry 4:") && err.contains("missing"),
-            "{err}"
-        );
-
-        let mut after = closed.clone();
-        after.push(render(
-            6,
-            0,
-            &Entry::new("admission.admitted", "admitted").with("chain", "c-1"),
-            &hash,
-        ));
-        let err = walked(&after, Some(&hash)).expect_err("after the close");
-        assert!(
-            err.contains("entry 6:") && err.contains("chain_closed"),
-            "{err}"
-        );
-
-        let err = walked(&closed, None).expect_err("a closing the record does not hold");
-        assert!(err.contains("entry 5:"), "{err}");
-
-        let err = walked(&open[1..], None).expect_err("its beginning removed");
-        assert!(
-            err.contains("entry 2:") && err.contains("chain_opened"),
-            "{err}"
-        );
-
-        let mut other = open.clone();
-        other[1] = other[1].replace("c-1", "c-2");
-        assert!(walked(&other, None)
-            .expect_err("another chain's")
-            .contains("entry 2:"));
     }
 
     /// A signer for the writer's tests: its signature is no real one, it may refuse, and it may
@@ -2977,20 +2038,20 @@ mod tests {
             .record(Entry::new("host.admitted", "admitted"))
             .expect("record");
         until("a checkpoint after the entry", || {
-            events(&memory, crate::stores::checkpoint::CHECKPOINT).len() == 1
+            events(&memory, crate::domain::audit::CHECKPOINT).len() == 1
         });
         let lines = memory.lines();
         let at = lines
             .iter()
             .position(|line| line.contains("\"event\":\"audit.checkpoint\""))
             .expect("the checkpoint");
-        let parsed = crate::stores::checkpoint::parse(&lines[at]).expect("checkpoint");
+        let parsed = crate::domain::audit::parse_checkpoint(&lines[at]).expect("checkpoint");
         assert_eq!(parsed.checkpoint_seq, 1);
         assert_eq!(parsed.checkpoint_prev, GENESIS);
         assert_eq!(
             parsed.heads,
-            vec![crate::stores::checkpoint::Head {
-                chain: crate::stores::checkpoint::FS_CHAIN.to_string(),
+            vec![crate::domain::audit::Head {
+                chain: crate::domain::audit::FS_CHAIN.to_string(),
                 seq: u64::try_from(at).expect("seq"),
                 hash: line_hash(&lines[at - 1]),
                 closed: false,
@@ -3000,21 +2061,18 @@ mod tests {
         assert_eq!(parsed.key_label, "audit");
         // Nothing grew: several intervals pass without another checkpoint.
         std::thread::sleep(Duration::from_millis(700));
-        assert_eq!(
-            events(&memory, crate::stores::checkpoint::CHECKPOINT).len(),
-            1
-        );
+        assert_eq!(events(&memory, crate::domain::audit::CHECKPOINT).len(), 1);
         audit
             .record(Entry::new("host.admitted", "admitted"))
             .expect("record");
         until("a checkpoint after the next entry", || {
-            events(&memory, crate::stores::checkpoint::CHECKPOINT).len() == 2
+            events(&memory, crate::domain::audit::CHECKPOINT).len() == 2
         });
         audit
             .record(Entry::new("host.admitted", "admitted"))
             .expect("record");
         assert!(audit.close(Duration::from_secs(5)));
-        let checkpoints = events(&memory, crate::stores::checkpoint::CHECKPOINT);
+        let checkpoints = events(&memory, crate::domain::audit::CHECKPOINT);
         assert_eq!(checkpoints.len(), 3, "the close wrote a last one");
         let last = memory.lines().last().cloned().expect("a line");
         assert!(last.contains("\"event\":\"audit.checkpoint\""), "{last}");
@@ -3024,9 +2082,9 @@ mod tests {
             .filter(|line| line.contains("\"event\":\"audit.checkpoint\""))
             .nth(1)
             .expect("the second");
-        let parsed = crate::stores::checkpoint::parse(&last).expect("checkpoint");
+        let parsed = crate::domain::audit::parse_checkpoint(&last).expect("checkpoint");
         assert_eq!(parsed.checkpoint_seq, 3);
-        let second = crate::stores::checkpoint::parse(second).expect("second");
+        let second = crate::domain::audit::parse_checkpoint(second).expect("second");
         assert_eq!(second.checkpoint_seq, 2);
         assert_eq!(chain_of(&memory).map(|_| ()), Ok(()));
     }
@@ -3059,7 +2117,7 @@ mod tests {
                 .record(Entry::new("host.admitted", "admitted"))
                 .expect("record");
             until("checkpoint_failed", || {
-                !events(&memory, crate::stores::checkpoint::FAILED).is_empty()
+                !events(&memory, crate::domain::audit::CHECKPOINT_FAILED).is_empty()
             });
             for _ in 0..20 {
                 audit
@@ -3067,9 +2125,9 @@ mod tests {
                     .expect("a decision is recorded while the token does not sign");
             }
             written(&audit);
-            let failed = events(&memory, crate::stores::checkpoint::FAILED);
+            let failed = events(&memory, crate::domain::audit::CHECKPOINT_FAILED);
             assert_eq!(failed[0]["error"], why, "{failed:?}");
-            assert!(events(&memory, crate::stores::checkpoint::CHECKPOINT).is_empty());
+            assert!(events(&memory, crate::domain::audit::CHECKPOINT).is_empty());
             assert_eq!(chain_of(&memory).map(|_| ()), Ok(()));
         }
     }

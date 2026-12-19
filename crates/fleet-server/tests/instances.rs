@@ -6892,7 +6892,7 @@ async fn signing_record(
     source: impl FnOnce(
         Arc<Database>,
         fleet_server::domain::lease::Held,
-    ) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource>,
+    ) -> Box<dyn fleet_server::domain::audit::CheckpointSource>,
 ) -> (
     Arc<fleet_server::stores::audit_log::AuditLog>,
     fleet_server::instance::Lease,
@@ -6932,7 +6932,7 @@ async fn signing_record(
             database.clone(),
             lease.held(),
         )),
-        fleet_server::stores::audit_log::Limits::default(),
+        fleet_server::domain::audit::Limits::default(),
         Arc::new(fleet_server::clock::SystemClock),
         Some((lease.held(), Some(lease.proof()))),
         None,
@@ -6943,7 +6943,7 @@ async fn signing_record(
 }
 
 /// The checkpoints the schema holds, by their number: the chain each is in and its line.
-fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::stores::checkpoint::Parsed)> {
+fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::domain::audit::ParsedCheckpoint)> {
     schema
         .query(
             "SELECT chain::text || ' ' || line FROM audit_entries \
@@ -6954,7 +6954,7 @@ fn checkpoints_in(schema: &Schema) -> Vec<(String, fleet_server::stores::checkpo
             let (chain, line) = row.split_once(' ').expect("chain and line");
             (
                 chain.to_string(),
-                fleet_server::stores::checkpoint::parse(line).expect("a checkpoint"),
+                fleet_server::domain::audit::parse_checkpoint(line).expect("a checkpoint"),
             )
         })
         .collect()
@@ -6978,7 +6978,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     let checkpoints = |database: Arc<Database>, held| {
         Box::new(fleet_server::stores::postgres::Checkpoints::new(
             database, held,
-        )) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
+        )) as Box<dyn fleet_server::domain::audit::CheckpointSource>
     };
     let (first, first_lease, _) = signing_record(&schema, &key, interval, checkpoints).await;
     let (second, second_lease, _) = signing_record(&schema, &key, interval, checkpoints).await;
@@ -7084,7 +7084,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7114,7 +7114,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7143,8 +7143,8 @@ struct Racing {
     raced: bool,
 }
 
-impl fleet_server::stores::checkpoint::CheckpointSource for Racing {
-    fn prepare(&mut self) -> Result<Option<fleet_server::stores::checkpoint::Prepared>, String> {
+impl fleet_server::domain::audit::CheckpointSource for Racing {
+    fn prepare(&mut self) -> Result<Option<fleet_server::domain::audit::Prepared>, String> {
         let newest = self
             .schema
             .query("SELECT seq::text || ' ' || hash FROM audit_checkpoint_head");
@@ -7154,8 +7154,8 @@ impl fleet_server::stores::checkpoint::CheckpointSource for Racing {
             self.raced = true;
             self.barrier.wait();
         }
-        Ok(Some(fleet_server::stores::checkpoint::Prepared {
-            tip: (seq > 0).then(|| fleet_server::stores::checkpoint::Tip {
+        Ok(Some(fleet_server::domain::audit::Prepared {
+            tip: (seq > 0).then(|| fleet_server::domain::audit::Tip {
                 checkpoint_seq: seq,
                 hash: hash.to_string(),
                 line: None,
@@ -7186,7 +7186,7 @@ async fn two_signers_racing_leave_one_checkpoint_per_number() {
                 schema,
                 barrier,
                 raced: false,
-            }) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
+            }) as Box<dyn fleet_server::domain::audit::CheckpointSource>
         }
     };
     let interval = Duration::from_secs(60);
@@ -7246,7 +7246,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     let (audit, lease, database) = signing_record(&schema, &key, interval, |database, held| {
         Box::new(fleet_server::stores::postgres::Checkpoints::new(
             database, held,
-        )) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
+        )) as Box<dyn fleet_server::domain::audit::CheckpointSource>
     })
     .await;
     let own = lease.held().borrow().clone().expect("held");
@@ -7303,7 +7303,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7328,8 +7328,8 @@ struct Turn {
     passed: Option<Arc<std::sync::atomic::AtomicU64>>,
 }
 
-impl fleet_server::stores::checkpoint::CheckpointSource for Turn {
-    fn prepare(&mut self) -> Result<Option<fleet_server::stores::checkpoint::Prepared>, String> {
+impl fleet_server::domain::audit::CheckpointSource for Turn {
+    fn prepare(&mut self) -> Result<Option<fleet_server::domain::audit::Prepared>, String> {
         if *self.signs.lock().expect("turn") != self.me {
             self.inner = None;
             if let Some(passed) = &self.passed {
@@ -7351,7 +7351,7 @@ fn turn(
 ) -> impl FnOnce(
     Arc<Database>,
     fleet_server::domain::lease::Held,
-) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource> {
+) -> Box<dyn fleet_server::domain::audit::CheckpointSource> {
     counted_turn(signs, me, None)
 }
 
@@ -7363,7 +7363,7 @@ fn counted_turn(
 ) -> impl FnOnce(
     Arc<Database>,
     fleet_server::domain::lease::Held,
-) -> Box<dyn fleet_server::stores::checkpoint::CheckpointSource> {
+) -> Box<dyn fleet_server::domain::audit::CheckpointSource> {
     let signs = signs.clone();
     move |database, held| {
         Box::new(Turn {
@@ -7373,7 +7373,7 @@ fn counted_turn(
             signs,
             me,
             passed,
-        }) as Box<dyn fleet_server::stores::checkpoint::CheckpointSource>
+        }) as Box<dyn fleet_server::domain::audit::CheckpointSource>
     }
 }
 
@@ -7415,7 +7415,7 @@ async fn verified_against(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7720,11 +7720,11 @@ fn forge_pruned(schema: &Schema, into: &str, pruned_chain: &str, last_seq: u64, 
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::stores::audit_log::render(
+    let forged = fleet_server::domain::audit::render(
         seq + 1,
         now,
         &entry,
-        &fleet_server::stores::audit_log::line_hash(&line),
+        &fleet_server::domain::audit::line_hash(&line),
     );
     schema.sql(&format!(
         "INSERT INTO audit_entries (chain, seq, line) VALUES ('{into}'::uuid, {}, $q${forged}$q$)",
@@ -7785,7 +7785,7 @@ async fn a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails() {
         &a_chain,
         &b_chain,
         b_seq,
-        &fleet_server::stores::audit_log::line_hash(&b_line),
+        &fleet_server::domain::audit::line_hash(&b_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -7830,7 +7830,7 @@ async fn a_young_cut_with_a_forged_prune_in_the_unsigned_tail_fails() {
         &a_chain,
         &b_chain,
         cut,
-        &fleet_server::stores::audit_log::line_hash(&cut_line),
+        &fleet_server::domain::audit::line_hash(&cut_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -7886,11 +7886,11 @@ fn forge_pruned_at(
             .as_millis(),
     )
     .expect("ms");
-    let forged = fleet_server::stores::audit_log::render(
+    let forged = fleet_server::domain::audit::render(
         seq,
         now,
         &entry,
-        &fleet_server::stores::audit_log::line_hash(prev_line),
+        &fleet_server::domain::audit::line_hash(prev_line),
     );
     schema.sql(&format!(
         "INSERT INTO audit_entries (chain, seq, line) VALUES ('{into}'::uuid, {seq}, $q${forged}$q$)"
@@ -7930,7 +7930,7 @@ async fn a_young_cut_excused_by_a_prune_inside_it_fails() {
         &prev_line,
         &b_chain,
         head,
-        &fleet_server::stores::audit_log::line_hash(&head_line),
+        &fleet_server::domain::audit::line_hash(&head_line),
     );
     let forged = verified_against(&schema, &key).await;
     assert!(forged.failed, "{:?}", forged.lines);
@@ -8030,7 +8030,7 @@ async fn chains_cut_with_prunes_that_excuse_each_other_fail() {
         let (_, prev_line) = last_entry(&schema, chain, Some(cut - 1));
         (
             head,
-            fleet_server::stores::audit_log::line_hash(&head_line),
+            fleet_server::domain::audit::line_hash(&head_line),
             cut,
             prev_line,
         )
