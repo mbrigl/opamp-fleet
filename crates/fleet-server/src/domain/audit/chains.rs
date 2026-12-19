@@ -11,6 +11,15 @@ pub const CHAIN_CLOSED: &str = "audit.chain_closed";
 /// The event that opens a chain.
 pub const CHAIN_OPENED: &str = "audit.chain_opened";
 
+/// Why a chain was closed: its own writer at an orderly shutdown.
+pub const CLOSED_SHUTDOWN: &str = "shutdown";
+
+/// Why a chain was closed: its lease lapsed, and the instance that took it over closed it.
+pub const CLOSED_LEASE_LAPSED: &str = "lease_lapsed";
+
+/// Why a chain was closed: its holder is gone, and another instance closed it.
+pub const CLOSED_HOLDER_GONE: &str = "holder_gone";
+
 /// Where the next lines go, in a store of one chain per lease.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Next {
@@ -60,6 +69,15 @@ pub fn chain_opened_entry(chain: &str, host: &str) -> Entry {
     Entry::new(CHAIN_OPENED, "recorded")
         .with("chain", chain)
         .with("host", host)
+}
+
+/// The opening entry of the first chain, naming as its predecessor the archive's last entry, its
+/// `seq` and its hash (SEC-audit-records-chained §9).
+#[must_use]
+pub fn after_predecessor(opened: Entry, seq: u64, hash: String) -> Entry {
+    opened
+        .with("predecessor_seq", seq)
+        .with("predecessor_hash", hash)
 }
 
 /// The entry that closes a chain, naming why: `shutdown` from its own writer, or the reason the

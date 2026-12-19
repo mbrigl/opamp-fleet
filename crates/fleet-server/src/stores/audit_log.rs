@@ -37,6 +37,7 @@ use crate::domain::audit::{
 };
 use crate::domain::audit::{
     chain_closed_entry, chain_start, landed, next_chain, resumed_entry, Next, CHAIN_CLOSED,
+    CLOSED_SHUTDOWN,
 };
 use crate::domain::time::Clock;
 
@@ -632,7 +633,7 @@ impl Writer {
             return false;
         }
         let (seq, prev) = (self.seq, self.prev.clone());
-        self.append(chain_closed_entry("shutdown"), Under::Unmarked);
+        self.append(chain_closed_entry(CLOSED_SHUTDOWN), Under::Unmarked);
         self.commit_as(true);
         if self.failing.load(Ordering::SeqCst) {
             if self

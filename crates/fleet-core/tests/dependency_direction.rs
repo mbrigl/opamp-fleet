@@ -4199,12 +4199,27 @@ fn the_stores_checks_find_what_they_refuse() {
     "##;
     let found = stores_reach("agent_plane::agent_cases", reaching, &reexports);
     assert_eq!(found.len(), 2, "{found:#?}");
-    // A path through `stores` to an item that lives elsewhere still names `stores`.
-    let through = "use crate::stores::audit_log::Entry;";
+    // A path through a `pub use` of `stores` to an item that lives in the core still names
+    // `stores`, though the re-export leads out of it.
+    let mut leading_out = reexports.clone();
+    leading_out.insert(
+        (
+            "fleet-server",
+            "stores::fs".to_owned(),
+            "AgentStore".to_owned(),
+        ),
+        Target::Internal(
+            "fleet-server",
+            ["domain", "agent_store", "AgentStore"]
+                .map(str::to_owned)
+                .to_vec(),
+        ),
+    );
+    let through = "use crate::stores::fs::AgentStore;";
     assert_eq!(
-        stores_reach("listeners::tls", through, &reexports).len(),
+        stores_reach("listeners::tls", through, &leading_out).len(),
         1,
-        "a path through stores"
+        "a path through a re-export of stores"
     );
     assert!(stores_reach("main", reaching, &reexports).is_empty());
     assert!(stores_reach("stores::fs", reaching, &reexports).is_empty());

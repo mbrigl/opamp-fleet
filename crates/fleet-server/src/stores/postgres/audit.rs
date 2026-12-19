@@ -361,9 +361,11 @@ pub(crate) async fn open_chain(
             .await
             .map_err(sql)?
         {
-            entry = entry
-                .with("predecessor_seq", super::unsigned(row.get::<_, i64>(0)))
-                .with("predecessor_hash", row.get::<_, String>(1));
+            entry = crate::domain::audit::after_predecessor(
+                entry,
+                super::unsigned(row.get::<_, i64>(0)),
+                row.get::<_, String>(1),
+            );
         }
     }
     let time_ms = now_ms();
@@ -403,8 +405,8 @@ pub(crate) enum Ended {
 impl Ended {
     fn reason(self) -> &'static str {
         match self {
-            Ended::Lapsed => "lease_lapsed",
-            Ended::HolderGone => "holder_gone",
+            Ended::Lapsed => crate::domain::audit::CLOSED_LEASE_LAPSED,
+            Ended::HolderGone => crate::domain::audit::CLOSED_HOLDER_GONE,
         }
     }
 }
@@ -433,7 +435,7 @@ pub(crate) async fn close_lapsed(
     if !open {
         return Ok(None);
     }
-    let (seq, prev) = transaction
+    let tail = transaction
         .query_opt(
             "SELECT seq, line FROM audit_entries WHERE chain = $1::text::uuid \
              ORDER BY seq DESC LIMIT 1",
@@ -441,9 +443,14 @@ pub(crate) async fn close_lapsed(
         )
         .await
         .map_err(sql)?
-        .map_or((0, GENESIS.to_string()), |row| {
-            (row.get::<_, i64>(0), line_hash(&row.get::<_, String>(1)))
+        .map(|row| Tail {
+            last_line: row.get::<_, String>(1),
+            last_seq: super::unsigned(row.get::<_, i64>(0)),
+            torn: false,
+            last_whole: None,
         });
+    let (seq, prev) = crate::domain::audit::chain_start(tail.as_ref());
+    let seq = super::signed(seq);
     let entry = crate::domain::audit::chain_closed_entry(ended.reason())
         .with("chain", chain)
         .with("closed_by", closed_by);

@@ -131,7 +131,7 @@ impl AuditKey {
 
 impl CheckpointKey for AuditKey {
     fn sha256(&self) -> &str {
-        &self.sha256
+        AuditKey::sha256(self)
     }
 
     fn verifies(&self, line: &str, sig: &[u8]) -> bool {
