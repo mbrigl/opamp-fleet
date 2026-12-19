@@ -1,6 +1,6 @@
 # SRV-one-server-per-data-dir: A Server locks its data directory and refuses one that another Server holds
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
 - **Applies to:** the opening of `data_dir` in `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/stores/fs/`, the layout of `data_dir` that `crates/fleet-server/src/stores/fs/mod.rs` checks, the offline commands that write or copy a `data_dir` (`server migrate`, `server migrate-to-postgres`, `server blobs-to-s3`) in `crates/fleet-server/src/migrate.rs` and `crates/fleet-server/src/stores/postgres/import.rs`, `docs/manual/server.md`, and the documents that tell an operator how to run, back up or replace a Server on files
