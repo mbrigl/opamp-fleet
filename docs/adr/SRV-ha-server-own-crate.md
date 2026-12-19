@@ -41,8 +41,14 @@ What is not:
   a key it does not know.
 
 Two texts stand in the way. The specification speaks of one Server that offers both kinds of store
-(*Strategy*, G-19). It wins over an ADR, so the human restates it before accepting this one. And
-several accepted ADRs list the Server's programs, crates or stores. Clause 10 names each.
+(*Strategy*, G-19). It wins over an ADR, so the human restates it before accepting this one.
+
+And accepted ADRs list the Server's programs, crates, images or stores. A project changes an
+accepted ADR only by superseding it
+([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+Clause 10 narrows or extends single clauses instead, until the next normalization. That departs
+from the rule. Who accepts this ADR accepts the departure with it; the alternatives give the
+reason.
 
 The human chose on 2026-12-19:
 
@@ -85,12 +91,14 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - `server` then refuses, from the file and from the environment:
      - `[database] store = "postgres"` and any `[database.postgres]`;
      - `[blobs] store = "s3"` and any `[blobs.s3]`.
-   - The message names the key and `server-ha`. `server` gives it before it opens a file or a
-     listener.
+   - This refusal comes before every other check of these sections. So an incomplete section and
+     a section beside the wrong store get the same answer.
+   - The message names the key and `server-ha`. `server` gives it before it opens a data
+     directory, a key or a listener.
    - Some keys are refused beside `store = "fs"` today: `lease_renew_secs`, `lease_secs`,
      `presence_interval_secs`, `pool_size`, `[audit] retain_days`, and a `planes` that names one
-     plane. They stay refused. A message that sends the operator to PostgreSQL also names
-     `server-ha`.
+     plane. They stay refused. In `server` a message that sends the operator to PostgreSQL or S3
+     also names `server-ha`.
    - `server migrate-to-postgres`, `server blobs-to-s3` and `server audit-verify --config` on such
      a configuration fail and name `server-ha`.
    - `server` never falls back to files, as it would then start with an empty revocation list.
@@ -122,18 +130,20 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - A test against PostgreSQL or S3 moves to `fleet-server-ha` and keeps its assertions, those
      inside `fleet` included.
    - Where such a test reaches a private item, the item becomes public by need
-     ([DEV-ten-crates-drivers-apart §20](DEV-ten-crates-drivers-apart.md)), or stands behind a
-     feature only tests turn on.
+     ([DEV-ten-crates-drivers-apart §20](DEV-ten-crates-drivers-apart.md)).
+   - Where that would expose an invariant of `fleet`, a feature that only tests turn on exposes the
+     item. No release build has that feature.
    - The scripts and CI jobs that run the suites of a shared store run them in the new crate.
 
-10. **This narrows clauses of accepted ADRs.** Each holds unchanged for everything else. The next
-    normalization takes this clause into them.
+10. **This narrows or extends clauses of accepted ADRs.** Each holds unchanged for everything else.
+    The next normalization takes this clause into them.
+    - Every accepted clause that speaks of a Server or an instance on PostgreSQL or S3 binds
+      `server-ha`, whichever ADR holds it. The clauses below change beyond that.
     - [SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md) and
-      [SRV-state-stores-contract-pair §14](SRV-state-stores-contract-pair.md): `server-ha` offers
-      every store they name, in production. `server` offers the filesystem alone.
-    - Every other clause of that ADR and of
-      [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) that speaks of
-      PostgreSQL or S3 binds `server-ha`.
+      [SRV-state-stores-contract-pair §14](SRV-state-stores-contract-pair.md):
+      `server-ha` offers every store they name, in production. `server` offers the filesystem alone.
+    - [SEC-audit-records-chained §8](SEC-audit-records-chained.md): the
+      `--config` form of `server audit-verify` is `server-ha`'s.
     - [SRV-stores-only-behind-ports §1](SRV-stores-only-behind-ports.md): `fleet-server-ha` names
       adapters as the crate root does, its own and those of `fleet-server`.
     - [SRV-stores-only-behind-ports §4](SRV-stores-only-behind-ports.md): the store and the
@@ -142,18 +152,28 @@ We will build the Server as two programs: `server`, which keeps its state on fil
       `bridge` leave the group `stores`, and the lease leaves `instance`. The other groups and all
       ranks stand. `fleet-server-ha` stands above them, and no group names it.
     - [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md) and
-      [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md): `fleet-server-ha` joins
-      the application's crates, with `publish = false`.
-    - [SEC-post-quantum-hybrid §2](SEC-post-quantum-hybrid.md) and
-      [SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md): `fleet-server-ha` is one more
-      product and the fourth program with the feature.
+      [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md):
+      `fleet-server-ha` joins the application's crates, with `publish = false`.
+    - [SEC-client-secrets-kept-close §1](SEC-client-secrets-kept-close.md):
+      `fleet-server-ha` names `zeroize` too. It holds the database's password and the object
+      store's secret key.
+    - [SEC-post-quantum-hybrid §2](SEC-post-quantum-hybrid.md),
+      [SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md),
+      [SEC-post-quantum-hybrid §6](SEC-post-quantum-hybrid.md),
+      [SEC-post-quantum-hybrid §13](SEC-post-quantum-hybrid.md) and
+      [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md):
+      `fleet-server-ha` is one more product and the fourth program with the feature. Every check
+      that reads the programs reads it as well. So does the check of the dependency graph without
+      the feature.
     - [OPS-releases-glibc-floor-installers §5](OPS-releases-glibc-floor-installers.md),
       [OPS-releases-glibc-floor-installers §7](OPS-releases-glibc-floor-installers.md),
       [OPS-releases-glibc-floor-installers §9](OPS-releases-glibc-floor-installers.md),
+      [OPS-releases-glibc-floor-installers §10](OPS-releases-glibc-floor-installers.md),
       [OPS-releases-glibc-floor-installers §13](OPS-releases-glibc-floor-installers.md),
       [OPS-releases-glibc-floor-installers §14](OPS-releases-glibc-floor-installers.md) and
       [OPS-releases-glibc-floor-installers §19](OPS-releases-glibc-floor-installers.md):
-      clause 7 adds the second image, its two SBOMs and its attestation.
+      clause 7 adds the second image, its two SBOMs and its attestation. What the ADR says of the
+      image holds for both.
 
 **Out of scope:**
 
@@ -189,12 +209,12 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - **Ownership behind a port, at once.** The core would know no shared store at all. It rebuilds
   `ownership`, `session`, `rollout`, `placement` and `views`, the code where a mistake loses an
   Agent. The human chose the smaller cut. This decision leaves the larger one open.
-- **A supersession of each ADR of clause 10.** It is the formal way for a change
+- **A supersession of each ADR of clause 10.** It is the one way the rule gives for a change
   ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
-  Six successors would restate more than a hundred clauses to change fifteen.
+  Eight successors would restate well over a hundred clauses to change about twenty.
   [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) met the same choice, and the human chose to
-  narrow and to consolidate at a normalization. This draft proposes the same form. It is the
-  human's to accept with this ADR.
+  narrow and to consolidate at a normalization. This draft proposes the same form, and some of its
+  items extend a clause rather than narrow it. The form is the human's to accept or refuse.
 - **Each crate parses its own part of `server.toml`.** The simple Server would not know the keys
   of the shared stores. It could then refuse them only as unknown keys, without the name of the
   program that takes them.
@@ -254,8 +274,8 @@ In
 
 In the two crates, with the real programs:
 
-- `server` fails on each store, section and command that clause 5 refuses, and the message names
-  `server-ha`;
+- `server` fails on each store, section, key and command that clause 5 refuses, from the file and
+  from the environment, and the message names `server-ha`;
 - `server-ha` starts on a `data_dir` that `server` wrote, and `server` on it again (clause 4).
 
 The test of the release workflow in `crates/fleet-tools/tests/release_workflow.rs` reads the second

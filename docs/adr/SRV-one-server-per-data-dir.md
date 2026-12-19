@@ -37,8 +37,8 @@ The human chose on 2026-12-19 that the Server refuses the second one, as a decis
 
 ## Decision
 
-We will have every process that writes a data directory hold an exclusive lock on it, and fail
-when another process holds it.
+We will lock a data directory before any process writes it or copies from it, and fail when the
+lock is refused.
 
 1. **The lock.**
    - It is the operating system's lock on the file `data_dir/server.lock`, taken with the standard
@@ -59,8 +59,13 @@ when another process holds it.
      that is no record. Every other entry the layout does not name still fails startup.
    - With `[database] store = "postgres"` and the filesystem blob store it stands beside `blobs/`.
      It must not count there as a record of the filesystem store.
-   - A `data_dir` that holds nothing but `server.lock` counts as empty, wherever a rule asks for an
-     empty one.
+   - A `data_dir` that holds nothing but `server.lock` counts as empty, where
+     [SRV-state-stores-contract-pair §26](SRV-state-stores-contract-pair.md) and
+     [SRV-state-stores-contract-pair §27](SRV-state-stores-contract-pair.md) ask for an empty one.
+   - These are additions to clauses of accepted ADRs, which hold unchanged otherwise. The next
+     normalization takes them in. Who accepts this ADR accepts that form, which stands in for a
+     supersession
+     ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
 
 3. **A second Server fails startup.**
    - It does not wait and does not retry. The service manager or the orchestrator starts it again.
@@ -75,7 +80,10 @@ when another process holds it.
    - A command that writes into a `data_dir` takes the lock of clause 1 on it. These are `server
      migrate` and `server migrate-to-postgres --data-dir`.
      - It checks that the directory is empty once it holds the lock.
-     - A copy that fails removes what it copied. It leaves `server.lock`, so it can run again.
+     - When `server migrate-to-postgres` fails, it removes what it copied, as today, and leaves
+       `server.lock`.
+     - `server migrate` removes nothing when it fails, as today. The operator empties the
+       directory. `server.lock` may stay.
    - A command that only reads a `data_dir` takes a shared lock on `server.lock`, through a file
      opened for reading. These are `server migrate-to-postgres --from` and `server blobs-to-s3`.
      - It fails beside a running Server. Two such commands do not exclude each other.
@@ -139,7 +147,9 @@ when another process holds it.
   the changelog say so.
 - Negative / trade-offs: an earlier release takes no lock. During the first update the new Server
   does not notice an old one that still runs.
-- Negative / trade-offs: a filesystem without locks no longer serves as a `data_dir`.
+- Negative / trade-offs: a filesystem without locks no longer serves as a `data_dir`. A start that
+  failed there leaves `server.lock`, which a command that copies from the directory cannot lock
+  either. The manual says to delete the file, with no Server running.
 - Negative / trade-offs: on NFS mounted with `local_lock` two hosts do not see each other's lock.
   The manual names it.
 - Follow-ups: a standby that takes over, if one is wanted.
@@ -155,8 +165,9 @@ Tests that start the real Server will carry `Verifies: SRV-one-server-per-data-d
   (clauses 1 and 2);
 - a Server whose `server.lock` cannot be opened, as a directory stands in its place, fails startup
   (clause 4);
-- a command that writes fails beside a running Server, and runs again after a copy that failed
-  (clauses 2 and 5);
+- each command that writes fails beside a running Server (clause 5);
+- `server migrate-to-postgres` runs again after a copy that failed, and `server migrate` on a
+  directory that holds `server.lock` alone (clauses 2 and 5);
 - a command that reads fails beside a running Server, and creates no file in a directory without
   `server.lock` (clause 5);
 - `server audit-verify` runs beside a running Server (clause 5);
