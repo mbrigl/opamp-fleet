@@ -145,3 +145,57 @@ pub fn aggregate_entry((event, peer): &RefusalKey, count: u32) -> Entry {
         .with("peer", peer.clone())
         .with("count", count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn ten_a_second_are_written_and_the_rest_counted_for_the_aggregate() {
+        let mut refusals = Refusals::default();
+        let key = (
+            "admission.refused".to_string(),
+            Some("192.0.2.1".to_string()),
+        );
+        for _ in 0..REFUSALS_PER_SECOND {
+            assert_eq!(refusals.admit(key.clone(), 5), Counted::Queue);
+        }
+        assert_eq!(refusals.admit(key.clone(), 5), Counted::Aggregated);
+        assert_eq!(refusals.admit(key.clone(), 5), Counted::Aggregated);
+        assert!(
+            refusals.take_passed(5).is_empty(),
+            "the second has not passed"
+        );
+        assert_eq!(refusals.take_passed(6), vec![(key.clone(), 2)]);
+        assert!(
+            refusals.take_passed(7).is_empty(),
+            "each aggregate is taken once"
+        );
+    }
+
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn an_ipv6_peer_is_counted_by_its_64() {
+        let one = Entry::new("admission.refused", "refused").with("peer", "2001:db8::1");
+        let other = Entry::new("admission.refused", "refused").with("peer", "2001:db8::ffff");
+        assert_eq!(refusal_key(&one), refusal_key(&other));
+    }
+
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_new_peer_finds_no_room_past_the_bound() {
+        let mut refusals = Refusals::default();
+        for n in 0..REFUSAL_KEYS {
+            refusals.admit(("e".to_string(), Some(n.to_string())), 1);
+        }
+        assert_eq!(
+            refusals.admit(("e".to_string(), Some("new".into())), 1),
+            Counted::NoRoom
+        );
+        assert_eq!(
+            refusals.admit(("e".to_string(), Some("0".into())), 1),
+            Counted::Queue
+        );
+    }
+}

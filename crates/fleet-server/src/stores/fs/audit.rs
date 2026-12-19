@@ -377,9 +377,9 @@ pub fn last_checkpoint(dir: &Path) -> Result<Option<crate::domain::audit::Tip>, 
 /// Returns an error when the files cannot be read.
 pub fn check_checkpoints(
     dir: &Path,
-    mut check: crate::stores::checkpoint::Check,
-) -> Result<crate::stores::checkpoint::Report, String> {
-    use crate::stores::checkpoint::FS_CHAIN;
+    mut check: crate::domain::audit::Check,
+) -> Result<crate::domain::audit::Report, String> {
+    use crate::domain::audit::FS_CHAIN;
     let lines = read_lines(&files_in(dir)?)?;
     let entries: Vec<(u64, &str)> = lines
         .iter()

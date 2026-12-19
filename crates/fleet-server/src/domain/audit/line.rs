@@ -134,3 +134,52 @@ pub fn rotated_entry(file: String, last_line: &str, checkpoint: Option<(u64, Str
 pub fn chain_broken_entry(last_whole: String) -> Entry {
     Entry::new("audit.chain_broken", "recorded").with("last_whole", last_whole)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_line_in_a_chain_of_a_lease_names_its_chain_and_where_its_decision_was_taken() {
+        let entry = Entry::new("operator.act", "allowed");
+        let same = mark(&entry, 0, Some("a"), &Under::Lease("a".into()));
+        assert_eq!(same.fields.get("chain"), Some(&Field::Text("a".into())));
+        assert_eq!(same.fields.get("taken_under"), None);
+        let lapsed = mark(&entry, 2, Some("b"), &Under::Lease("a".into()));
+        assert_eq!(
+            lapsed.fields.get("taken_under"),
+            Some(&Field::Text("a".into()))
+        );
+        assert_eq!(
+            lapsed.fields.get("unrecorded_before"),
+            Some(&Field::Unsigned(2))
+        );
+        let none = mark(&entry, 0, Some("b"), &Under::NoLease);
+        assert_eq!(
+            none.fields.get("taken_under"),
+            Some(&Field::Text(TAKEN_UNDER_NO_LEASE.into()))
+        );
+        let one_chain = mark(&entry, 0, None, &Under::NoLease);
+        assert_eq!(one_chain.fields.get("chain"), None);
+        assert_eq!(one_chain.fields.get("taken_under"), None);
+    }
+
+    /// The line as the record has always written it: one JSON object, its keys in the order
+    /// `serde_json` writes them, which every hash of the chain covers (SRV-stores-only-behind-ports
+    /// §6).
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_line_is_one_json_object_chained_to_the_one_before() {
+        let entry = Entry::new("admission.admitted", "admitted").with("n", 3u32);
+        let line = render(1, 0, &entry, GENESIS);
+        assert_eq!(
+            line,
+            format!(
+                "{{\"event\":\"admission.admitted\",\"n\":3,\"outcome\":\"admitted\",\
+                 \"prev\":\"{GENESIS}\",\"seq\":1,\"time\":\"1970-01-01T00:00:00Z\"}}"
+            )
+        );
+        assert_eq!(line_hash(&line).len(), 64);
+    }
+}

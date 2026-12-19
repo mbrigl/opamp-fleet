@@ -273,8 +273,11 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("listeners::answers", Adapter),
             ("domain::audit", Core),
             // The audit record's ports and rules behind `domain::audit`
-            // (SRV-stores-only-behind-ports §2, §3): the checkpoint's entry, the line and its hash,
-            // the refusals counted, the store's port, and what a chain holds.
+            // (SRV-stores-only-behind-ports §2, §3): which chain a line goes into, the check of the
+            // checkpoints, the checkpoint's entry, the line and its hash, the refusals counted, the
+            // store's port, and what a chain holds.
+            ("domain::audit::chains", Core),
+            ("domain::audit::check", Core),
             ("domain::audit::checkpoint", Core),
             ("domain::audit::line", Core),
             ("domain::audit::refusals", Core),
@@ -4067,7 +4070,14 @@ fn stores_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
     let mut found = Vec::new();
     for Named { segments, line, .. } in paths(&tokenize(src)) {
         let mut target = resolve(krate, module, &segments);
-        // A path through a re-export is judged by where the item really is.
+        // A path that goes through `stores` names it, wherever the item really is.
+        if let Target::Internal(k, ref s) = target {
+            if k == krate && within(module_of(k, s).0, "stores") {
+                found.push(format!("{module}:{line}: names {}", s.join("::")));
+                continue;
+            }
+        }
+        // A path through a re-export elsewhere is judged by where the item really is.
         for _ in 0..4 {
             let Target::Internal(k, ref s) = target else {
                 break;
@@ -4099,17 +4109,27 @@ fn stores_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
 /// adapter's own.
 fn public_traits(src: &str) -> Vec<(String, usize)> {
     let tokens = tokenize(src);
-    tokens
-        .windows(3)
-        .filter_map(|w| match (&w[0].0, &w[1].0, &w[2].0) {
-            (Token::Ident(p), Token::Ident(t), Token::Ident(name))
-                if p == "pub" && t == "trait" =>
-            {
-                Some((name.clone(), w[1].1))
+    let mut found = Vec::new();
+    for (i, (token, line)) in tokens.iter().enumerate() {
+        if *token != Token::Ident("pub".to_owned()) {
+            continue;
+        }
+        // `pub`, then `unsafe` or `auto` at most, then `trait` and its name.
+        let mut rest = tokens[i + 1..].iter().map(|(t, _)| t);
+        let mut next = rest.next();
+        while let Some(Token::Ident(word)) = next {
+            if word != "unsafe" && word != "auto" {
+                break;
             }
-            _ => None,
-        })
-        .collect()
+            next = rest.next();
+        }
+        if let (Some(Token::Ident(t)), Some(Token::Ident(name))) = (next, rest.next()) {
+            if t == "trait" {
+                found.push((name.clone(), *line));
+            }
+        }
+    }
+    found
 }
 
 /// Outside the tests, only the crate root and `stores` itself name `stores`: every other group
@@ -4179,15 +4199,22 @@ fn the_stores_checks_find_what_they_refuse() {
     "##;
     let found = stores_reach("agent_plane::agent_cases", reaching, &reexports);
     assert_eq!(found.len(), 2, "{found:#?}");
+    // A path through `stores` to an item that lives elsewhere still names `stores`.
+    let through = "use crate::stores::audit_log::Entry;";
+    assert_eq!(
+        stores_reach("listeners::tls", through, &reexports).len(),
+        1,
+        "a path through stores"
+    );
     assert!(stores_reach("main", reaching, &reexports).is_empty());
     assert!(stores_reach("stores::fs", reaching, &reexports).is_empty());
     let traits = public_traits(
-        "pub trait Port {}\npub(crate) trait Own {}\ntrait Private {}\n\
-         #[cfg(test)]\nmod tests { pub trait Fake {} }",
+        "pub trait Port {}\npub unsafe trait Unsafe {}\npub(crate) trait Own {}\n\
+         trait Private {}\n#[cfg(test)]\nmod tests { pub trait Fake {} }",
     );
     assert_eq!(
         traits.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
-        ["Port"]
+        ["Port", "Unsafe"]
     );
 }
 

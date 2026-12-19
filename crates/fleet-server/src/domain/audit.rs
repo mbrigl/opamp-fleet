@@ -8,12 +8,16 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
+mod chains;
+mod check;
 mod checkpoint;
 mod line;
 mod refusals;
 mod store;
 mod walk;
 
+pub use self::chains::*;
+pub use self::check::*;
 pub use self::checkpoint::*;
 pub use self::line::*;
 pub use self::refusals::*;

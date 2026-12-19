@@ -594,11 +594,15 @@ nowhere and the test does not exempt it.
   ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)): `domain::audit::store` the
   store's port `AuditStore` and the limits a store of files rotates by; `domain::audit::line` the
   line an entry is written as, its hash, and how a line names the lease its decision was taken
-  under; `domain::audit::refusals` the refusals counted rather than written and the share of the
+  under; `domain::audit::chains` which chain the next line goes into under a lease, where a chain
+  goes on from, which lines of a batch had landed, and the entries that open, close and resume a
+  chain; `domain::audit::refusals` the refusals counted rather than written and the share of the
   channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a chain to hold;
   `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its line and the port
-  `CheckpointSource`. `audit_log` is the writer that runs them: its thread, its channel and the
-  signing thread, deciding none of the rules itself. An act a restore repeats by its entry — a
+  `CheckpointSource`; `domain::audit::check` the check of a record against its checkpoints,
+  `Check`, with the port `CheckpointKey` its signatures are checked through. `audit_log` is the
+  writer that runs them: its thread, its channel and the signing thread, deciding none of the rules
+  itself. An act a restore repeats by its entry — a
   revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a place in the
   writer's channel first, an `domain::audit::Permit`, and writes the entry into it once it has run.
   On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take
@@ -627,9 +631,9 @@ nowhere and the test does not exempt it.
   session-level advisory lock on a connection of its own. A thread `audit-sign` reads the heads and
   asks the token, while the writer places the checkpoint and waits up to 2 seconds for its
   signature. `AuditStore::append_checkpoint` writes it alone; on PostgreSQL it is written under a
-  unique index and the compare-and-set of the head row of migration 17. `stores::checkpoint::Check`,
-  with the check of a signature by the audit key in `stores::checkpoint::AuditKey`, is what `server
-  audit-verify --audit-key` runs over either store
+  unique index and the compare-and-set of the head row of migration 17. `domain::audit::Check`,
+  with the check of a signature by the audit key in `stores::checkpoint::AuditKey`, the adapter of
+  `CheckpointKey`, is what `server audit-verify --audit-key` runs over either store
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the

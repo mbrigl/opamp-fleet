@@ -18,9 +18,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fleet_server::domain::audit::Audit as _;
+use fleet_server::domain::audit::Check;
 use fleet_server::domain::audit::Limits;
 use fleet_server::stores::audit_log::{AuditLog, Signing};
-use fleet_server::stores::checkpoint::{AuditKey, Check, OneChain};
+use fleet_server::stores::checkpoint::{AuditKey, OneChain};
 use fleet_server::trust::signing::CheckpointSigner as _;
 use token::TestToken;
 

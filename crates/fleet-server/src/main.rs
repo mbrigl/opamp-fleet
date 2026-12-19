@@ -75,7 +75,7 @@ fn audit_verify(mut args: impl Iterator<Item = String>) -> ! {
         let since = since.map(|since| {
             String::from_utf8_lossy(&read("the saved checkpoint", &since)).into_owned()
         });
-        fleet_server::stores::checkpoint::Check::new(key, since)
+        fleet_server::domain::audit::Check::new(key, since)
     });
     let verified = match (dir, config) {
         (Some(dir), None) if archive.is_none() => audit_verify_files(&dir, check),
@@ -92,7 +92,7 @@ fn audit_verify(mut args: impl Iterator<Item = String>) -> ! {
 }
 
 /// Prints what the check against the checkpoints found, or that none was made.
-fn print_checked(report: Option<&fleet_server::stores::checkpoint::Report>) {
+fn print_checked(report: Option<&fleet_server::domain::audit::Report>) {
     match report {
         None => {
             println!("no signature was checked: without --audit-key the chains alone were checked")
@@ -112,7 +112,7 @@ fn print_checked(report: Option<&fleet_server::stores::checkpoint::Report>) {
 fn audit_verify_database(
     config: &std::path::Path,
     archive: Option<&std::path::Path>,
-    check: Option<fleet_server::stores::checkpoint::Check>,
+    check: Option<fleet_server::domain::audit::Check>,
 ) -> Result<std::convert::Infallible, String> {
     let checked = check.is_some();
     let config = load_config(Some(config.to_path_buf())).config;
@@ -149,7 +149,7 @@ fn audit_verify_database(
 /// a link is named, and the chain still holds.
 fn audit_verify_files(
     dir: &std::path::Path,
-    check: Option<fleet_server::stores::checkpoint::Check>,
+    check: Option<fleet_server::domain::audit::Check>,
 ) -> Result<std::convert::Infallible, String> {
     let (files, verified) = fleet_server::stores::fs::verify_audit(dir)?;
     let mut failed = false;

@@ -17,7 +17,6 @@ use std::sync::Arc;
 use super::Cached as GenericClient;
 
 use super::{client, sql, Database};
-use crate::domain::audit::Entry;
 use crate::domain::audit::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
 
 /// The entries read in one round trip while a chain is walked.
@@ -345,9 +344,7 @@ pub(crate) async fn open_chain(
         .await
         .map_err(sql)?
         .get(0);
-    let mut entry = Entry::new("audit.chain_opened", "recorded")
-        .with("chain", chain)
-        .with("host", host);
+    let mut entry = crate::domain::audit::chain_opened_entry(chain, host);
     if first {
         if let Some((seq, hash)) = files {
             transaction
@@ -447,9 +444,8 @@ pub(crate) async fn close_lapsed(
         .map_or((0, GENESIS.to_string()), |row| {
             (row.get::<_, i64>(0), line_hash(&row.get::<_, String>(1)))
         });
-    let entry = Entry::new("audit.chain_closed", "recorded")
+    let entry = crate::domain::audit::chain_closed_entry(ended.reason())
         .with("chain", chain)
-        .with("reason", ended.reason())
         .with("closed_by", closed_by);
     let time_ms = now_ms();
     let line = render(super::unsigned(seq + 1), time_ms, &entry, &prev);
@@ -494,7 +490,7 @@ struct Snapshot {
     /// that carries it on, each once.
     named: Vec<(String, (u64, String))>,
     /// What the check against the checkpoints found, where there was one.
-    checked: Option<crate::stores::checkpoint::Report>,
+    checked: Option<crate::domain::audit::Report>,
 }
 
 /// Walks every chain of the record on `database` without changing anything
@@ -510,7 +506,7 @@ struct Snapshot {
 pub fn verify(
     database: &Database,
     archive: Option<&Path>,
-    mut check: Option<crate::stores::checkpoint::Check>,
+    mut check: Option<crate::domain::audit::Check>,
 ) -> Result<Verified, String> {
     let snapshot = database.run_within(super::IMPORT_TIMEOUT, |pool| async move {
         let mut client = client(&pool).await?;
@@ -793,7 +789,7 @@ async fn walk(
     transaction: &impl GenericClient,
     chain: &str,
     pruned: Vec<(u64, String)>,
-    mut check: Option<&mut crate::stores::checkpoint::Check>,
+    mut check: Option<&mut crate::domain::audit::Check>,
 ) -> Result<Result<ChainWalk, String>, String> {
     let mut walk = ChainWalk::new(chain).pruned_after(pruned);
     let mut after = 0i64;
@@ -915,6 +911,7 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::audit::Entry;
     use crate::stores::postgres::lease::Terms;
     use crate::stores::postgres::Opening;
     use std::time::Duration;

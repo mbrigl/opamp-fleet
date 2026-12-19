@@ -7084,7 +7084,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7114,7 +7114,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7303,7 +7303,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),
@@ -7415,7 +7415,7 @@ async fn verified_against(
             )
             .expect("open"),
             None,
-            Some(fleet_server::stores::checkpoint::Check::new(
+            Some(fleet_server::domain::audit::Check::new(
                 fleet_server::stores::checkpoint::AuditKey::from_der(&spki).expect("key"),
                 None,
             )),

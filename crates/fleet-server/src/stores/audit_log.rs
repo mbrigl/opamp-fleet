@@ -35,6 +35,9 @@ use crate::domain::audit::{
     Prepared, RefusalKey, Refusals, Tip, Unavailable, Under, CHANNEL_CAPACITY, GENESIS,
     REFUSAL_SHARE,
 };
+use crate::domain::audit::{
+    chain_closed_entry, chain_start, landed, next_chain, resumed_entry, Next, CHAIN_CLOSED,
+};
 use crate::domain::time::Clock;
 
 /// The room the channel keeps beyond [`CHANNEL_CAPACITY`] for the writer's requests, a drain or
@@ -169,15 +172,12 @@ impl AuditLog {
     ) -> Result<Self, String> {
         let chain = store.chain();
         let per_lease = chain != Chain::One;
-        let (seq, prev, torn) = match store.tail()? {
-            None => (0, GENESIS.to_string(), None),
-            Some(tail) => (
-                tail.last_seq,
-                line_hash(&tail.last_line),
-                tail.torn
-                    .then(|| tail.last_whole.unwrap_or_else(|| GENESIS.to_string())),
-            ),
-        };
+        let tail = store.tail()?;
+        let (seq, prev) = chain_start(tail.as_ref());
+        let torn = tail.and_then(|tail| {
+            tail.torn
+                .then(|| tail.last_whole.unwrap_or_else(|| GENESIS.to_string()))
+        });
         let (tx, rx) = std::sync::mpsc::sync_channel(CHANNEL_CAPACITY + CONTROL_ROOM);
         let pending = Arc::new(AtomicUsize::new(0));
         let failing = Arc::new(AtomicBool::new(false));
@@ -583,14 +583,14 @@ impl Writer {
         // batch that failed, which is tried again first.
         if self.failing.load(Ordering::SeqCst) {
             if !self.per_lease || self.batch.is_empty() {
-                self.append(Entry::new("audit.resumed", "recorded"), Under::Unmarked);
+                self.append(resumed_entry(), Under::Unmarked);
             }
             self.commit();
             if self.per_lease
                 && !self.failing.load(Ordering::SeqCst)
                 && self.unrecorded.load(Ordering::SeqCst) > 0
             {
-                self.append(Entry::new("audit.resumed", "recorded"), Under::Unmarked);
+                self.append(resumed_entry(), Under::Unmarked);
                 self.commit();
             }
         }
@@ -632,16 +632,13 @@ impl Writer {
             return false;
         }
         let (seq, prev) = (self.seq, self.prev.clone());
-        self.append(
-            Entry::new("audit.chain_closed", "recorded").with("reason", "shutdown"),
-            Under::Unmarked,
-        );
+        self.append(chain_closed_entry("shutdown"), Under::Unmarked);
         self.commit_as(true);
         if self.failing.load(Ordering::SeqCst) {
             if self
                 .batch
                 .last()
-                .is_some_and(|line| line.entry.event == "audit.chain_closed")
+                .is_some_and(|line| line.entry.event == CHAIN_CLOSED)
             {
                 if self.close_landed() {
                     return true;
@@ -793,20 +790,12 @@ impl Writer {
     fn switch_to(&mut self, chain: String) -> Result<(), String> {
         if let (Some(old), Some(first)) = (self.chain.clone(), self.batch.first().map(|l| l.seq)) {
             let stored = self.store.stored(&old, first)?;
-            let landed = self
-                .batch
-                .iter()
-                .zip(&stored)
-                .take_while(|(line, stored)| line.text == **stored)
-                .count();
+            let landed = landed(self.batch.iter().map(|line| line.text.as_str()), &stored);
             for line in self.batch.drain(..landed) {
                 accepted(self.export.as_ref(), &line);
             }
         }
-        let (seq, prev) = match self.store.tail()? {
-            None => (0, GENESIS.to_string()),
-            Some(tail) => (tail.last_seq, line_hash(&tail.last_line)),
-        };
+        let (seq, prev) = chain_start(self.store.tail()?.as_ref());
         self.chain = Some(chain);
         (self.seq, self.prev) = (seq, prev);
         self.batch_start_prev = self.prev.clone();
@@ -830,10 +819,10 @@ impl Writer {
         if !self.per_lease {
             return Ok(());
         }
-        match self.store.chain() {
-            Chain::Unleased => Err("no lease is held, so there is no chain to write into".into()),
-            Chain::Lease(chain) if self.chain.as_ref() != Some(&chain) => self.switch_to(chain),
-            Chain::Lease(_) | Chain::One => Ok(()),
+        match next_chain(self.chain.as_deref(), &self.store.chain()) {
+            Next::NoChain => Err("no lease is held, so there is no chain to write into".into()),
+            Next::Switch(chain) => self.switch_to(chain),
+            Next::Stay => Ok(()),
         }
     }
 
@@ -896,7 +885,7 @@ impl Writer {
 pub struct Signing {
     pub signer: Arc<dyn crate::trust::signing::CheckpointSigner>,
     pub source: Box<dyn CheckpointSource>,
-    /// How often a checkpoint is signed: [`crate::stores::checkpoint::INTERVAL`], shorter in tests.
+    /// How often a checkpoint is signed: [`crate::domain::audit::INTERVAL`], shorter in tests.
     pub interval: Duration,
     /// How long the writer waits for a signature: [`crate::stores::checkpoint::SIGN_WAIT`].
     pub sign_wait: Duration,
@@ -913,7 +902,7 @@ impl Signing {
         Signing {
             signer,
             source,
-            interval: crate::stores::checkpoint::INTERVAL,
+            interval: crate::domain::audit::INTERVAL,
             sign_wait: crate::stores::checkpoint::SIGN_WAIT,
         }
     }
@@ -1089,7 +1078,7 @@ impl Writer {
     /// again, as its signature covers its place.
     fn checkpoint(&mut self, prepared: Prepared, deadline: std::time::Instant) {
         use crate::domain::audit::Head;
-        use crate::stores::checkpoint::FS_CHAIN;
+        use crate::domain::audit::FS_CHAIN;
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
@@ -2061,7 +2050,7 @@ mod tests {
         assert_eq!(
             parsed.heads,
             vec![crate::domain::audit::Head {
-                chain: crate::stores::checkpoint::FS_CHAIN.to_string(),
+                chain: crate::domain::audit::FS_CHAIN.to_string(),
                 seq: u64::try_from(at).expect("seq"),
                 hash: line_hash(&lines[at - 1]),
                 closed: false,
