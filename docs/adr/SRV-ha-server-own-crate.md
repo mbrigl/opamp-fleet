@@ -40,8 +40,8 @@ What is not:
 - One parse reads the whole of `server.toml`, the keys of the shared stores included, and refuses
   a key it does not know.
 
-Two things stand in the way. The specification speaks of one Server that offers both kinds of store
-(*Strategy*, G-19). It wins over an ADR, so the human restates it before accepting this one.
+Two things stood in the way. The specification spoke of one Server that offers both kinds of store.
+It wins over an ADR, so the human restated it first, on 2026-12-19 (*Strategy*, G-19).
 
 And accepted ADRs list the Server's programs, crates, images or stores. A project changes an
 accepted ADR only by superseding it
