@@ -18,7 +18,6 @@ What one program costs:
   on files never calls them. Each is code an advisory can hit.
 - Whoever reads the Server to change it reads leases, notifications and a schema on the way. The
   files under `stores/postgres/` are among the largest of the crate.
-- `server.toml` explains stores, leases and pools that most installations do not have.
 
 What is already in place:
 
@@ -36,8 +35,14 @@ What is not:
   a shared store: the take of an Agent, what is read again, what a rollout reads.
 - `instance.rs` holds the lease and the notifications, and also what every Server uses: serving
   its planes, and retrying a restart.
-- Tests inside `fleet` and `trust` run against PostgreSQL, most of them in `ownership` and
-  `session`.
+- The tests inside `fleet` open a PostgreSQL database at more than sixty places, most of them in
+  `ownership` and `session`. They reach private items of `fleet`.
+- One parse reads the whole of `server.toml`, the keys of the shared stores included, and refuses
+  a key it does not know.
+
+Two texts stand in the way. The specification speaks of one Server that offers both kinds of store
+(*Strategy*, G-19). It wins over an ADR, so the human restates it before accepting this one. And
+several accepted ADRs list the Server's programs, crates or stores. Clause 10 names each.
 
 The human chose on 2026-12-19:
 
@@ -55,13 +60,14 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 1. **`server` keeps its state under `data_dir` and nowhere else.**
    - Its crate `fleet-server` holds the core, the planes, the filesystem stores, the audit writer,
      its export and its checkpoints.
-   - It depends on no client of a database or an object store.
+   - It depends on no client of a database or an object store, directly or through another crate.
 
 2. **`fleet-server-ha` holds what only shared stores need.**
-   - the PostgreSQL adapters with the schema and its migrations, and the S3 adapter;
+   - the PostgreSQL adapters with the schema and its migrations, the source of the database's
+     checkpoints among them, and the S3 adapter;
    - the lease, the notifications between instances, and the presence written in batches;
-   - the sections of `server.toml` that configure them;
-   - the commands `migrate-to-postgres` and `blobs-to-s3`, and `audit-verify` over a database.
+   - the commands `migrate-to-postgres` and `blobs-to-s3`, and `audit-verify` over a database, its
+     `--config` form.
 
 3. **The dependency points one way.** `fleet-server-ha` depends on `fleet-server`. No other crate
    depends on `fleet-server-ha`, not as a dev-dependency either.
@@ -74,11 +80,20 @@ We will build the Server as two programs: `server`, which keeps its state on fil
      plane or an endpoint is never written twice.
 
 5. **`server` refuses a shared store and names the program that has it.**
-   - `[database] store = "postgres"` and `[blobs] store = "s3"` fail its startup. So do the keys
-     that configure them, in the file and in the environment.
-   - The message names the key and `server-ha`.
-   - The commands of clause 2 fail the same way.
-   - It never falls back to files, as it would then start with an empty revocation list.
+   - `fleet-server` keeps the one parse of `server.toml` and its checks, for both programs. The keys
+     of the shared stores are values there and name no driver.
+   - `server` then refuses, from the file and from the environment:
+     - `[database] store = "postgres"` and any `[database.postgres]`;
+     - `[blobs] store = "s3"` and any `[blobs.s3]`.
+   - The message names the key and `server-ha`. `server` gives it before it opens a file or a
+     listener.
+   - Some keys are refused beside `store = "fs"` today: `lease_renew_secs`, `lease_secs`,
+     `presence_interval_secs`, `pool_size`, `[audit] retain_days`, and a `planes` that names one
+     plane. They stay refused. A message that sends the operator to PostgreSQL also names
+     `server-ha`.
+   - `server migrate-to-postgres`, `server blobs-to-s3` and `server audit-verify --config` on such
+     a configuration fail and name `server-ha`.
+   - `server` never falls back to files, as it would then start with an empty revocation list.
 
 6. **What a shared store means for the fleet stays in the core.**
    - `fleet` keeps asking `is_shared()`, and the rules for a shared store stay beside those for
@@ -88,25 +103,57 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - The port `AgentStore` and the values of `domain::lease` are the interface between the crates.
 
 7. **Both programs are released, at one version.**
-   - `server` keeps its name and its image `opamp-fleet-server`.
-   - `server-ha` is released as `server` is: in an image of its own, `opamp-fleet-server-ha`, with
-     its SBOM.
-   - Both are built and checked alike, the `post-quantum` build among the checks.
+   - `server` keeps its name, its image `opamp-fleet-server` and its SBOM.
+   - `server-ha` is released for the same targets, in an image of its own,
+     `ghcr.io/mbrigl/opamp-fleet-server-ha`. The program is `/usr/local/bin/server-ha` there.
+   - One Containerfile builds both images, a target for each. They differ in nothing but the
+     program.
+   - `server-ha` has an SBOM for each target, `server-ha_<version>_linux_<arch>.cdx.json`.
+   - Its image has an attestation of its own, and is tagged only after it verifies.
+   - `fleet-server-ha` declares the feature `post-quantum` as `fleet-server` does. Its release
+     build passes it, and the SBOM runs name it.
 
 8. **The move changes no behaviour but clause 5.** The REST API, the OpAMP exchange, the audit
    entries, the files under `data_dir`, the schema and the objects in the bucket stay as they are.
    An installation on PostgreSQL or S3 replaces the program and keeps its data and its
    configuration.
 
-9. **The ADRs on shared stores bind `server-ha`.**
-   - [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) and
-     [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) hold for it in full, as
-     they held for the one program.
-   - Where either offers the operator a choice of store, `server-ha` is the program that offers
-     it. `server` offers the filesystem.
-   - The groups and ranks of [SRV-server-grouped-and-ranked](SRV-server-grouped-and-ranked.md)
-     stand in `fleet-server`. `fleet-server-ha` stands above all of them, as the crate root does,
-     and no group names it.
+9. **No test is lost in the move.**
+   - A test against PostgreSQL or S3 moves to `fleet-server-ha` and keeps its assertions, those
+     inside `fleet` included.
+   - Where such a test reaches a private item, the item becomes public by need
+     ([DEV-ten-crates-drivers-apart §20](DEV-ten-crates-drivers-apart.md)), or stands behind a
+     feature only tests turn on.
+   - The scripts and CI jobs that run the suites of a shared store run them in the new crate.
+
+10. **This narrows clauses of accepted ADRs.** Each holds unchanged for everything else. The next
+    normalization takes this clause into them.
+    - [SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md) and
+      [SRV-state-stores-contract-pair §14](SRV-state-stores-contract-pair.md): `server-ha` offers
+      every store they name, in production. `server` offers the filesystem alone.
+    - Every other clause of that ADR and of
+      [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) that speaks of
+      PostgreSQL or S3 binds `server-ha`.
+    - [SRV-stores-only-behind-ports §1](SRV-stores-only-behind-ports.md): `fleet-server-ha` names
+      adapters as the crate root does, its own and those of `fleet-server`.
+    - [SRV-stores-only-behind-ports §4](SRV-stores-only-behind-ports.md): the store and the
+      checkpoint source of PostgreSQL stay adapters, in `fleet-server-ha`.
+    - [SRV-server-grouped-and-ranked §1](SRV-server-grouped-and-ranked.md): `postgres`, `s3` and
+      `bridge` leave the group `stores`, and the lease leaves `instance`. The other groups and all
+      ranks stand. `fleet-server-ha` stands above them, and no group names it.
+    - [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md) and
+      [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md): `fleet-server-ha` joins
+      the application's crates, with `publish = false`.
+    - [SEC-post-quantum-hybrid §2](SEC-post-quantum-hybrid.md) and
+      [SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md): `fleet-server-ha` is one more
+      product and the fourth program with the feature.
+    - [OPS-releases-glibc-floor-installers §5](OPS-releases-glibc-floor-installers.md),
+      [OPS-releases-glibc-floor-installers §7](OPS-releases-glibc-floor-installers.md),
+      [OPS-releases-glibc-floor-installers §9](OPS-releases-glibc-floor-installers.md),
+      [OPS-releases-glibc-floor-installers §13](OPS-releases-glibc-floor-installers.md),
+      [OPS-releases-glibc-floor-installers §14](OPS-releases-glibc-floor-installers.md) and
+      [OPS-releases-glibc-floor-installers §19](OPS-releases-glibc-floor-installers.md):
+      clause 7 adds the second image, its two SBOMs and its attestation.
 
 **Out of scope:**
 
@@ -119,7 +166,6 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 
 - The modules inside `fleet-server-ha`: no ADR.
 - How `fleet-server` takes the stores it is handed, as a type or a trait: no ADR.
-- How tests of both crates share fixtures, such as behind a feature only tests turn on: no ADR.
 - Whether the move lands in one change or several: no ADR, as long as each passes the checks.
 
 ## Alternatives considered
@@ -143,6 +189,15 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - **Ownership behind a port, at once.** The core would know no shared store at all. It rebuilds
   `ownership`, `session`, `rollout`, `placement` and `views`, the code where a mistake loses an
   Agent. The human chose the smaller cut. This decision leaves the larger one open.
+- **A supersession of each ADR of clause 10.** It is the formal way for a change
+  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+  Six successors would restate more than a hundred clauses to change fifteen.
+  [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) met the same choice, and the human chose to
+  narrow and to consolidate at a normalization. This draft proposes the same form. It is the
+  human's to accept with this ADR.
+- **Each crate parses its own part of `server.toml`.** The simple Server would not know the keys
+  of the shared stores. It could then refuse them only as unknown keys, without the name of the
+  program that takes them.
 - **`server-ha` only with PostgreSQL and S3 together.** Fewer combinations to test. But an
   installation with records on files and artifacts in S3 would have to migrate for no gain.
 
@@ -168,18 +223,20 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - Positive: the simple Server carries no database and no object store client. An advisory against
   one concerns `server-ha` alone.
 - Positive: the compiler keeps the planes and the core from PostgreSQL and S3.
-- Positive: an operator of one Server reads a configuration without leases and pools.
 - Negative / trade-offs: an installation on PostgreSQL or S3 must change its program or its image
   at this update. `server` fails with the message of clause 5 until it does.
 - Negative / trade-offs: the simple Server still contains the branches for a shared store, which
   it never takes.
+- Negative / trade-offs: `fleet-server` still parses the keys of the shared stores, to refuse them
+  by name.
+- Negative / trade-offs: until a normalization, a reader of the ADRs of clause 10 needs this one
+  beside them.
 - Negative / trade-offs: more items of `fleet-server` become public, for the second crate and for
   the tests that move with the adapters.
 - Negative / trade-offs: a second program is built, scanned and released each time.
 - Negative / trade-offs: the `feat/` branches rebase over the move.
-- Follow-ups: the specification's strategy and G-19, which speak of one Server that offers both;
-  the ADRs' paths, at the next normalization; a port for ownership, if the branches on
-  `is_shared()` hinder a change.
+- Follow-ups: clause 10 and the moved paths, at the next normalization; a port for ownership, if
+  the branches on `is_shared()` hinder a change.
 
 ## Enforcement
 
@@ -188,19 +245,26 @@ Tests will carry `Verifies: SRV-ha-server-own-crate`.
 In
 [`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs):
 
-- one reads the manifests and fails when `fleet-server` names `tokio-postgres`,
-  `deadpool-postgres`, `tokio-postgres-rustls` or `object_store`, or when any crate names
-  `fleet-server-ha` (clauses 1 and 3).
+- one resolves the normal dependencies of `fleet-server`, through every crate, and fails when
+  `tokio-postgres`, `deadpool-postgres`, `tokio-postgres-rustls` or `object_store` is among them
+  (clause 1);
+- one fails when a crate names `fleet-server-ha` in any dependency table (clause 3);
+- the tests of the crate lists and of the `post-quantum` feature gain the new crate (clauses 7 and
+  10).
 
 In the two crates, with the real programs:
 
-- `server` fails on each key and each command of clause 5, and the message names `server-ha`;
+- `server` fails on each store, section and command that clause 5 refuses, and the message names
+  `server-ha`;
 - `server-ha` starts on a `data_dir` that `server` wrote, and `server` on it again (clause 4).
+
+The test of the release workflow in `crates/fleet-tools/tests/release_workflow.rs` reads the second
+image, its SBOMs and its feature (clause 7).
 
 The suites that run today against PostgreSQL and S3 move with the adapters and keep their
 assertions. They decide clause 8 for the shared stores, and the suites of `fleet-server` decide it
 for files.
 
-**Not mechanically decidable:** that no endpoint is written twice (clause 4). Nor can a test see
-that the release offers both programs alike (clause 7), beyond what the tests of the release
-workflow read. Review checks both.
+**Not mechanically decidable:** that no endpoint is written twice (clause 4). Nor does a test see a
+client of another database or store that enters `fleet-server` (clause 1). Review checks both, and
+compares the tests before and after the move (clause 9).
