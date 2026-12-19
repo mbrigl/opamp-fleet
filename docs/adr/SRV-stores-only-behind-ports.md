@@ -1,6 +1,6 @@
 # SRV-stores-only-behind-ports: The Server reaches its storage, the audit record's included, only through the core's ports
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
 - **Applies to:** every module of `crates/fleet-server/src/` outside `#[cfg(test)]` that names `stores`, the ports `AuditStore` and `CheckpointSource`, the audit record's port and rules in `crates/fleet-server/src/domain/audit.rs` and its submodules, `crates/fleet-server/src/stores/audit_log.rs`, `crates/fleet-server/src/stores/checkpoint.rs`, the core crates and prefixes, the group test and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
