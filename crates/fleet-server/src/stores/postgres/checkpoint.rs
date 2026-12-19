@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{client, snapshot, sql, Database, SessionLock};
-use crate::stores::audit_log::line_hash;
-use crate::stores::checkpoint::{CheckpointSource, Head, Prepared, Tip};
+use crate::domain::audit::line_hash;
+use crate::domain::audit::{CheckpointSource, Head, Prepared, Tip};
 
 /// The lock the instance that signs holds for its session, by the key its schema gives it.
 pub(crate) const SIGNER_LOCK: &str =

@@ -18,8 +18,9 @@ use super::Cached as GenericClient;
 use serde_json::Value;
 
 use super::{sql, Database, SessionLock};
+use crate::domain::audit::line_hash;
 use crate::domain::audit::{Audit as _, Entry};
-use crate::stores::audit_log::{line_hash, AuditLog};
+use crate::stores::audit_log::AuditLog;
 
 /// The lock the instance that prunes the closed chains holds for its session, by the key its schema
 /// gives it.
@@ -549,7 +550,7 @@ async fn plan(
                 if value.get("event").and_then(Value::as_str) == Some(PRUNED) {
                     plan.checkpoint = plan
                         .checkpoint
-                        .max(crate::stores::checkpoint::removed_checkpoint(&value));
+                        .max(crate::domain::audit::removed_checkpoint(&value));
                 }
             }
             if let Some((link, predecessor)) = read_pruned(&line) {
@@ -655,7 +656,7 @@ mod tests {
     use super::super::testing::TestDatabase;
     use super::super::{client, Exclusive};
     use super::*;
-    use crate::stores::audit_log::Limits;
+    use crate::domain::audit::Limits;
     use crate::stores::postgres::audit::{verify, PgAuditStore};
 
     const LAPSE: Duration = Duration::from_secs(30);
@@ -1183,7 +1184,7 @@ mod tests {
         };
         const OLD: u64 = 24_000;
         let chain = "00000000-0000-4000-8000-000000000024";
-        let closing = crate::stores::audit_log::render(
+        let closing = crate::domain::audit::render(
             OLD + 1,
             0,
             &Entry::new("audit.chain_closed", "recorded")
@@ -1232,7 +1233,7 @@ mod tests {
         const OLD: u64 = 2500;
         let a = writing(&test, "host-a");
         let chain = "00000000-0000-4000-8000-000000000025";
-        let (mut prev, mut values) = (crate::stores::audit_log::GENESIS.to_string(), Vec::new());
+        let (mut prev, mut values) = (crate::domain::audit::GENESIS.to_string(), Vec::new());
         for seq in 1..=OLD + 1 {
             let entry = match seq {
                 1 => Entry::new("audit.chain_opened", "recorded"),
@@ -1241,7 +1242,7 @@ mod tests {
                 }
                 _ => Entry::new("admission.admitted", "admitted").with("n", seq),
             };
-            let line = crate::stores::audit_log::render(seq, 0, &entry.with("chain", chain), &prev);
+            let line = crate::domain::audit::render(seq, 0, &entry.with("chain", chain), &prev);
             prev = line_hash(&line);
             let age = if seq <= OLD {
                 "now() - interval '400 days'"
@@ -1395,7 +1396,7 @@ mod tests {
         const OLD: u64 = 2500;
         let a = writing(&test, "host-a");
         let chain = "00000000-0000-4000-8000-000000000026";
-        let (mut prev, mut values) = (crate::stores::audit_log::GENESIS.to_string(), Vec::new());
+        let (mut prev, mut values) = (crate::domain::audit::GENESIS.to_string(), Vec::new());
         for seq in 1..=OLD + 1 {
             let entry = match seq {
                 1 => Entry::new("audit.chain_opened", "recorded"),
@@ -1404,7 +1405,7 @@ mod tests {
                 }
                 _ => Entry::new("admission.admitted", "admitted").with("n", seq),
             };
-            let line = crate::stores::audit_log::render(seq, 0, &entry.with("chain", chain), &prev);
+            let line = crate::domain::audit::render(seq, 0, &entry.with("chain", chain), &prev);
             prev = line_hash(&line);
             let age = if seq <= OLD {
                 "now() - interval '400 days'"
@@ -1589,16 +1590,14 @@ mod tests {
                 "interval '23 hours'",
                 "interval '0 hours'",
             ];
-            let (mut prev, mut values) =
-                (crate::stores::audit_log::GENESIS.to_string(), Vec::new());
+            let (mut prev, mut values) = (crate::domain::audit::GENESIS.to_string(), Vec::new());
             for (seq, age) in (1..).zip(ages) {
                 let entry = match seq {
                     1 => Entry::new("audit.chain_opened", "recorded"),
                     4 => Entry::new("audit.chain_closed", "recorded").with("reason", "shutdown"),
                     _ => Entry::new("admission.admitted", "admitted").with("n", seq),
                 };
-                let line =
-                    crate::stores::audit_log::render(seq, 0, &entry.with("chain", chain), &prev);
+                let line = crate::domain::audit::render(seq, 0, &entry.with("chain", chain), &prev);
                 prev = line_hash(&line);
                 values.push(format!(
                     "('{chain}', {seq}, '{line}', timestamptz '{at}' - ({age}))"

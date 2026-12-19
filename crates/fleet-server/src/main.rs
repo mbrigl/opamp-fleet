@@ -1046,7 +1046,7 @@ async fn serve() {
              on a token, so the chains alone are the record"
         );
     }
-    let signing = |source: Box<dyn fleet_server::stores::checkpoint::CheckpointSource>| {
+    let signing = |source: Box<dyn fleet_server::domain::audit::CheckpointSource>| {
         audit_key.clone().map(|key| {
             fleet_server::stores::audit_log::Signing::new(
                 Arc::new(key) as Arc<dyn fleet_server::trust::signing::CheckpointSigner>,

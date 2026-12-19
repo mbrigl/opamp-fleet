@@ -796,7 +796,7 @@ mod tests {
             .expect("floor");
         let audit = crate::stores::audit_log::AuditLog::start(
             Box::new(fs::FsAuditStore::open(root).expect("open")),
-            crate::stores::audit_log::Limits::default(),
+            crate::domain::audit::Limits::default(),
             Arc::new(crate::clock::SystemClock),
         )
         .expect("audit");
@@ -954,7 +954,7 @@ mod tests {
             test.rows("SELECT seq::text, hash FROM audit_archive"),
             vec![vec![
                 Some(tail.last_seq.to_string()),
-                Some(crate::stores::audit_log::line_hash(&tail.last_line))
+                Some(crate::domain::audit::line_hash(&tail.last_line))
             ]]
         );
         drop((records, state_packages, bootstrap));
@@ -1401,7 +1401,7 @@ mod tests {
             "{opened}"
         );
         assert!(
-            opened.contains(&crate::stores::audit_log::line_hash(&tail.last_line)),
+            opened.contains(&crate::domain::audit::line_hash(&tail.last_line)),
             "{opened}"
         );
         let later = test.rows(&format!(

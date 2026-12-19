@@ -272,6 +272,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The HTTP answers and the peer's address both planes' endpoints share, with `axum`.
             ("listeners::answers", Adapter),
             ("domain::audit", Core),
+            // The audit record's ports and rules behind `domain::audit`
+            // (SRV-stores-only-behind-ports §2, §3): the checkpoint's entry, the line and its hash,
+            // the refusals counted, the store's port, and what a chain holds.
+            ("domain::audit::checkpoint", Core),
+            ("domain::audit::line", Core),
+            ("domain::audit::refusals", Core),
+            ("domain::audit::store", Core),
+            ("domain::audit::walk", Core),
             ("domain::blobs", Core),
             ("trust::bootstrap", Core),
             ("domain::changed", Core),
@@ -501,6 +509,9 @@ const CORE_CRATES: &[&str] = &[
     "tracing",
     "zeroize",
     "thiserror",
+    // A value as JSON text and back, as the audit record's line is (SRV-stores-only-behind-ports
+    // §5).
+    "serde_json",
 ];
 
 /// What the core may name of a technology, by path prefix. `tokio::sync` is channels, which need
@@ -521,13 +532,20 @@ const CORE_PREFIXES: &[&[&str]] = &[
     &["std", "net", "Ipv6Addr"],
     &["std", "net", "SocketAddr"],
     &["std", "env", "consts"],
+    // An instant the core is handed, formatted or read from its text (SRV-stores-only-behind-ports
+    // §5); reading the current time is a clock.
+    &["time", "OffsetDateTime"],
+    &["time", "format_description"],
 ];
 
 /// The parts of the standard library that are technology rather than language.
 const STD_TECHNOLOGY: &[&str] = &["fs", "net", "process", "env", "thread", "os"];
 
 /// The clocks: reading the time is a technology, holding a time is not.
-const CLOCKS: &[&str] = &["SystemTime", "Instant"];
+const CLOCKS: &[&str] = &["SystemTime", "Instant", "OffsetDateTime"];
+
+/// What reads a clock's time.
+const CLOCK_READS: &[&str] = &["now", "now_utc", "now_local"];
 
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
@@ -883,7 +901,7 @@ fn violation(
     let shown = path.join("::");
     if path
         .windows(2)
-        .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now")
+        .any(|w| CLOCKS.contains(&w[0].as_str()) && CLOCK_READS.contains(&w[1].as_str()))
     {
         return Some(format!("{shown}: reads a clock"));
     }
@@ -1053,7 +1071,7 @@ fn plugin_breaks(
         let shown = segments.join("::");
         let clock = segments
             .windows(2)
-            .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now");
+            .any(|w| CLOCKS.contains(&w[0].as_str()) && CLOCK_READS.contains(&w[1].as_str()));
         let why = if clock {
             Some("reads a clock".to_owned())
         } else {
@@ -3616,7 +3634,7 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
         .filter_map(|Named { segments, line, .. }| {
             let clock = segments
                 .windows(2)
-                .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now");
+                .any(|w| CLOCKS.contains(&w[0].as_str()) && CLOCK_READS.contains(&w[1].as_str()));
             let root = segments.first().map(String::as_str);
             let std_module =
                 |module: &str| segments.len() > 1 && segments[0] == "std" && segments[1] == module;
@@ -4035,6 +4053,141 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
     assert!(
         found.is_empty(),
         "a group of the Server reaches past an interface or upwards: {found:#?}"
+    );
+}
+
+/// What the shipped code `src` of the Server's module `module` names of `stores`, through any path
+/// or a re-export of the crate (SRV-stores-only-behind-ports §1): nothing, unless `module` is of
+/// `stores` itself or of the crate root, which chooses the adapters.
+fn stores_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
+    let krate = "fleet-server";
+    if within(module, "stores") || SERVER_ROOT.contains(&module) {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for Named { segments, line, .. } in paths(&tokenize(src)) {
+        let mut target = resolve(krate, module, &segments);
+        // A path through a re-export is judged by where the item really is.
+        for _ in 0..4 {
+            let Target::Internal(k, ref s) = target else {
+                break;
+            };
+            let Some((name, at)) = s.split_last() else {
+                break;
+            };
+            match reexports.get(&(k, at.join("::"), name.clone())) {
+                Some(next) => target = next.clone(),
+                None => break,
+            }
+        }
+        let Target::Internal(k, segments) = target else {
+            continue;
+        };
+        if k != krate {
+            continue;
+        }
+        let (reached, _) = module_of(k, &segments);
+        if within(reached, "stores") {
+            found.push(format!("{module}:{line}: names {}", segments.join("::")));
+        }
+    }
+    found
+}
+
+/// The public traits the shipped code `src` declares: a port, which is the core's
+/// (SRV-stores-only-behind-ports §2). A trait visible to its crate alone, or private, is the
+/// adapter's own.
+fn public_traits(src: &str) -> Vec<(String, usize)> {
+    let tokens = tokenize(src);
+    tokens
+        .windows(3)
+        .filter_map(|w| match (&w[0].0, &w[1].0, &w[2].0) {
+            (Token::Ident(p), Token::Ident(t), Token::Ident(name))
+                if p == "pub" && t == "trait" =>
+            {
+                Some((name.clone(), w[1].1))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Outside the tests, only the crate root and `stores` itself name `stores`: every other group
+/// reaches the Server's storage through the core's ports, with no exception.
+///
+/// Verifies: SRV-stores-only-behind-ports
+#[test]
+fn only_the_crate_root_names_the_stores() {
+    let reexports = reexports();
+    let src = crates_dir().join("fleet-server").join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    files.sort();
+    let mut found = Vec::new();
+    for file in files {
+        let module = module_path(&src, &file);
+        if SERVER_TEST_ONLY.contains(&module.as_str()) {
+            continue;
+        }
+        found.extend(stores_reach(
+            &module,
+            &fs::read_to_string(&file).unwrap(),
+            &reexports,
+        ));
+    }
+    assert!(
+        found.is_empty(),
+        "a group other than stores names the stores: {found:#?}"
+    );
+}
+
+/// `stores` declares no public trait: every storage port, the audit record's included, is the
+/// core's.
+///
+/// Verifies: SRV-stores-only-behind-ports
+#[test]
+fn the_stores_declare_no_port() {
+    let src = crates_dir().join("fleet-server").join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    files.sort();
+    let mut found = Vec::new();
+    for file in files {
+        let module = module_path(&src, &file);
+        if !within(&module, "stores") {
+            continue;
+        }
+        for (name, line) in public_traits(&fs::read_to_string(&file).unwrap()) {
+            found.push(format!("{module}:{line}: declares the port {name}"));
+        }
+    }
+    assert!(found.is_empty(), "a port among the stores: {found:#?}");
+}
+
+/// The checks the two tests above stand on: a group that names `stores`, through a path or a
+/// `use`, is found, the crate root and `stores` itself are not, and test code is not read; a
+/// `pub trait` is a port, a trait visible to its crate alone is not.
+#[test]
+fn the_stores_checks_find_what_they_refuse() {
+    let reexports = reexports();
+    let reaching = r##"
+        use crate::stores::postgres::PgAgentStore;
+        fn f() { crate::stores::audit_log::AuditLog::start(); }
+        fn g() { crate::domain::audit::render(); }
+        #[cfg(test)]
+        mod tests { use crate::stores::fs::FsAgentStore; }
+    "##;
+    let found = stores_reach("agent_plane::agent_cases", reaching, &reexports);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(stores_reach("main", reaching, &reexports).is_empty());
+    assert!(stores_reach("stores::fs", reaching, &reexports).is_empty());
+    let traits = public_traits(
+        "pub trait Port {}\npub(crate) trait Own {}\ntrait Private {}\n\
+         #[cfg(test)]\nmod tests { pub trait Fake {} }",
+    );
+    assert_eq!(
+        traits.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        ["Port"]
     );
 }
 

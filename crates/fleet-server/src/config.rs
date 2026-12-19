@@ -251,9 +251,9 @@ pub const MAX_RETAIN_DAYS: u64 = 36_500;
 impl AuditConfig {
     /// The filesystem store's bounds, the defaults where a key is not set.
     #[must_use]
-    pub fn limits(&self) -> crate::stores::audit_log::Limits {
-        let defaults = crate::stores::audit_log::Limits::default();
-        crate::stores::audit_log::Limits {
+    pub fn limits(&self) -> crate::domain::audit::Limits {
+        let defaults = crate::domain::audit::Limits::default();
+        crate::domain::audit::Limits {
             max_file_bytes: self.max_file_bytes.unwrap_or(defaults.max_file_bytes),
             keep_files: self.keep_files.unwrap_or(defaults.keep_files),
         }
@@ -3824,7 +3824,7 @@ mod tests {
         assert_eq!((limits.max_file_bytes, limits.keep_files), (1000, 3));
         assert_eq!(
             load(files).expect("defaults").audit.limits(),
-            crate::stores::audit_log::Limits::default()
+            crate::domain::audit::Limits::default()
         );
 
         for (text, named) in [

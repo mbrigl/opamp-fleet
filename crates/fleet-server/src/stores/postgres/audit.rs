@@ -18,7 +18,7 @@ use super::Cached as GenericClient;
 
 use super::{client, sql, Database};
 use crate::domain::audit::Entry;
-use crate::stores::audit_log::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
+use crate::domain::audit::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
 
 /// The entries read in one round trip while a chain is walked.
 const PAGE: i64 = 5000;
@@ -169,7 +169,7 @@ impl PgAuditStore {
                             .await
                             .map_err(sql)?;
                         // The closed chains it names are named once.
-                        let closed: Vec<String> = crate::stores::checkpoint::parse(line)
+                        let closed: Vec<String> = crate::domain::audit::parse_checkpoint(line)
                             .map(|parsed| parsed.heads)
                             .unwrap_or_default()
                             .into_iter()
@@ -488,11 +488,7 @@ pub struct Verified {
 /// What one snapshot of the record holds, walked: each chain with its host and what its walk
 /// found, the archive the database records, and the chain that names a predecessor.
 struct Snapshot {
-    chains: Vec<(
-        String,
-        String,
-        Result<crate::stores::audit_log::Walked, String>,
-    )>,
+    chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)>,
     archive: Option<(u64, String)>,
     /// Every chain that names a predecessor, by its `audit.chain_opened` or by an `audit.pruned`
     /// that carries it on, each once.
@@ -582,7 +578,7 @@ pub fn verify(
         // walked again until no further one holds. The newest first, as a prune links older
         // chains from a newer one.
         let mut holding = std::collections::HashSet::new();
-        let mut walks: Vec<Option<Result<crate::stores::audit_log::Walked, String>>> =
+        let mut walks: Vec<Option<Result<crate::domain::audit::Walked, String>>> =
             vec![None; records.len()];
         loop {
             let before = holding.len();
@@ -616,11 +612,7 @@ pub fn verify(
                 .filter(|(source, _)| holding.contains(source))
                 .map(|(_, named)| named),
         );
-        let chains: Vec<(
-            String,
-            String,
-            Result<crate::stores::audit_log::Walked, String>,
-        )> = records
+        let chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)> = records
             .into_iter()
             .zip(walks)
             .map(|((chain, host, _), walked)| {
@@ -909,7 +901,7 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
             dir.display()
         ));
     }
-    let held = crate::stores::audit_log::verify(
+    let held = crate::domain::audit::verify(
         lines
             .iter()
             .map(|(place, line)| (place.clone(), line.as_str())),
@@ -932,7 +924,8 @@ mod tests {
     use super::super::testing::TestDatabase;
     use super::*;
     use crate::domain::audit::Audit as _;
-    use crate::stores::audit_log::{AuditLog, Limits};
+    use crate::domain::audit::Limits;
+    use crate::stores::audit_log::AuditLog;
 
     const LAPSE: Duration = Duration::from_secs(30);
 

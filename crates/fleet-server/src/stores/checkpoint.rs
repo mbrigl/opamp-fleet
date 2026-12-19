@@ -15,11 +15,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use base64::Engine as _;
-use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
+use serde_json::Value;
 
-use crate::domain::audit::{Entry, Field};
-use crate::stores::audit_log::{line_hash, GENESIS};
+use crate::domain::audit::{
+    entry_time_ms, parse_checkpoint, removed_checkpoint, CheckpointSource, ParsedCheckpoint,
+    Prepared, Tip, CHECKPOINT, CHECKPOINT_FAILED,
+};
+use crate::domain::audit::{line_hash, GENESIS};
 use crate::trust::signing::key_sha256;
 
 /// How often the signer signs a checkpoint.
@@ -28,89 +30,12 @@ pub const INTERVAL: Duration = Duration::from_secs(60);
 /// How long the writer waits for the token's signature before it takes the checkpoint back.
 pub const SIGN_WAIT: Duration = Duration::from_secs(2);
 
-/// The entry a checkpoint is.
-pub const CHECKPOINT: &str = "audit.checkpoint";
-
-/// The entry a checkpoint that could not be signed or written leaves instead.
-pub const FAILED: &str = "audit.checkpoint_failed";
-
 /// The name the filesystem store's one chain has in a checkpoint.
 pub const FS_CHAIN: &str = "fs";
 
 /// How many intervals past the newest checkpoint an entry may be written before it counts as an
 /// unsigned tail.
 pub const TAIL_INTERVALS: u32 = 3;
-
-/// The head of one chain, as a checkpoint names it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Head {
-    pub chain: String,
-    /// The `seq` of its last entry, 0 for a chain that holds none.
-    pub seq: u64,
-    /// That entry's hash, 64 zeros for a chain that holds none.
-    pub hash: String,
-    pub closed: bool,
-}
-
-impl Head {
-    fn to_json(&self) -> Value {
-        json!({"chain": self.chain, "seq": self.seq, "hash": self.hash, "closed": self.closed})
-    }
-
-    fn from_json(value: &Value) -> Option<Head> {
-        Some(Head {
-            chain: value.get("chain")?.as_str()?.to_string(),
-            seq: value.get("seq")?.as_u64()?,
-            hash: value.get("hash")?.as_str()?.to_string(),
-            closed: value.get("closed")?.as_bool()?,
-        })
-    }
-}
-
-/// The newest checkpoint, as the signer goes on from it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tip {
-    pub checkpoint_seq: u64,
-    /// The hash of its line as written.
-    pub hash: String,
-    /// The line, where the store still holds it: a pruned or rotated one is known by its
-    /// `checkpoint_seq` and hash alone.
-    pub line: Option<String>,
-}
-
-impl Tip {
-    /// The heads the line names; none when the line is gone.
-    #[must_use]
-    pub fn heads(&self) -> Option<Vec<Head>> {
-        self.line
-            .as_deref()
-            .and_then(|line| parse(line).ok())
-            .map(|parsed| parsed.heads)
-    }
-}
-
-/// What the signer found before a checkpoint: the newest one, and the heads of the chains the
-/// store holds besides the signer's own, which the writer adds.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Prepared {
-    pub tip: Option<Tip>,
-    pub heads: Vec<Head>,
-}
-
-/// Where the signer reads what a checkpoint names, and whether this process signs now.
-pub trait CheckpointSource: Send {
-    /// The newest checkpoint and the heads of every chain to name, or `None` when this process
-    /// does not sign now.
-    ///
-    /// # Errors
-    /// Returns an error when the store cannot be read.
-    fn prepare(&mut self) -> Result<Option<Prepared>, String>;
-
-    /// Told once a checkpoint is written, as `tip`.
-    fn written(&mut self, tip: Tip) {
-        let _ = tip;
-    }
-}
 
 /// The source of the filesystem store: the Server signs, its own chain is the only one, and the
 /// newest checkpoint is the one it wrote last or found at startup.
@@ -138,127 +63,6 @@ impl CheckpointSource for OneChain {
     fn written(&mut self, tip: Tip) {
         self.tip = Some(tip);
     }
-}
-
-/// The checkpoint entry before it is signed: it gets its `seq`, `time`, `prev` and, on
-/// PostgreSQL, `chain` as every entry does.
-#[must_use]
-pub fn unsigned_entry(
-    checkpoint_seq: u64,
-    checkpoint_prev: &str,
-    heads: &[Head],
-    label: &str,
-    key_sha256: &str,
-) -> Entry {
-    let mut entry = Entry::new(CHECKPOINT, "signed")
-        .with("checkpoint_seq", checkpoint_seq)
-        .with("checkpoint_prev", checkpoint_prev.to_string());
-    entry.fields.insert(
-        "heads".into(),
-        Field::Json(Value::Array(heads.iter().map(Head::to_json).collect()).to_string()),
-    );
-    entry.fields.insert(
-        "key".into(),
-        Field::Json(json!({"label": label, "sha256": key_sha256}).to_string()),
-    );
-    entry
-}
-
-/// The entry a checkpoint that was not written leaves, naming why.
-#[must_use]
-pub fn failed_entry(error: &str) -> Entry {
-    Entry::new(FAILED, "failed").with("error", error.to_string())
-}
-
-/// The SHA-256 a checkpoint's `sig` signs: of its line as written, without `sig`.
-///
-/// # Errors
-/// Returns an error when the line is no JSON object.
-pub fn signed_digest(line: &str) -> Result<[u8; 32], String> {
-    let mut value: Value =
-        serde_json::from_str(line).map_err(|e| format!("not an audit entry: {e}"))?;
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| "not an audit entry: no JSON object".to_string())?;
-    object.remove("sig");
-    Ok(Sha256::digest(value.to_string().as_bytes()).into())
-}
-
-/// A checkpoint as its line holds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Parsed {
-    pub checkpoint_seq: u64,
-    pub checkpoint_prev: String,
-    pub heads: Vec<Head>,
-    pub key_label: String,
-    pub key_sha256: String,
-    pub sig: Vec<u8>,
-    /// When it was written, in milliseconds since the epoch.
-    pub time_ms: u64,
-}
-
-/// Reads a checkpoint's line.
-///
-/// # Errors
-/// Names the first field that is missing or malformed.
-pub fn parse(line: &str) -> Result<Parsed, String> {
-    let value: Value =
-        serde_json::from_str(line).map_err(|e| format!("not an audit entry: {e}"))?;
-    if value.get("event").and_then(Value::as_str) != Some(CHECKPOINT) {
-        return Err(format!("not an {CHECKPOINT}"));
-    }
-    let missing = |key: &str| format!("the checkpoint has no valid {key}");
-    let text = |key: &str| value.get(key).and_then(Value::as_str);
-    let heads = value
-        .get("heads")
-        .and_then(Value::as_array)
-        .ok_or_else(|| missing("heads"))?
-        .iter()
-        .map(|head| Head::from_json(head).ok_or_else(|| missing("head")))
-        .collect::<Result<Vec<_>, _>>()?;
-    let key = value.get("key").ok_or_else(|| missing("key"))?;
-    Ok(Parsed {
-        checkpoint_seq: value
-            .get("checkpoint_seq")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| missing("checkpoint_seq"))?,
-        checkpoint_prev: text("checkpoint_prev")
-            .ok_or_else(|| missing("checkpoint_prev"))?
-            .to_string(),
-        heads,
-        key_label: key
-            .get("label")
-            .and_then(Value::as_str)
-            .ok_or_else(|| missing("key label"))?
-            .to_string(),
-        key_sha256: key
-            .get("sha256")
-            .and_then(Value::as_str)
-            .ok_or_else(|| missing("key sha256"))?
-            .to_string(),
-        sig: text("sig")
-            .and_then(|sig| base64::engine::general_purpose::STANDARD.decode(sig).ok())
-            .ok_or_else(|| missing("sig"))?,
-        time_ms: time_ms(&value).ok_or_else(|| missing("time"))?,
-    })
-}
-
-/// The `time` of an entry, in milliseconds since the epoch.
-fn time_ms(value: &Value) -> Option<u64> {
-    let time = value.get("time").and_then(Value::as_str)?;
-    let parsed =
-        time::OffsetDateTime::parse(time, &time::format_description::well_known::Rfc3339).ok()?;
-    u64::try_from(parsed.unix_timestamp_nanos() / 1_000_000).ok()
-}
-
-/// The `checkpoint_seq` and `checkpoint_hash` an `audit.rotated` or `audit.pruned` names as the
-/// last checkpoint it removed.
-#[must_use]
-pub fn removed_checkpoint(value: &Value) -> Option<(u64, String)> {
-    Some((
-        value.get("checkpoint_seq")?.as_u64()?,
-        value.get("checkpoint_hash")?.as_str()?.to_string(),
-    ))
 }
 
 /// The audit key a verifier checks against: its public half as PEM.
@@ -362,7 +166,7 @@ struct Held {
     seq: u64,
     hash: String,
     line: String,
-    parsed: Parsed,
+    parsed: ParsedCheckpoint,
 }
 
 /// What `server audit-verify --audit-key` found over the checkpoints: what to print, whether it
@@ -460,7 +264,7 @@ impl Check {
             return;
         };
         match value.get("event").and_then(Value::as_str) {
-            Some(CHECKPOINT) => match parse(line) {
+            Some(CHECKPOINT) => match parse_checkpoint(line) {
                 Ok(parsed) => self.held.push(Held {
                     chain: chain.to_string(),
                     seq,
@@ -470,7 +274,7 @@ impl Check {
                 }),
                 Err(e) => self.fail(format!("chain {chain}, entry {seq}: {e}")),
             },
-            Some(FAILED) => self.failed_ms.extend(time_ms(&value)),
+            Some(CHECKPOINT_FAILED) => self.failed_ms.extend(entry_time_ms(&value)),
             Some(event @ ("audit.rotated" | "audit.pruned")) => {
                 let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
                 self.removals.push(Removal {
@@ -648,7 +452,7 @@ impl Check {
         let Some(saved) = self.since.clone() else {
             return;
         };
-        let parsed = match parse(&saved) {
+        let parsed = match parse_checkpoint(&saved) {
             Ok(parsed) => parsed,
             Err(e) => {
                 self.fail(format!("the saved checkpoint is not one: {e}"));
@@ -732,7 +536,7 @@ impl Check {
         let Some(time) = serde_json::from_str::<Value>(line)
             .ok()
             .as_ref()
-            .and_then(time_ms)
+            .and_then(entry_time_ms)
         else {
             return;
         };
@@ -743,7 +547,7 @@ impl Check {
         if time > bound && !excused {
             self.unsigned = Some(format!(
                 "chain {chain}, entry {seq}: written at {}, more than {TAIL_INTERVALS} intervals \
-                 after the newest checkpoint of {}, and no {FAILED} lies between — an unsigned \
+                 after the newest checkpoint of {}, and no {CHECKPOINT_FAILED} lies between — an unsigned \
                  tail",
                 rfc3339(time),
                 rfc3339(newest)
@@ -853,7 +657,7 @@ fn rfc3339(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::audit_log::render;
+    use crate::domain::audit::{render, unsigned_entry, Entry, Head};
 
     const MINUTE: u64 = 60_000;
 
@@ -988,7 +792,7 @@ mod tests {
             self.lines
                 .iter()
                 .rev()
-                .find_map(|(_, _, line)| parse(line).ok())
+                .find_map(|(_, _, line)| parse_checkpoint(line).ok())
                 .map(|parsed| parsed.heads)
                 .unwrap_or_default()
         }
@@ -1044,7 +848,7 @@ mod tests {
             report.newest.as_deref(),
             Some(record.lines.last().expect("line").2.as_str())
         );
-        let parsed = parse(&record.lines.last().expect("line").2).expect("checkpoint");
+        let parsed = parse_checkpoint(&record.lines.last().expect("line").2).expect("checkpoint");
         assert_eq!(parsed.checkpoint_seq, 2);
         assert_eq!(
             parsed.heads.len(),
@@ -1112,7 +916,7 @@ mod tests {
         record.checkpoint("a", MINUTE);
         record.entry("a", MINUTE + 1, "host.admitted");
         let newest = record.checkpoint("a", 2 * MINUTE);
-        let heads = parse(&newest).expect("checkpoint").heads;
+        let heads = parse_checkpoint(&newest).expect("checkpoint").heads;
         assert!(
             heads.iter().all(|head| head.chain != "b"),
             "the closed chain is not named again: {heads:?}"
@@ -1141,7 +945,7 @@ mod tests {
         record.entry("b", 2 * MINUTE + 3 * MINUTE + 1, "host.admitted");
         failed(&record.check(None), "chain b, entry 4: written at");
         let mut excused = two_chains();
-        excused.entry("a", 2 * MINUTE + MINUTE, FAILED);
+        excused.entry("a", 2 * MINUTE + MINUTE, CHECKPOINT_FAILED);
         excused.entry("b", 2 * MINUTE + 10 * MINUTE, "host.admitted");
         assert!(
             !excused.check(None).failed,

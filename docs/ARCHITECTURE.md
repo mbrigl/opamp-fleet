@@ -515,7 +515,9 @@ nowhere and the test does not exempt it.
   `migrate` and `clock`. A section of the configuration lives in the group that reads it, in its
   `sections` module (`trust::sections`, `stores::sections`, `listeners::sections`,
   `operator_plane::sections`), and `config` composes them; the instance's open planes are
-  `domain::lease`'s.
+  `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every other group
+  reaches the Server's storage through the core's ports, and the crate root chooses the adapters
+  behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
@@ -587,37 +589,47 @@ nowhere and the test does not exempt it.
   ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through; `audit_log`
   chains the entries by hash and `stores::fs::FsAuditStore` keeps them under `data_dir/audit/`
-  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). An act a restore repeats by
-  its entry — a revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a
-  place in the writer's channel first, an `domain::audit::Permit`, and writes the entry into it once
-  it has run. On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the
-  lease's take opens it and closes the chains of the lapsed leases it removes, as each renewal does,
-  and an orderly shutdown closes the instance's own
-  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). Each entry names the lease
-  its decision was taken under (`taken_under`), and on PostgreSQL the writer keeps a batch whose
-  write failed and tries it again first
-  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
+  `audit` are the core's, in its submodules, which `domain::audit` re-exports
+  ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)): `domain::audit::store` the
+  store's port `AuditStore` and the limits a store of files rotates by; `domain::audit::line` the
+  line an entry is written as, its hash, and how a line names the lease its decision was taken
+  under; `domain::audit::refusals` the refusals counted rather than written and the share of the
+  channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a chain to hold;
+  `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its line and the port
+  `CheckpointSource`. `audit_log` is the writer that runs them: its thread, its channel and the
+  signing thread, deciding none of the rules itself. An act a restore repeats by its entry — a
+  revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a place in the
+  writer's channel first, an `domain::audit::Permit`, and writes the entry into it once it has run.
+  On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take
+  opens it and closes the chains of the lapsed leases it removes, as each renewal does, and an
+  orderly shutdown closes the instance's own
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). Each entry names the lease its
+  decision was taken under (`taken_under`), and on PostgreSQL the writer keeps a batch whose write
+  failed and tries it again first ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
   `stores::postgres::audit_prune` bounds it by `[audit] retain_days`: the task `main` starts with
   its `prune_daily` prunes at startup and once a day, the instance's own chain always and the closed
   chains while it holds the prune's advisory lock, recording each `audit.pruned` through the
   instance's writer and waiting for it before it deletes, in rounds of a bounded number of entries,
-  every chain of one round in one transaction (
-  [SRV-state-stores-contract-pair §12](adr/SRV-state-stores-contract-pair.md)). With
-  `[audit.export]`, `audit_export` sends every line a store has accepted, the writer's and those a
-  lease's transaction writes, as an OTLP log record to the receiver it names: a queue of its own, a
-  thread that sends through `opentelemetry-otlp` over the TLS 1.3 *ring* client and tries again
-  until the receiver takes a batch, and the count of what the full queue dropped written back as
-  `audit.export_dropped` ([SEC-audit-records-chained §15](adr/SEC-audit-records-chained.md)).
-  With `[audit] key_label`, the writer signs a checkpoint of every chain's head at its start, each
-  minute and at the shutdown's close. `checkpoint` owns the signer port `CheckpointSigner`, which
-  the token key of `pkcs11` implements, and the port `CheckpointSource`, which answers the newest
-  checkpoint and the heads to name: `stores::checkpoint::OneChain` on the filesystem store, and
+  every chain of one round in one transaction
+  ([SRV-state-stores-contract-pair §12](adr/SRV-state-stores-contract-pair.md)). With
+  `[audit.export]`, `audit_export` sends every
+  line a store has accepted, the writer's and those a lease's transaction writes, as an OTLP log
+  record to the receiver it names: a queue of its own, a thread that sends through
+  `opentelemetry-otlp` over the TLS 1.3 *ring* client and tries again until the receiver takes a
+  batch, and the count of what the full queue dropped written back as `audit.export_dropped`
+  ([SEC-audit-records-chained §15](adr/SEC-audit-records-chained.md)). With `[audit] key_label`, the
+  writer signs a checkpoint of every chain's head at its start, each minute and at the shutdown's
+  close. `trust::signing` owns the signer port `CheckpointSigner`, which the token key of `pkcs11`
+  implements, and `domain::audit` the port `CheckpointSource`, which answers the newest checkpoint
+  and the heads to name: `stores::checkpoint::OneChain` on the filesystem store, and
   `stores::postgres::checkpoint::Checkpoints` on PostgreSQL, which elects the signer by a
   session-level advisory lock on a connection of its own. A thread `audit-sign` reads the heads and
   asks the token, while the writer places the checkpoint and waits up to 2 seconds for its
   signature. `AuditStore::append_checkpoint` writes it alone; on PostgreSQL it is written under a
-  unique index and the compare-and-set of the head row of migration 17. `stores::checkpoint::Check`
-  is what `server audit-verify --audit-key` runs over either store
+  unique index and the compare-and-set of the head row of migration 17. `stores::checkpoint::Check`,
+  with the check of a signature by the audit key in `stores::checkpoint::AuditKey`, is what `server
+  audit-verify --audit-key` runs over either store
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
