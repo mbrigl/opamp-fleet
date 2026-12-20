@@ -34,7 +34,7 @@ serve an endpoint over either transport.
 
 ## Versions
 
-The crate's version follows the specification's: `0.20.x` is generated from opamp-spec `v0.20.0`,
+The crate's version follows the specification's: `0.21.x` is generated from opamp-spec `v0.21.0`,
 and `hivevm_opamp::BASELINE` says so at run time. The patch number is the crate's own. A breaking
 change — including a new `prost` minor version, since `prost` types are part of this API — comes
 only with the next specification release, once the crate is published. Before its first release on

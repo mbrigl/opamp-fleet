@@ -29,7 +29,7 @@ publish = false
 
 # Versions are pinned once here and referenced from each crate with `<dep>.workspace = true`.
 [workspace.dependencies]
-hivevm-opamp = { path = "crates/hivevm-opamp", version = "0.20" }
+hivevm-opamp = { path = "crates/hivevm-opamp", version = "0.21" }
 hivevm-opamp-connect = { path = "crates/hivevm-opamp-connect", version = "0.8" }
 hivevm-pki = { path = "crates/hivevm-pki", version = "0.8" }
 hivevm-tls = { path = "crates/hivevm-tls", version = "0.8" }

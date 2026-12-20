@@ -492,6 +492,7 @@ mod tests {
         let reply = ServerToAgent {
             command: Some(crate::proto::ServerToAgentCommand {
                 r#type: crate::proto::CommandType::Restart as i32,
+                ..Default::default()
             }),
             flags: ServerToAgentFlags::ReportFullState as u64,
             remote_config: Some(AgentRemoteConfig::default()),

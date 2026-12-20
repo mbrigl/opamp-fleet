@@ -12,7 +12,7 @@
 //! an Agent and serve an endpoint over either transport.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
-//! `v0.20.0`, which [`BASELINE`] states.
+//! `v0.21.0`, which [`BASELINE`] states.
 
 // API-protocol-checked-by-two-oracles, DEV-crates-cut-by-concern;
 // DEV-communication-in-shared-libraries §12.
@@ -35,7 +35,7 @@ pub mod frame;
 pub mod server;
 pub mod uid;
 
-/// The opamp-spec release these types are generated from, e.g. `v0.20.0`.
+/// The opamp-spec release these types are generated from, e.g. `v0.21.0`.
 pub const BASELINE: &str = env!("OPAMP_BASELINE");
 
 #[cfg(test)]

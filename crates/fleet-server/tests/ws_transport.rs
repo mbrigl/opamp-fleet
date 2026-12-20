@@ -289,6 +289,9 @@ async fn a_restart_is_pushed_to_a_connected_agent_as_its_own_frame() {
         hivevm_opamp::proto::CommandType::Restart as i32
     );
     assert!(pushed.remote_config.is_none(), "command-only frame");
+    // opamp-spec v0.21.0 gives a command an identifier, by which the Agent reports its status.
+    // Until the Server records that status, it sets none and so asks for none.
+    assert!(command.command_id.is_empty(), "no command identifier yet");
 }
 
 #[tokio::test]

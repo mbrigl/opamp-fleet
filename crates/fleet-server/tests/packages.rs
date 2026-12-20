@@ -3747,3 +3747,77 @@ async fn a_floor_is_put_listed_raised_never_lowered_and_deleted() {
         "the stored floor outlives the restart"
     );
 }
+
+/// A report of one package in `status`, with the version the Agent still has and `error`.
+fn uninstall_report(
+    uid: &InstanceUid,
+    sequence: u64,
+    status: PackageStatusEnum,
+    error: &str,
+) -> AgentToServer {
+    let mut report = full_report(uid, "collector", sequence);
+    report.capabilities |= AgentCapabilities::AcceptsPackages as u64
+        | AgentCapabilities::ReportsPackageStatuses as u64;
+    report.package_statuses = Some(PackageStatuses {
+        packages: [(
+            support::AGENT_TYPE.to_string(),
+            PackageStatus {
+                name: support::AGENT_TYPE.to_string(),
+                agent_has_version: "1.2.3".to_string(),
+                status: status as i32,
+                error_message: error.to_string(),
+                ..Default::default()
+            },
+        )]
+        .into(),
+        ..Default::default()
+    });
+    report
+}
+
+/// The one package the REST API shows for the one Agent of the fleet.
+async fn shown_package(server: &TestServer) -> serde_json::Value {
+    let agents: Vec<serde_json::Value> = reqwest::Client::new()
+        .get(format!("http://{}/api/v1/agents", server.rest_addr))
+        .send()
+        .await
+        .expect("agents")
+        .json()
+        .await
+        .expect("json");
+    agents[0]["packages"][0].clone()
+}
+
+/// opamp-spec v0.21.0 adds `Uninstalling` and `UninstallFailed`. An Agent may report them for a
+/// package it removes on its own, and an operator sees them with the version it still has and
+/// the reason it failed, never as `Unknown`.
+/// Verifies: API-protocol-checked-by-two-oracles
+#[tokio::test]
+async fn an_uninstall_another_agent_reports_is_shown() {
+    let (server, _scratch) = spawn_with_packages().await;
+    let uid = InstanceUid::default();
+
+    exchange(
+        &server,
+        &uninstall_report(&uid, 1, PackageStatusEnum::Uninstalling, ""),
+    )
+    .await;
+    let shown = shown_package(&server).await;
+    assert_eq!(shown["status"], "Uninstalling");
+    assert_eq!(shown["version"], "1.2.3");
+
+    exchange(
+        &server,
+        &uninstall_report(
+            &uid,
+            2,
+            PackageStatusEnum::UninstallFailed,
+            "the files are busy",
+        ),
+    )
+    .await;
+    let shown = shown_package(&server).await;
+    assert_eq!(shown["status"], "UninstallFailed");
+    assert_eq!(shown["version"], "1.2.3");
+    assert_eq!(shown["error"], "the files are busy");
+}
