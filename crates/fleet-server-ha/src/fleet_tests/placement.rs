@@ -13,18 +13,18 @@ use super::on_postgres;
 /// runtime of its own, once it has read everything; both on the schema of `test`.
 struct FollowingB {
     a: Arc<AppState>,
-    a_database: Arc<fleet_server::stores::postgres::Database>,
+    a_database: Arc<crate::stores::postgres::Database>,
     b: Arc<AppState>,
-    following: fleet_server::instance::Following,
+    following: crate::instance::Following,
     _runtime: tokio::runtime::Runtime,
 }
 
 impl FollowingB {
-    fn on(test: &fleet_server::stores::postgres::testing::TestDatabase) -> Self {
+    fn on(test: &crate::stores::postgres::testing::TestDatabase) -> Self {
         let a_database = test.shared();
         let a = Arc::new(on_postgres(
             &a_database,
-            Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+            Box::new(crate::stores::postgres::PgAgentStore::new(
                 a_database.clone(),
             )),
         ));
@@ -32,7 +32,7 @@ impl FollowingB {
         let b_database = test.shared();
         let b = Arc::new(on_postgres(
             &b_database,
-            Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+            Box::new(crate::stores::postgres::PgAgentStore::new(
                 b_database.clone(),
             )),
         ));
@@ -40,7 +40,7 @@ impl FollowingB {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let following = {
             let _entered = runtime.enter();
-            fleet_server::instance::follow(&b_database, b.clone(), None)
+            crate::instance::follow(&b_database, b.clone(), None)
         };
         until("B's first read once listening", || following.reads() > 0);
         FollowingB {
@@ -77,7 +77,7 @@ impl FollowingB {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let pair = FollowingB::on(&test);
@@ -118,7 +118,7 @@ fn a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives(
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let pair = FollowingB::on(&test);

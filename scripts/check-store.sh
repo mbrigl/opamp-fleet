@@ -10,12 +10,12 @@
 # The store is named through the environment the tests read: FLEET_TEST_S3_ENDPOINT,
 # FLEET_TEST_S3_BUCKET, FLEET_TEST_S3_ACCESS_KEY_ID, and FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE, or
 # FLEET_TEST_POSTGRES_HOST, _PORT, _DBNAME, _USER, _PASSWORD_FILE, and _CA_FILE; 'postgres' needs a
-# bucket named too, for a Server on both stores, and runs the whole library, whose tests outside
-# the store's module open the database too. FLEET_TEST_SERVER_IMAGE names the Server's image for
-# the test that runs it read-only on both stores; it skips without one, except in a CI run. Skipped
-# is not passed: once a store is named, a test that reports it skipped fails the run. The G-20 tests
-# are the exception: scripts/check-g20.sh runs them, and they skip here
-# even where the stack is named.
+# bucket named too, for a Server on both stores, and runs the whole of fleet-server-ha, where every
+# test that opens the database stands (SRV-ha-server-own-crate §9). FLEET_TEST_SERVER_IMAGE
+# names the Server's image for the test that runs it read-only on both stores; it skips without one,
+# except in a CI run. Skipped is not passed: once a store is named, a test that reports it skipped
+# fails the run. The G-20 tests are the exception: scripts/check-g20.sh runs them, and they skip
+# here even where the stack is named.
 #
 # Usage:
 #     scripts/check-store.sh [--root <dir>] s3|postgres
@@ -32,8 +32,8 @@ set -- "${ARGS[@]}"
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 "$@"
 
 case "${1:-}" in
-  s3) filter="s3::" skipped="skipped: no S3 store" named="${FLEET_TEST_S3_ENDPOINT:-}" ;;
-  postgres) filter="" skipped="skipped: no PostgreSQL" named="${FLEET_TEST_POSTGRES_HOST:-}" ;;
+  s3) skipped="skipped: no S3 store" named="${FLEET_TEST_S3_ENDPOINT:-}" ;;
+  postgres) skipped="skipped: no PostgreSQL" named="${FLEET_TEST_POSTGRES_HOST:-}" ;;
   *) echo "check-store.sh: name s3 or postgres — usage: $usage" >&2; exit 2 ;;
 esac
 if [[ -z "$named" ]]; then
@@ -103,16 +103,15 @@ if [[ "$1" == "postgres" ]]; then
 fi
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
-cargo test -p fleet-server --lib --locked "$filter" -- --nocapture 2>&1 | tee "$log"
-# Several Server instances on one database, each through its real listeners, and `server-ha` on
-# PostgreSQL and S3 that keeps nothing on its disk: integration tests, against the same database,
-# the latter with the bucket the FLEET_TEST_S3_* variables name too.
-if [[ "$1" == "postgres" ]]; then
-  cargo test -p fleet-server --locked --test instances -- --nocapture 2>&1 | tee -a "$log"
-  # `server-ha` on the stores, without a disk and from its image among them. The whole crate, as
-  # its tests start `server`, which Cargo builds for them as an example, and a run of one target
-  # builds none.
-  env -u FLEET_G20_STACK cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee -a "$log"
+if [[ "$1" == "s3" ]]; then
+  # The store itself, and its tests that open the Packages whole.
+  cargo test -p fleet-server -p fleet-server-ha --lib --locked s3:: -- --nocapture 2>&1 | tee "$log"
+else
+  # The adapters, several Server instances on one database, each through its real listeners, and
+  # `server-ha` on PostgreSQL and S3 that keeps nothing on its disk, with the bucket the
+  # FLEET_TEST_S3_* variables name too, from its image among them. The whole crate, as its tests
+  # start `server`, which Cargo builds for them as an example, and a run of one target builds none.
+  env -u FLEET_G20_STACK cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee "$log"
   if grep -q "skipped: no S3 store" "$log"; then
     echo "the test of a Server on PostgreSQL and S3 was skipped: name a bucket too" >&2
     exit 1

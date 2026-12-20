@@ -89,7 +89,7 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Configuration, String> {
 impl FsConfigBackend {
     /// Creates or replaces one Configuration whole, its retained revisions exactly `config`'s —
     /// the write of `server migrate`, which moves a data directory no Server is running on.
-    pub(crate) fn put(&self, config: &Configuration) -> Result<(), String> {
+    pub fn put(&self, config: &Configuration) -> Result<(), String> {
         write(&self.dir, config)
     }
 }

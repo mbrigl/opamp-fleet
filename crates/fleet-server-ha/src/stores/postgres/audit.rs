@@ -17,7 +17,7 @@ use std::sync::Arc;
 use super::Cached as GenericClient;
 
 use super::{client, sql, Database};
-use crate::domain::audit::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
+use fleet_server::domain::audit::{line_hash, render, AuditStore, Chain, ChainWalk, Tail, GENESIS};
 
 /// The entries read in one round trip while a chain is walked.
 const PAGE: i64 = 5000;
@@ -25,7 +25,7 @@ const PAGE: i64 = 5000;
 /// The chain of the lease held, in the database.
 pub struct PgAuditStore {
     database: Arc<Database>,
-    held: crate::domain::lease::Held,
+    held: fleet_server::domain::lease::Held,
     /// The chain [`chain`](AuditStore::chain) answered last.
     chain: Option<String>,
 }
@@ -33,7 +33,7 @@ pub struct PgAuditStore {
 impl PgAuditStore {
     /// The store on `database`, writing into the chain of the lease `held` names.
     #[must_use]
-    pub fn new(database: Arc<Database>, held: crate::domain::lease::Held) -> Self {
+    pub fn new(database: Arc<Database>, held: fleet_server::domain::lease::Held) -> Self {
         PgAuditStore {
             database,
             held,
@@ -168,13 +168,14 @@ impl PgAuditStore {
                             .await
                             .map_err(sql)?;
                         // The closed chains it names are named once.
-                        let closed: Vec<String> = crate::domain::audit::parse_checkpoint(line)
-                            .map(|parsed| parsed.heads)
-                            .unwrap_or_default()
-                            .into_iter()
-                            .filter(|head| head.closed)
-                            .map(|head| head.chain)
-                            .collect();
+                        let closed: Vec<String> =
+                            fleet_server::domain::audit::parse_checkpoint(line)
+                                .map(|parsed| parsed.heads)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .filter(|head| head.closed)
+                                .map(|head| head.chain)
+                                .collect();
                         transaction
                             .execute(
                                 "UPDATE audit_chains SET named_closed_by = $1 \
@@ -306,8 +307,8 @@ impl Written {
     /// Emits the `tracing` copy of the line (SEC-audit-records-chained §6), and hands it to `export` where
     /// `[audit.export]` names a receiver
     /// (SEC-audit-records-chained §15).
-    pub(crate) fn emit(&self, export: Option<&crate::stores::audit_export::Sink>) {
-        crate::stores::audit_log::emit(self.seq, self.event, "recorded", &self.line);
+    pub(crate) fn emit(&self, export: Option<&fleet_server::stores::audit_export::Sink>) {
+        fleet_server::stores::audit_log::emit(self.seq, self.event, "recorded", &self.line);
         if let Some(export) = export {
             export.offer(self.event, &self.line, self.time_ms);
         }
@@ -344,7 +345,7 @@ pub(crate) async fn open_chain(
         .await
         .map_err(sql)?
         .get(0);
-    let mut entry = crate::domain::audit::chain_opened_entry(chain, host);
+    let mut entry = fleet_server::domain::audit::chain_opened_entry(chain, host);
     if first {
         if let Some((seq, hash)) = files {
             transaction
@@ -361,7 +362,7 @@ pub(crate) async fn open_chain(
             .await
             .map_err(sql)?
         {
-            entry = crate::domain::audit::after_predecessor(
+            entry = fleet_server::domain::audit::after_predecessor(
                 entry,
                 super::unsigned(row.get::<_, i64>(0)),
                 row.get::<_, String>(1),
@@ -405,8 +406,8 @@ pub(crate) enum Ended {
 impl Ended {
     fn reason(self) -> &'static str {
         match self {
-            Ended::Lapsed => crate::domain::audit::CLOSED_LEASE_LAPSED,
-            Ended::HolderGone => crate::domain::audit::CLOSED_HOLDER_GONE,
+            Ended::Lapsed => fleet_server::domain::audit::CLOSED_LEASE_LAPSED,
+            Ended::HolderGone => fleet_server::domain::audit::CLOSED_HOLDER_GONE,
         }
     }
 }
@@ -449,9 +450,9 @@ pub(crate) async fn close_lapsed(
             torn: false,
             last_whole: None,
         });
-    let (seq, prev) = crate::domain::audit::chain_start(tail.as_ref());
+    let (seq, prev) = fleet_server::domain::audit::chain_start(tail.as_ref());
     let seq = super::signed(seq);
-    let entry = crate::domain::audit::chain_closed_entry(ended.reason())
+    let entry = fleet_server::domain::audit::chain_closed_entry(ended.reason())
         .with("chain", chain)
         .with("closed_by", closed_by);
     let time_ms = now_ms();
@@ -491,13 +492,17 @@ pub struct Verified {
 /// What one snapshot of the record holds, walked: each chain with its host and what its walk
 /// found, the archive the database records, and the chain that names a predecessor.
 struct Snapshot {
-    chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)>,
+    chains: Vec<(
+        String,
+        String,
+        Result<fleet_server::domain::audit::Walked, String>,
+    )>,
     archive: Option<(u64, String)>,
     /// Every chain that names a predecessor, by its `audit.chain_opened` or by an `audit.pruned`
     /// that carries it on, each once.
     named: Vec<(String, (u64, String))>,
     /// What the check against the checkpoints found, where there was one.
-    checked: Option<crate::domain::audit::Report>,
+    checked: Option<fleet_server::domain::audit::Report>,
 }
 
 /// Walks every chain of the record on `database` without changing anything
@@ -513,7 +518,7 @@ struct Snapshot {
 pub fn verify(
     database: &Database,
     archive: Option<&Path>,
-    mut check: Option<crate::domain::audit::Check>,
+    mut check: Option<fleet_server::domain::audit::Check>,
 ) -> Result<Verified, String> {
     let snapshot = database.run_within(super::IMPORT_TIMEOUT, |pool| async move {
         let mut client = client(&pool).await?;
@@ -581,7 +586,7 @@ pub fn verify(
         // walked again until no further one holds. The newest first, as a prune links older
         // chains from a newer one.
         let mut holding = std::collections::HashSet::new();
-        let mut walks: Vec<Option<Result<crate::domain::audit::Walked, String>>> =
+        let mut walks: Vec<Option<Result<fleet_server::domain::audit::Walked, String>>> =
             vec![None; records.len()];
         loop {
             let before = holding.len();
@@ -615,7 +620,11 @@ pub fn verify(
                 .filter(|(source, _)| holding.contains(source))
                 .map(|(_, named)| named),
         );
-        let chains: Vec<(String, String, Result<crate::domain::audit::Walked, String>)> = records
+        let chains: Vec<(
+            String,
+            String,
+            Result<fleet_server::domain::audit::Walked, String>,
+        )> = records
             .into_iter()
             .zip(walks)
             .map(|((chain, host, _), walked)| {
@@ -796,7 +805,7 @@ async fn walk(
     transaction: &impl GenericClient,
     chain: &str,
     pruned: Vec<(u64, String)>,
-    mut check: Option<&mut crate::domain::audit::Check>,
+    mut check: Option<&mut fleet_server::domain::audit::Check>,
 ) -> Result<Result<ChainWalk, String>, String> {
     let mut walk = ChainWalk::new(chain).pruned_after(pruned);
     let mut after = 0i64;
@@ -883,9 +892,9 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
     if !dir.is_dir() {
         return Ok(None);
     }
-    let files = crate::stores::fs::audit_files(dir)?;
-    let lines = crate::stores::fs::audit_lines(&files)?;
-    let Some(tail) = crate::stores::fs::audit_tail(dir)? else {
+    let files = fleet_server::stores::fs::audit_files(dir)?;
+    let lines = fleet_server::stores::fs::audit_lines(&files)?;
+    let Some(tail) = fleet_server::stores::fs::audit_tail(dir)? else {
         return Ok(None);
     };
     if tail.torn {
@@ -904,7 +913,7 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
             dir.display()
         ));
     }
-    let held = crate::domain::audit::verify(
+    let held = fleet_server::domain::audit::verify(
         lines
             .iter()
             .map(|(place, line)| (place.clone(), line.as_str())),
@@ -918,18 +927,18 @@ pub fn archive_checked(dir: &Path) -> Result<Option<Archive>, String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::audit::Entry;
     use crate::stores::postgres::lease::Terms;
     use crate::stores::postgres::Opening;
+    use fleet_server::domain::audit::Entry;
     use std::time::Duration;
 
     use tokio::sync::watch;
 
     use super::super::testing::TestDatabase;
     use super::*;
-    use crate::domain::audit::Audit as _;
-    use crate::domain::audit::Limits;
-    use crate::stores::audit_log::AuditLog;
+    use fleet_server::domain::audit::Audit as _;
+    use fleet_server::domain::audit::Limits;
+    use fleet_server::stores::audit_log::AuditLog;
 
     const LAPSE: Duration = Duration::from_secs(30);
 
@@ -961,7 +970,7 @@ mod tests {
     fn writing_proved(
         test: &TestDatabase,
         host: &str,
-        proof: Option<crate::domain::lease::Proof>,
+        proof: Option<fleet_server::domain::lease::Proof>,
     ) -> Writing {
         let database = shared(test);
         let chain = database
@@ -972,7 +981,7 @@ mod tests {
         let audit = AuditLog::start_under(
             Box::new(PgAuditStore::new(database.clone(), watched.clone())),
             Limits::default(),
-            Arc::new(crate::clock::SystemClock),
+            Arc::new(fleet_server::clock::SystemClock),
             watched,
             proof,
         )
@@ -1067,10 +1076,10 @@ mod tests {
             chain,
         } = writing(&test, "host-a");
         let audit = Arc::new(audit);
-        let revocations = crate::trust::revocation::Revocations::open(
+        let revocations = fleet_server::trust::revocation::Revocations::open(
             Box::new(super::super::ledger::PgLedgerStore::new(database.clone())),
-            Arc::new(crate::clock::SystemClock),
-            vec![crate::trust::revocation::Authority {
+            Arc::new(fleet_server::clock::SystemClock),
+            vec![fleet_server::trust::revocation::Authority {
                 role: "client".to_string(),
                 subject: "0".repeat(64),
                 name: "client CA".to_string(),
@@ -1080,11 +1089,15 @@ mod tests {
         hivevm_tls::install_ring_provider();
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let status = runtime.block_on(async {
-            let state = crate::fleet::AppState::on(&crate::Records::Postgres(database.clone()))
-                .expect("state")
-                .with_revocations(Some(Arc::new(revocations)))
-                .with_audit(Some(audit.clone() as Arc<dyn crate::domain::audit::Audit>));
-            let router = crate::operator_app(Arc::new(state), None);
+            let state = fleet_server::fleet::AppState::on(&crate::shared::Records::Postgres(
+                database.clone(),
+            ))
+            .expect("state")
+            .with_revocations(Some(Arc::new(revocations)))
+            .with_audit(Some(
+                audit.clone() as Arc<dyn fleet_server::domain::audit::Audit>
+            ));
+            let router = fleet_server::operator_app(Arc::new(state), None);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .expect("bind");
@@ -1392,7 +1405,7 @@ mod tests {
         let Some(test) = TestDatabase::named() else {
             return;
         };
-        let (sink, taken) = crate::stores::audit_export::test_sink();
+        let (sink, taken) = fleet_server::stores::audit_export::test_sink();
         let database = shared(&test);
         let terms = Terms {
             export: Some(sink.clone()),
@@ -1406,7 +1419,7 @@ mod tests {
         let audit = AuditLog::start_exporting(
             Box::new(PgAuditStore::new(database.clone(), watched.clone())),
             Limits::default(),
-            Arc::new(crate::clock::SystemClock),
+            Arc::new(fleet_server::clock::SystemClock),
             Some((watched, None)),
             Some(sink),
         )
@@ -1453,11 +1466,11 @@ mod tests {
             return;
         };
         let now_ms = Arc::new(AtomicU64::new(0));
-        let clock = crate::clock::Elapsed::new({
+        let clock = fleet_server::clock::Elapsed::new({
             let now_ms = now_ms.clone();
             move || Duration::from_millis(now_ms.load(Ordering::SeqCst))
         });
-        let proof = crate::domain::lease::Proof::until(clock, Duration::from_secs(1));
+        let proof = fleet_server::domain::lease::Proof::until(clock, Duration::from_secs(1));
         let a = writing_proved(&test, "host-a", Some(proof));
         a.audit.record(admitted(1)).expect("record");
         assert!(a.audit.drain(Duration::from_secs(10)));
@@ -1586,9 +1599,9 @@ mod tests {
     /// The audit files of `root`, written as a Server on the filesystem record writes them.
     fn file_record(root: &Path, entries: u32) {
         let audit = AuditLog::start(
-            Box::new(crate::stores::fs::FsAuditStore::open(root).expect("open")),
+            Box::new(fleet_server::stores::fs::FsAuditStore::open(root).expect("open")),
             Limits::default(),
-            Arc::new(crate::clock::SystemClock),
+            Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit");
         for n in 0..entries {
@@ -1610,7 +1623,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().expect("tempdir");
         file_record(dir.path(), 3);
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
         let end = archive_end(&archive).expect("tail").expect("entries");
         assert_eq!(end.0, 3);
 
@@ -1749,7 +1762,7 @@ mod tests {
                 gate,
             }),
             Limits::default(),
-            Arc::new(crate::clock::SystemClock),
+            Arc::new(fleet_server::clock::SystemClock),
             watched,
             None,
         )
@@ -1857,7 +1870,7 @@ mod tests {
                     lands,
                 }),
                 Limits::default(),
-                Arc::new(crate::clock::SystemClock),
+                Arc::new(fleet_server::clock::SystemClock),
                 watched,
                 None,
             )
@@ -2044,9 +2057,9 @@ mod tests {
     fn an_archive_that_ends_in_a_torn_line_is_refused_naming_the_file() {
         let dir = tempfile::tempdir().expect("tempdir");
         file_record(dir.path(), 3);
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
         assert!(archive_end(&archive).expect("whole").is_some());
-        let file = crate::stores::fs::audit_files(&archive)
+        let file = fleet_server::stores::fs::audit_files(&archive)
             .expect("files")
             .pop()
             .expect("a file");
@@ -2074,8 +2087,8 @@ mod tests {
     fn an_archive_the_file_store_repaired_after_a_crash_is_linked() {
         let dir = tempfile::tempdir().expect("tempdir");
         file_record(dir.path(), 3);
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
-        let file = crate::stores::fs::audit_files(&archive)
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
+        let file = fleet_server::stores::fs::audit_files(&archive)
             .expect("files")
             .pop()
             .expect("a file");
@@ -2118,10 +2131,11 @@ mod tests {
     /// start that repairs it and one entry more.
     fn repaired_archive(root: &Path) -> std::path::PathBuf {
         file_record(root, 3);
-        let file = crate::stores::fs::audit_files(&root.join(crate::stores::fs::AUDIT))
-            .expect("files")
-            .pop()
-            .expect("a file");
+        let file =
+            fleet_server::stores::fs::audit_files(&root.join(fleet_server::stores::fs::AUDIT))
+                .expect("files")
+                .pop()
+                .expect("a file");
         let text = std::fs::read_to_string(&file).expect("read");
         std::fs::write(&file, &text[..text.len() - 20]).expect("tear");
         file_record(root, 1);
@@ -2145,7 +2159,7 @@ mod tests {
     fn an_archive_whose_entries_before_a_repair_were_replaced_fails_audit_verify() {
         let dir = tempfile::tempdir().expect("tempdir");
         let file = repaired_archive(dir.path());
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
         let end = archive_end(&archive).expect("genuine").expect("entries");
         let kept = archive_lines(&file);
         assert!(kept[3].contains("audit.chain_broken"), "{kept:#?}");
@@ -2194,7 +2208,7 @@ mod tests {
     fn an_archive_with_a_repair_without_a_link_holds_and_names_it() {
         let dir = tempfile::tempdir().expect("tempdir");
         let file = repaired_archive(dir.path());
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
         let mut lines = archive_lines(&file);
         let mut broken: serde_json::Value = serde_json::from_str(&lines[3]).expect("json");
         broken
@@ -2283,8 +2297,8 @@ mod tests {
         };
         let dir = tempfile::tempdir().expect("tempdir");
         file_record(dir.path(), 3);
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
-        let file = crate::stores::fs::audit_files(&archive)
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
+        let file = fleet_server::stores::fs::audit_files(&archive)
             .expect("files")
             .pop()
             .expect("a file");
@@ -2319,7 +2333,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().expect("tempdir");
         file_record(dir.path(), 3);
-        let archive = dir.path().join(crate::stores::fs::AUDIT);
+        let archive = dir.path().join(fleet_server::stores::fs::AUDIT);
         let database = shared(&test);
         let terms = Terms {
             archive: archive_in(&database, &archive).expect("offer"),

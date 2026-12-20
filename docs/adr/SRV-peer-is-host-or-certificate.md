@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server-ha/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server-ha/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server-ha/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server-ha/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server-ha/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server-ha/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server-ha/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
@@ -1422,11 +1422,12 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet`;
 - in `crates/fleet-server/src/instance.rs`:
   - `a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse`;
+  - `each_line_names_the_instance_id_of_the_lease_held`;
+  - `the_logged_id_follows_the_lease`;
+- in `crates/fleet-server-ha/src/instance.rs`:
   - `a_presence_batch_written_late_is_logged_with_how_late`;
   - `a_presence_batch_written_in_time_logs_no_lateness`;
   - `a_plane_no_live_lease_serves_is_warned_of_once_until_one_serves_it`;
-  - `each_line_names_the_instance_id_of_the_lease_held`;
-  - `the_logged_id_follows_the_lease`;
   - `what_is_heard_at_once_is_answered_by_one_read_of_what_it_concerns`;
   - `a_missed_or_unknown_notification_has_everything_read_again`;
   - `a_read_that_fails_is_tried_again_until_one_holds`;
@@ -1547,7 +1548,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_reload_crossed_by_own_acts_ends_after_its_bounded_reads`;
   - `a_reload_never_swaps_an_older_read_over_a_newer_one`;
   - `a_reload_after_one_that_panicked_still_swaps`;
-- in `crates/fleet-server/src/stores/s3.rs`:
+- in `crates/fleet-server-ha/src/stores/s3.rs`:
   - `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`;
   - `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`;
 - in `crates/fleet-server-ha/tests/g20.rs`:

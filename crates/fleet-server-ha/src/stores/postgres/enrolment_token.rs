@@ -1,9 +1,10 @@
 //! The enrolment tokens in PostgreSQL (SEC-enrolment-bootstrap-or-token §13): the PostgreSQL
-//! adapter behind [`EnrolmentTokenStore`](crate::trust::enrolment_token::EnrolmentTokenStore), one
-//! row per token in `enrolment_tokens`, the keys it filed in the row. Every act reads the table, so
-//! every instance on the database admits the same tokens and sees a deletion at once; a filing
-//! holds the token's row while it checks the end and `max_hosts` and counts the key, so instances
-//! filing at once never file more keys than `max_hosts` between them.
+//! adapter behind
+//! [`EnrolmentTokenStore`](fleet_server::trust::enrolment_token::EnrolmentTokenStore), one row per
+//! token in `enrolment_tokens`, the keys it filed in the row. Every act reads the table, so every
+//! instance on the database admits the same tokens and sees a deletion at once; a filing holds the
+//! token's row while it checks the end and `max_hosts` and counts the key, so instances filing at
+//! once never file more keys than `max_hosts` between them.
 
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use serde_json::Value;
 
 use super::Cached as GenericClient;
 use super::{client, signed, sql, unsigned, Database};
-use crate::trust::enrolment_token::{EnrolmentTokenStore, Filing, Token, FIRST_RELEASE};
+use fleet_server::trust::enrolment_token::{EnrolmentTokenStore, Filing, Token, FIRST_RELEASE};
 
 /// The columns a token is read from, in [`from_row`]'s order.
 const COLUMNS: &str = "id, secret_sha256, subject, issued_ms, not_after_ms, max_hosts, filed";
@@ -210,9 +211,9 @@ fn from_row(row: &tokio_postgres::Row) -> Result<Token, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsEnrolmentTokenStore;
     use crate::stores::postgres::testing::TestDatabase;
-    use crate::trust::enrolment_token::contract;
+    use fleet_server::stores::fs::FsEnrolmentTokenStore;
+    use fleet_server::trust::enrolment_token::contract;
 
     /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
@@ -248,7 +249,9 @@ mod tests {
         for round in 0..ROUNDS {
             let id = format!("t{round:02}");
             stores[0]
-                .insert(&crate::trust::enrolment_token::tests::token(&id, 1_000, 1))
+                .insert(&fleet_server::trust::enrolment_token::tests::token(
+                    &id, 1_000, 1,
+                ))
                 .expect("insert");
             let barrier = std::sync::Barrier::new(2);
             let filed: Vec<Filing> = std::thread::scope(|scope| {

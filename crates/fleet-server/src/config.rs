@@ -1329,12 +1329,28 @@ impl ServerConfig {
         OpenPlanes::named(&self.planes).unwrap_or_default()
     }
 
-    /// The key that makes an instance on PostgreSQL be alone on its database; `None` where others
-    /// may share it ([`crate::exclusive`]).
-    fn alone_on_its_database(&self) -> Option<String> {
-        match crate::exclusive(self) {
-            crate::stores::postgres::Exclusive::Alone(because) => Some(because),
-            crate::stores::postgres::Exclusive::Shared => None,
+    /// The key that makes an instance on PostgreSQL be alone on its database, `None` where others
+    /// may share it: blobs kept as files, or a CA key in a file. A CA key named by its label on a
+    /// token makes it alone no more (SRV-peer-is-host-or-certificate §2,
+    /// SEC-admission-bootstrap-ca-optional §41).
+    #[must_use]
+    pub fn alone_on_its_database(&self) -> Option<String> {
+        if self.blobs.s3().is_none() {
+            Some("[blobs] store = \"fs\"".to_string())
+        } else if self
+            .client_ca
+            .as_ref()
+            .is_some_and(|client_ca| client_ca.key_file.is_some())
+        {
+            Some("[client_ca] key_file".to_string())
+        } else if self
+            .enrolment
+            .as_ref()
+            .is_some_and(|enrolment| enrolment.bootstrap_ca_key_file.is_some())
+        {
+            Some("[enrolment] bootstrap_ca_key_file".to_string())
+        } else {
+            None
         }
     }
 
@@ -4015,7 +4031,7 @@ mod tests {
             data_dir: Some(root.join("fleet-data")),
             ..ServerConfig::default()
         };
-        let err = crate::Records::open(&config, None)
+        let err = crate::FileRecords::open(&config)
             .err()
             .expect("the directory cannot be written");
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).expect("chmod");

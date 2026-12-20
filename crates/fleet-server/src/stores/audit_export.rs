@@ -77,7 +77,7 @@ pub struct Sink {
 impl Sink {
     /// Queues one line, `event` the entry's event and `time_ms` its time; counts it as dropped
     /// when the queue is full. Never waits.
-    pub(crate) fn offer(&self, event: &str, line: &str, time_ms: u64) {
+    pub fn offer(&self, event: &str, line: &str, time_ms: u64) {
         self.outstanding.fetch_add(1, Ordering::SeqCst);
         let exported = Exported {
             event: event.to_string(),
@@ -385,20 +385,20 @@ fn run(
 }
 
 /// What a [`test_sink`] was handed.
-#[cfg(test)]
-pub(crate) struct Taken(Receiver<Exported>);
+#[cfg(any(test, feature = "testing"))]
+pub struct Taken(Receiver<Exported>);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Taken {
     /// The lines handed in since the last call, in order.
-    pub(crate) fn lines(&self) -> Vec<String> {
+    pub fn lines(&self) -> Vec<String> {
         self.0.try_iter().map(|exported| exported.line).collect()
     }
 }
 
 /// A sink whose lines the test takes itself, with nothing sent anywhere.
-#[cfg(test)]
-pub(crate) fn test_sink() -> (Sink, Taken) {
+#[cfg(any(test, feature = "testing"))]
+pub fn test_sink() -> (Sink, Taken) {
     let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
     let sink = Sink {
         tx,

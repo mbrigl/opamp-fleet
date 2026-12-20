@@ -20,13 +20,13 @@ use super::{delivering_on, on_postgres, released_through};
 /// Verifies: API-lists-paged-by-cursor
 #[test]
 fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let now = Arc::new(AtomicU64::new(1_000_000_000));
     let revocations = Revocations::open(
-        Box::new(fleet_server::stores::postgres::PgLedgerStore::new(
+        Box::new(crate::stores::postgres::PgLedgerStore::new(
             database.clone(),
         )),
         Arc::new(fleet_server::clock::SystemClock),
@@ -34,10 +34,8 @@ fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
     )
     .expect("revocations");
     let state = AppState::with_stores(
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
-        Box::new(fleet_server::stores::postgres::PgConfigBackend::new(
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
+        Box::new(crate::stores::postgres::PgConfigBackend::new(
             database.clone(),
         )),
         Box::new(Manual(now.clone())),
@@ -48,7 +46,7 @@ fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
     assert_eq!(
         test.once(&format!(
             "SELECT count(*)::text FROM agents WHERE derived_from IS DISTINCT FROM {}",
-            fleet_server::stores::postgres::testing::STAMP
+            crate::stores::postgres::testing::STAMP
         )),
         "0",
         "every write wrote the derived columns with the record"
@@ -188,15 +186,13 @@ fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let a = on_postgres(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
     );
     let (client, agent, other) = (
         InstanceUid([0x91; 16]),
@@ -216,7 +212,7 @@ fn an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet() {
     label(&a, &client, &[("ring", "early")]);
 
     let hooked = Hooked::new(Box::new(
-        fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
+        crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
     ));
     let whole = hooked.whole_queries.clone();
     let dir = tempfile::tempdir().expect("blobs");

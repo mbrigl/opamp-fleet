@@ -124,6 +124,8 @@ fresh
 serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
 expect pass "an S3 endpoint that answers with a status line" s3 "" \
   "127.0.0.1:9000 $(s3_request 9000)" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000/
+ran "with S3 the store's tests of both crates run" \
+  "test -p fleet-server -p fleet-server-ha --lib --locked s3:: -- --nocapture"
 
 fresh
 serve 5432 "$PG_REQUEST" "$PG_ANSWER"
@@ -132,8 +134,6 @@ expect pass "a PostgreSQL and an S3 endpoint that answer" postgres "" \
   "127.0.0.1:5432 $PG_REQUEST"$'\n'"127.0.0.1:9000 $(s3_request 9000)" \
   "${PG[@]}" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000
 
-ran "with PostgreSQL the library's tests run" "test -p fleet-server --lib --locked"
-ran "with PostgreSQL the tests of several instances run" "test -p fleet-server --locked --test instances"
 ran "with PostgreSQL the tests of fleet-server-ha run whole" "test -p fleet-server-ha --locked -- --nocapture"
 
 fresh

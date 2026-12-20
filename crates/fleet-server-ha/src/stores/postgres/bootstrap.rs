@@ -1,15 +1,15 @@
 //! The bootstrap certificates the Server issued, in PostgreSQL (SRV-state-stores-contract-pair
-//! §11): the PostgreSQL adapter behind [`BootstrapStore`](crate::trust::bootstrap::BootstrapStore)
-//! — one row per certificate, its PKCS#12 file in the same row, an issuance written in one
-//! transaction.
+//! §11): the PostgreSQL adapter behind
+//! [`BootstrapStore`](fleet_server::trust::bootstrap::BootstrapStore) — one row per certificate,
+//! its PKCS#12 file in the same row, an issuance written in one transaction.
 
 use std::sync::Arc;
 
 use super::Cached as GenericClient;
 
 use super::{client, signed, sql, unsigned, Database};
-use crate::trust::bootstrap::{BootstrapStore, Entry};
-use crate::trust::revocation::CertId;
+use fleet_server::trust::bootstrap::{BootstrapStore, Entry};
+use fleet_server::trust::revocation::CertId;
 
 /// The record in `bootstrap_certificates`.
 pub struct PgBootstrapStore {
@@ -251,8 +251,8 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsBootstrapStore;
     use crate::stores::postgres::testing::TestDatabase;
+    use fleet_server::stores::fs::FsBootstrapStore;
 
     fn entry(serial: &str, p12: bool) -> Entry {
         Entry {

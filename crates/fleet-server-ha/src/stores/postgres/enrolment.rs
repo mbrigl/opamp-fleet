@@ -1,8 +1,8 @@
 //! The enrolment window and its queue in PostgreSQL (SRV-state-stores-contract-pair §8): the
-//! PostgreSQL adapter behind [`EnrolmentStore`](crate::trust::enrolment::EnrolmentStore) — the
-//! window's end in one row, each request in a row of its own. Each act is one transaction on the
-//! rows it names, written before it is answered; taking a request in holds the queue against every
-//! other taker while it counts, so the queue's bounds hold for every instance on the database
+//! PostgreSQL adapter behind [`EnrolmentStore`](fleet_server::trust::enrolment::EnrolmentStore) —
+//! the window's end in one row, each request in a row of its own. Each act is one transaction on
+//! the rows it names, written before it is answered; taking a request in holds the queue against
+//! every other taker while it counts, so the queue's bounds hold for every instance on the database
 //! (SRV-peer-is-host-or-certificate §19).
 
 use std::sync::Arc;
@@ -15,12 +15,12 @@ use deadpool_postgres::Object;
 
 use super::notify::notify;
 use super::{client, signed, snapshot, sql, unsigned, Database};
-use crate::domain::changed::Changed;
-use crate::trust::enrolment::{
+use fleet_server::domain::changed::Changed;
+use fleet_server::trust::enrolment::{
     Approval, Decided, Decision, DecisionError, EnrolmentStore, Persisted, PersistedRequest,
     Registrar, Signing, Took,
 };
-use crate::trust::revocation::CertId;
+use fleet_server::trust::revocation::CertId;
 
 /// A connection inside a transaction this adapter began, held across the calls that do the
 /// transaction's work. Dropped before it is let go, it is closed rather than returned to the pool,
@@ -432,7 +432,8 @@ impl EnrolmentStore for PgEnrolmentStore {
                                     approved.bootstrap.as_ref(),
                                 )
                                 .await?;
-                                if let Err(refused) = crate::trust::revocation::refusal(registered)
+                                if let Err(refused) =
+                                    fleet_server::trust::revocation::refusal(registered)
                                 {
                                     return Ok(Ended::Refused(refused));
                                 }
@@ -472,7 +473,7 @@ impl EnrolmentStore for PgEnrolmentStore {
                         Ended::NotCommitted(e) => return Ok(Approval::NotCommitted(e)),
                         Ended::Refused(refused) => {
                             return Ok(Approval::Refused(
-                                if refused == crate::trust::revocation::BOOTSTRAP_REVOKED {
+                                if refused == fleet_server::trust::revocation::BOOTSTRAP_REVOKED {
                                     DecisionError::Revoked
                                 } else {
                                     DecisionError::Sign(format!(
@@ -772,20 +773,20 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsEnrolmentStore;
     use crate::stores::postgres::testing::TestDatabase;
     use crate::stores::postgres::Opening;
-    use crate::trust::enrolment::{Decided, Decision, PersistedRequest, Took};
+    use fleet_server::stores::fs::FsEnrolmentStore;
+    use fleet_server::trust::enrolment::{Decided, Decision, PersistedRequest, Took};
 
     fn persisted(until: Option<u64>, ids: &[&str]) -> Persisted {
         let requests: Vec<Value> = ids
             .iter()
             .map(|id| {
                 // A host chooses its subject: a NUL is kept, and fails no write.
-                let requester = crate::trust::enrolment::Requester::Bootstrap(
-                    crate::trust::enrolment::BootstrapRequester {
+                let requester = fleet_server::trust::enrolment::Requester::Bootstrap(
+                    fleet_server::trust::enrolment::BootstrapRequester {
                         bootstrap_subject: "CN=edge\0".to_string(),
-                        ..crate::trust::enrolment::tests::by_bootstrap()
+                        ..fleet_server::trust::enrolment::tests::by_bootstrap()
                     },
                 );
                 serde_json::json!({
@@ -823,10 +824,10 @@ mod tests {
 
     /// One request as it persists, of the bootstrap certificate with `serial`, waiting.
     fn request(id: &str, serial: &str) -> PersistedRequest {
-        let requester = crate::trust::enrolment::Requester::Bootstrap(
-            crate::trust::enrolment::BootstrapRequester {
-                bootstrap: crate::trust::revocation::CertId::new(b"bootstrap CA", serial),
-                ..crate::trust::enrolment::tests::by_bootstrap()
+        let requester = fleet_server::trust::enrolment::Requester::Bootstrap(
+            fleet_server::trust::enrolment::BootstrapRequester {
+                bootstrap: fleet_server::trust::revocation::CertId::new(b"bootstrap CA", serial),
+                ..fleet_server::trust::enrolment::tests::by_bootstrap()
             },
         );
         serde_json::from_value(serde_json::json!({
@@ -842,12 +843,13 @@ mod tests {
 
     /// One request as it persists, of the enrolment token `token`, waiting.
     fn by_token(id: &str, token: &str) -> PersistedRequest {
-        let requester =
-            crate::trust::enrolment::Requester::Token(crate::trust::enrolment::TokenRequester {
+        let requester = fleet_server::trust::enrolment::Requester::Token(
+            fleet_server::trust::enrolment::TokenRequester {
                 token: token.to_string(),
-                carried: Ok(crate::trust::revocation::SubjectValues::default()),
+                carried: Ok(fleet_server::trust::revocation::SubjectValues::default()),
                 peer: None,
-            });
+            },
+        );
         serde_json::from_value(serde_json::json!({
             "id": id,
             "arrived_ms": 5,
@@ -891,7 +893,7 @@ mod tests {
 
         let approved = Decision::Approved("-----BEGIN CERTIFICATE-----".to_string());
         let mut sign = || Ok((approved.clone(), None));
-        let kept = crate::trust::enrolment::tests::kept();
+        let kept = fleet_server::trust::enrolment::tests::kept();
         assert_eq!(
             store.approve("a", Some(&bootstrap("1")), &mut sign, &kept),
             Ok(Approval::Approved(approved.clone()))
@@ -1076,7 +1078,7 @@ mod tests {
                 "a",
                 Some(&bootstrap("1")),
                 &mut sign,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::Approved(approved.clone()))
         );
@@ -1085,7 +1087,7 @@ mod tests {
                 "a",
                 Some(&bootstrap("1")),
                 &mut sign,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::NotWaiting)
         );
@@ -1094,7 +1096,7 @@ mod tests {
                 "none",
                 Some(&bootstrap("1")),
                 &mut sign,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::NotWaiting)
         );
@@ -1105,7 +1107,7 @@ mod tests {
                 "b",
                 Some(&bootstrap("2")),
                 &mut refuse,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::Refused(DecisionError::Sign(
                 "refused".to_string()
@@ -1258,7 +1260,7 @@ mod tests {
                                         other_approver_met(test, signed, finished);
                                         Ok((Decision::Approved(format!("pem {id}")), None))
                                     },
-                                    &crate::trust::enrolment::tests::kept(),
+                                    &fleet_server::trust::enrolment::tests::kept(),
                                 )
                                 .expect("approve");
                             finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1305,11 +1307,11 @@ mod tests {
         setting_up
             .take(&request("a", "1"), 1_000, 8, 8)
             .expect("take");
-        crate::trust::revocation::LedgerStore::add_revocation(
+        fleet_server::trust::revocation::LedgerStore::add_revocation(
             &crate::stores::postgres::ledger::PgLedgerStore::new(ready),
-            &crate::trust::revocation::Revocation {
+            &fleet_server::trust::revocation::Revocation {
                 id: "r1".to_string(),
-                revoked: crate::trust::revocation::Revoked::Certificate {
+                revoked: fleet_server::trust::revocation::Revoked::Certificate {
                     authority: "bootstrap".to_string(),
                     issuers: vec![bootstrap("1").issuer],
                     serial: "1".to_string(),
@@ -1333,7 +1335,7 @@ mod tests {
             "a",
             Some(&bootstrap("1")),
             &mut sign,
-            &crate::trust::enrolment::tests::kept(),
+            &fleet_server::trust::enrolment::tests::kept(),
         );
         assert!(
             answered.is_err(),
@@ -1365,11 +1367,11 @@ mod tests {
         store.take(&request("a", "1"), 1_000, 8, 8).expect("take");
         store.take(&request("b", "2"), 1_000, 8, 8).expect("take");
         let ledger = crate::stores::postgres::ledger::PgLedgerStore::new(database.clone());
-        crate::trust::revocation::LedgerStore::add_revocation(
+        fleet_server::trust::revocation::LedgerStore::add_revocation(
             &ledger,
-            &crate::trust::revocation::Revocation {
+            &fleet_server::trust::revocation::Revocation {
                 id: "r1".to_string(),
-                revoked: crate::trust::revocation::Revoked::Certificate {
+                revoked: fleet_server::trust::revocation::Revoked::Certificate {
                     authority: "bootstrap".to_string(),
                     issuers: vec![bootstrap("1").issuer],
                     serial: "1".to_string(),
@@ -1389,7 +1391,7 @@ mod tests {
                 "a",
                 Some(&bootstrap("1")),
                 &mut sign,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::Revoked)
         );
@@ -1408,7 +1410,7 @@ mod tests {
                 "b",
                 Some(&bootstrap("2")),
                 &mut sign,
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::Approved(_))
         ));
@@ -1420,8 +1422,10 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn two_instances_approving_one_request_record_one_certificate() {
-        use crate::trust::enrolment::tests::{request as submitted, requester, Echo, Manual};
-        use crate::trust::enrolment::{Enrolment, Submitted};
+        use fleet_server::trust::enrolment::tests::{
+            request as submitted, requester, Echo, Manual,
+        };
+        use fleet_server::trust::enrolment::{Enrolment, Submitted};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1444,11 +1448,12 @@ mod tests {
             assert_eq!(b.submit(submitted(&key), requester()), Submitted::Waiting);
             let recorded = std::sync::atomic::AtomicUsize::new(0);
             let finished = std::sync::atomic::AtomicUsize::new(0);
-            let record = |_: &crate::trust::revocation::Signed, _: &[u8], _: Option<&CertId>| {
-                recorded.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                other_approver_met(&test, &recorded, &finished);
-                Ok(())
-            };
+            let record =
+                |_: &fleet_server::trust::revocation::Signed, _: &[u8], _: Option<&CertId>| {
+                    recorded.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    other_approver_met(&test, &recorded, &finished);
+                    Ok(())
+                };
             let barrier = std::sync::Barrier::new(2);
             let answers: Vec<Result<String, DecisionError>> = std::thread::scope(|scope| {
                 let racers: Vec<_> = [&a, &b]
@@ -1462,7 +1467,7 @@ mod tests {
                                 &key,
                                 &Echo,
                                 "host",
-                                &crate::trust::enrolment::tests::Recording::new(record),
+                                &fleet_server::trust::enrolment::tests::Recording::new(record),
                                 &|_| false,
                             );
                             finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1595,8 +1600,8 @@ mod tests {
         let file = dir.path().join("enrolment.json");
         take_fails_part_way(
             &FsEnrolmentStore::open(dir.path()),
-            &|| crate::stores::fs::testing::refuse(&file),
-            &|| crate::stores::fs::testing::mend(&file),
+            &|| fleet_server::stores::fs::testing::refuse(&file),
+            &|| fleet_server::stores::fs::testing::mend(&file),
         );
     }
 
@@ -1650,8 +1655,8 @@ mod tests {
         let file = dir.path().join("enrolment.json");
         fails_part_way(
             &FsEnrolmentStore::open(dir.path()),
-            &|| crate::stores::fs::testing::refuse(&file),
-            &|| crate::stores::fs::testing::mend(&file),
+            &|| fleet_server::stores::fs::testing::refuse(&file),
+            &|| fleet_server::stores::fs::testing::mend(&file),
         );
     }
 
@@ -1698,7 +1703,7 @@ mod tests {
                         answers.recv().expect("B answers");
                         Ok((Decision::Approved("pem a".to_string()), None))
                     },
-                    &crate::trust::enrolment::tests::kept(),
+                    &fleet_server::trust::enrolment::tests::kept(),
                 )
             });
             signs.recv().expect("A signs");
@@ -1707,7 +1712,7 @@ mod tests {
                     "p",
                     Some(&bootstrap("1")),
                     &mut || Ok((Decision::Approved("pem b".to_string()), None)),
-                    &crate::trust::enrolment::tests::kept(),
+                    &fleet_server::trust::enrolment::tests::kept(),
                 ),
                 b.reject("p", 1),
                 // A key the queue does not hold is rejected beside the approval, without a wait.
@@ -1728,7 +1733,7 @@ mod tests {
                 "p",
                 Some(&bootstrap("1")),
                 &mut || { Ok((Decision::Approved("pem b".to_string()), None)) },
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::NotWaiting)
         );
@@ -1810,10 +1815,10 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_rejection_after_a_failed_approval_finds_the_request_waiting() {
-        use crate::trust::enrolment::tests::{
+        use fleet_server::trust::enrolment::tests::{
             request as submitted, requester, Counting, Registering,
         };
-        use crate::trust::enrolment::{Rejection, Submitted};
+        use fleet_server::trust::enrolment::{Rejection, Submitted};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1888,7 +1893,7 @@ mod tests {
                         released.recv().expect("let go");
                         Ok((Decision::Approved("pem a".to_string()), None))
                     },
-                    &crate::trust::enrolment::tests::kept(),
+                    &fleet_server::trust::enrolment::tests::kept(),
                 )
             });
             signs.recv().expect("A signs while it holds the request");
@@ -1945,7 +1950,7 @@ mod tests {
                 "b",
                 Some(&bootstrap("1")),
                 &mut || Ok((approved.clone(), None)),
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::Approved(approved.clone()))
         );
@@ -2003,7 +2008,7 @@ mod tests {
                     signed.set(true);
                     Ok((approved.clone(), None))
                 },
-                &crate::trust::enrolment::tests::kept()
+                &fleet_server::trust::enrolment::tests::kept()
             ),
             Ok(Approval::NotWaiting)
         );
@@ -2033,10 +2038,10 @@ mod tests {
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_approval_signs_no_rejected_key_on_postgres() {
-        use crate::trust::enrolment::tests::{
+        use fleet_server::trust::enrolment::tests::{
             key, request as submitted, requester, Counting, Registering,
         };
-        use crate::trust::enrolment::{DecisionError, Submitted};
+        use fleet_server::trust::enrolment::{DecisionError, Submitted};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -2075,12 +2080,12 @@ mod tests {
             return;
         };
         let database = test.open();
-        let clock = Arc::new(crate::trust::enrolment::tests::Manual(
+        let clock = Arc::new(fleet_server::trust::enrolment::tests::Manual(
             std::sync::atomic::AtomicU64::new(1_000_000),
         ));
-        crate::trust::enrolment::tests::a_rejected_key_stays_refused(
+        fleet_server::trust::enrolment::tests::a_rejected_key_stays_refused(
             &|| {
-                crate::trust::enrolment::Enrolment::open_on(
+                fleet_server::trust::enrolment::Enrolment::open_on(
                     clock.clone(),
                     Box::new(PgEnrolmentStore::new(database.clone())),
                 )
@@ -2091,23 +2096,23 @@ mod tests {
     }
 
     /// The register on `database`, as an instance opens it.
-    fn register_on(database: &Arc<Database>) -> crate::trust::revocation::Revocations {
-        crate::trust::revocation::Revocations::open(
+    fn register_on(database: &Arc<Database>) -> fleet_server::trust::revocation::Revocations {
+        fleet_server::trust::revocation::Revocations::open(
             Box::new(crate::stores::postgres::ledger::PgLedgerStore::new(
                 database.clone(),
             )),
-            Arc::new(crate::clock::SystemClock),
+            Arc::new(fleet_server::clock::SystemClock),
             Vec::new(),
         )
         .expect("register")
     }
 
     /// An instance's window and queue on `database`, the window open.
-    fn enrolment_on(database: &Arc<Database>) -> crate::trust::enrolment::Enrolment {
-        let clock = Arc::new(crate::trust::enrolment::tests::Manual(
+    fn enrolment_on(database: &Arc<Database>) -> fleet_server::trust::enrolment::Enrolment {
+        let clock = Arc::new(fleet_server::trust::enrolment::tests::Manual(
             std::sync::atomic::AtomicU64::new(1_000_000),
         ));
-        crate::trust::enrolment::Enrolment::open_on(
+        fleet_server::trust::enrolment::Enrolment::open_on(
             clock,
             Box::new(PgEnrolmentStore::new(database.clone())),
         )
@@ -2131,10 +2136,10 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_approval_whose_commit_fails_records_nothing_and_a_second_records_one_certificate() {
-        use crate::trust::enrolment::tests::{
+        use fleet_server::trust::enrolment::tests::{
             request as submitted, requester, Counting, Registering,
         };
-        use crate::trust::enrolment::{Submitted, Undecided};
+        use fleet_server::trust::enrolment::{Submitted, Undecided};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -2207,10 +2212,10 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn two_instances_approving_one_request_whose_first_commit_fails_sign_it_once_more() {
-        use crate::trust::enrolment::tests::{
+        use fleet_server::trust::enrolment::tests::{
             request as submitted, requester, Counting, Registering,
         };
-        use crate::trust::enrolment::{Submitted, Undecided};
+        use fleet_server::trust::enrolment::{Submitted, Undecided};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -2231,14 +2236,14 @@ mod tests {
             go: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
             _lifetime: std::marker::PhantomData<&'a ()>,
         }
-        impl crate::trust::signing::CertificateSigner for Held<'_> {
+        impl fleet_server::trust::signing::CertificateSigner for Held<'_> {
             fn sign(
                 &self,
                 csr_pem: &str,
                 host: &str,
-                subject: &crate::trust::revocation::SubjectValues,
-                _use_case: crate::trust::signing::UseCase,
-            ) -> Result<crate::trust::revocation::Signed, String> {
+                subject: &fleet_server::trust::revocation::SubjectValues,
+                _use_case: fleet_server::trust::signing::UseCase,
+            ) -> Result<fleet_server::trust::revocation::Signed, String> {
                 self.signing.send(()).expect("signing");
                 self.go.lock().expect("go").recv().expect("let go");
                 self.signs.sign(csr_pem, host, subject, _use_case)
@@ -2249,16 +2254,16 @@ mod tests {
             fn requested_kind(
                 &self,
                 _csr_pem: &str,
-            ) -> Result<crate::trust::signing::KeyKind, String> {
-                Ok(crate::trust::signing::KeyKind::Classical)
+            ) -> Result<fleet_server::trust::signing::KeyKind, String> {
+                Ok(fleet_server::trust::signing::KeyKind::Classical)
             }
-            fn issuer_kind(&self, _issuer: &str) -> Option<crate::trust::signing::KeyKind> {
-                Some(crate::trust::signing::KeyKind::Classical)
+            fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::trust::signing::KeyKind> {
+                Some(fleet_server::trust::signing::KeyKind::Classical)
             }
             fn renewal_proof(
                 &self,
                 csr_pem: &str,
-            ) -> Result<Option<crate::trust::revocation::Facts>, String> {
+            ) -> Result<Option<fleet_server::trust::revocation::Facts>, String> {
                 self.signs.renewal_proof(csr_pem)
             }
             fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String> {
@@ -2335,10 +2340,10 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_approval_whose_register_entry_is_refused_rolls_its_decision_back() {
-        use crate::trust::enrolment::tests::{
+        use fleet_server::trust::enrolment::tests::{
             request as submitted, requester, Counting, Registering,
         };
-        use crate::trust::enrolment::{Submitted, Undecided};
+        use fleet_server::trust::enrolment::{Submitted, Undecided};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -2354,20 +2359,20 @@ mod tests {
 
         /// Signs as `Counting` does, after another instance revoked the bootstrap certificate.
         struct Revoking<'a>(Counting, &'a Arc<Database>);
-        impl crate::trust::signing::CertificateSigner for Revoking<'_> {
+        impl fleet_server::trust::signing::CertificateSigner for Revoking<'_> {
             fn sign(
                 &self,
                 csr_pem: &str,
                 host: &str,
-                subject: &crate::trust::revocation::SubjectValues,
-                _use_case: crate::trust::signing::UseCase,
-            ) -> Result<crate::trust::revocation::Signed, String> {
+                subject: &fleet_server::trust::revocation::SubjectValues,
+                _use_case: fleet_server::trust::signing::UseCase,
+            ) -> Result<fleet_server::trust::revocation::Signed, String> {
                 let bootstrap = requester().bootstrap().cloned().expect("bootstrap");
-                crate::trust::revocation::LedgerStore::add_revocation(
+                fleet_server::trust::revocation::LedgerStore::add_revocation(
                     &crate::stores::postgres::ledger::PgLedgerStore::new(self.1.clone()),
-                    &crate::trust::revocation::Revocation {
+                    &fleet_server::trust::revocation::Revocation {
                         id: "r1".to_string(),
-                        revoked: crate::trust::revocation::Revoked::Certificate {
+                        revoked: fleet_server::trust::revocation::Revoked::Certificate {
                             authority: "bootstrap".to_string(),
                             issuers: vec![bootstrap.issuer],
                             serial: bootstrap.serial,
@@ -2385,16 +2390,16 @@ mod tests {
             fn requested_kind(
                 &self,
                 _csr_pem: &str,
-            ) -> Result<crate::trust::signing::KeyKind, String> {
-                Ok(crate::trust::signing::KeyKind::Classical)
+            ) -> Result<fleet_server::trust::signing::KeyKind, String> {
+                Ok(fleet_server::trust::signing::KeyKind::Classical)
             }
-            fn issuer_kind(&self, _issuer: &str) -> Option<crate::trust::signing::KeyKind> {
-                Some(crate::trust::signing::KeyKind::Classical)
+            fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::trust::signing::KeyKind> {
+                Some(fleet_server::trust::signing::KeyKind::Classical)
             }
             fn renewal_proof(
                 &self,
                 csr_pem: &str,
-            ) -> Result<Option<crate::trust::revocation::Facts>, String> {
+            ) -> Result<Option<fleet_server::trust::revocation::Facts>, String> {
                 self.0.renewal_proof(csr_pem)
             }
             fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String> {
@@ -2438,7 +2443,7 @@ mod tests {
             "p",
             Some(&bootstrap("1")),
             &mut || Ok((Decision::Approved("pem".to_string()), None)),
-            &crate::trust::enrolment::tests::kept(),
+            &fleet_server::trust::enrolment::tests::kept(),
         );
         assert!(
             matches!(&answer, Ok(Approval::NotCommitted(e)) if e.contains("refused by the test")),

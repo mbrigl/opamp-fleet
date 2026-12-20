@@ -127,7 +127,7 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
 ///
 /// # Errors
 /// Returns an error when the directory cannot be read.
-pub(crate) fn is_empty(root: &Path) -> Result<bool, String> {
+pub fn is_empty(root: &Path) -> Result<bool, String> {
     let failed = |e| format!("cannot read {}: {e}", root.display());
     let listed = match std::fs::read_dir(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(true),
@@ -179,7 +179,7 @@ thread_local! {
 /// left is passed over rather than removed, and every write fails. What `server-ha
 /// migrate-to-postgres` reads the old `data_dir` with, so that nothing in it changes and no record
 /// is copied elsewhere to be read (SRV-state-stores-contract-pair §27).
-pub(crate) fn reading_only<T>(read: impl FnOnce() -> T) -> T {
+pub fn reading_only<T>(read: impl FnOnce() -> T) -> T {
     struct Restore(bool);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -204,7 +204,7 @@ fn written_while_reading(path: &Path) -> String {
 
 /// The refusal for a path the layout does not name (PKG-versions-high-water-mark-floor §23). Skipping it would open a
 /// store that merely looks complete.
-pub(crate) fn unknown(path: &Path) -> String {
+pub fn unknown(path: &Path) -> String {
     format!(
         "{} is not part of the data directory's layout — this Server reads no other; move it \
          aside, or run `server migrate` for a layout an older Server wrote",
@@ -254,7 +254,7 @@ pub(crate) fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
 ///
 /// # Errors
 /// Returns an error naming the path of anything that is not such a file.
-pub(crate) fn json_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+pub fn json_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     entries(dir)?
         .into_iter()
         .map(|(name, path)| match name.strip_suffix(".json") {
@@ -335,7 +335,7 @@ fn write_temp(path: &Path, bytes: &[u8], durable: bool) -> Result<(), String> {
 ///
 /// # Errors
 /// Returns an error naming the path when it cannot be created.
-pub(crate) fn create_owner_only(path: &Path) -> Result<std::fs::File, String> {
+pub fn create_owner_only(path: &Path) -> Result<std::fs::File, String> {
     if read_only() {
         return Err(written_while_reading(path));
     }

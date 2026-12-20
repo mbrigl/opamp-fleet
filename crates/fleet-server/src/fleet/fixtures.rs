@@ -1207,28 +1207,27 @@ pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dy
     );
 }
 
-/// An instance whose put-backs of restarts fail until `failing` is cleared, on files, with the
-/// store it writes and a second handle on that store, as another instance writes it.
-#[cfg(test)]
-pub(crate) fn with_failing_restarts() -> (
+/// An instance whose put-backs of restarts fail until `failing` is cleared, on files under `dir`,
+/// with the store it writes and a second handle on that store, as another instance writes it.
+pub fn with_failing_restarts(
+    dir: &std::path::Path,
+) -> (
     AppState,
     Arc<std::sync::atomic::AtomicBool>,
     crate::stores::fs::FsAgentStore,
-    tempfile::TempDir,
 ) {
-    let dir = tempfile::tempdir().expect("tempdir");
     let hooked = Hooked::new(Box::new(
-        crate::stores::fs::FsAgentStore::open(dir.path()).expect("open"),
+        crate::stores::fs::FsAgentStore::open(dir).expect("open"),
     ));
     let failing = hooked.failing_restarts.clone();
     let state = AppState::with_stores(
         Box::new(hooked),
-        Box::new(crate::stores::fs::FsConfigBackend::open(dir.path()).expect("configs")),
+        Box::new(crate::stores::fs::FsConfigBackend::open(dir).expect("configs")),
         Box::new(crate::clock::SystemClock),
     )
     .expect("state");
-    let stored = crate::stores::fs::FsAgentStore::open(dir.path()).expect("open");
-    (state, failing, stored, dir)
+    let stored = crate::stores::fs::FsAgentStore::open(dir).expect("open");
+    (state, failing, stored)
 }
 
 /// A restart taken whose send failed and whose put-back the store refused: kept for retry.

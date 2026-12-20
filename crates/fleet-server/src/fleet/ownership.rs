@@ -1008,7 +1008,7 @@ impl AppState {
     /// Drops the put-backs kept for retry of the Agents of `uids`, whose restart another instance
     /// requested: that request is the restart now, whether or not its record still queues it
     /// (SRV-peer-is-host-or-certificate §8).
-    pub(crate) fn drop_kept_restarts(&self, uids: &HashSet<InstanceUid>) {
+    pub fn drop_kept_restarts(&self, uids: &HashSet<InstanceUid>) {
         let _fleet = self.fleet.lock().expect("fleet lock");
         self.kept
             .unput_restarts
@@ -1567,7 +1567,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_kept_put_back_is_dropped_by_a_request_or_a_delivery_meanwhile() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let uid = InstanceUid([0x33; 16]);
         kept_put_back(&state, &failing, &uid);
         assert!(state.request_restart(&uid).is_ok(), "requested again");
@@ -1616,7 +1617,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_kept_put_back_goes_with_its_agents_forget() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let (here, elsewhere) = (InstanceUid([0x34; 16]), InstanceUid([0x35; 16]));
         kept_put_back(&state, &failing, &here);
         kept_put_back(&state, &failing, &elsewhere);
@@ -1645,7 +1647,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_try_found_due_is_not_made_once_a_request_and_its_delivery_dropped_it() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let uid = InstanceUid([0x36; 16]);
         kept_put_back(&state, &failing, &uid);
         let due = state.due_restarts();
@@ -1673,7 +1676,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_request_announced_by_another_instance_drops_a_kept_put_back() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let (announced, queued, other) = (
             InstanceUid([0x37; 16]),
             InstanceUid([0x38; 16]),
@@ -1880,7 +1884,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_files() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity(
             &state, &failing, &stored,
         );
@@ -1910,7 +1915,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_files() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         a_kept_put_back_follows_a_rekey_the_agent_asks_for(&state, &failing, &stored);
     }
 
@@ -1920,7 +1926,8 @@ mod tests {
     #[test]
     fn a_kept_put_back_whose_row_another_instance_rekeyed_is_logged() {
         crate::test_support::logged();
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let uid = InstanceUid([0x3e; 16]);
         kept_put_back(&state, &failing, &uid);
         state.mark_disconnected(&[uid], 1);
@@ -1947,7 +1954,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_kept_put_back_stays_with_its_agent_when_a_duplicate_is_rekeyed() {
-        let (state, failing, stored, _dir) = with_failing_restarts();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
         let uid = InstanceUid([0x3d; 16]);
         kept_put_back(&state, &failing, &uid);
         let duplicate = state.process(restartable(&uid, 1), Transport::WebSocket, Some(2));

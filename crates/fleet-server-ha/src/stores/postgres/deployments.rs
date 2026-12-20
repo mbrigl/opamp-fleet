@@ -1,6 +1,6 @@
 //! Deployments in PostgreSQL (SRV-state-stores-contract-pair §6): the PostgreSQL adapter behind
-//! [`DeploymentBackend`](crate::domain::deployments::DeploymentBackend) — one row per Deployment
-//! and one per member, each call one transaction on the rows it names
+//! [`DeploymentBackend`](fleet_server::domain::deployments::DeploymentBackend) — one row per
+//! Deployment and one per member, each call one transaction on the rows it names
 //! (SRV-peer-is-host-or-certificate §19).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,13 +9,13 @@ use std::sync::Arc;
 use super::Cached as GenericClient;
 
 use super::{client, snapshot, sql, Database};
-use crate::domain::changed::Changed;
-use crate::domain::configs::validate_name;
-use crate::domain::deployments::{
+use fleet_server::domain::changed::Changed;
+use fleet_server::domain::configs::validate_name;
+use fleet_server::domain::deployments::{
     check_selector, no_configuration, no_package, not_held, Change, Deployment, DeploymentBackend,
     DeploymentError, Member,
 };
-use crate::domain::packages::PackageId;
+use fleet_server::domain::packages::PackageId;
 
 /// The Deployments in `deployments`.
 pub struct PgDeploymentBackend {
@@ -175,7 +175,7 @@ impl DeploymentBackend for PgDeploymentBackend {
             if pinning > 0 {
                 transaction.commit().await.map_err(sql)?;
                 return Ok(Err(DeploymentError::Conflict(
-                    crate::domain::deployments::pinned(
+                    fleet_server::domain::deployments::pinned(
                         &name,
                         usize::try_from(pinning).unwrap_or(usize::MAX),
                     ),
@@ -474,8 +474,8 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsDeploymentBackend;
     use crate::stores::postgres::testing::TestDatabase;
+    use fleet_server::stores::fs::FsDeploymentBackend;
 
     fn id(version: &str) -> PackageId {
         PackageId::new("otelcol", version).expect("id")
@@ -798,8 +798,8 @@ mod tests {
         let file = dir.path().join("deployments/canary.json");
         fails_part_way(
             &FsDeploymentBackend::open(dir.path()).expect("open"),
-            &|| crate::stores::fs::testing::refuse(&file),
-            &|| crate::stores::fs::testing::mend(&file),
+            &|| fleet_server::stores::fs::testing::refuse(&file),
+            &|| fleet_server::stores::fs::testing::mend(&file),
         );
     }
 
@@ -951,8 +951,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it() {
-        use crate::domain::configs::{ConfigBackend as _, Removal};
-        use crate::domain::packages::PackageBackend as _;
+        use fleet_server::domain::configs::{ConfigBackend as _, Removal};
+        use fleet_server::domain::packages::PackageBackend as _;
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1007,8 +1007,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused() {
-        use crate::domain::agent_store::{tests::record, AgentStore as _};
         use crate::stores::postgres::agents::PgAgentStore;
+        use fleet_server::domain::agent_store::{tests::record, AgentStore as _};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1044,7 +1044,7 @@ mod tests {
         assert_eq!(
             deletion.join().expect("B"),
             Err(DeploymentError::Conflict(
-                crate::domain::deployments::pinned("stable", 1)
+                fleet_server::domain::deployments::pinned("stable", 1)
             ))
         );
         assert_eq!(

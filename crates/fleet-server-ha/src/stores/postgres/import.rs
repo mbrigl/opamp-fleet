@@ -22,18 +22,18 @@ use std::path::Path;
 use hivevm_opamp::uid::InstanceUid;
 
 use super::{client, schema, sql, Database, Exclusive, Opening, IMPORT_TIMEOUT};
-use crate::domain::agent_store::{AgentStore as _, PersistedAgent};
-use crate::domain::blobs::BlobStore as _;
-use crate::domain::configs::{ConfigBackend as _, Configuration};
-use crate::domain::deployments::{Deployment, DeploymentBackend as _};
-use crate::domain::floors::{Floor, FloorStore as _};
-use crate::domain::packages::{Package, PackageBackend as _};
-use crate::stores::fs;
-use crate::stores::sections::{PostgresConfig, S3BlobsConfig};
-use crate::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
-use crate::trust::enrolment::{EnrolmentStore as _, Persisted};
-use crate::trust::enrolment_token::{EnrolmentTokenStore as _, Token};
-use crate::trust::revocation::{Ledger, LedgerStore as _};
+use fleet_server::domain::agent_store::{AgentStore as _, PersistedAgent};
+use fleet_server::domain::blobs::BlobStore as _;
+use fleet_server::domain::configs::{ConfigBackend as _, Configuration};
+use fleet_server::domain::deployments::{Deployment, DeploymentBackend as _};
+use fleet_server::domain::floors::{Floor, FloorStore as _};
+use fleet_server::domain::packages::{Package, PackageBackend as _};
+use fleet_server::stores::fs;
+use fleet_server::stores::sections::{PostgresConfig, S3BlobsConfig};
+use fleet_server::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
+use fleet_server::trust::enrolment::{EnrolmentStore as _, Persisted};
+use fleet_server::trust::enrolment_token::{EnrolmentTokenStore as _, Token};
+use fleet_server::trust::revocation::{Ledger, LedgerStore as _};
 
 /// What the copy carried, one line per kind, for the operator to read.
 #[derive(Debug, Default)]
@@ -133,7 +133,7 @@ impl Records {
         for issued in &self.ledger.issued {
             super::ledger::write_issued(client, issued).await?;
         }
-        let revocations: Vec<(i32, crate::trust::revocation::Revocation)> = self
+        let revocations: Vec<(i32, fleet_server::trust::revocation::Revocation)> = self
             .ledger
             .revocations
             .into_iter()
@@ -200,7 +200,7 @@ pub(crate) fn run_in(
         Blobs::Files(to) => to,
         Blobs::Bucket(bucket) => {
             let database = checked(config, schema)?;
-            let store = crate::stores::s3::S3BlobStore::open(bucket)?;
+            let store = fleet_server::stores::s3::S3BlobStore::open(bucket)?;
             return copy(from, Target::Bucket(&store, bucket), &database);
         }
     };
@@ -266,7 +266,7 @@ fn checked(
 enum Target<'a> {
     /// The new `data_dir`.
     Dir(&'a Path),
-    Bucket(&'a crate::stores::s3::S3BlobStore, &'a S3BlobsConfig),
+    Bucket(&'a fleet_server::stores::s3::S3BlobStore, &'a S3BlobsConfig),
 }
 
 /// The copy itself, once the database has been checked. The records are read in place, through
@@ -380,7 +380,7 @@ pub fn blobs_to_s3(
         bucket,
         None,
         super::SWEEP_WAIT,
-        &crate::stores::s3::S3BlobStore::open,
+        &fleet_server::stores::s3::S3BlobStore::open,
     )
 }
 
@@ -391,7 +391,7 @@ pub(crate) fn blobs_to_s3_in(
     bucket: &S3BlobsConfig,
     schema: Option<&str>,
     sweep_wait: std::time::Duration,
-    open: &dyn Fn(&S3BlobsConfig) -> Result<crate::stores::s3::S3BlobStore, String>,
+    open: &dyn Fn(&S3BlobsConfig) -> Result<fleet_server::stores::s3::S3BlobStore, String>,
 ) -> Result<Report, String> {
     let _read = fs::DataDirLock::shared(data_dir)?;
     let blobs = data_dir.join(fs::BLOBS);
@@ -429,9 +429,9 @@ pub(crate) fn blobs_to_s3_in(
     // its startup sweep rather than deleting this command's staging objects
     // (SRV-state-stores-contract-pair §19).
     let hold = database.hold_blobs_within(sweep_wait)?;
-    let packages = crate::domain::packages::PackageBackend::load(&super::PgPackageBackend::new(
-        database.clone(),
-    ))?;
+    let packages = fleet_server::domain::packages::PackageBackend::load(
+        &super::PgPackageBackend::new(database.clone()),
+    )?;
     let store = open(bucket)?;
     let uploaded = upload(&blobs, &packages, &store, bucket)?;
     // The hold's connection runs on the database's runtime: the database outlives it.
@@ -448,7 +448,7 @@ pub(crate) fn blobs_to_s3_in(
 fn upload(
     blobs: &Path,
     packages: &[Package],
-    store: &crate::stores::s3::S3BlobStore,
+    store: &fleet_server::stores::s3::S3BlobStore,
     bucket: &S3BlobsConfig,
 ) -> Result<String, String> {
     let referenced: std::collections::BTreeSet<String> = packages
@@ -456,7 +456,7 @@ fn upload(
         .flat_map(|package| package.entries.values())
         .map(|entry| hex::encode(&entry.content_hash))
         .collect();
-    let uploaded = crate::stores::s3::copy_from_filesystem(
+    let uploaded = fleet_server::stores::s3::copy_from_filesystem(
         blobs,
         referenced.iter().map(String::as_str),
         store,
@@ -548,12 +548,12 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::domain::audit::{Audit as _, Entry};
     use crate::stores::postgres::testing::TestDatabase;
-    use crate::trust::revocation::{
+    use fleet_server::domain::audit::{Audit as _, Entry};
+    use fleet_server::trust::revocation::{
         CertId, Facts, Host, Issued, Revocation, Revoked, SubjectValues,
     };
-    use crate::RecordStores as _;
+    use fleet_server::RecordStores as _;
 
     /// The final check of `blobs-to-s3` refuses an object of another length under an artifact's
     /// name, naming the artifact and both sizes, as it refuses one missing; the right length
@@ -561,13 +561,14 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_object_of_the_wrong_size_under_an_artifact_fails_the_check_naming_it() {
-        let platform = crate::domain::packages::Platform::new("linux", "amd64").expect("platform");
+        let platform =
+            fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform");
         let sha256 = "ab".repeat(32);
         let packages = [Package {
-            id: crate::domain::packages::PackageId::new("otelcol", "1.2.3").expect("id"),
+            id: fleet_server::domain::packages::PackageId::new("otelcol", "1.2.3").expect("id"),
             entries: BTreeMap::from([(
                 platform.clone(),
-                crate::domain::packages::Entry {
+                fleet_server::domain::packages::Entry {
                     platform,
                     content_hash: hex::decode(&sha256).expect("hex"),
                     size: 12,
@@ -663,12 +664,12 @@ mod tests {
     /// adapters as a Server writes it, with an audit record of three entries.
     fn fixture(root: &Path) {
         fs::open_data_dir(root, true).expect("open");
-        let pinned = crate::domain::configs::Revision {
+        let pinned = fleet_server::domain::configs::Revision {
             body: "receivers: {}\n".to_string(),
             role: String::new(),
             service_name: "otelcol".to_string(),
         };
-        let hash = crate::domain::configs::revision_hash(&pinned);
+        let hash = fleet_server::domain::configs::revision_hash(&pinned);
         fs::FsConfigBackend::open(root)
             .expect("open")
             .put(&Configuration {
@@ -677,7 +678,7 @@ mod tests {
                 retained: BTreeMap::from([(hash.clone(), pinned)]),
             })
             .expect("configuration");
-        let id = crate::domain::packages::PackageId::new("otelcol", "1.2.3").expect("id");
+        let id = fleet_server::domain::packages::PackageId::new("otelcol", "1.2.3").expect("id");
         fs::FsDeploymentBackend::open(root)
             .expect("open")
             .put(&Deployment {
@@ -691,14 +692,15 @@ mod tests {
             .expect("open")
             .put(&mut &b"the artifact"[..])
             .expect("blob");
-        let platform = crate::domain::packages::Platform::new("linux", "amd64").expect("platform");
+        let platform =
+            fleet_server::domain::packages::Platform::new("linux", "amd64").expect("platform");
         fs::FsPackageBackend::open(root)
             .expect("open")
             .put(&Package {
                 id: id.clone(),
                 entries: BTreeMap::from([(
                     platform.clone(),
-                    crate::domain::packages::Entry {
+                    fleet_server::domain::packages::Entry {
                         platform,
                         content_hash: hex::decode(&sha256).expect("hex"),
                         size,
@@ -708,7 +710,7 @@ mod tests {
                 )]),
             })
             .expect("package");
-        let mut agent = crate::domain::agent_store::tests::record();
+        let mut agent = fleet_server::domain::agent_store::tests::record();
         if let Some(assignment) = agent.assignment.as_mut() {
             assignment.configurations = BTreeMap::from([("base".to_string(), hash)]);
             assignment.package = Some(id);
@@ -785,7 +787,7 @@ mod tests {
         fs::FsEnrolmentTokenStore::open(root)
             .insert(&Token {
                 filed: vec!["ab".to_string(), "cd".to_string()],
-                ..crate::trust::enrolment_token::tests::token("tok", 4, 3)
+                ..fleet_server::trust::enrolment_token::tests::token("tok", 4, 3)
             })
             .expect("token");
         fs::FsFloorStore::open(root)
@@ -797,10 +799,10 @@ mod tests {
                 },
             )
             .expect("floor");
-        let audit = crate::stores::audit_log::AuditLog::start(
+        let audit = fleet_server::stores::audit_log::AuditLog::start(
             Box::new(fs::FsAuditStore::open(root).expect("open")),
-            crate::domain::audit::Limits::default(),
-            Arc::new(crate::clock::SystemClock),
+            fleet_server::domain::audit::Limits::default(),
+            Arc::new(fleet_server::clock::SystemClock),
         )
         .expect("audit");
         for n in 0..3 {
@@ -818,9 +820,9 @@ mod tests {
 
     /// What a ledger holds, without the version only a database keeps.
     fn ledger_content(
-        ledger: crate::trust::revocation::Ledger,
-    ) -> crate::trust::revocation::Ledger {
-        crate::trust::revocation::Ledger {
+        ledger: fleet_server::trust::revocation::Ledger,
+    ) -> fleet_server::trust::revocation::Ledger {
+        fleet_server::trust::revocation::Ledger {
             version: None,
             ..ledger
         }
@@ -869,7 +871,7 @@ mod tests {
         assert_eq!(snapshot(&old), before, "the old data_dir is unchanged");
 
         let database = test.open();
-        let records = crate::Records::Postgres(database);
+        let records = crate::shared::Records::Postgres(database);
         assert_eq!(
             records.configs().expect("c").load().expect("load"),
             expected.configurations
@@ -938,11 +940,11 @@ mod tests {
             shown(&packages)[0].1[0].4.is_some(),
             "the fixture's entry carries a signature"
         );
-        let (state_packages, _) = crate::domain::packages::PackageStore::open_on(
+        let (state_packages, _) = crate::shared::open_packages(
             &records,
             Some(&new),
-            &crate::config::BlobsConfig::default(),
-            crate::clock::Elapsed::monotonic(),
+            &fleet_server::config::BlobsConfig::default(),
+            fleet_server::clock::Elapsed::monotonic(),
         )
         .expect("every entry finds its blob in the new data_dir");
         assert!(!state_packages.is_empty());
@@ -957,7 +959,7 @@ mod tests {
             test.rows("SELECT seq::text, hash FROM audit_archive"),
             vec![vec![
                 Some(tail.last_seq.to_string()),
-                Some(crate::domain::audit::line_hash(&tail.last_line))
+                Some(fleet_server::domain::audit::line_hash(&tail.last_line))
             ]]
         );
         drop((records, state_packages, bootstrap));
@@ -989,7 +991,7 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn migrate_to_postgres_with_s3_uploads_the_referenced_blobs_and_takes_no_data_dir() {
-        use crate::stores::s3::tests::{again, clear, keys, named_store};
+        use fleet_server::stores::s3::tests::{again, clear, keys, named_store};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1025,22 +1027,22 @@ mod tests {
                 )),
             "{report:?}"
         );
-        let store = crate::stores::s3::S3BlobStore::open(&bucket).expect("open");
+        let store = fleet_server::stores::s3::S3BlobStore::open(&bucket).expect("open");
         assert_eq!(
             keys(&store),
             vec![format!("{}blobs/{artifact}", bucket.prefix)],
             "the referenced blob alone, and no staging object"
         );
         assert_eq!(snapshot(&old), before, "the old data_dir is unchanged");
-        let records = crate::Records::Postgres(test.open());
-        let (packages, _) = crate::domain::packages::PackageStore::open_on(
+        let records = crate::shared::Records::Postgres(test.open());
+        let (packages, _) = crate::shared::open_packages(
             &records,
             None,
-            &crate::config::BlobsConfig {
+            &fleet_server::config::BlobsConfig {
                 store: "s3".to_string(),
                 s3: Some(again(&bucket)),
             },
-            crate::clock::Elapsed::monotonic(),
+            fleet_server::clock::Elapsed::monotonic(),
         )
         .expect("every entry finds its blob in the bucket");
         assert!(!packages.is_empty());
@@ -1088,7 +1090,7 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn blobs_to_s3_uploads_the_referenced_blobs_and_checks_every_entry() {
-        use crate::stores::s3::tests::{again, clear, keys, named_store};
+        use fleet_server::stores::s3::tests::{again, clear, keys, named_store};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1124,7 +1126,7 @@ mod tests {
             &bucket,
             Some(&test.schema),
             super::super::SWEEP_WAIT,
-            &crate::stores::s3::S3BlobStore::open,
+            &fleet_server::stores::s3::S3BlobStore::open,
         )
         .expect_err("an instance runs");
         assert!(err.contains("live lease"), "{err}");
@@ -1136,7 +1138,7 @@ mod tests {
             &bucket,
             Some(&test.schema),
             super::super::SWEEP_WAIT,
-            &crate::stores::s3::S3BlobStore::open,
+            &fleet_server::stores::s3::S3BlobStore::open,
         )
         .expect("upload");
         assert_eq!(
@@ -1147,7 +1149,7 @@ mod tests {
                 data_dir.join(fs::BLOBS).display()
             )]
         );
-        let store = crate::stores::s3::S3BlobStore::open(&bucket).expect("open");
+        let store = fleet_server::stores::s3::S3BlobStore::open(&bucket).expect("open");
         assert_eq!(
             keys(&store),
             vec![format!("{}blobs/{artifact}", bucket.prefix)],
@@ -1160,15 +1162,15 @@ mod tests {
         );
         {
             // A Server's open, its lock released before the next run.
-            let records = crate::Records::Postgres(test.open());
-            crate::domain::packages::PackageStore::open_on(
+            let records = crate::shared::Records::Postgres(test.open());
+            crate::shared::open_packages(
                 &records,
                 None,
-                &crate::config::BlobsConfig {
+                &fleet_server::config::BlobsConfig {
                     store: "s3".to_string(),
                     s3: Some(again(&bucket)),
                 },
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("every entry finds its blob in the bucket");
         }
@@ -1178,7 +1180,7 @@ mod tests {
             &bucket,
             Some(&test.schema),
             super::super::SWEEP_WAIT,
-            &crate::stores::s3::S3BlobStore::open,
+            &fleet_server::stores::s3::S3BlobStore::open,
         )
         .expect("again");
         assert!(
@@ -1195,7 +1197,7 @@ mod tests {
             &elsewhere,
             Some(&test.schema),
             super::super::SWEEP_WAIT,
-            &crate::stores::s3::S3BlobStore::open,
+            &fleet_server::stores::s3::S3BlobStore::open,
         )
         .expect_err("a blob neither holds");
         assert!(err.contains("otelcol@1.2.3"), "{err}");
@@ -1209,7 +1211,7 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn blobs_to_s3_holds_the_blob_lock_alone_and_fails_naming_it_when_held() {
-        use crate::stores::s3::tests::{clear, named_store};
+        use fleet_server::stores::s3::tests::{clear, named_store};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1236,7 +1238,7 @@ mod tests {
             &bucket,
             Some(&test.schema),
             short,
-            &crate::stores::s3::S3BlobStore::open,
+            &fleet_server::stores::s3::S3BlobStore::open,
         )
         .expect_err("the lock is held");
         assert!(err.contains("blob store's lock"), "{err}");
@@ -1253,7 +1255,7 @@ mod tests {
             let (data_dir, config, bucket, schema) = (
                 data_dir.clone(),
                 test.config(),
-                crate::stores::s3::tests::again(&bucket),
+                fleet_server::stores::s3::tests::again(&bucket),
                 test.schema.clone(),
             );
             move || {
@@ -1264,7 +1266,7 @@ mod tests {
                     Some(&schema),
                     std::time::Duration::from_secs(30),
                     &|bucket| {
-                        crate::stores::s3::S3BlobStore::open(bucket)
+                        fleet_server::stores::s3::S3BlobStore::open(bucket)
                             .map(|store| store.holding_at_staged(hook.clone()))
                     },
                 )
@@ -1283,7 +1285,7 @@ mod tests {
                 .hold_blobs_within(short)
                 .expect("the lock is let go once it ends"),
         );
-        clear(&crate::stores::s3::S3BlobStore::open(&bucket).expect("open"));
+        clear(&fleet_server::stores::s3::S3BlobStore::open(&bucket).expect("open"));
     }
 
     /// The database is checked before anything is touched: one that cannot be reached leaves the
@@ -1316,7 +1318,7 @@ mod tests {
             password_file: password,
             ca_file: None,
             tls: false,
-            pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
+            pool_size: fleet_server::stores::sections::DEFAULT_POOL_SIZE,
         };
         let err = run(&old, Blobs::Files(&new), &config).expect_err("nothing listens");
         assert!(err.contains(&format!("127.0.0.1:{port}")), "{err}");
@@ -1419,7 +1421,7 @@ mod tests {
             "{opened}"
         );
         assert!(
-            opened.contains(&crate::domain::audit::line_hash(&tail.last_line)),
+            opened.contains(&fleet_server::domain::audit::line_hash(&tail.last_line)),
             "{opened}"
         );
         let later = test.rows(&format!(

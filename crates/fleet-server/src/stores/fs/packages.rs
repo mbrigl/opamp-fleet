@@ -34,7 +34,7 @@ impl FsPackageBackend {
 impl FsPackageBackend {
     /// Creates or replaces one Package's file whole — the write of `server migrate`, which moves a
     /// data directory no Server is running on.
-    pub(crate) fn put(&self, package: &Package) -> Result<(), String> {
+    pub fn put(&self, package: &Package) -> Result<(), String> {
         let meta =
             serde_json::to_vec_pretty(&PackageMeta::of(package)).expect("package serializes");
         super::replace_owner_only(&self.path(&package.id), &meta)

@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{client, snapshot, sql, Database, SessionLock};
-use crate::domain::audit::line_hash;
-use crate::domain::audit::{CheckpointSource, Head, Prepared, Tip};
+use fleet_server::domain::audit::line_hash;
+use fleet_server::domain::audit::{CheckpointSource, Head, Prepared, Tip};
 
 /// The lock the instance that signs holds for its session, by the key its schema gives it.
 pub(crate) const SIGNER_LOCK: &str =
@@ -31,7 +31,7 @@ pub(crate) const LOCK_DEAD_AFTER: Duration = Duration::from_secs(30);
 /// The source of the checkpoints on one database, for the instance whose lease `held` names.
 pub struct Checkpoints {
     database: Arc<Database>,
-    held: crate::domain::lease::Held,
+    held: fleet_server::domain::lease::Held,
     /// The signer's lock, on a session of its own, while this instance holds it.
     lock: Option<SessionLock>,
 }
@@ -39,7 +39,7 @@ pub struct Checkpoints {
 impl Checkpoints {
     /// The source on `database` for the instance whose lease `held` names.
     #[must_use]
-    pub fn new(database: Arc<Database>, held: crate::domain::lease::Held) -> Self {
+    pub fn new(database: Arc<Database>, held: fleet_server::domain::lease::Held) -> Self {
         Checkpoints {
             database,
             held,

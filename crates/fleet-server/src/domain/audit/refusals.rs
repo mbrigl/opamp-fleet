@@ -88,7 +88,7 @@ impl Refusals {
 
     /// Sets the count of `key` to `count` in its second `second`, as refusals counted past every
     /// check before the shutdown's close are.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn set(&mut self, key: RefusalKey, second: u64, count: u32) {
         self.window.insert(
             key,

@@ -1,5 +1,5 @@
 //! The floors in PostgreSQL (PKG-versions-high-water-mark-floor §15): the PostgreSQL adapter behind
-//! [`FloorStore`](crate::domain::floors::FloorStore) — one row per Agent type.
+//! [`FloorStore`](fleet_server::domain::floors::FloorStore) — one row per Agent type.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -7,8 +7,8 @@ use std::sync::Arc;
 use super::Cached as GenericClient;
 
 use super::{client, sql, Database};
-use crate::domain::changed::Changed;
-use crate::domain::floors::{below, Floor, FloorStore, Put};
+use fleet_server::domain::changed::Changed;
+use fleet_server::domain::floors::{below, Floor, FloorStore, Put};
 
 /// The floors in `package_floors`.
 pub struct PgFloorStore {
@@ -190,10 +190,10 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::floors::{FloorError, PackageFloors};
-    use crate::domain::packages::SignatureState;
-    use crate::stores::fs::FsFloorStore;
     use crate::stores::postgres::testing::TestDatabase;
+    use fleet_server::domain::floors::{FloorError, PackageFloors};
+    use fleet_server::domain::packages::SignatureState;
+    use fleet_server::stores::fs::FsFloorStore;
 
     /// The floors through the port on either store: none at first; a `PUT` stored and read back
     /// by a Server opened anew; one below the stored floor refused and nothing changed; a

@@ -6,7 +6,7 @@
 //! The labels an Agent inherits and its Host's values are joined at read time, from the row of
 //! its Client Agent and from its Host, so the query places each Agent as the core places it in
 //! memory (SRV-fleet-record-agents-hosts §18 and §19), and its search text is the one
-//! [`crate::domain::listing::haystack`] builds.
+//! [`fleet_server::domain::listing::haystack`] builds.
 
 use std::collections::BTreeMap;
 
@@ -15,8 +15,8 @@ use hivevm_opamp::uid::InstanceUid;
 use tokio_postgres::types::ToSql;
 
 use super::{client, signed, snapshot, sql, unsigned, Database};
-use crate::domain::agent_store::{AgentPage, Holder, PageQuery, PagedAgent, StoredAgent};
-use crate::domain::listing::{AgentFilter, AgentSort, Derived, HolderFilter, Key, Position};
+use fleet_server::domain::agent_store::{AgentPage, Holder, PageQuery, PagedAgent, StoredAgent};
+use fleet_server::domain::listing::{AgentFilter, AgentSort, Derived, HolderFilter, Key, Position};
 
 /// The digest of the columns a row's derived ones come from ([`super::schema::stamp`]).
 pub(super) const STAMP: &str = super::schema::stamp!();
@@ -158,15 +158,16 @@ pub(super) fn derive_missing(database: &Database) -> Result<(), String> {
                     super::agents::decode(row.get(3), "remote_config_status").map_err(named)?;
                 let package_statuses =
                     super::agents::decode(row.get(4), "package_statuses").map_err(named)?;
-                let derived = crate::domain::listing::derive(&crate::domain::listing::Source {
-                    uid: &uid,
-                    description: description.as_ref(),
-                    health: health.as_ref(),
-                    remote_config_status: remote_config_status.as_ref(),
-                    package_statuses: package_statuses.as_ref(),
-                    capabilities: unsigned(row.get(5)),
-                    transport: crate::domain::agent_store::Transport::parse(row.get(6)),
-                });
+                let derived =
+                    fleet_server::domain::listing::derive(&fleet_server::domain::listing::Source {
+                        uid: &uid,
+                        description: description.as_ref(),
+                        health: health.as_ref(),
+                        remote_config_status: remote_config_status.as_ref(),
+                        package_statuses: package_statuses.as_ref(),
+                        capabilities: unsigned(row.get(5)),
+                        transport: fleet_server::domain::agent_store::Transport::parse(row.get(6)),
+                    });
                 let stamp: Vec<u8> = row.get(7);
                 if write_derived(&transaction, &key, &derived, Some(&stamp)).await? {
                     written += 1;
@@ -306,7 +307,7 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
     }
     for (key, value) in &filter.selector {
         let v = c.bind(value.clone());
-        if key.starts_with(crate::domain::labels::RESERVED_PREFIX) {
+        if key.starts_with(fleet_server::domain::labels::RESERVED_PREFIX) {
             match HOST_KEYS.iter().find(|(name, _)| name == key) {
                 Some((_, field)) => c.clauses.push(format!(
                     "(NOT coalesce(v.gateway, false) AND v.subject ->> '{field}' = {v})"
@@ -319,7 +320,7 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
         // A label in the Supervisor's space, or under any other key no label may set, matches
         // nothing, so only what is reported can (SRV-fleet-record-agents-hosts §20,
         // SEC-post-quantum-hybrid §26).
-        if crate::domain::labels::is_reserved_label(key) {
+        if fleet_server::domain::labels::is_reserved_label(key) {
             c.clauses
                 .push(format!("coalesce(v.reported ->> {k} = {v}, false)"));
             continue;
@@ -356,12 +357,12 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
 }
 
 /// The distinct reported pairs and types, as
-/// [`AgentStore::reported_values`](crate::domain::agent_store::AgentStore::reported_values) answers
-/// them.
+/// [`AgentStore::reported_values`](fleet_server::domain::agent_store::AgentStore::reported_values)
+/// answers them.
 pub(super) fn reported_values(
     database: &Database,
     limit: usize,
-) -> Result<crate::domain::agent_store::ReportedValues, String> {
+) -> Result<fleet_server::domain::agent_store::ReportedValues, String> {
     derive_missing(database)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     database.run(move |pool| async move {
@@ -389,7 +390,7 @@ pub(super) fn reported_values(
             .iter()
             .map(|row| row.get(0))
             .collect();
-        Ok(crate::domain::agent_store::ReportedValues {
+        Ok(fleet_server::domain::agent_store::ReportedValues {
             pairs,
             service_names,
         })
@@ -410,9 +411,10 @@ fn sort_column(sort: AgentSort) -> (&'static str, bool) {
     }
 }
 
-/// One page, as [`AgentStore::query_page`](crate::domain::agent_store::AgentStore::query_page)
-/// answers it: the rows derived again where they need it, then the count and the page in one
-/// snapshot, then the page's records.
+/// One page, as
+/// [`AgentStore::query_page`](fleet_server::domain::agent_store::AgentStore::query_page) answers
+/// it: the rows derived again where they need it, then the count and the page in one snapshot, then
+/// the page's records.
 pub(super) fn query_page(database: &Database, query: &PageQuery<'_>) -> Result<AgentPage, String> {
     if let Some(host) = arrived_over_alone(query) {
         return arrived_over(database, query, host);
@@ -590,7 +592,7 @@ fn arrived_over(
             },
         ));
     }
-    let placed = crate::fleet::placement::place_on_host(
+    let placed = fleet_server::fleet::place_on_host(
         gateway,
         &found
             .iter()
@@ -607,12 +609,11 @@ fn arrived_over(
     let entries = found
         .into_iter()
         .map(|(uid, stored)| {
-            let derived = crate::domain::listing::derive(&crate::domain::agent_store::source_of(
-                &uid,
-                &stored.record,
-            ));
+            let derived = fleet_server::domain::listing::derive(
+                &fleet_server::domain::agent_store::source_of(&uid, &stored.record),
+            );
             let position = Position {
-                key: crate::domain::listing::agent_key(
+                key: fleet_server::domain::listing::agent_key(
                     query.sort,
                     &derived,
                     stored.connected,
@@ -635,7 +636,8 @@ fn arrived_over(
             )
         })
         .collect();
-    let page = crate::domain::listing::page(entries, query.descending, query.after, query.limit);
+    let page =
+        fleet_server::domain::listing::page(entries, query.descending, query.after, query.limit);
     Ok(AgentPage {
         agents: page.entries,
         total: page.total,

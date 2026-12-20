@@ -1,6 +1,6 @@
 //! Package records in PostgreSQL (SRV-state-stores-contract-pair §6): the PostgreSQL adapter behind
-//! [`PackageBackend`](crate::domain::packages::PackageBackend) — one row per Package and one per
-//! entry, each entry naming its artifact by hash, and each call one transaction on the rows it
+//! [`PackageBackend`](fleet_server::domain::packages::PackageBackend) — one row per Package and one
+//! per entry, each entry naming its artifact by hash, and each call one transaction on the rows it
 //! names (SRV-peer-is-host-or-certificate §19). The bytes are the blob store's, with either.
 
 use std::collections::BTreeMap;
@@ -11,8 +11,8 @@ use super::Cached as GenericClient;
 use super::notify::notify;
 use super::{blob_lock_refused, BLOB_LOCK};
 use super::{client, signed, snapshot, sql, unsigned, Database};
-use crate::domain::changed::Changed;
-use crate::domain::packages::{
+use fleet_server::domain::changed::Changed;
+use fleet_server::domain::packages::{
     assigned, no_set, pinned, removed_while_uploaded, Entry, Package, PackageBackend, PackageError,
     PackageId, Platform, Signed, Stored, ED25519_SIGNATURE_LEN,
 };
@@ -263,7 +263,7 @@ impl PackageBackend for PgPackageBackend {
                 .map_err(sql)?;
             super::deployments::drop_member_rows(
                 &transaction,
-                &crate::domain::deployments::Member::Package(id.clone()),
+                &fleet_server::domain::deployments::Member::Package(id.clone()),
             )
             .await?;
             notify(&transaction, Changed::Package, &id.to_string()).await?;
@@ -272,7 +272,7 @@ impl PackageBackend for PgPackageBackend {
     }
 
     /// On a connection of its own (SRV-state-stores-contract-pair §14).
-    fn hold_blobs(&self) -> Result<crate::domain::blobs::BlobHold, String> {
+    fn hold_blobs(&self) -> Result<fleet_server::domain::blobs::BlobHold, String> {
         self.hold()
     }
 
@@ -284,7 +284,7 @@ impl PackageBackend for PgPackageBackend {
     /// session ended, the statement fails, and nothing is to be deleted.
     fn mark(
         &self,
-        hold: &crate::domain::blobs::BlobHold,
+        hold: &fleet_server::domain::blobs::BlobHold,
         hashes: &[String],
     ) -> Result<Vec<String>, String> {
         let (session, sweep) = session_of(hold)?;
@@ -319,7 +319,11 @@ impl PackageBackend for PgPackageBackend {
     /// One statement on the hold's session: the sweep's mark of `sha256` renewed, if it is still
     /// there. The marks of the blobs after it are left as they are: another sweep may take one
     /// away meanwhile, and that blob's own confirmation then finds it gone.
-    fn confirm(&self, hold: &crate::domain::blobs::BlobHold, sha256: &str) -> Result<bool, String> {
+    fn confirm(
+        &self,
+        hold: &fleet_server::domain::blobs::BlobHold,
+        sha256: &str,
+    ) -> Result<bool, String> {
         let (session, sweep) = session_of(hold)?;
         let sha256 = sha256.to_string();
         self.database.run(move |_pool| async move {
@@ -351,7 +355,7 @@ impl PackageBackend for PgPackageBackend {
 
 /// The session of a sweep's hold on the blob store's lock, and what its marks are known by.
 fn session_of(
-    hold: &crate::domain::blobs::BlobHold,
+    hold: &fleet_server::domain::blobs::BlobHold,
 ) -> Result<(Arc<tokio_postgres::Client>, String), String> {
     match (hold.held::<super::SessionLock>(), hold.sweep()) {
         (Some(held), Some(sweep)) => Ok((held.client().clone(), sweep.to_string())),
@@ -361,7 +365,7 @@ fn session_of(
 
 impl PgPackageBackend {
     /// [`PackageBackend::hold_blobs`] on the database.
-    fn hold(&self) -> Result<crate::domain::blobs::BlobHold, String> {
+    fn hold(&self) -> Result<fleet_server::domain::blobs::BlobHold, String> {
         self.database.hold_blobs()
     }
 }
@@ -468,10 +472,10 @@ pub(crate) async fn read_all(client: &impl GenericClient) -> Result<Vec<Package>
     }
     // Named once the choice is made, so a row is never said to be served and then not.
     for ((id, platform), (os, arch)) in &stored {
-        crate::domain::packages::warn_stored_spelling(id, os, arch, platform, false);
+        fleet_server::domain::packages::warn_stored_spelling(id, os, arch, platform, false);
     }
     for ((id, platform), (os, arch)) in &hidden {
-        crate::domain::packages::warn_stored_spelling(id, os, arch, platform, true);
+        fleet_server::domain::packages::warn_stored_spelling(id, os, arch, platform, true);
     }
     Ok(packages.into_values().collect())
 }
@@ -491,7 +495,7 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
     let sha256: String = row.get(4);
     let content_hash = hex::decode(&sha256)
         .ok()
-        .filter(|_| crate::domain::blobs::is_hash(&sha256))
+        .filter(|_| fleet_server::domain::blobs::is_hash(&sha256))
         .ok_or_else(|| named(format!("invalid sha256 {sha256:?}")))?;
     let signature: Option<Vec<u8>> = row.get(6);
     if let Some(signature) = &signature {
@@ -580,10 +584,10 @@ pub(crate) async fn write(client: &impl GenericClient, package: &Package) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsPackageBackend;
     use crate::stores::postgres::lease::Terms;
     use crate::stores::postgres::testing::TestDatabase;
     use crate::stores::postgres::Opening;
+    use fleet_server::stores::fs::FsPackageBackend;
 
     /// The blob of every entry found stored: the port's tests write entries whose bytes are not
     /// the point.
@@ -984,8 +988,8 @@ mod tests {
         let file = dir.path().join("packages/otelcol@1.2.3.json");
         fails_part_way(
             &FsPackageBackend::open(dir.path()).expect("open"),
-            &|| crate::stores::fs::testing::refuse(&file),
-            &|| crate::stores::fs::testing::mend(&file),
+            &|| fleet_server::stores::fs::testing::refuse(&file),
+            &|| fleet_server::stores::fs::testing::mend(&file),
         );
     }
 
@@ -1045,7 +1049,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn an_entry_refused_on_postgres_keeps_its_kind() {
-        use crate::domain::packages::Refusal;
+        use fleet_server::domain::packages::Refusal;
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1100,8 +1104,8 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused() {
-        use crate::domain::agent_store::{tests::record, AgentStore as _};
         use crate::stores::postgres::agents::PgAgentStore;
+        use fleet_server::domain::agent_store::{tests::record, AgentStore as _};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1152,7 +1156,7 @@ mod tests {
     /// stored, `"exists"` before it answers) until the test lets it go: where a test holds an
     /// upload between its steps. The directory stands in for the bucket every instance shares.
     struct Pausing {
-        inner: crate::stores::fs::FsBlobStore,
+        inner: fleet_server::stores::fs::FsBlobStore,
         at: &'static str,
         reached: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
         go: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
@@ -1174,7 +1178,7 @@ mod tests {
             let (go, goes) = std::sync::mpsc::channel();
             (
                 Pausing {
-                    inner: crate::stores::fs::FsBlobStore::open(dir).expect("blobs"),
+                    inner: fleet_server::stores::fs::FsBlobStore::open(dir).expect("blobs"),
                     at,
                     reached: std::sync::Mutex::new(Some(reached)),
                     go: std::sync::Mutex::new(goes),
@@ -1196,7 +1200,7 @@ mod tests {
         }
     }
 
-    impl crate::domain::blobs::BlobStore for Pausing {
+    impl fleet_server::domain::blobs::BlobStore for Pausing {
         fn put(&self, bytes: &mut dyn std::io::Read) -> Result<(String, u64), String> {
             let put = self.inner.put(bytes);
             self.pause("put");
@@ -1279,10 +1283,10 @@ mod tests {
         );
         let (pausing, reaches, go) = Pausing::at(dir.path(), "delete");
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database_a.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open A"),
         );
@@ -1344,10 +1348,10 @@ mod tests {
         );
         let (pausing, reaches, go) = Pausing::at(dir.path(), "delete");
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open"),
         );
@@ -1521,7 +1525,7 @@ mod tests {
     fn the_marks_outlive_a_renewal_its_call_and_the_longest_blob_call() {
         assert!(
             crate::stores::postgres::MARKS_OUTLIVE
-                >= crate::stores::postgres::CALL_TIMEOUT + crate::stores::s3::LONGEST_CALL,
+                >= crate::stores::postgres::CALL_TIMEOUT + fleet_server::stores::s3::LONGEST_CALL,
             "a mark outlives what a sweep that renewed it may still be doing"
         );
         assert_eq!(
@@ -1530,7 +1534,7 @@ mod tests {
             "the bound the ADR names"
         );
         assert_eq!(
-            crate::domain::packages::DELETED_WITHIN,
+            fleet_server::domain::packages::DELETED_WITHIN,
             crate::stores::postgres::CALL_TIMEOUT,
             "a sweep calls the blob store no later than the bound of the renewal before it"
         );
@@ -1546,9 +1550,9 @@ mod tests {
         let linux = Platform::new("linux", "amd64").expect("platform");
         let b_store = instance(&b, dir.path());
         let blob = {
-            let blobs = crate::stores::fs::FsBlobStore::open(dir.path()).expect("blobs");
+            let blobs = fleet_server::stores::fs::FsBlobStore::open(dir.path()).expect("blobs");
             let (sha256, _) =
-                crate::domain::blobs::BlobStore::put(&blobs, &mut &b"the same bytes"[..])
+                fleet_server::domain::blobs::BlobStore::put(&blobs, &mut &b"the same bytes"[..])
                     .expect("an unnamed blob");
             dir.path().join("blobs").join(sha256)
         };
@@ -1556,10 +1560,10 @@ mod tests {
         let starting = std::thread::spawn({
             let a = a.clone();
             move || {
-                crate::domain::packages::PackageStore::with_backend(
+                fleet_server::domain::packages::PackageStore::with_backend(
                     Box::new(PgPackageBackend::new(a)),
                     Box::new(pausing),
-                    crate::clock::Elapsed::monotonic(),
+                    fleet_server::clock::Elapsed::monotonic(),
                 )
                 .map(drop)
             }
@@ -1647,10 +1651,10 @@ mod tests {
         let (pausing, reaches, go) = Pausing::at(dir.path(), "delete");
         let cleaned = pausing.cleaned.clone();
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open"),
         );
@@ -1698,11 +1702,11 @@ mod tests {
     fn instance(
         database: &Arc<Database>,
         dir: &std::path::Path,
-    ) -> crate::domain::packages::PackageStore {
-        crate::domain::packages::PackageStore::with_backend(
+    ) -> fleet_server::domain::packages::PackageStore {
+        fleet_server::domain::packages::PackageStore::with_backend(
             Box::new(PgPackageBackend::new(database.clone())),
-            Box::new(crate::stores::fs::FsBlobStore::open(dir).expect("blobs")),
-            crate::clock::Elapsed::monotonic(),
+            Box::new(fleet_server::stores::fs::FsBlobStore::open(dir).expect("blobs")),
+            fleet_server::clock::Elapsed::monotonic(),
         )
         .expect("open")
     }
@@ -1773,10 +1777,10 @@ mod tests {
         let linux = Platform::new("linux", "amd64").expect("platform");
         let (pausing, reaches, go) = Pausing::at(dir.path(), "exists");
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open A"),
         );
@@ -1821,10 +1825,10 @@ mod tests {
         let linux = Platform::new("linux", "amd64").expect("platform");
         let (pausing, reaches, go) = Pausing::at(dir.path(), "put");
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open A"),
         );
@@ -1919,10 +1923,10 @@ mod tests {
         let linux = Platform::new("linux", "amd64").expect("platform");
         let (pausing, reaches, go) = Pausing::at(dir.path(), "exists");
         let a = Arc::new(
-            crate::domain::packages::PackageStore::with_backend(
+            fleet_server::domain::packages::PackageStore::with_backend(
                 Box::new(PgPackageBackend::new(database.clone())),
                 Box::new(pausing),
-                crate::clock::Elapsed::monotonic(),
+                fleet_server::clock::Elapsed::monotonic(),
             )
             .expect("open A"),
         );
@@ -1975,10 +1979,10 @@ mod tests {
         let hold = database.hold_blobs().expect("another instance sweeps");
         database.wait_for_sweeps(std::time::Duration::from_millis(200));
         let dir = tempfile::tempdir().expect("tempdir");
-        let err = crate::domain::packages::PackageStore::with_backend(
+        let err = fleet_server::domain::packages::PackageStore::with_backend(
             Box::new(PgPackageBackend::new(database.clone())),
-            Box::new(crate::stores::fs::FsBlobStore::open(dir.path()).expect("blobs")),
-            crate::clock::Elapsed::monotonic(),
+            Box::new(fleet_server::stores::fs::FsBlobStore::open(dir.path()).expect("blobs")),
+            fleet_server::clock::Elapsed::monotonic(),
         )
         .map(drop)
         .expect_err("the lock is held");

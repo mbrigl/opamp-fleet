@@ -21,17 +21,15 @@ use super::{delivering_on, on_postgres};
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_restart_whose_send_failed_is_queued_again_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let state = on_postgres(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
     );
-    let stored = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
     a_restart_whose_send_failed_is_queued_again(&state, &stored);
 }
 
@@ -41,11 +39,11 @@ fn a_restart_whose_send_failed_is_queued_again_on_postgres() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.shared();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_restarts.clone();
@@ -54,7 +52,7 @@ fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let following = {
         let _entered = runtime.enter();
-        fleet_server::instance::follow(&database, a.clone(), None)
+        crate::instance::follow(&database, a.clone(), None)
     };
     until("the first read once listening", || following.reads() > 0);
     let uid = InstanceUid([0x3a; 16]);
@@ -62,7 +60,7 @@ fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
     let kept = || kept_restarts(&a).len();
     assert_eq!(kept(), 1, "kept for retry");
 
-    let other = fleet_server::stores::postgres::PgAgentStore::new(test.shared());
+    let other = crate::stores::postgres::PgAgentStore::new(test.shared());
     assert_eq!(
         other.set_restart_pending(&uid, true),
         Ok(Some(false)),
@@ -85,28 +83,28 @@ fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_restarts.clone();
     let state = on_postgres(&database, Box::new(hooked));
     state.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-    let stored = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
     a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity(&state, &failing, &stored);
 }
 
 /// Verifies: SRV-peer-is-host-or-certificate, Q-2
 #[test]
 fn a_forgotten_agent_leaves_nothing_behind_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let hooks = (
@@ -122,17 +120,17 @@ fn a_forgotten_agent_leaves_nothing_behind_on_postgres() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_postgres() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_restarts.clone();
     let state = on_postgres(&database, Box::new(hooked));
     state.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-    let stored = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
     a_kept_put_back_follows_a_rekey_the_agent_asks_for(&state, &failing, &stored);
 }
 
@@ -142,7 +140,7 @@ fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_postgres() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_kept_put_back_follows_a_rekey_read_back_as_moved() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     a_kept_put_back_follows_a_rekey_read_back(&test, false);
@@ -154,7 +152,7 @@ fn a_kept_put_back_follows_a_rekey_read_back_as_moved() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_kept_put_back_tried_before_its_rekey_is_read_back_follows_it() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     a_kept_put_back_follows_a_rekey_read_back(&test, true);
@@ -164,11 +162,11 @@ fn a_kept_put_back_tried_before_its_rekey_is_read_back_follows_it() {
 /// the store answers again, a try is made before the read back where `tried_first`, and the
 /// put-back is tried until it holds.
 fn a_kept_put_back_follows_a_rekey_read_back(
-    test: &fleet_server::stores::postgres::testing::TestDatabase,
+    test: &crate::stores::postgres::testing::TestDatabase,
     tried_first: bool,
 ) {
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let (failing, losing, unreadable) = (
@@ -178,7 +176,7 @@ fn a_kept_put_back_follows_a_rekey_read_back(
     );
     let a = on_postgres(&database, Box::new(hooked));
     a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
-    let stored = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
     let uid = InstanceUid([0x3c; 16]);
     kept_put_back(&a, &failing, &uid);
     losing.store(true, Ordering::SeqCst);
@@ -215,19 +213,19 @@ fn a_kept_put_back_follows_a_rekey_read_back(
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-state-stores-contract-pair
 #[test]
 fn an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let elsewhere = InstanceUid([0x81; 16]);
-    fleet_server::stores::postgres::PgAgentStore::new(database.clone())
+    crate::stores::postgres::PgAgentStore::new(database.clone())
         .put(
             &elsewhere,
             &fleet_server::domain::agent_store::tests::record(),
         )
         .expect("another instance's record");
     let hooked = Hooked::new(Box::new(
-        fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
+        crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
     ));
     let loads = hooked.loads.clone();
     let state = on_postgres(&database, Box::new(hooked));
@@ -263,16 +261,14 @@ fn an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn what_was_written_of_an_agents_presence_leaves_with_it() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let on = |lease: &str| {
         let state = on_postgres(
             &database,
-            Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         );
         state.serve_under(tokio::sync::watch::channel(Some(lease.to_string())).1);
         state
@@ -326,11 +322,11 @@ fn what_was_written_of_an_agents_presence_leaves_with_it() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_agent_taken_back_here_while_its_holder_is_read_stays_carried() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_holders = hooked.after_holders.clone();
@@ -340,9 +336,7 @@ fn an_agent_taken_back_here_while_its_holder_is_read_stays_carried() {
     );
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     b.serve_under(
         tokio::sync::watch::channel(Some("00000000-0000-7000-8000-00000000000b".to_string())).1,
@@ -378,20 +372,18 @@ fn an_agent_taken_back_here_while_its_holder_is_read_stays_carried() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_record_another_instance_created_is_taken_as_stored_and_never_removed() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_gets.clone();
     let a = on_postgres(&database, Box::new(hooked));
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let (bound, labelled) = (InstanceUid([0x61; 16]), InstanceUid([0x62; 16]));
     for uid in [bound, labelled] {
@@ -435,20 +427,18 @@ fn a_record_another_instance_created_is_taken_as_stored_and_never_removed() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_take_up_never_undoes_a_newer_act_of_its_own_instance() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_get_many = hooked.after_get_many.clone();
     let a = Arc::new(on_postgres(&database, Box::new(hooked)));
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let uid = InstanceUid([0x63; 16]);
     a.process(report(&uid, 1), Transport::Http, None);
@@ -482,20 +472,18 @@ fn a_take_up_never_undoes_a_newer_act_of_its_own_instance() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_take_up_reads_again_what_differs_in_one_read() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let probe = hooked.probe.clone();
     let a = Arc::new(on_postgres(&database, Box::new(hooked)));
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let uids = [0x64, 0x65, 0x66].map(|byte| InstanceUid([byte; 16]));
     for uid in &uids {
@@ -539,11 +527,11 @@ fn a_take_up_reads_again_what_differs_in_one_read() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_catch_up_reads_the_records_once_and_the_holders_once() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let (probe, failing) = (hooked.probe.clone(), hooked.failing_restarts.clone());
@@ -554,9 +542,7 @@ fn a_catch_up_reads_the_records_once_and_the_holders_once() {
     let dir = tempfile::tempdir().expect("blobs");
     let b = delivering_on(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         dir.path(),
     );
     b.serve_under(
@@ -680,9 +666,9 @@ struct PresenceHooks {
 /// Instance A on `database`, its store hooked, and B, serving under `LEASE_A` and `LEASE_B`;
 /// neither lease is in the database, so neither is live.
 fn hooked_pair(
-    database: &Arc<fleet_server::stores::postgres::Database>,
+    database: &Arc<crate::stores::postgres::Database>,
 ) -> (Arc<AppState>, Arc<AppState>, PresenceHooks) {
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let hooks = PresenceHooks {
@@ -697,9 +683,7 @@ fn hooked_pair(
     a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
     let b = Arc::new(on_postgres(
         database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     ));
     b.serve_under(tokio::sync::watch::channel(Some(LEASE_B.to_string())).1);
     (a, b, hooks)
@@ -707,7 +691,7 @@ fn hooked_pair(
 
 /// The stored holder (`none` where it names none), `connected` and the count of takes of `uid`.
 fn stored_presence(
-    test: &fleet_server::stores::postgres::testing::TestDatabase,
+    test: &crate::stores::postgres::testing::TestDatabase,
     uid: &InstanceUid,
 ) -> String {
     test.rows(&format!(
@@ -741,7 +725,7 @@ fn next_millisecond() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_goodbye_of_an_agent_whose_take_lost_its_answer_is_written() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -765,7 +749,7 @@ fn the_goodbye_of_an_agent_whose_take_lost_its_answer_is_written() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_lost_take_whose_row_was_taken_since_writes_no_goodbye() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -804,7 +788,7 @@ fn a_lost_take_whose_row_was_taken_since_writes_no_goodbye() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_goodbye_of_an_agent_rekeyed_is_written_under_its_new_identity() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -830,12 +814,12 @@ const LOST_WITHIN: Duration = Duration::from_secs(3);
 /// Runs `act` with every call on `database` bounded by [`LOST_WITHIN`], and the usual bound
 /// again after it.
 fn losing_the_answer_of<T>(
-    database: &fleet_server::stores::postgres::Database,
+    database: &crate::stores::postgres::Database,
     act: impl FnOnce() -> T,
 ) -> T {
     database.bound_calls_by(LOST_WITHIN);
     let answered = act();
-    database.bound_calls_by(fleet_server::stores::postgres::testing::CALL_TIMEOUT);
+    database.bound_calls_by(crate::stores::postgres::testing::CALL_TIMEOUT);
     answered
 }
 
@@ -844,16 +828,16 @@ fn losing_the_answer_of<T>(
 /// once. The one call whose answer a test loses is bounded short ([`LOST_WITHIN`]).
 struct LosingAnswers {
     a: Arc<AppState>,
-    database: Arc<fleet_server::stores::postgres::Database>,
-    following: fleet_server::instance::Following,
+    database: Arc<crate::stores::postgres::Database>,
+    following: crate::instance::Following,
     _runtime: tokio::runtime::Runtime,
 }
 
 impl LosingAnswers {
-    fn on(test: &fleet_server::stores::postgres::testing::TestDatabase) -> Self {
+    fn on(test: &crate::stores::postgres::testing::TestDatabase) -> Self {
         use fleet_server::RecordStores as _;
         let database = test.shared();
-        let records = fleet_server::Records::Postgres(database.clone());
+        let records = crate::shared::Records::Postgres(database.clone());
         let revocations = Revocations::open(
             records.ledger().expect("ledger"),
             Arc::new(fleet_server::clock::SystemClock),
@@ -867,9 +851,7 @@ impl LosingAnswers {
         let a = Arc::new(
             on_postgres(
                 &database,
-                Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-                    database.clone(),
-                )),
+                Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
             )
             .with_revocations(Some(Arc::new(revocations)))
             .with_floors(Some(Arc::new(
@@ -881,10 +863,10 @@ impl LosingAnswers {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let following = {
             let _entered = runtime.enter();
-            fleet_server::instance::follow(&database, a.clone(), None)
+            crate::instance::follow(&database, a.clone(), None)
         };
         until("the first read once listening", || following.reads() > 0);
-        fleet_server::stores::postgres::testing::spare_connections(&database);
+        crate::stores::postgres::testing::spare_connections(&database);
         LosingAnswers {
             a,
             database,
@@ -897,7 +879,7 @@ impl LosingAnswers {
     /// for the read it calls for, finds `taken_up` not yet, opens the gate and waits for it.
     fn lose_the_answer_of<T: std::fmt::Debug>(
         &self,
-        gate: fleet_server::stores::postgres::testing::Gate,
+        gate: crate::stores::postgres::testing::Gate,
         act: impl FnOnce(&AppState) -> Result<T, String>,
         taken_up: impl Fn(&AppState) -> bool,
     ) {
@@ -920,7 +902,7 @@ impl LosingAnswers {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_label_whose_answer_was_lost_is_taken_up_once_it_commits() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let losing = LosingAnswers::on(&test);
@@ -948,7 +930,7 @@ fn a_label_whose_answer_was_lost_is_taken_up_once_it_commits() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_floor_whose_answer_was_lost_is_taken_up_once_it_commits() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let losing = LosingAnswers::on(&test);
@@ -978,7 +960,7 @@ fn a_floor_whose_answer_was_lost_is_taken_up_once_it_commits() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_revocation_whose_answer_was_lost_is_taken_up_once_it_commits() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let losing = LosingAnswers::on(&test);
@@ -1001,7 +983,7 @@ fn a_revocation_whose_answer_was_lost_is_taken_up_once_it_commits() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_rekey_whose_answer_was_lost_is_read_back_and_stands() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let losing = LosingAnswers::on(&test);
@@ -1072,11 +1054,11 @@ fn a_rekey_whose_answer_was_lost_is_read_back_and_stands() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_rekey_whose_read_back_failed_is_read_back_at_the_next_report() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let (losing, failing) = (hooked.losing_rekeys.clone(), hooked.failing_moved.clone());
@@ -1144,11 +1126,11 @@ fn a_rekey_whose_read_back_failed_is_read_back_at_the_next_report() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_rekey_whose_read_back_failed_is_taken_up_when_its_commit_lands() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.shared();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_moved.clone();
@@ -1157,10 +1139,10 @@ fn a_rekey_whose_read_back_failed_is_taken_up_when_its_commit_lands() {
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let following = {
         let _entered = runtime.enter();
-        fleet_server::instance::follow(&database, a.clone(), None)
+        crate::instance::follow(&database, a.clone(), None)
     };
     until("the first read once listening", || following.reads() > 0);
-    fleet_server::stores::postgres::testing::spare_connections(&database);
+    crate::stores::postgres::testing::spare_connections(&database);
     let uid = InstanceUid([0x2c; 16]);
     a.process(report(&uid, 1), Transport::WebSocket, Some(7));
     a.write_presence(LEASE_A).expect("A's batch");
@@ -1218,7 +1200,7 @@ fn a_rekey_whose_read_back_failed_is_taken_up_when_its_commit_lands() {
 /// Agent under its old identity. Answers A, the switch that fails the read backs, the old and
 /// the new identity, and what keeps the instance running.
 fn rekey_unknown_after_it_landed(
-    test: &fleet_server::stores::postgres::testing::TestDatabase,
+    test: &crate::stores::postgres::testing::TestDatabase,
 ) -> (
     Arc<AppState>,
     Arc<std::sync::atomic::AtomicBool>,
@@ -1227,7 +1209,7 @@ fn rekey_unknown_after_it_landed(
     tokio::runtime::Runtime,
 ) {
     let database = test.shared();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let (failing, reads) = (hooked.failing_moved.clone(), hooked.moved_reads.clone());
@@ -1236,10 +1218,10 @@ fn rekey_unknown_after_it_landed(
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let following = {
         let _entered = runtime.enter();
-        fleet_server::instance::follow(&database, a.clone(), None)
+        crate::instance::follow(&database, a.clone(), None)
     };
     until("the first read once listening", || following.reads() > 0);
-    fleet_server::stores::postgres::testing::spare_connections(&database);
+    crate::stores::postgres::testing::spare_connections(&database);
     let uid = InstanceUid([0x2d; 16]);
     a.process(report(&uid, 1), Transport::WebSocket, Some(7));
     a.write_presence(LEASE_A).expect("A's batch");
@@ -1283,7 +1265,7 @@ fn held_by(a: &AppState) -> Vec<String> {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_rekey_whose_read_back_fails_at_its_notification_keeps_the_agent_until_it_holds() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let (a, failing, uid, new, _runtime) = rekey_unknown_after_it_landed(&test);
@@ -1323,7 +1305,7 @@ fn a_rekey_whose_read_back_fails_at_its_notification_keeps_the_agent_until_it_ho
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_report_that_finds_the_old_row_gone_keeps_a_rekey_not_known() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let (a, failing, uid, new, _runtime) = rekey_unknown_after_it_landed(&test);
@@ -1357,7 +1339,7 @@ fn a_report_that_finds_the_old_row_gone_keeps_a_rekey_not_known() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_read_back_of_a_take_waits_for_a_take_still_in_flight() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1405,7 +1387,7 @@ fn the_read_back_of_a_take_waits_for_a_take_still_in_flight() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_batch_answered_after_a_newer_take_keeps_that_takes_count() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1443,7 +1425,7 @@ fn a_batch_answered_after_a_newer_take_keeps_that_takes_count() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_batch_names_its_instance_over_no_take_counted_since_its_own() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1486,15 +1468,13 @@ fn a_batch_names_its_instance_over_no_take_counted_since_its_own() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_agent_disconnected_under_a_lost_lease_is_flushed_at_shutdown() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let a = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let (lease, leases) = tokio::sync::watch::channel(Some(LEASE_A.to_string()));
     a.serve_under(leases);
@@ -1537,7 +1517,7 @@ fn an_agent_disconnected_under_a_lost_lease_is_flushed_at_shutdown() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_agent_taken_again_after_the_batch_read_its_row_is_read_again() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1560,7 +1540,7 @@ fn an_agent_taken_again_after_the_batch_read_its_row_is_read_again() {
 }
 
 /// Writes a live lease of `instance_id`, which the presence batches then read as live.
-fn live_lease(test: &fleet_server::stores::postgres::testing::TestDatabase, instance_id: &str) {
+fn live_lease(test: &crate::stores::postgres::testing::TestDatabase, instance_id: &str) {
     test.sql(&format!(
         "INSERT INTO leases (instance_id, host, must_be_alone, taken_at, renewed_at, expires_at) \
          VALUES ('{instance_id}', 'b', false, now(), now(), now() + interval '1 hour')"
@@ -1574,7 +1554,7 @@ fn live_lease(test: &fleet_server::stores::postgres::testing::TestDatabase, inst
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_connect_whose_take_was_not_written_is_named_by_the_next_batch() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1606,7 +1586,7 @@ fn a_connect_whose_take_was_not_written_is_named_by_the_next_batch() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_shutdown_flush_writes_an_agent_whose_take_was_not_written() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1645,7 +1625,7 @@ fn the_shutdown_flush_writes_an_agent_whose_take_was_not_written() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_shutdown_flush_of_a_lost_take_keeps_a_take_counted_since() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1680,7 +1660,7 @@ fn the_shutdown_flush_of_a_lost_take_keeps_a_take_counted_since() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn the_shutdown_flush_writes_an_agent_created_here_whose_take_was_not_written() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1716,7 +1696,7 @@ fn the_shutdown_flush_writes_an_agent_created_here_whose_take_was_not_written() 
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn the_shutdown_flush_keeps_a_newer_carriers_record_whose_take_was_not_written() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1765,7 +1745,7 @@ fn the_shutdown_flush_keeps_a_newer_carriers_record_whose_take_was_not_written()
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_report_whose_take_was_not_written_takes_no_agent_a_live_instance_holds() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1799,7 +1779,7 @@ fn a_report_whose_take_was_not_written_takes_no_agent_a_live_instance_holds() {
 
 /// The sequence number and health stored of `uid`, as text.
 fn stored_report(
-    test: &fleet_server::stores::postgres::testing::TestDatabase,
+    test: &crate::stores::postgres::testing::TestDatabase,
     uid: &InstanceUid,
 ) -> Vec<Vec<Option<String>>> {
     test.rows(&format!(
@@ -1825,7 +1805,7 @@ fn healthy_report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1889,7 +1869,7 @@ fn a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_next_report() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1922,7 +1902,7 @@ fn a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_n
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -1965,11 +1945,11 @@ fn the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_lost_take_under_an_old_lease_is_named_by_the_batch_under_the_new_one() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let losing = hooked.losing_takes.clone();
@@ -1998,7 +1978,7 @@ fn a_lost_take_under_an_old_lease_is_named_by_the_batch_under_the_new_one() {
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -2023,11 +2003,11 @@ fn a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again()
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_batch_that_meets_a_change_of_lease_keeps_the_counts_it_was_answered() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_presence = hooked.after_presence.clone();
@@ -2064,11 +2044,11 @@ fn a_batch_that_meets_a_change_of_lease_keeps_the_counts_it_was_answered() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_it() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_take = hooked.after_take.clone();
@@ -2076,9 +2056,7 @@ fn an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_
     a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
     let b = Arc::new(on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     ));
     b.serve_under(tokio::sync::watch::channel(Some(LEASE_B.to_string())).1);
     let uid = InstanceUid([0x94; 16]);
@@ -2131,11 +2109,11 @@ fn an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_take = hooked.after_take.clone();
@@ -2144,9 +2122,7 @@ fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() 
     a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
     let b = Arc::new(delivering_on(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         blobs.path(),
     ));
     aim_at_the_early_ring(&b);
@@ -2170,7 +2146,7 @@ fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() 
     }
     let created = a.process(restartable(&uid, 1), Transport::WebSocket, Some(7));
     assert_eq!(created.uid, Some(uid));
-    let stored = fleet_server::stores::postgres::PgAgentStore::new(database.clone())
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone())
         .get(&uid)
         .expect("read")
         .expect("stored");
@@ -2194,11 +2170,11 @@ fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() 
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_new_agents_record_is_held_from_its_creation_but_not_carried_before_its_report_ends() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_take = hooked.after_take.clone();
@@ -2226,20 +2202,18 @@ fn a_new_agents_record_is_held_from_its_creation_but_not_carried_before_its_repo
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_new_agents_report_the_register_refuses_leaves_no_record_held_or_stored() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let probe = hooked.probe.clone();
     let a = on_postgres(&database, Box::new(hooked));
     let b = Arc::new(on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     ));
     let uid = InstanceUid([0x99; 16]);
     let subject = fleet_server::trust::revocation::SubjectValues::default;
@@ -2278,11 +2252,11 @@ fn a_new_agents_report_the_register_refuses_leaves_no_record_held_or_stored() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_rekey = hooked.after_rekey.clone();

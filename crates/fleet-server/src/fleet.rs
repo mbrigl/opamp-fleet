@@ -37,7 +37,7 @@ use crate::trust::signing::CertificateSigner;
 mod approval;
 mod delivery;
 mod ownership;
-pub(crate) mod placement;
+mod placement;
 mod rollout;
 mod session;
 mod views;
@@ -46,6 +46,7 @@ pub use approval::{
     RENEWS_AN_UNREGISTERED_ML_DSA, RETRY_AFTER,
 };
 pub use delivery::{StoreFull, UploadReservation};
+pub use placement::place_on_host;
 pub use rollout::{DeploymentReach, PendingConfigurationView, PendingPackageView};
 pub use views::{
     AgentListing, AgentQuery, AgentView, HostAgentView, HostAgents, PackageStatusView,

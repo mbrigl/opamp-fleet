@@ -62,8 +62,8 @@ use tokio_postgres::config::SslMode;
 use tokio_postgres::NoTls;
 use tokio_postgres_rustls::MakeRustlsConnect;
 
-use crate::stores::bridge::Bridge;
-use crate::stores::sections::PostgresConfig;
+use fleet_server::stores::bridge::Bridge;
+use fleet_server::stores::sections::PostgresConfig;
 
 /// How long a connection may take to be made, at startup and while the Server runs.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -102,10 +102,12 @@ const KEEPALIVES_RETRIES: u32 = 3;
 /// How long after its last renewal a sweep's mark of a lease that is not live, or of none, is kept
 /// (SRV-state-stores-contract-pair §14). A renewal that answered was stamped by the database at
 /// most one call's bound, [`CALL_TIMEOUT`], before its answer; one call to the blob store follows,
-/// at most [`LONGEST_CALL`](crate::stores::s3::LONGEST_CALL); [`MARKS_MARGIN`] covers the waits
-/// between that call's retries and the clocks of two primaries after a failover.
+/// at most [`LONGEST_CALL`](fleet_server::stores::s3::LONGEST_CALL); [`MARKS_MARGIN`] covers the
+/// waits between that call's retries and the clocks of two primaries after a failover.
 pub(crate) const MARKS_OUTLIVE: Duration = Duration::from_secs(
-    CALL_TIMEOUT.as_secs() + crate::stores::s3::LONGEST_CALL.as_secs() + MARKS_MARGIN.as_secs(),
+    CALL_TIMEOUT.as_secs()
+        + fleet_server::stores::s3::LONGEST_CALL.as_secs()
+        + MARKS_MARGIN.as_secs(),
 );
 
 /// What [`MARKS_OUTLIVE`] adds to the time a sweep that renewed a mark may still be deleting.
@@ -270,7 +272,7 @@ impl Database {
             "database {} on {}:{}",
             config.dbname, config.host, config.port
         );
-        let password = crate::trust::sections::read_secret_file(
+        let password: zeroize::Zeroizing<String> = fleet_server::trust::sections::read_secret_file(
             "[database.postgres] password_file",
             &config.password_file,
         )?;
@@ -499,7 +501,7 @@ impl Database {
 
     /// Bounds every call from now on by `bound`: what a test that means to lose one call's answer
     /// sets for that call alone, and sets back after it.
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     pub fn bound_calls_by(&self, bound: Duration) {
         self.bound.store(
             u64::try_from(bound.as_millis()).unwrap_or(u64::MAX),
@@ -598,7 +600,7 @@ impl Database {
     /// # Errors
     /// Returns an error naming the lock when it is not had within the wait, and naming the
     /// database when it cannot be reached.
-    pub fn hold_blobs(&self) -> Result<crate::domain::blobs::BlobHold, String> {
+    pub fn hold_blobs(&self) -> Result<fleet_server::domain::blobs::BlobHold, String> {
         let wait = Duration::from_millis(self.sweep_wait.load(Ordering::SeqCst));
         self.hold_blobs_within(wait)
     }
@@ -622,7 +624,7 @@ impl Database {
     }
 
     /// What the notices after a commit of its calls go through, which a test drops or fails.
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     pub fn afterwards(&self) -> &notify::Afterwards {
         &self.afterwards
     }
@@ -651,7 +653,7 @@ impl Database {
     pub(crate) fn hold_blobs_within(
         &self,
         wait: Duration,
-    ) -> Result<crate::domain::blobs::BlobHold, String> {
+    ) -> Result<fleet_server::domain::blobs::BlobHold, String> {
         let (pg, tls) = (self.pg.clone(), self.tls.clone());
         let (counted, ended) = (self.holds_lost.clone(), self.holds_ended.clone());
         // The session waits the whole of `wait` for the lock: its `lock_timeout` is `wait`, and its
@@ -682,7 +684,7 @@ impl Database {
         let lost = lock.lost_flag();
         #[cfg(test)]
         let session = lock.client().clone();
-        let hold = crate::domain::blobs::BlobHold::of(
+        let hold = fleet_server::domain::blobs::BlobHold::of(
             Box::new(lock),
             lost,
             Some(lease::new_instance_id()?),
@@ -1215,7 +1217,7 @@ fn ca_roots(path: &Path) -> Result<rustls::RootCertStore, String> {
     let pem = std::fs::read(path).map_err(|e| named(e.to_string()))?;
     let mut roots = rustls::RootCertStore::empty();
     for certificate in hivevm_tls::certificates(&pem)
-        .map_err(|e| crate::trust::error::with_causes(&e))
+        .map_err(|e| fleet_server::trust::error::with_causes(&e))
         .map_err(|e| named(e.to_string()))?
     {
         roots.add(certificate).map_err(|e| named(e.to_string()))?;
@@ -1228,7 +1230,7 @@ fn ca_roots(path: &Path) -> Result<rustls::RootCertStore, String> {
 
 /// One connection outside the pool, its task on the current runtime: what the tests reach the
 /// database with past every adapter.
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 async fn connect(pg: &tokio_postgres::Config, tls: &Tls) -> Result<tokio_postgres::Client, String> {
     match tls {
         Tls::Rustls(tls) => {
@@ -1245,7 +1247,7 @@ async fn connect(pg: &tokio_postgres::Config, tls: &Tls) -> Result<tokio_postgre
 }
 
 /// Drives one connection until it ends, saying why when it ends in an error.
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 async fn drive<C>(connection: C)
 where
     C: Future<Output = Result<(), tokio_postgres::Error>>,
@@ -1266,7 +1268,7 @@ pub(crate) fn unsigned(value: i64) -> u64 {
     value.cast_unsigned()
 }
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 pub mod testing {
     //! The database the PostgreSQL tests run against (SRV-state-stores-contract-pair §25): the one the
     //! `FLEET_TEST_POSTGRES_*` variables name, never one the tests start. Each test works in a
@@ -1414,7 +1416,7 @@ pub mod testing {
                 user,
                 password_file: password_file.into(),
                 tls: ca_file.is_some(),
-                pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
+                pool_size: fleet_server::stores::sections::DEFAULT_POOL_SIZE,
                 ca_file,
             };
             let mut random = [0u8; 8];
@@ -1719,7 +1721,7 @@ pub mod testing {
         }
 
         fn admin_connection(&self) -> (tokio_postgres::Config, Tls) {
-            let password = crate::trust::sections::read_secret_file(
+            let password = fleet_server::trust::sections::read_secret_file(
                 "password_file",
                 &self.config.password_file,
             )
@@ -1891,7 +1893,7 @@ mod tests {
             password_file: "/nonexistent".into(),
             ca_file: None,
             tls,
-            pool_size: crate::stores::sections::DEFAULT_POOL_SIZE,
+            pool_size: fleet_server::stores::sections::DEFAULT_POOL_SIZE,
         }
     }
 
@@ -1907,7 +1909,7 @@ mod tests {
     fn pg_variables_change_neither_the_database_nor_plaintext() {
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([
-                &crate::test_support::test_path!(pg_variables_child),
+                &fleet_server::test_support::test_path!(pg_variables_child),
                 "--exact",
                 "--nocapture",
             ])
@@ -2013,7 +2015,7 @@ mod tests {
         for mode in [0o640, 0o440, 0o400] {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("chmod");
             assert_eq!(
-                crate::trust::sections::read_secret_file(
+                fleet_server::trust::sections::read_secret_file(
                     "[database.postgres] password_file",
                     &path
                 )
@@ -2256,12 +2258,13 @@ mod tests {
         )
         .expect("connect");
         let store = configs::PgConfigBackend::new(database.clone());
-        crate::domain::configs::ConfigBackend::load(&store).expect("answers while it answers");
+        fleet_server::domain::configs::ConfigBackend::load(&store)
+            .expect("answers while it answers");
 
         frozen.store(true, std::sync::atomic::Ordering::SeqCst);
         for _ in 0..2 {
             let started = std::time::Instant::now();
-            let err = crate::domain::configs::ConfigBackend::remove(&store, "base")
+            let err = fleet_server::domain::configs::ConfigBackend::remove(&store, "base")
                 .expect_err("no answer");
             assert!(
                 started.elapsed() < bound + Duration::from_secs(2),
@@ -2395,7 +2398,7 @@ mod tests {
 
     // What the tests of this module log is read back from the global subscriber of the test
     // process, since the database logs from threads of its own runtime.
-    use crate::test_support::logged;
+    use fleet_server::test_support::logged;
 
     /// A Server whose lock's connection ends while it runs notices: it logs why and refuses every
     /// call from then on, rather than writing on while a second Server may start (SRV-state-stores-contract-pair §23).
@@ -2410,7 +2413,7 @@ mod tests {
         let log = logged();
         let database = test.open();
         let store = configs::PgConfigBackend::new(database.clone());
-        crate::domain::configs::ConfigBackend::remove(&store, "base")
+        fleet_server::domain::configs::ConfigBackend::remove(&store, "base")
             .expect("writes while it holds it");
 
         test.end_the_holder_of(EXCLUSIVE_LOCK);
@@ -2422,8 +2425,8 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(20));
         }
-        let err =
-            crate::domain::configs::ConfigBackend::remove(&store, "base").expect_err("refused");
+        let err = fleet_server::domain::configs::ConfigBackend::remove(&store, "base")
+            .expect_err("refused");
         assert!(err.contains("lost its lock"), "{err}");
         assert!(err.contains(&test.config.dbname), "{err}");
         // The flag is set before the line is written, so the Server refuses at once; the line

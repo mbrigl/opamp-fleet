@@ -4,8 +4,8 @@
 
 mod os;
 
+use fleet_server::files;
 use fleet_server::program::{run, Program, SharedIn};
-use fleet_server::shared;
 
 fn main() {
     // Before any other thread starts.
@@ -14,7 +14,7 @@ fn main() {
         name: "server",
         since_boot: os::since_boot,
         echo_off: os::echo_off,
-        open: shared::open,
+        open: files::open,
         verify_audit: None,
         commands: &[],
         shared_in: Some(SharedIn {

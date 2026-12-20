@@ -15,7 +15,7 @@
 //! [`crate::stores::fs::FsAuditStore`], one chain in files that rotate by size.
 //!
 //! On PostgreSQL the record is one chain per lease (SEC-audit-records-chained), the adapter
-//! [`crate::stores::postgres::PgAuditStore`]. Each entry is marked with the lease it was
+//! `PgAuditStore` of `fleet-server-ha`. Each entry is marked with the lease it was
 //! decided under. The writer writes into the chain of the lease held now: entries decided under a
 //! lease that lapsed before they were written go into the next chain, marked `taken_under` the old
 //! one, those decided while no lease was held are marked `taken_under` `none`, and a write that
@@ -326,8 +326,8 @@ impl AuditLog {
 
     /// Counts `count` refusals of `event` past their second's allowance, as a refusal that passed
     /// every check of [`record`](Audit::record) just before the shutdown's close is counted.
-    #[cfg(test)]
-    pub(crate) fn aggregate_past_the_checks(&self, event: &str, count: u32) {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn aggregate_past_the_checks(&self, event: &str, count: u32) {
         self.refusals.lock().expect("audit refusals lock").set(
             (event.to_string(), None),
             0,
@@ -337,8 +337,8 @@ impl AuditLog {
 
     /// Queues `entry` as decided under no lease past every check of [`record`](Audit::record):
     /// what a decision that passed them just before the shutdown's close does.
-    #[cfg(test)]
-    pub(crate) fn queue_past_the_checks(&self, entry: Entry) {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn queue_past_the_checks(&self, entry: Entry) {
         self.queue(entry, Under::NoLease)
             .expect("room in the channel");
     }
@@ -468,7 +468,7 @@ impl Audit for AuditLog {
 }
 
 /// Emits a line written to the record as the `tracing` event every entry is also (SEC-audit-records-chained §6).
-pub(crate) fn emit(seq: u64, event: &str, outcome: &str, text: &str) {
+pub fn emit(seq: u64, event: &str, outcome: &str, text: &str) {
     info!(target: "audit", seq, event = %event, outcome = %outcome, "{}", text);
 }
 

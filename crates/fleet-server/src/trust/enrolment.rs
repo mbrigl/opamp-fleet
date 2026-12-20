@@ -351,13 +351,13 @@ pub enum Decision {
 pub struct Persisted {
     /// When the open window closes; absent while it is closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) window_until_ms: Option<u64>,
+    pub window_until_ms: Option<u64>,
     #[serde(default)]
-    pub(crate) requests: Vec<PersistedRequest>,
+    pub requests: Vec<PersistedRequest>,
     /// The rejected keys, each with when it was rejected: kept beyond the window, by a close and an
     /// end alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) rejected: BTreeMap<String, u64>,
+    pub rejected: BTreeMap<String, u64>,
 }
 
 impl Persisted {
@@ -374,7 +374,7 @@ impl Persisted {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PersistedRequest {
-    pub(crate) id: String,
+    pub id: String,
     arrived_ms: u64,
     key_fingerprint: String,
     requester: Requester,
@@ -382,7 +382,7 @@ pub struct PersistedRequest {
     /// The `instance_uid` the request arrived under, hex.
     instance_uid: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) decision: Option<Decision>,
+    pub decision: Option<Decision>,
 }
 
 /// What a request comes to in the store.

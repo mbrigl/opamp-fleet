@@ -226,21 +226,21 @@ impl Change {
 }
 
 /// The refusal to put in a Configuration that is not stored.
-pub(crate) fn no_configuration(configuration: &str) -> DeploymentError {
+pub fn no_configuration(configuration: &str) -> DeploymentError {
     DeploymentError::Missing(format!(
         "no configuration {configuration:?} — save it before a deployment can hold it"
     ))
 }
 
 /// The refusal to put in a Package that is not stored.
-pub(crate) fn no_package(id: &PackageId) -> DeploymentError {
+pub fn no_package(id: &PackageId) -> DeploymentError {
     DeploymentError::Missing(format!(
         "no package {id} — upload it before a deployment can offer it"
     ))
 }
 
 /// The refusal to take out a Configuration the Deployment `name` does not hold.
-pub(crate) fn not_held(name: &str, configuration: &str) -> DeploymentError {
+pub fn not_held(name: &str, configuration: &str) -> DeploymentError {
     DeploymentError::Missing(format!(
         "deployment {name:?} does not hold configuration {configuration:?}"
     ))

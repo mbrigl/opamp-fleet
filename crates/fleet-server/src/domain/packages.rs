@@ -121,7 +121,7 @@ pub(crate) fn stored_spelling_warning(
 
 /// Logs [`stored_spelling_warning`] once per process for each entry, since a store is read again
 /// on every notice.
-pub(crate) fn warn_stored_spelling(
+pub fn warn_stored_spelling(
     id: &PackageId,
     stored_os: &str,
     stored_arch: &str,
@@ -338,7 +338,7 @@ impl SignatureState {
 }
 
 /// The length of an Ed25519 signature (RFC 8032).
-pub(crate) const ED25519_SIGNATURE_LEN: usize = fleet_core::package::ED25519_SIGNATURE_LEN;
+pub const ED25519_SIGNATURE_LEN: usize = fleet_core::package::ED25519_SIGNATURE_LEN;
 
 /// The signature check's port (DEV-ports-and-adapters, PKG-signed-packages-and-delivery): whether `signature` is the operator's over
 /// `statement`. The Ed25519 adapter over `[packages] verification_key`
@@ -1649,7 +1649,7 @@ enum Deletion {
 /// delete that blob, on the clock that counts a suspend: the bound of the renewal's own call, which
 /// the time a mark outlives its renewal allows for (SRV-state-stores-contract-pair §14). The PostgreSQL adapter's
 /// bound of a call, which its tests hold equal to this.
-pub(crate) const DELETED_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
+pub const DELETED_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Says that a sweep lost the blob store's lock, or could not ask whether it still holds it,
 /// before its deletions were done (SRV-state-stores-contract-pair §14).

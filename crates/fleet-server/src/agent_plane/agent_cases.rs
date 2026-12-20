@@ -872,7 +872,7 @@ pub(crate) fn gateway_list(certificates: Vec<ListEntry>, version: Option<u64>) -
 
 /// The Gateways' list of `revocations`, as [`gateway_list`] answers it.
 #[must_use]
-pub(crate) fn gateway_list_of(revocations: &Revocations) -> (String, String) {
+pub fn gateway_list_of(revocations: &Revocations) -> (String, String) {
     let (revoked, version) = revocations.revoked_certificates_at("client");
     let certificates: Vec<ListEntry> = revoked
         .into_iter()

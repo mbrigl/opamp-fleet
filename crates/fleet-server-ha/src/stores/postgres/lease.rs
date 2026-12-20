@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use super::{client, schema, sql, Database, Exclusive, EXCLUSIVE_LOCK, MIGRATION_LOCK};
-use crate::domain::lease::OpenPlanes;
+use fleet_server::domain::lease::OpenPlanes;
 
 /// The planes every live lease serves, read in the statement that asks: the names of each lease's
 /// `planes`, which a lease of a release that records none holds as both, by the column's default
@@ -54,7 +54,7 @@ pub struct Terms {
     /// Where the lines a lease's transaction writes into a chain are exported to, where
     /// `[audit.export]` names a receiver
     /// (SEC-audit-records-chained §15).
-    pub export: Option<crate::stores::audit_export::Sink>,
+    pub export: Option<fleet_server::stores::audit_export::Sink>,
     /// The planes this instance opens, which its lease records
     /// (SRV-peer-is-host-or-certificate §26).
     pub planes: OpenPlanes,
@@ -817,7 +817,7 @@ mod tests {
         let Some(test) = TestDatabase::named() else {
             return;
         };
-        let times = crate::config::LeaseTimes {
+        let times = fleet_server::config::LeaseTimes {
             renew: Duration::from_secs(10),
             lapse: LAPSE,
         };
@@ -834,7 +834,7 @@ mod tests {
         let (taken, lines) = logged(|| {
             crate::instance::take_in_time(
                 &b,
-                &crate::clock::Elapsed::monotonic(),
+                &fleet_server::clock::Elapsed::monotonic(),
                 times,
                 "host-b",
                 new_instance_id().expect("id"),
@@ -861,7 +861,7 @@ mod tests {
         let (again, lines) = logged(|| {
             crate::instance::take_in_time(
                 &b,
-                &crate::clock::Elapsed::monotonic(),
+                &fleet_server::clock::Elapsed::monotonic(),
                 times,
                 "host-b",
                 new_instance_id().expect("id"),

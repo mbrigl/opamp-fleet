@@ -11,14 +11,13 @@ mod views;
 
 use std::sync::Arc;
 
+use crate::shared::{open_packages, Records};
+use crate::stores::postgres::{Database, PgAgentStore, PgConfigBackend, PgLedgerStore};
 use fleet_server::clock::{Elapsed, SystemClock};
 use fleet_server::config::BlobsConfig;
 use fleet_server::domain::agent_store::AgentStore;
-use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::{AppState, PackageOffering};
-use fleet_server::stores::postgres::{Database, PgAgentStore, PgConfigBackend, PgLedgerStore};
 use fleet_server::trust::revocation::Revocations;
-use fleet_server::Records;
 use hivevm_opamp::uid::InstanceUid;
 
 /// An instance on `database`, its Agent records in `agents`, and the host register on the
@@ -46,7 +45,7 @@ fn delivering_on(
     dir: &std::path::Path,
 ) -> AppState {
     let records = Records::Postgres(database.clone());
-    let (packages, _) = PackageStore::open_on(
+    let (packages, _) = open_packages(
         &records,
         Some(dir),
         &BlobsConfig::default(),

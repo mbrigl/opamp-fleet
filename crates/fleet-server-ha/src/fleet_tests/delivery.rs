@@ -16,16 +16,14 @@ use super::delivering_on;
 /// Verifies: API-lists-paged-by-cursor, PKG-signed-packages-and-delivery
 #[test]
 fn a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let dir = tempfile::tempdir().expect("blobs");
     let a = delivering_on(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
         dir.path(),
     );
     let (client, agent, other) = (
@@ -96,7 +94,7 @@ fn a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_t
     );
 
     let hooked = Hooked::new(Box::new(
-        fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
+        crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
     ));
     let whole = hooked.whole_queries.clone();
     let b = delivering_on(&database, Box::new(hooked), dir.path());

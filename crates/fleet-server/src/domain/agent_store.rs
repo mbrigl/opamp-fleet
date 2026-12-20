@@ -877,7 +877,7 @@ pub enum Transport {
     WebSocket,
 }
 impl Transport {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Transport::Http => "http",
             Transport::WebSocket => "websocket",
@@ -887,7 +887,7 @@ impl Transport {
     /// The inverse of [`as_str`](Self::as_str). Anything but `websocket` reads as HTTP: the
     /// transport is recorded for the operator and keys nothing, so an unknown spelling is not
     /// worth refusing a stored record over.
-    pub(crate) fn parse(text: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         match text {
             "websocket" => Transport::WebSocket,
             _ => Transport::Http,

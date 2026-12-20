@@ -6,11 +6,8 @@
 #[path = "../../fleet-server/src/os.rs"]
 mod os;
 
-#[cfg(test)]
-mod fleet_tests;
-
 use fleet_server::program::{run, Program};
-use fleet_server::shared;
+use fleet_server_ha::shared;
 
 fn main() {
     // Before any other thread starts.

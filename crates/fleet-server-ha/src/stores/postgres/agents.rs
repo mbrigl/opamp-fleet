@@ -1,10 +1,10 @@
 //! Agent records in PostgreSQL (SRV-state-stores-contract-pair §4 and §21): the PostgreSQL adapter
-//! behind [`AgentStore`](crate::domain::agent_store::AgentStore) — one row per Agent, its scalars
-//! as columns, the wire-typed fields as their protobuf bytes, its labels, and its assignment's
-//! Configurations in rows of their own. A rollout's revisions and assignments commit together or
-//! not at all. Each call writes the columns it names and no other, and announces in its transaction
-//! what another instance carrying the Agent takes up: a label change, a restart request, a release,
-//! a forget.
+//! behind [`AgentStore`](fleet_server::domain::agent_store::AgentStore) — one row per Agent, its
+//! scalars as columns, the wire-typed fields as their protobuf bytes, its labels, and its
+//! assignment's Configurations in rows of their own. A rollout's revisions and assignments commit
+//! together or not at all. Each call writes the columns it names and no other, and announces in its
+//! transaction what another instance carrying the Agent takes up: a label change, a restart
+//! request, a release, a forget.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -15,14 +15,14 @@ use prost::Message;
 
 use super::notify::{follow_commit, notify, will_follow};
 use super::{client, creating_client, signed, snapshot, sql, unsigned, Database};
-use crate::domain::agent_store::{
+use fleet_server::domain::agent_store::{
     AgentPage, AgentStore, Creation, Holder, PageQuery, PersistedAgent, Pin, Presence, Silenced,
     StoredAgent, Taken,
 };
-use crate::domain::agent_store::{Assignment, Transport};
-use crate::domain::changed::Changed;
-use crate::domain::configs::Pinned;
-use crate::domain::packages::PackageId;
+use fleet_server::domain::agent_store::{Assignment, Transport};
+use fleet_server::domain::changed::Changed;
+use fleet_server::domain::configs::Pinned;
+use fleet_server::domain::packages::PackageId;
 
 /// The Agents in `agents` and `agent_assignment_configurations`. The integrity queries are
 /// answered from the assignments this adapter last read or committed, as the filesystem adapter
@@ -450,7 +450,7 @@ impl AgentStore for PgAgentStore {
     fn reported_values(
         &self,
         limit: usize,
-    ) -> Result<crate::domain::agent_store::ReportedValues, String> {
+    ) -> Result<fleet_server::domain::agent_store::ReportedValues, String> {
         super::agent_page::reported_values(&self.database, limit)
     }
 
@@ -511,8 +511,8 @@ impl AgentStore for PgAgentStore {
         // The Host a Client Agent that reports its machine arrives over: what the write may find
         // to be a Gateway's it newly arrived behind.
         let over = record.host.clone().filter(|_| {
-            crate::domain::labels::is_client_agent(record.description.as_ref())
-                && crate::domain::labels::machine(record.description.as_ref()).is_some()
+            fleet_server::domain::labels::is_client_agent(record.description.as_ref())
+                && fleet_server::domain::labels::machine(record.description.as_ref()).is_some()
         });
         self.database.run(move |pool| async move {
             let client = client(&pool).await?;
@@ -1474,8 +1474,8 @@ fn derived_of(
     uid: &InstanceUid,
     record: &PersistedAgent,
 ) -> Vec<Box<dyn tokio_postgres::types::ToSql + Sync + Send>> {
-    super::agent_page::derived_params(&crate::domain::listing::derive(
-        &crate::domain::agent_store::source_of(uid, record),
+    super::agent_page::derived_params(&fleet_server::domain::listing::derive(
+        &fleet_server::domain::agent_store::source_of(uid, record),
     ))
 }
 
@@ -1698,18 +1698,18 @@ async fn insert_as(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::agent_store::tests::record;
-    use crate::domain::agent_store::Presence;
-    use crate::domain::configs::{revision_hash, Configuration, Revision};
-    use crate::stores::fs::{FsAgentStore, FsConfigBackend};
     use crate::stores::postgres::lease::Terms;
     use crate::stores::postgres::testing::TestDatabase;
     use crate::stores::postgres::Opening;
+    use fleet_server::domain::agent_store::tests::record;
+    use fleet_server::domain::agent_store::Presence;
+    use fleet_server::domain::configs::{revision_hash, Configuration, Revision};
+    use fleet_server::stores::fs::{FsAgentStore, FsConfigBackend};
 
     /// The two stores a rollout writes into, opened on one backing store.
     type Open<'a> = &'a dyn Fn() -> (
         Box<dyn AgentStore>,
-        Box<dyn crate::domain::configs::ConfigBackend>,
+        Box<dyn fleet_server::domain::configs::ConfigBackend>,
     );
 
     fn revision(body: &str) -> Revision {
@@ -1846,15 +1846,15 @@ mod tests {
         for uid in &behind {
             store.put(uid, &gatewayed).expect("put");
         }
-        let filter = crate::domain::listing::AgentFilter {
+        let filter = fleet_server::domain::listing::AgentFilter {
             arrived_over: Some("gateway".to_string()),
-            ..crate::domain::listing::AgentFilter::default()
+            ..fleet_server::domain::listing::AgentFilter::default()
         };
         let page = open()
             .0
-            .query_page(&crate::domain::agent_store::PageQuery {
+            .query_page(&fleet_server::domain::agent_store::PageQuery {
                 filter: &filter,
-                sort: crate::domain::listing::AgentSort::Name,
+                sort: fleet_server::domain::listing::AgentSort::Name,
                 descending: false,
                 after: None,
                 limit: 10,
@@ -1873,13 +1873,15 @@ mod tests {
             .all(|agent| agent.stored.record == gatewayed));
 
         // What the UI suggests: the distinct reported pairs and types, each sorted, bounded.
-        let derived: Vec<crate::domain::listing::Derived> = all(&*open().0)
+        let derived: Vec<fleet_server::domain::listing::Derived> = all(&*open().0)
             .iter()
             .map(|(uid, record)| {
-                crate::domain::listing::derive(&crate::domain::agent_store::source_of(uid, record))
+                fleet_server::domain::listing::derive(
+                    &fleet_server::domain::agent_store::source_of(uid, record),
+                )
             })
             .collect();
-        let expected = crate::domain::agent_store::ReportedValues::of(&derived, 1000);
+        let expected = fleet_server::domain::agent_store::ReportedValues::of(&derived, 1000);
         assert!(expected.pairs.len() > 1 && !expected.service_names.is_empty());
         assert_eq!(open().0.reported_values(1000).expect("values"), expected);
         let one = open().0.reported_values(1).expect("values");
@@ -3015,7 +3017,7 @@ mod tests {
     /// Verifies: API-lists-paged-by-cursor
     #[test]
     fn a_page_names_a_holder_only_while_its_lease_is_live() {
-        use crate::domain::listing::{AgentFilter, AgentSort, HolderFilter};
+        use fleet_server::domain::listing::{AgentFilter, AgentSort, HolderFilter};
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -3039,7 +3041,7 @@ mod tests {
         let host = record().host;
         let page = |filter: AgentFilter| {
             store
-                .query_page(&crate::domain::agent_store::PageQuery {
+                .query_page(&fleet_server::domain::agent_store::PageQuery {
                     filter: &filter,
                     sort: AgentSort::Name,
                     descending: false,
@@ -3159,8 +3161,8 @@ mod tests {
                     Box::new(FsConfigBackend::open(dir.path()).expect("open")),
                 )
             },
-            &|uid| crate::stores::fs::testing::refuse(&file(uid)),
-            &|uid| crate::stores::fs::testing::mend(&file(uid)),
+            &|uid| fleet_server::stores::fs::testing::refuse(&file(uid)),
+            &|uid| fleet_server::stores::fs::testing::mend(&file(uid)),
         );
         // The revisions are written first, and nothing references them (the port's contract).
         assert!(left.len() <= 1, "{left:?}");

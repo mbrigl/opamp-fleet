@@ -1,5 +1,5 @@
 //! Configurations in PostgreSQL (SRV-state-stores-contract-pair §5): the PostgreSQL adapter behind
-//! [`ConfigBackend`](crate::domain::configs::ConfigBackend) — one row per Configuration, its
+//! [`ConfigBackend`](fleet_server::domain::configs::ConfigBackend) — one row per Configuration, its
 //! retained revisions in rows of their own, each call one transaction on the rows it names
 //! (SRV-peer-is-host-or-certificate §19).
 
@@ -10,8 +10,8 @@ use super::Cached as GenericClient;
 
 use super::notify::notify;
 use super::{client, snapshot, sql, Database};
-use crate::domain::changed::Changed;
-use crate::domain::configs::{
+use fleet_server::domain::changed::Changed;
+use fleet_server::domain::configs::{
     check_type, validate_name, ConfigBackend, Configuration, Pinned, Removal, Revision,
 };
 
@@ -158,7 +158,7 @@ impl ConfigBackend for PgConfigBackend {
                 .map_err(sql)?;
             super::deployments::drop_member_rows(
                 &transaction,
-                &crate::domain::deployments::Member::Configuration(name.clone()),
+                &fleet_server::domain::deployments::Member::Configuration(name.clone()),
             )
             .await?;
             notify(&transaction, Changed::Configuration, &name).await?;
@@ -320,12 +320,12 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::agent_store::AgentStore;
-    use crate::domain::configs::revision_hash;
-    use crate::stores::fs::FsAgentStore;
-    use crate::stores::fs::FsConfigBackend;
     use crate::stores::postgres::agents::PgAgentStore;
     use crate::stores::postgres::testing::TestDatabase;
+    use fleet_server::domain::agent_store::AgentStore;
+    use fleet_server::domain::configs::revision_hash;
+    use fleet_server::stores::fs::FsAgentStore;
+    use fleet_server::stores::fs::FsConfigBackend;
 
     /// The Configurations and the Agent store whose rollouts add their revisions, on one store.
     type Open<'a> = &'a dyn Fn() -> (Box<dyn ConfigBackend>, Box<dyn AgentStore>);
@@ -370,7 +370,7 @@ mod tests {
         let (store, agents) = open();
         assert!(store.load().expect("empty").is_empty());
         let mut base = configuration("base", "v2\n", &["v1\n", "v2\n"]);
-        base.saved.role = crate::domain::configs::ROLE_SUPPLEMENTARY.to_string();
+        base.saved.role = fleet_server::domain::configs::ROLE_SUPPLEMENTARY.to_string();
         store.save("base", &base.saved).expect("save");
         release(&*agents, &pinned("base", "v1\n")).expect("release");
         release(&*agents, &pinned("base", "v2\n")).expect("release");
@@ -561,8 +561,8 @@ mod tests {
         fails_part_way(
             &FsConfigBackend::open(dir.path()).expect("open"),
             &FsAgentStore::open(dir.path()).expect("open"),
-            &|| crate::stores::fs::testing::refuse(&file),
-            &|| crate::stores::fs::testing::mend(&file),
+            &|| fleet_server::stores::fs::testing::refuse(&file),
+            &|| fleet_server::stores::fs::testing::mend(&file),
         );
     }
 
@@ -647,7 +647,7 @@ mod tests {
         // The Agent the rollout releases to, its record stored before: a release writes the
         // assignment of a record that is there.
         let agent = InstanceUid::default();
-        let mut record = crate::domain::agent_store::tests::record();
+        let mut record = fleet_server::domain::agent_store::tests::record();
         record.assignment = None;
         PgAgentStore::new(database.clone())
             .put(&agent, &record)
@@ -670,7 +670,7 @@ mod tests {
             }
         };
 
-        let mut record = crate::domain::agent_store::tests::record();
+        let mut record = fleet_server::domain::agent_store::tests::record();
         if let Some(assignment) = record.assignment.as_mut() {
             // A rollout pins only a Package that is stored, and this test stores none.
             assignment.package = None;
@@ -740,7 +740,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused() {
-        use crate::domain::agent_store::tests::record;
+        use fleet_server::domain::agent_store::tests::record;
         let Some(test) = TestDatabase::named() else {
             return;
         };

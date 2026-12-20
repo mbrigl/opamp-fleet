@@ -107,7 +107,7 @@ pub(crate) fn put_into(
 }
 
 /// Whether `version` orders below `stored` by SemVer precedence.
-pub(crate) fn below(version: &str, stored: &str) -> bool {
+pub fn below(version: &str, stored: &str) -> bool {
     fleet_core::version::precedence(version, stored) == Some(std::cmp::Ordering::Less)
 }
 

@@ -169,8 +169,8 @@ is the same database on the host and in the container. The image creates the dat
 loopback alone allows — and a `password_file` holding `fleet`, mode `0600`. The same settings run
 the PostgreSQL store's tests: `FLEET_TEST_POSTGRES_HOST=127.0.0.1 FLEET_TEST_POSTGRES_PORT=5432
 FLEET_TEST_POSTGRES_DBNAME=fleet FLEET_TEST_POSTGRES_USER=fleet
-FLEET_TEST_POSTGRES_PASSWORD_FILE=<file> cargo test -p fleet-server postgres::`; each test works in
-a schema of its own and drops it. `FLEET_TEST_POSTGRES_CA_FILE` runs them over TLS against a
+FLEET_TEST_POSTGRES_PASSWORD_FILE=<file> cargo test -p fleet-server-ha`; each test works in a
+schema of its own and drops it. `FLEET_TEST_POSTGRES_CA_FILE` runs them over TLS against a
 database whose certificate that root signs.
 
 ## Pointing this Server's Agents at it

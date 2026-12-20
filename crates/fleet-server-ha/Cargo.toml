@@ -7,7 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# No library: no crate of this workspace depends on this one (SRV-ha-server-own-crate §3).
+# The library is there for the integration tests of this crate, which run instances in their own
+# process; no crate of this workspace depends on it (SRV-ha-server-own-crate §3).
 [[bin]]
 name = "server-ha"
 path = "src/main.rs"
@@ -23,8 +24,32 @@ fleet-server = { path = "../fleet-server" }
 # Named for the feature above alone.
 hivevm-pki.workspace = true
 hivevm-tls.workspace = true
+# The order of two versions, which a floor and a package are compared by.
+fleet-core.workspace = true
 # The calls on the operating system both programs compile from one file.
 libc.workspace = true
+# The protocol's types, which the records and the lease name.
+hivevm-opamp.workspace = true
+prost.workspace = true
+# The record store in PostgreSQL (SRV-state-stores-contract-pair), over the same TLS 1.3 *ring*
+# client as the Server's other connections.
+deadpool-postgres.workspace = true
+tokio-postgres.workspace = true
+tokio-postgres-rustls.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+webpki-roots.workspace = true
+# The password of the database is held in a buffer wiped on drop
+# (SEC-client-secrets-kept-close §1).
+zeroize.workspace = true
 
 # `server` for the tests, from its one source: a crate's tests see only the programs of their own
 # crate. No release builds an example.
@@ -36,28 +61,25 @@ path = "../fleet-server/src/main.rs"
 # The tests of the fleet on PostgreSQL, with the fixtures they share with the Server's own
 # (SRV-ha-server-own-crate §9). No release build has the feature.
 fleet-server = { path = "../fleet-server", features = ["testing"] }
-hivevm-opamp.workspace = true
-prost.workspace = true
 # The bucket and the simulated fleet of the tests that run `server-ha` on PostgreSQL and S3.
-futures-util.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["client"] }
 hivevm-transport = { workspace = true, features = ["client"] }
 object_store.workspace = true
-serde_json.workspace = true
-sha2.workspace = true
 tokio-tungstenite.workspace = true
-tracing.workspace = true
 tracing-subscriber.workspace = true
 # The tests start both programs, as Clients and operators of them, on files and on PostgreSQL.
-hex.workspace = true
 hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }
 hivevm-pki = { workspace = true, features = ["post-quantum"] }
 rcgen.workspace = true
 reqwest.workspace = true
-ring.workspace = true
-rustls.workspace = true
 tempfile = "3"
-tokio.workspace = true
-tokio-postgres.workspace = true
-tokio-postgres-rustls.workspace = true
 uuid.workspace = true
+# Instances in the test process, some behind a Gateway (SRV-peer-is-host-or-certificate §21).
+axum.workspace = true
+base64.workspace = true
+fleet-agent = { path = "../fleet-agent" }
+toml.workspace = true
+x509-parser = { workspace = true, features = ["verify"] }
+# The CA key the instances share on one token.
+cryptoki.workspace = true
+time.workspace = true

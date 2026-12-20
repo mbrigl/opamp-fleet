@@ -16,15 +16,16 @@ use std::time::Duration;
 
 use fleet_server::config::{LeaseTimes, OpenPlanes, PostgresConfig};
 use fleet_server::domain::floors::PackageFloors;
-use fleet_server::stores::postgres::{Database, Migration, Opening, MIGRATIONS, UP_TO_0_8_10};
 use fleet_server::trust::enrolment::Enrolment;
 use fleet_server::trust::revocation::{CertId, Revocations};
-use fleet_server::{RecordStores as _, Records};
+use fleet_server::RecordStores as _;
+use fleet_server_ha::shared::Records;
+use fleet_server_ha::stores::postgres::{Database, Migration, Opening, MIGRATIONS, UP_TO_0_8_10};
 use hivevm_opamp::proto::{AgentCapabilities, AgentToServer};
 use hivevm_opamp::uid::InstanceUid;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
-#[path = "support/token.rs"]
+#[path = "../../fleet-server/tests/support/token.rs"]
 mod token;
 
 /// A lease short enough for a test to watch it lapse.
@@ -381,7 +382,7 @@ struct Instance {
     revocations: Arc<Revocations>,
     floors: Arc<PackageFloors>,
     enrolment: Arc<Enrolment>,
-    following: fleet_server::instance::Following,
+    following: fleet_server_ha::instance::Following,
     /// The admission throttle of the Agent plane, where it was started with one.
     throttle: Option<Arc<fleet_server::trust::throttle::Throttle>>,
     database: Arc<Database>,
@@ -494,7 +495,8 @@ impl Instance {
 
     /// Starts taking up what other instances commit, for an instance started deaf.
     fn follow(&mut self) {
-        self.following = fleet_server::instance::follow(&self.database, self.state.clone(), None);
+        self.following =
+            fleet_server_ha::instance::follow(&self.database, self.state.clone(), None);
     }
 
     /// [`follow`](Self::follow), listening through a connection of its own on `config`: what
@@ -516,7 +518,7 @@ impl Instance {
         .await
         .expect("open")
         .expect("open the listening connection's database");
-        self.following = fleet_server::instance::follow(&listening, self.state.clone(), None);
+        self.following = fleet_server_ha::instance::follow(&listening, self.state.clone(), None);
         self.listening = Some(listening);
     }
 
@@ -718,7 +720,7 @@ impl Instance {
             )
             .expect("the client CA on the token")
         });
-        let (packages, _) = fleet_server::domain::packages::PackageStore::open_on(
+        let (packages, _) = fleet_server_ha::shared::open_packages(
             &records,
             Some(blobs.unwrap_or(dir.path())),
             &toml::from_str::<fleet_server::config::BlobsConfig>("").expect("blobs"),
@@ -809,15 +811,15 @@ impl Instance {
             let clock = fleet_server::clock::Elapsed::new(move || {
                 monotonic.now() + Duration::from_nanos(suspended.load(Ordering::SeqCst))
             });
-            fleet_server::instance::Lease::take_as(
+            fleet_server_ha::instance::Lease::take_as(
                 database,
                 TIMES,
                 "test-host",
-                fleet_server::stores::postgres::new_instance_id().expect("id"),
+                fleet_server_ha::stores::postgres::new_instance_id().expect("id"),
                 clock,
-                fleet_server::stores::postgres::Terms {
+                fleet_server_ha::stores::postgres::Terms {
                     planes,
-                    ..fleet_server::stores::postgres::Terms::default()
+                    ..fleet_server_ha::stores::postgres::Terms::default()
                 },
             )
             .expect("lease")
@@ -835,13 +837,13 @@ impl Instance {
         let proof = lease.proof();
         state.answer_while(move || proof.holds());
         let following = if follows {
-            fleet_server::instance::follow(
+            fleet_server_ha::instance::follow(
                 &database,
                 state.clone(),
                 renewals.then(|| lease.list_versions()),
             )
         } else {
-            fleet_server::instance::Following::default()
+            fleet_server_ha::instance::Following::default()
         };
         let state_kept = state.clone();
         let agent_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -3613,7 +3615,7 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
 
     // Registered as an instance registers it, through a writer whose notification B takes for its
     // own and so never takes up: a notification missed.
-    let writer = fleet_server::stores::postgres::PgLedgerStore::new(b.database.clone());
+    let writer = fleet_server_ha::stores::postgres::PgLedgerStore::new(b.database.clone());
     let predecessor = old.clone();
     let registered = tokio::task::spawn_blocking(move || {
         writer.register_issued(
@@ -3678,7 +3680,7 @@ async fn a_running_instance_closes_the_chain_of_one_killed_at_its_renewal() {
             .take_lease(
                 "killed-host",
                 TIMES.lapse,
-                &fleet_server::stores::postgres::Terms::default(),
+                &fleet_server_ha::stores::postgres::Terms::default(),
             )
             .expect("lease")
             .instance_id
@@ -6829,7 +6831,7 @@ async fn an_instance_whose_lease_lapsed_while_a_newer_server_migrated_stops_at_i
     let lease = {
         let older = older.clone();
         tokio::task::spawn_blocking(move || {
-            fleet_server::instance::Lease::take(older, TIMES, "host-older", Default::default())
+            fleet_server_ha::instance::Lease::take(older, TIMES, "host-older", Default::default())
         })
         .await
         .expect("take")
@@ -6895,7 +6897,7 @@ async fn signing_record(
     ) -> Box<dyn fleet_server::domain::audit::CheckpointSource>,
 ) -> (
     Arc<fleet_server::stores::audit_log::AuditLog>,
-    fleet_server::instance::Lease,
+    fleet_server_ha::instance::Lease,
     Arc<Database>,
 ) {
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
@@ -6914,7 +6916,7 @@ async fn signing_record(
     let lease = {
         let database = database.clone();
         tokio::task::spawn_blocking(move || {
-            fleet_server::instance::Lease::take(database, TIMES, "test-host", Default::default())
+            fleet_server_ha::instance::Lease::take(database, TIMES, "test-host", Default::default())
         })
         .await
         .expect("take")
@@ -6928,7 +6930,7 @@ async fn signing_record(
         )
     };
     let audit = fleet_server::stores::audit_log::AuditLog::start_signing(
-        Box::new(fleet_server::stores::postgres::PgAuditStore::new(
+        Box::new(fleet_server_ha::stores::postgres::PgAuditStore::new(
             database.clone(),
             lease.held(),
         )),
@@ -6976,7 +6978,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     let key = test.open().key("[audit] key_label", "audit").expect("key");
     let interval = Duration::from_millis(300);
     let checkpoints = |database: Arc<Database>, held| {
-        Box::new(fleet_server::stores::postgres::Checkpoints::new(
+        Box::new(fleet_server_ha::stores::postgres::Checkpoints::new(
             database, held,
         )) as Box<dyn fleet_server::domain::audit::CheckpointSource>
     };
@@ -7073,7 +7075,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::verify_audit(
+        fleet_server_ha::stores::postgres::verify_audit(
             &Database::open(
                 &config,
                 Opening {
@@ -7103,7 +7105,7 @@ async fn one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over(
     let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::verify_audit(
+        fleet_server_ha::stores::postgres::verify_audit(
             &Database::open(
                 &config,
                 Opening {
@@ -7244,7 +7246,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     let key = test.open().key("[audit] key_label", "audit").expect("key");
     let interval = Duration::from_millis(200);
     let (audit, lease, database) = signing_record(&schema, &key, interval, |database, held| {
-        Box::new(fleet_server::stores::postgres::Checkpoints::new(
+        Box::new(fleet_server_ha::stores::postgres::Checkpoints::new(
             database, held,
         )) as Box<dyn fleet_server::domain::audit::CheckpointSource>
     })
@@ -7272,7 +7274,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     ));
     let (pruning, own_chain) = (audit.clone(), own.clone());
     tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::prune(&database, pruning, Some(own_chain), 365)
+        fleet_server_ha::stores::postgres::prune(&database, pruning, Some(own_chain), 365)
     })
     .await
     .expect("prune")
@@ -7292,7 +7294,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
     let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(&key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     let verified = tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::verify_audit(
+        fleet_server_ha::stores::postgres::verify_audit(
             &Database::open(
                 &config,
                 Opening {
@@ -7321,7 +7323,7 @@ async fn a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_af
 struct Turn {
     database: Arc<Database>,
     held: fleet_server::domain::lease::Held,
-    inner: Option<fleet_server::stores::postgres::Checkpoints>,
+    inner: Option<fleet_server_ha::stores::postgres::Checkpoints>,
     signs: Arc<std::sync::Mutex<&'static str>>,
     me: &'static str,
     /// Counts the rounds this source passed since it was not its turn, where a test names it.
@@ -7339,7 +7341,9 @@ impl fleet_server::domain::audit::CheckpointSource for Turn {
         }
         let (database, held) = (self.database.clone(), self.held.clone());
         self.inner
-            .get_or_insert_with(|| fleet_server::stores::postgres::Checkpoints::new(database, held))
+            .get_or_insert_with(|| {
+                fleet_server_ha::stores::postgres::Checkpoints::new(database, held)
+            })
             .prepare()
     }
 }
@@ -7400,11 +7404,11 @@ async fn nobody_signs(
 async fn verified_against(
     schema: &Schema,
     key: &fleet_server::trust::pkcs11::TokenKey,
-) -> fleet_server::stores::postgres::Verified {
+) -> fleet_server_ha::stores::postgres::Verified {
     let spki = fleet_server::trust::signing::CheckpointSigner::public_key_der(key);
     let (config, name) = (schema.config_on(schema.config.port), schema.name.clone());
     tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::verify_audit(
+        fleet_server_ha::stores::postgres::verify_audit(
             &Database::open(
                 &config,
                 Opening {
@@ -7459,9 +7463,9 @@ async fn prune_now(
     database: Arc<Database>,
     audit: Arc<fleet_server::stores::audit_log::AuditLog>,
     own: String,
-) -> Vec<fleet_server::stores::postgres::Pruned> {
+) -> Vec<fleet_server_ha::stores::postgres::Pruned> {
     tokio::task::spawn_blocking(move || {
-        fleet_server::stores::postgres::prune(&database, audit, Some(own), 365)
+        fleet_server_ha::stores::postgres::prune(&database, audit, Some(own), 365)
     })
     .await
     .expect("prune")
@@ -7741,7 +7745,7 @@ async fn signed_then_still(
     Arc<fleet_server::stores::audit_log::AuditLog>,
     String,
     String,
-    [fleet_server::instance::Lease; 2],
+    [fleet_server_ha::instance::Lease; 2],
 ) {
     let signs = Arc::new(std::sync::Mutex::new("a"));
     let interval = Duration::from_millis(200);

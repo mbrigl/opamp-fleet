@@ -1,7 +1,8 @@
-//! The register, the revocation list and the Hosts in PostgreSQL (SRV-state-stores-contract-pair §9 and §10): the
-//! PostgreSQL adapter behind [`LedgerStore`](crate::trust::revocation::LedgerStore) — one row per
-//! certificate the Server signed, one per revocation, one per Host. Every call is one transaction,
-//! committed before the decision it answers is.
+//! The register, the revocation list and the Hosts in PostgreSQL (SRV-state-stores-contract-pair §9
+//! and §10): the PostgreSQL adapter behind
+//! [`LedgerStore`](fleet_server::trust::revocation::LedgerStore) — one row per certificate the
+//! Server signed, one per revocation, one per Host. Every call is one transaction, committed before
+//! the decision it answers is.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -10,8 +11,8 @@ use super::Cached as GenericClient;
 
 use super::notify::{follow_commit, notify, will_follow};
 use super::{client, signed, snapshot, sql, unsigned, Database};
-use crate::domain::changed::Changed;
-use crate::trust::revocation::{
+use fleet_server::domain::changed::Changed;
+use fleet_server::trust::revocation::{
     register_full, Added, Bound, CertId, Facts, Host, HostAct, Issued, Ledger, LedgerStore,
     RegisterBounds, Registered, Revocation, CHAIN_FULL,
 };
@@ -263,7 +264,7 @@ impl LedgerStore for PgLedgerStore {
                     revoked,
                     revoked_ms: unsigned(row.get(2)),
                 };
-                let Some(wider) = crate::trust::revocation::widened(&held, &entry) else {
+                let Some(wider) = fleet_server::trust::revocation::widened(&held, &entry) else {
                     return Ok((Added::Present(held), None));
                 };
                 let revoked =
@@ -337,7 +338,7 @@ impl LedgerStore for PgLedgerStore {
     /// that row is held for the transaction: a Gateway mark committed before it is seen, and one
     /// that waits for it releases what it bound. A Host whose row is marked as a Gateway is bound
     /// none (SRV-fleet-record-agents-hosts §16), and one that holds
-    /// [`MAX_UIDS_PER_HOST`](crate::trust::revocation::MAX_UIDS_PER_HOST) bindings of other
+    /// [`MAX_UIDS_PER_HOST`](fleet_server::trust::revocation::MAX_UIDS_PER_HOST) bindings of other
     /// `instance_uid`s none more. The hold is one that conflicts with itself, so two binders of one
     /// Host wait for each other rather than both holding a share of the row they then write. The
     /// Hosts' arrays are not named (see `unbind_in`). What it binds or makes is announced after the
@@ -383,7 +384,7 @@ impl LedgerStore for PgLedgerStore {
                 .map_err(sql)?
                 .get(0);
             if usize::try_from(others).unwrap_or(usize::MAX)
-                >= crate::trust::revocation::MAX_UIDS_PER_HOST
+                >= fleet_server::trust::revocation::MAX_UIDS_PER_HOST
             {
                 return Ok(Bound::Full);
             }
@@ -526,7 +527,7 @@ impl LedgerStore for PgLedgerStore {
                     changed
                 }
                 HostAct::Gateway { host, gateway } => {
-                    let subject = serde_json::to_value(crate::trust::revocation::SubjectValues::default())
+                    let subject = serde_json::to_value(fleet_server::trust::revocation::SubjectValues::default())
                         .expect("subject values serialize");
                     // A host is known by its row, which the update holds, so a Host forgotten
                     // meanwhile is waited for and found gone, or by a register entry naming it,
@@ -1103,10 +1104,10 @@ pub(crate) async fn write_host(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stores::fs::FsLedgerStore;
     use crate::stores::postgres::testing::TestDatabase;
     use crate::stores::postgres::Opening;
-    use crate::trust::revocation::{Revoked, SubjectValues};
+    use fleet_server::stores::fs::FsLedgerStore;
+    use fleet_server::trust::revocation::{Revoked, SubjectValues};
 
     fn issued(serial: &str, predecessor: Option<&str>) -> Issued {
         Issued {
@@ -1511,13 +1512,13 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_stale_instance_cannot_register_the_renewal_of_a_revoked_certificate() {
-        use crate::trust::revocation::{Authority, Revocations, RENEWS_REVOKED};
+        use fleet_server::trust::revocation::{Authority, Revocations, RENEWS_REVOKED};
         let Some(test) = TestDatabase::named() else {
             return;
         };
         let database = test.open();
         struct Now;
-        impl crate::domain::time::Clock for Now {
+        impl fleet_server::domain::time::Clock for Now {
             fn now_ms(&self) -> u64 {
                 1
             }
@@ -1845,7 +1846,7 @@ mod tests {
     /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
     #[test]
     fn a_hosts_bound_of_agents_is_counted_in_the_database() {
-        use crate::trust::revocation::MAX_UIDS_PER_HOST;
+        use fleet_server::trust::revocation::MAX_UIDS_PER_HOST;
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1881,7 +1882,7 @@ mod tests {
     /// Verifies: SEC-enrolment-bootstrap-or-token, SRV-peer-is-host-or-certificate
     #[test]
     fn two_instances_binding_to_one_host_at_once_stop_at_the_bound() {
-        use crate::trust::revocation::MAX_UIDS_PER_HOST;
+        use fleet_server::trust::revocation::MAX_UIDS_PER_HOST;
         let Some(test) = TestDatabase::named() else {
             return;
         };
@@ -1929,16 +1930,16 @@ mod tests {
         let database = test.open();
         let moved_to = CertId::new(b"ml-dsa-ca", "00").issuer;
         let instance = || {
-            crate::trust::revocation::Revocations::open(
+            fleet_server::trust::revocation::Revocations::open(
                 Box::new(PgLedgerStore::new(database.clone())),
-                Arc::new(crate::clock::SystemClock),
+                Arc::new(fleet_server::clock::SystemClock),
                 vec![
-                    crate::trust::revocation::Authority {
+                    fleet_server::trust::revocation::Authority {
                         role: "client".into(),
                         subject: CertId::new(b"ca", "00").issuer,
                         name: "CN=ca".into(),
                     },
-                    crate::trust::revocation::Authority {
+                    fleet_server::trust::revocation::Authority {
                         role: "client".into(),
                         subject: moved_to.clone(),
                         name: "CN=ml-dsa-ca".into(),
@@ -1991,7 +1992,7 @@ mod tests {
             answers
                 .iter()
                 .any(|answer| answer.as_ref().err().map(String::as_str)
-                    == Some(crate::trust::revocation::HOST_MOVED)),
+                    == Some(fleet_server::trust::revocation::HOST_MOVED)),
             "{answers:?}"
         );
         assert_eq!(
@@ -2140,13 +2141,13 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_stale_instance_cannot_bind_an_agent_another_host_holds() {
-        use crate::trust::revocation::{bound_elsewhere, Revocations};
+        use fleet_server::trust::revocation::{bound_elsewhere, Revocations};
         let Some(test) = TestDatabase::named() else {
             return;
         };
         let database = test.open();
         struct Now;
-        impl crate::domain::time::Clock for Now {
+        impl fleet_server::domain::time::Clock for Now {
             fn now_ms(&self) -> u64 {
                 1
             }
@@ -2177,15 +2178,15 @@ mod tests {
     /// The instances on one schema, each opened over its own adapter, at a clock that never moves.
     fn instances_on(
         database: &Arc<Database>,
-    ) -> impl Fn() -> crate::trust::revocation::Revocations + '_ {
+    ) -> impl Fn() -> fleet_server::trust::revocation::Revocations + '_ {
         struct Now;
-        impl crate::domain::time::Clock for Now {
+        impl fleet_server::domain::time::Clock for Now {
             fn now_ms(&self) -> u64 {
                 1
             }
         }
         move || {
-            crate::trust::revocation::Revocations::open(
+            fleet_server::trust::revocation::Revocations::open(
                 Box::new(PgLedgerStore::new(database.clone())),
                 Arc::new(Now),
                 Vec::new(),
@@ -2207,16 +2208,16 @@ mod tests {
         };
         let database = test.open();
         struct Now;
-        impl crate::domain::time::Clock for Now {
+        impl fleet_server::domain::time::Clock for Now {
             fn now_ms(&self) -> u64 {
                 1
             }
         }
         let instance = || {
-            crate::trust::revocation::Revocations::open(
+            fleet_server::trust::revocation::Revocations::open(
                 Box::new(PgLedgerStore::new(database.clone())),
                 Arc::new(Now),
-                vec![crate::trust::revocation::Authority {
+                vec![fleet_server::trust::revocation::Authority {
                     role: "client".into(),
                     subject: CertId::new(b"ca", "00").issuer,
                     name: "CN=ca".into(),
@@ -2242,11 +2243,11 @@ mod tests {
             (Some(1), 1),
             "a revocation held already moves nothing, and keeps the version held"
         );
-        let (_, fetched) = crate::agent_plane::agent_cases::gateway_list_of(&a);
+        let (_, fetched) = fleet_server::agent_plane::agent_cases::gateway_list_of(&a);
         a.record(issued("0c", None).facts, b"\x01", None)
             .expect("a register entry");
         assert_ne!(
-            crate::agent_plane::agent_cases::gateway_list_of(&a).1,
+            fleet_server::agent_plane::agent_cases::gateway_list_of(&a).1,
             fetched,
             "a Gateway holding the ETag from before the entry is not answered 304"
         );
@@ -2298,16 +2299,16 @@ mod tests {
         };
         let database = test.open();
         struct Now;
-        impl crate::domain::time::Clock for Now {
+        impl fleet_server::domain::time::Clock for Now {
             fn now_ms(&self) -> u64 {
                 1
             }
         }
         let instance = || {
-            crate::trust::revocation::Revocations::open(
+            fleet_server::trust::revocation::Revocations::open(
                 Box::new(PgLedgerStore::new(database.clone())),
                 Arc::new(Now),
-                vec![crate::trust::revocation::Authority {
+                vec![fleet_server::trust::revocation::Authority {
                     role: "client".into(),
                     subject: CertId::new(b"ca", "00").issuer,
                     name: "CN=ca".into(),
@@ -2330,7 +2331,7 @@ mod tests {
 
         a.revoke_certificate("client", "0a")
             .expect("A revokes X, not holding X'");
-        let (before, fetched) = crate::agent_plane::agent_cases::gateway_list_of(&a);
+        let (before, fetched) = fleet_server::agent_plane::agent_cases::gateway_list_of(&a);
         assert!(
             !before.contains(r#""serial":"b""#),
             "A does not resolve X' yet: {before}"
@@ -2342,7 +2343,7 @@ mod tests {
             "A's write followed the version it held, so A holds the new one"
         );
         a.reload_ledger().expect("A takes up X'");
-        let (after, etag) = crate::agent_plane::agent_cases::gateway_list_of(&a);
+        let (after, etag) = fleet_server::agent_plane::agent_cases::gateway_list_of(&a);
         assert!(
             after.contains(r#""serial":"b""#),
             "A resolves X' now: {after}"
@@ -2354,7 +2355,7 @@ mod tests {
         );
         b.reload_ledger().expect("B takes up the revocation");
         assert_eq!(
-            crate::agent_plane::agent_cases::gateway_list_of(&b).1,
+            fleet_server::agent_plane::agent_cases::gateway_list_of(&b).1,
             etag,
             "B answers the ETag A gives once both hold the same list"
         );
@@ -2372,7 +2373,7 @@ mod tests {
     /// A clock the test sets.
     struct Set(std::sync::atomic::AtomicU64);
 
-    impl crate::domain::time::Clock for Set {
+    impl fleet_server::domain::time::Clock for Set {
         fn now_ms(&self) -> u64 {
             self.0.load(std::sync::atomic::Ordering::SeqCst)
         }
@@ -2445,10 +2446,10 @@ mod tests {
         let database = test.open();
         let clock = Arc::new(Set(std::sync::atomic::AtomicU64::new(1)));
         let instance = || {
-            crate::trust::revocation::Revocations::open(
+            fleet_server::trust::revocation::Revocations::open(
                 Box::new(PgLedgerStore::new(database.clone())),
                 clock.clone(),
-                vec![crate::trust::revocation::Authority {
+                vec![fleet_server::trust::revocation::Authority {
                     role: "client".into(),
                     subject: CertId::new(b"ca", "00").issuer,
                     name: "CN=ca".into(),
@@ -2526,7 +2527,7 @@ mod tests {
     fn follower(
         test: &TestDatabase,
     ) -> (
-        Arc<crate::trust::revocation::Revocations>,
+        Arc<fleet_server::trust::revocation::Revocations>,
         tokio::runtime::Runtime,
     ) {
         let database = Database::open(
@@ -2541,9 +2542,11 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         {
             let _entered = runtime.enter();
-            let state = crate::fleet::AppState::on(&crate::Records::Postgres(database.clone()))
-                .expect("B's state")
-                .with_revocations(Some(b.clone()));
+            let state = fleet_server::fleet::AppState::on(&crate::shared::Records::Postgres(
+                database.clone(),
+            ))
+            .expect("B's state")
+            .with_revocations(Some(b.clone()));
             crate::instance::follow(&database, Arc::new(state), None);
         }
         (b, runtime)
@@ -2583,7 +2586,9 @@ mod tests {
             .expect("a re-keyed instance_uid is free");
         assert_eq!(
             c.speaks_for("h1"),
-            crate::trust::revocation::SpeaksFor::Agents(["03", "05"].map(String::from).into()),
+            fleet_server::trust::revocation::SpeaksFor::Agents(
+                ["03", "05"].map(String::from).into()
+            ),
             "the new instance_uid is bound to the Host the old one was"
         );
         assert!(c.check_report("h2", &subject, 1_000, b"\x05").is_err());
@@ -2691,8 +2696,8 @@ mod tests {
         test: &TestDatabase,
     ) -> (
         Arc<Database>,
-        crate::trust::revocation::Revocations,
-        Arc<crate::trust::revocation::Revocations>,
+        fleet_server::trust::revocation::Revocations,
+        Arc<fleet_server::trust::revocation::Revocations>,
         tokio::runtime::Runtime,
     ) {
         let database = Database::open(
@@ -2956,7 +2961,7 @@ mod tests {
     /// Verifies: SRV-peer-is-host-or-certificate
     #[test]
     fn a_renewal_another_instance_registers_is_revoked_with_its_root_on_an_instance_that_follows() {
-        use crate::trust::revocation::Revoked;
+        use fleet_server::trust::revocation::Revoked;
         let Some(test) = TestDatabase::named() else {
             return;
         };

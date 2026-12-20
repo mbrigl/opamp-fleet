@@ -801,18 +801,13 @@ fn check_opens(data_dir: &Path, report: &mut Report) {
 fn open_every_store(data_dir: &Path) -> Result<(), String> {
     use crate::domain::audit::AuditStore as _;
     fs::open_data_dir(data_dir, true)?;
-    let records = crate::Records::Files(data_dir.to_path_buf());
+    let records = crate::FileRecords::in_dir(data_dir);
     let clock: std::sync::Arc<dyn crate::domain::time::Clock> = std::sync::Arc::new(Beginning);
     crate::trust::enrolment::Enrolment::open_on(clock.clone(), records.enrolment())?;
     crate::trust::bootstrap::BootstrapCertificates::on(None, &records, clock.clone())?;
     crate::trust::revocation::Revocations::open(records.ledger()?, clock, Vec::new())?;
     crate::domain::floors::PackageFloors::open(records.floors())?;
-    let (packages, _) = crate::domain::packages::PackageStore::open_on(
-        &records,
-        Some(data_dir),
-        &crate::config::BlobsConfig::default(),
-        crate::clock::Elapsed::monotonic(),
-    )?;
+    let packages = crate::domain::packages::PackageStore::open(data_dir.to_path_buf())?;
     crate::fleet::PackageOffering::on(&records, packages)?;
     fs::FsAuditStore::open(data_dir)?.tail()?;
     crate::fleet::AppState::on(&records)?;

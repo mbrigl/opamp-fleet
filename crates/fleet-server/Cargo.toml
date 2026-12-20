@@ -23,7 +23,7 @@ path = "src/main.rs"
 # It forwards and gates no code of this crate (SEC-post-quantum-hybrid §3).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 # For tests alone (SRV-ha-server-own-crate §9): it makes public what a test of `fleet-server-ha`
-# shares with this crate's, the fixtures of the fleet, the test database and the cases of a contract
+# shares with this crate's, the fixtures of the fleet and the cases of a contract
 # pair. Only a `[dev-dependencies]` table names it, so no release build has it.
 testing = []
 
@@ -93,10 +93,6 @@ opentelemetry-http.workspace = true
 # The form `opentelemetry-http`'s client trait is declared in, as the Client implements it; already
 # in the tree as that crate's own dependency.
 async-trait.workspace = true
-# The record store in PostgreSQL (SRV-state-stores-contract-pair), over the same TLS 1.3 *ring* client.
-tokio-postgres.workspace = true
-deadpool-postgres.workspace = true
-tokio-postgres-rustls.workspace = true
 # SEC-client-secrets-kept-close: the CA keys, the keys sealed into a PKCS#12 file, a
 # bootstrap password and a Basic password before it is verified are held in buffers wiped on drop.
 # No TLS or crypto backend comes with it (SEC-tls13-transports-bounded).
@@ -108,10 +104,6 @@ zeroize.workspace = true
 hivevm-pki = { workspace = true, features = ["post-quantum"] }
 # The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
 hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }
-# A Gateway in front of two instances in one test process
-# (SRV-peer-is-host-or-certificate §21).
-# The Client depends on the Server only for its own tests, so this is no cycle.
-fleet-agent = { path = "../fleet-agent" }
 tokio-tungstenite.workspace = true
 # The tests open their WebSockets as a Client does, through `hivevm-transport`'s `client`
 # (DEV-ten-crates-drivers-apart §29).

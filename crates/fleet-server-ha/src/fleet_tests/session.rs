@@ -22,15 +22,13 @@ use super::{delivering_on, on_postgres, released_through};
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let a = on_postgres(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
     );
     let (gateway, client, agent) = (
         InstanceUid([0xa1; 16]),
@@ -54,9 +52,7 @@ fn an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_
     let dir = tempfile::tempdir().expect("blobs");
     let b = delivering_on(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
         dir.path(),
     );
     aim_at_the_early_ring(&b);
@@ -87,7 +83,7 @@ fn an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_
 /// Verifies: SRV-state-stores-contract-pair, SRV-fleet-record-agents-hosts
 #[test]
 fn a_record_that_does_not_decode_can_be_forgotten() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -97,16 +93,14 @@ fn a_record_that_does_not_decode_can_be_forgotten() {
          VALUES ('stable', '{\"channel\": \"stable\"}')",
     );
     let uid = InstanceUid([0x84; 16]);
-    fleet_server::stores::postgres::PgAgentStore::new(database.clone())
+    crate::stores::postgres::PgAgentStore::new(database.clone())
         .put(&uid, &fleet_server::domain::agent_store::tests::record())
         .expect("put");
     test.sql("UPDATE agents SET health = '\\xff'::bytea");
     let dir = tempfile::tempdir().expect("blobs");
     let state = delivering_on(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
         dir.path(),
     );
     assert!(
@@ -134,7 +128,7 @@ fn a_record_that_does_not_decode_can_be_forgotten() {
 /// Verifies: SRV-deployments-and-pinned-rollouts, SRV-state-stores-contract-pair
 #[test]
 fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -147,7 +141,7 @@ fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
     };
     let (pinned, saved) = (body("v1\n"), body("v2\n"));
     let hash = fleet_server::domain::configs::revision_hash(&pinned);
-    let configs = fleet_server::stores::postgres::PgConfigBackend::new(database.clone());
+    let configs = crate::stores::postgres::PgConfigBackend::new(database.clone());
     configs.save("base", &pinned).expect("save");
     let uid = InstanceUid([0x83; 16]);
     let mut stored = fleet_server::domain::agent_store::tests::record();
@@ -156,7 +150,7 @@ fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
         package: None,
         configurations: BTreeMap::from([("base".to_string(), hash.clone())]),
     });
-    let agents = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+    let agents = crate::stores::postgres::PgAgentStore::new(database.clone());
     agents.put(&uid, &stored).expect("put");
     agents
         .release(
@@ -172,9 +166,7 @@ fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
 
     let state = on_postgres(
         &database,
-        Box::new(
-            fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-        ),
+        Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
     );
     let retained = |state: &AppState| {
         state
@@ -196,11 +188,11 @@ fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
 /// Verifies: SRV-fleet-record-agents-hosts
 #[test]
 fn a_rekey_whose_move_fails_keeps_the_agent_under_its_identity() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let failing = hooked.failing_rekeys.clone();
@@ -233,7 +225,7 @@ fn a_rekey_whose_move_fails_keeps_the_agent_under_its_identity() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_that_rekeyed_its_agent_does_not_start_again() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -252,7 +244,7 @@ fn a_report_that_rekeyed_its_agent_does_not_start_again() {
     };
     let revocations = Revocations::open(
         Box::new(ProbedLedger {
-            inner: Box::new(fleet_server::stores::postgres::PgLedgerStore::new(
+            inner: Box::new(crate::stores::postgres::PgLedgerStore::new(
                 database.clone(),
             )),
             probe,
@@ -263,10 +255,8 @@ fn a_report_that_rekeyed_its_agent_does_not_start_again() {
     .expect("revocations");
     let a = Arc::new(
         AppState::with_stores(
-            Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-                database.clone(),
-            )),
-            Box::new(fleet_server::stores::postgres::PgConfigBackend::new(
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
+            Box::new(crate::stores::postgres::PgConfigBackend::new(
                 database.clone(),
             )),
             Box::new(fleet_server::clock::SystemClock),
@@ -325,19 +315,17 @@ fn lock_probe(
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     // Another instance carries an Agent of the same Host, so placing this one reads it.
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let elsewhere = InstanceUid([0x90; 16]);
     b.process_presented(
@@ -351,7 +339,7 @@ fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
     *hooked.probe.lock().expect("hook lock") = Some(probe.clone());
     let revocations = Revocations::open(
         Box::new(ProbedLedger {
-            inner: Box::new(fleet_server::stores::postgres::PgLedgerStore::new(
+            inner: Box::new(crate::stores::postgres::PgLedgerStore::new(
                 database.clone(),
             )),
             probe,
@@ -363,7 +351,7 @@ fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
     let a = Arc::new(
         AppState::with_stores(
             Box::new(hooked),
-            Box::new(fleet_server::stores::postgres::PgConfigBackend::new(
+            Box::new(crate::stores::postgres::PgConfigBackend::new(
                 database.clone(),
             )),
             Box::new(fleet_server::clock::SystemClock),
@@ -412,11 +400,11 @@ fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_new_agent_forgotten_while_its_report_runs_is_created_anew() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_take = hooked.after_take.clone();
@@ -455,20 +443,18 @@ fn a_new_agent_forgotten_while_its_report_runs_is_created_anew() {
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_clear = hooked.after_clear.clone();
     let a = Arc::new(on_postgres(&database, Box::new(hooked)));
     let b = Arc::new(on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     ));
     let uid = InstanceUid([0x99; 16]);
     a.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
@@ -518,20 +504,18 @@ fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next() {
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_clear = hooked.after_clear.clone();
     let a = Arc::new(on_postgres(&database, Box::new(hooked)));
     let b = Arc::new(on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     ));
     let uid = InstanceUid([0x96; 16]);
     a.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
@@ -580,16 +564,14 @@ fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_mis
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
 #[test]
 fn a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
     let on = || {
         Arc::new(on_postgres(
             &database,
-            Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-                database.clone(),
-            )),
+            Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
         ))
     };
     let (a, b) = (on(), on());
@@ -662,20 +644,18 @@ fn a_restart_requested_through_one_instance_while_another_delivers_one_stays_unt
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_label_set_while_a_report_reads_the_record_is_not_undone() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_get = hooked.after_get.clone();
     let a = Arc::new(on_postgres(&database, Box::new(hooked)));
     let b = on_postgres(
         &database,
-        Box::new(fleet_server::stores::postgres::PgAgentStore::new(
-            database.clone(),
-        )),
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
     );
     let uid = InstanceUid([0x96; 16]);
     b.process(report(&uid, 1), Transport::Http, None);
@@ -712,11 +692,11 @@ fn a_label_set_while_a_report_reads_the_record_is_not_undone() {
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_whose_agent_leaves_memory_meanwhile_starts_again() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let after_take = hooked.after_take.clone();
@@ -755,11 +735,11 @@ fn a_report_whose_agent_leaves_memory_meanwhile_starts_again() {
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
-    let hooked = Hooked::new(Box::new(fleet_server::stores::postgres::PgAgentStore::new(
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
         database.clone(),
     )));
     let probe = hooked.probe.clone();
@@ -771,7 +751,7 @@ fn a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable() {
     let rounds = Arc::new(AtomicU64::new(0));
     {
         let (on, rounds) = (Arc::downgrade(&a), rounds.clone());
-        let other = fleet_server::stores::postgres::PgAgentStore::new(database.clone());
+        let other = crate::stores::postgres::PgAgentStore::new(database.clone());
         let gone = format!("DELETE FROM agents WHERE instance_uid = '{uid}'");
         let test = test.sql_runner();
         *probe.lock().expect("hook lock") = Some(Arc::new(move |call, _| {

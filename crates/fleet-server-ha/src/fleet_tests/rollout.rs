@@ -14,15 +14,13 @@ use super::delivering_on;
 /// an empty Deployment `stable`, and a Deployment `canary` that holds both, which B reads
 /// when it opens. What B deletes after, A holds in memory until it takes it up.
 fn holding_base_on_two_instances(
-    database: &Arc<fleet_server::stores::postgres::Database>,
+    database: &Arc<crate::stores::postgres::Database>,
     dir: &std::path::Path,
 ) -> (AppState, AppState, PackageId) {
     let on = || {
         delivering_on(
             database,
-            Box::new(
-                fleet_server::stores::postgres::PgAgentStore::open(database.clone()).expect("open"),
-            ),
+            Box::new(crate::stores::postgres::PgAgentStore::open(database.clone()).expect("open")),
             dir,
         )
     };
@@ -49,7 +47,7 @@ fn holding_base_on_two_instances(
 
 /// The member rows the database stores, as `deployment member` lines.
 fn stored_members(
-    test: &fleet_server::stores::postgres::testing::TestDatabase,
+    test: &crate::stores::postgres::testing::TestDatabase,
 ) -> Vec<Vec<Option<String>>> {
     test.rows(
         "SELECT deployment || ' ' || configuration FROM deployment_configurations UNION ALL \
@@ -64,7 +62,7 @@ fn stored_members(
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[test]
 fn a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_taken_it_up() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();
@@ -119,7 +117,7 @@ fn a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_take
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
 #[test]
 fn an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it() {
-    let Some(test) = fleet_server::stores::postgres::testing::TestDatabase::named() else {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
         return;
     };
     let database = test.open();

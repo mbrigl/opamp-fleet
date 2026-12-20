@@ -25,7 +25,7 @@
 //! them.
 
 use std::collections::VecDeque;
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -38,7 +38,7 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{AsyncMessage, NoTls, Socket};
 
 use super::{sql, Database, Tls};
-use crate::domain::changed::Changed;
+use fleet_server::domain::changed::Changed;
 
 /// The channel every instance on a schema listens on, as SQL: its name and the schema's.
 const CHANNEL: &str = "'opamp_fleet:' || coalesce(current_schema(), '')";
@@ -297,13 +297,13 @@ const FOLLOW_BOUND: Duration = Duration::from_secs(5);
 /// the next sendings fail.
 #[derive(Default)]
 pub struct Afterwards {
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     dropped: AtomicBool,
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     failing: AtomicUsize,
 }
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 impl Afterwards {
     /// Whether every notice after a commit is dropped unsent from now on.
     pub fn drop_all(&self, dropped: bool) {
@@ -367,11 +367,11 @@ async fn send_following(
     mark: String,
     afterwards: Arc<Afterwards>,
 ) {
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     if afterwards.dropped.load(Ordering::SeqCst) {
         return;
     }
-    #[cfg(not(any(test, feature = "testing")))]
+    #[cfg(not(test))]
     let _ = &afterwards;
     let mut client = Some(client);
     let mut wait = FOLLOW_RETRY_FIRST;
@@ -381,7 +381,7 @@ async fn send_following(
                 Some(client) => client,
                 None => super::client(&pool).await?,
             };
-            #[cfg(any(test, feature = "testing"))]
+            #[cfg(test)]
             if afterwards
                 .failing
                 .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
