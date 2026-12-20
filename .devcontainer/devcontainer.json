@@ -44,7 +44,11 @@
     // Rust stable toolchain (rustup + cargo, with rustfmt & clippy) — the project's language
     // toolchain (DEV-crates-cut-by-concern). The build chain needs no system protoc (API-protocol-checked-by-two-oracles uses the
     // pure-Rust protox), so no extra system packages are required here.
-    "ghcr.io/devcontainers/features/rust:1": {}
+    "ghcr.io/devcontainers/features/rust:1": {},
+    // nuc — the binary the template's git hooks hand their work to from its release v0.12.0 on.
+    // It comes ahead of those hooks, since they refuse a nuc that is too old. The Feature verifies
+    // the binary against the checksums of its release.
+    "ghcr.io/hivevm/features/nuc:0": {}
   },
 
   // System packages the base image does not carry, installed once when the container is created.
