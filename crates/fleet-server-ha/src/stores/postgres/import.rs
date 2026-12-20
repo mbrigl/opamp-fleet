@@ -11,13 +11,16 @@
 //! of its last entry are recorded for the first chain the database opens to name as its
 //! predecessor. Then the schema and every record are written in one transaction, so a copy that
 //! fails leaves the database without the Server's tables, and the new `data_dir` empty but for its
-//! `server.lock` (SRV-one-server-per-data-dir §5). The old `data_dir` is locked against a running
-//! Server where it holds a `server.lock`, and only read — no directory created, no mode changed, no
-//! file removed: it stays as the backup. Moving records back from PostgreSQL to files is not
-//! provided.
+//! `server.lock` (SRV-one-server-per-data-dir §5). Where the answer to the commit is lost, the
+//! database may hold the records, and the copy says so. The old `data_dir` is locked against a
+//! running Server where it holds a `server.lock`, and only read — no directory created, no mode
+//! changed, no file removed: it stays as the backup. Moving records back from PostgreSQL to files
+//! is not provided.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use hivevm_opamp::uid::InstanceUid;
 
@@ -178,7 +181,8 @@ pub enum Blobs<'a> {
 /// Returns an error naming what could not be read or copied, when the new `data_dir` is not empty
 /// or not outside `from`, when the database holds any of the Server's tables, when a blob does not
 /// match its name, and when a Package entry's blob is neither in the old `data_dir` nor in the
-/// bucket; the database then holds none of the Server's tables.
+/// bucket; the database then holds none of the Server's tables. An error of the commit whose
+/// outcome is not known says so, and how to tell.
 pub fn run(from: &Path, blobs: Blobs<'_>, config: &PostgresConfig) -> Result<Report, String> {
     run_in(from, blobs, config, None)
 }
@@ -381,6 +385,10 @@ fn copy(from: &Path, target: Target<'_>, database: &Database) -> Result<Report, 
 
     let lines = records.lines();
     let ours = schema::server_version();
+    // Set from the moment the commit is sent until the database refuses it: a lost connection and a
+    // call that ran out of its time leave it set.
+    let unanswered = Arc::new(AtomicBool::new(false));
+    let sent = unanswered.clone();
     database
         .run_within(IMPORT_TIMEOUT, move |pool| async move {
             let mut client = client(&pool).await?;
@@ -396,15 +404,31 @@ fn copy(from: &Path, target: Target<'_>, database: &Database) -> Result<Report, 
                     .await
                     .map_err(sql)?;
             }
-            transaction.commit().await.map_err(sql)
+            sent.store(true, Ordering::SeqCst);
+            transaction.commit().await.map_err(|e| {
+                if super::enrolment::commit_refused(&e) {
+                    sent.store(false, Ordering::SeqCst);
+                }
+                sql(e)
+            })
         })
-        .map_err(|e| match to {
-            None => format!(
+        .map_err(|e| match (unanswered.load(Ordering::SeqCst), to) {
+            (false, None) => format!(
                 "{e} — nothing was written into the database, and what was uploaded stays in \
                  the bucket; run the copy again"
             ),
-            Some(to) => format!(
+            (false, Some(to)) => format!(
                 "{e} — nothing was written into the database or into {}; run the copy again",
+                to.display()
+            ),
+            (true, None) => format!(
+                "{e} — the answer to the commit is lost, so the database holds every record or \
+                 none; run the copy again: if it then finds the Server's tables, this copy is whole"
+            ),
+            (true, Some(to)) => format!(
+                "{e} — the answer to the commit is lost, so the database holds every record or \
+                 none, and {} holds no blobs; run the copy again: if it then finds the Server's \
+                 tables, they are this copy's — empty the database and run it once more",
                 to.display()
             ),
         })?;
@@ -1487,6 +1511,87 @@ mod tests {
         drop(database);
         run_in(&old, Blobs::Files(&new), &test.config(), Some(&test.schema))
             .expect("the copy runs again into the same data_dir");
+    }
+
+    /// A copy whose commit the database made and whose answer was lost does not say that nothing
+    /// was written, and a second run finds the Server's tables, as the message says. The copied
+    /// blobs are removed as after every failure (SRV-one-server-per-data-dir §5). The database is
+    /// reached through a proxy that cuts the connection instead of passing on the first answer
+    /// after the tables are there for others to see, which is the answer to the commit.
+    /// Verifies: SRV-state-stores-contract-pair
+    #[test]
+    fn a_copy_whose_commit_answer_is_lost_does_not_say_nothing_was_written() {
+        use std::io::{Read as _, Write as _};
+        /// Shuts its connection down once dropped, by a panic too, so that neither end waits.
+        struct Cut(std::net::TcpStream);
+        impl Drop for Cut {
+            fn drop(&mut self) {
+                let _ = self.0.shutdown(std::net::Shutdown::Both);
+            }
+        }
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (old, new) = (dir.path().join("old"), dir.path().join("new"));
+        fixture(&old);
+        let committed = || {
+            !test
+                .rows("SELECT 1 FROM pg_tables WHERE schemaname = current_schema()")
+                .is_empty()
+        };
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let mut through = test.config();
+        through.port = listener.local_addr().expect("addr").port();
+        let target = (test.config().host, test.config().port);
+        let done = AtomicBool::new(false);
+        let err = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for client in listener.incoming().flatten() {
+                    if done.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let server =
+                        std::net::TcpStream::connect((target.0.as_str(), target.1)).expect("db");
+                    let (mut from_client, mut to_server) = (
+                        client.try_clone().expect("clone"),
+                        server.try_clone().expect("clone"),
+                    );
+                    scope.spawn(move || {
+                        let _ = std::io::copy(&mut from_client, &mut to_server);
+                        let _ = to_server.shutdown(std::net::Shutdown::Both);
+                    });
+                    let committed = &committed;
+                    scope.spawn(move || {
+                        let (mut from_server, mut to_client) = (Cut(server), Cut(client));
+                        let mut buf = [0u8; 16 * 1024];
+                        while let Ok(n) = from_server.0.read(&mut buf) {
+                            if n == 0 || committed() || to_client.0.write_all(&buf[..n]).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                }
+            });
+            let err = run_in(&old, Blobs::Files(&new), &through, Some(&test.schema))
+                .map(|report| report.lines);
+            done.store(true, Ordering::SeqCst);
+            // Wakes the listener, so that the scope ends.
+            let _ = std::net::TcpStream::connect(("127.0.0.1", through.port));
+            err
+        })
+        .expect_err("the answer is lost");
+        assert!(committed(), "the database made the commit");
+        assert!(err.contains("the answer to the commit is lost"), "{err}");
+        assert!(!err.contains("nothing was written"), "{err}");
+        assert!(
+            fs::is_empty(&new).expect("read"),
+            "the copied blobs are gone"
+        );
+
+        let err = run_in(&old, Blobs::Files(&new), &test.config(), Some(&test.schema))
+            .expect_err("the tables are there");
+        assert!(err.contains("already holds the Server's tables"), "{err}");
     }
 
     /// After a move from files, the first chain the database opens names the archive's last entry

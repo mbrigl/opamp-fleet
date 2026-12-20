@@ -88,6 +88,12 @@ carries a date once its tag exists.
   place in `server.toml` or `FLEET_SERVER__DATA_DIR`. Where the old one is a whole volume, as in a
   container, the new one needs a volume of its own.
 
+- **`migrate-to-postgres` no longer says that nothing was written where it cannot know**
+  ([SRV-state-stores-contract-pair §27](docs/adr/SRV-state-stores-contract-pair.md)). Where the
+  connection ended before the database answered the commit, the records could be in the database
+  while the message denied it. The message now says that the outcome is not known, how to tell, and
+  what to do. **What to do:** nothing.
+
 ## [0.8.14] - 2026-12-14
 
 ### Fixed

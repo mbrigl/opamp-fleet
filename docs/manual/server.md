@@ -951,6 +951,10 @@ server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 - It copies rather than moves: the old `data_dir` stays as the backup. It prints what it copied,
   and exits non-zero when it could not copy all of it, leaving the database without the Server's
   tables and the new `data_dir` empty but for `server.lock`: run it again on the same directory.
+- Where the connection to the database ends before the last step is answered, the copy says that
+  this answer is lost: the database then holds every record or none. Run the same command again. If
+  it refuses, naming the Server's tables, they are from the first run. With S3 that copy is whole.
+  With a new `data_dir`, whose artifacts the copy removed, empty the database and run it once more.
 
 Then set `data_dir` to the new directory and `[database] store = "postgres"`, and start `server-ha`;
 `server` refuses this configuration. With S3 there is no new `data_dir`: the `server.toml` the copy
