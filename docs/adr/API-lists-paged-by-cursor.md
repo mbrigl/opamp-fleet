@@ -288,9 +288,10 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
   (clause 4).
 - `pages_follow_each_other_in_a_stable_order` in `crates/fleet-server/src/domain/listing.rs` pages
   without a gap or a repeat in either direction, ties broken by the tiebreak (clause 5).
-- `the_list_of_agents_filters_sorts_and_pages_on_the_filesystem` and
+- `the_list_of_agents_filters_sorts_and_pages_on_the_filesystem` in
+  `crates/fleet-server/src/fleet/views.rs` and
   `the_list_of_agents_filters_sorts_and_pages_alike_on_postgres` in
-  `crates/fleet-server/src/fleet/views.rs` hold `q`, `selector`, `connected`, `stale`,
+  `crates/fleet-server-ha/src/fleet_tests/views.rs` hold `q`, `selector`, `connected`, `stale`,
   `service_name` and every `sort` key to the same answer on both stores (clauses 5, 6, 8). The
   PostgreSQL test also covers:
   - a row the release before wrote without its derived columns, derived again before it is read;
@@ -318,5 +319,5 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
 - `a_stored_label_in_the_supervisors_space_matches_nothing_in_the_list` holds a `selector` and the
   inherited Labels to the Labels the list may match (clause 6).
 - `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet` in
-  `crates/fleet-server/src/fleet/delivery.rs` reads, through `query_page` filtered on a Gateway's
-  Host, the Agents that arrived over it and no other (clause 9).
+  `crates/fleet-server-ha/src/fleet_tests/delivery.rs` reads, through `query_page` filtered on a
+  Gateway's Host, the Agents that arrived over it and no other (clause 9).

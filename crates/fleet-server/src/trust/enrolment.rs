@@ -1417,12 +1417,13 @@ impl Enrolment {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "testing"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub(crate) struct Manual(pub(crate) AtomicU64);
+    pub struct Manual(pub AtomicU64);
 
     impl Clock for Manual {
         fn now_ms(&self) -> u64 {
@@ -1430,7 +1431,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) struct Echo;
+    pub struct Echo;
 
     impl CertificateSigner for Echo {
         fn sign(
@@ -1484,7 +1485,7 @@ pub(crate) mod tests {
         (Enrolment::new(clock.clone()), clock)
     }
 
-    pub(crate) fn request(key: &str) -> Request {
+    pub fn request(key: &str) -> Request {
         Request {
             csr_pem: format!("csr-{key}"),
             subject: "CN=edge-01".to_string(),
@@ -1495,13 +1496,13 @@ pub(crate) mod tests {
 
     /// Records each signature through its closure and keeps no register, as a Server without one:
     /// nothing is prepared, registered or taken up, and what was not decided is counted.
-    pub(crate) struct Recording<F> {
-        pub(crate) record: F,
-        pub(crate) undecided: std::sync::Mutex<Vec<(String, Undecided)>>,
+    pub struct Recording<F> {
+        pub record: F,
+        pub undecided: std::sync::Mutex<Vec<(String, Undecided)>>,
     }
 
     impl<F> Recording<F> {
-        pub(crate) fn new(record: F) -> Self {
+        pub fn new(record: F) -> Self {
             Recording {
                 record,
                 undecided: std::sync::Mutex::new(Vec::new()),
@@ -1511,15 +1512,15 @@ pub(crate) mod tests {
 
     /// Prepares an approval's register entry and Host on `revocations`, writes and takes them up
     /// as the Server does, and counts what it signed, took up and left undecided.
-    pub(crate) struct Registering<'a> {
-        pub(crate) revocations: &'a crate::trust::revocation::Revocations,
-        pub(crate) signed: std::sync::Mutex<Vec<String>>,
-        pub(crate) committed: std::sync::Mutex<Vec<String>>,
-        pub(crate) undecided: std::sync::Mutex<Vec<(String, String, Undecided)>>,
+    pub struct Registering<'a> {
+        pub revocations: &'a crate::trust::revocation::Revocations,
+        pub signed: std::sync::Mutex<Vec<String>>,
+        pub committed: std::sync::Mutex<Vec<String>>,
+        pub undecided: std::sync::Mutex<Vec<(String, String, Undecided)>>,
     }
 
     impl<'a> Registering<'a> {
-        pub(crate) fn on(revocations: &'a crate::trust::revocation::Revocations) -> Self {
+        pub fn on(revocations: &'a crate::trust::revocation::Revocations) -> Self {
             Registering {
                 revocations,
                 signed: std::sync::Mutex::new(Vec::new()),
@@ -1573,7 +1574,7 @@ pub(crate) mod tests {
 
     /// Signs each request with a serial of its own, counting from 1, for the host it is asked for.
     #[derive(Default)]
-    pub(crate) struct Counting(pub(crate) AtomicU64);
+    pub struct Counting(pub AtomicU64);
 
     impl CertificateSigner for Counting {
         fn sign(
@@ -1624,10 +1625,10 @@ pub(crate) mod tests {
     }
 
     /// What a test records of a signature: nothing, or a refusal.
-    pub(crate) type Record = fn(&Signed, &[u8], Option<&CertId>) -> Result<(), DecisionError>;
+    pub type Record = fn(&Signed, &[u8], Option<&CertId>) -> Result<(), DecisionError>;
 
     /// A [`Recording`] that records nothing and refuses nothing.
-    pub(crate) fn kept() -> Recording<Record> {
+    pub fn kept() -> Recording<Record> {
         Recording::new(|_, _, _| Ok(()))
     }
 
@@ -1658,7 +1659,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn by_bootstrap() -> BootstrapRequester {
+    pub fn by_bootstrap() -> BootstrapRequester {
         BootstrapRequester {
             bootstrap_subject: "CN=bootstrap".to_string(),
             carried: Ok(SubjectValues::default()),
@@ -1669,7 +1670,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn requester() -> Requester {
+    pub fn requester() -> Requester {
         Requester::Bootstrap(by_bootstrap())
     }
 
@@ -2512,7 +2513,7 @@ pub(crate) mod tests {
     }
 
     /// A key as a request's id is one: 64 lowercase hexadecimal digits.
-    pub(crate) fn key(n: u8) -> String {
+    pub fn key(n: u8) -> String {
         format!("{n:02x}").repeat(32)
     }
 
@@ -2526,7 +2527,7 @@ pub(crate) mod tests {
     /// or ran out, a request is answered as rejected and not listed; an id the queue does not hold
     /// is rejected with the window closed, and its request is refused when it arrives. Another key
     /// still enrols. `clock` is the clock the instances share.
-    pub(crate) fn a_rejected_key_stays_refused(open: &dyn Fn() -> Enrolment, clock: &Manual) {
+    pub fn a_rejected_key_stays_refused(open: &dyn Fn() -> Enrolment, clock: &Manual) {
         let a = open();
         a.open(600).expect("window");
         let b = open();

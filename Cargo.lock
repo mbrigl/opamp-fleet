@@ -1288,9 +1288,11 @@ version = "0.8.15"
 dependencies = [
  "fleet-server",
  "hex",
+ "hivevm-opamp",
  "hivevm-pki",
  "hivevm-tls",
  "libc",
+ "prost",
  "rcgen",
  "reqwest",
  "ring",

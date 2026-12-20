@@ -382,20 +382,20 @@ fn rename_into_place(temp: &Path, path: &Path) -> Result<(), String> {
     std::fs::rename(temp, path).map_err(|e| format!("cannot persist {}: {e}", path.display()))
 }
 
-#[cfg(test)]
-pub(crate) mod testing {
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
     //! The failure the "fails part-way" tests inject into a filesystem adapter.
 
     use std::path::Path;
 
     /// Makes every write of the document `path` fail: a directory stands where its temporary
     /// file goes ([`replace`](super::replace)). [`mend`] takes it away.
-    pub(crate) fn refuse(path: &Path) {
+    pub fn refuse(path: &Path) {
         std::fs::create_dir(super::temp_of(path)).expect("stand in the way of the write");
     }
 
     /// Takes away what [`refuse`] put beside `path`.
-    pub(crate) fn mend(path: &Path) {
+    pub fn mend(path: &Path) {
         std::fs::remove_dir(super::temp_of(path)).expect("clear the way");
     }
 }

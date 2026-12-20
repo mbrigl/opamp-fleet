@@ -137,8 +137,9 @@ pub fn shipped(text: &str) -> syn::Result<syn::File> {
     Ok(file)
 }
 
-/// Whether `attrs` hold a `cfg` that cannot hold without `test`: `cfg(test)` and
-/// `cfg(all(test, unix))` do, `cfg(not(test))` and `cfg(any(test, unix))` do not.
+/// Whether `attrs` hold a `cfg` that cannot hold without `test`: `cfg(test)`,
+/// `cfg(all(test, unix))` and `cfg(any(test, feature = "testing"))` do, `cfg(not(test))` and
+/// `cfg(any(test, unix))` do not.
 fn test_only(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg")
@@ -150,11 +151,18 @@ fn test_only(attrs: &[Attribute]) -> bool {
 
 /// Whether the `cfg` predicate holds in a build without `test`: `Some(false)` where it cannot,
 /// `None` where it depends on what else the build sets, such as `unix` or a feature, or where it
-/// is no predicate, such as a macro's `$m`.
+/// is no predicate, such as a macro's `$m`. The feature `testing` is as `test`: only development
+/// dependencies turn it on, so no shipped build has it (SRV-ha-server-own-crate §9).
 fn holds_without_test(predicate: &Meta) -> Option<bool> {
     match predicate {
         Meta::Path(path) => path.is_ident("test").then_some(false),
-        Meta::NameValue(_) => None,
+        Meta::NameValue(pair) => {
+            let testing = matches!(&pair.value, Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(name),
+                ..
+            }) if name.value() == "testing");
+            (pair.path.is_ident("feature") && testing).then_some(false)
+        }
         Meta::List(list) => {
             let values: Vec<Option<bool>> = Punctuated::<Meta, Token![,]>::parse_terminated
                 .parse2(list.tokens.clone())

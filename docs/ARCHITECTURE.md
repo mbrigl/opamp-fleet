@@ -506,9 +506,14 @@ role nowhere and the test does not exempt it.
      forget — is the core module `fleet::session`, behind the same `AppState` entry points. What
      the protocol decides of a report in that round is `hivevm_opamp::server::protocol`'s.
 
-  The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
-  context imports by name what it takes from the root, from its siblings and from the crate;
-  `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its production code.
+  The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. The
+  tests of the fleet that open a database stand in `fleet-server-ha` and take these helpers, the
+  test database and the cases of a contract pair through the feature `testing` of `fleet-server`,
+  which only development dependencies turn on
+  ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)); those of `fleet::ownership` still
+  stand beside it. Each context imports by name what it takes from the root, from its siblings and
+  from the crate; `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its
+  production code.
 - **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
   the modules its root declares, and each naming only the groups ranked below it
   ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:

@@ -758,11 +758,12 @@ pub trait AgentStore: Send + Sync {
     fn referenced_revisions(&self, name: &str) -> BTreeSet<String>;
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "testing"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
-    pub(crate) fn record() -> PersistedAgent {
+    pub fn record() -> PersistedAgent {
         PersistedAgent {
             sequence_num: 7,
             capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,

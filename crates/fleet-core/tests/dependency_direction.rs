@@ -484,7 +484,20 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     // The program `server-ha` (SRV-ha-server-own-crate §2): its entry alone, for now.
-    ("fleet-server-ha", &[("main", Root)]),
+    (
+        "fleet-server-ha",
+        &[
+            ("main", Root),
+            // Test-only: the tests of the fleet that open a database
+            // (SRV-ha-server-own-crate §9).
+            ("fleet_tests", Adapter),
+            ("fleet_tests::delivery", Adapter),
+            ("fleet_tests::placement", Adapter),
+            ("fleet_tests::rollout", Adapter),
+            ("fleet_tests::session", Adapter),
+            ("fleet_tests::views", Adapter),
+        ],
+    ),
     (
         "fleet-tools",
         &[
@@ -1335,6 +1348,32 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
         "test_support",
         "fixtures the Server's tests share; built for tests alone",
     ),
+    (
+        "fleet-server-ha",
+        "fleet_tests",
+        "the tests of the fleet on PostgreSQL; built for tests alone",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::delivery",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::placement",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::rollout",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::session",
+        "as `fleet_tests`",
+    ),
+    ("fleet-server-ha", "fleet_tests::views", "as `fleet_tests`"),
 ];
 
 /// The spans of `text` that stand in backticks.
@@ -1771,6 +1810,121 @@ fn the_ha_server_rule_finds_it_in_each_dependency_table() {
             "crates/fleet-agent/Cargo.toml: [build-dependencies] names fleet-server-ha",
             "crates/fleet-agent/Cargo.toml: [dev-dependencies] names fleet-server-ha",
             "crates/fleet-agent/Cargo.toml: [target.cfg(unix).dependencies] names fleet-server-ha",
+        ]
+    );
+}
+
+/// The feature of `fleet-server` that only tests turn on (SRV-ha-server-own-crate §9).
+const TESTING: &str = "testing";
+
+/// What turns the feature [`TESTING`] of `fleet-server` on in the manifest at `path` other than a
+/// development dependency: a normal or build dependency, at the top or for a target, an entry of
+/// the workspace, which a normal dependency inherits, or a feature that names it, `default` among
+/// them.
+fn turns_testing_on(path: &str, manifest: &toml::Table) -> Vec<String> {
+    let asks = |entry: &toml::Value| {
+        entry
+            .get("features")
+            .and_then(toml::Value::as_array)
+            .is_some_and(|on| on.iter().any(|f| f.as_str() == Some(TESTING)))
+    };
+    let mut tables = vec![(String::new(), manifest)];
+    if let Some(workspace) = manifest.get("workspace").and_then(toml::Value::as_table) {
+        tables.push(("workspace.".to_owned(), workspace));
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (prefix, table) in tables {
+        for kind in ["dependencies", "build-dependencies"] {
+            for (name, entry) in table
+                .get(kind)
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flatten()
+            {
+                if asks(entry) {
+                    found.push(format!(
+                        "{path}: [{prefix}{kind}] {name} turns on {TESTING}"
+                    ));
+                }
+            }
+        }
+    }
+    let features = manifest.get("features").and_then(toml::Value::as_table);
+    for (feature, named) in features.into_iter().flatten() {
+        for name in named.as_array().into_iter().flatten() {
+            let name = name.as_str().unwrap_or_default();
+            if name == TESTING || name.ends_with(&format!("/{TESTING}")) {
+                found.push(format!("{path}: the feature {feature} turns on {name}"));
+            }
+        }
+    }
+    found
+}
+
+/// The feature that shows tests the fleet's fixtures is turned on by development dependencies
+/// alone, and Cargo's resolver keeps those out of a build of a program: so neither program has it.
+///
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn only_development_dependencies_turn_the_testing_feature_on() {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    // Resolver 1 gives a program the features of its development dependencies.
+    assert_ne!(
+        root["workspace"]["resolver"].as_str().expect("a resolver"),
+        "1"
+    );
+    let mut found = turns_testing_on("Cargo.toml", &root);
+    let mut members = workspace_packages();
+    members.insert("../fuzz".to_owned());
+    for member in members {
+        let path = format!("crates/{member}/Cargo.toml");
+        let manifest = read_manifest(crates_dir().join("..").join(&path));
+        if member == "fleet-server" {
+            assert!(
+                manifest["features"].get(TESTING).is_some(),
+                "fleet-server has the feature this test is about"
+            );
+        }
+        found.extend(turns_testing_on(&path, &manifest));
+    }
+    assert!(
+        found.is_empty(),
+        "the feature {TESTING} is for tests alone (SRV-ha-server-own-crate §9): {found:#?}"
+    );
+}
+
+/// The check the test above stands on finds the feature in a normal and a build dependency, for a
+/// target, in an entry of the workspace and in another feature, and not in a development
+/// dependency.
+#[test]
+fn the_testing_rule_finds_what_turns_the_feature_on_in_a_program() {
+    let manifest: toml::Table = "[features]\ntesting = []\ndefault = [\"testing\"]\n\
+         all = [\"fleet-server/testing\"]\n\
+         [dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [build-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [dev-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [target.'cfg(unix)'.dependencies]\ns = { path = \"x\", features = [\"testing\"] }\n\
+         [workspace.dependencies]\nw = { path = \"x\", features = [\"testing\"] }\n"
+        .parse()
+        .expect("the manifest parses");
+    let mut found = turns_testing_on("m", &manifest);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "m: [build-dependencies] fleet-server turns on testing",
+            "m: [dependencies] fleet-server turns on testing",
+            "m: [target.cfg(unix).dependencies] s turns on testing",
+            "m: [workspace.dependencies] w turns on testing",
+            "m: the feature all turns on fleet-server/testing",
+            "m: the feature default turns on testing",
         ]
     );
 }

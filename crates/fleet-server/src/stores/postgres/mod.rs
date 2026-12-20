@@ -49,8 +49,6 @@ pub use lease::{new_instance_id, Terms};
 pub use ledger::PgLedgerStore;
 pub use notify::{Heard, Notice};
 pub use packages::PgPackageBackend;
-#[cfg(test)]
-pub(crate) use schema::stamp;
 pub use schema::{server_version, Migration, MIGRATIONS, UP_TO_0_8_10};
 
 use std::future::Future;
@@ -623,8 +621,8 @@ impl Database {
     }
 
     /// What the notices after a commit of its calls go through, which a test drops or fails.
-    #[cfg(test)]
-    pub(crate) fn afterwards(&self) -> &notify::Afterwards {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn afterwards(&self) -> &notify::Afterwards {
         &self.afterwards
     }
 
@@ -1229,7 +1227,7 @@ fn ca_roots(path: &Path) -> Result<rustls::RootCertStore, String> {
 
 /// One connection outside the pool, its task on the current runtime: what the tests reach the
 /// database with past every adapter.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 async fn connect(pg: &tokio_postgres::Config, tls: &Tls) -> Result<tokio_postgres::Client, String> {
     match tls {
         Tls::Rustls(tls) => {
@@ -1246,7 +1244,7 @@ async fn connect(pg: &tokio_postgres::Config, tls: &Tls) -> Result<tokio_postgre
 }
 
 /// Drives one connection until it ends, saying why when it ends in an error.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 async fn drive<C>(connection: C)
 where
     C: Future<Output = Result<(), tokio_postgres::Error>>,
@@ -1267,8 +1265,8 @@ pub(crate) fn unsigned(value: i64) -> u64 {
     value.cast_unsigned()
 }
 
-#[cfg(test)]
-pub(crate) mod testing {
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
     //! The database the PostgreSQL tests run against (SRV-state-stores-contract-pair §25): the one the
     //! `FLEET_TEST_POSTGRES_*` variables name, never one the tests start. Each test works in a
     //! schema of its own and drops it afterwards.
@@ -1277,10 +1275,13 @@ pub(crate) mod testing {
 
     use super::*;
 
+    /// The digest a row of `agents` holds of the columns its derived ones come from, as SQL.
+    pub const STAMP: &str = super::schema::stamp!();
+
     /// One test's schema in the named database, dropped with it.
-    pub(crate) struct TestDatabase {
-        pub(crate) config: PostgresConfig,
-        pub(crate) schema: String,
+    pub struct TestDatabase {
+        pub config: PostgresConfig,
+        pub schema: String,
         /// Released once the schema is dropped.
         _slot: Slot,
     }
@@ -1367,7 +1368,7 @@ pub(crate) mod testing {
         /// The database the variables name, in a fresh schema; `None`, said aloud, where none is
         /// named. `FLEET_TEST_POSTGRES_CA_FILE` asks for TLS against that root; without it, the
         /// connection is plaintext, which the configuration allows to a loopback IP literal alone.
-        pub(crate) fn named() -> Option<Self> {
+        pub fn named() -> Option<Self> {
             let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
             let (Some(host), Some(dbname), Some(user), Some(password_file)) = (
                 variable("FLEET_TEST_POSTGRES_HOST"),
@@ -1408,7 +1409,7 @@ pub(crate) mod testing {
         }
 
         /// The settings again, as a second Server start would read them.
-        pub(crate) fn config(&self) -> PostgresConfig {
+        pub fn config(&self) -> PostgresConfig {
             PostgresConfig {
                 host: self.config.host.clone(),
                 port: self.config.port,
@@ -1422,7 +1423,7 @@ pub(crate) mod testing {
         }
 
         /// A Server's database in this schema, its schema applied.
-        pub(crate) fn open(&self) -> Arc<Database> {
+        pub fn open(&self) -> Arc<Database> {
             Database::open(
                 &self.config,
                 Opening {
@@ -1435,14 +1436,14 @@ pub(crate) mod testing {
         }
 
         /// Runs `statements` in this schema, past every adapter.
-        pub(crate) fn sql(&self, statements: &str) {
+        pub fn sql(&self, statements: &str) {
             self.admin(&format!("SET search_path = {};\n{statements}", self.schema));
         }
 
         /// Adds back the columns of the contract pair, which migration 20 dropped, as every
         /// release before it left them: a test of a migration that moved them out starts from
         /// such a database.
-        pub(crate) fn with_the_contract_pair(&self) {
+        pub fn with_the_contract_pair(&self) {
             self.sql(
                 "ALTER TABLE deployments ADD COLUMN packages json NOT NULL DEFAULT '[]', \
                  ADD COLUMN configurations text[] NOT NULL DEFAULT '{}'; \
@@ -1451,7 +1452,7 @@ pub(crate) mod testing {
         }
 
         /// What [`sql`](Self::sql) runs, as a function another thread or a store's hook may own.
-        pub(crate) fn sql_runner(&self) -> impl Fn(&str) + Send + Sync + 'static {
+        pub fn sql_runner(&self) -> impl Fn(&str) + Send + Sync + 'static {
             let (pg, tls) = self.admin_connection();
             let schema = self.schema.clone();
             move |statements: &str| {
@@ -1470,7 +1471,7 @@ pub(crate) mod testing {
         /// Makes every insert or update of `table` whose new row meets `condition` fail, as a
         /// write the database refuses part-way through a call: the failure the "fails part-way"
         /// tests inject. [`mend`](Self::mend) takes it away.
-        pub(crate) fn refuse(&self, table: &str, condition: &str) {
+        pub fn refuse(&self, table: &str, condition: &str) {
             self.sql(&format!(
                 "CREATE OR REPLACE FUNCTION fleet_test_refuse() RETURNS trigger \
                  LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$; \
@@ -1480,7 +1481,7 @@ pub(crate) mod testing {
         }
 
         /// Takes away what [`refuse`](Self::refuse) put on `table`.
-        pub(crate) fn mend(&self, table: &str) {
+        pub fn mend(&self, table: &str) {
             self.sql(&format!("DROP TRIGGER fleet_test_refuse ON {table}"));
         }
 
@@ -1488,7 +1489,7 @@ pub(crate) mod testing {
         /// `table` fail, after every statement of theirs succeeded: a deferred constraint trigger
         /// that raises at the commit, as a commit the database refuses at its end. The count is a
         /// sequence, which a rollback does not take back.
-        pub(crate) fn fail_commits(&self, table: &str, times: u32) {
+        pub fn fail_commits(&self, table: &str, times: u32) {
             let schema = &self.schema;
             self.sql(&format!(
                 "CREATE SEQUENCE fleet_test_commits; \
@@ -1504,7 +1505,7 @@ pub(crate) mod testing {
         }
 
         /// The rows `query` answers in this schema, each column as text.
-        pub(crate) fn rows(&self, query: &str) -> Vec<Vec<Option<String>>> {
+        pub fn rows(&self, query: &str) -> Vec<Vec<Option<String>>> {
             let (pg, tls) = self.admin_connection();
             let query = format!("SET search_path = {};", self.schema) + query;
             Bridge::new("records-test")
@@ -1533,7 +1534,7 @@ pub(crate) mod testing {
         /// opens: a rollout then holds what it holds until its commit for as long as the test
         /// needs. Advisory locks span the database, every test's schema, so each test names a
         /// `key` of its own.
-        pub(crate) fn hold_assignment_writes(&self, key: i64) -> Gate {
+        pub fn hold_assignment_writes(&self, key: i64) -> Gate {
             self.sql(&format!(
                 "CREATE FUNCTION fleet_test_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
                      PERFORM pg_advisory_lock_shared({key}); \
@@ -1545,7 +1546,7 @@ pub(crate) mod testing {
         }
 
         /// Stores an empty Deployment of each of `names`: what a rollout through it needs stored.
-        pub(crate) fn store_deployments(&self, names: &[&str]) {
+        pub fn store_deployments(&self, names: &[&str]) {
             for name in names {
                 self.sql(&format!(
                     "INSERT INTO deployments (name, selector) \
@@ -1555,7 +1556,7 @@ pub(crate) mod testing {
         }
 
         /// Whether a session waits for the blob store's lock of this schema.
-        pub(crate) fn waits_for_the_blob_lock(&self) -> bool {
+        pub fn waits_for_the_blob_lock(&self) -> bool {
             !self
                 .rows(&format!(
                     "SELECT 1 FROM pg_locks, (SELECT {} AS key) k \
@@ -1571,7 +1572,7 @@ pub(crate) mod testing {
         /// lets go of it as it is dropped, but one whose let-go the database did not answer in
         /// time only when the database has ended its session: what a test waits for before an
         /// instance that shares the database opens, which the held lock would refuse.
-        pub(crate) fn wait_until_none_holds_it_alone(&self) {
+        pub fn wait_until_none_holds_it_alone(&self) {
             self.once(&format!(
                 "SELECT 'free' WHERE NOT EXISTS (SELECT 1 FROM pg_locks, (SELECT {} AS key) k \
                  WHERE locktype = 'advisory' AND granted AND mode = 'ExclusiveLock' \
@@ -1584,7 +1585,7 @@ pub(crate) mod testing {
 
         /// An instance's database that shares this schema, opened once no session holds the
         /// schema alone ([`wait_until_none_holds_it_alone`](Self::wait_until_none_holds_it_alone)).
-        pub(crate) fn shared(&self) -> Arc<Database> {
+        pub fn shared(&self) -> Arc<Database> {
             self.wait_until_none_holds_it_alone();
             Database::open(
                 &self.config,
@@ -1600,7 +1601,7 @@ pub(crate) mod testing {
         /// can lose its answer while the commit it sent is held.
         /// The schema is applied first on a handle of the usual bound, so a database slowed by the
         /// tests beside this one does not fail the migration on the short bound.
-        pub(crate) fn shared_within(&self, bound: std::time::Duration) -> Arc<Database> {
+        pub fn shared_within(&self, bound: std::time::Duration) -> Arc<Database> {
             drop(self.shared());
             Database::open(
                 &self.config,
@@ -1619,7 +1620,7 @@ pub(crate) mod testing {
         /// the call that commits loses its answer to its bound and the commit lands once the gate
         /// opens. The wait sets the session's `lock_timeout` aside, so the session's
         /// `statement_timeout` alone bounds how long it is held.
-        pub(crate) fn hold_commits(&self, table: &str, key: i64) -> Gate {
+        pub fn hold_commits(&self, table: &str, key: i64) -> Gate {
             self.sql(&format!(
                 "CREATE FUNCTION fleet_test_hold_commit_{table}() RETURNS trigger \
                      LANGUAGE plpgsql AS $$ BEGIN \
@@ -1635,7 +1636,7 @@ pub(crate) mod testing {
 
         /// Whether a session waits for the advisory lock `key`, as one held by
         /// [`hold_commits`](Self::hold_commits) does.
-        pub(crate) fn waits_for(&self, key: i64) -> bool {
+        pub fn waits_for(&self, key: i64) -> bool {
             !self
                 .rows(&format!(
                     "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
@@ -1647,7 +1648,7 @@ pub(crate) mod testing {
 
         /// Whether another session can take the advisory lock `key`, SQL in this schema, at once:
         /// the asking session takes it if it can, and lets go of it again.
-        pub(crate) fn lock_is_free(&self, key: &str) -> bool {
+        pub fn lock_is_free(&self, key: &str) -> bool {
             self.rows(&format!(
                 "SELECT CASE WHEN pg_try_advisory_lock({key}) THEN pg_advisory_unlock({key}) \
                  ELSE false END"
@@ -1658,7 +1659,7 @@ pub(crate) mod testing {
 
         /// Ends, from the database's side, the session that holds the advisory lock `key`, SQL in
         /// this schema, as a restart or an operator would end it, and returns once it has ended.
-        pub(crate) fn end_the_holder_of(&self, key: &str) {
+        pub fn end_the_holder_of(&self, key: &str) {
             let ended = self.rows(&format!(
                 "SELECT pg_terminate_backend(pid, 10000) FROM pg_locks, (SELECT {key} AS key) k \
                  WHERE locktype = 'advisory' AND granted \
@@ -1674,7 +1675,7 @@ pub(crate) mod testing {
         /// `pg_stat_activity`, among those that hold or wait for a lock on a table of this schema.
         /// The tests share one database, so a session of another test's schema, such as one held
         /// at a gate of its own in the same statement, counts for none of this test's waits.
-        pub(crate) fn sessions(&self, condition: &str) -> usize {
+        pub fn sessions(&self, condition: &str) -> usize {
             self.rows(&format!(
                 "SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid() \
                  AND pid IN (SELECT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation \
@@ -1686,7 +1687,7 @@ pub(crate) mod testing {
 
         /// The first column of the first row `query` answers, once it answers one; a test fails
         /// after 30 seconds without.
-        pub(crate) fn once(&self, query: &str) -> String {
+        pub fn once(&self, query: &str) -> String {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             loop {
                 if let Some(found) = self.rows(query).first().and_then(|row| row[0].clone()) {
@@ -1711,7 +1712,7 @@ pub(crate) mod testing {
         /// Runs `statements` in a transaction on a session of its own, in the test's schema, and
         /// holds the transaction open, with the locks it took, until the [`Gate`] is opened or
         /// dropped, then rolls it back.
-        pub(crate) fn hold(&self, statements: &str) -> Gate {
+        pub fn hold(&self, statements: &str) -> Gate {
             let (pg, tls) = self.admin_connection();
             let statements = format!("SET search_path = {};\nBEGIN;\n{statements}", self.schema);
             let (open, opened) = std::sync::mpsc::channel::<()>();
@@ -1740,7 +1741,7 @@ pub(crate) mod testing {
         /// Holds the advisory lock `key` on a session of its own until the [`Gate`] is opened or
         /// dropped: a trigger that takes it holds another connection's write open, mid-transaction,
         /// for as long as the test needs, with no timing.
-        pub(crate) fn gate(&self, key: i64) -> Gate {
+        pub fn gate(&self, key: i64) -> Gate {
             let (pg, tls) = self.admin_connection();
             let (open, opened) = std::sync::mpsc::channel::<()>();
             let (held, holds) = std::sync::mpsc::channel::<()>();
@@ -1777,7 +1778,7 @@ pub(crate) mod testing {
         /// `writes` and commits once the [`Gate`] is opened or dropped: a read that reaches the
         /// table waits until then, and finds what `writes` committed unless it reads in a snapshot
         /// taken before.
-        pub(crate) fn hold_reads(&self, table: &str, writes: &str) -> Gate {
+        pub fn hold_reads(&self, table: &str, writes: &str) -> Gate {
             let (pg, tls) = self.admin_connection();
             let lock = format!(
                 "SET search_path = {}; SET idle_in_transaction_session_timeout = '60s'; \
@@ -1822,14 +1823,14 @@ pub(crate) mod testing {
     }
 
     /// An advisory lock a test holds; see [`TestDatabase::gate`].
-    pub(crate) struct Gate {
+    pub struct Gate {
         open: std::sync::mpsc::Sender<()>,
         thread: Option<std::thread::JoinHandle<()>>,
     }
 
     impl Gate {
         /// Lets go of the lock, and returns once it is let go.
-        pub(crate) fn open(mut self) {
+        pub fn open(mut self) {
             self.release();
         }
 

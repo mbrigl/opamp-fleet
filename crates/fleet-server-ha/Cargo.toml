@@ -33,6 +33,11 @@ name = "server"
 path = "../fleet-server/src/main.rs"
 
 [dev-dependencies]
+# The tests of the fleet on PostgreSQL, with the fixtures they share with the Server's own
+# (SRV-ha-server-own-crate §9). No build of a program has the feature.
+fleet-server = { path = "../fleet-server", features = ["testing"] }
+hivevm-opamp.workspace = true
+prost.workspace = true
 # The tests start both programs, as Clients and operators of them, on files and on PostgreSQL.
 hex.workspace = true
 hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }

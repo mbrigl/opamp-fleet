@@ -25,7 +25,7 @@
 //! them.
 
 use std::collections::VecDeque;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -296,22 +296,22 @@ const FOLLOW_BOUND: Duration = Duration::from_secs(5);
 /// which drops them, as an instance that ends between the commit and the `NOTIFY` does, or has
 /// the next sendings fail.
 #[derive(Default)]
-pub(crate) struct Afterwards {
-    #[cfg(test)]
+pub struct Afterwards {
+    #[cfg(any(test, feature = "testing"))]
     dropped: AtomicBool,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     failing: AtomicUsize,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Afterwards {
     /// Whether every notice after a commit is dropped unsent from now on.
-    pub(crate) fn drop_all(&self, dropped: bool) {
+    pub fn drop_all(&self, dropped: bool) {
         self.dropped.store(dropped, Ordering::SeqCst);
     }
 
     /// Has the next `times` sendings of notices after a commit fail.
-    pub(crate) fn fail_next(&self, times: usize) {
+    pub fn fail_next(&self, times: usize) {
         self.failing.store(times, Ordering::SeqCst);
     }
 }
@@ -367,11 +367,11 @@ async fn send_following(
     mark: String,
     afterwards: Arc<Afterwards>,
 ) {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     if afterwards.dropped.load(Ordering::SeqCst) {
         return;
     }
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testing")))]
     let _ = &afterwards;
     let mut client = Some(client);
     let mut wait = FOLLOW_RETRY_FIRST;
@@ -381,7 +381,7 @@ async fn send_following(
                 Some(client) => client,
                 None => super::client(&pool).await?,
             };
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             if afterwards
                 .failing
                 .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))

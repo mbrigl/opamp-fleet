@@ -1104,9 +1104,10 @@ fn is_silent(record: &AgentRecord, budget: Duration, now_ms: u64) -> bool {
     now_ms.saturating_sub(record.last_seen_ms) > budget.as_millis() as u64
 }
 
-// The test helpers the contexts share.
-#[cfg(test)]
-mod fixtures;
+// The test helpers the contexts share, and the tests of `fleet-server-ha` with them
+// (SRV-ha-server-own-crate §9).
+#[cfg(any(test, feature = "testing"))]
+pub mod fixtures;
 
 #[cfg(test)]
 mod tests {

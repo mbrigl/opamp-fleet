@@ -22,6 +22,10 @@ path = "src/main.rs"
 # `hivevm-pki`, which signs that plane's ML-DSA-65 certificates (SEC-post-quantum-hybrid §32).
 # It forwards and gates no code of this crate (SEC-post-quantum-hybrid §3).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
+# For tests alone (SRV-ha-server-own-crate §9): it makes public what a test of `fleet-server-ha`
+# shares with this crate's, the fixtures of the fleet, the test database and the cases of a contract
+# pair. Only a `[dev-dependencies]` table names it, so no release build has it.
+testing = []
 
 [dependencies]
 # The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).

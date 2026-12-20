@@ -1,5 +1,7 @@
 //! The test helpers the contexts of `fleet` share: an Agent put into the fleet, a report, the
-//! view of one Agent, labels, the list read a page at a time, and a clock the test moves.
+//! view of one Agent, labels, the list read a page at a time, and a clock the test moves. The tests
+//! of `fleet-server-ha` use them through the feature `testing`, and reach through them the little
+//! of the fleet's memory they read, which stays private otherwise (SRV-ha-server-own-crate §9).
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -12,16 +14,43 @@ use crate::domain::configs::Revision;
 use crate::domain::packages::Platform;
 use crate::trust::revocation::Presented;
 
-use super::*;
+use super::{
+    AgentDescription, AgentQuery, AgentRecord, AgentStore, AgentView, AppState, Arc, AtomicU64,
+    BTreeMap, CertId, Clock, Duration, HashMap, InstanceUid, Mutex, OnceLock, PackageId,
+    PackageOffering, PackageStore, PersistedAgent, Placement, Presence, Processed, Revocations,
+    Transport,
+};
 
-pub(super) fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
+pub fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
     let uid = InstanceUid::default();
     state.fleet.lock().expect("fleet lock").insert(uid, record);
     uid
 }
 
+/// Whether no one holds the fleet lock of `state`.
+pub fn fleet_lock_is_free(state: &AppState) -> bool {
+    state.fleet.try_lock().is_ok()
+}
+
+/// Where `state` holds the Agent `uid` placed; `None` for an Agent it does not hold.
+pub fn placement_of(state: &AppState, uid: &InstanceUid) -> Option<Placement> {
+    let fleet = state.fleet.lock().expect("fleet lock");
+    fleet.get(uid).map(|record| record.placement.clone())
+}
+
+/// The records of the Agents that last arrived over `host`, as `state` reads them from its store.
+pub fn arrived_over(
+    state: &AppState,
+    host: &str,
+) -> Result<HashMap<InstanceUid, AgentRecord>, String> {
+    state.arrived_over(host)
+}
+
+/// How often a report starts again before it is answered `Unavailable`.
+pub const REPORT_ROUNDS: usize = super::session::REPORT_ROUNDS;
+
 /// A full report for the persistence tests: description, capabilities, and a sequence number.
-pub(super) fn report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
+pub fn report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     AgentToServer {
         instance_uid: uid.as_bytes().to_vec(),
         sequence_num,
@@ -37,14 +66,14 @@ pub(super) fn report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     }
 }
 
-pub(super) fn organization(name: &str) -> crate::trust::revocation::SubjectValues {
+pub fn organization(name: &str) -> crate::trust::revocation::SubjectValues {
     crate::trust::revocation::SubjectValues {
         organization: name.to_string(),
         ..Default::default()
     }
 }
 
-pub(super) fn view(state: &AppState, uid: &InstanceUid) -> AgentView {
+pub fn view(state: &AppState, uid: &InstanceUid) -> AgentView {
     state
         .snapshot()
         .into_iter()
@@ -54,7 +83,7 @@ pub(super) fn view(state: &AppState, uid: &InstanceUid) -> AgentView {
 
 /// Stores labels past the check a label set passes, as a label written before its key was
 /// reserved is stored.
-pub(super) fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
+pub fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
     let set: BTreeMap<String, String> = pairs
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
@@ -64,7 +93,7 @@ pub(super) fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&st
     state.take_labels(&mut fleet, uid, set);
 }
 
-pub(super) fn label(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
+pub fn label(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
     let set = pairs
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
@@ -75,7 +104,7 @@ pub(super) fn label(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)])
 }
 
 /// A clock the test moves.
-pub(super) struct Manual(pub(super) Arc<AtomicU64>);
+pub struct Manual(pub Arc<AtomicU64>);
 
 impl Clock for Manual {
     fn now_ms(&self) -> u64 {
@@ -85,7 +114,7 @@ impl Clock for Manual {
 
 /// A full report from `uid` over a certificate naming `host`, at sequence number `seq`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn report_listed(
+pub fn report_listed(
     state: &AppState,
     host: &str,
     subject: crate::trust::revocation::SubjectValues,
@@ -127,7 +156,7 @@ pub(super) fn report_listed(
 
 /// The Agents `filter` admits in the order of `sort`, read a page of two at a time, and the
 /// count every page names.
-pub(super) fn listed(
+pub fn listed(
     state: &AppState,
     filter: crate::domain::listing::AgentFilter,
     sort: crate::domain::listing::AgentSort,
@@ -166,7 +195,7 @@ pub(super) fn listed(
 
 /// A fleet delivering `otelcol@1.0.0`, uploaded and signed for linux/amd64 and held by the
 /// `stable` channel that claims every `otelcol`, with a host register.
-pub(super) fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocations>, PackageId) {
+pub fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocations>, PackageId) {
     let store = PackageStore::open(dir.join("packages")).expect("store");
     let id = PackageId::new("otelcol", "1.0.0").expect("id");
     store.create(&id).expect("create");
@@ -199,12 +228,12 @@ pub(super) fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocati
     (state, revocations, id)
 }
 
-pub(super) fn linux() -> Platform {
+pub fn linux() -> Platform {
     Platform::new("linux", "amd64").expect("platform")
 }
 
 /// Signs `id` for linux/amd64 and puts it into the `stable` channel — saved, released to nobody.
-pub(super) fn put_signed(state: &AppState, id: &PackageId) {
+pub fn put_signed(state: &AppState, id: &PackageId) {
     state
         .put_package_entry_signature(id, &linux(), vec![1; 64])
         .expect("signature");
@@ -214,7 +243,7 @@ pub(super) fn put_signed(state: &AppState, id: &PackageId) {
 }
 
 /// A top-level revision of `text` for the Agent type `report` describes.
-pub(super) fn body(text: &str) -> Revision {
+pub fn body(text: &str) -> Revision {
     Revision {
         body: text.to_string(),
         role: String::new(),
@@ -223,7 +252,7 @@ pub(super) fn body(text: &str) -> Revision {
 }
 
 /// A fleet whose host register is kept in `dir`, so a reopen restores both.
-pub(super) fn hosted_fleet(dir: &std::path::Path) -> AppState {
+pub fn hosted_fleet(dir: &std::path::Path) -> AppState {
     let revocations = Arc::new(
         Revocations::open(
             Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
@@ -237,14 +266,14 @@ pub(super) fn hosted_fleet(dir: &std::path::Path) -> AppState {
         .with_revocations(Some(revocations))
 }
 
-pub(super) fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
 
-pub(super) fn record_with(capabilities: u64) -> AgentRecord {
+pub fn record_with(capabilities: u64) -> AgentRecord {
     AgentRecord {
         sequence_num: 1,
         capabilities,
@@ -273,7 +302,7 @@ pub(super) fn record_with(capabilities: u64) -> AgentRecord {
 }
 
 /// Whether the record `stored` holds of `uid` has a restart queued; `None` without a record.
-pub(super) fn queued(stored: &dyn AgentStore, uid: &InstanceUid) -> Option<bool> {
+pub fn queued(stored: &dyn AgentStore, uid: &InstanceUid) -> Option<bool> {
     stored
         .get(uid)
         .expect("get")
@@ -282,7 +311,7 @@ pub(super) fn queued(stored: &dyn AgentStore, uid: &InstanceUid) -> Option<bool>
 
 /// A full report from `uid` describing itself with `pairs`, over a certificate naming `host`
 /// whose subject carries `subject`.
-pub(super) fn report_over(
+pub fn report_over(
     state: &AppState,
     host: &str,
     subject: crate::trust::revocation::SubjectValues,
@@ -312,7 +341,7 @@ pub(super) fn report_over(
     )
 }
 
-pub(super) fn restartable(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
+pub fn restartable(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
     let mut msg = report(uid, sequence_num);
     msg.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
     msg
@@ -322,51 +351,51 @@ pub(super) fn restartable(uid: &InstanceUid, sequence_num: u64) -> AgentToServer
 /// and which can run an act once right after a read of one record: what lets a test place
 /// another instance's write between the read and what is done with it. It counts the reads of
 /// one record and the reads of several, and its re-keys can be made to fail.
-pub(super) struct Hooked {
+pub struct Hooked {
     inner: Box<dyn AgentStore>,
-    pub(super) failing_gets: Arc<AtomicU64>,
-    pub(super) after_get: Arc<Mutex<Option<Act>>>,
+    pub failing_gets: Arc<AtomicU64>,
+    pub after_get: Arc<Mutex<Option<Act>>>,
     /// What runs once after a batched read of records, before it is answered.
-    pub(super) after_get_many: Arc<Mutex<Option<Act>>>,
-    pub(super) loads: Arc<AtomicU64>,
-    pub(super) whole_queries: Arc<AtomicU64>,
-    pub(super) failing_rekeys: Arc<std::sync::atomic::AtomicBool>,
+    pub after_get_many: Arc<Mutex<Option<Act>>>,
+    pub loads: Arc<AtomicU64>,
+    pub whole_queries: Arc<AtomicU64>,
+    pub failing_rekeys: Arc<std::sync::atomic::AtomicBool>,
     /// Re-keys written whose answer is then lost, as a connection dropped after the commit.
-    pub(super) losing_rekeys: Arc<std::sync::atomic::AtomicBool>,
+    pub losing_rekeys: Arc<std::sync::atomic::AtomicBool>,
     /// Read backs of a re-key that fail, as a database that does not answer.
-    pub(super) failing_moved: Arc<std::sync::atomic::AtomicBool>,
+    pub failing_moved: Arc<std::sync::atomic::AtomicBool>,
     /// The read backs of a re-key asked for.
-    pub(super) moved_reads: Arc<AtomicU64>,
-    pub(super) after_holders: Arc<Mutex<Option<Act>>>,
+    pub moved_reads: Arc<AtomicU64>,
+    pub after_holders: Arc<Mutex<Option<Act>>>,
     /// Takes written whose answer is then lost, as a connection dropped after the commit.
-    pub(super) losing_takes: Arc<std::sync::atomic::AtomicBool>,
+    pub losing_takes: Arc<std::sync::atomic::AtomicBool>,
     /// Takes refused before anything is written, as a database that does not answer.
-    pub(super) failing_takes: Arc<std::sync::atomic::AtomicBool>,
+    pub failing_takes: Arc<std::sync::atomic::AtomicBool>,
     /// What runs once after a presence batch committed, before its answers are applied.
-    pub(super) after_presence: Arc<Mutex<Option<Act>>>,
+    pub after_presence: Arc<Mutex<Option<Act>>>,
     /// The reads of holders and counts, and what runs once before and after the next of them.
-    pub(super) takes_reads: Arc<AtomicU64>,
-    pub(super) before_takes: Arc<Mutex<Option<Act>>>,
-    pub(super) after_takes: Arc<Mutex<Option<Act>>>,
+    pub takes_reads: Arc<AtomicU64>,
+    pub before_takes: Arc<Mutex<Option<Act>>>,
+    pub after_takes: Arc<Mutex<Option<Act>>>,
     /// Restarts set queued that fail, as a database that does not answer, and how many were
     /// asked for.
-    pub(super) failing_restarts: Arc<std::sync::atomic::AtomicBool>,
-    pub(super) restarts_set: Arc<AtomicU64>,
+    pub failing_restarts: Arc<std::sync::atomic::AtomicBool>,
+    pub restarts_set: Arc<AtomicU64>,
     /// What runs before every call to the store, given the call and the Agent it names.
-    pub(super) probe: Arc<Mutex<Option<Probe>>>,
+    pub probe: Arc<Mutex<Option<Probe>>>,
     /// What runs once after a take committed, before it is answered.
-    pub(super) after_take: Arc<Mutex<Option<Act>>>,
+    pub after_take: Arc<Mutex<Option<Act>>>,
     /// What runs once after a re-key committed, before it is answered.
-    pub(super) after_rekey: Arc<Mutex<Option<Act>>>,
+    pub after_rekey: Arc<Mutex<Option<Act>>>,
     /// What runs once after a queued restart was cleared, before the clear is answered.
-    pub(super) after_clear: Arc<Mutex<Option<Act>>>,
+    pub after_clear: Arc<Mutex<Option<Act>>>,
 }
 
 /// What [`Hooked`] runs once after a read.
-pub(super) type Act = Box<dyn FnOnce() + Send>;
+pub type Act = Box<dyn FnOnce() + Send>;
 
 /// What [`Hooked`] runs before every call to the store.
-pub(super) type Probe = Arc<dyn Fn(&'static str, Option<&InstanceUid>) + Send + Sync>;
+pub type Probe = Arc<dyn Fn(&'static str, Option<&InstanceUid>) + Send + Sync>;
 
 /// Runs the probe set in `probe`, if one is, for `call` naming `uid`.
 fn probed(probe: &Mutex<Option<Probe>>, call: &'static str, uid: Option<&InstanceUid>) {
@@ -377,7 +406,7 @@ fn probed(probe: &Mutex<Option<Probe>>, call: &'static str, uid: Option<&Instanc
 }
 
 impl Hooked {
-    pub(super) fn new(inner: Box<dyn AgentStore>) -> Self {
+    pub fn new(inner: Box<dyn AgentStore>) -> Self {
         Hooked {
             inner,
             failing_gets: Arc::new(AtomicU64::new(0)),
@@ -633,7 +662,7 @@ impl AgentStore for Hooked {
 
 /// An instance on `database`, its Agent records in `agents`, and the host register on the
 /// database read at once: what another instance binds after this is not known to it.
-pub(super) fn on_postgres(
+pub fn on_postgres(
     database: &Arc<crate::stores::postgres::Database>,
     agents: Box<dyn AgentStore>,
 ) -> AppState {
@@ -657,7 +686,7 @@ pub(super) fn on_postgres(
 }
 
 /// An instance on PostgreSQL with package delivery, its blobs under `dir`.
-pub(super) fn delivering_on(
+pub fn delivering_on(
     database: &Arc<crate::stores::postgres::Database>,
     agents: Box<dyn AgentStore>,
     dir: &std::path::Path,
@@ -676,7 +705,7 @@ pub(super) fn delivering_on(
 }
 
 /// A Deployment `early`, selecting `ring=early`, that holds a Configuration for `otelcol`.
-pub(super) fn aim_at_the_early_ring(state: &AppState) {
+pub fn aim_at_the_early_ring(state: &AppState) {
     state
         .save_configuration(
             "collector",
@@ -701,7 +730,7 @@ pub(super) fn aim_at_the_early_ring(state: &AppState) {
 }
 
 /// A certificate of `host`.
-pub(super) fn of_host(host: &str) -> Presented {
+pub fn of_host(host: &str) -> Presented {
     Presented {
         id: CertId::new(b"CA", host),
         host: Some(host.to_string()),
@@ -713,7 +742,7 @@ pub(super) fn of_host(host: &str) -> Presented {
 
 /// A state on files with a host register whose writes of the Hosts run `probe` first, and the
 /// state `probe` may reach once it is made.
-pub(super) fn with_probed_register(
+pub fn with_probed_register(
     dir: &std::path::Path,
     probe: Probe,
     of: &Arc<OnceLock<std::sync::Weak<AppState>>>,
@@ -738,12 +767,12 @@ pub(super) fn with_probed_register(
     state
 }
 
-pub(super) const LEASE_A: &str = "00000000-0000-7000-8000-00000000000a";
+pub const LEASE_A: &str = "00000000-0000-7000-8000-00000000000a";
 
-pub(super) const LEASE_B: &str = "00000000-0000-7000-8000-00000000000b";
+pub const LEASE_B: &str = "00000000-0000-7000-8000-00000000000b";
 
 /// Waits until `done`, and fails naming `what` after 30 seconds without.
-pub(super) fn until(what: &str, done: impl Fn() -> bool) {
+pub fn until(what: &str, done: impl Fn() -> bool) {
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !done() {
         assert!(std::time::Instant::now() < deadline, "never: {what}");
@@ -753,9 +782,9 @@ pub(super) fn until(what: &str, done: impl Fn() -> bool) {
 
 /// A ledger store that runs a probe before each write a report makes of the host register:
 /// binding an `instance_uid`, writing a Host and moving a binding.
-pub(super) struct ProbedLedger {
-    pub(super) inner: Box<dyn crate::trust::revocation::LedgerStore>,
-    pub(super) probe: Probe,
+pub struct ProbedLedger {
+    pub inner: Box<dyn crate::trust::revocation::LedgerStore>,
+    pub probe: Probe,
 }
 
 impl crate::trust::revocation::LedgerStore for ProbedLedger {
@@ -855,7 +884,7 @@ impl crate::trust::revocation::LedgerStore for ProbedLedger {
 }
 
 /// The Deployment the stored assignment of `uid` was released through.
-pub(super) fn released_through(
+pub fn released_through(
     database: &Arc<crate::stores::postgres::Database>,
     uid: &InstanceUid,
 ) -> Option<String> {
@@ -864,4 +893,265 @@ pub(super) fn released_through(
         .expect("read")
         .and_then(|stored| stored.assignment)
         .map(|assignment| assignment.deployment)
+}
+
+pub const C1: InstanceUid = InstanceUid([0xa1; 16]);
+
+pub const A1: InstanceUid = InstanceUid([0xa2; 16]);
+
+pub const A2: InstanceUid = InstanceUid([0xa3; 16]);
+
+pub const CB: InstanceUid = InstanceUid([0xa5; 16]);
+
+pub const B1: InstanceUid = InstanceUid([0xa6; 16]);
+
+pub const B2: InstanceUid = InstanceUid([0xa7; 16]);
+
+/// A fleet of six on `state`, its clock at `now`: on Host `h1` (organization `acme`) a Client
+/// Agent labelled `ring=early` and an Agent `web-1`; on `h2` an Agent `web-2` reporting
+/// `env=prod` and labelled `ring=solo`; behind the Gateway `gw` a Client Agent of machine `m9`
+/// labelled `ring=late`, an Agent `db-1` of that machine, and an Agent of machine `m8`. `web-1`
+/// and `db-1` promise heartbeats and fall silent; `web-2` promises them and reports again.
+pub fn listed_fleet(state: &AppState, now: &AtomicU64) {
+    let heartbeat = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64
+        | hivevm_opamp::proto::AgentCapabilities::ReportsHeartbeat as u64;
+    let status = hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64;
+    let none = crate::trust::revocation::SubjectValues::default;
+    let client = [("supervisor.kind.otelcol", "true")];
+    report_listed(
+        state,
+        "h1",
+        organization("acme"),
+        C1,
+        5,
+        status,
+        &[("service.name", "fleet-agent")],
+        &[("supervisor.kind.otelcol", "true"), ("host.name", "m1")],
+    );
+    report_listed(
+        state,
+        "h1",
+        organization("acme"),
+        A1,
+        3,
+        heartbeat,
+        &[("service.name", "otelcol")],
+        &[("service.instance.name", "web-1")],
+    );
+    report_listed(
+        state,
+        "h2",
+        organization("other"),
+        A2,
+        9,
+        heartbeat,
+        &[("service.name", "otelcol")],
+        &[("service.instance.name", "web-2"), ("env", "prod")],
+    );
+    report_listed(
+        state,
+        "gw",
+        none(),
+        CB,
+        7,
+        status,
+        &[("service.name", "fleet-agent")],
+        &[client[0], ("host.name", "m9")],
+    );
+    assert_eq!(state.set_gateway("gw", true), Ok(true));
+    report_listed(
+        state,
+        "gw",
+        none(),
+        B1,
+        1,
+        heartbeat,
+        &[("service.name", "otelcol")],
+        &[("service.instance.name", "db-1"), ("host.name", "m9")],
+    );
+    report_listed(
+        state,
+        "gw",
+        none(),
+        B2,
+        2,
+        status,
+        &[("service.name", "otelcol")],
+        &[("host.name", "m8")],
+    );
+    label(state, &C1, &[("ring", "early")]);
+    label(state, &A2, &[("ring", "solo")]);
+    label(state, &CB, &[("ring", "late")]);
+    now.fetch_add(600_000, Ordering::SeqCst);
+    report_listed(
+        state,
+        "h2",
+        organization("other"),
+        A2,
+        10,
+        heartbeat,
+        &[("service.name", "otelcol")],
+        &[
+            ("service.instance.name", "web-2"),
+            ("env", "prod"),
+            ("fresh", "yes"),
+        ],
+    );
+}
+
+/// The same queries over the same fleet: filtered on what the UI searches, on a Selector that
+/// matches a Host value, a reported attribute, a label and a label inherited from a Client
+/// Agent, behind a Gateway too, on staleness, the type and the Host an Agent arrived over, and
+/// ordered by each key with ties broken by Instance UID, a page at a time.
+pub fn the_list_answers(state: &AppState) {
+    use crate::domain::listing::{AgentFilter, AgentSort, HolderFilter};
+    let only = |filter: AgentFilter| {
+        let mut found = listed(state, filter, AgentSort::Name, false);
+        found.sort_by_key(|uid| uid.0);
+        found
+    };
+    let selector = |pairs: &[(&str, &str)]| AgentFilter {
+        selector: pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect(),
+        ..AgentFilter::default()
+    };
+    let q = |text: &str| AgentFilter {
+        q: Some(text.to_string()),
+        ..AgentFilter::default()
+    };
+    assert_eq!(
+        only(selector(&[("ring", "early")])),
+        [C1, A1],
+        "own and inherited"
+    );
+    assert_eq!(
+        only(selector(&[("ring", "late")])),
+        [CB, B1],
+        "behind a Gateway"
+    );
+    assert_eq!(only(selector(&[("ring", "solo")])), [A2]);
+    assert_eq!(
+        only(selector(&[("fleet.host.organization", "acme")])),
+        [C1, A1]
+    );
+    assert_eq!(only(selector(&[("env", "prod")])), [A2]);
+    assert_eq!(
+        only(selector(&[("host.name", "m9"), ("ring", "late")])),
+        [CB, B1]
+    );
+    assert_eq!(only(selector(&[("env", "staging")])), []);
+    assert_eq!(only(q("ring=late")), [CB, B1]);
+    assert_eq!(only(q("acme")), [C1, A1], "the Host's values");
+    assert_eq!(only(q("web-")), [A1, A2]);
+    assert_eq!(only(q("fresh=yes")), [A2]);
+    assert_eq!(
+        only(AgentFilter {
+            service_name: Some("otelcol".to_string()),
+            ..AgentFilter::default()
+        }),
+        [A1, A2, B1, B2]
+    );
+    assert_eq!(
+        only(AgentFilter {
+            stale: Some(true),
+            ..AgentFilter::default()
+        }),
+        [A1, B1]
+    );
+    assert_eq!(
+        only(AgentFilter {
+            arrived_over: Some("gw".to_string()),
+            ..AgentFilter::default()
+        }),
+        [CB, B1, B2]
+    );
+    assert_eq!(
+        only(AgentFilter {
+            holder: Some(HolderFilter::Instance("elsewhere".to_string())),
+            ..AgentFilter::default()
+        }),
+        []
+    );
+    assert_eq!(
+        only(AgentFilter {
+            holder: Some(HolderFilter::None),
+            ..AgentFilter::default()
+        }),
+        [C1, A1, A2, CB, B1, B2]
+    );
+    let all = AgentFilter::default;
+    assert_eq!(
+        listed(state, all(), AgentSort::Name, false),
+        [B1, C1, CB, B2, A1, A2],
+        "db-1, fleet-agent twice by Instance UID, otelcol, web-1, web-2"
+    );
+    assert_eq!(
+        listed(state, all(), AgentSort::Name, true),
+        [A2, A1, B2, C1, CB, B1],
+        "a tie keeps its Instance UIDs in their order"
+    );
+    assert_eq!(
+        listed(state, all(), AgentSort::Seq, false),
+        [B1, B2, A1, C1, CB, A2]
+    );
+    assert_eq!(
+        listed(state, all(), AgentSort::Seen, true)[0],
+        A2,
+        "heard last"
+    );
+    let views: BTreeMap<String, AgentView> = state
+        .list_agents(&AgentQuery {
+            limit: 10,
+            ..AgentQuery::default()
+        })
+        .expect("all")
+        .agents
+        .into_iter()
+        .map(|view| (view.instance_uid.clone(), view))
+        .collect();
+    let b1 = &views[&B1.to_string()];
+    assert_eq!(
+        b1.inherited_labels.get("ring").map(String::as_str),
+        Some("late")
+    );
+    assert_eq!(b1.client_agent, CB.to_string());
+    assert_eq!(views[&A1.to_string()].client_agent, C1.to_string());
+    assert!(views[&B2.to_string()].client_agent.is_empty());
+    assert!(views
+        .values()
+        .all(|view| view.holder.is_empty() && view.holder_host.is_empty()));
+    let values = state.reported_values().expect("values");
+    assert_eq!(
+        values.pairs,
+        [
+            "env=prod",
+            "fresh=yes",
+            "host.name=m1",
+            "host.name=m8",
+            "host.name=m9",
+            "service.instance.name=db-1",
+            "service.instance.name=web-1",
+            "service.instance.name=web-2",
+            "service.name=fleet-agent",
+            "service.name=otelcol",
+            "supervisor.kind.otelcol=true",
+        ]
+    );
+    assert_eq!(values.service_names, ["fleet-agent", "otelcol"]);
+
+    // A label stored under a key no label may set, as one written before the key was
+    // reserved, matches nothing: only a report can say a Client requires both signatures
+    // (SEC-post-quantum-hybrid §26).
+    let hybrid = (
+        fleet_core::package::SIGNATURE_ATTRIBUTE,
+        fleet_core::package::SIGNATURE_HYBRID,
+    );
+    label_unchecked(state, &B2, &[hybrid]);
+    assert_eq!(
+        only(selector(&[hybrid])),
+        [],
+        "a stored reserved label matches nothing"
+    );
 }
