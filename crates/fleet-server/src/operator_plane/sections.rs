@@ -1,6 +1,6 @@
 //! The section of the Server's configuration that `operator_plane` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the Operator plane's
-//! credential. [`crate::config`] composes it.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): the Operator
+//! plane's credential. [`crate::config`] composes it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

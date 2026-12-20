@@ -75,8 +75,8 @@ The human decided on 2026-12-09 to take these three, and recorded them as backlo
 
 We will scope the local run of `scripts/check-rust.sh` and of the release builds under
 `scripts/check-all.sh --changed` to the crates a branch affects, and run no check whose work
-another run of the same gate does, while CI runs the whole workspace, every test, and builds both
-programs.
+another run of the same gate does, while CI runs the whole workspace, every test, and builds the
+Client and both Server programs.
 
 1. **Two modes.**
    - `scripts/check-rust.sh` and `scripts/check-release-build.sh` must each take an option
@@ -160,7 +160,8 @@ programs.
   decides;
 - the other checks of `scripts/check-all.sh` that run Cargo: the Client's platform check, the glibc
   floor, the stores, the interop and the G-20 checks;
-- what CI runs, which stays the whole workspace with every test, and both programs;
+- what CI runs, which stays the whole workspace with every test, the Client and both Server
+  programs;
 - the fuzzing itself, which the Fuzz workflow runs;
 - where the `post-quantum` code lives and how many crates carry the feature, which
   [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) decides.

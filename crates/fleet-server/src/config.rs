@@ -21,7 +21,7 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
-// The sections each group reads live in that group (SRV-server-grouped-and-ranked §1); the
+// The sections each group reads live in that group (SRV-groups-ranked-stores-behind-ports §1); the
 // configuration composes them.
 pub use crate::domain::lease::OpenPlanes;
 pub use crate::listeners::sections::RestTlsConfig;

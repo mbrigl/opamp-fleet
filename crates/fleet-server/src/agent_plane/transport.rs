@@ -8,7 +8,7 @@
 //! the Supervisor Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`]
 //! handler, which hands every decoded report to [`AgentCases`], so transport is carriage, never
 //! semantics. Every route of the plane reaches state through [`AgentCases`] alone
-//! (SRV-server-grouped-and-ranked §4).
+//! (SRV-groups-ranked-stores-behind-ports §4).
 
 use std::sync::Arc;
 

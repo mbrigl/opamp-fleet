@@ -1,6 +1,6 @@
 //! The sections of the Server's configuration that `stores` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): PostgreSQL, the S3
-//! bucket and the audit export. [`crate::config`] composes them.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): PostgreSQL,
+//! the S3 bucket and the audit export. [`crate::config`] composes them.
 
 use std::path::PathBuf;
 

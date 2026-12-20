@@ -74,11 +74,11 @@ skimmed. The design revision drops what prevented nothing
 - **An item lives in the context it changes, and a test with the context it verifies** — in a module
   split by context, such as the Server's `fleet`, a method goes to the context whose state it
   changes, not to the one it reads. One that two contexts claim, or that a context ranked below
-  calls, goes down below its callers (SRV-server-grouped-and-ranked §10): to a context whose file
-  an ADR already binds it by, and to the module root only where it names no context (`persist` went
-  to the root, then to `ownership`). A unit test goes to the context whose behaviour it decides,
-  with the helpers only it uses. A reviewer reads from the file which context a change may affect,
-  and a test elsewhere hides which context it pins.
+  calls, goes down below its callers (SRV-groups-ranked-stores-behind-ports §10): to a context whose
+  file an ADR already binds it by, and to the module root only where it names no context (`persist`
+  went to the root, then to `ownership`). A unit test goes to the context whose behaviour it
+  decides, with the helpers only it uses. A reviewer reads from the file which context a change may
+  affect, and a test elsewhere hides which context it pins.
 - **A context calls another's private item through `pub(super)`, never `pub`** — a private
   method of one context that another context calls becomes `pub(super)`. A `pub` method in any
   context's `impl AppState` widens the public interface of `AppState` for every caller of the

@@ -32,8 +32,9 @@ mod notify;
 mod packages;
 mod schema;
 
-// The interface of the PostgreSQL adapter (SRV-server-grouped-and-ranked §2): its files stay
-// private to the group, and what the crate root and the tests take from them is re-exported here.
+// The interface of the PostgreSQL adapter (SRV-groups-ranked-stores-behind-ports §2): its files
+// stay private to the group, and what the crate root and the tests take from them is re-exported
+// here.
 pub use agents::PgAgentStore;
 pub use audit::{archive_in, verify as verify_audit, PgAuditStore, Verified};
 pub use audit_prune::{prune, prune_daily, Pruned};

@@ -313,7 +313,8 @@ impl trust::bootstrap::BootstrapCertificates {
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
 /// `download_url` is resolved against the Agent's own endpoint.
 pub fn agent_app(state: Arc<AppState>, admission: agent_plane::agent_cases::Admission) -> Router {
-    // The plane reaches state through its use cases alone (SRV-server-grouped-and-ranked §4).
+    // The plane reaches state through its use cases alone
+    // (SRV-groups-ranked-stores-behind-ports §4).
     let cases = Arc::new(agent_plane::agent_cases::AgentCases::new(state, admission));
     agent_plane::transport::router(cases.clone()).merge(agent_plane::transport::guard_download(
         agent_plane::transport::download_router(cases.clone()),
@@ -339,7 +340,8 @@ pub fn operator_app(
     state: Arc<AppState>,
     auth: Option<operator_plane::operator_cases::OperatorAuth>,
 ) -> Router {
-    // The plane reaches state through its use cases alone (SRV-server-grouped-and-ranked §4).
+    // The plane reaches state through its use cases alone
+    // (SRV-groups-ranked-stores-behind-ports §4).
     operator_plane::api::router(Arc::new(
         operator_plane::operator_cases::OperatorCases::new(state, auth),
     ))

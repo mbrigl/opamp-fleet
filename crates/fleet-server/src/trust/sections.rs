@@ -1,7 +1,7 @@
 //! The sections of the Server's configuration that `trust` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the listeners'
-//! certificates, enrolment, the client CA and the PKCS#11 token, and how a secret is read from its
-//! file. [`crate::config`] composes them.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): the
+//! listeners' certificates, enrolment, the client CA and the PKCS#11 token, and how a secret is
+//! read from its file. [`crate::config`] composes them.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,5 @@
 //! What a chain holds (SEC-audit-records-chained §3, §7, §8): `verify` over the file store's one
-//! chain and `ChainWalk` over a chain of a lease (SRV-stores-only-behind-ports §3).
+//! chain and `ChainWalk` over a chain of a lease (SRV-groups-ranked-stores-behind-ports §16).
 
 use serde_json::Value;
 

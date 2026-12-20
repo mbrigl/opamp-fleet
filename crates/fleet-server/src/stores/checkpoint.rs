@@ -1,5 +1,5 @@
 //! The audit key's adapter and the checkpoints' source on the filesystem
-//! (SEC-audit-records-chained, SRV-stores-only-behind-ports §4).
+//! (SEC-audit-records-chained, SRV-groups-ranked-stores-behind-ports §17).
 //!
 //! About once a minute, and at an orderly shutdown, the process that signs writes the entry
 //! `audit.checkpoint` into its own chain. It names the head of every chain and is signed with the

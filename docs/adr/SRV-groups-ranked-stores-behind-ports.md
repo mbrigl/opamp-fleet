@@ -1,9 +1,9 @@
-# SRV-server-grouped-and-ranked: The Server's modules are grouped by concern and ranked, and so are the contexts of its fleet core
+# SRV-groups-ranked-stores-behind-ports: The Server's modules are grouped by concern and ranked, as are the contexts of its fleet core, and its storage is reached only through the core's ports
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-12
+- **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
-- **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the contexts of `fleet` in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/fleet/` and their ranks, the wiring in `lib.rs` and `main.rs`, the group table, the rank table and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
+- **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the contexts of `fleet` in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/fleet/` and their ranks, the wiring in `lib.rs`, `program.rs`, `files.rs` and `main.rs`, every module there that names `stores`, the adapters and their wiring in `crates/fleet-server-ha/src/`, the ports `AuditStore` and `CheckpointSource`, the audit record's port and rules in `crates/fleet-server/src/domain/audit.rs` and its submodules, `crates/fleet-server/src/stores/audit_log.rs`, `crates/fleet-server/src/stores/checkpoint.rs`, the core crates and prefixes, the group table, the rank table, the group test and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
 
 ## Context
 
@@ -111,27 +111,66 @@ A separate crate for the Operator plane was weighed against
 [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md). No release, operation or build
 needs it apart: both planes ship in one binary and one image.
 
+### The storage behind the core's ports
+
+Which backend serves is a choice of the configuration. The code that serves the fleet must work the
+same over each, and a new backend must not touch it.
+[DEV-ports-and-adapters](DEV-ports-and-adapters.md) puts the ports in the core and the adapters at
+the edge.
+
+The ranks alone keep the planes from no adapter. `domain`, `trust` and `fleet` rank below `stores`
+and cannot name it. `listeners` and both planes rank above it and could name every adapter in it. A
+use case that called an adapter directly would work over one backend only. None did at `main`
+c8419fbf4, and nothing held that.
+
+The audit record's core sat in an adapter there. The port every security decision is recorded
+through, `Audit`, was in `domain::audit`. Behind it, the storage port `AuditStore`, the port
+`CheckpointSource`, and the rules [SEC-audit-records-chained](SEC-audit-records-chained.md) decides
+were in `stores`. So the audit record was the one store whose rules were tested through an adapter
+module, and whose port a new backend found among the adapters.
+
+The catalogue entry
+[ports and adapters](../../.agents/skills/propose-adr/concepts/ports-and-adapters.md)
+gives the rule a test decides: no module of the core imports an adapter or a technology. It
+leaves to review a port no wider than its callers need and a core free of an adapter's
+vocabulary. [DEV-ports-and-adapters](DEV-ports-and-adapters.md) leaves open what counts as a
+technology: the code and its structural test show it.
+
+The line of an audit entry is built with `serde_json`, and its instant is formatted with `time`.
+Neither reads a file, a socket, a process or a clock: one encodes a value, the other formats an
+instant it is handed.
+
+The human chose, on 2026-12-19:
+
+- the ports and the rules of the audit record move into the core, and the threads stay adapters;
+- every group but `stores` itself names no adapter, so that only the crate root chooses one.
+
 ## Decision
 
-We will group the Server's modules by concern behind their roots and rank them, and the contexts
-of `fleet`, so that each names only lower ranks.
+We will rank the Server's modules in groups by concern, and the contexts of `fleet`, each naming
+only lower ranks, with the storage adapters named by the crate root alone.
+
+### The groups and the contexts
 
 1. **The groups.** From the bottom:
 
    | Rank | Group | Concern | Holds |
    |---|---|---|---|
    | 1 | `domain` | values and ports without a plane | `configs`, `deployments`, `packages`, `floors`, `labels`, `listing`, `changed`, `blobs`, `agent_store`, `audit`, `time` with the ports of time (`Clock`, `Elapsed`), the Agent record's values (`Transport`, `Assignment`), and `lease` with the lease's proof and the planes an instance opens |
-   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, `signing` with the signing ports (`CertificateSigner` with `KeyKind` and `UseCase`, the checkpoint signer's port), and `sections` |
+   | 2 | `trust` | admission, certificates, revocation | `ca`, `pki`, `pkcs11`, `bootstrap`, `enrolment`, `enrolment_token`, `revocation`, `throttle`, `agent_rate`, `token_secrets`, `signing` with the signing ports (`CertificateSigner` with `KeyKind` and `UseCase`, the checkpoint signer's port), `error`, and `sections` |
    | 3 | `fleet` | OpAMP delivery: sessions, placement, rollout, approval | `fleet` and its contexts, among them `ownership`, what one instance holds of the Agents it carries |
-   | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `postgres`, `s3`, `bridge`, `audit_log`, `audit_export`, `checkpoint`, `sections` |
+   | 4 | `stores` | the adapters of the storage ports and the audit record | `fs`, `audit_log`, `audit_export`, `checkpoint`, `sections` |
    | 5 | `listeners` | how a plane is served: TLS, sockets, shared answers | `tls`, `listen`, `answers`, `sections` |
    | 6 | `agent_plane` | the Agent plane's endpoints and use cases | `transport`, `agent_cases` |
    | 6 | `operator_plane` | the Operator plane's endpoints and use cases | `api` with one submodule per resource, `operator_cases`, `credentials`, `sections` |
-   | 7 | the crate root | composition and the program | `lib`, `main`, `instance`, `config`, `migrate`, `clock`, `test_support` |
+   | 7 | the crate root | composition and the program | `lib`, `main`, `os`, `program`, `files`, `instance`, `config`, `migrate`, `clock`, `test_support` |
 
    - `docs/ARCHITECTURE.md` must name the groups in this order and what each holds.
    - A group's `sections` holds the sections of `server.toml` that the group reads. `config`
      composes them.
+   - `fleet-server-ha` stands above the groups, and no group names it. It holds the adapters of
+     PostgreSQL and S3 with their `bridge`, and the lease
+     ([SRV-ha-server-own-crate §2](SRV-ha-server-own-crate.md)).
 
 2. **A group is reached through the modules its root declares.**
    - The root module (`<group>.rs` or `<group>/mod.rs`) declares the group's modules, the modules
@@ -211,6 +250,59 @@ of `fleet`, so that each names only lower ranks.
 
     A change of behaviour must not ride on a move.
 
+### The storage behind the ports
+
+14. **Only the crate root and `stores` name `stores`.**
+    - No module of `domain`, `trust`, `fleet`, `listeners`, `agent_plane` or `operator_plane`
+      names `stores` or anything below it. This holds by path, through a `use` and through a
+      re-export.
+    - The crate root (clause 1) chooses the adapters and hands them to the core as ports.
+    - `fleet-server-ha` names adapters as the crate root does, its own and those of `fleet-server`.
+    - This adds to clause 3 and changes no rank.
+    - A test of any group may name what it needs.
+
+15. **Every storage port is the core's.**
+    - `stores` declares no `pub` trait.
+    - `AuditStore` and `CheckpointSource` are in `domain::audit`, with the values they speak in.
+    - Their shape is not this decision.
+
+16. **The audit record's rules are the core's.** `domain::audit` holds, with the role core:
+    - the line an entry is written as, and its hash;
+    - `verify` over a chain's lines, and what it finds;
+    - the count of refusals per event and peer, and the share of the channel they may take;
+    - which chain the next line goes into under a lease, and how a decision taken under a lapsed
+      lease, or under none, is marked;
+    - when the record rotates, by its limits.
+
+    These read the time only through the `Clock` port.
+
+17. **What stays in `stores` is technology.**
+    - the writer's thread and its channel;
+    - the signing thread and its wait on the token;
+    - the stores of the filesystem and, in `fleet-server-ha`, of PostgreSQL;
+    - the checkpoint sources, that of PostgreSQL in `fleet-server-ha`;
+    - the export;
+    - the check of a checkpoint's signature.
+
+    They call the rules of clause 16 and decide none of their own.
+
+18. **What the core may name.**
+    - `serde_json`, which encodes a value, is among the core's crates.
+    - So is `time`, for the formatting of an instant it is handed.
+    - Reading the clock stays the `Clock` port's. `time`'s reads of the current time count as a
+      clock in the structural test.
+
+19. **Nothing an Agent, an operator or a store sees changes.** A move leaves as they are:
+    - the audit entries and their lines, byte for byte, and their hashes;
+    - the files under `data_dir/audit/` and the database schema;
+    - `server audit-verify`, `server pki status` and their output;
+    - the `[audit]` and `[audit.export]` keys.
+
+    A change of behaviour must not ride on a move.
+
+20. **No edge is excepted.** The tests of clauses 14 and 15 list no known exception. A change that
+    needs an edge they refuse moves the code it needs.
+
 **Out of scope:**
 
 - a crate of its own for any group;
@@ -224,7 +316,10 @@ of `fleet`, so that each names only lower ranks.
   telemetry carries its Instance UID. Only then can it be filtered per host;
 - the configuration's file format and its keys
   ([SRV-configuration-toml-and-environment](SRV-configuration-toml-and-environment.md));
-- the structure of the other crates.
+- the structure of the other crates;
+- the shape of `AuditStore`, among them its file-shaped `rotate` and `current_bytes`;
+- the Client's audit record in `fleet-agent`;
+- what [SEC-audit-records-chained](SEC-audit-records-chained.md) decides the record holds.
 
 ## Latitude
 
@@ -232,6 +327,9 @@ of `fleet`, so that each names only lower ranks.
 - Whether a group's root re-exports a type or offers a function in front of it: no ADR.
 - Where a new module goes: the group whose concern it serves, decided in its change and named in
   `docs/ARCHITECTURE.md`.
+- The submodules of `domain::audit` and their names: no ADR.
+- Where a decision clause 16 does not list lives, such as the writer's batching and its retries:
+  no ADR, as long as the core it reaches reads no technology.
 
 ## Alternatives considered
 
@@ -301,6 +399,29 @@ of `fleet`, so that each names only lower ranks.
   replies would leave the files through which their ADRs bind them.
 - **`views` below `rollout`.** `rollout` names three view types, but `views` reads what waits for an
   Agent through `rollout`; the view types are values `rollout` computes and move more easily.
+- **Move only the two ports of the audit record.** The smallest move, and clause 15
+  would hold. But the rules of the chain would stay in an adapter module, the module a reviewer of
+  a backend reads, and be tested through it. The human chose the rules into the core as well.
+- **The whole writer in the core.** One module would hold the record. The writer runs a thread
+  and waits on a channel and on the disk. The core would name `std::thread`, and the structural
+  test would need an exception that [DEV-ports-and-adapters](DEV-ports-and-adapters.md) does not
+  give.
+- **The rule for `listeners` and the planes only.** It closes exactly the gap the ranks leave.
+  But it is one list more beside the ranks, and the clean answer to "who may choose a backend"
+  is one place, the crate root. The human chose the rule for every group.
+- **`stores` ranked above the planes.** The ranks alone would keep the planes out.
+  But `stores` names `domain` for its ports, and a group at the top could name both planes. A rank
+  says what a group may name, not who may name it. Clause 14 says the latter.
+- **A crate of its own for every store.** The compiler would hold clause 14. The stores on files
+  serve both programs, so a crate for them adds a manifest, a public interface and a build for no
+  release or operation need. The adapters of PostgreSQL and S3 had that need, and have their crate
+  ([SRV-ha-server-own-crate](SRV-ha-server-own-crate.md)).
+- **Cargo features for PostgreSQL and S3.** They keep the planes free of an adapter only in the
+  build that lacks it, and decide nothing in the build that has them.
+- **The line rendered in the adapter, its hash in the core.** It keeps `serde_json` out of the
+  core. But the hash covers the line as written, so its form is a rule of the chain. Half of it
+  would sit in each module.
+- **No rule for the stores.** The planes would stay free of adapters by habit only.
 
 ## Sources / Prior art
 
@@ -329,6 +450,19 @@ of `fleet`, so that each names only lower ranks.
 - The calls on `self` and the paths between `fleet.rs` and the submodules of
   `crates/fleet-server/src/fleet/` outside `#[cfg(test)]`, counted by method and type name at
   ac31fc719.
+- The catalogue entry
+  [ports and adapters](../../.agents/skills/propose-adr/concepts/ports-and-adapters.md) of the
+  `propose-adr` skill, and its sources:
+  - Alistair Cockburn, *Hexagonal Architecture* —
+    <https://alistair.cockburn.us/hexagonal-architecture/>: the core, the ports it owns, and the
+    adapters that plug into them.
+  - Robert C. Martin, *The Clean Architecture* —
+    <https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html>: the
+    dependency rule, source code dependencies point inward only.
+- The paths that name `stores` in `crates/fleet-server/src/` outside `#[cfg(test)]`, the public
+  traits `stores` declares, the imports of `crates/fleet-server/src/stores/audit_log.rs`, and the
+  crate list and the prefixes of the core in
+  `crates/fleet-core/tests/dependency_direction.rs`, read at `main` c8419fbf4.
 
 ## Consequences
 
@@ -341,8 +475,13 @@ of `fleet`, so that each names only lower ranks.
 - Positive: a later decision on state per context, or a split along the planes beyond
   [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md), starts from boundaries
   that hold.
-- Negative / trade-offs: every `feat/` branch rebases over the groups once, and every path in
-  `docs/` and the ADRs that names a moved file changes with them.
+- Positive: the planes and `listeners` work over every backend by a test, not by habit; a use case
+  cannot bind to PostgreSQL by accident.
+- Positive: a new backend finds every port it implements in `domain`, the audit record's
+  included, and changes no group but `stores`.
+- Positive: the audit's rules are tested without a store, and the filesystem and the PostgreSQL
+  store are held to the same functions.
+- Negative / trade-offs: `serde_json` and the formatting of `time` widen what the core may name.
 - Negative / trade-offs: a group's interface is its modules, not a list of items: a `pub` item
   of one of them is reachable from every group above, and narrowing it is the module's own
   visibility.
@@ -364,13 +503,12 @@ of `fleet`, so that each names only lower ranks.
 
 ## Enforcement
 
-Three tests in
+Five tests in
 [`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs)
-decide this ADR.
+decide this ADR. Each carries `Verifies: SRV-groups-ranked-stores-behind-ports`.
 
-`each_server_group_names_only_the_interfaces_of_the_groups_below_it` carries
-`Verifies: SRV-server-grouped-and-ranked`. It reads every module of `fleet-server` outside
-`#[cfg(test)]` and checks:
+`each_server_group_names_only_the_interfaces_of_the_groups_below_it` reads every module of
+`fleet-server` outside `#[cfg(test)]` and checks:
 
 - every module belongs to exactly one group of a group table in the order of clause 1;
 - a path into another group names its root or a module its root declares, nothing below
@@ -378,12 +516,10 @@ decide this ADR.
 - a path names only a group of a lower rank, and neither plane names the other (clause 3), with
   no exception listed (clause 6).
 
-`each_plane_reaches_the_core_through_its_own_use_cases` carries
-`Verifies: SRV-server-grouped-and-ranked` and decides clause 4. Its table of state-holding types is
-kept by hand. The roles keep their own tests (clause 5).
+`each_plane_reaches_the_core_through_its_own_use_cases` decides clause 4. Its table of state-holding
+types is kept by hand. The roles keep their own tests (clause 5).
 
-`each_fleet_context_names_only_the_contexts_ranked_below_it` carries
-`Verifies: SRV-server-grouped-and-ranked`. It checks the following:
+`each_fleet_context_names_only_the_contexts_ranked_below_it` checks the following:
 
 - It holds a rank table of the module root and the submodules of `fleet`. A submodule of
   `crates/fleet-server/src/fleet/` outside `#[cfg(test)]` without a rank fails (clauses 7, 10).
@@ -395,9 +531,25 @@ kept by hand. The roles keep their own tests (clause 5).
   such a context (clauses 8, 9).
 - It skips the root's own `pub use` lines and test code (clauses 9, 12).
 
+`only_the_crate_root_names_the_stores` reads every module of `fleet-server` outside `#[cfg(test)]`.
+It fails when a module of a group other than `stores` names `stores` or anything below it, by path,
+`use` or a re-export of the crate (clauses 14, 20).
+
+`the_stores_declare_no_port` fails when a module under `stores` declares a `pub` trait (clauses 15,
+20).
+
+The roles' test holds clauses 16 and 18. `domain::audit` and its submodules are core in the role
+table. The crate list and the prefixes of the core name `serde_json` and `time`. The list of clocks
+names `time`'s reads of the current time.
+
 Review covers the order of the groups and of the contexts in `docs/ARCHITECTURE.md` and what the
 rank test does not see, as *Consequences* lists it.
 
 The tests of the Server, among them those of the REST API and the OpAMP exchange, decide
-clause 13. A move leaves them unchanged and green.
+clause 13. A move leaves them unchanged and green. The tests
+[SEC-audit-records-chained](SEC-audit-records-chained.md) cites, the lines and hashes they expect
+among them, decide clause 19.
 
+**Not mechanically decidable:** which decisions of the writer count as rules (clauses 16 and 17).
+A test sees where a function lives, not whether it decides. Review checks that `stores::audit_log`
+and `stores::checkpoint` decide nothing the record's rules hold.

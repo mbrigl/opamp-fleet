@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
-- **Applies to:** the opening of `data_dir` in `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/stores/fs/`, the layout of `data_dir` that `crates/fleet-server/src/stores/fs/mod.rs` checks, the offline commands that write or copy a `data_dir` (`server migrate`, `server migrate-to-postgres`, `server blobs-to-s3`) in `crates/fleet-server/src/migrate.rs` and `crates/fleet-server-ha/src/stores/postgres/import.rs`, `docs/manual/server.md`, and the documents that tell an operator how to run, back up or replace a Server on files
+- **Applies to:** the opening of `data_dir` in `crates/fleet-server/src/program.rs` and `crates/fleet-server/src/stores/fs/`, the layout of `data_dir` that `crates/fleet-server/src/stores/fs/mod.rs` checks, the offline commands that write or copy a `data_dir` (`server migrate`, `server-ha migrate-to-postgres`, `server-ha blobs-to-s3`) in `crates/fleet-server/src/migrate.rs` and `crates/fleet-server-ha/src/stores/postgres/import.rs`, `docs/manual/server.md`, and the documents that tell an operator how to run, back up or replace a Server on files
 
 ## Context
 
@@ -13,8 +13,9 @@ from memory
 may write a whole file for each call, as one Server is its only writer
 ([SRV-state-stores-contract-pair §2](SRV-state-stores-contract-pair.md)).
 
-Nothing holds that. The code at `main` 553482290 takes no lock on `data_dir`. Two Servers on one
-directory each keep their own copy in memory and write over the other's files. What that costs:
+Without a lock nothing holds that, and the code before 2026-12-20 took none. Two Servers on one
+directory would each keep their own copy in memory and write over the other's files. What that
+costs:
 
 - A revocation one of them wrote is lost when the other writes the list from its own memory. The
   revoked certificate is then admitted again.
@@ -49,23 +50,18 @@ lock is refused.
      crash too.
    - The file stays. Its presence means nothing, only the lock does.
    - It has mode `0600`, as every file of `data_dir`, and holds nothing.
-   - It is created in place. A temporary file and a rename
-     ([SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md)) would lock a file
-     that another process replaces.
+   - It is created in place, the one exception of
+     [SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md). A temporary file and a
+     rename would lock a file that another process replaces.
 
 2. **`server.lock` joins the layout of `data_dir`.**
-   - It adds one row to the table of
-     [PKG-versions-high-water-mark-floor §23](PKG-versions-high-water-mark-floor.md), as a file
-     that is no record. Every other entry the layout does not name still fails startup.
+   - The table of [PKG-versions-high-water-mark-floor §23](PKG-versions-high-water-mark-floor.md)
+     names it, as a file that is no record. Every entry the layout does not name fails startup.
    - With `[database] store = "postgres"` and the filesystem blob store it stands beside `blobs/`.
      It must not count there as a record of the filesystem store.
    - A `data_dir` that holds nothing but `server.lock` counts as empty, where
      [SRV-state-stores-contract-pair §26](SRV-state-stores-contract-pair.md) and
      [SRV-state-stores-contract-pair §27](SRV-state-stores-contract-pair.md) ask for an empty one.
-   - Clauses 1 and 2 add to clauses of accepted ADRs, which hold unchanged otherwise. The next
-     normalization takes them in. Who accepts this ADR accepts that form, which stands in for a
-     supersession
-     ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
 
 3. **A second Server fails startup.**
    - It does not wait and does not retry. The service manager or the orchestrator starts it again.
@@ -78,14 +74,15 @@ lock is refused.
 
 5. **The offline commands take the lock too.**
    - A command that writes into a `data_dir` takes the lock of clause 1 on it. These are `server
-     migrate` and `server migrate-to-postgres --data-dir`.
+     migrate` and `server-ha migrate-to-postgres --data-dir`.
      - It checks that the directory is empty once it holds the lock.
-     - When `server migrate-to-postgres` fails, it removes what it copied, as today, and leaves
+     - When `server-ha migrate-to-postgres` fails, it removes what it copied, as today, and leaves
        `server.lock`.
      - `server migrate` removes nothing when it fails, as today. The operator empties the
        directory. `server.lock` may stay.
    - A command that only reads a `data_dir` takes a shared lock on `server.lock`, through a file
-     opened for reading. These are `server migrate-to-postgres --from` and `server blobs-to-s3`.
+     opened for reading. These are `server-ha migrate-to-postgres --from` and
+     `server-ha blobs-to-s3`.
      - It fails beside a running Server. Two such commands do not exclude each other.
      - Where the directory has no `server.lock`, it creates none and goes on. So it changes nothing
        in the directory
@@ -156,7 +153,22 @@ lock is refused.
 
 ## Enforcement
 
-Tests that start the real Server will carry `Verifies: SRV-one-server-per-data-dir`:
+These tests carry `Verifies: SRV-one-server-per-data-dir`:
+
+- `crates/fleet-server/tests/data_dir_lock.rs`: `a_second_server_on_one_data_dir_fails_its_start`,
+  `a_lock_that_cannot_be_taken_fails_the_start` and
+  `the_offline_commands_fail_beside_a_running_server`;
+- `crates/fleet-server-ha/tests/both_programs.rs`:
+  `the_copies_into_a_shared_store_fail_beside_a_running_server`;
+- `crates/fleet-server-ha/tests/stateless_instance.rs`:
+  `a_server_on_postgresql_locks_the_data_dir_of_its_blobs`;
+- `crates/fleet-server/src/stores/fs/lock.rs`: `a_writer_is_alone_and_readers_share`,
+  `a_reader_creates_no_lock_file` and `the_lock_file_is_owner_only_and_empty`;
+- `crates/fleet-server/src/stores/fs/mod.rs`:
+  `the_locks_file_is_part_of_the_layout_and_no_record`;
+- `crates/fleet-server/src/migrate.rs`: `a_migration_takes_the_lock_of_an_empty_data_dir`.
+
+Together, most of them on the real Server, they decide:
 
 - a second Server on one `data_dir`, with other ports, exits with an error that names the
   directory (clause 3);
@@ -166,7 +178,7 @@ Tests that start the real Server will carry `Verifies: SRV-one-server-per-data-d
 - a Server whose `server.lock` cannot be opened, as a directory stands in its place, fails startup
   (clause 4);
 - each command that writes fails beside a running Server (clause 5);
-- `server migrate-to-postgres` runs again after a copy that failed, and `server migrate` on a
+- `server-ha migrate-to-postgres` runs again after a copy that failed, and `server migrate` on a
   directory that holds `server.lock` alone (clauses 2 and 5);
 - a command that reads fails beside a running Server, and creates no file in a directory without
   `server.lock` (clause 5);

@@ -1,6 +1,6 @@
 //! The check of a record against its checkpoints (SEC-audit-records-chained §13,
-//! SRV-stores-only-behind-ports §3): which removals count, how long a tail may go unsigned, and
-//! that the checkpoints follow one another. Whether a signature verifies is the port
+//! SRV-groups-ranked-stores-behind-ports §16): which removals count, how long a tail may go
+//! unsigned, and that the checkpoints follow one another. Whether a signature verifies is the port
 //! [`CheckpointKey`], which the audit key's adapter implements.
 
 use std::collections::{BTreeMap, HashMap};
@@ -22,7 +22,7 @@ pub const FS_CHAIN: &str = "fs";
 pub const TAIL_INTERVALS: u32 = 3;
 
 /// The key a checkpoint's signature is checked against: the port the audit key's adapter
-/// implements (SRV-stores-only-behind-ports §4).
+/// implements (SRV-groups-ranked-stores-behind-ports §17).
 pub trait CheckpointKey: Send + Sync {
     /// The SHA-256 of the key, as a checkpoint names it.
     fn sha256(&self) -> &str;

@@ -1,7 +1,7 @@
 //! Which chain the next line goes into (SEC-audit-records-chained §7,
-//! SRV-stores-only-behind-ports §3): a store of one chain per lease writes into the chain of the
-//! lease held now, takes it up where it ends, and gives the lines not yet written their place in it
-//! again; and the entries that open, close and resume a chain.
+//! SRV-groups-ranked-stores-behind-ports §16): a store of one chain per lease writes into the chain
+//! of the lease held now, takes it up where it ends, and gives the lines not yet written their
+//! place in it again; and the entries that open, close and resume a chain.
 
 use super::{line_hash, Chain, Entry, Tail, GENESIS};
 

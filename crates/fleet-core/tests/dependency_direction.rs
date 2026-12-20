@@ -255,8 +255,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("program", Root),
             // The stores `server` hands it: those on files (SRV-ha-server-own-crate §2).
             ("files", Root),
-            // The root of a group (SRV-server-grouped-and-ranked §2): it declares the group's
-            // modules.
+            // The root of a group (SRV-groups-ranked-stores-behind-ports §2): it declares the
+            // group's modules.
             ("domain", Core),
             ("trust", Core),
             ("stores", Core),
@@ -266,12 +266,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // How both programs serve: the planes, gated by a lease where there is one, and the
             // instance id the log names.
             ("instance", Root),
-            // The Agent plane's use cases (SRV-server-grouped-and-ranked §4). It reads certificates
-            // and CSRs through `ca` and `tls` and waits on timers, as the code it took from
-            // `transport` did, so it is no core module; what it may not name is `PLANE_REACH`'s.
+            // The Agent plane's use cases (SRV-groups-ranked-stores-behind-ports §4). It reads
+            // certificates and CSRs through `ca` and `tls` and waits on timers, as the code it took
+            // from `transport` did, so it is no core module; what it may not name is
+            // `PLANE_REACH`'s.
             ("agent_plane::agent_cases", Adapter),
-            // The Operator plane's use cases (SRV-server-grouped-and-ranked §4). It checks the
-            // plane's credential through `credentials` and reads the request's headers, as the
+            // The Operator plane's use cases (SRV-groups-ranked-stores-behind-ports §4). It checks
+            // the plane's credential through `credentials` and reads the request's headers, as the
             // guard it took from `api` did, so it is no core module either.
             ("operator_plane::operator_cases", Adapter),
             ("operator_plane::sections", Adapter),
@@ -281,9 +282,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("listeners::answers", Adapter),
             ("domain::audit", Core),
             // The audit record's ports and rules behind `domain::audit`
-            // (SRV-stores-only-behind-ports §2, §3): which chain a line goes into, the check of the
-            // checkpoints, the checkpoint's entry, the line and its hash, the refusals counted, the
-            // store's port, and what a chain holds.
+            // (SRV-groups-ranked-stores-behind-ports §15, §16): which chain a line goes into, the
+            // check of the checkpoints, the checkpoint's entry, the line and its hash, the refusals
+            // counted, the store's port, and what a chain holds.
             ("domain::audit::chains", Core),
             ("domain::audit::check", Core),
             ("domain::audit::checkpoint", Core),
@@ -546,8 +547,8 @@ const CORE_CRATES: &[&str] = &[
     "tracing",
     "zeroize",
     "thiserror",
-    // A value as JSON text and back, as the audit record's line is (SRV-stores-only-behind-ports
-    // §5).
+    // A value as JSON text and back, as the audit record's line is
+    // (SRV-groups-ranked-stores-behind-ports §18).
     "serde_json",
 ];
 
@@ -569,8 +570,8 @@ const CORE_PREFIXES: &[&[&str]] = &[
     &["std", "net", "Ipv6Addr"],
     &["std", "net", "SocketAddr"],
     &["std", "env", "consts"],
-    // An instant the core is handed, formatted or read from its text (SRV-stores-only-behind-ports
-    // §5); reading the current time is a clock.
+    // An instant the core is handed, formatted or read from its text
+    // (SRV-groups-ranked-stores-behind-ports §18); reading the current time is a clock.
     &["time", "OffsetDateTime"],
     &["time", "format_description"],
 ];
@@ -4154,10 +4155,11 @@ fn no_adapter_names_the_composition_roots_kept_from_adapters() {
     );
 }
 
-/// What each module of a plane may not name in the Server (SRV-server-grouped-and-ranked §4), by
-/// module, with its submodules: an endpoint module names neither the other plane's use cases nor the
-/// other plane's endpoints, a use-case module names neither the other plane's use cases nor an
-/// endpoint, and `answers`, which both endpoints use, names neither plane.
+/// What each module of a plane may not name in the Server
+/// (SRV-groups-ranked-stores-behind-ports §4), by module, with its submodules: an endpoint module
+/// names neither the other plane's use cases nor the other plane's endpoints, a use-case module
+/// names neither the other plane's use cases nor an endpoint, and `answers`, which both endpoints
+/// use, names neither plane.
 const PLANE_REACH: &[(&str, &[&str])] = &[
     (
         "agent_plane::transport",
@@ -4195,7 +4197,7 @@ const PLANE_REACH: &[(&str, &[&str])] = &[
 ];
 
 /// The modules that reach no state, with their submodules: the endpoint modules, which reach it
-/// only through their own plane's use-case module (SRV-server-grouped-and-ranked §4), and
+/// only through their own plane's use-case module (SRV-groups-ranked-stores-behind-ports §4), and
 /// `answers`, which both endpoints use.
 const STATELESS: &[&str] = &[
     "agent_plane::transport",
@@ -4204,8 +4206,8 @@ const STATELESS: &[&str] = &[
 ];
 
 /// The Server's types that hold state, and its ports, which no endpoint module names
-/// (SRV-server-grouped-and-ranked §4). The list is kept by hand: a new type that holds state, or a
-/// new port, is added here when it is written.
+/// (SRV-groups-ranked-stores-behind-ports §4). The list is kept by hand: a new type that holds
+/// state, or a new port, is added here when it is written.
 const STATE_HOLDERS: &[&str] = &[
     "AppState",
     "ConfigStore",
@@ -4283,7 +4285,7 @@ fn plane_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
 /// `agent_cases`, `api` through `operator_cases`, neither names the other plane's modules nor a
 /// type that holds state, and the use-case modules do not name each other.
 ///
-/// Verifies: SRV-server-grouped-and-ranked
+/// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn each_plane_reaches_the_core_through_its_own_use_cases() {
     let reexports = reexports();
@@ -4325,8 +4327,9 @@ fn each_plane_reaches_the_core_through_its_own_use_cases() {
     );
 }
 
-/// The groups of the Server and their ranks, from the bottom (SRV-server-grouped-and-ranked §1).
-/// The two planes share a rank and never name each other.
+/// The groups of the Server and their ranks, from the bottom
+/// (SRV-groups-ranked-stores-behind-ports §1). The two planes share a rank and never name each
+/// other.
 const SERVER_GROUPS: &[(&str, u8)] = &[
     ("domain", 1),
     ("trust", 2),
@@ -4338,7 +4341,7 @@ const SERVER_GROUPS: &[(&str, u8)] = &[
 ];
 
 /// The modules of the Server's crate root, which composes the groups and may name every one
-/// (SRV-server-grouped-and-ranked §1 and §3).
+/// (SRV-groups-ranked-stores-behind-ports §1 and §3).
 const SERVER_ROOT: &[&str] = &[
     "",
     "main",
@@ -4363,9 +4366,9 @@ fn server_group(module: &str) -> Option<(&'static str, u8)> {
 }
 
 /// What the shipped code `src` of the Server's module `module` names of another group that
-/// SRV-server-grouped-and-ranked refuses: a module below a group's interface, from a group or the
-/// crate root (§2); a group of the same or a higher rank, or the crate root's modules and items,
-/// from a group (§3). Each finding is the module reached and the reason.
+/// SRV-groups-ranked-stores-behind-ports refuses: a module below a group's interface, from a group
+/// or the crate root (§2); a group of the same or a higher rank, or the crate root's modules and
+/// items, from a group (§3). Each finding is the module reached and the reason.
 fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
     let krate = "fleet-server";
     let own = server_group(module);
@@ -4413,7 +4416,7 @@ fn group_reach(module: &str, src: &str) -> Vec<(&'static str, String)> {
 /// names of another group only its root and the modules the root declares, and only a group ranked
 /// below it, with no exception.
 ///
-/// Verifies: SRV-server-grouped-and-ranked
+/// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
     let src = crates_dir().join("fleet-server").join("src");
@@ -4430,7 +4433,7 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
         if server_group(&module).is_none() && !SERVER_ROOT.contains(&module.as_str()) {
             homeless.push(module.clone());
         }
-        // No edge is excepted (SRV-server-grouped-and-ranked §6).
+        // No edge is excepted (SRV-groups-ranked-stores-behind-ports §6).
         for (_, finding) in group_reach(&module, &fs::read_to_string(&file).unwrap()) {
             found.push(finding);
         }
@@ -4446,8 +4449,8 @@ fn each_server_group_names_only_the_interfaces_of_the_groups_below_it() {
 }
 
 /// What the shipped code `src` of the Server's module `module` names of `stores`, through any path
-/// or a re-export of the crate (SRV-stores-only-behind-ports §1): nothing, unless `module` is of
-/// `stores` itself or of the crate root, which chooses the adapters.
+/// or a re-export of the crate (SRV-groups-ranked-stores-behind-ports §14): nothing, unless
+/// `module` is of `stores` itself or of the crate root, which chooses the adapters.
 fn stores_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
     let krate = "fleet-server";
     if within(module, "stores") || SERVER_ROOT.contains(&module) {
@@ -4491,8 +4494,8 @@ fn stores_reach(module: &str, src: &str, reexports: &Reexports) -> Vec<String> {
 }
 
 /// The public traits the shipped code `src` declares: a port, which is the core's
-/// (SRV-stores-only-behind-ports §2). A trait visible to its crate alone, or private, is the
-/// adapter's own.
+/// (SRV-groups-ranked-stores-behind-ports §15). A trait visible to its crate alone, or private, is
+/// the adapter's own.
 fn public_traits(src: &str) -> Vec<(String, usize)> {
     let tokens = tokenize(src);
     let mut found = Vec::new();
@@ -4521,7 +4524,7 @@ fn public_traits(src: &str) -> Vec<(String, usize)> {
 /// Outside the tests, only the crate root and `stores` itself name `stores`: every other group
 /// reaches the Server's storage through the core's ports, with no exception.
 ///
-/// Verifies: SRV-stores-only-behind-ports
+/// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn only_the_crate_root_names_the_stores() {
     let reexports = reexports();
@@ -4550,7 +4553,7 @@ fn only_the_crate_root_names_the_stores() {
 /// `stores` declares no public trait, in either crate of the Server: every storage port, the audit
 /// record's included, is the core's.
 ///
-/// Verifies: SRV-stores-only-behind-ports
+/// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn the_stores_declare_no_port() {
     let mut found = Vec::new();
@@ -4702,9 +4705,9 @@ fn the_plane_check_finds_what_a_plane_may_not_name() {
     );
 }
 
-/// The contexts of the Server's fleet core, from the bottom (SRV-server-grouped-and-ranked §7):
-/// the module root first, each context naming only those before it. A submodule of a context
-/// takes the context's rank.
+/// The contexts of the Server's fleet core, from the bottom
+/// (SRV-groups-ranked-stores-behind-ports §7): the module root first, each context naming only
+/// those before it. A submodule of a context takes the context's rank.
 const FLEET_RANKS: &[&str] = &[
     "fleet",
     "fleet::placement",
@@ -4867,13 +4870,13 @@ fn fleet_root_imports(root: &[Located], reexports: &Reexports) -> BTreeMap<Strin
 }
 
 /// What the shipped code `src` of `module`, a ranked module of `fleet`, names at or above its own
-/// context's rank (SRV-server-grouped-and-ranked §8 and §9): a method of `methods`, by the
+/// context's rank (SRV-groups-ranked-stores-behind-ports §8 and §9): a method of `methods`, by the
 /// context that defines it on `AppState`, called on `self`, `Self::` or `AppState::`; a path or a
 /// `use` that leads into such a context, through a re-export or not; and, in the root, a name its
 /// `use` declarations bring in from one, in `imports`. The root's own `pub use` declarations are
 /// not its code.
 ///
-/// Its limits, which review covers (SRV-server-grouped-and-ranked, *Consequences*):
+/// Its limits, which review covers (SRV-groups-ranked-stores-behind-ports, *Consequences*):
 /// - it resolves `super::` from the file's module, so a `mod` with a body inside a context,
 ///   outside the tests, would have its paths resolved one level off; no context has one;
 /// - it collects methods from blocks written `impl AppState` or `impl … for AppState` alone, not
@@ -4958,7 +4961,7 @@ fn rank_breaches(
 /// defines at or above the caller's rank, and no path, `use` or name through the root that leads
 /// into one. Every submodule of `fleet` outside the tests has a rank.
 ///
-/// Verifies: SRV-server-grouped-and-ranked
+/// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn each_fleet_context_names_only_the_contexts_ranked_below_it() {
     let reexports = reexports();

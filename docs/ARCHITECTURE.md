@@ -466,7 +466,8 @@ role nowhere and the test does not exempt it.
   in one transaction on its row, which raises the row's count of takes and announces the take where
   it replaced another holder, and an instance writes the presence of what it carries in batches. The
   contexts of `fleet` are ranked, and each names only those below it, while all share the one state
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  From the bottom:
   1. The module root of `fleet` keeps the state and the types of its parts (among them `Kept`, what
      an instance keeps of each Agent beside its record, which a forget drops and a re-key moves as
      one), the state's limits, the lease, the audit helpers, the capabilities the Server declares,
@@ -524,7 +525,8 @@ role nowhere and the test does not exempt it.
   `fleet`, refuses a glob import in its production code.
 - **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
   the modules its root declares, and each naming only the groups ranked below it
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  From the bottom:
   `domain`, the values and ports without a plane, among them the ports of time in `domain::time` and
   the lease's proof in `domain::lease`; `trust`, admission, certificates and revocation, with the
   signing ports in `trust::signing` and the libraries' errors printed with their causes in
@@ -543,9 +545,11 @@ role nowhere and the test does not exempt it.
   `listeners::sections`, `operator_plane::sections`), and `config` composes them; the instance's
   open planes are `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every
   other group reaches the Server's storage through the core's ports, and the crate root chooses the
-  adapters behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
+  adapters behind them
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
   methods are the plane's operations: admission, a report, a certificate request, an enrolment, a
   download, and the Gateways' read of the revocation list. `api`, the REST API and the bundled UI,
@@ -617,7 +621,8 @@ role nowhere and the test does not exempt it.
   chains the entries by hash and `stores::fs::FsAuditStore` keeps them under `data_dir/audit/`
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
   `audit` are the core's, in its submodules, which `domain::audit` re-exports
-  ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)): `domain::audit::store` the
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)):
+  `domain::audit::store` the
   store's port `AuditStore` and the limits a store of files rotates by; `domain::audit::line` the
   line an entry is written as, its hash, and how a line names the lease its decision was taken
   under; `domain::audit::chains` which chain the next line goes into under a lease, where a chain

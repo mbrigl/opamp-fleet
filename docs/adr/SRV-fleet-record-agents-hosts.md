@@ -635,7 +635,8 @@ Staleness, the effective description and label inheritance (clauses 6 to 9, 18 a
   `a_client_agent_rekeyed_without_a_description_keeps_its_group_inheriting`.
 - [`fleet/placement.rs`](../../crates/fleet-server/src/fleet/placement.rs):
   `a_group_is_placed_by_its_one_client_agent_and_by_no_other`,
-  `the_agents_of_one_host_are_placed_by_their_group`,
+  `the_agents_of_one_host_are_placed_by_their_group`.
+- [`fleet_tests/placement.rs`](../../crates/fleet-server-ha/src/fleet_tests/placement.rs):
   `a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives`,
   `a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance`.
 - [`labels.rs`](../../crates/fleet-server/src/domain/labels.rs):
@@ -657,7 +658,8 @@ The record, its port, forgetting and re-keying (clauses 1 to 5, 10 to 14 and 21)
   `forgetting_an_agent_removes_its_stored_record`, `a_rekeyed_agent_moves_its_stored_record`,
   `forgetting_an_agent_releases_its_binding`,
   `forgetting_an_agent_removes_its_labels_and_a_rekey_keeps_them`,
-  `a_report_refused_at_the_ceiling_binds_nothing`,
+  `a_report_refused_at_the_ceiling_binds_nothing`.
+- [`fleet_tests/session.rs`](../../crates/fleet-server-ha/src/fleet_tests/session.rs):
   `an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway`,
   `a_record_that_does_not_decode_can_be_forgotten`,
   `a_rekey_whose_move_fails_keeps_the_agent_under_its_identity`,
@@ -700,7 +702,8 @@ Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
 - [`fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs):
   `presence_is_written_in_batches_and_never_once_per_heartbeat`,
   `what_is_kept_of_an_agents_presence_follows_its_takes`,
-  `the_first_presence_batch_writes_only_the_agents_carried`,
+  `the_first_presence_batch_writes_only_the_agents_carried`.
+- [`fleet_tests/ownership.rs`](../../crates/fleet-server-ha/src/fleet_tests/ownership.rs):
   `what_was_written_of_an_agents_presence_leaves_with_it`,
   `the_shutdown_flush_keeps_a_newer_carriers_record_whose_take_was_not_written`,
   `a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report`,
@@ -784,6 +787,7 @@ The writes of clause 2 that leave the rest of a record:
 - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
   `a_restart_requested_while_a_delivery_clears_one_stays_queued` decides on the filesystem store
   that a restart requested during another's delivery stays pending.
+- [`fleet_tests/session.rs`](../../crates/fleet-server-ha/src/fleet_tests/session.rs)
   `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next` and
   `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification`
   decide that a request between a delivery's clear and its end is sent.
@@ -791,7 +795,7 @@ The writes of clause 2 that leave the rest of a record:
   `a_restart_requested_through_one_instance_stays_until_the_carrying_instance_sends_it` decides
   across two instances on PostgreSQL that a request stays queued until the carrying instance
   sends it. It also decides that a request made after the send is queued again.
-- [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
+- [`fleet_tests/session.rs`](../../crates/fleet-server-ha/src/fleet_tests/session.rs)
   `a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent` races a
   request through one instance against a delivery through another. It decides that the request is
   not lost, whether it comes before or after the delivery's clear.

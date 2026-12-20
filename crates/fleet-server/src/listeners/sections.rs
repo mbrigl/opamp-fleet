@@ -1,6 +1,6 @@
 //! The section of the Server's configuration that `listeners` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the Operator plane's
-//! TLS. [`crate::config`] composes it.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): the Operator
+//! plane's TLS. [`crate::config`] composes it.
 
 use std::path::PathBuf;
 

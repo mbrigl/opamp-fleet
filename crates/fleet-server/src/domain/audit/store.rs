@@ -1,5 +1,5 @@
-//! The audit record's storage port (SRV-stores-only-behind-ports §2): where the lines go, what a
-//! store answers about where its chain left off, and the limits a store of files rotates by.
+//! The audit record's storage port (SRV-groups-ranked-stores-behind-ports §15): where the lines go,
+//! what a store answers about where its chain left off, and the limits a store of files rotates by.
 
 /// Where the record left off.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,7 +129,7 @@ impl Default for Limits {
 
 impl Limits {
     /// Whether a file of `bytes` is full, so that the record rotates before it writes on
-    /// (SRV-stores-only-behind-ports §3).
+    /// (SRV-groups-ranked-stores-behind-ports §16).
     #[must_use]
     pub fn full(&self, bytes: u64) -> bool {
         bytes >= self.max_file_bytes

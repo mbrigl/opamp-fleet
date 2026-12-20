@@ -1,8 +1,8 @@
 //! The audit record's port (SEC-audit-records-chained): what a security decision records, and the
 //! trait it is recorded through, with the ports and the rules behind it
-//! (SRV-stores-only-behind-ports): the store's port, the line an entry is written as and its hash,
-//! the refusals counted rather than written, what a chain holds, and a checkpoint as its entry
-//! holds it. The writer that runs them — its thread, its channel, the signing thread — is the
+//! (SRV-groups-ranked-stores-behind-ports): the store's port, the line an entry is written as and
+//! its hash, the refusals counted rather than written, what a chain holds, and a checkpoint as its
+//! entry holds it. The writer that runs them — its thread, its channel, the signing thread — is the
 //! adapter `stores::audit_log`, and the stores behind the port are adapters beside it.
 
 use std::collections::BTreeMap;

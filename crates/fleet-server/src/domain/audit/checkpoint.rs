@@ -1,7 +1,7 @@
 //! A signed checkpoint as its entry holds it (SEC-audit-records-chained §11): the heads it
 //! names, the port that tells the writer which heads to name, the digest the audit key signs, and
-//! the reading of its line (SRV-stores-only-behind-ports §2, §3). The check of its signature
-//! is the adapter's.
+//! the reading of its line (SRV-groups-ranked-stores-behind-ports §15, §16). The check of its
+//! signature is the adapter's.
 
 use base64::Engine as _;
 use serde_json::{json, Value};

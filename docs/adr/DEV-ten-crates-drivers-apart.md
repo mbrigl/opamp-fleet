@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, `crates/hivevm-opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`, crates/fleet-core/ and the items that leave or enter it, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`, the public interface, rustdoc and error types of every library crate, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a library's item or of a dependency's crate in a library
+- **Applies to:** Cargo.toml, `crates/hivevm-opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/`, `tests/`, `LICENSE` and `README.md`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`, crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the dependencies of `fuzz/Cargo.toml`, the crate rules and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`, the public interface, rustdoc and error types of every library crate, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a library's item or of a dependency's crate in a library
 - **Role:** toolchain
 
 ## Context
@@ -201,11 +201,13 @@ A library is a crate another project uses as it stands. The workspace holds:
 - `hivevm-archive`, which unpacks a package's artifact and keeps a tree's links, and packs them
   behind a feature.
 - `fleet-core`, this project's shared vocabulary.
-- `fleet-server`, the Server.
+- `fleet-server`, the Server, and its program on files.
+- `fleet-server-ha`, the program of the Server on shared stores, above `fleet-server`
+  ([SRV-ha-server-own-crate](SRV-ha-server-own-crate.md)).
 - `fleet-agent`, the Client, a library under a thin binary.
 - `fleet-tools`, the operator tool, depending on neither end.
 
-Both binaries hold their configuration to a strict parse.
+The Client and both Server programs hold their configuration to a strict parse.
 
 1. **The core of `hivevm-opamp`, without features.** It consists of the wire layer, `proto`,
    `frame`, `endpoint`, `uid`, `attributes` and `BASELINE`, and of the protocol logic of both
@@ -225,7 +227,8 @@ Both binaries hold their configuration to a strict parse.
    - Before the first `cargo publish` of `hivevm-opamp`, no registry user holds a version of it. A
      breaking change then lands at the version it has, as the move of the drivers into
      `hivevm-opamp-connect` did (clause 30).
-   - `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` set `publish = false`.
+   - `fleet-core`, `fleet-server`, `fleet-server-ha`, `fleet-agent` and `fleet-tools` set
+     `publish = false`.
    - The maintainer decides the first `cargo publish` of each library.
    - `hivevm-pki` goes to the registry before `hivevm-tls`, `hivevm-tls` before
      `hivevm-transport`, `hivevm-transport` before `hivevm-opamp`, and `hivevm-opamp` before
@@ -392,7 +395,8 @@ Both binaries hold their configuration to a strict parse.
     - `crates/hivevm-nofollow` and `crates/hivevm-archive`, the file and archive libraries
       (clauses 16 and 17);
     - `crates/fleet-core`, this project's shared vocabulary;
-    - `crates/fleet-server`, `crates/fleet-agent` and `crates/fleet-tools`.
+    - `crates/fleet-server`, `crates/fleet-server-ha`, `crates/fleet-agent` and
+      `crates/fleet-tools`.
 
     Each library is named `hivevm-<concern>`, its directory `crates/hivevm-<concern>`, its Rust
     name `hivevm_<concern>`. `[workspace.dependencies]` pins each version once.
@@ -1296,8 +1300,8 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   The libraries are the workspace's `hivevm-*` crates:
   - **The list of libraries.** `every_crate_is_a_library_or_an_application_crate` fails on a crate
     of the workspace that is neither a library named `hivevm-*` with `publish = true` nor one of
-    `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools` with `publish = false` (clauses
-    2, 11 and 16).
+    `fleet-core`, `fleet-server`, `fleet-server-ha`, `fleet-agent` and `fleet-tools` with
+    `publish = false` (clauses 2, 11 and 16).
   - **The versions.** The same test fails on a library but `hivevm-opamp` that does not take
     `version.workspace = true` (clause 2).
   - **The direction.** `each_crate_names_only_the_workspace_crates_below_it` holds the edges of
@@ -1332,7 +1336,7 @@ The tests below carry `Verifies: DEV-ten-crates-drivers-apart`.
   `#![forbid(unsafe_code)]` but these, which hold documented unsafe:
   - `hivevm-nofollow`, whose `*at` system calls go through `libc`;
   - `fleet-agent`'s library and its binaries;
-  - the Server's binary.
+  - the binaries of the two Server programs.
 
   Its self-test
   [`scripts/test-check-build-hardening.sh`](../../scripts/test-check-build-hardening.sh) carries

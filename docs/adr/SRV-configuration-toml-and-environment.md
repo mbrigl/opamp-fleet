@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-23
 - **Deciders:** Markus Brigl
-- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/main.rs`, every subcommand of the `server` binary that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
+- **Applies to:** the loading of `server.toml` in `crates/fleet-server/src/config.rs` and the argument parsing in `crates/fleet-server/src/program.rs`, every subcommand of `server` and `server-ha` that reads its configuration, the loading of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, the `[rest.auth]` and `[telemetry_offer]` sections and their `basic_users_file` and `headers_file` keys, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator how to configure the Server
 
 ## Context
 
@@ -192,7 +192,7 @@ environment:
   lower-casing, and TOML-like value parsing where an undelimited string is taken as written.
 - The code: `ServerConfig::load_layered` and the `deny_unknown_fields` structs in
   `crates/fleet-server/src/config.rs`, `parse_args` and `load_config` in
-  `crates/fleet-server/src/main.rs`.
+  `crates/fleet-server/src/program.rs`.
 
 ## Consequences
 

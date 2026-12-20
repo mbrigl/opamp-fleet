@@ -498,8 +498,8 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The Server never invents a rollout at startup.
     - Records are written in the envelope
       [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) holds.
-    - An envelope of another version stops the Server. The message says that `server migrate`
-      moves a data directory an older Server wrote.
+    - An envelope of another version stops the Server. The message says that the program's command
+      `migrate` moves a data directory an older Server wrote.
 
 ### The download route
 
@@ -1806,14 +1806,16 @@ Each test below carries a `Verifies:` marker citing this decision
   - `an_agent_that_accepts_no_packages_is_neither_offered_nor_fetched_for` (clause 35).
   - `an_offer_still_stands_after_its_hash_is_echoed` (clause 36).
   - `a_version_waiting_for_its_press_is_offered_to_no_host` (clause 36).
-  - `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet`
-    (clauses 38, 39). On PostgreSQL, a Gateway's download reads the Agents of the Gateway's Host,
-    not the whole fleet.
+-
+  [`crates/fleet-server-ha/src/fleet_tests/delivery.rs`](../../crates/fleet-server-ha/src/fleet_tests/delivery.rs):
+  `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet`
+  (clauses 38, 39). On PostgreSQL, a Gateway's download reads the Agents of the Gateway's Host,
+  not the whole fleet.
 - [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it` (clause 37).
   An instance serves a host the artifact released to it, though another instance carries the
   Agent.
-- [`crates/fleet-server/src/main.rs`](../../crates/fleet-server/src/main.rs):
+- [`crates/fleet-server/src/program.rs`](../../crates/fleet-server/src/program.rs):
   `a_server_without_client_ca_says_uploaded_artifacts_need_a_host`.
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   - `an_uploaded_set_is_offered_downloaded_and_gated` and
