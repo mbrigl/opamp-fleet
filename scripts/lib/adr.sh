@@ -131,7 +131,8 @@ ADR_RULE_SECTIONS='Decision|Enforcement'
 # the line that opens a fence, three or more backticks or tildes, 1 on each line inside it and on
 # the line that closes it, a run of the same character at least as long with nothing after it, and
 # 0 on any other line. A '## ' line inside a fence is no heading. Every reader of an ADR's sections
-# prepends it to its program, so they all end a section at the same line.
+# prepends it to its program, so they all end a section at the same line. A program that reads
+# several files empties fence_c at the first line of each.
 # shellcheck disable=SC2016 # the dollar signs are awk's
 ADR_FENCE_AWK='
 function fence_run(t, c,  n) { n = 0; while (substr(t, n + 1, 1) == c) n++; return n }

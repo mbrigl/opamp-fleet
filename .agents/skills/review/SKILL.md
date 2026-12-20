@@ -62,7 +62,7 @@ A second review that sees the fixes is handed two things: the commits after the 
 review saw, and the findings they answer. It judges those. Where the agent can continue a
 session, it continues the first review's, which has read the change already and wrote none of
 the fixes. A later change gets a review session of its own. After a rework, the review is of the
-whole branch at its head ([NUC-main-only-via-pr §5](../../../docs/adr/NUC-main-only-via-pr.md)),
+whole branch at its head ([NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md)),
 except one that keeps the base and tree of the reviewed head, which needs none.
 
 ## 2. Report on two axes, kept apart
@@ -111,6 +111,7 @@ The reviewer hands back findings, concrete and ranked, with file and line:
 - each finding that must be fixed before the hand-off, with its scenario;
 - for a finding that is one case of several, the class: what the cases share, and where the
   reviewer did not look for more;
+- for a finding a wording settles, the exact replacement wording;
 - each lesser finding, in a line;
 - what the reviewer itself could not verify.
 

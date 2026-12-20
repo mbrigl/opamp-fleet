@@ -91,7 +91,7 @@ criteria=()   # every G-n / Q-n identifier, in order of appearance
 section=""    # 'G' or 'Q' while inside one of the two sections, empty otherwise
 
 if [[ ! -f "$ROOT/$SPEC" ]]; then
-  add_error "$SPEC: not found — the criteria cannot be read"
+  add_error "$SPEC: not found — the criteria cannot be read [traceability/criteria:absent]"
 else
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" =~ ^##[[:space:]] ]]; then
@@ -110,12 +110,12 @@ else
       kind="${BASH_REMATCH[1]}"
       id="$kind-${BASH_REMATCH[2]}"
       [[ "$kind" == "$section" ]] \
-        || add_error "$SPEC: '$id' is listed under the wrong section — G-n belongs under Goals / Success Criteria, Q-n under Quality Goals"
+        || add_error "$SPEC: '$id' is listed under the wrong section — G-n belongs under Goals / Success Criteria, Q-n under Quality Goals [traceability/criteria:section]"
       _contains "$id" "${criteria[@]}" \
-        && add_error "$SPEC: identifier '$id' appears twice — identifiers are never reused"
+        && add_error "$SPEC: identifier '$id' appears twice — identifiers are never reused [traceability/criteria:twice]"
       criteria+=("$id")
     else
-      add_error "$SPEC: list item without a bold ${section}-n identifier: '${body:0:60}'"
+      add_error "$SPEC: list item without a bold ${section}-n identifier: '${body:0:60}' [traceability/criteria:unnamed]"
     fi
   done < "$ROOT/$SPEC"
 fi
@@ -167,7 +167,7 @@ while IFS= read -r f; do
   case "$status_line" in
     *🟢*)
       accepted+=("$id")
-      enforcement="$(sed -n '/^## Enforcement/,$p' "$f")"
+      enforcement="$(adr_section Enforcement < "$f")"
       while IFS=$'\t' read -r lineno test path; do
         named_tests+=("$test"$'\t'"$ADR_DIR/$name:$lineno"$'\t'"$path")
       done < <(named_in_enforcement "$f")
@@ -175,7 +175,7 @@ while IFS= read -r f; do
         if grep -qE '^\*\*Not mechanically decidable:\*\*[[:space:]]*[^[:space:]]' <<< "$enforcement"; then
           exempt+=("$id")
         else
-          add_error "$ADR_DIR/$name: 'Not mechanically decidable' declared without a reason — the paragraph has to say why no test can decide it"
+          add_error "$ADR_DIR/$name: 'Not mechanically decidable' declared without a reason — the paragraph has to say why no test can decide it [traceability/coverage:unreasoned]"
         fi
       fi
       ;;
@@ -211,7 +211,7 @@ while IFS= read -r -d '' rel; do
       cited_in[$rel]+="$id "
       if [[ "$id" =~ ^[GQ]-[0-9]+$ ]]; then
         _contains "$id" "${criteria[@]}" \
-          || add_error "$rel:$lineno: cites '$id', which is not a criterion of $SPEC"
+          || add_error "$rel:$lineno: cites '$id', which is not a criterion of $SPEC [traceability/citations:criterion]"
       elif [[ ! "$id" =~ ^$ADR_NEW_RE$ ]]; then
         add_error "$rel:$lineno: cites '$id', which is no identifier: <CAT>-<slug> of two to five words, G-n, or Q-n [traceability/citations:malformed]"
       elif ! _contains "$id" "${known_adrs[@]}"; then
@@ -235,7 +235,7 @@ while IFS= read -r -d '' rel; do
   fi
   self_test="${rel%/*}/test-$name"
   if [[ ! -f "$ROOT/$self_test" ]]; then
-    add_error "$rel has no self-test $self_test — each sensor runs after one that cites $CHECKS_ADR [traceability/sensor-tests:absent]"
+    add_error "$rel has no self-test $self_test — each sensor has one that cites $CHECKS_ADR [traceability/sensor-tests:absent]"
   elif [[ " ${cited_in[$self_test]:-}" != *" $CHECKS_ADR "* ]]; then
     add_error "$self_test does not cite $CHECKS_ADR — the self-test of a sensor cites the ADR that decides the checks [traceability/sensor-tests:uncited]"
   fi

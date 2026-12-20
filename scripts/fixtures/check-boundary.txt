@@ -55,6 +55,15 @@ fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI as th
 fail | boundary/core:cli @ scripts/check-x.sh:1 | a script names the CLI as a default without the colon | line scripts/check-x.sh GH="${GH-gh}"
 fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI to the variable it calls | line scripts/check-x.sh GH=gh;"$GH" api x
 fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI, quoted, to a local variable | line scripts/check-x.sh local cli="gh"
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI in single quotes | line scripts/check-x.sh cli='gh'
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI to a name with a digit that starts with '_' | line scripts/check-x.sh _cli9=gh
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI to a name with an inner '_' | line scripts/check-x.sh host_cli=gh
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script names the CLI as the default of a name in small letters, '_', and a digit | line scripts/check-x.sh "${host_cli9:-gh}" api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script names the CLI as the default of a name that starts with '_' | line scripts/check-x.sh "${_cli:-gh}" api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after an assignment to a name in small letters and a digit | line scripts/check-x.sh pager9=cat gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after an assignment to a name that starts with '_' | line scripts/check-x.sh _pager=cat gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI without an argument at the end of the line | line scripts/check-x.sh true && gh
+fail | !boundary/core:cli @ scripts/check-x.sh:2 | a line after a call is judged by itself | line scripts/check-x.sh gh api x; line scripts/check-x.sh sigh
 fail | boundary/core:adapter @ scripts/check-x.sh:1 | a script names the adapter's directory | line scripts/check-x.sh cat .github/CODEOWNERS
 fail | boundary/core:adapter @ scripts/check-x.sh:1 | a trailing comment does not hide the code before it | line scripts/check-x.sh cat .github/x # a comment
 
@@ -76,4 +85,6 @@ pass | boundary/check:passed | a fixture table names the directory and the CLI |
 pass | boundary/check:passed | a host subdirectory's script calls the CLI | line scripts/host/github/sensor-x.sh gh api repos/x; line scripts/host/github/sensor-x.sh cat .github/CODEOWNERS
 pass | boundary/check:passed | a skill's self-test calls the CLI | line .agents/skills/s/test-run.sh gh api x
 pass | boundary/check:passed | a file of a skill that is no script is not read | line .agents/skills/s/SKILL.md gh pr list
+pass | boundary/check:passed | a word that ends in a keyword and the letters is no call | line scripts/check-x.sh dogh api x
+pass | boundary/check:passed @ 3 | the core scripts are counted, a self-test left out | line scripts/check-x.sh git log; line scripts/lib/x.sh true; line .agents/skills/s/run.sh true; line scripts/test-check-x.sh gh api x
 

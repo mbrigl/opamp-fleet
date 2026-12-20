@@ -95,6 +95,14 @@ answer "$d" repos/owner/name/rules/branches/main \
   "$RULES"$'\n'"check${T}build (macos-latest)"$'\n'"check${T}build (ubuntu-latest)"
 expect "the check runs of a matrix job, as CONTRIBUTING.md names them, report nothing" "$d" 0 \
   "nothing to report"
+d="$(repo capital)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+printf '<!-- required-checks begin -->\n%s, `Build_it`, `_Test (a)`\n<!-- required-checks end -->\n' \
+  "$CHECKS" > "$d/CONTRIBUTING.md"
+answer "$d" repos/owner/name/rules/branches/main \
+  "$RULES"$'\n'"check${T}Build_it"$'\n'"check${T}_Test (a)"
+expect "jobs named with a capital and an underscore, in both lists, report nothing" "$d" 0 \
+  "nothing to report"
 d="$(repo matrix-missing)"
 # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
 printf '<!-- required-checks begin -->\n%s, `build (ubuntu-latest)`\n<!-- required-checks end -->\n' \

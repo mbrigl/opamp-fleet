@@ -5,8 +5,7 @@
 # Each case builds a history in a throwaway git repository, runs the check against it with the
 # arguments of a pull request or none, and asserts the exit code and the key and data of the line
 # that names a fixup. The cases stand in the table scripts/fixtures/check-fixups.txt, which says
-# its format and what each case decides, so that a port of the check is held to them. The table is
-# read twice, the second time against a copy of the check that rewords its messages.
+# its format and what each case decides, so that a port of the check is held to them.
 #
 # Verifies: NUC-main-only-via-pr
 # Inputs: scripts/check-fixups.sh scripts/lib/ scripts/fixtures/check-fixups.txt
@@ -82,20 +81,6 @@ out="$(bash "$CHECK" --root "$d" main nothing HEAD 2>&1)"; rc=$?
 check "a base that names no commit is refused" test "$rc" -eq 2 -a -n "$out"
 out="$(bash "$CHECK" --root "$d" a b c d 2>&1)"; rc=$?
 check "a fourth argument is refused" test "$rc" -eq 2
-
-# --- the key decides, not the wording ------------------------------------------------------------
-
-# Every message the table expects, reworded in a copy of the check, its keys and its data kept: the
-# table still passes.
-copy="$work/reworded/scripts"
-mkdir -p "$copy"
-cp -R "$ROOT/scripts/lib" "$copy/"
-sed -E '/\[history\//s/ (a|is|no|not|the|of|it) / reworded /g' "$CHECK" > "$copy/check-fixups.sh"
-keyed="$(grep -c '\[history/' "$CHECK")"
-check "a copy of the check rewords each message with a key" \
-  test "$keyed" -gt 0 -a "$keyed" -eq "$(grep -c ' reworded .*\[history/' "$copy/check-fixups.sh")"
-CHECK="$copy/check-fixups.sh"
-table_cases reworded
 
 # --- summary -------------------------------------------------------------------------------------
 

@@ -113,7 +113,8 @@ nuc.toml              # the minimum nuc the hooks need and the hook/ rules they 
 ```
 
 The scripts and their library, the git hooks, and the scripts of the skills are the core. It
-needs git and bash, `nuc` for its hooks, and no host or its CLI. The host adapter is what the host
+needs git and bash, and no host or its CLI. Its hooks hand their work to `nuc` where it is installed
+([NUC-hooks-run-nuc](docs/adr/NUC-hooks-run-nuc.md)). The host adapter is what the host
 reads and the scripts that call the host: for GitHub, `.github/` and `scripts/host/github/`. A
 project on another host deletes that adapter and writes one CI file of its own that installs `nuc`
 and calls `scripts/check-all.sh`
@@ -156,9 +157,9 @@ the container.
 
 ## Coding Agents
 
-This Dev Container preinstalls the **Claude Code** and **Mistral Vibe** VS Code extensions (see
-[`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)); other agents (OpenAI Codex,
-Cursor, OpenCode, GitHub Copilot) work too once you add them.
+This Dev Container preinstalls the **Claude Code** VS Code extension (see
+[`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)); other agents (Mistral Vibe,
+OpenAI Codex, Cursor, OpenCode, GitHub Copilot) work too once you add them.
 
 The rules every agent follows live in [`AGENTS.md`](AGENTS.md); that there is exactly one such file
 is decided in [NUC-documents-are-fixed §3](docs/adr/NUC-documents-are-fixed.md). An agent that
@@ -324,7 +325,7 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
    forms that need no editor. A pull request still open against the `feat/` branch is rebased
    onto the rework.
 5. After a rework, review the whole branch at its head
-   ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)) and append its hand-off commit,
+   ([NUC-main-only-via-pr §8](docs/adr/NUC-main-only-via-pr.md)) and append its hand-off commit,
    as [`after-review.md`](.agents/skills/review/after-review.md) of the `review` skill says.
    The review binding sensor reads it in CI on every push. A fold
    that keeps the base and the tree of the reviewed head keeps the hand-off commit at the head,
@@ -353,9 +354,10 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
    [`scripts/ready-for-main.sh`](scripts/ready-for-main.sh) then refuses a fixup the rework left,
    and rebases the branch onto the remote's `main` where it lacks it. A rebuild that keeps the
    reviewed tree and base keeps the review
-   ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)); one that changes either needs
-   the review of step 5. Then run the push the script names, and mark the pull request ready for
-   review: on GitHub, `gh pr ready`. What `main` gains later is taken up by the script again, and
+   ([NUC-main-only-via-pr §8](docs/adr/NUC-main-only-via-pr.md)); one that changes either needs
+   the review of step 5, but for a fix that clause exempts. Then run the push the script names, and
+   mark the pull request ready for review: on GitHub, `gh pr ready`. What `main` gains later is
+   taken up by the script again, and
    the review of step 5 follows it again, since the base changes. Never take `main` up by
    GitHub's "Update branch", which writes a merge into the branch.
 8. Once the pull request into `main` has merged as a merge commit, take it up and drop the branch:

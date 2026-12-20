@@ -85,3 +85,28 @@ pass | - | a marker on one line that joins its identifiers by 'and' cites each |
 fail | traceability/citations:split @ tests/t.html:1 | a split marker in two HTML comments, one per line | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.html <!-- Verifies: G-1, --> ⏎ <!-- SEC:host-socket-closed -->
 fail | traceability/citations:split @ tests/t.hs:1 | a split marker in a block comment of Haskell | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.hs {- Verifies: G-1, ⏎ {- SEC:host-socket-closed -}
 fail | traceability/citations:split @ tests/t.lua:1 | a split marker in a block comment of Lua | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.lua --[[ Verifies: G-1, ⏎ --[[ SEC:host-socket-closed ]]
+fail | traceability/citations:split @ tests/t.c:1 | a split marker in a block comment of C | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.c /* Verifies: G-1, ⏎  * SEC:host-socket-closed */
+fail | traceability/citations:split @ tests/t.sql:1 | a split marker in line comments of SQL | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sql -- Verifies: G-1, ⏎ -- SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.ini:1 | a split marker in line comments of one semicolon | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.ini ;Verifies: G-1, ⏎ ;SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.tex:1 | a split marker in line comments of TeX | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.tex % Verifies: G-1, ⏎ % SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.f90:1 | a split marker in line comments of Fortran | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.f90 ! Verifies: G-1, ⏎ ! SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.vb:1 | a split marker in line comments of one quote | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.vb ' Verifies: G-1, ⏎ ' SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.c:1 | a split marker in two block comments of C, one per line | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.c /* Verifies: G-1, */ ⏎ /* SEC:host-socket-closed */
+fail | traceability/citations:split @ tests/t.sh:1 | a split marker without a blank after its colon or its comment mark | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies:G-1, ⏎ #SEC:host-socket-closed
+pass | - | a marker without a blank after its colon cites | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies:SEC:host-socket-closed, G-1
+pass | - | a marker that ends in a comma, followed by a comment line of an identifier and prose | spec **G-1** — it works.; adr SEC:host-socket-closed proposed; text tests/t.sh # Verifies: G-1, ⏎ # SEC:host-socket-closed is another matter
+pass | - | a marker with prose after its comma, followed by a comment line of an identifier | spec **G-1** — it works.; adr SEC:host-socket-closed proposed; text tests/t.sh # Verifies: G-1, as it should ⏎ # SEC:host-socket-closed
+
+# The criteria, read off the specification: a list item of any bullet or number, and no other line.
+pass | - | goals listed by '*', '+', and a number, beside a line of prose | text docs/SPECIFICATION.md ## Goals / Success Criteria ⏎  ⏎ It is - as said - a list. ⏎  ⏎ * **G-1** — one. ⏎ + **G-2** — two. ⏎ 10. **G-10** — ten.; mark tests/t.txt G-1, G-2, G-10
+fail | traceability/criteria:absent @ docs/SPECIFICATION.md | a tree without a specification | file tests/t.txt
+fail | traceability/criteria:unnamed @ undecided | a goal without an identifier | spec undecided
+fail | traceability/criteria:twice @ G-1 | an identifier given to two goals | text docs/SPECIFICATION.md ## Goals / Success Criteria ⏎  ⏎ - **G-1** — one. ⏎ - **G-1** — another.
+fail | traceability/criteria:section @ G-2 | a G-n under Quality Goals | text docs/SPECIFICATION.md ## Quality Goals ⏎  ⏎ - **G-2** — a goal.
+fail | traceability/criteria:section @ Q-2 | a Q-n under Goals | text docs/SPECIFICATION.md ## Goals / Success Criteria ⏎  ⏎ - **Q-2** — a quality.
+fail | traceability/citations:criterion @ tests/t.txt:1 @ G-9 | a marker citing a criterion that does not exist | spec **G-1** — it works.; mark tests/t.txt G-1 G-9
+
+# The exemption stands in the section Enforcement of an accepted ADR, with its reason, and nowhere else.
+fail | traceability/coverage:unreasoned @ SEC:host-socket-closed | an exemption without a reason | spec **G-1** — it works.; text docs/adr/SEC:host-socket-closed.md # SEC:host-socket-closed: decision ⏎  ⏎ - **Status:** 🟢 accepted ⏎  ⏎ ## Enforcement ⏎  ⏎ **Not mechanically decidable:**
+fail | traceability/coverage:uncited @ SEC:host-socket-closed | an exemption in a section after Enforcement exempts nothing | spec **G-1** — it works.; text docs/adr/SEC:host-socket-closed.md # SEC:host-socket-closed: decision ⏎  ⏎ - **Status:** 🟢 accepted ⏎  ⏎ ## Enforcement ⏎  ⏎ Review only. ⏎  ⏎ ## Notes ⏎  ⏎ **Not mechanically decidable:** a quoted reason.
+pass | - | an exemption after a '## ' line in a fence of Enforcement | spec **G-1** — it works.; text docs/adr/SEC:host-socket-closed.md # SEC:host-socket-closed: decision ⏎  ⏎ - **Status:** 🟢 accepted ⏎  ⏎ ## Enforcement ⏎  ⏎ ```sh ⏎ ## a comment ⏎ ``` ⏎  ⏎ **Not mechanically decidable:** a human decides it.

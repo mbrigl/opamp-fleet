@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every ADR under `docs/adr/`, `scripts/sensor-review-binding.sh`, `scripts/sensor-binding-adrs.sh`, `scripts/test-normalize-remap.sh`, the map script `.agents/skills/normalize/remap.sh`, and the skills `propose-adr` and `normalize`
+- **Applies to:** every ADR under `docs/adr/`, `scripts/sensor-review-binding.sh`, `scripts/sensor-binding-adrs.sh`, `scripts/test-normalize-remap.sh`, `scripts/test-normalize-tree.sh`, the map script `.agents/skills/normalize/remap.sh`, and the skills `propose-adr` and `normalize`
 
 ## Context
 
@@ -124,13 +124,14 @@ None.
 
 ## Enforcement
 
-`scripts/test-normalize-remap.sh` cites this ADR. It holds that a map moves every reference
-exactly once (clause 8).
+`scripts/test-normalize-remap.sh` and `scripts/test-normalize-tree.sh` cite this ADR. They hold
+that a map moves every reference exactly once (clause 8).
 
 These scripts fail nothing:
 
 - `scripts/sensor-review-binding.sh` lists each commit that changes the text of an ADR and a path
-  outside `docs/adr/` (clause 4).
+  outside `docs/adr/` (clause 4). It passes over the template's correction of accepted ADRs with
+  their lines of `scripts/budget.txt`.
 - `scripts/sensor-binding-adrs.sh` lists the ADRs in force whose *Applies to* names a path the
   change touches or the session names (clause 5). For each proposed ADR with `Supersedes:`, it
   lists each path of a predecessor's *Applies to* that the successor does not name. The reviewer
