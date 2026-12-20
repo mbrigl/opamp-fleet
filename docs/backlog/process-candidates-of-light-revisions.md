@@ -30,6 +30,10 @@ The deep revision of 2026-12-13 took up each line before it. Open since:
   so that Git follows the files as renames, and a bisect has to skip them.
   [`docs/CONVENTIONS.md`](../CONVENTIONS.md) asks that no commit between be red alone. It could say
   whether a move apart from its edits is an exception.
+- 2026-12-20, test: `an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket` failed
+  once on a Windows runner (#335, job 156195193183). Its Client has a heartbeat of one second, so a
+  Server silent for one second loses the connection. The reconnect waited 16 seconds, and the
+  certificate, which lives 20 seconds in this test, was refused with 401 from then on.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
