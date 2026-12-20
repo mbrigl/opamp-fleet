@@ -1285,10 +1285,10 @@ Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:
 - [`crates/fleet-server/src/fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
   `a_report_refused_at_the_ceiling_binds_nothing`.
 -
-  [`crates/fleet-server/src/stores/postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/enrolment.rs`](../../crates/fleet-server-ha/src/stores/postgres/enrolment.rs):
   `an_approval_whose_bootstrap_certificate_the_list_names_signs_nothing`.
 -
-  [`crates/fleet-server/src/stores/postgres/ledger.rs`](../../crates/fleet-server/src/stores/postgres/ledger.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/ledger.rs`](../../crates/fleet-server-ha/src/stores/postgres/ledger.rs):
   `an_approval_of_a_revoked_bootstrap_certificate_registers_nothing`,
   `one_list_version_never_names_two_gateway_bodies` and
   `the_prune_keeps_an_entry_a_valid_renewal_in_the_database_descends_from`.
@@ -1302,7 +1302,7 @@ Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:
   and `an_approval_of_a_revoked_bootstrap_certificate_registers_nothing`.
 - [`crates/fleet-server/src/listeners/tls.rs`](../../crates/fleet-server/src/listeners/tls.rs):
   `an_intermediate_named_like_the_client_ca_only_enrols`.
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `a_duplicate_on_live_connections_of_different_peers_is_rekeyed`,
   `a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds`,
   `a_revocation_committed_while_the_listening_connection_was_cut_ends_its_session_once_back`,

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** the Server's audit port in `crates/fleet-server/src/domain/audit.rs`, its writer and `verify` in `crates/fleet-server/src/stores/audit_log.rs`, its filesystem adapter in `crates/fleet-server/src/stores/fs/audit.rs` and every database adapter beside it, the checkpoints in `crates/fleet-server/src/stores/checkpoint.rs` and `crates/fleet-server/src/stores/postgres/checkpoint.rs`, their column, index and head row in the PostgreSQL schema, the signer port for checkpoints and its PKCS#11 adapter, the advisory lock that elects the signer on PostgreSQL and the connection it is held on, the audit key label each lease records and its startup check in the PostgreSQL adapters, the export in `crates/fleet-server/src/stores/audit_export.rs` and the OpenTelemetry crates it adds to the Server in `crates/fleet-server/Cargo.toml`, every place in `crates/fleet-server/src/` that admits or refuses a peer, issues or revokes a certificate, takes an operator's act or records a package outcome, `server audit-verify`, `server pki status` and the shutdown in `crates/fleet-server/src/main.rs`, the take of a lease in `crates/fleet-server/src/stores/postgres/lease.rs` where it opens and closes chains, the `[audit]` and `[audit.export]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the Client's audit module `crates/fleet-agent/src/observability/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places where the Client takes a decision its record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/observability/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator how to check either record, what to keep of it, or what a Client records about itself
+- **Applies to:** the Server's audit port in `crates/fleet-server/src/domain/audit.rs`, its writer and `verify` in `crates/fleet-server/src/stores/audit_log.rs`, its filesystem adapter in `crates/fleet-server/src/stores/fs/audit.rs` and every database adapter beside it, the checkpoints in `crates/fleet-server/src/stores/checkpoint.rs` and `crates/fleet-server-ha/src/stores/postgres/checkpoint.rs`, their column, index and head row in the PostgreSQL schema, the signer port for checkpoints and its PKCS#11 adapter, the advisory lock that elects the signer on PostgreSQL and the connection it is held on, the audit key label each lease records and its startup check in the PostgreSQL adapters, the export in `crates/fleet-server/src/stores/audit_export.rs` and the OpenTelemetry crates it adds to the Server in `crates/fleet-server/Cargo.toml`, every place in `crates/fleet-server/src/` that admits or refuses a peer, issues or revokes a certificate, takes an operator's act or records a package outcome, `server audit-verify`, `server pki status` and the shutdown in `crates/fleet-server/src/main.rs`, the take of a lease in `crates/fleet-server-ha/src/stores/postgres/lease.rs` where it opens and closes chains, the `[audit]` and `[audit.export]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the Client's audit module `crates/fleet-agent/src/observability/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places where the Client takes a decision its record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/observability/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator how to check either record, what to keep of it, or what a Client records about itself
 
 ## Context
 
@@ -822,7 +822,7 @@ is needed:
   `a_line_with_an_invalid_byte_inside_is_refused_naming_it`,
   `a_torn_line_that_opens_a_file_is_linked_to_the_file_before` and
   `a_crash_during_the_repair_is_closed_by_one_linked_repair`;
-  `crates/fleet-server/src/stores/postgres/audit.rs` tests
+  `crates/fleet-server-ha/src/stores/postgres/audit.rs` tests
   `an_archive_the_file_store_repaired_after_a_crash_is_linked` and
   `an_archive_whose_entries_before_a_repair_were_replaced_fails_audit_verify`.
 - `crates/fleet-server/tests/mutual_tls.rs` tests (clauses 1, 5):
@@ -834,7 +834,7 @@ is needed:
   `a_revocation_is_recorded_with_its_certificate`,
   `an_act_withdrawing_trust_whose_entry_cannot_be_queued_is_not_made`,
   `an_act_withdrawing_trust_is_recorded_with_what_a_restore_needs`; on PostgreSQL also
-  `crates/fleet-server/src/stores/postgres/audit.rs` test
+  `crates/fleet-server-ha/src/stores/postgres/audit.rs` test
   `a_revocation_is_recorded_with_its_certificate`. `an_operator_act_names_the_operator` also asserts
   that no entry holds the operator's password.
 - `crates/fleet-server/tests/mutual_tls.rs`:
@@ -850,7 +850,7 @@ is needed:
 - `crates/fleet-server/src/agent_plane/agent_cases.rs`:
   `the_plain_http_peers_remembered_as_recorded_are_bounded` (clause 17).
 - A failed write on PostgreSQL is kept and written once, whether or not its answer was lost:
-  `crates/fleet-server/src/stores/postgres/audit.rs` tests
+  `crates/fleet-server-ha/src/stores/postgres/audit.rs` tests
   `a_write_whose_answer_was_lost_is_not_written_again` and
   `a_landed_write_is_not_written_again_into_the_next_chain` (clause 5). A decision after the
   shutdown's close is refused and counted, and an aggregate that falls due after it is counted:
@@ -929,7 +929,7 @@ is needed:
     `audit-verify --audit-key` fails naming the missing checkpoints;
   - on PostgreSQL, a second instance whose `[audit] key_label` differs from the first's, or that
     names none beside one that names a label, fails startup naming the key, and two instances
-    without it both start: `crates/fleet-server/src/stores/postgres/lease.rs` test
+    without it both start: `crates/fleet-server-ha/src/stores/postgres/lease.rs` test
     `instances_on_one_database_name_the_same_audit_key` (clause 16).
 - The export (clause 15), in `crates/fleet-server/tests/audit_export.rs`:
   - `without_an_export_section_the_server_opens_no_export_connection`: without `[audit.export]`
@@ -950,7 +950,7 @@ is needed:
     `at_shutdown_the_export_answers_what_it_leaves_behind`;
   - `crates/fleet-server/src/stores/audit_log.rs` test
     `the_export_is_handed_each_line_the_store_accepted_as_it_holds_it` and
-    `crates/fleet-server/src/stores/postgres/audit.rs` test
+    `crates/fleet-server-ha/src/stores/postgres/audit.rs` test
     `the_export_is_handed_every_line_once_it_is_in_a_chain`.
 
 Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
@@ -986,7 +986,7 @@ Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
 - [`crates/fleet-server/src/stores/fs/audit.rs`](../../crates/fleet-server/src/stores/fs/audit.rs):
   `a_torn_record_goes_on_from_its_last_whole_entry`.
 -
-  [`crates/fleet-server/src/stores/postgres/audit.rs`](../../crates/fleet-server/src/stores/postgres/audit.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/audit.rs`](../../crates/fleet-server-ha/src/stores/postgres/audit.rs):
   `a_close_committed_during_audit_verify_is_not_seen_by_it`,
   `a_close_whose_answer_was_lost_counts_as_written_once_the_chain_holds_it`,
   `a_decision_taken_under_no_lease_is_marked_taken_under_none`,
@@ -1005,7 +1005,7 @@ Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
   `the_instance_that_takes_over_a_lapsed_lease_closes_its_chain` and
   `two_instances_each_write_their_own_chain_and_both_verify`.
 -
-  [`crates/fleet-server/src/stores/postgres/audit_prune.rs`](../../crates/fleet-server/src/stores/postgres/audit_prune.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/audit_prune.rs`](../../crates/fleet-server-ha/src/stores/postgres/audit_prune.rs):
   `a_chain_linked_from_an_older_chain_holds`,
   `a_predecessor_carried_by_a_chain_that_fails_names_nothing`,
   `a_pruned_chain_that_does_not_link_to_its_audit_pruned_fails_naming_it`,
@@ -1014,15 +1014,15 @@ Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
   `entries_older_than_retain_days_are_removed_and_what_is_left_still_verifies` and
   `the_links_a_pruned_audit_pruned_recorded_are_carried_on`.
 -
-  [`crates/fleet-server/src/stores/postgres/checkpoint.rs`](../../crates/fleet-server/src/stores/postgres/checkpoint.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/checkpoint.rs`](../../crates/fleet-server-ha/src/stores/postgres/checkpoint.rs):
   `a_signer_whose_lease_ends_lets_go_of_its_lock_at_once` and
   `a_signer_whose_session_the_database_ends_learns_its_lock_is_gone`.
 -
-  [`crates/fleet-server/src/stores/postgres/import.rs`](../../crates/fleet-server/src/stores/postgres/import.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/import.rs`](../../crates/fleet-server-ha/src/stores/postgres/import.rs):
   `a_copy_refuses_an_audit_record_that_ends_in_a_torn_line` and
   `the_first_chain_names_the_archive_and_audit_verify_checks_the_link`.
 -
-  [`crates/fleet-server/src/stores/postgres/lease.rs`](../../crates/fleet-server/src/stores/postgres/lease.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/lease.rs`](../../crates/fleet-server-ha/src/stores/postgres/lease.rs):
   `the_chain_of_a_gone_holders_live_lease_is_closed_as_holder_gone`.
 -
   [`crates/fleet-server/tests/audit_checkpoints.rs`](../../crates/fleet-server/tests/audit_checkpoints.rs):
@@ -1030,7 +1030,7 @@ Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
   `the_heads_are_signed_on_the_token_and_verify_against_its_public_half`,
   `the_server_signs_its_heads_and_audit_verify_checks_them_against_pki_status` and
   `without_an_audit_key_no_checkpoint_is_written_and_the_server_says_so`.
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails`,
   `a_closed_chain_is_named_by_one_checkpoint`,
   `a_closed_chain_whose_naming_checkpoint_is_old_cannot_be_removed_unseen`,

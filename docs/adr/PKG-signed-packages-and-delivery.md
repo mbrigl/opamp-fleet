@@ -1613,7 +1613,7 @@ Each test below carries a `Verifies:` marker citing this decision
   [`crates/fleet-server/src/stores/fs/packages.rs`](../../crates/fleet-server/src/stores/fs/packages.rs):
   `entries_stored_under_an_older_spelling_open_folded` (clauses 6, 8).
 - The PostgreSQL store,
-  [`crates/fleet-server/src/stores/postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/packages.rs`](../../crates/fleet-server-ha/src/stores/postgres/packages.rs):
   `rows_stored_under_an_older_spelling_load_folded` (clause 6) and
   `an_entry_refused_on_postgres_keeps_its_kind` (clauses 3, 12).
 - [`crates/fleet-core/src/platform.rs`](../../crates/fleet-core/src/platform.rs) (clause 6):
@@ -1638,7 +1638,7 @@ Each test below carries a `Verifies:` marker citing this decision
   `an_artifact_past_the_configured_limit_is_refused`,
   `the_package_store_has_a_total_size_ceiling` and
   `two_uploads_of_one_entry_at_once_do_not_share_a_staging_file` (clauses 3, 33).
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `two_entries_added_at_once_on_two_instances_are_both_kept` (clause 2).
 -
   [`crates/fleet-server/src/operator_plane/api.rs`](../../crates/fleet-server/src/operator_plane/api.rs):
@@ -1754,9 +1754,9 @@ Each test below carries a `Verifies:` marker citing this decision
   `a_deployment_survives_a_reopen`, `an_unreadable_file_fails_the_open_and_names_it` and
   `the_store_and_its_files_are_owner_only`.
 - The PostgreSQL store,
-  [`crates/fleet-server/src/stores/postgres/deployments.rs`](../../crates/fleet-server/src/stores/postgres/deployments.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/deployments.rs`](../../crates/fleet-server-ha/src/stores/postgres/deployments.rs):
   `two_packages_of_one_type_added_at_once_add_one` (clause 25).
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `two_members_added_at_once_on_two_instances_are_both_kept` (clause 25).
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `a_selector_aims_a_rollout_at_part_of_the_fleet`, `a_canary_ring_is_a_selector_aim_and_two_acts`,
@@ -1809,7 +1809,7 @@ Each test below carries a `Verifies:` marker citing this decision
   - `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet`
     (clauses 38, 39). On PostgreSQL, a Gateway's download reads the Agents of the Gateway's Host,
     not the whole fleet.
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it` (clause 37).
   An instance serves a host the artifact released to it, though another instance carries the
   Agent.

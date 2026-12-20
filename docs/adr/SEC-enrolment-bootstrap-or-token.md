@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate, enrolment and `/api/v1/enrolment-tokens` routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates and the life a classical or an ML-DSA-65 client certificate takes in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue, its requesters and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, the enrolment tokens in `crates/fleet-server/src/trust/enrolment_token.rs`, the filesystem and PostgreSQL adapters of the queue and the tokens under `crates/fleet-server/src/stores/fs/` and `crates/fleet-server/src/stores/postgres/` and their tables in the schema, the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section and `[client_ca] validity_days` of `server.toml` and their checks in `crates/fleet-server/src/trust/sections.rs`, `config/server.toml`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-core/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate or an enrolment token, approve an enrolment, install a Client or enrol a host, or that names the life of a client certificate or the upgrade step that lowers it
+- **Applies to:** the bootstrap-certificate, enrolment and `/api/v1/enrolment-tokens` routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates and the life a classical or an ML-DSA-65 client certificate takes in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue, its requesters and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, the enrolment tokens in `crates/fleet-server/src/trust/enrolment_token.rs`, the filesystem and PostgreSQL adapters of the queue and the tokens under `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/` and their tables in the schema, the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section and `[client_ca] validity_days` of `server.toml` and their checks in `crates/fleet-server/src/trust/sections.rs`, `config/server.toml`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-core/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate or an enrolment token, approve an enrolment, install a Client or enrol a host, or that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
@@ -1079,7 +1079,7 @@ Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token`:
 - Every `Unavailable`, the full enrolment queue's included, carries a `retry_info` (clause 14):
   `crates/fleet-server/src/fleet/session.rs` `unavailable_tells_the_agent_when_to_retry`.
 - A host speaks for at most 256 `instance_uid`s, counted in the database across instances
-  (clause 17): `crates/fleet-server/src/stores/postgres/ledger.rs`
+  (clause 17): `crates/fleet-server-ha/src/stores/postgres/ledger.rs`
   `a_hosts_bound_of_agents_is_counted_in_the_database` and
   `two_instances_binding_to_one_host_at_once_stop_at_the_bound`.
 - Deleting a revoked entry answers `204`, removes the entry and its PKCS#12 file, writes
@@ -1126,7 +1126,7 @@ Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token`:
   `a_rejected_key_stays_refused_on_one_store_in_memory`,
   `a_rejected_key_stays_refused_on_the_filesystem`, `a_rejected_key_stays_refused_without_a_store`,
   `an_approval_signs_no_rejected_key`;
-  [`postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs)
+  [`postgres/enrolment.rs`](../../crates/fleet-server-ha/src/stores/postgres/enrolment.rs)
   `a_rejected_key_stays_refused_on_postgres`,
   `the_rejected_keys_hold_at_the_store_on_the_filesystem`,
   `the_rejected_keys_hold_at_the_store_on_postgres`,
@@ -1180,7 +1180,7 @@ Further tests carry `Verifies: SEC-enrolment-bootstrap-or-token`:
 - [`crates/fleet-server/src/trust/enrolment.rs`](../../crates/fleet-server/src/trust/enrolment.rs):
   `an_approval_carries_the_bootstrap_values_or_signs_nothing` and
   `the_default_share_is_a_quarter_of_the_queue`.
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
   `an_enrolment_approved_on_one_instance_is_handed_out_by_the_other` and
   `the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance`.
 - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):

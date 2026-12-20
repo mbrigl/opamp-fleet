@@ -603,22 +603,22 @@ Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
   [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
   `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`.
 -
-  [`crates/fleet-server/src/stores/postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+  [`crates/fleet-server-ha/src/stores/postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
   `a_forget_answers_what_the_stored_assignment_named`,
   `stored_assignments_are_held_to_the_write_rules_on_the_filesystem`,
   `stored_assignments_are_held_to_the_write_rules_on_postgres`,
   `a_read_that_began_before_a_release_does_not_undo_what_it_pins`,
   `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`,
   `two_reads_on_their_own_threads_under_a_commit_keep_what_it_pins`;
-  [`postgres/configs.rs`](../../crates/fleet-server/src/stores/postgres/configs.rs):
+  [`postgres/configs.rs`](../../crates/fleet-server-ha/src/stores/postgres/configs.rs):
   `a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused`;
-  [`postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
+  [`postgres/packages.rs`](../../crates/fleet-server-ha/src/stores/postgres/packages.rs):
   `a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused`;
-  [`postgres/deployments.rs`](../../crates/fleet-server/src/stores/postgres/deployments.rs):
+  [`postgres/deployments.rs`](../../crates/fleet-server-ha/src/stores/postgres/deployments.rs):
   `a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it`,
   `a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused`.
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), across
-  instances on PostgreSQL:
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs),
+  across instances on PostgreSQL:
   `two_revisions_rolled_out_at_once_on_two_instances_are_both_kept`,
   `two_members_added_at_once_on_two_instances_are_both_kept`,
   `a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_agent`,

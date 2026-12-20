@@ -1253,7 +1253,7 @@ These tests carry `Verifies: CLT-modes-and-gateway-bounds`. Those marked Q-2 als
     `two_agents_share_one_connection` (clause 3).
   - [`crates/fleet-agent/tests/e2e.rs`](../../crates/fleet-agent/tests/e2e.rs):
     `a_config_change_reaches_both_supervised_agents_over_one_connection` (clause 3).
-  - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `a_gateway_keeps_its_agents_on_one_instance_and_moves_those_of_a_stopped_one_once`
     (clauses 7, 9);
     `a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds`

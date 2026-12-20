@@ -1729,7 +1729,7 @@ The two planes (clauses 13, 14, 15 and 20):
 - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
   `a_client_certificate_is_required_in_the_handshake_on_the_agent_plane`. The Operator plane on
   its own listener serves a browser that presents no certificate (clauses 13, 15).
-- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), on
+- [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs), on
   PostgreSQL: `an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone`. The instance
   binds that plane's address alone (clause 20). On a stop it closes that listener and ends its
   sessions with `1001` (clause 23).
