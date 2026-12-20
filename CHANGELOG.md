@@ -19,10 +19,10 @@ carries a date once its tag exists.
 
 ### Fixed
 
-- **`server audit-verify` no longer reports a break for a line a running Server is writing**
-  ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). In rare cases it read the
-  last line half written and said that the chain breaks there. It now reads the record once more
-  before it reports such a line. **What to do:** nothing.
+- **`server audit-verify` reads a record again before it reports a break**
+  ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). Beside a running Server
+  it could, in rare cases, read the last line half written, or miss a file a rotation deleted as it
+  read, and say that a whole chain breaks. **What to do:** nothing.
 
 ## [0.8.15] - 2026-12-20
 
