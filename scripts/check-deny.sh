@@ -39,4 +39,6 @@ if [[ -n "$pinned" && "${pinned#cargo-deny@}" != "$installed" ]]; then
 fi
 
 cargo deny check
-cargo deny --manifest-path fuzz/Cargo.toml check
+# The fuzz targets build on a part of the workspace, so an ignore deny.toml needs for the workspace
+# may match nothing here. The run above is the one that refuses an ignore nothing needs.
+cargo deny --manifest-path fuzz/Cargo.toml check -A advisory-not-detected

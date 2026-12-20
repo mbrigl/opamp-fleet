@@ -55,9 +55,10 @@ drain_secs = 20
 # FLEET_SERVER__PLANES='["agent"]' does. Only an instance that may share its database opens one
 # plane alone: one with [database] store = "postgres", [blobs] store = "s3", and no CA key in a
 # file; any other refuses to start with one plane. Every instance checks the whole file, the
-# keys of a plane it leaves closed among them. Set it only once every instance of the fleet runs a
-# release that knows it: an older one refuses it as an unknown key. A Server whose instances leave
-# a plane unserved warns of it.
+# keys of a plane it leaves closed among them. One plane alone takes the program server-ha, as
+# PostgreSQL and S3 do. Set it only once every instance of the fleet runs a release that knows it:
+# an older one refuses it as an unknown key. A Server whose instances leave a plane unserved warns
+# of it.
 # planes = ["agent", "operator"]
 
 # Where the Server keeps ALL of its state, one directory per domain, created owner-only (0700) when
@@ -177,13 +178,14 @@ max_package_size_bytes = 1073741824
 # verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 
 # Where the artifacts' bytes are kept. Optional; the default, "fs", keeps one file per artifact
-# under data_dir/blobs/. "s3" keeps one object per artifact in a bucket of an S3-compatible store,
-# streamed through the Server both ways; the Server creates no bucket. The endpoint is https://,
-# http:// only to 127.0.0.1 or ::1. Without access_key_id and secret_access_key_file (set both or
-# neither; the file readable by its owner and at most its group) the Server uses its platform's workload
-# identity: a web identity token, ECS/EKS container credentials, or the instance metadata service.
-# No AWS_* variable changes the endpoint, bucket, region or TLS. On the first start with "s3", every
-# artifact the bucket lacks is copied from data_dir/blobs/, which is left in place.
+# under data_dir/blobs/. "s3" takes the program server-ha; server refuses it and any [blobs.s3] at
+# startup. It keeps one object per artifact in a bucket of an S3-compatible store, streamed through
+# the Server both ways; the Server creates no bucket. The endpoint is https://, http:// only to
+# 127.0.0.1 or ::1. Without access_key_id and secret_access_key_file (set both or neither; the file
+# readable by its owner and at most its group) the Server uses its platform's workload identity: a
+# web identity token, ECS/EKS container credentials, or the instance metadata service. No AWS_*
+# variable changes the endpoint, bucket, region or TLS. On the first start with "s3", every artifact
+# the bucket lacks is copied from data_dir/blobs/, which is left in place.
 # [blobs]
 # store = "s3"
 #
@@ -197,7 +199,8 @@ max_package_size_bytes = 1073741824
 # secret_access_key_file = "/run/secrets/s3-secret-access-key"
 
 # Where the records are kept. Optional; the default, "fs", keeps one file per record under data_dir
-# as listed above. "postgres" keeps them in one PostgreSQL database instead; data_dir then holds,
+# as listed above. "postgres" takes the program server-ha; server refuses it and any
+# [database.postgres] at startup. It keeps them in one PostgreSQL database; data_dir then holds,
 # with the filesystem blob store, the artifacts, server.lock and the archive of an audit record kept
 # in files before, and nothing else. The Server creates no database and no role: the role needs the
 # right to create tables, and the Server applies its own schema at startup. Each instance holds a
@@ -205,11 +208,11 @@ max_package_size_bytes = 1073741824
 # is a file, and otherwise one is alone on it. The connection is TLS 1.3 with the database's
 # certificate and host name verified, against the public roots or ca_file; tls = false is accepted
 # for host = "127.0.0.1" or "::1" alone. The password comes from password_file, readable by its
-# owner and at most its group; no PG* variable changes the connection. An existing data_dir is copied
-# into the database once, while the Server is stopped, by
-#   server migrate-to-postgres --from <data_dir> --data-dir <new>
+# owner and at most its group; no PG* variable changes the connection. An existing data_dir is
+# copied into the database once, while the Server is stopped, by
+#   server-ha migrate-to-postgres --from <data_dir> --data-dir <new>
 # or, with [blobs] store = "s3", which takes no --data-dir and uploads the artifacts to the bucket,
-#   server migrate-to-postgres --from <data_dir>
+#   server-ha migrate-to-postgres --from <data_dir>
 # [database]
 # store = "postgres"
 # lease_renew_secs = 10   # how often an instance renews its lease

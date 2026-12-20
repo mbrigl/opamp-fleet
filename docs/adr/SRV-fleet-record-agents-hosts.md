@@ -619,7 +619,7 @@ Every test below carries `Verifies: SRV-fleet-record-agents-hosts`. Two of them 
 
 - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
   `a_new_agent_past_the_ceiling_is_refused`;
-- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs)
   `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`.
 
 Staleness, the effective description and label inheritance (clauses 6 to 9, 18 and 19):
@@ -673,7 +673,7 @@ The record, its port, forgetting and re-keying (clauses 1 to 5, 10 to 14 and 21)
   `a_record_survives_the_round_trip`, `remove_deletes_and_tolerates_absence`,
   `rekey_moves_the_record`, `a_corrupt_record_fails_the_load_by_name`,
   `labels_and_host_live_in_the_record_and_an_older_envelope_is_refused`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+- [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
   `the_query_reads_the_stored_presence_and_opening_reads_the_assignments_alone`,
   `a_label_change_committed_during_a_rekey_moves_with_the_row`,
   `a_rekey_on_postgres_moves_every_column`, `a_release_on_postgres_writes_the_assignment_alone`,
@@ -708,11 +708,11 @@ Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
   `the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again`,
   `a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again`,
   `a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent`.
-- [`instance.rs`](../../crates/fleet-server/src/instance.rs):
+- [`instance.rs`](../../crates/fleet-server-ha/src/instance.rs):
   `stopping_the_presence_batches_waits_for_the_one_being_written`;
   [`config.rs`](../../crates/fleet-server/src/config.rs):
   `the_lease_keys_apply_to_postgresql_alone`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+- [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
   `a_presence_batch_names_the_holder_and_forgetting_decides_from_it`,
   `a_disconnect_is_written_under_the_take_it_was_carried_by_whatever_the_clocks_say`,
   `two_presence_batches_over_the_same_agents_in_opposite_orders_both_commit`,
@@ -720,7 +720,7 @@ Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
   `a_presence_batch_larger_than_a_piece_writes_every_agent`,
   `a_presence_batch_failing_in_a_later_piece_writes_nothing`,
   `a_release_and_a_presence_batch_over_the_same_agents_at_once_both_commit`.
-- [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), across instances:
+- [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs), across instances:
   `labels_set_while_the_listening_connection_was_cut_are_held_once_back`,
   `a_client_agents_labels_set_while_the_listening_connection_was_cut_are_inherited_once_back`,
   `labels_set_through_one_instance_stay_and_reach_the_instance_that_carries_the_agent`,
@@ -759,7 +759,7 @@ Hosts and the host register (clauses 15, 16 and 24):
   `a_certificates_subject_values_are_read_by_attribute`;
   [`fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
   `the_hosts_view_shows_an_agents_names_as_its_listed_record`.
-- [`postgres/ledger.rs`](../../crates/fleet-server/src/stores/postgres/ledger.rs):
+- [`postgres/ledger.rs`](../../crates/fleet-server-ha/src/stores/postgres/ledger.rs):
   `a_gateway_mark_and_a_binding_at_once_leave_the_gateway_bound_none`,
   `an_approvals_host_is_written_with_its_register_entry_or_not_at_all`,
   `a_release_a_rekey_and_a_gateway_mark_hold_for_every_instance`,
@@ -773,11 +773,11 @@ Hosts and the host register (clauses 15, 16 and 24):
 
 The writes of clause 2 that leave the rest of a record:
 
-- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs)
   `a_report_written_on_postgres_keeps_what_the_acts_wrote` decides on PostgreSQL that `put` and
   `write_report` leave the labels, the assignment and a pending restart as they are stored.
   `put` writes a stored record through the same statement as `write_report`.
-- [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs)
+- [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs)
   `the_agent_port_contract_holds_on_the_filesystem` and
   `the_agent_port_contract_holds_on_postgres` decide on both stores that `set_labels` and
   `set_restart_pending` write what they name alone.
@@ -787,7 +787,7 @@ The writes of clause 2 that leave the rest of a record:
   `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next` and
   `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification`
   decide that a request between a delivery's clear and its end is sent.
-- [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs)
+- [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs)
   `a_restart_requested_through_one_instance_stays_until_the_carrying_instance_sends_it` decides
   across two instances on PostgreSQL that a request stays queued until the carrying instance
   sends it. It also decides that a request made after the send is queued again.

@@ -399,12 +399,13 @@ fn only_the_publish_job_may_attest() {
         [
             "actions/download-artifact@v8",
             "actions/attest@v4",
+            "actions/attest@v4",
             "actions/attest@v4"
         ]
     );
 
     // It downloads the SBOMs, the rendered installers and the two programs' archives, and not the
-    // Server's binaries, which ship inside the image alone. Every artifact the workflow uploads
+    // Servers' binaries, which ship inside their images alone. Every artifact the workflow uploads
     // under another name is one of those, and the pattern names each.
     assert!(
         publish.contains(
@@ -423,6 +424,7 @@ fn only_the_publish_job_may_attest() {
         [
             "sbom",
             "server-linux-${{ matrix.arch }}",
+            "server-ha-linux-${{ matrix.arch }}",
             "${{ steps.pack_tool.outputs.name }}",
             "${{ steps.pack.outputs.name }}",
             "installers"
@@ -580,8 +582,8 @@ fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
         .iter()
         .filter(|row| row.split(' ').nth(3) == Some("true"))
         .count();
-    let servers = matrix.iter().filter(|row| row.ends_with(" true")).count();
-    assert_eq!(matrix.len() + tools + servers, 11, "eleven SBOMs");
+    let servers = 2 * matrix.iter().filter(|row| row.ends_with(" true")).count();
+    assert_eq!(matrix.len() + tools + servers, 13, "thirteen SBOMs");
 
     // Uploaded with their checksums, which publish folds into SHA256SUMS.
     let upload = sbom
@@ -677,7 +679,9 @@ fn all<'i>(instructions: &'i [(String, String)], keyword: &str) -> Vec<&'i str> 
 
 const BASE: &str = "gcr.io/distroless/cc-debian13:nonroot";
 
-// Verifies: OPS-releases-glibc-floor-installers
+/// The stage every target is built from holds all that the images share; each target adds its
+/// program, its path and its title, and nothing else (SRV-ha-server-own-crate §7).
+// Verifies: OPS-releases-glibc-floor-installers, SRV-ha-server-own-crate
 #[test]
 fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and_runs_nothing() {
     let text = containerfile();
@@ -685,10 +689,12 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
 
     // Clause 3: one base, the tag named and the digest pinned.
     let from = all(&instructions, "FROM");
-    assert_eq!(from.len(), 1, "{from:?}");
     let digest = from[0]
         .strip_prefix(&format!("{BASE}@sha256:"))
-        .unwrap_or_else(|| panic!("not {BASE}@sha256:<digest>: {}", from[0]));
+        .and_then(|rest| rest.strip_suffix(" AS base"))
+        .unwrap_or_else(|| panic!("not {BASE}@sha256:<digest> AS base: {}", from[0]));
+    // A target for each program, the Server's last, so a build that names none makes its image.
+    assert_eq!(from[1..], ["base AS server-ha", "base AS server"]);
     assert!(
         digest.len() == 64
             && digest
@@ -701,14 +707,31 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
     for absent in ["RUN", "ADD", "HEALTHCHECK", "SHELL", "ONBUILD"] {
         assert!(all(&instructions, absent).is_empty(), "{absent} in {text}");
     }
-    assert_eq!(
-        all(&instructions, "COPY"),
-        ["--chmod=0755 server-linux-${TARGETARCH} /usr/local/bin/server"]
-    );
-    assert_eq!(
-        all(&instructions, "ENTRYPOINT"),
-        ["[\"/usr/local/bin/server\"]"]
-    );
+    let stages: Vec<&[(String, String)]> = instructions.split(|(k, _)| k == "FROM").collect();
+    let [_, base, targets @ ..] = stages.as_slice() else {
+        panic!("no stage: {text}");
+    };
+    for (stage, program) in targets.iter().zip(["server-ha", "server"]) {
+        let expected = [
+            ("ARG", "TARGETARCH".to_string()),
+            (
+                "LABEL",
+                format!("org.opencontainers.image.title=\"opamp-fleet-{program}\""),
+            ),
+            (
+                "COPY",
+                format!("--chmod=0755 {program}-linux-${{TARGETARCH}} /usr/local/bin/{program}"),
+            ),
+            ("ENTRYPOINT", format!("[\"/usr/local/bin/{program}\"]")),
+        ]
+        .map(|(keyword, args)| (keyword.to_string(), args));
+        assert_eq!(**stage, expected, "the target {program}");
+    }
+    // What follows is the images' shared part.
+    let instructions = base.to_vec();
+    for own in ["COPY", "ENTRYPOINT"] {
+        assert!(all(&instructions, own).is_empty(), "{own} in the base");
+    }
     assert!(all(&instructions, "CMD").is_empty(), "{text}");
 
     // Clause 4: unprivileged and numeric; the data directory is created after USER, so it is the
@@ -794,42 +817,51 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
     // Each row runs its own Server, so each asserts it where it was built.
     assert!(linux.iter().all(|row| row["native"] == "true"), "{linux:?}");
 
-    let build = step(&workflow, "Build the Server");
-    assert!(build.contains("if: matrix.os == 'linux'"), "{build}");
-    assert!(
-        build.contains(
-            "cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked"
-        ),
-        "{build}"
-    );
+    for (server, package, program) in [
+        ("Server", "fleet-server", "server"),
+        ("HA Server", "fleet-server-ha", "server-ha"),
+    ] {
+        let build = step(&workflow, &format!("Build the {server}"));
+        assert!(build.contains("if: matrix.os == 'linux'"), "{build}");
+        assert!(
+            build.contains(&format!(
+                "cargo build --release -p {package} --bin {program} \
+                 --target ${{{{ matrix.target }}}} --locked"
+            )),
+            "{build}"
+        );
 
-    let agrees = step(&workflow, "The Server agrees with the release");
-    assert!(agrees.contains("if: matrix.os == 'linux'"), "{agrees}");
-    assert!(
-        agrees.contains("./target/${{ matrix.target }}/release/server --version"),
-        "{agrees}"
-    );
-    assert!(
-        agrees.contains("${{ needs.version.outputs.full }}"),
-        "{agrees}"
-    );
-    assert!(agrees.contains("exit 1"), "{agrees}");
+        let agrees = step(&workflow, &format!("The {server} agrees with the release"));
+        assert!(agrees.contains("if: matrix.os == 'linux'"), "{agrees}");
+        assert!(
+            agrees.contains(&format!(
+                "./target/${{{{ matrix.target }}}}/release/{program} --version"
+            )),
+            "{agrees}"
+        );
+        assert!(
+            agrees.contains("${{ needs.version.outputs.full }}"),
+            "{agrees}"
+        );
+        assert!(agrees.contains("exit 1"), "{agrees}");
 
-    // Uploaded under the name the Containerfile copies, with no checksum: it is not an asset.
-    let stage = step(&workflow, "Stage the Server for the image");
-    assert!(
-        stage.contains(
-            "cp \"target/${{ matrix.target }}/release/server\" \"server-linux-${{ matrix.arch }}\""
-        ),
-        "{stage}"
-    );
-    let upload = workflow
-        .split("- uses: actions/upload-artifact@")
-        .find(|block| block.contains("name: server-linux-"))
-        .and_then(|block| block.split("\n      - ").next())
-        .expect("an upload of the Server");
-    assert!(upload.contains("if: matrix.os == 'linux'"), "{upload}");
-    assert!(!upload.contains(".sha256"), "{upload}");
+        // Uploaded under the name the Containerfile copies, with no checksum: it is not an asset.
+        let stage = step(&workflow, &format!("Stage the {server} for the image"));
+        assert!(
+            stage.contains(&format!(
+                "cp \"target/${{{{ matrix.target }}}}/release/{program}\" \
+                 \"{program}-linux-${{{{ matrix.arch }}}}\""
+            )),
+            "{stage}"
+        );
+        let upload = workflow
+            .split("- uses: actions/upload-artifact@")
+            .find(|block| block.contains(&format!("name: {program}-linux-")))
+            .and_then(|block| block.split("\n      - ").next())
+            .unwrap_or_else(|| panic!("an upload of {program}"));
+        assert!(upload.contains("if: matrix.os == 'linux'"), "{upload}");
+        assert!(!upload.contains(".sha256"), "{upload}");
+    }
 }
 
 // Verifies: OPS-releases-glibc-floor-installers
@@ -842,7 +874,8 @@ fn the_sbom_job_describes_the_server_for_both_linux_targets() {
             "if [ \"$server\" = true ]; then\n              \
              cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5 \
              --features \"$PQ\"\n              \
-             keep crates/fleet-server server \"server_${v}_${os}_${arch}\""
+             keep crates/fleet-server server \"server_${v}_${os}_${arch}\"\n              \
+             keep crates/fleet-server-ha server-ha \"server-ha_${v}_${os}_${arch}\""
         ),
         "{write}"
     );
@@ -929,8 +962,18 @@ fn the_linux_rows_build_the_client_and_the_operator_tool_against_the_glibc_floor
 fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
     let workflow = workflow();
     assert!(workflow.contains("\n  IMAGE: ghcr.io/mbrigl/opamp-fleet-server\n"));
+    assert!(workflow.contains("\n  IMAGE_HA: ghcr.io/mbrigl/opamp-fleet-server-ha\n"));
     let image = job(&workflow, "image");
     assert!(image.contains("    needs: [version, build]\n"), "{image}");
+    // One row for `server`, one for `server-ha`, through the same steps
+    // (SRV-ha-server-own-crate §7); one that fails does not stop the other's check.
+    assert!(
+        image.contains("      fail-fast: false\n      matrix:\n        suffix: [\"\", \"-ha\"]\n"),
+        "{image}"
+    );
+    let target = "--target 'server${{ matrix.suffix }}'";
+    assert_eq!(image.matches("docker buildx build ").count(), 3, "{image}");
+    assert_eq!(image.matches(target).count(), 3, "{image}");
 
     // Clause 11: it can push and read, and nothing else; it never attests.
     assert_eq!(
@@ -955,7 +998,10 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
         ["actions/checkout@v7", "actions/download-artifact@v8"]
     );
     assert!(image.contains("persist-credentials: false"), "{image}");
-    assert!(image.contains("pattern: server-linux-*"), "{image}");
+    assert!(
+        image.contains("pattern: server${{ matrix.suffix }}-linux-*"),
+        "{image}"
+    );
 
     // Clause 9: built for both platforms by the Containerfile, from a shell step, on a builder whose
     // BuildKit image is named by an exact version and its digest.
@@ -1011,6 +1057,8 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
         "inspect '{{.Config.User}}'",
         "\"65532:65532\"",
         "if docker run --rm --entrypoint /bin/sh \"$img\" -c true",
+        "= '[\"/usr/local/bin/server${{ matrix.suffix }}\"]'",
+        "= 'opamp-fleet-server${{ matrix.suffix }}'",
         "var/lib/opamp-fleet",
     ] {
         assert!(check.contains(line), "{line} in {check}");
@@ -1029,15 +1077,22 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
     );
     assert!(
         push.contains(
-            "--output \"type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true\""
+            "--output \"type=image,name=$image,push-by-digest=true,name-canonical=true,push=true\""
         ),
         "{push}"
     );
-    assert!(push.contains("echo \"digest=$digest\" >> \"$GITHUB_OUTPUT\""));
+    assert!(
+        push.contains("image=\"$IMAGE${{ matrix.suffix }}\"\n"),
+        "{push}"
+    );
+    assert!(push.contains("echo \"digest${{ matrix.suffix }}=$digest\" >> \"$GITHUB_OUTPUT\""));
     assert!(!push.contains("--tag") && !push.contains(" -t "), "{push}");
     assert!(!image.contains("imagetools create"), "{image}");
     assert!(
-        image.contains("      digest: ${{ steps.push.outputs.digest }}\n"),
+        image.contains(
+            "      digest: ${{ steps.push.outputs.digest }}\n      \
+             digest-ha: ${{ steps.push.outputs.digest-ha }}\n"
+        ),
         "{image}"
     );
     for annotation in [
@@ -1055,7 +1110,7 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
     }
     // The base's two are read off the Containerfile's FROM line, not written a second time.
     for line in [
-        "base=$(sed -n 's/^FROM //p' packaging/container/Containerfile)",
+        "base=$(sed -n 's/^FROM \\(.*\\) AS base$/\\1/p' packaging/container/Containerfile)",
         "\"org.opencontainers.image.base.name=${base%@*}\"",
         "\"org.opencontainers.image.base.digest=${base#*@}\"",
     ] {
@@ -1069,20 +1124,29 @@ fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
     let workflow = workflow();
     let publish = job(&workflow, "publish");
 
-    let attest = step(publish, "Attest the image");
-    for line in [
-        "uses: actions/attest@v4\n",
-        "subject-name: ${{ env.IMAGE }}\n",
-        "subject-digest: ${{ needs.image.outputs.digest }}\n",
-        "push-to-registry: true\n",
+    for (name, image, digest) in [
+        ("Attest the image", "IMAGE", "digest"),
+        ("Attest the HA image", "IMAGE_HA", "digest-ha"),
     ] {
-        assert!(attest.contains(line), "{line} in {attest}");
+        let attest = step(publish, name);
+        for line in [
+            "uses: actions/attest@v4\n".to_string(),
+            format!("subject-name: ${{{{ env.{image} }}}}\n"),
+            format!("subject-digest: ${{{{ needs.image.outputs.{digest} }}}}\n"),
+            "push-to-registry: true\n".to_string(),
+        ] {
+            assert!(attest.contains(&line), "{line} in {attest}");
+        }
     }
+    let each = "for image in \\\n            \
+                \"${IMAGE}@${{ needs.image.outputs.digest }}\" \\\n            \
+                \"${IMAGE_HA}@${{ needs.image.outputs.digest-ha }}\"; do\n";
 
-    let verify = step(publish, "The image verifies");
+    let verify = step(publish, "The images verify");
     assert!(verify.contains("set -euo pipefail"), "{verify}");
     for line in [
-        "gh attestation verify \"oci://${IMAGE}@${{ needs.image.outputs.digest }}\"",
+        each,
+        "gh attestation verify \"oci://$image\"",
         "--repo \"${{ github.repository }}\"",
         "--signer-workflow \"${{ github.repository }}/.github/workflows/release.yml\"",
         "--deny-self-hosted-runners",
@@ -1091,16 +1155,16 @@ fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
     }
 
     // The exact version, and nothing else, only after both verifications and before the release.
-    let tag = step(publish, "Tag the image");
+    let tag = step(publish, "Tag the images");
     assert!(tag.contains("set -euo pipefail"), "{tag}");
-    assert!(
-        tag.contains("tag=\"${IMAGE}:${{ needs.version.outputs.version }}\""),
-        "{tag}"
-    );
-    assert!(
-        tag.contains("docker buildx imagetools create --tag \"$tag\" \"${IMAGE}@${digest}\""),
-        "{tag}"
-    );
+    for line in [
+        each,
+        "tag=\"${image%@*}:${{ needs.version.outputs.version }}\"",
+        "docker buildx imagetools create --tag \"$tag\" \"$image\"",
+        "if [ \"$tagged\" != \"$digest\" ]; then",
+    ] {
+        assert!(tag.contains(line), "{line} in {tag}");
+    }
     assert_eq!(workflow.matches("imagetools create").count(), 1);
     assert!(!workflow.contains(":latest"), "a latest tag");
 
@@ -1109,9 +1173,10 @@ fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
         "Attest the assets",
         "Log in to the registry",
         "Attest the image",
+        "Attest the HA image",
         "Every asset verifies",
-        "The image verifies",
-        "Tag the image",
+        "The images verify",
+        "Tag the images",
         "Publish the release",
     ]
     .iter()
@@ -1133,6 +1198,10 @@ fn the_notes_name_the_image_by_its_digest_and_say_how_to_verify_it() {
         "\\`${{ env.IMAGE }}@${{ needs.image.outputs.digest }}\\`",
         "gh attestation verify oci://${{ env.IMAGE }}@${{ needs.image.outputs.digest }} \\\\\n",
         "--signer-workflow ${{ github.repository }}/.github/workflows/release.yml\n",
+        "\\`${{ env.IMAGE_HA }}@${{ needs.image.outputs.digest-ha }}\\`",
+        "gh attestation verify oci://${{ env.IMAGE_HA }}@${{ needs.image.outputs.digest-ha }} \\\\\n",
+        "An installation whose \\`server.toml\\` names \\`[database] store = \"postgres\"\\` or\n          \
+         \\`[blobs] store = \"s3\"\\` takes \\`${{ env.IMAGE_HA }}\\`",
         "docker run -d --name opamp-fleet-server",
         "-v opamp-fleet-data:/var/lib/opamp-fleet",
     ] {
@@ -1274,11 +1343,12 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
     );
 }
 
-/// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
+/// Every shipped program is built with the post-quantum feature and no other, so with none that
+/// only tests turn on (SRV-ha-server-own-crate §9): the Client, the operator tool and
 /// the Server, and the SBOMs that describe them name the same features, those of the three
 /// programs and of no other crate (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid
 /// §3).
-/// Verifies: SEC-post-quantum-hybrid
+/// Verifies: SEC-post-quantum-hybrid, SRV-ha-server-own-crate
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
     let workflow = workflow();
@@ -1289,6 +1359,7 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
             "-p fleet-tools --bin opamp-fleetctl",
         ),
         ("Build the Server", "-p fleet-server --bin server"),
+        ("Build the HA Server", "-p fleet-server-ha --bin server-ha"),
     ] {
         let build = step(&workflow, name);
         let run = build
@@ -1296,7 +1367,12 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
             .find(|line| line.trim_start().starts_with("run: cargo "))
             .unwrap_or_else(|| panic!("{name} runs cargo: {build}"));
         assert!(run.contains(bin), "{run}");
-        assert!(run.contains(" --features post-quantum"), "{run}");
+        let words: Vec<&str> = run.split_whitespace().collect();
+        let named: Vec<&[&str]> = words
+            .windows(2)
+            .filter(|pair| pair[0].contains("features") || pair[0].starts_with("-F"))
+            .collect();
+        assert_eq!(named, [["--features", "post-quantum"]], "{run}");
     }
     let write = step(job(&workflow, "sbom"), "Write the SBOMs");
     let pq = write
@@ -1309,6 +1385,7 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
         features,
         [
             "fleet-agent/post-quantum",
+            "fleet-server-ha/post-quantum",
             "fleet-server/post-quantum",
             "fleet-tools/post-quantum"
         ]
@@ -1362,7 +1439,12 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
 /// Verifies: SEC-post-quantum-hybrid
 #[test]
 fn the_post_quantum_feature_of_each_shipped_program_forwards_to_hivevm_pki_and_hivevm_tls_alone() {
-    for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
+    for krate in [
+        "fleet-agent",
+        "fleet-server",
+        "fleet-server-ha",
+        "fleet-tools",
+    ] {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/Cargo.toml"));
         let manifest =
             std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));

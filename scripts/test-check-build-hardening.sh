@@ -115,7 +115,8 @@ repo() {
                     crates/hivevm-opamp-connect/src/lib.rs \
                     crates/hivevm-pki/src/lib.rs crates/hivevm-tls/src/lib.rs \
                     crates/hivevm-transport/src/lib.rs crates/fleet-core/src/lib.rs \
-                    crates/fleet-server/src/lib.rs crates/fleet-tools/src/main.rs; do
+                    crates/fleet-server/src/lib.rs crates/fleet-server-ha/src/lib.rs \
+                    crates/fleet-tools/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"
     printf '//! A crate.\n\n#![forbid(unsafe_code)]\n\npub mod a;\n' > "$dir/$crate_root"
   done

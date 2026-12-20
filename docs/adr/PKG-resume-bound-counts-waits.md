@@ -200,7 +200,7 @@ These tests carry `Verifies: PKG-resume-bound-counts-waits`:
   [`crates/fleet-server/src/agent_plane/transport.rs`](../../crates/fleet-server/src/agent_plane/transport.rs):
   `a_range_from_an_offset_is_answered_206_with_the_rest` and `a_range_past_the_end_is_416` (clause
   5).
-- [`crates/fleet-server/src/stores/s3.rs`](../../crates/fleet-server/src/stores/s3.rs):
+- [`crates/fleet-server-ha/src/stores/s3.rs`](../../crates/fleet-server-ha/src/stores/s3.rs):
   `a_blob_reads_from_an_offset_on_the_filesystem` and `a_blob_reads_from_an_offset_on_s3`
   (clause 5, the blob read at an offset). The S3 test runs in the `s3-store` job of CI, where a
   bucket is named.

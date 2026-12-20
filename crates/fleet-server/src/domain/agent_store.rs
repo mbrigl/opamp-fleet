@@ -758,11 +758,12 @@ pub trait AgentStore: Send + Sync {
     fn referenced_revisions(&self, name: &str) -> BTreeSet<String>;
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "testing"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
-    pub(crate) fn record() -> PersistedAgent {
+    pub fn record() -> PersistedAgent {
         PersistedAgent {
             sequence_num: 7,
             capabilities: hivevm_opamp::proto::AgentCapabilities::ReportsStatus as u64,
@@ -876,7 +877,7 @@ pub enum Transport {
     WebSocket,
 }
 impl Transport {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Transport::Http => "http",
             Transport::WebSocket => "websocket",
@@ -886,7 +887,7 @@ impl Transport {
     /// The inverse of [`as_str`](Self::as_str). Anything but `websocket` reads as HTTP: the
     /// transport is recorded for the operator and keys nothing, so an unknown spelling is not
     /// worth refusing a stored record over.
-    pub(crate) fn parse(text: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         match text {
             "websocket" => Transport::WebSocket,
             _ => Transport::Http,

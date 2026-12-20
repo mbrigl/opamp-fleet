@@ -179,96 +179,38 @@ fn a_lock_that_cannot_be_taken_fails_the_start() {
     );
 }
 
-/// Beside a running Server every command that writes its data directory or copies from it fails
-/// and changes nothing there, and `server audit-verify`, which takes no lock, reads its record. No
-/// store is reached. A command that reads is refused by the lock. One that writes already finds the
-/// directory not empty; that it takes the lock is decided on an empty one, by
-/// `a_migration_takes_the_lock_of_an_empty_data_dir` and, with a database,
-/// `a_copy_that_fails_leaves_the_database_without_the_servers_tables`.
+/// Beside a running Server `server migrate`, which writes its data directory, fails and changes
+/// nothing there, and `server audit-verify`, which takes no lock, reads its record. The command
+/// already finds the directory not empty; that it takes the lock is decided on an empty one, by
+/// `a_migration_takes_the_lock_of_an_empty_data_dir`. The commands of `server-ha` that read or
+/// write such a directory are tested in its crate.
 /// Verifies: SRV-one-server-per-data-dir
 #[test]
 fn the_offline_commands_fail_beside_a_running_server() {
     let dir = tempfile::tempdir().expect("tempdir");
     let data = dir.path().join("data");
     let (config, _) = configured(dir.path(), "server", &data);
-    let password = dir.path().join("password");
-    std::fs::write(&password, "secret").expect("password");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&password, std::fs::Permissions::from_mode(0o600)).expect("chmod");
-    }
-    let files = format!(
-        "[tls]\ncert_file = \"cert.pem\"\nkey_file = \"key.pem\"\nclient_ca_file = \"ca.pem\"\n\
-         [database]\nstore = \"postgres\"\n[database.postgres]\nhost = \"127.0.0.1\"\nport = 1\n\
-         dbname = \"fleet\"\nuser = \"fleet\"\npassword_file = {password:?}\ntls = false\n"
-    );
-    let on_files = dir.path().join("postgres.toml");
-    std::fs::write(&on_files, &files).expect("write");
-    let on_bucket = dir.path().join("bucket.toml");
-    std::fs::write(
-        &on_bucket,
-        format!(
-            "{files}[blobs]\nstore = \"s3\"\n[blobs.s3]\nendpoint = \"http://127.0.0.1:1\"\n\
-             bucket = \"fleet\"\nregion = \"us-east-1\"\n"
-        ),
-    )
-    .expect("write");
     let old = dir.path().join("old");
     std::fs::create_dir(&old).expect("old");
-    let new = dir.path().join("new");
-    let from_to = |from: &Path, to: &Path| {
-        server()
-            .arg("migrate-to-postgres")
-            .arg("--from")
-            .arg(from)
-            .arg("--data-dir")
-            .arg(to)
-            .arg("--config")
-            .arg(&on_files)
-            .output()
-            .expect("run")
-    };
 
     let _running = serving(&config);
     let before = tree(&data);
 
-    for reads in [
-        from_to(&data, &new),
-        server()
-            .arg("blobs-to-s3")
-            .arg("--data-dir")
-            .arg(&data)
-            .arg("--config")
-            .arg(&on_bucket)
-            .output()
-            .expect("run"),
-    ] {
-        assert_eq!(reads.status.code(), Some(1), "{reads:?}");
-        assert!(
-            stderr(&reads).contains("held by another process"),
-            "{reads:?}"
-        );
-    }
-    for writes in [
-        from_to(&old, &data),
-        server()
-            .arg("migrate")
-            .arg("--config-dir")
-            .arg(&old)
-            .arg("--packages-dir")
-            .arg(&old)
-            .arg("--data-dir")
-            .arg(&data)
-            .output()
-            .expect("run"),
-    ] {
-        assert_eq!(writes.status.code(), Some(1), "{writes:?}");
-        assert!(
-            stderr(&writes).contains(&data.display().to_string()),
-            "{writes:?}"
-        );
-    }
+    let writes = server()
+        .arg("migrate")
+        .arg("--config-dir")
+        .arg(&old)
+        .arg("--packages-dir")
+        .arg(&old)
+        .arg("--data-dir")
+        .arg(&data)
+        .output()
+        .expect("run");
+    assert_eq!(writes.status.code(), Some(1), "{writes:?}");
+    assert!(
+        stderr(&writes).contains(&data.display().to_string()),
+        "{writes:?}"
+    );
     let verified = server()
         .arg("audit-verify")
         .arg(data.join("audit"))
@@ -276,12 +218,4 @@ fn the_offline_commands_fail_beside_a_running_server() {
         .expect("run");
     assert!(verified.status.success(), "{verified:?}");
     assert_eq!(tree(&data), before, "a command changed the directory");
-
-    // A directory without `server.lock` is read without one, and left without one.
-    let unreachable = from_to(&old, &new);
-    assert!(
-        stderr(&unreachable).contains("127.0.0.1:1"),
-        "{unreachable:?}"
-    );
-    assert_eq!(tree(&old), BTreeMap::new());
 }

@@ -288,9 +288,10 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
   (clause 4).
 - `pages_follow_each_other_in_a_stable_order` in `crates/fleet-server/src/domain/listing.rs` pages
   without a gap or a repeat in either direction, ties broken by the tiebreak (clause 5).
-- `the_list_of_agents_filters_sorts_and_pages_on_the_filesystem` and
+- `the_list_of_agents_filters_sorts_and_pages_on_the_filesystem` in
+  `crates/fleet-server/src/fleet/views.rs` and
   `the_list_of_agents_filters_sorts_and_pages_alike_on_postgres` in
-  `crates/fleet-server/src/fleet/views.rs` hold `q`, `selector`, `connected`, `stale`,
+  `crates/fleet-server-ha/src/fleet_tests/views.rs` hold `q`, `selector`, `connected`, `stale`,
   `service_name` and every `sort` key to the same answer on both stores (clauses 5, 6, 8). The
   PostgreSQL test also covers:
   - a row the release before wrote without its derived columns, derived again before it is read;
@@ -306,17 +307,17 @@ These tests carry `Verifies: API-lists-paged-by-cursor`:
 - `the_attributes_the_fleet_reports_are_answered_for_the_forms` answers the distinct pairs and
   types (clause 7).
 - `the_agent_port_contract_holds_on_the_filesystem` and `the_agent_port_contract_holds_on_postgres`
-  in `crates/fleet-server/src/stores/postgres/agents.rs` hold `query_page` and `reported_values` to
-  the same answer on every store adapter, at most `limit` of each (clauses 8, 9).
+  in `crates/fleet-server-ha/src/stores/postgres/agents.rs` hold `query_page` and `reported_values`
+  to the same answer on every store adapter, at most `limit` of each (clauses 8, 9).
 - `every_write_of_a_record_writes_its_derived_columns_with_it` holds the derived columns and their
   digest to the statement that writes the record (clause 8).
 - `a_page_names_a_holder_only_while_its_lease_is_live` holds `holder` and `connected` to the lease
   (clause 6).
 - `an_agents_view_names_its_holder_and_the_list_filters_by_it` in
-  `crates/fleet-server/tests/instances.rs` filters by `holder` and continues a cursor from one
+  `crates/fleet-server-ha/tests/instances.rs` filters by `holder` and continues a cursor from one
   instance on another (clauses 4, 6).
 - `a_stored_label_in_the_supervisors_space_matches_nothing_in_the_list` holds a `selector` and the
   inherited Labels to the Labels the list may match (clause 6).
 - `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet` in
-  `crates/fleet-server/src/fleet/delivery.rs` reads, through `query_page` filtered on a Gateway's
-  Host, the Agents that arrived over it and no other (clause 9).
+  `crates/fleet-server-ha/src/fleet_tests/delivery.rs` reads, through `query_page` filtered on a
+  Gateway's Host, the Agents that arrived over it and no other (clause 9).

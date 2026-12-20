@@ -151,6 +151,26 @@ fn shipped_code(text: &str) -> String {
     out
 }
 
+/// The feature `testing` is cut as `test` is; what another feature, a platform or its absence
+/// builds is kept.
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn the_reader_cuts_what_the_testing_feature_alone_builds() {
+    let code = shipped_code(
+        "#[cfg(feature = \"testing\")]\nfn cut_alone() {}\n\
+         #[cfg(any(test, feature = \"testing\"))]\nfn cut_with_test() {}\n\
+         #[cfg(any(feature = \"testing\", unix))]\nfn kept_on_unix() {}\n\
+         #[cfg(not(any(test, feature = \"testing\")))]\nfn kept_without() {}\n\
+         #[cfg(feature = \"issue\")]\nfn kept_other() {}\n",
+    );
+    for cut in ["cut_alone", "cut_with_test"] {
+        assert!(!code.contains(cut), "{cut} in {code}");
+    }
+    for kept in ["kept_on_unix", "kept_without", "kept_other"] {
+        assert!(code.contains(kept), "{kept} not in {code}");
+    }
+}
+
 #[test]
 fn the_reader_finds_a_declaration_after_a_test_only_item() {
     let code = shipped_code(

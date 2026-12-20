@@ -33,7 +33,7 @@ impl FsDeploymentBackend {
 impl FsDeploymentBackend {
     /// Creates or replaces one Deployment's file whole, members and all — the write of `server
     /// migrate`, and of every change here, as this Server is the file's only writer.
-    pub(crate) fn put(&self, deployment: &Deployment) -> Result<(), String> {
+    pub fn put(&self, deployment: &Deployment) -> Result<(), String> {
         let bytes = serde_json::to_vec_pretty(&DeploymentMeta::of(deployment))
             .expect("deployment serializes");
         // Owner-only, like the directory: a Selector says which hosts an operator considers a

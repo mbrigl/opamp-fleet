@@ -127,7 +127,7 @@ skimmed. The design revision drops what prevented nothing
   ([SRV-peer-is-host-or-certificate §16](adr/SRV-peer-is-host-or-certificate.md)), and the code
   that reads its column lives with what that release leaves. Migration 22 named the release that
   adds the column, then the one before (042439abe, d73265512). A migration whose column a store
-  reads at open extends the "older release" schemas of `crates/fleet-server/tests/instances.rs`,
+  reads at open extends the "older release" schemas of `crates/fleet-server-ha/tests/instances.rs`,
   such as `as_0_8_1` and `as_0_8_10`, with that column. Their instances run this build, which
   reads the column at open: CI's PostgreSQL job was red at 85a9e86f1, fixed only in ebc7877c4.
 - **A test that asserts a secret is absent searches for the whole secret** — it searches for a

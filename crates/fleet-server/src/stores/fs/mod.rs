@@ -127,7 +127,7 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
 ///
 /// # Errors
 /// Returns an error when the directory cannot be read.
-pub(crate) fn is_empty(root: &Path) -> Result<bool, String> {
+pub fn is_empty(root: &Path) -> Result<bool, String> {
     let failed = |e| format!("cannot read {}: {e}", root.display());
     let listed = match std::fs::read_dir(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(true),
@@ -144,7 +144,7 @@ pub(crate) fn is_empty(root: &Path) -> Result<bool, String> {
 /// Opens the data directory of a Server whose records live in PostgreSQL and whose blobs are files
 /// (SRV-state-stores-contract-pair §1): it holds `blobs/`, and nothing else but `server.lock` and
 /// `audit/`, the record of files kept before the record moved into the database, which stays as its
-/// archive and is not created. A path of the filesystem layout fails naming it and `server
+/// archive and is not created. A path of the filesystem layout fails naming it and `server-ha
 /// migrate-to-postgres` — those records would otherwise be silently left behind.
 ///
 /// # Errors
@@ -159,7 +159,7 @@ pub fn open_data_dir_beside_database(root: &Path) -> Result<(), String> {
         if DIRECTORIES.contains(&name.as_str()) || FILES.contains(&name.as_str()) {
             return Err(format!(
                 "{} is a record of the filesystem store, and [database] store = \"postgres\" — \
-                 copy the records into the database with `server migrate-to-postgres --from \
+                 copy the records into the database with `server-ha migrate-to-postgres --from \
                  <data_dir> --data-dir <new>` and start the Server on the new data_dir",
                 path.display()
             ));
@@ -176,10 +176,10 @@ thread_local! {
 
 /// Runs `read` with this thread's filesystem adapters reading in place and changing nothing: a
 /// missing directory is read as empty rather than created, no mode is set, a temporary file a crash
-/// left is passed over rather than removed, and every write fails. What `server
+/// left is passed over rather than removed, and every write fails. What `server-ha
 /// migrate-to-postgres` reads the old `data_dir` with, so that nothing in it changes and no record
 /// is copied elsewhere to be read (SRV-state-stores-contract-pair §27).
-pub(crate) fn reading_only<T>(read: impl FnOnce() -> T) -> T {
+pub fn reading_only<T>(read: impl FnOnce() -> T) -> T {
     struct Restore(bool);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -204,7 +204,7 @@ fn written_while_reading(path: &Path) -> String {
 
 /// The refusal for a path the layout does not name (PKG-versions-high-water-mark-floor §23). Skipping it would open a
 /// store that merely looks complete.
-pub(crate) fn unknown(path: &Path) -> String {
+pub fn unknown(path: &Path) -> String {
     format!(
         "{} is not part of the data directory's layout — this Server reads no other; move it \
          aside, or run `server migrate` for a layout an older Server wrote",
@@ -254,7 +254,7 @@ pub(crate) fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
 ///
 /// # Errors
 /// Returns an error naming the path of anything that is not such a file.
-pub(crate) fn json_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+pub fn json_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     entries(dir)?
         .into_iter()
         .map(|(name, path)| match name.strip_suffix(".json") {
@@ -335,7 +335,7 @@ fn write_temp(path: &Path, bytes: &[u8], durable: bool) -> Result<(), String> {
 ///
 /// # Errors
 /// Returns an error naming the path when it cannot be created.
-pub(crate) fn create_owner_only(path: &Path) -> Result<std::fs::File, String> {
+pub fn create_owner_only(path: &Path) -> Result<std::fs::File, String> {
     if read_only() {
         return Err(written_while_reading(path));
     }
@@ -382,20 +382,20 @@ fn rename_into_place(temp: &Path, path: &Path) -> Result<(), String> {
     std::fs::rename(temp, path).map_err(|e| format!("cannot persist {}: {e}", path.display()))
 }
 
-#[cfg(test)]
-pub(crate) mod testing {
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
     //! The failure the "fails part-way" tests inject into a filesystem adapter.
 
     use std::path::Path;
 
     /// Makes every write of the document `path` fail: a directory stands where its temporary
     /// file goes ([`replace`](super::replace)). [`mend`] takes it away.
-    pub(crate) fn refuse(path: &Path) {
+    pub fn refuse(path: &Path) {
         std::fs::create_dir(super::temp_of(path)).expect("stand in the way of the write");
     }
 
     /// Takes away what [`refuse`] put beside `path`.
-    pub(crate) fn mend(path: &Path) {
+    pub fn mend(path: &Path) {
         std::fs::remove_dir(super::temp_of(path)).expect("clear the way");
     }
 }
@@ -529,7 +529,7 @@ mod tests {
 
     /// With the records in PostgreSQL and the blobs as files, `data_dir` holds `blobs/`, and
     /// `audit/` only where an older Server left it as the archive; a record of the filesystem
-    /// store found there fails the open naming it and `server migrate-to-postgres`, and anything
+    /// store found there fails the open naming it and `server-ha migrate-to-postgres`, and anything
     /// else fails as a stray entry.
     /// Verifies: SRV-state-stores-contract-pair, PKG-versions-high-water-mark-floor
     #[test]
@@ -572,7 +572,7 @@ mod tests {
             }
             let error = open_data_dir_beside_database(&root).expect_err("a record in files");
             assert!(error.contains(record), "{error}");
-            assert!(error.contains("server migrate-to-postgres"), "{error}");
+            assert!(error.contains("server-ha migrate-to-postgres"), "{error}");
             if path.is_dir() {
                 std::fs::remove_dir(&path).expect("clean");
             } else {

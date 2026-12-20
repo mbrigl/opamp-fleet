@@ -44,7 +44,7 @@ g() {
   git -C "$dir" -c user.name=t -c user.email=t@example.invalid "$@"
 }
 
-PQ="fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum"
+PQ="fleet-agent/post-quantum,fleet-server/post-quantum,fleet-server-ha/post-quantum,fleet-tools/post-quantum"
 GRAPH_QUERY="tree --workspace --locked -e normal,build,dev --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
 CLIENT_QUERY="tree -p fleet-agent --locked -e normal --target all --all-features --prefix none --format {p} [{f}]"
 OPAMP_QUERY="tree -p hivevm-opamp-connect --locked -e normal --target all --no-default-features --features client,server --prefix none --format {p}"
@@ -61,7 +61,8 @@ x509_query() {
 # `issue`, hivevm-tls `client`, hivevm-transport `response`, `client` and `server`, and
 # hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-core, hivevm-transport and
 # hivevm-opamp-connect declare no post-quantum feature (SEC-post-quantum-hybrid §2);
-# fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3).
+# fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3). fleet-server-ha,
+# the fourth program, is in the fixture the real cargo resolves alone.
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
@@ -1047,7 +1048,7 @@ cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
 cp "$ROOT/rust-toolchain.toml" "$real/"
 {
-  printf '[workspace]\nresolver = "2"\nmembers = ['
+  printf '[workspace]\nresolver = "2"\nmembers = ["crates/fleet-server-ha", '
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
   printf ']\n'
 } > "$real/Cargo.toml"
@@ -1113,6 +1114,15 @@ fleet-core = { path = "../fleet-core" }
 hivevm-opamp-connect = { path = "../hivevm-opamp-connect", features = ["server"] }
 
 $dev
+TOML
+crate "$real/crates/fleet-server-ha" fleet-server-ha <<TOML
+[features]
+$fwd
+
+[dependencies]
+hivevm-pki = { path = "../hivevm-pki" }
+hivevm-tls = { path = "../hivevm-tls" }
+fleet-server = { path = "../fleet-server" }
 TOML
 crate "$real/crates/fleet-agent" fleet-agent <<TOML
 [features]

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/domain/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/operator_plane/api/packages.rs`, the floors' store in `crates/fleet-server/src/stores/fs/` and `crates/fleet-server/src/stores/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/stores/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/agent_plane/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
+- **Applies to:** the version rule of `crates/fleet-core/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/domain/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/operator_plane/api/packages.rs`, the floors' store in `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/stores/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/agent_plane/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
 
 ## Context
 
@@ -573,7 +573,7 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
     in [`floors.rs`](../../crates/fleet-server/src/domain/floors.rs);
   - `the_floor_port_contract_holds_on_postgres` and
     `the_floor_port_contract_holds_on_the_filesystem` in
-    [`postgres/floors.rs`](../../crates/fleet-server/src/stores/postgres/floors.rs);
+    [`postgres/floors.rs`](../../crates/fleet-server-ha/src/stores/postgres/floors.rs);
   - `a_floor_is_put_listed_raised_never_lowered_and_deleted` and
     `every_change_of_a_floor_is_audited` in
     [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
@@ -585,7 +585,7 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
   - `a_floor_set_on_one_instance_is_served_by_the_other`,
     `a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds` and
     `an_instance_with_an_older_floor_in_memory_cannot_lower_the_stored_one` in
-    [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs);
+    [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs);
   - `the_openapi_document_describes_the_contract` in
     [`tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs).
 - **Server layout** (clause 23): a `data_dir` holding `agents/`, or `package-floors.json`, used

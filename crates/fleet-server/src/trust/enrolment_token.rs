@@ -109,8 +109,7 @@ pub trait TokenSecrets: Send + Sync {
 /// The enrolment tokens' port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where the
 /// tokens persist. The filesystem adapter
 /// ([`FsEnrolmentTokenStore`](crate::stores::fs::FsEnrolmentTokenStore)) keeps them in
-/// `enrolment-tokens.json`, the PostgreSQL adapter
-/// ([`PgEnrolmentTokenStore`](crate::stores::postgres::PgEnrolmentTokenStore)) in
+/// `enrolment-tokens.json`, the PostgreSQL adapter `PgEnrolmentTokenStore` of `fleet-server-ha` in
 /// the table `enrolment_tokens`. On PostgreSQL each act reads the table, so every instance on one
 /// database admits the same tokens and sees a deletion at once; the filesystem adapter, the file's
 /// only writer, answers from memory.
@@ -469,8 +468,8 @@ fn bearer(value: &[u8]) -> Option<(String, Zeroizing<Vec<u8>>)> {
 /// from a store opened again, in issue order; a filing counts a key once, stops at `max_hosts`,
 /// files nothing under an ended or absent token, and gives a place back when the key is taken
 /// back; a deleted token is gone.
-#[cfg(test)]
-pub(crate) fn contract(open: &dyn Fn() -> Box<dyn EnrolmentTokenStore>) {
+#[cfg(any(test, feature = "testing"))]
+pub fn contract(open: &dyn Fn() -> Box<dyn EnrolmentTokenStore>) {
     use tests::token;
     let store = open();
     assert_eq!(store.list().expect("empty"), []);
@@ -514,12 +513,13 @@ pub(crate) fn contract(open: &dyn Fn() -> Box<dyn EnrolmentTokenStore>) {
     assert_eq!(open().list().expect("list").len(), 1);
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "testing"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
     /// A token `id` issued at `issued_ms`, ending 1 000 000 ms later, filing at most `max_hosts`.
-    pub(crate) fn token(id: &str, issued_ms: u64, max_hosts: u32) -> Token {
+    pub fn token(id: &str, issued_ms: u64, max_hosts: u32) -> Token {
         Token {
             id: id.to_string(),
             secret_sha256: "00".repeat(32),
@@ -584,7 +584,7 @@ pub(crate) mod tests {
     }
 
     /// The system's secrets, as the Server draws them.
-    pub(crate) fn secrets() -> Arc<dyn TokenSecrets> {
+    pub fn secrets() -> Arc<dyn TokenSecrets> {
         Arc::new(crate::trust::token_secrets::SystemSecrets)
     }
 

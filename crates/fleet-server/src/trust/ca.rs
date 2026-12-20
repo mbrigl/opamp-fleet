@@ -2317,6 +2317,7 @@ mod tests {
         let mut files = Vec::new();
         for tree in [
             "fleet-server/src",
+            "fleet-server-ha/src",
             "fleet-core/src",
             "hivevm-pki/src",
             "fleet-agent/src/gateway",

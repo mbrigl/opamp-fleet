@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server-ha/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server-ha/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server-ha/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server-ha/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
@@ -1048,11 +1048,11 @@ The tests of clauses 1 to 21 carry `Verifies: SRV-peer-is-host-or-certificate`. 
 PostgreSQL that the `FLEET_TEST_POSTGRES_*` variables name (
 [SRV-state-stores-contract-pair §25](SRV-state-stores-contract-pair.md)). They run with two
 instances in one test process, or three where a bullet says so. Most stand in
-[`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs),
+[`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs),
 [`crates/fleet-server/src/fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs) and
 the adapters under
-[`crates/fleet-server/src/stores/postgres/`](../../crates/fleet-server/src/stores/postgres/). They
-decide:
+[`crates/fleet-server-ha/src/stores/postgres/`](../../crates/fleet-server-ha/src/stores/postgres/).
+They decide:
 
 - A rollout on instance A reaches an Agent connected to instance B. A revocation on A closes B's
   session of that certificate with `1008` and `revoked`.
@@ -1227,9 +1227,9 @@ decide:
 - An instance of N that starts while one of N+2 migrates either is seen by it, which then fails, or
   sees N+2's schema and fails. An instance of N whose lease lapsed while N+2 migrated stops when it
   takes its new lease
-  ([`stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs)
+  ([`stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs)
   `an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions`).
-- The two G-20 tests of [`g20.rs`](../../crates/fleet-server/tests/g20.rs) run three Server
+- The two G-20 tests of [`g20.rs`](../../crates/fleet-server-ha/tests/g20.rs) run three Server
   processes at the defaults, `max_connections` and `max_agents` raised for the fleet.
   - They run behind a layer-4 balancer of the test's own. It hashes the peer's address over the
     instances that answer its probe. It connects to the instance from the peer's own address, which
@@ -1292,8 +1292,8 @@ what clauses 1 and 3 say of the planes an instance opens:
 - An instance test on PostgreSQL runs one instance of each plane. A revocation committed through
   the Operator-plane instance ends the session on the Agent-plane instance within one lease
   renewal interval, as G-20 asks.
-- A G-20 test in [`g20.rs`](../../crates/fleet-server/tests/g20.rs) runs another topology than the
-  two G-20 tests above, whose arithmetic clause 20 states:
+- A G-20 test in [`g20.rs`](../../crates/fleet-server-ha/tests/g20.rs) runs another topology than
+  the two G-20 tests above, whose arithmetic clause 20 states:
   - Three Server processes open the Agent plane alone, and a fourth opens the Operator plane
     alone. They carry the 10 000 simulated Agents of the failover test.
   - One Agent-plane instance is killed (`SIGKILL`), and its Agents reconnect to the other two.
@@ -1418,15 +1418,16 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_label_set_while_a_report_reads_the_record_is_not_undone`;
   - `a_report_whose_agent_leaves_memory_meanwhile_starts_again`;
   - `a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable`;
-- in `crates/fleet-server/src/fleet/views.rs`:
+- in `crates/fleet-server-ha/src/fleet_tests/views.rs`:
   - `an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet`;
 - in `crates/fleet-server/src/instance.rs`:
   - `a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse`;
+  - `each_line_names_the_instance_id_of_the_lease_held`;
+  - `the_logged_id_follows_the_lease`;
+- in `crates/fleet-server-ha/src/instance.rs`:
   - `a_presence_batch_written_late_is_logged_with_how_late`;
   - `a_presence_batch_written_in_time_logs_no_lateness`;
   - `a_plane_no_live_lease_serves_is_warned_of_once_until_one_serves_it`;
-  - `each_line_names_the_instance_id_of_the_lease_held`;
-  - `the_logged_id_follows_the_lease`;
   - `what_is_heard_at_once_is_answered_by_one_read_of_what_it_concerns`;
   - `a_missed_or_unknown_notification_has_everything_read_again`;
   - `a_read_that_fails_is_tried_again_until_one_holds`;
@@ -1437,7 +1438,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `the_leases_clock_is_the_one_that_counts_a_suspend`;
 - in `crates/fleet-server/src/domain/packages.rs`:
   - `a_signature_on_bytes_another_instance_replaced_is_refused_and_signed_anew`;
-- in `crates/fleet-server/src/stores/postgres/agents.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/agents.rs`:
   - `a_forget_answers_what_the_stored_assignment_named`;
   - `a_report_written_on_postgres_keeps_what_the_acts_wrote`;
   - `an_agent_is_read_in_one_snapshot_whatever_commits_while_it_waits`;
@@ -1452,27 +1453,27 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `the_records_are_bounded_where_they_are_stored`;
   - `two_creations_at_once_with_one_place_left_create_one_record`;
   - `a_release_and_a_presence_batch_over_the_same_agents_at_once_both_commit`;
-- in `crates/fleet-server/src/stores/postgres/audit.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/audit.rs`:
   - `a_close_committed_during_audit_verify_is_not_seen_by_it`;
   - `the_instance_that_takes_over_a_lapsed_lease_closes_its_chain`;
-- in `crates/fleet-server/src/stores/postgres/bootstrap.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/bootstrap.rs`:
   - `an_issuance_within_the_bound_holds_on_postgres`;
   - `two_issuers_at_the_bound_keep_one_certificate_between_them`;
-- in `crates/fleet-server/src/stores/postgres/configs.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/configs.rs`:
   - `a_configuration_deleted_between_the_reads_of_load_is_held_whole_or_not_at_all`;
   - `a_configuration_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
   - `the_configuration_port_contract_holds_on_postgres`;
   - `a_collection_on_postgres_keeps_what_a_stored_assignment_pins`;
   - `a_collection_keeps_a_stored_revision_a_rollout_pins_meanwhile`;
   - `a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused`;
-- in `crates/fleet-server/src/stores/postgres/deployments.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/deployments.rs`:
   - `the_deployment_port_contract_holds_on_postgres`;
   - `a_deployment_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
   - `the_members_move_out_of_the_deployments_columns`;
   - `two_packages_of_one_type_added_at_once_add_one`;
   - `a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it`;
   - `a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused`;
-- in `crates/fleet-server/src/stores/postgres/enrolment.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/enrolment.rs`:
   - `the_enrolment_acts_hold_on_postgres`;
   - `two_takers_at_the_queues_bound_take_one_request_between_them`;
   - `an_enrolment_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
@@ -1482,13 +1483,13 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_take_does_not_land_in_a_window_closed_meanwhile`;
   - `a_decision_on_a_request_another_instance_holds_long_is_answered_deciding`;
   - `a_rejection_after_a_failed_approval_finds_the_request_waiting`;
-- in `crates/fleet-server/src/stores/postgres/lease.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/lease.rs`:
   - `instances_that_share_the_database_each_hold_a_lease`;
   - `a_lease_records_its_planes_and_reads_the_planes_the_live_leases_serve`;
   - `an_instance_that_must_be_alone_is_alone`;
   - `a_lapsed_lease_is_taken_over_and_named`;
   - `a_take_names_a_lapsed_lease_as_a_takeover_or_as_its_own`;
-- in `crates/fleet-server/src/stores/postgres/ledger.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/ledger.rs`:
   - `the_register_write_decides_from_the_filesystem`;
   - `the_register_write_decides_from_postgres`;
   - `two_writers_at_the_registers_bound_write_one_entry_between_them`;
@@ -1511,25 +1512,25 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_gateway_mark_of_a_host_the_database_does_not_know_writes_nothing`;
   - `a_gateway_mark_made_while_its_host_is_forgotten_writes_no_row_back`;
   - `a_gateway_mark_made_while_its_last_register_entry_is_removed_makes_no_row`;
-- in `crates/fleet-server/src/stores/postgres/mod.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/mod.rs`:
   - `an_instance_that_must_be_alone_lets_go_of_its_lock_as_it_is_dropped`;
   - `a_second_instance_that_must_be_alone_fails_startup_naming_it`;
   - `an_instance_refuses_its_start_while_a_live_lease_is_older_than_the_schema_it_leaves`;
   - `a_patch_release_serves_beside_a_lease_of_the_release_its_migrations_name`;
   - `a_lease_taken_while_a_newer_server_migrates_sees_its_schema_and_is_refused`;
   - `one_function_builds_the_read_only_snapshot`;
-- in `crates/fleet-server/src/stores/postgres/notify.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/notify.rs`:
   - `a_committed_change_is_heard_by_every_other_instance`;
   - `every_kind_travels_under_its_name_and_reads_back`;
   - `a_notice_from_this_instance_is_passed_over_and_an_unreadable_one_is_unknown`;
   - `the_notifications_of_a_call_whose_answer_was_lost_are_handed_on_and_heard_once_more` (Q-2);
   - `the_notices_to_follow_a_commit_whose_answer_was_lost_are_read_again_and_not_awaited`;
   - `a_call_that_fails_after_its_commit_has_the_notice_to_follow_it_read_at_once`;
-- in `crates/fleet-server/src/stores/postgres/packages.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/packages.rs`:
   - `a_package_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
   - `a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused`;
   - `a_sweep_keeps_a_blob_an_entry_stored_through_another_writer_names`;
-- in `crates/fleet-server/src/stores/postgres/schema.rs`:
+- in `crates/fleet-server-ha/src/stores/postgres/schema.rs`:
   - `the_migrations_are_numbered_and_this_server_understands_them`;
 - in `crates/fleet-server/src/trust/revocation.rs`:
   - `a_check_does_not_wait_for_a_reloads_read`;
@@ -1547,16 +1548,16 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_reload_crossed_by_own_acts_ends_after_its_bounded_reads`;
   - `a_reload_never_swaps_an_older_read_over_a_newer_one`;
   - `a_reload_after_one_that_panicked_still_swaps`;
-- in `crates/fleet-server/src/stores/s3.rs`:
+- in `crates/fleet-server-ha/src/stores/s3/wired.rs`:
   - `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`;
   - `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`;
-- in `crates/fleet-server/tests/g20.rs`:
+- in `crates/fleet-server-ha/tests/g20.rs`:
   - `g20_a_killed_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
   - `g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
   - the topology of one Operator-plane instance:
     `g20_the_operator_plane_answers_within_2_s_while_a_killed_agent_plane_instance_s_agents_reconnect`;
   - `g20_three_instances_carry_the_presence_and_notifications_of_100_000_agents`;
-- in `crates/fleet-server/tests/instances.rs`:
+- in `crates/fleet-server-ha/tests/instances.rs`:
   - `a_revocation_on_one_instance_ends_the_session_on_the_other`;
   - `an_instance_without_a_lease_closes_its_listeners_until_it_holds_a_new_one`;
   - `an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone`;
@@ -1619,7 +1620,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/tests/mutual_tls.rs`:
   - `a_handshake_completes_and_a_report_is_answered_while_another_reports_store_call_waits`;
   - `a_ping_is_answered_on_a_connection_whose_report_waits_for_its_store_call`;
-- in `crates/fleet-server/tests/stateless_instance.rs`:
+- in `crates/fleet-server-ha/tests/stateless_instance.rs`:
   - `a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write`;
   - `a_bucket_that_fails_startup_leaves_no_lease_behind`;
   - `an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions`;

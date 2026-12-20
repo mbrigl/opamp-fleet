@@ -40,7 +40,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   running and records what they report back. There is exactly one Server per fleet, run by one or
   more **Server instances**. It is **API-first**: its primary interface is the OpenAPI REST API,
   and it ships only a rudimentary UI, so any external portal can integrate it. The Server runs on
-  Linux only.
+  Linux only. It is two programs: `server` keeps its state in files, and `server-ha` adds
+  PostgreSQL, S3 and several instances.
 - **Server instance** — one running process of the Server. On PostgreSQL every instance holds a
   **lease** under an instance id of its own, a random UUID that is not persisted, and any number of
   them serve one fleet from the shared database and object store; on the filesystem store there is

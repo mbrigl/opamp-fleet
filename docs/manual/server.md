@@ -54,6 +54,17 @@ $ server --config /etc/opamp/server.toml
 $ server --version
 ```
 
+The Server is two programs, and both read the same `server.toml` and serve the same planes:
+
+- **`server`** keeps its state in files under `data_dir`, and nowhere else.
+- **`server-ha`** does all that `server` does, and adds PostgreSQL ([`[database]`](#database)), S3
+  ([`[blobs]`](#blobs)) and [several instances](#several-instances). It alone has the commands
+  `migrate-to-postgres`, `blobs-to-s3` and `audit-verify --config`.
+
+`server` refuses to start where the file or the environment names PostgreSQL or S3: it names the key
+and `server-ha`, and creates or opens nothing. This manual writes `server` in the commands both
+have; `server-ha` takes them alike.
+
 | Flag | Meaning |
 |---|---|
 | `--config <path>` | The TOML configuration file. Without it, the file `FLEET_SERVER_CONFIG` names; without both, `server.toml` in the working directory when it exists, and otherwise none — the Server then starts from its defaults and its environment ([Configuration from the environment](#configuration-from-the-environment)). A file named by `--config` or `FLEET_SERVER_CONFIG` that does not exist fails startup, naming the path. The defaults hold no `[tls]`, so a Server configured by nothing refuses to start and names `[tls]`. |
@@ -141,11 +152,18 @@ before the TLS handshake, and the connections already held keep working. See
 
 ### In a container
 
-The Server ships as an image and nowhere else:
-`ghcr.io/mbrigl/opamp-fleet-server`, for `linux/amd64` and `linux/arm64`, tagged with each
-release's exact version and with nothing else — there is no `latest`. Deploy it **by its digest**,
-which the release notes name, not by its tag: the attestation names the digest, and a tag is only
-a name for it. Verify the digest before you deploy it:
+The Server ships as two images, one for each program, and nowhere else:
+
+| Image | For a Server whose state is | Entrypoint | SBOM, a release asset |
+|---|---|---|---|
+| `ghcr.io/mbrigl/opamp-fleet-server` | in files under `data_dir` | `/usr/local/bin/server` | `server_<version>_linux_<arch>.cdx.json` |
+| `ghcr.io/mbrigl/opamp-fleet-server-ha` | in PostgreSQL, in S3, or in both; it runs on files too | `/usr/local/bin/server-ha` | `server-ha_<version>_linux_<arch>.cdx.json` |
+
+The two differ in the program alone, and what follows holds for both. Each is built for
+`linux/amd64` and `linux/arm64`, tagged with each release's exact version and with nothing else —
+there is no `latest`. Deploy it **by its digest**, which the release notes name, not by its tag: the
+attestation names the digest, and a tag is only a name for it. Verify the digest before you deploy
+it:
 
 ```console
 $ gh attestation verify oci://ghcr.io/mbrigl/opamp-fleet-server@sha256:<digest> \
@@ -155,13 +173,13 @@ $ gh attestation verify oci://ghcr.io/mbrigl/opamp-fleet-server@sha256:<digest> 
 
 The image holds the binary the release built and checked for its version, on
 `gcr.io/distroless/cc-debian13:nonroot` pinned by digest: glibc, CA certificates and time zone
-data, and no shell and no package manager. Its SBOM is the release asset
-`server_<version>_linux_<arch>.cdx.json` for the image's architecture; the base's own packages are
-not in it and are named by the `org.opencontainers.image.base.digest` annotation.
+data, and no shell and no package manager. Its SBOM is the one for the image's architecture; the
+base's own packages are not in it and are named by the `org.opencontainers.image.base.digest`
+annotation.
 
 | Property | Value |
 |---|---|
-| Entrypoint | `/usr/local/bin/server`; arguments after the image name are the Server's, such as `--config` |
+| Entrypoint | the program, as above; arguments after the image name are the Server's, such as `--config` |
 | User | UID and GID `65532`, numeric; no capability is needed, both ports are above 1024 |
 | Data directory | none is set; `/var/lib/opamp-fleet` is a volume owned by `65532`, for a Server that keeps state on its disk to be given as `data_dir` |
 | Working directory | `/`, which `65532` cannot write, so the `server.toml` read without `--config` is never one on the volume |
@@ -177,12 +195,12 @@ certificates, the keys and every password or credential file read-only, and name
 configuration. The image works with a read-only root filesystem; the Server
 writes under its data directory alone.
 
-A Server on PostgreSQL and S3 keeps nothing on its disk: give it no `data_dir` and no volume, and
-any instance can take another's place. A Server that keeps state on its disk — on the filesystem
-record store, or with the filesystem blob store — needs `data_dir = "/var/lib/opamp-fleet"`, in
-`server.toml` or as `FLEET_SERVER__DATA_DIR`, and the volume there. Given none, it falls back to
-`fleet-data` under `/`, which `65532` cannot write, and stops naming `data_dir`; it never writes
-outside the volume.
+A Server on PostgreSQL and S3, which is `server-ha`, keeps nothing on its disk: give it no
+`data_dir` and no volume, and any instance can take another's place. A Server that keeps state on
+its disk — on the filesystem record store, or with the filesystem blob store — needs
+`data_dir = "/var/lib/opamp-fleet"`, in `server.toml` or as `FLEET_SERVER__DATA_DIR`, and the volume
+there. Given none, it falls back to `fleet-data` under `/`, which `65532` cannot write, and stops
+naming `data_dir`; it never writes outside the volume.
 
 ```console
 $ docker run -d --name opamp-fleet-server --read-only --stop-timeout 30 \
@@ -214,8 +232,11 @@ exchange ([TLS](#tls)); without it the build carries no ML-DSA and no ML-KEM cod
 $ cargo build --release -p fleet-server --bin server --features post-quantum
 $ mkdir -p image && cp target/release/server image/server-linux-amd64
 $ docker buildx build --platform linux/amd64 --load -t opamp-fleet-server:dev \
-    -f packaging/container/Containerfile image
+    --target server -f packaging/container/Containerfile image
 ```
+
+For `server-ha`, build `-p fleet-server-ha --bin server-ha`, copy `target/release/server-ha` to
+`image/server-ha-linux-amd64`, and name `--target server-ha`.
 
 ## Configuration reference
 
@@ -344,7 +365,8 @@ verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 
 Optional. Where the artifacts' bytes are kept: one file per
 artifact under `data_dir/blobs/`, the default, or one object per artifact in a bucket of an
-S3-compatible object store. Both are supported in production; the bytes pass through the Server in
+S3-compatible object store, which the program `server-ha` has ([Running it](#running-it)). Both are
+supported in production; the bytes pass through the Server in
 both directions, and no Agent ever reaches the store.
 
 ```toml
@@ -362,7 +384,7 @@ secret_access_key_file = "/run/secrets/s3-secret-access-key"
 
 | Key | Default | Meaning |
 |---|---|---|
-| `store` | `"fs"` | `"fs"` or `"s3"`. Any other value fails startup naming the key; so do `"s3"` without a `[blobs.s3]` section and a `[blobs.s3]` section beside `"fs"`. |
+| `store` | `"fs"` | `"fs"` or `"s3"`, which the program `server-ha` alone takes. Any other value fails startup naming the key; so do `"s3"` without a `[blobs.s3]` section and a `[blobs.s3]` section beside `"fs"`. |
 | `s3.endpoint` | — | Required with `"s3"`. The store's URL, `https://`. `http://` is accepted to `127.0.0.1` or `::1` alone; any other fails startup naming the key. |
 | `s3.bucket` | — | Required with `"s3"`. The bucket. The Server does not create it: one that does not exist or cannot be listed fails startup, naming it and the error. |
 | `s3.region` | — | Required with `"s3"`. The region the requests are signed for; a store without regions takes any, such as `us-east-1`. |
@@ -476,7 +498,7 @@ once, with every instance stopped:
 3. Upload the artifacts from the old directory:
 
    ```sh
-   server blobs-to-s3 --data-dir /var/lib/opamp-fleet/fleet-data \
+   server-ha blobs-to-s3 --data-dir /var/lib/opamp-fleet/fleet-data \
        --config /etc/opamp-fleet/server.toml
    ```
 
@@ -491,7 +513,8 @@ once, with every instance stopped:
 ### `[database]`
 
 Optional. Where the Server keeps its records: one file per record under `data_dir`, the default, or
-one PostgreSQL database. Both are supported in production. On files the Server loads every record
+one PostgreSQL database, which the program `server-ha` has ([Running it](#running-it)). Both are
+supported in production. On files the Server loads every record
 at startup and answers from memory. On PostgreSQL it loads no Agent at startup: it keeps in memory
 the Agents connected to it, each read at its first report, and reads the fleet the API lists from
 the database. Either way the store is the durable copy, written before an act is answered. On
@@ -515,7 +538,7 @@ password_file = "/run/secrets/fleet-db-password"
 
 | Key | Default | Meaning |
 |---|---|---|
-| `store` | `"fs"` | `"fs"` or `"postgres"`. Any other value fails startup naming the key; so do `"postgres"` without a `[database.postgres]` section and a `[database.postgres]` section beside `"fs"`. |
+| `store` | `"fs"` | `"fs"` or `"postgres"`, which the program `server-ha` alone takes. Any other value fails startup naming the key; so do `"postgres"` without a `[database.postgres]` section and a `[database.postgres]` section beside `"fs"`. |
 | `lease_renew_secs` | `10` | With `"postgres"` alone: how often an instance renews its lease, from 1 to 3600. Set with `"fs"`, it fails startup naming it. |
 | `lease_secs` | `30` | With `"postgres"` alone: how long after its last renewal a lease lapses, at least three renewals and at most 3600. Set with `"fs"`, it fails startup naming it. |
 | `presence_interval_secs` | `30` | With `"postgres"` alone: how often an instance writes, in one batch, where each Agent it carries is connected and when it was last heard from, from 10 to 60. The report that connects an Agent to an instance writes it at once, so no other instance forgets an Agent that has just connected. A heartbeat reaches the database at most once per interval and Agent, so the staleness budget grows by this interval. A batch written later than this interval after it was due is logged as a warning with `late_ms`: the database is not keeping up with the fleet's presence. Set with `"fs"`, it fails startup naming it. |
@@ -598,7 +621,7 @@ before as the archive, and nothing else; the audit record is in the database. Wi
 [`[blobs] store = "s3"`](#blobs) the Server keeps nothing on its disk: it creates no data directory,
 and a `data_dir` in the file or the environment stops the start, naming the key. A record of the
 filesystem store found there — `agents/`, `configurations/`, `revocations.json` and the rest — stops
-the start, naming it and `server migrate-to-postgres`. A backup takes the database and `data_dir`
+the start, naming it and `server-ha migrate-to-postgres`. A backup takes the database and `data_dir`
 together.
 
 ### `[tls]`
@@ -862,10 +885,10 @@ revocations and break the audit record.
 - **The lock ends with the process**, after a crash too. `server.lock` stays, and means nothing
   while no process holds it: there is nothing to clean up before a start. Never delete it while a
   Server runs: the next one would make and lock a new file, and both would run.
-- **The offline commands take it too.** `server migrate` and `server migrate-to-postgres` fail when
-  another process holds the directory they write into, and `server migrate-to-postgres --from` and
-  `server blobs-to-s3` fail while a Server runs on the one they read. `server audit-verify` takes no
-  lock and reads the record of a running Server.
+- **The offline commands take it too.** `server migrate` and `server-ha migrate-to-postgres` fail
+  when another process holds the directory they write into, and `server-ha migrate-to-postgres
+  --from` and `server-ha blobs-to-s3` fail while a Server runs on the one they read. `server
+  audit-verify` takes no lock and reads the record of a running Server.
 - **The filesystem has to support locks.** Where it answers with an error, the Server does not
   start, and no key turns the lock off. The failed start may leave a `server.lock`, which the
   commands that read the directory cannot lock either: with no Server running, delete the file,
@@ -879,11 +902,12 @@ revocations and break the audit record.
 
 ## Moving the records into PostgreSQL
 
-An existing `data_dir` is copied into PostgreSQL once, while the Server is stopped, with the
-`server.toml` that names the database in [`[database]`](#database):
+An existing `data_dir` is copied into PostgreSQL once, while the Server is stopped, by `server-ha`
+([Running it](#running-it)) with the `server.toml` that names the database in
+[`[database]`](#database):
 
 ```sh
-server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
+server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
     --data-dir /var/lib/opamp-fleet/fleet-data-pg --config /etc/opamp-fleet/server.toml
 ```
 
@@ -894,7 +918,7 @@ server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
   S3 keeps nothing on its disk, and refuses one, naming the flag:
 
   ```sh
-  server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
+  server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
       --config /etc/opamp-fleet/server.toml
   ```
 - It reads every record of the old `data_dir` as a Server's start would, so a record a start would
@@ -911,7 +935,7 @@ server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 - It copies no audit entry. The old `audit/` stays where it is as the closed archive, which no
   Server writes to again, and the copy records the `seq` and the hash of its last entry: the first
   audit chain in the database names that entry as its `predecessor`, and
-  `server audit-verify --config <server.toml> --archive <old data_dir>/audit` checks the link.
+  `server-ha audit-verify --config <server.toml> --archive <old data_dir>/audit` checks the link.
   Keep the archive as long as you keep the record; deleting it is yours. An archive whose chain
   breaks, or that ends in a torn line a crash left, stops the copy, naming the file: cut the torn
   line from it, keeping a copy, so the record ends on its last whole entry. A torn line that a
@@ -922,10 +946,10 @@ server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
   and exits non-zero when it could not copy all of it, leaving the database without the Server's
   tables and the new `data_dir` empty but for `server.lock`: run it again on the same directory.
 
-Then set `data_dir` to the new directory and `[database] store = "postgres"`, and start the
-Server. With S3 there is no new `data_dir`: the `server.toml` the copy reads names none, as a
-Server on PostgreSQL and S3 refuses one. Moving records back from PostgreSQL to files is not
-provided.
+Then set `data_dir` to the new directory and `[database] store = "postgres"`, and start `server-ha`;
+`server` refuses this configuration. With S3 there is no new `data_dir`: the `server.toml` the copy
+reads names none, as a Server on PostgreSQL and S3 refuses one. Moving records back from PostgreSQL
+to files is not provided.
 
 ## Several instances
 
@@ -934,6 +958,7 @@ bucket. Each holds a lease in the database ([`[database]`](#database)), every ch
 makes is decided in the database and reaches every other, the instance an Agent connected to last
 carries it, and no instance keeps anything on its disk. Each instance needs:
 
+- the program `server-ha`, or its image ([In a container](#in-a-container));
 - `[database] store = "postgres"` and `[blobs] store = "s3"`, with the same database, role, bucket
   and prefix as the others, and no `data_dir`, in the file or the environment;
 - no CA key in a file: no `[client_ca]` and no `[enrolment] bootstrap_ca_key_file`. With either,
@@ -1332,7 +1357,8 @@ and is forgotten by the silence bound.
 
 ### From one Server on files to three instances
 
-1. **Run this release** on the one Server, on files.
+1. **Run this release** on the one Server, on files. Every instance below, and the copy, is
+   `server-ha` ([Running it](#running-it)).
 2. **Make the stores.** A PostgreSQL database and a role that may create tables in its default
    schema, replicated as [The database and the bucket](#the-database-and-the-bucket) says, and a
    versioned bucket with the lifecycle rule of [`[blobs]`](#blobs), both reachable from each
@@ -1345,14 +1371,14 @@ and is forgotten by the silence bound.
 4. **Write the `server.toml` the instances start with**: `[database] store = "postgres"` with its
    `[database.postgres]` section, `[blobs] store = "s3"` with its `[blobs.s3]` section, no
    `data_dir`, and no `[audit] max_file_bytes` or `keep_files`, which are the filesystem store's.
-5. **Stop the Server and copy its records** with `server migrate-to-postgres --from <data_dir>
+5. **Stop the Server and copy its records** with `server-ha migrate-to-postgres --from <data_dir>
    --config <server.toml>`, as in
    [Moving the records into PostgreSQL](#moving-the-records-into-postgresql).
    It uploads the artifacts into the bucket, and the old `data_dir` stays as the backup and as the
    archive of the audit record. A Server already on PostgreSQL with its artifacts as files first
    starts this release once on its old `server.toml`, with `data_dir`, and stops, then moves them
-   with `server blobs-to-s3` instead ([`[blobs]`](#blobs)).
-6. **Start the first instance**, and check the record with `server audit-verify --config
+   with `server-ha blobs-to-s3` instead ([`[blobs]`](#blobs)).
+6. **Start the first instance**, and check the record with `server-ha audit-verify --config
    <server.toml> --archive <data_dir>/audit`.
 7. **Put the balancer in front** under the address the Clients connect to, with source-address
    affinity ([Several instances](#several-instances)). To give the Clients a new address, offer it
@@ -1388,7 +1414,7 @@ two the one left takes them all. Size them so that one instance fewer still carr
 - **Peers that share an address.** Affinity sends every host behind one address translation, and
   every connection of a Gateway, to one instance, so such a group weighs on one instance alone.
 
-Two tests in `crates/fleet-server/tests/g20.rs` measure G-20, three instances on one host with 8
+Two tests in `crates/fleet-server-ha/tests/g20.rs` measure G-20, three instances on one host with 8
 CPUs, and a third runs the failover with the planes on instances of their own ([Planes on instances
 of their own](#planes-on-instances-of-their-own)). In the failover, 10 000 simulated hosts of one
 Agent each and a Gateway of ten connections carrying ten Agents each connect, and one instance is
@@ -1451,7 +1477,7 @@ start.
   as for a skip.
 - **From 0.7.1** every Server stops first. An instance that shares the database starts, and
   migrates, only once nothing holds the database alone, as a Server of 0.7.1 does while it runs,
-  and as `server migrate-to-postgres` and `server blobs-to-s3` do until they finish.
+  and as `server-ha migrate-to-postgres` and `server-ha blobs-to-s3` do until they finish.
 - **Beside 0.8.0**, for releases 0.8.1 to 0.8.4, four things differ from a fleet of one release.
   `max_agents` may be passed by the records the two releases create at the same moment, since
   0.8.0 counts under a lock the newer release does not take. When both create the record of the
@@ -2304,7 +2330,7 @@ while the instance held no lease, its lease lapsed by its clock and no new one t
 there is at least one per start.
 
 ```console
-$ server audit-verify --config /etc/opamp-fleet/server.toml \
+$ server-ha audit-verify --config /etc/opamp-fleet/server.toml \
     --archive /var/lib/opamp-fleet/fleet-data/audit
 chain 6c1e…-9b0a on fleet-1: 812 entries, closed
 chain 0d93…-41f2 on fleet-2: 5113 entries, open — its last entry is 5113 admission.admitted at 2026-11-01T09:12:44Z
@@ -2353,7 +2379,7 @@ pruned chain as broken.
 
 A Server that was on PostgreSQL before 0.8.0 kept its audit record in files under
 `data_dir/audit/`. At its first start, before the database holds any chain or archive, it records
-the last entry of those files as the archive, as `server migrate-to-postgres` does, and the first
+the last entry of those files as the archive, as `server-ha migrate-to-postgres` does, and the first
 chain names it as its `predecessor`: check the link with `--archive <data_dir>/audit`. An empty or
 missing `audit/` records nothing, and an instance without a `data_dir` has nothing to link. An
 `audit/` whose chain breaks or that ends in a torn line stops the start, naming the file. Once the
@@ -2417,7 +2443,7 @@ $ server audit-verify /var/lib/opamp-fleet-server/audit --audit-key audit-key.pe
 5113 entries in 1 files, the chain holds
 2871 checkpoints, the newest 2871 of 2026-11-08T09:12:00Z signed by the key "audit"
 checkpoint: {"checkpoint_prev":"8f0c…","checkpoint_seq":2871,"event":"audit.checkpoint",…}
-$ server audit-verify --config /etc/opamp-fleet/server.toml \
+$ server-ha audit-verify --config /etc/opamp-fleet/server.toml \
     --audit-key audit-key.pem --since saved-checkpoint
 ```
 

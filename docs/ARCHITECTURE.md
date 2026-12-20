@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Eleven crates in one workspace
+Twelve crates in one workspace
 ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -259,7 +259,7 @@ Eleven crates in one workspace
   that turns `issue` on. `hivevm-pki` and `hivevm-tls` are the only crates whose code changes with
   `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
   tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
-  and checks that the three programs compile without it. `dependency_direction.rs` holds the
+  and checks that the four programs compile without it. `dependency_direction.rs` holds the
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
@@ -323,7 +323,16 @@ Eleven crates in one workspace
   issues none: only its tests turn on `issue`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
-  the Operator plane, whose credential check is `credentials`.
+  the Operator plane, whose credential check is `credentials`. Its library starts the program too
+  (`program`), so its program `server` is an entry alone.
+- **`fleet-server-ha`** — the program `server-ha`, the Server on PostgreSQL and S3 with several
+  instances: an entry that calls the same start, and a library with the PostgreSQL adapters in
+  `stores::postgres`, the adapter of S3 in `stores::s3`, the runtime both run their clients on in
+  `stores::bridge`, the lease and what follows from it in `instance`, and the opening of every store
+  in `shared`. The library is there for the crate's integration tests. The crate depends on
+  `fleet-server`, and no crate depends on it
+  ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). `server` refuses a configuration
+  that names PostgreSQL or S3, and names this program.
 - **`fleet-agent`** — the Client in all its modes, the program `supervisor`, its command-line
   surface in `cli`.
 - **`fleet-tools`** — the operator tool, the one program `opamp-fleetctl`: its `package` commands
@@ -357,15 +366,14 @@ Eleven crates in one workspace
 Inside the Server and the Client the code is ports and adapters
 ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md)): a **core** that holds the domain and owns
 its **ports**, **adapters** that bind a port to a technology, and a **composition root** — `lib.rs`,
-`main.rs`, and on the Client `supervisor`, `service::runtime` and `service::enrol` — that wires the
-two. On the Client a fourth role, the **Plugin**, is a Supervisor kind: it names the Plugin port
-and nothing of the host
-([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's
-role is listed in
-[`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which fails when a
-core module names an adapter or a technology, when a Plugin names more than its port, when a
-module has no role, when a role names no module, and when this overview names a module with a role
-nowhere and the test does not exempt it.
+`main.rs`, on the Server `program`, `files` and `shared`, and on the Client `supervisor`,
+`service::runtime` and `service::enrol` — that wires the two. On the Client a fourth role, the
+**Plugin**, is a Supervisor kind: it names the Plugin port and nothing of the host
+([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's role
+is listed in [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which
+fails when a core module names an adapter or a technology, when a Plugin names more than its port,
+when a module has no role, when a role names no module, and when this overview names a module with a
+role nowhere and the test does not exempt it.
 
 - **Server stores** — one port per domain in the core module it serves, shaped so a database or an
   object store could implement it, and speaking in domain types, never paths
@@ -378,8 +386,9 @@ nowhere and the test does not exempt it.
   `ConfigStore` in `configs`; `DeploymentBackend` under the `DeploymentStore` in `deployments`;
   `PackageBackend` and `BlobStore` (`blobs`, artifact bytes by SHA-256) under the `PackageStore` in
   `packages`, the bytes in `data_dir` or, with `[blobs] store = "s3"`, in one bucket of an
-  S3-compatible store through the adapter in `s3`, which bridges the synchronous port onto a runtime
-  of its own (`bridge`) ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
+  S3-compatible store through the adapter in `s3` of `fleet-server-ha`, which bridges the
+  synchronous port onto a runtime of its own (`bridge`)
+  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
   `BootstrapStore` under the `BootstrapCertificates` in `bootstrap`; `EnrolmentStore` under the
   `Enrolment` in `enrolment`; `EnrolmentTokenStore` under the `EnrolmentTokens` in
   `enrolment_token`, which draws and compares its secrets through `TokenSecrets`, whose adapter is
@@ -391,63 +400,67 @@ nowhere and the test does not exempt it.
   (`stores::fs::lock`): the Server for its whole run, the offline commands for theirs
   ([SRV-one-server-per-data-dir](adr/SRV-one-server-per-data-dir.md)); the Agent records' is
   `stores::fs::agents`. With `[database] store = "postgres"` every port but the blob port has its
-  PostgreSQL adapter in `postgres` instead (`stores::postgres::agents`, with the query of a page in
-  `stores::postgres::agent_page`, `configs`, `deployments`, `packages`, `ledger`, `bootstrap`,
-  `enrolment`, `floors`, `audit`), each write one transaction; every read of several statements that
-  must agree — the load of the Configurations, the Packages, the Deployments, the enrolment queue
-  and the ledger, a page, the Agents' `query`, a checkpoint and `server audit-verify` — reads one
-  read-only snapshot, which `stores::postgres::snapshot` alone builds. `postgres` holds the
-  connection they share — TLS 1.3 on *ring*, a pool on a `bridge` runtime of its own, each call
-  bounded in time by `Database::run` and `run_within`, the exclusive lock of an instance that must
-  be alone on the database, the blob lock a sweep, the staging cleanup and `server blobs-to-s3` hold
-  alone and an upload holds shared (`hold_blobs`), the leases of `stores::postgres::lease` and the
-  notifications of `stores::postgres::notify` — and applies the schema embedded in
-  `stores::postgres::schema` as numbered migrations. Every session-level advisory lock is a
-  `stores::postgres::SessionLock`: a session of its own, a try and a wait, the unlock on drop, and
-  the watch that says the session and the lock are gone, which the exclusive lock, the blob lock,
-  the prune lock and the signer's lock take. `stores::postgres::import` is `server
-  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server
+  PostgreSQL adapter in `postgres` of `fleet-server-ha` instead (`stores::postgres::agents`, with
+  the query of a page in `stores::postgres::agent_page`, `configs`, `deployments`, `packages`,
+  `ledger`, `bootstrap`, `enrolment`, `floors`, `audit`), each write one transaction; every read of
+  several statements that must agree — the load of the Configurations, the Packages, the
+  Deployments, the enrolment queue and the ledger, a page, the Agents' `query`, a checkpoint and
+  `server-ha audit-verify` — reads one read-only snapshot, which `stores::postgres::snapshot` alone
+  builds. `postgres` holds the connection they share — TLS 1.3 on *ring*, a pool on a `bridge`
+  runtime of its own, each call bounded in time by `Database::run` and `run_within`, the exclusive
+  lock of an instance that must be alone on the database, the blob lock a sweep, the staging cleanup
+  and `server-ha blobs-to-s3` hold alone and an upload holds shared (`hold_blobs`), the leases of
+  `stores::postgres::lease` and the notifications of `stores::postgres::notify` — and applies the
+  schema embedded in `stores::postgres::schema` as numbered migrations. Every session-level advisory
+  lock is a `stores::postgres::SessionLock`: a session of its own, a try and a wait, the unlock on
+  drop, and the watch that says the session and the lock are gone, which the exclusive lock, the
+  blob lock, the prune lock and the signer's lock take. `stores::postgres::import` is `server-ha
+  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server-ha
   blobs-to-s3`, which copies the blob files into the bucket
   ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
   `config::read_secret_file` is the one reader of the password, PIN and secret files the PostgreSQL,
   S3 and PKCS#11 adapters name. The core's constructors take the ports — `AppState::with_stores`,
   `PackageStore::with_backend`, `PackageOffering::with_deployments`, `BootstrapCertificates::open`,
-  `Enrolment::open_on` — and `lib.rs` chooses the adapters by `[database]` in `Records`, which
-  `AppState::on`, `PackageStore::open_on`, `PackageOffering::on` and `BootstrapCertificates::on`
-  take, and wires the filesystem adapters in `AppState::new`, `PackageStore::open`,
+  `Enrolment::open_on`. `RecordStores` is a trait with one method for each port of the records,
+  which `AppState::on`, `PackageOffering::on` and `BootstrapCertificates::on` take. `FileRecords` in
+  `lib.rs` answers it with the filesystem adapters, and `Records` in `shared` of `fleet-server-ha`
+  with those `[database]` chooses; `shared::open_packages` there wires the artifacts by `[blobs]`.
+  `lib.rs` also wires the filesystem adapters in `AppState::new`, `PackageStore::open`,
   `PackageOffering::new` and `BootstrapCertificates::on_disk`. `migrate` is the one module that
   reads the layout of an older Server, for `server migrate`, and nothing in the running Server calls
   it.
 - **The golden path** — a Server store: the port `FloorStore` in the core module `floors`, its
-  filesystem adapter in `stores::fs::floors`, its PostgreSQL adapter in `stores::postgres::floors`,
-  and the one `contract` test there that runs on both stores. A new store copies its shape and its
-  test ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md),
+  filesystem adapter in `stores::fs::floors`, its PostgreSQL adapter in `stores::postgres::floors`
+  of `fleet-server-ha`, and the one `contract` test there that runs on both stores. A new store
+  copies its shape and its test ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md),
   [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
 - **Server instances** — on PostgreSQL every Server is an instance, and several share one database
   and one bucket ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). Each
   opens the planes `planes` names, both by default and always both where it must be alone; every
   instance reads and checks the whole configuration
-  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). `instance` takes a
-  lease, a row of `stores::postgres::lease`, before any listener it opens, renews it, proves it
-  before every answer, and closes the planes it opens while it cannot. The lease records those
-  planes, and each take and renewal warns once of a plane no live lease serves. Each lease it takes
-  checks the schema under the migrations' lock and records the instance's release and its `[audit]
-  key_label`, refused while a live lease names another label, and a migration refuses while a live
-  lease is of a release older than the schema it leaves needs, so two consecutive versions run side
-  by side. A change that concerns a live session is one `NOTIFY` of `stores::postgres::notify`, sent
-  in the transaction that commits it, or right after the commit for a binding and a Host row that
-  widen trust and for a Client Agent first arrived over a Gateway's Host, which the write of its
-  record finds against the row it replaces; each instance listens on a connection of its own, reads
-  its caches again rather than patching them, and counts a missed notification, or one of a kind it
-  does not know, as every notification. The kinds are one type of the core,
-  `domain::changed::Changed`: `stores::postgres::notify` names the one the wire carries, and
-  `instance::follow` maps each to what it reads again (`Due`), both by a `match` that does not
+  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). `instance` of
+  `fleet-server-ha` takes a lease, a row of `stores::postgres::lease`, before any listener it opens,
+  and renews it; the planes it opens are closed while it cannot prove it. The lease records
+  those planes, and each take and renewal warns once of a plane no live lease serves. Each lease it
+  takes checks the schema under the migrations' lock and records the instance's release
+  and its `[audit] key_label`, refused while a live lease names another label, and a
+  migration refuses while a live lease is of a release older than the schema it leaves needs, so two
+  consecutive versions run side by side. A change that concerns a live session is one `NOTIFY` of
+  `stores::postgres::notify`, sent in the transaction that commits it, or right after the commit for
+  a binding and a Host row that widen trust and for a Client Agent first arrived over a Gateway's
+  Host, which the write of its record finds against the row it replaces; each instance listens on a
+  connection of its own, reads its caches again rather than patching them, and counts a missed
+  notification, or one of a kind it does not know, as every notification. The kinds are one type of
+  the core, `domain::changed::Changed`: `stores::postgres::notify` names the one the wire carries,
+  and `instance::follow` maps each to what it reads again (`Due`), both by a `match` that does not
   compile without every kind. `follow` folds each notification into one `Due` as it is heard,
   bounded by the fleet. It answers what it heard meanwhile with one read, tries a failed read again
   with back-off, and at every renewal reads the ledger again where the revocation list's version
   moved. A call whose answer was lost has its notifications heard once more
-  (`stores::postgres::notify::Unsure`). `instance` also runs the presence batches, the retry of the
-  restarts kept for it and the retry of the unmarks. `fleet` holds only the Agents whose connections
+  (`stores::postgres::notify::Unsure`). `instance` also runs the presence batches and the retry of
+  the unmarks. The `instance` of `fleet-server` is what every Server uses: it serves the planes,
+  each answer gated by the lease where there is one (`instance::serve`), tries the restarts kept
+  for it again, and names the instance in the log. `fleet` holds only the Agents whose connections
   the instance carries: the holder of an Agent is its row's instance, the newest connection takes it
   in one transaction on its row, which raises the row's count of takes and announces the take where
   it replaced another holder, and an instance writes the presence of what it carries in batches. The
@@ -501,9 +514,13 @@ nowhere and the test does not exempt it.
      forget — is the core module `fleet::session`, behind the same `AppState` entry points. What
      the protocol decides of a report in that round is `hivevm_opamp::server::protocol`'s.
 
-  The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
-  context imports by name what it takes from the root, from its siblings and from the crate;
-  `clippy::wildcard_imports`, denied in `fleet`, refuses a glob import in its production code.
+  The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. The
+  tests of the fleet that open a database stand in `fleet-server-ha` and take these helpers
+  and the cases of a contract pair through the feature `testing` of `fleet-server`,
+  which only development dependencies turn on
+  ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). Each context imports by name what it
+  takes from the root, from its siblings and from the crate; `clippy::wildcard_imports`, denied in
+  `fleet`, refuses a glob import in its production code.
 - **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
   the modules its root declares, and each naming only the groups ranked below it
   ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
@@ -513,13 +530,19 @@ nowhere and the test does not exempt it.
   `trust::error`; `fleet`, the OpAMP delivery with its ranked contexts; `stores`,
   the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
   `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
-  each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,
-  `migrate` and `clock`. A section of the configuration lives in the group that reads it, in its
-  `sections` module (`trust::sections`, `stores::sections`, `listeners::sections`,
-  `operator_plane::sections`), and `config` composes them; the instance's open planes are
-  `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every other group
-  reaches the Server's storage through the core's ports, and the crate root chooses the adapters
-  behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
+  each other. The crate root holds the composition: `lib.rs`, `main.rs`, `os`, `program`, `files`,
+  `instance`, `config`, `migrate` and `clock`. `program` is the start of the Server and its
+  commands, for both programs; it is handed a `Program`, which opens the `Stores` the configuration
+  names and adds commands of its own. `files` is what `server` hands it, the stores under
+  `data_dir`; `shared` of `fleet-server-ha` is what `server-ha` hands it, every store, and with
+  PostgreSQL the lease, the notices and the presence. `os` holds the `unsafe` calls on the operating
+  system, which the library forbids: `main.rs` of each program compiles that one file
+  ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). A section of the configuration lives
+  in the group that reads it, in its `sections` module (`trust::sections`, `stores::sections`,
+  `listeners::sections`, `operator_plane::sections`), and `config` composes them; the instance's
+  open planes are `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every
+  other group reaches the Server's storage through the core's ports, and the crate root chooses the
+  adapters behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
@@ -529,7 +552,7 @@ nowhere and the test does not exempt it.
   the Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
   Neither endpoint module names the other plane's modules or a type of the core that holds state;
   the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
-  are `answers`. `lib.rs` builds each module over one core, and `main.rs` builds only those of the
+  are `answers`. `lib.rs` builds each module over one core, and `program` builds only those of the
   planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
   presence ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are
   adapters in the table, since they read certificates and credentials through adapters, and
@@ -613,7 +636,7 @@ nowhere and the test does not exempt it.
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). Each entry names the lease its
   decision was taken under (`taken_under`), and on PostgreSQL the writer keeps a batch whose write
   failed and tries it again first ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
-  `stores::postgres::audit_prune` bounds it by `[audit] retain_days`: the task `main` starts with
+  `stores::postgres::audit_prune` bounds it by `[audit] retain_days`: the task `shared` starts with
   its `prune_daily` prunes at startup and once a day, the instance's own chain always and the closed
   chains while it holds the prune's advisory lock, recording each `audit.pruned` through the
   instance's writer and waiting for it before it deletes, in rounds of a bounded number of entries,
@@ -652,14 +675,14 @@ nowhere and the test does not exempt it.
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed
   as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s
   `Lease::take_as`. `clock::Elapsed::monotonic` is the adapter on `std::time::Instant`, and
-  `main.rs` hands both of them `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
+  `os::since_boot` is `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
   ([SRV-peer-is-host-or-certificate §3](adr/SRV-peer-is-host-or-certificate.md)).
   The `[connection_offer]` and `[telemetry_offer]` sections become the fleet's offers in
   `config`.
 - **Server configuration** — `config` builds one TOML document from the defaults, `server.toml`
   when one is read, and the `FLEET_SERVER__…` variables over it, and deserializes it once, so the
   environment is checked as strictly as the file; `config::server_variables` reads the
-  `FLEET_SERVER__…` variables of the process, and `main.rs` hands them in
+  `FLEET_SERVER__…` variables of the process, and `program` hands them in
   ([SRV-configuration-toml-and-environment](adr/SRV-configuration-toml-and-environment.md)).
 - **REST views** — what the REST API reads and returns is shaped in `api`, which derives its OpenAPI
   schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md)); the
@@ -1040,7 +1063,8 @@ waits, and the Supervisor retries with backoff
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **A release is built.** One run of `release.yml` builds the Linux archives against glibc 2.28,
-the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
+the `.deb`, `.rpm` and `.msi` from `packaging/`, and an image of each
+Server program, `server` and `server-ha`
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). Both scripts fetch

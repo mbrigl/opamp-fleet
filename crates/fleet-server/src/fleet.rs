@@ -37,7 +37,7 @@ use crate::trust::signing::CertificateSigner;
 mod approval;
 mod delivery;
 mod ownership;
-pub(crate) mod placement;
+mod placement;
 mod rollout;
 mod session;
 mod views;
@@ -46,6 +46,7 @@ pub use approval::{
     RENEWS_AN_UNREGISTERED_ML_DSA, RETRY_AFTER,
 };
 pub use delivery::{StoreFull, UploadReservation};
+pub use placement::place_on_host;
 pub use rollout::{DeploymentReach, PendingConfigurationView, PendingPackageView};
 pub use views::{
     AgentListing, AgentQuery, AgentView, HostAgentView, HostAgents, PackageStatusView,
@@ -1104,9 +1105,10 @@ fn is_silent(record: &AgentRecord, budget: Duration, now_ms: u64) -> bool {
     now_ms.saturating_sub(record.last_seen_ms) > budget.as_millis() as u64
 }
 
-// The test helpers the contexts share.
-#[cfg(test)]
-mod fixtures;
+// The test helpers the contexts share, and the tests of `fleet-server-ha` with them
+// (SRV-ha-server-own-crate §9).
+#[cfg(any(test, feature = "testing"))]
+pub mod fixtures;
 
 #[cfg(test)]
 mod tests {

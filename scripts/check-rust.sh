@@ -43,10 +43,10 @@
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (SEC-post-quantum-hybrid §29,
 # SEC-post-quantum-hybrid §13). Only hivevm-pki and hivevm-tls carry that code, and the
-# programs fleet-agent, fleet-server and fleet-tools have a feature that only forwards to theirs
-# (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default build is held to
-# name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the three programs'
-# feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
+# programs fleet-agent, fleet-server, fleet-server-ha and fleet-tools have a feature that only
+# forwards to theirs (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default
+# build is held to name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the four
+# programs' feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
 # (SEC-post-quantum-hybrid §1): fleet-core's `p12-keystore` brings the same version, so the
 # check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #
@@ -223,8 +223,8 @@ fi
 for file in ${structural[@]+"${structural[@]}"}; do
   cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
-# The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
-# integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
+# The tests on the stores run in scripts/check-store.sh, which runs those of fleet-server-ha,
+# where each of them stands, and the G-20 tests in scripts/check-g20.sh. Run here as well,
 # they would run twice, and two test processes on one database open twice the schemas each caps
 # itself at. So the workspace's tests run without the variables that name a store or the G-20
 # stack, and their tests on them skip. A store's variables are dropped by their prefix, so one
@@ -250,7 +250,7 @@ if ((scoped)); then
 fi
 # The programs, whose `post-quantum` feature forwards to hivevm-pki and hivevm-tls alone
 # (SEC-post-quantum-hybrid §3): the graph with their feature is the release's.
-programs=(fleet-agent fleet-server fleet-tools)
+programs=(fleet-agent fleet-server fleet-server-ha fleet-tools)
 graph_features="$(printf '%s/post-quantum,' "${programs[@]}")"
 graph_features="${graph_features%,}"
 if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi

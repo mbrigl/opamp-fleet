@@ -72,8 +72,8 @@ pub struct BlobHold {
     /// ([`PackageBackend::mark`](crate::domain::packages::PackageBackend::mark)).
     sweep: Option<String>,
     /// The `statement_timeout` and `lock_timeout` of the hold's session, where it has one.
-    #[cfg(test)]
-    pub(crate) settings: Option<(String, String)>,
+    #[cfg(any(test, feature = "testing"))]
+    pub settings: Option<(String, String)>,
 }
 
 impl BlobHold {
@@ -84,7 +84,7 @@ impl BlobHold {
             held: None,
             lost: None,
             sweep: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             settings: None,
         }
     }
@@ -101,15 +101,15 @@ impl BlobHold {
             held: Some(held),
             lost: Some(lost),
             sweep,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             settings: None,
         }
     }
 
     /// The hold, its session's settings noted: what the tests read the wait from.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     #[must_use]
-    pub(crate) fn with_settings(mut self, settings: (String, String)) -> Self {
+    pub fn with_settings(mut self, settings: (String, String)) -> Self {
         self.settings = Some(settings);
         self
     }

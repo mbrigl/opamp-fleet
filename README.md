@@ -75,7 +75,7 @@ is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Build, Test & Run
 
-One Cargo workspace on Rust stable, which the Dev Container provides; its eleven crates are
+One Cargo workspace on Rust stable, which the Dev Container provides; its twelve crates are
 described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of
 the build, test and run commands, for humans and agents alike.
 [`scripts/check-rust.sh`](scripts/check-rust.sh) runs the build, test and lint commands and the
@@ -138,7 +138,7 @@ The checks beyond these, each for what the plain build cannot show:
 | `hivevm-transport` per feature | `for f in "" response client server; do cargo clippy -p hivevm-transport --all-targets --no-default-features --features "$f" -- -D warnings; done` | each feature stands alone (DEV-ten-crates-drivers-apart §3); run by `check-rust.sh` |
 | `hivevm-transport` without a feature has no dependency | `cargo tree -p hivevm-transport -e normal,build --target all --format '{p}'` names `hivevm-transport` alone | a build without a feature is the loopback rule, and the graph of `hivevm-transport` alone is read (DEV-ten-crates-drivers-apart §29); run by `check-rust.sh` |
 | fewer Supervisor kinds | `cargo clippy -p fleet-agent --all-targets --no-default-features -- -D warnings`, the same with `--features <kind>` for each feature of its `[features]` table but `default`, and `cargo test -p fleet-agent --no-default-features` | each wrapped kind is a feature, all on by default, so only these show that a build leaving one out compiles and refuses its `type` (CLT-plugins-act-through-the-core); run by `check-rust.sh` |
-| `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names neither `ml-dsa` nor `libcrux-ml-kem`, and with `--features fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum` names both; for each `x509-cert` the first graph names, `cargo tree --workspace -e normal,build --target all -i x509-cert@<version> --depth 1` names no `hivevm-pki`; `cargo check -p fleet-agent -p fleet-server -p fleet-tools --lib --bins` | ML-DSA-65 and the hybrid TLS key exchange X25519MLKEM768 are only in a build with the feature, off by default and on in every release artifact (SEC-post-quantum-hybrid). Only `hivevm-pki` and `hivevm-tls` carry it, and the products' development dependencies turn it on there, so the workspace is built, tested and linted once, with it; the two rows on `hivevm-pki` and `hivevm-tls` without `post-quantum` test their default code, and the check compiles each program without it (SEC-post-quantum-hybrid §6); run by `check-rust.sh`, the check where a program is affected |
+| `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names neither `ml-dsa` nor `libcrux-ml-kem`, and with `--features fleet-agent/post-quantum,fleet-server/post-quantum,fleet-server-ha/post-quantum,fleet-tools/post-quantum` names both; for each `x509-cert` the first graph names, `cargo tree --workspace -e normal,build --target all -i x509-cert@<version> --depth 1` names no `hivevm-pki`; `cargo check -p fleet-agent -p fleet-server -p fleet-server-ha -p fleet-tools --lib --bins` | ML-DSA-65 and the hybrid TLS key exchange X25519MLKEM768 are only in a build with the feature, off by default and on in every release artifact (SEC-post-quantum-hybrid). Only `hivevm-pki` and `hivevm-tls` carry it, and the products' development dependencies turn it on there, so the workspace is built, tested and linted once, with it; the two rows on `hivevm-pki` and `hivevm-tls` without `post-quantum` test their default code, and the check compiles each program without it (SEC-post-quantum-hybrid §6); run by `check-rust.sh`, the check where a program is affected |
 | Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `scripts/check-all.sh`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
 | supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it, on the targets the release builds (SEC-post-quantum-hybrid); needs `cargo install cargo-deny`, which the Dev Container installs at the version CI installs; `scripts/check-deny.sh`, and so `scripts/check-all.sh`, checks `Cargo.lock` and `fuzz/Cargo.lock`; the `Security audit` workflow runs it weekly and on lockfile changes |
 | fuzz targets build | `cargo check --manifest-path fuzz/Cargo.toml` | `fuzz/` is a workspace of its own, which `--workspace` never compiles; stable suffices; run by `check-rust.sh` |
@@ -157,7 +157,8 @@ The version is `[workspace.package] version` in [`Cargo.toml`](Cargo.toml), so b
 reviewed commit. The `Release` workflow makes the `version/*` tag from it, then builds and publishes
 the Client's archive and native packages per platform, the two install scripts and the winget
 manifest, the operator tool, an SBOM beside each, `SHA256SUMS`, and the Server's image
-`ghcr.io/mbrigl/opamp-fleet-server:<version>`, every one attested
+`ghcr.io/mbrigl/opamp-fleet-server:<version>` with that of `server-ha`,
+`ghcr.io/mbrigl/opamp-fleet-server-ha:<version>`, every one attested
 (OPS-cargo-decides-product-version, OPS-releases-glibc-floor-installers). Started with `dry_run`,
 the default, it builds everything and publishes nothing. How an operator checks a
 download is in [the manual](docs/manual/tools.md#getting-it), and the image in
@@ -190,7 +191,8 @@ Deployment, and the Agent reporting it applied. From there:
 - [Rollout walkthrough](docs/manual/rollout.md) — an artifact built, signed, uploaded, rolled out;
 - [Running the Client as an OS service](docs/manual/client-install.md#running-it-as-an-os-service);
 - [Several Server instances](docs/manual/server.md#several-instances) on PostgreSQL and S3, with
-  the records moved by `server migrate-to-postgres` and the artifacts by `server blobs-to-s3`;
+  the program `server-ha`, the records moved by its `migrate-to-postgres` and the artifacts by its
+  `blobs-to-s3`;
 - [the REST API](docs/manual/server.md#the-rest-api), whose contract is the OpenAPI document at
   `/api/v1/openapi.json`.
 

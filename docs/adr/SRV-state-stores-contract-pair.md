@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/stores/fs/`, `crates/fleet-server/src/stores/postgres/` and `crates/fleet-server/src/stores/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
+- **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/stores/fs/`, `crates/fleet-server-ha/src/stores/postgres/` and `crates/fleet-server-ha/src/stores/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
 
 ## Context
 
@@ -1122,7 +1122,7 @@ None.
 - The code as it stands: the ports in `crates/fleet-server/src/` (`AgentStore`, `ConfigBackend`,
   `DeploymentBackend`, `PackageBackend`, `BlobStore`, `BootstrapStore`, `EnrolmentStore`,
   `LedgerStore`), their adapters under `crates/fleet-server/src/stores/fs/` and
-  `crates/fleet-server/src/stores/postgres/`, the S3 adapter, `server migrate` in
+  `crates/fleet-server-ha/src/stores/postgres/`, the S3 adapter, `server migrate` in
   `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/migrate.rs`, and the TLS 1.3
   provider in `crates/hivevm-tls/src/lib.rs`.
 
@@ -1203,7 +1203,7 @@ otherwise.
     `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`;
   - [`fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs):
     `an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds`;
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it`;
   - [`fs/revocation.rs`](../../crates/fleet-server/src/stores/fs/revocation.rs):
     `each_host_is_a_file_of_its_own_and_its_name_must_match`;
@@ -1236,13 +1236,13 @@ otherwise.
     `the_gateways_list_body_keeps_its_bytes`;
   - [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
     `an_enrolment_through_a_gateway_is_decided_as_any_enrolment`;
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `a_decision_asked_through_one_instance_while_another_decides_is_answered_409`;
   - [`audit_log.rs`](../../crates/fleet-server/src/stores/audit_log.rs):
     `a_batch_rotates_where_a_single_line_would`;
   - [`config.rs`](../../crates/fleet-server/src/config.rs):
     `each_audit_key_applies_to_its_own_store_alone`;
-  - [`postgres/audit_prune.rs`](../../crates/fleet-server/src/stores/postgres/audit_prune.rs):
+  - [`postgres/audit_prune.rs`](../../crates/fleet-server-ha/src/stores/postgres/audit_prune.rs):
     `entries_older_than_retain_days_are_removed_and_what_is_left_still_verifies`,
     `closed_chains_are_pruned_by_one_instance_at_a_time`,
     `the_links_a_pruned_audit_pruned_recorded_are_carried_on`,
@@ -1273,28 +1273,30 @@ otherwise.
     `a_sweep_suspended_after_it_renewed_a_mark_deletes_nothing_more`,
     `a_sweep_paused_within_the_bound_of_its_renewal_deletes_as_before`,
     `marks_that_could_not_be_taken_away_are_taken_away_by_the_next_try`;
-  - [`s3.rs`](../../crates/fleet-server/src/stores/s3.rs):
-    `the_blob_port_contract_holds_on_the_filesystem`, `the_blob_port_contract_holds_on_s3`,
-    `the_download_reads_what_the_upload_stored_on_the_filesystem`,
-    `the_download_reads_what_the_upload_stored_on_s3`,
+  - [`s3.rs`](../../crates/fleet-server-ha/src/stores/s3.rs):
+    `the_blob_port_contract_holds_on_the_filesystem`,
+    `the_blob_port_contract_holds_on_s3`,
     `leftover_staging_objects_go_and_unknown_keys_fail_startup_on_s3`,
     `a_bucket_that_does_not_exist_fails_startup_naming_it`,
     `a_store_that_never_answers_fails_the_call_within_the_limits`,
     `a_ca_file_without_a_certificate_fails_startup`,
     `aws_variables_change_neither_the_endpoint_nor_plaintext`,
     `the_secret_file_is_read_and_must_be_the_servers_alone`,
-    `switching_to_s3_copies_what_the_bucket_lacks_and_leaves_the_file`,
     `the_copy_from_the_filesystem_verifies_each_file_and_leaves_it`,
     `the_cleanup_leaves_the_staging_objects_of_a_live_lease_and_deletes_a_lapsed_ones`,
     `the_cleanup_lists_the_staging_keys_before_it_asks_which_leases_are_live`,
+    `a_store_opened_before_its_lease_takes_no_upload_until_the_lease_is_named`;
+  - [`s3/wired.rs`](../../crates/fleet-server-ha/src/stores/s3/wired.rs):
     `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`,
     `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`,
-    `a_store_opened_before_its_lease_takes_no_upload_until_the_lease_is_named`;
+    `the_download_reads_what_the_upload_stored_on_the_filesystem`,
+    `the_download_reads_what_the_upload_stored_on_s3`,
+    `switching_to_s3_copies_what_the_bucket_lacks_and_leaves_the_file`;
   - [`config.rs`](../../crates/fleet-server/src/config.rs):
     `the_blob_store_is_chosen_and_checked_naming_the_key`,
     `the_blob_store_is_configured_from_the_environment_too`,
     `max_package_size_bytes_past_one_copy_in_the_bucket_is_refused`;
-  - [`postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
+  - [`postgres/packages.rs`](../../crates/fleet-server-ha/src/stores/postgres/packages.rs):
     `a_sweep_keeps_a_blob_an_entry_stored_through_another_writer_names`,
     `an_upload_holds_off_a_sweep_until_its_entry_is_committed`,
     `an_upload_whose_blob_a_sweep_took_first_is_refused`,
@@ -1313,23 +1315,23 @@ otherwise.
     `a_startup_sweep_that_cannot_have_the_lock_fails_naming_it`,
     `a_bucket_that_does_not_answer_the_check_is_named`,
     `a_bucket_that_refuses_the_check_is_not_called_silent`;
-  - [`postgres/mod.rs`](../../crates/fleet-server/src/stores/postgres/mod.rs):
+  - [`postgres/mod.rs`](../../crates/fleet-server-ha/src/stores/postgres/mod.rs):
     `a_blob_hold_dropped_frees_the_lock_before_its_session_ends`;
   - [`fleet/delivery.rs`](../../crates/fleet-server/src/fleet/delivery.rs):
     `a_package_deletion_sweeps_once_it_lets_the_fleet_lock_go`,
     `an_entry_deletion_sweeps_once_it_lets_the_store_go`;
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `a_new_lease_whose_take_removes_a_lapsed_one_runs_the_staging_cleanup`;
-  - [`postgres/import.rs`](../../crates/fleet-server/src/stores/postgres/import.rs):
+  - [`postgres/import.rs`](../../crates/fleet-server-ha/src/stores/postgres/import.rs):
     `blobs_to_s3_uploads_the_referenced_blobs_and_checks_every_entry`,
     `blobs_to_s3_holds_the_blob_lock_alone_and_fails_naming_it_when_held`,
     `an_object_of_the_wrong_size_under_an_artifact_fails_the_check_naming_it`;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `blobs_to_s3_names_a_missing_or_wrong_argument`,
     `blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it`.
 - PostgreSQL adapters (clauses 2, 3, 4, 9, 10 and 21). One port contract test per port runs
   against both adapters, with the partial-write and undecodable-row tests beside them:
-  - [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+  - [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
     `the_agent_port_contract_holds_on_the_filesystem`,
     `the_agent_port_contract_holds_on_postgres`,
     `stored_assignments_are_held_to_the_write_rules_on_the_filesystem`,
@@ -1345,13 +1347,13 @@ otherwise.
     `a_read_that_began_before_a_release_does_not_undo_what_it_pins`,
     `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`,
     `two_reads_on_their_own_threads_under_a_commit_keep_what_it_pins`;
-  - [`postgres/configs.rs`](../../crates/fleet-server/src/stores/postgres/configs.rs):
+  - [`postgres/configs.rs`](../../crates/fleet-server-ha/src/stores/postgres/configs.rs):
     `the_configuration_port_contract_holds_on_the_filesystem`,
     `the_configuration_port_contract_holds_on_postgres`,
     `a_write_that_fails_leaves_nothing_of_itself_on_the_filesystem`,
     `a_write_that_fails_leaves_nothing_of_itself_on_postgres`,
     `a_configuration_row_that_does_not_decode_fails_the_load_naming_it`;
-  - [`postgres/deployments.rs`](../../crates/fleet-server/src/stores/postgres/deployments.rs):
+  - [`postgres/deployments.rs`](../../crates/fleet-server-ha/src/stores/postgres/deployments.rs):
     `the_deployment_port_contract_holds_on_the_filesystem`,
     `the_deployment_port_contract_holds_on_postgres`,
     `a_stored_deployment_is_held_to_the_write_rules_on_the_filesystem`,
@@ -1359,16 +1361,16 @@ otherwise.
     `a_write_that_fails_leaves_the_deployment_as_it_was_on_the_filesystem`,
     `a_write_that_fails_leaves_the_deployment_as_it_was_on_postgres`,
     `a_deployment_row_that_does_not_decode_fails_the_load_naming_it`;
-  - [`postgres/packages.rs`](../../crates/fleet-server/src/stores/postgres/packages.rs):
+  - [`postgres/packages.rs`](../../crates/fleet-server-ha/src/stores/postgres/packages.rs):
     `the_package_port_contract_holds_on_the_filesystem`,
     `the_package_port_contract_holds_on_postgres`,
     `a_package_put_is_whole_or_nothing_on_the_filesystem`,
     `a_package_put_is_whole_or_nothing_and_a_bad_row_is_named_on_postgres`;
-  - [`postgres/bootstrap.rs`](../../crates/fleet-server/src/stores/postgres/bootstrap.rs):
+  - [`postgres/bootstrap.rs`](../../crates/fleet-server-ha/src/stores/postgres/bootstrap.rs):
     `the_bootstrap_port_contract_holds_on_the_filesystem`,
     `the_bootstrap_port_contract_holds_on_postgres`, `an_issuance_is_one_row_or_none`,
     `an_issuance_within_the_bound_holds_on_the_filesystem`;
-  - [`postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs):
+  - [`postgres/enrolment.rs`](../../crates/fleet-server-ha/src/stores/postgres/enrolment.rs):
     `the_enrolment_port_contract_holds_on_the_filesystem`,
     `the_enrolment_port_contract_holds_on_postgres`,
     `the_enrolment_acts_hold_on_the_filesystem`,
@@ -1379,7 +1381,7 @@ otherwise.
     `an_enrolment_take_that_fails_leaves_nothing_of_itself_on_postgres`,
     `an_enrolment_save_that_fails_part_way_leaves_nothing_of_itself_on_the_filesystem`,
     `an_enrolment_save_that_fails_part_way_leaves_nothing_of_itself_on_postgres`;
-  - [`postgres/ledger.rs`](../../crates/fleet-server/src/stores/postgres/ledger.rs):
+  - [`postgres/ledger.rs`](../../crates/fleet-server-ha/src/stores/postgres/ledger.rs):
     `the_ledger_port_contract_holds_on_the_filesystem`,
     `the_ledger_port_contract_holds_on_postgres`,
     `a_save_that_fails_part_way_leaves_nothing_of_itself`,
@@ -1387,10 +1389,10 @@ otherwise.
     `one_list_version_never_names_two_gateway_bodies`,
     `a_register_change_moves_the_list_version`,
     `the_prune_keeps_an_entry_a_valid_renewal_in_the_database_descends_from`;
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_is_revoked`.
 - The approval and its certificate (clauses 2, 9 and 21):
-  - [`postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs):
+  - [`postgres/enrolment.rs`](../../crates/fleet-server-ha/src/stores/postgres/enrolment.rs):
     `an_approval_whose_commit_fails_records_nothing_and_a_second_records_one_certificate`,
     `two_instances_approving_one_request_whose_first_commit_fails_sign_it_once_more`,
     `an_approval_whose_register_entry_is_refused_rolls_its_decision_back`,
@@ -1407,7 +1409,7 @@ otherwise.
     `a_decision_found_at_startup_without_its_register_entry_waits_again`,
     `the_audit_record_of_an_approval_that_did_not_commit_verifies_and_names_it_undecided`.
 - The connection, the pool, the schema and the lease (clauses 22 to 25):
-  - [`postgres/mod.rs`](../../crates/fleet-server/src/stores/postgres/mod.rs):
+  - [`postgres/mod.rs`](../../crates/fleet-server-ha/src/stores/postgres/mod.rs):
     `the_connection_requires_tls_unless_the_configuration_waives_it`,
     `the_database_certificate_is_verified_against_its_root_and_its_host_name`,
     `a_password_file_others_may_read_fails_startup_naming_it`,
@@ -1420,7 +1422,7 @@ otherwise.
     `migration_5_names_a_deployment_it_cannot_split`,
     `a_second_instance_that_must_be_alone_fails_startup_naming_it`,
     `a_server_that_loses_its_lock_logs_it_and_writes_nothing_more`;
-  - [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+  - [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
     `the_pool_holds_what_pool_size_names_and_half_of_it_creates`,
     `a_creation_waits_for_a_pooled_connection_longer_than_any_other_call`,
     `creations_waiting_for_their_lock_leave_the_pool_to_the_other_calls`;
@@ -1428,17 +1430,17 @@ otherwise.
     `the_pool_size_is_checked_and_reaches_the_pool`,
     `the_record_store_is_chosen_and_checked_naming_the_key`,
     `the_record_store_is_configured_from_the_environment_too`;
-  - [`postgres/schema.rs`](../../crates/fleet-server/src/stores/postgres/schema.rs):
+  - [`postgres/schema.rs`](../../crates/fleet-server-ha/src/stores/postgres/schema.rs):
     `the_migrations_are_numbered_and_this_server_understands_them`, `a_pin_is_counted_by_index`;
-  - [`postgres/lease.rs`](../../crates/fleet-server/src/stores/postgres/lease.rs):
+  - [`postgres/lease.rs`](../../crates/fleet-server-ha/src/stores/postgres/lease.rs):
     `the_live_leases_are_those_neither_lapsed_nor_released`;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `an_instance_takes_its_lease_before_it_opens_a_listener`. It holds the lock its lease is taken
     under elsewhere, and observes that neither plane takes a connection until the instance holds a
     lease.
 - The steps of the schema (clause 22):
   - `a_server_of_0_7_1_refuses_the_schema_once_a_migration_of_0_8_0_is_applied` in
-    [`postgres/mod.rs`](../../crates/fleet-server/src/stores/postgres/mod.rs). 0.7.1 takes the
+    [`postgres/mod.rs`](../../crates/fleet-server-ha/src/stores/postgres/mod.rs). 0.7.1 takes the
     schema of migrations 1 and 2. After each of migrations 3 to 10 it refuses the schema, naming
     0.8.0, and leaves it as it was.
   - `a_shared_instance_migrates_nothing_while_a_server_holds_the_database_alone` in the same file.
@@ -1446,7 +1448,7 @@ otherwise.
     holds it. An instance that shares the database fails startup, and the schema is left as it
     was. Once the lock is free the instance migrates and starts.
   - `a_migration_only_adds` in
-    [`postgres/schema.rs`](../../crates/fleet-server/src/stores/postgres/schema.rs). It admits
+    [`postgres/schema.rs`](../../crates/fleet-server-ha/src/stores/postgres/schema.rs). It admits
     `ALTER COLUMN … SET DEFAULT` and migration 20's drop of exactly the three columns of the pair.
     It admits no other removal.
   - `only_a_default_passes_for_an_altered_column` in the same file. It refuses every other change
@@ -1454,7 +1456,7 @@ otherwise.
   - `the_contract_pair_is_dropped_and_names_0_8_5` in the same file. On a migrated database it
     finds none of the three columns. It finds migrations 19 and 20 naming 0.8.4 and 0.8.5.
   - `an_instance_of_0_8_6_refuses_to_start_beside_a_live_lease_older_than_0_8_5` in
-    [`postgres/mod.rs`](../../crates/fleet-server/src/stores/postgres/mod.rs). The refusal leaves
+    [`postgres/mod.rs`](../../crates/fleet-server-ha/src/stores/postgres/mod.rs). The refusal leaves
     the schema of 0.8.5 as it was. Its message names the lease's release, 0.8.5 and its own. Beside
     a lease of 0.8.5 the instance migrates and serves.
 - No disk, and the copy into PostgreSQL (clauses 1, 16, 19 and 27):
@@ -1465,11 +1467,11 @@ otherwise.
   - [`config.rs`](../../crates/fleet-server/src/config.rs):
     `with_postgresql_and_s3_a_named_data_dir_fails_startup_naming_it`. With S3 the Server has no
     `data_dir` and refuses one the configuration names;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `a_bucket_that_fails_startup_leaves_no_lease_behind`,
     `a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write`,
     `the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3`;
-  - [`postgres/import.rs`](../../crates/fleet-server/src/stores/postgres/import.rs):
+  - [`postgres/import.rs`](../../crates/fleet-server-ha/src/stores/postgres/import.rs):
     `migrate_to_postgres_carries_every_record_and_leaves_the_old_data_dir`,
     `a_copy_checks_the_database_before_it_touches_anything`,
     `a_copy_that_fails_leaves_the_database_without_the_servers_tables`,
@@ -1477,12 +1479,12 @@ otherwise.
   - [`tests/migrate_cli.rs`](../../crates/fleet-server/tests/migrate_cli.rs):
     `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone`.
 - The commits the Agent adapter keeps (clause 28), in
-  [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+  [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
   `the_commits_kept_for_reads_in_flight_do_not_grow_without_one`,
   `under_overlapping_reads_the_commits_kept_follow_the_oldest_read_in_flight` and
   `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`.
 - Q-2: these tests carry `Verifies: Q-2` beside this record's marker, in
-  [`postgres/agents.rs`](../../crates/fleet-server/src/stores/postgres/agents.rs):
+  [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):
   - `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`, which also
     carries the marker of [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md);
   - `the_commits_kept_for_reads_in_flight_do_not_grow_without_one`;
@@ -1492,7 +1494,7 @@ otherwise.
   They decide that two writers on the database keep both of what they write. They decide that two
   writers count both writes against a bound. They also decide that instances started together
   apply the migrations once:
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `two_revocations_committed_at_once_on_two_instances_are_both_kept`,
     `an_instance_with_an_older_floor_in_memory_cannot_lower_the_stored_one`,
     `two_revisions_rolled_out_at_once_on_two_instances_are_both_kept`,
@@ -1502,12 +1504,12 @@ otherwise.
     `two_versions_serve_side_by_side_and_the_newer_migrates_once`,
     `an_instance_without_a_lease_closes_its_listeners_until_it_holds_a_new_one`, which opens the
     listeners again only once the instance holds a new lease;
-  - [`postgres/ledger.rs`](../../crates/fleet-server/src/stores/postgres/ledger.rs):
+  - [`postgres/ledger.rs`](../../crates/fleet-server-ha/src/stores/postgres/ledger.rs):
     `two_binders_of_one_host_bind_both_without_a_deadlock`,
     `a_gateway_mark_finds_a_host_another_instance_wrote`;
-  - [`postgres/enrolment.rs`](../../crates/fleet-server/src/stores/postgres/enrolment.rs):
+  - [`postgres/enrolment.rs`](../../crates/fleet-server-ha/src/stores/postgres/enrolment.rs):
     `two_takers_at_the_queues_bound_take_one_request_between_them`;
-  - [`postgres/lease.rs`](../../crates/fleet-server/src/stores/postgres/lease.rs):
+  - [`postgres/lease.rs`](../../crates/fleet-server-ha/src/stores/postgres/lease.rs):
     `instances_that_share_the_database_each_hold_a_lease`,
     `an_instance_that_must_be_alone_is_alone`.
 - CI runs the S3 and PostgreSQL tests in jobs with a rustfs and a PostgreSQL service. They are

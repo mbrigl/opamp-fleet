@@ -221,10 +221,10 @@ pub struct Signed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Approved {
     pub(crate) issued: Issued,
-    pub(crate) bounds: RegisterBounds,
+    pub bounds: RegisterBounds,
     pub(crate) mint: Option<(String, Host)>,
     /// The bootstrap certificate the request came with; `None` for a request by token.
-    pub(crate) bootstrap: Option<CertId>,
+    pub bootstrap: Option<CertId>,
 }
 
 impl Approved {
@@ -235,7 +235,7 @@ impl Approved {
     }
 
     /// The Host it mints, as its row is written when the store has none.
-    pub(crate) fn mint(&self) -> Option<(&str, &Host)> {
+    pub fn mint(&self) -> Option<(&str, &Host)> {
         self.mint
             .as_ref()
             .map(|(host, entry)| (host.as_str(), entry))
@@ -243,7 +243,7 @@ impl Approved {
 }
 
 /// What a register write that is not [`Registered::Registered`] is refused with.
-pub(crate) fn refusal(registered: Registered) -> Result<(), String> {
+pub fn refusal(registered: Registered) -> Result<(), String> {
     match registered {
         Registered::Registered => Ok(()),
         Registered::Full(why) => Err(why),
@@ -569,12 +569,12 @@ pub enum Registered {
 }
 
 /// The refusal of a register at its size.
-pub(crate) fn register_full(held: usize) -> String {
+pub fn register_full(held: usize) -> String {
     format!("the register holds {held} certificates already")
 }
 
 /// The refusal of a chain at its bound.
-pub(crate) const CHAIN_FULL: &str = "this certificate's chain has been renewed too often";
+pub const CHAIN_FULL: &str = "this certificate's chain has been renewed too often";
 
 /// The refusal of a renewal whose chain holds a revoked certificate.
 pub const RENEWS_REVOKED: &str = "the certificate this renews, or one it renewed, is revoked";

@@ -42,11 +42,11 @@ impl Proof {
         nanos(self.clock.now()) < self.deadline.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn lapses_at(&self, deadline: Duration) {
+    pub fn lapses_at(&self, deadline: Duration) {
         self.deadline.store(nanos(deadline), Ordering::SeqCst);
     }
 
-    pub(crate) fn lost(&self) {
+    pub fn lost(&self) {
         self.deadline.store(0, Ordering::SeqCst);
     }
 }

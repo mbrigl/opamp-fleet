@@ -247,6 +247,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The calls on the operating system that `main.rs` makes, and that of `server-ha` with
+            // it: in no library.
+            ("os", Adapter),
+            // The start and the commands every program of the Server shares, and the stores a
+            // program hands it (SRV-ha-server-own-crate §4).
+            ("program", Root),
+            // The stores `server` hands it: those on files (SRV-ha-server-own-crate §2).
+            ("files", Root),
             // The root of a group (SRV-server-grouped-and-ranked §2): it declares the group's
             // modules.
             ("domain", Core),
@@ -255,8 +263,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("listeners", Core),
             ("agent_plane", Core),
             ("operator_plane", Core),
-            // What the binary runs as an instance: its lease, its planes and the revocations of
-            // the other instances, wired together.
+            // How both programs serve: the planes, gated by a lease where there is one, and the
+            // instance id the log names.
             ("instance", Root),
             // The Agent plane's use cases (SRV-server-grouped-and-ranked §4). It reads certificates
             // and CSRs through `ca` and `tls` and waits on timers, as the code it took from
@@ -326,7 +334,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("operator_plane::api::ui_contrast", Adapter),
             ("stores::audit_export", Adapter),
             ("stores::audit_log", Adapter),
-            ("stores::bridge", Adapter),
             ("trust::ca", Adapter),
             ("stores::checkpoint", Adapter),
             ("clock", Adapter),
@@ -350,25 +357,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("migrate", Adapter),
             ("trust::pki", Adapter),
             ("trust::pkcs11", Adapter),
-            ("stores::postgres", Adapter),
-            ("stores::postgres::agent_page", Adapter),
-            ("stores::postgres::agents", Adapter),
-            ("stores::postgres::bootstrap", Adapter),
-            ("stores::postgres::checkpoint", Adapter),
-            ("stores::postgres::configs", Adapter),
-            ("stores::postgres::deployments", Adapter),
-            ("stores::postgres::enrolment", Adapter),
-            ("stores::postgres::enrolment_token", Adapter),
-            ("stores::postgres::floors", Adapter),
-            ("stores::postgres::audit", Adapter),
-            ("stores::postgres::audit_prune", Adapter),
-            ("stores::postgres::import", Adapter),
-            ("stores::postgres::lease", Adapter),
-            ("stores::postgres::ledger", Adapter),
-            ("stores::postgres::notify", Adapter),
-            ("stores::postgres::packages", Adapter),
-            ("stores::postgres::schema", Adapter),
-            ("stores::s3", Adapter),
             ("stores::sections", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
@@ -474,6 +462,51 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("platform::win32", Adapter),
             ("platform::win32::acl", Adapter),
             ("platform::win32::files", Adapter),
+        ],
+    ),
+    // The Server on shared stores and its program `server-ha` (SRV-ha-server-own-crate §2).
+    (
+        "fleet-server-ha",
+        &[
+            ("", Root),
+            ("main", Root),
+            // Every store the configuration can name, opened for `fleet_server::program`.
+            ("shared", Root),
+            // The lease of an instance, and what it takes up from the others.
+            ("instance", Root),
+            // It declares the adapters.
+            ("stores", Core),
+            ("stores::postgres", Adapter),
+            ("stores::postgres::agent_page", Adapter),
+            ("stores::postgres::agents", Adapter),
+            ("stores::postgres::bootstrap", Adapter),
+            ("stores::postgres::checkpoint", Adapter),
+            ("stores::postgres::configs", Adapter),
+            ("stores::postgres::deployments", Adapter),
+            ("stores::postgres::enrolment", Adapter),
+            ("stores::postgres::enrolment_token", Adapter),
+            ("stores::postgres::floors", Adapter),
+            ("stores::postgres::audit", Adapter),
+            ("stores::postgres::audit_prune", Adapter),
+            ("stores::postgres::import", Adapter),
+            ("stores::postgres::lease", Adapter),
+            ("stores::postgres::ledger", Adapter),
+            ("stores::postgres::notify", Adapter),
+            ("stores::postgres::packages", Adapter),
+            ("stores::postgres::schema", Adapter),
+            ("stores::bridge", Adapter),
+            ("stores::s3", Adapter),
+            // Test-only: the tests of the bucket that open a database or the Packages whole.
+            ("stores::s3::wired", Adapter),
+            // Test-only: the tests of the fleet that open a database
+            // (SRV-ha-server-own-crate §9).
+            ("fleet_tests", Adapter),
+            ("fleet_tests::delivery", Adapter),
+            ("fleet_tests::ownership", Adapter),
+            ("fleet_tests::placement", Adapter),
+            ("fleet_tests::rollout", Adapter),
+            ("fleet_tests::session", Adapter),
+            ("fleet_tests::views", Adapter),
         ],
     ),
     (
@@ -1326,6 +1359,42 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
         "test_support",
         "fixtures the Server's tests share; built for tests alone",
     ),
+    (
+        "fleet-server-ha",
+        "stores::s3::wired",
+        "the tests of the bucket that open a database; built for tests alone",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests",
+        "the tests of the fleet on PostgreSQL; built for tests alone",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::delivery",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::ownership",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::placement",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::rollout",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::session",
+        "as `fleet_tests`",
+    ),
+    ("fleet-server-ha", "fleet_tests::views", "as `fleet_tests`"),
 ];
 
 /// The spans of `text` that stand in backticks.
@@ -1711,6 +1780,313 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
         broken.is_empty(),
         "a crate names a workspace crate DEV-ten-crates-drivers-apart §26 does not allow it, \
          or re-exports an item of a neutral crate: {broken:#?}"
+    );
+}
+
+/// What the manifest `manifest` of `krate` names of `fleet-server-ha`, in any dependency table.
+fn names_the_ha_server(krate: &str, manifest: &str, inherited: &toml::Table) -> Vec<String> {
+    let ha = BTreeSet::from(["fleet-server-ha".to_owned()]);
+    edges_breaking(krate, manifest, &ha, inherited, &[])
+}
+
+/// No crate names `fleet-server-ha` in any dependency table, the fuzz crate outside the workspace
+/// included: the dependency points from it to `fleet-server` alone (SRV-ha-server-own-crate §3).
+///
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn no_crate_names_the_ha_server() {
+    let inherited = workspace_dependencies();
+    let members = workspace_packages();
+    assert!(members.contains("fleet-server-ha"), "{members:?}");
+    let mut paths: Vec<PathBuf> = members.iter().map(|m| crates_dir().join(m)).collect();
+    paths.push(crates_dir().join("../fuzz"));
+    let mut broken = Vec::new();
+    for dir in paths {
+        let krate = dir.file_name().expect("a name").to_string_lossy();
+        let manifest = fs::read_to_string(dir.join("Cargo.toml"))
+            .unwrap_or_else(|e| panic!("read the manifest of {}: {e}", dir.display()));
+        broken.extend(names_the_ha_server(&krate, &manifest, &inherited));
+    }
+    assert!(
+        broken.is_empty(),
+        "a crate depends on fleet-server-ha (SRV-ha-server-own-crate §3): {broken:#?}"
+    );
+}
+
+/// The check the test above stands on finds `fleet-server-ha` in each dependency table, for a
+/// target, under a rename and inherited, and does not find `fleet-server`.
+#[test]
+fn the_ha_server_rule_finds_it_in_each_dependency_table() {
+    let inherited: toml::Table = "ha = { path = \"x\", package = \"fleet-server-ha\" }"
+        .parse()
+        .expect("the table parses");
+    let manifest = "[dependencies]\nha.workspace = true\nfleet-server = { path = \"a\" }\n\
+                    [build-dependencies]\nfleet-server-ha = { path = \"x\" }\n\
+                    [dev-dependencies]\nother = { package = \"fleet-server-ha\", path = \"x\" }\n\
+                    [target.'cfg(unix)'.dependencies]\nfleet-server-ha = { path = \"x\" }\n";
+    assert_eq!(
+        names_the_ha_server("fleet-agent", manifest, &inherited),
+        [
+            "crates/fleet-agent/Cargo.toml: [dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [build-dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [dev-dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [target.cfg(unix).dependencies] names fleet-server-ha",
+        ]
+    );
+}
+
+/// The crates that speak to a shared store, PostgreSQL or S3, which `fleet-server` takes through no
+/// dependency (SRV-ha-server-own-crate §1).
+const SHARED_STORE_CRATES: &[&str] = &[
+    "deadpool-postgres",
+    "object_store",
+    "tokio-postgres",
+    "tokio-postgres-rustls",
+];
+
+/// The package names of what a manifest takes outside its tests: its normal and build
+/// dependencies, at the top and for every target. One renamed, here or in `inherited`, counts by
+/// its package name.
+fn shipped_dependencies(manifest: &toml::Table, inherited: &toml::Table) -> BTreeSet<String> {
+    let targets = manifest
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(|targets| targets.values().filter_map(toml::Value::as_table));
+    let package = |entry: &toml::Value| {
+        entry
+            .get("package")
+            .and_then(toml::Value::as_str)
+            .map(str::to_owned)
+    };
+    std::iter::once(manifest)
+        .chain(targets)
+        .flat_map(|table| ["dependencies", "build-dependencies"].map(|kind| table.get(kind)))
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .flatten()
+        .map(|(key, entry)| {
+            package(entry)
+                .or_else(|| inherited.get(key).and_then(package))
+                .unwrap_or_else(|| key.clone())
+        })
+        .collect()
+}
+
+/// Every package `krate` builds on outside its tests, through every crate: a member of the
+/// workspace by what its manifest in `members` takes, and any other package by what `lock` lists
+/// for it, where development dependencies do not appear. The lockfile holds the dependencies of
+/// every target and feature, so this finds at least what a build takes.
+fn built_on(
+    krate: &str,
+    members: &BTreeMap<String, BTreeSet<String>>,
+    lock: &toml::Table,
+) -> BTreeSet<String> {
+    let mut locked: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for package in lock["package"].as_array().expect("packages") {
+        let names = package
+            .get("dependencies")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            // `name`, or `name version` where the lockfile holds several.
+            .filter_map(|d| d.as_str()?.split(' ').next().map(str::to_owned));
+        locked
+            .entry(package["name"].as_str().expect("a name"))
+            .or_default()
+            .extend(names);
+    }
+    let mut found = BTreeSet::new();
+    let mut open = vec![krate.to_owned()];
+    while let Some(name) = open.pop() {
+        let next = members
+            .get(&name)
+            .or_else(|| locked.get(name.as_str()))
+            .unwrap_or_else(|| panic!("the lockfile holds {name}"));
+        open.extend(next.iter().filter(|n| found.insert((*n).clone())).cloned());
+    }
+    found
+}
+
+/// `fleet-server` builds on no crate that speaks to a shared store, through any crate, and
+/// `fleet-server-ha` on each, so the names are the ones the lockfile holds.
+///
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn the_server_builds_on_no_shared_store_crate() {
+    let inherited = workspace_dependencies();
+    let members = workspace_packages()
+        .into_iter()
+        .map(|name| {
+            let manifest = read_manifest(crates_dir().join(&name).join("Cargo.toml"));
+            let takes = shipped_dependencies(&manifest, &inherited);
+            (name, takes)
+        })
+        .collect();
+    let lock = read_manifest(crates_dir().join("../Cargo.lock"));
+    let of = |krate: &str| {
+        let on = built_on(krate, &members, &lock);
+        SHARED_STORE_CRATES
+            .iter()
+            .copied()
+            .filter(|name| on.contains(*name))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of("fleet-server"), Vec::<&str>::new());
+    assert_eq!(of("fleet-server-ha"), SHARED_STORE_CRATES);
+}
+
+/// The check the test above stands on finds a package behind a member and a crate from outside,
+/// for a target, as a build dependency, under a rename and inherited, and does not follow a
+/// development dependency.
+#[test]
+fn the_shared_store_rule_follows_every_dependency_but_those_of_the_tests() {
+    let table = |text: &str| text.parse::<toml::Table>().expect("the table parses");
+    let inherited = table("renamed = { version = \"1\", package = \"inherited\" }");
+    let takes = |manifest: &str| shipped_dependencies(&table(manifest), &inherited);
+    let members = BTreeMap::from([
+        (
+            "server".to_owned(),
+            takes(
+                "[dependencies]\ncore = { path = \"x\" }\nrenamed.workspace = true\n\
+                 [build-dependencies]\nbuilds = \"1\"\n\
+                 [target.'cfg(unix)'.dependencies]\nown = { version = \"1\", package = \"unix\" }\n\
+                 [dev-dependencies]\ntests = \"1\"\n",
+            ),
+        ),
+        ("core".to_owned(), takes("[dependencies]\nouter = \"1\"\n")),
+    ]);
+    let lock = table(
+        "[[package]]\nname = \"outer\"\ndependencies = [\"database 2.0.0\"]\n\
+         [[package]]\nname = \"database\"\n[[package]]\nname = \"inherited\"\n\
+         [[package]]\nname = \"builds\"\n[[package]]\nname = \"unix\"\n\
+         [[package]]\nname = \"tests\"\n",
+    );
+    assert_eq!(
+        built_on("server", &members, &lock),
+        ["builds", "core", "database", "inherited", "outer", "unix"]
+            .map(str::to_owned)
+            .into()
+    );
+}
+
+/// The feature of `fleet-server` that only tests turn on (SRV-ha-server-own-crate §9).
+const TESTING: &str = "testing";
+
+/// What turns the feature [`TESTING`] of `fleet-server` on in the manifest at `path` other than a
+/// development dependency: a normal or build dependency, at the top or for a target, an entry of
+/// the workspace, which a normal dependency inherits, or a feature that names it, `default` among
+/// them.
+fn turns_testing_on(path: &str, manifest: &toml::Table) -> Vec<String> {
+    let asks = |entry: &toml::Value| {
+        entry
+            .get("features")
+            .and_then(toml::Value::as_array)
+            .is_some_and(|on| on.iter().any(|f| f.as_str() == Some(TESTING)))
+    };
+    let mut tables = vec![(String::new(), manifest)];
+    if let Some(workspace) = manifest.get("workspace").and_then(toml::Value::as_table) {
+        tables.push(("workspace.".to_owned(), workspace));
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (prefix, table) in tables {
+        // Cargo takes the older spelling with an underscore too.
+        for kind in ["dependencies", "build-dependencies", "build_dependencies"] {
+            for (name, entry) in table
+                .get(kind)
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flatten()
+            {
+                if asks(entry) {
+                    found.push(format!(
+                        "{path}: [{prefix}{kind}] {name} turns on {TESTING}"
+                    ));
+                }
+            }
+        }
+    }
+    let features = manifest.get("features").and_then(toml::Value::as_table);
+    for (feature, named) in features.into_iter().flatten() {
+        for name in named.as_array().into_iter().flatten() {
+            let name = name.as_str().unwrap_or_default();
+            if name == TESTING || name.ends_with(&format!("/{TESTING}")) {
+                found.push(format!("{path}: the feature {feature} turns on {name}"));
+            }
+        }
+    }
+    found
+}
+
+/// The feature that shows tests the fleet's fixtures is turned on by development dependencies
+/// alone, and Cargo's resolver keeps those out of a release build, whose command line the test of
+/// the release workflow reads. No other crate has a feature of the name, which the reader of
+/// shipped code takes for test code ([`source::shipped`]).
+///
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn only_development_dependencies_turn_the_testing_feature_on() {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    // Resolver 1 gives a program the features of its development dependencies.
+    assert_ne!(
+        root["workspace"]["resolver"].as_str().expect("a resolver"),
+        "1"
+    );
+    let mut found = turns_testing_on("Cargo.toml", &root);
+    let mut members = workspace_packages();
+    members.insert("../fuzz".to_owned());
+    for member in members {
+        let path = format!("crates/{member}/Cargo.toml");
+        let manifest = read_manifest(crates_dir().join("..").join(&path));
+        let has = manifest.get("features").and_then(|f| f.get(TESTING));
+        assert_eq!(
+            has.is_some(),
+            member == "fleet-server",
+            "{path}: fleet-server alone has the feature {TESTING}"
+        );
+        found.extend(turns_testing_on(&path, &manifest));
+    }
+    assert!(
+        found.is_empty(),
+        "the feature {TESTING} is for tests alone (SRV-ha-server-own-crate §9): {found:#?}"
+    );
+}
+
+/// The check the test above stands on finds the feature in a normal and a build dependency, for a
+/// target, in an entry of the workspace and in another feature, and not in a development
+/// dependency.
+#[test]
+fn the_testing_rule_finds_what_turns_the_feature_on_in_a_program() {
+    let manifest: toml::Table = "[features]\ntesting = []\ndefault = [\"testing\"]\n\
+         all = [\"fleet-server/testing\"]\n\
+         [dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [build-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [dev-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [build_dependencies]\nolder = { path = \"x\", features = [\"testing\"] }\n\
+         [target.'cfg(unix)'.dependencies]\ns = { path = \"x\", features = [\"testing\"] }\n\
+         [workspace.dependencies]\nw = { path = \"x\", features = [\"testing\"] }\n"
+        .parse()
+        .expect("the manifest parses");
+    let mut found = turns_testing_on("m", &manifest);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "m: [build-dependencies] fleet-server turns on testing",
+            "m: [build_dependencies] older turns on testing",
+            "m: [dependencies] fleet-server turns on testing",
+            "m: [target.cfg(unix).dependencies] s turns on testing",
+            "m: [workspace.dependencies] w turns on testing",
+            "m: the feature all turns on fleet-server/testing",
+            "m: the feature default turns on testing",
+        ]
     );
 }
 
@@ -2189,7 +2565,13 @@ fn libraries() -> Vec<String> {
 
 /// The programs and this project's shared crate, which publish nothing
 /// (DEV-ten-crates-drivers-apart §2, §16).
-const APPLICATION_CRATES: &[&str] = &["fleet-core", "fleet-server", "fleet-agent", "fleet-tools"];
+const APPLICATION_CRATES: &[&str] = &[
+    "fleet-core",
+    "fleet-server",
+    "fleet-server-ha",
+    "fleet-agent",
+    "fleet-tools",
+];
 
 /// The library that keeps its own version, the Baseline's (DEV-ten-crates-drivers-apart §2).
 const OWN_VERSION: &str = "hivevm-opamp";
@@ -2278,7 +2660,7 @@ fn the_crate_list_check_finds_each_fault() {
         crate_list_faults(&members, false),
         [
             "fleet-extra: neither a hivevm- library nor one of [\"fleet-core\", \"fleet-server\", \
-             \"fleet-agent\", \"fleet-tools\"]",
+             \"fleet-server-ha\", \"fleet-agent\", \"fleet-tools\"]",
             "hivevm-a: a library that does not publish",
             "hivevm-b: a library without the workspace's version",
             "fleet-core: an application crate that publishes",
@@ -3960,6 +4342,9 @@ const SERVER_GROUPS: &[(&str, u8)] = &[
 const SERVER_ROOT: &[&str] = &[
     "",
     "main",
+    "os",
+    "program",
+    "files",
     "instance",
     "config",
     "migrate",
@@ -4162,24 +4547,27 @@ fn only_the_crate_root_names_the_stores() {
     );
 }
 
-/// `stores` declares no public trait: every storage port, the audit record's included, is the
-/// core's.
+/// `stores` declares no public trait, in either crate of the Server: every storage port, the audit
+/// record's included, is the core's.
 ///
 /// Verifies: SRV-stores-only-behind-ports
 #[test]
 fn the_stores_declare_no_port() {
-    let src = crates_dir().join("fleet-server").join("src");
-    let mut files = Vec::new();
-    rust_files(&src, &mut files);
-    files.sort();
     let mut found = Vec::new();
-    for file in files {
-        let module = module_path(&src, &file);
-        if !within(&module, "stores") {
-            continue;
-        }
-        for (name, line) in public_traits(&fs::read_to_string(&file).unwrap()) {
-            found.push(format!("{module}:{line}: declares the port {name}"));
+    for krate in ["fleet-server", "fleet-server-ha"] {
+        let src = crates_dir().join(krate).join("src");
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        files.retain(|file| within(&module_path(&src, file), "stores"));
+        files.sort();
+        assert!(!files.is_empty(), "{krate} has no stores");
+        for file in files {
+            let module = module_path(&src, &file);
+            for (name, line) in public_traits(&fs::read_to_string(&file).unwrap()) {
+                found.push(format!(
+                    "{krate}: {module}:{line}: declares the port {name}"
+                ));
+            }
         }
     }
     assert!(found.is_empty(), "a port among the stores: {found:#?}");
@@ -4192,7 +4580,7 @@ fn the_stores_declare_no_port() {
 fn the_stores_checks_find_what_they_refuse() {
     let reexports = reexports();
     let reaching = r##"
-        use crate::stores::postgres::PgAgentStore;
+        use crate::stores::fs::FsBlobStore;
         fn f() { crate::stores::audit_log::AuditLog::start(); }
         fn g() { crate::domain::audit::render(); }
         #[cfg(test)]
@@ -4241,9 +4629,9 @@ fn the_stores_checks_find_what_they_refuse() {
 fn the_group_check_finds_what_a_group_may_not_name() {
     let reaching = r##"
         use crate::domain::configs::ConfigStore;
-        use crate::stores::postgres::agents::PgAgentStore;
+        use crate::stores::fs::agents::FsAgentStore;
         fn f() { crate::operator_plane::api::router(); }
-        fn g() { crate::Records::Postgres(db); }
+        fn g() { crate::FileRecords::in_dir(dir); }
         #[cfg(test)]
         mod tests { use crate::stores::fs::agents::FsAgentStore; }
     "##;
@@ -4256,7 +4644,7 @@ fn the_group_check_finds_what_a_group_may_not_name() {
         "of stores, not ranked below trust",
         "below the interface of stores",
         "of operator_plane, not ranked below trust",
-        "Records::Postgres of the crate root",
+        "FileRecords::in_dir of the crate root",
     ] {
         assert!(
             found.iter().any(|f| f.contains(expected)),
@@ -4270,8 +4658,8 @@ fn the_group_check_finds_what_a_group_may_not_name() {
     assert!(found[0].1.contains("not ranked below agent_plane"));
     // The crate root may name every group, but only through its interface.
     let root = r##"
-        use crate::stores::postgres::PgAgentStore;
-        use crate::stores::postgres::agents::PgAgentStore;
+        use crate::stores::fs::FsAgentStore;
+        use crate::stores::fs::agents::FsAgentStore;
     "##;
     let found = group_reach("main", root);
     assert_eq!(found.len(), 1, "{found:#?}");
@@ -4718,13 +5106,19 @@ const PRODUCTS: &[&str] = &[
     "hivevm-archive",
     "fleet-core",
     "fleet-server",
+    "fleet-server-ha",
     "fleet-agent",
     "fleet-tools",
 ];
 
 /// The programs, each with a `post-quantum` feature that forwards to [`FORWARDING`] and gates no
 /// code of its own (SEC-post-quantum-hybrid §3).
-const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
+const PROGRAMS: &[&str] = &[
+    "fleet-agent",
+    "fleet-server",
+    "fleet-server-ha",
+    "fleet-tools",
+];
 
 /// What a program's `post-quantum` feature names, and nothing else
 /// (SEC-post-quantum-hybrid §3).

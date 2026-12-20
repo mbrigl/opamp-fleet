@@ -41,6 +41,7 @@ use crate::domain::packages::{Entry, Package, PackageId, Platform};
 use crate::stores::fs;
 use crate::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
 use crate::trust::revocation::{Host, Issued, LedgerStore as _};
+use crate::RecordStores as _;
 
 /// What a migration did, line by line, and whether all of the trust data made it.
 #[derive(Debug, Default)]
@@ -794,24 +795,19 @@ fn check_opens(data_dir: &Path, report: &mut Report) {
     }
 }
 
-/// Every store the Server's startup in `main.rs` opens, in files, as a Server opens them with
+/// Every store the Server's startup in `program` opens, in files, as a Server opens them with
 /// `[enrolment]` and without its `bootstrap_ca`, with the artifacts under `blobs/` and without the
 /// revocation list's authorities, which the list reads only after it opened.
 fn open_every_store(data_dir: &Path) -> Result<(), String> {
     use crate::domain::audit::AuditStore as _;
     fs::open_data_dir(data_dir, true)?;
-    let records = crate::Records::Files(data_dir.to_path_buf());
+    let records = crate::FileRecords::in_dir(data_dir);
     let clock: std::sync::Arc<dyn crate::domain::time::Clock> = std::sync::Arc::new(Beginning);
     crate::trust::enrolment::Enrolment::open_on(clock.clone(), records.enrolment())?;
     crate::trust::bootstrap::BootstrapCertificates::on(None, &records, clock.clone())?;
     crate::trust::revocation::Revocations::open(records.ledger()?, clock, Vec::new())?;
     crate::domain::floors::PackageFloors::open(records.floors())?;
-    let (packages, _) = crate::domain::packages::PackageStore::open_on(
-        &records,
-        Some(data_dir),
-        &crate::config::BlobsConfig::default(),
-        crate::clock::Elapsed::monotonic(),
-    )?;
+    let packages = crate::domain::packages::PackageStore::open(data_dir.to_path_buf())?;
     crate::fleet::PackageOffering::on(&records, packages)?;
     fs::FsAuditStore::open(data_dir)?.tail()?;
     crate::fleet::AppState::on(&records)?;
