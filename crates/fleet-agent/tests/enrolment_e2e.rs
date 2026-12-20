@@ -16,6 +16,11 @@ use enrolling::Served;
 use fleet_server::fleet::AppState;
 use rcgen::KeyPair;
 
+/// The heartbeat of a Client that enrols. A Server silent for one interval loses its connection,
+/// and an enrolling Client may wait longer than a test does before it connects again. At one second
+/// a loaded Windows runner lost it twice on 2026-12-20.
+const HEARTBEAT: &str = "heartbeat_interval_secs = 3\n";
+
 /// The serial of the certificate the Client holds, if it holds one.
 fn held(state_dir: &Path) -> Option<Vec<u8>> {
     let pem = std::fs::read(state_dir.join("client-cert.pem")).ok()?;
@@ -32,7 +37,8 @@ fn last_message(state: &AppState) -> Option<u64> {
 /// Waits until the Server has taken a message after `after`: one connection's messages are taken
 /// in order, so everything `after` caused — a certificate signed on it included — is done.
 async fn past(state: &AppState, after: u64) {
-    common::wait_until_within(Duration::from_secs(10), "a later message", || {
+    // timed: a deadline, not a wait: two heartbeats, and room for a loaded runner.
+    common::wait_until_within(Duration::from_secs(20), "a later message", || {
         last_message(state).filter(|seq| *seq > after)
     })
     .await;
@@ -67,10 +73,7 @@ async fn a_client_with_a_proxy_reaches_its_server_through_it() {
     let proxy = RecordingProxy::start(Answer::Tunnel).await;
     let _client = served.client(
         "wss",
-        &format!(
-            "heartbeat_interval_secs = 1\n[proxy]\nurl = {:?}\n",
-            proxy.url()
-        ),
+        &format!("{HEARTBEAT}[proxy]\nurl = {:?}\n", proxy.url()),
     );
     let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
         served
@@ -142,7 +145,7 @@ async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transp
         let client = served.client(
             scheme,
             &format!(
-                "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n[proxy]\nurl = {:?}\n\
+                "{HEARTBEAT}poll_interval_secs = 1\n[proxy]\nurl = {:?}\n\
                  username = \"fleet\"\npassword_file = {:?}\n",
                 proxy.url(),
                 password.display().to_string()
@@ -576,10 +579,7 @@ async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
 async fn enrol_and_renew(scheme: &str) {
     const LIFE: i64 = 20;
     let served = Served::start(LIFE).await;
-    let _client = served.client(
-        scheme,
-        "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
-    );
+    let _client = served.client(scheme, &format!("{HEARTBEAT}poll_interval_secs = 1\n"));
     let (state, revocations, state_dir) = (&served.state, &served.revocations, &served.state_dir);
 
     let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
@@ -692,7 +692,7 @@ async fn a_client_enrols_by_its_token_and_then_connects_with_its_certificate() {
         let client = served.client_by_token(
             scheme,
             &file,
-            "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+            &format!("{HEARTBEAT}poll_interval_secs = 1\n"),
         );
         // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
         let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
@@ -754,7 +754,7 @@ async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
     let file = token_file(&kept, &token);
     // A directory the Client reads and cannot change.
     std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o500)).expect("chmod");
-    let client = served.client_by_token("wss", &file, "heartbeat_interval_secs = 1\n");
+    let client = served.client_by_token("wss", &file, HEARTBEAT);
     // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
     let id = common::wait_until_within(Duration::from_secs(20), "a request", || {
         served
@@ -812,7 +812,7 @@ async fn a_fleet_without_a_bootstrap_ca_enrols_by_token_and_admits_the_issued_ce
     let _client = served.client_by_token(
         "wss",
         &file,
-        "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+        &format!("{HEARTBEAT}poll_interval_secs = 1\n"),
     );
     // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
     let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
@@ -857,7 +857,7 @@ async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_reque
     let client = served.client_by_token(
         "https",
         &file,
-        "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+        &format!("{HEARTBEAT}poll_interval_secs = 1\n"),
     );
     // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
     let id = common::wait_until_within(Duration::from_secs(20), "a request", || {

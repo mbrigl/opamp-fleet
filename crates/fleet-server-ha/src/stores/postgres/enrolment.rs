@@ -125,6 +125,15 @@ fn rolled_back_for_certain(server: Option<Option<Severity>>, at: At) -> bool {
     }
 }
 
+/// Whether `error` of a COMMIT says for certain that nothing was committed
+/// ([`rolled_back_for_certain`]).
+pub(super) fn commit_refused(error: &tokio_postgres::Error) -> bool {
+    let server = error
+        .as_db_error()
+        .map(tokio_postgres::error::DbError::parsed_severity);
+    rolled_back_for_certain(server, At::Commit)
+}
+
 /// What an error of the decision's own statement `at` comes to: one that ended the transaction
 /// without its decision for certain ([`rolled_back_for_certain`]) is a refusal; any other — a
 /// lost connection, a cancelled call, a `FATAL` at the commit — leaves the outcome to be read

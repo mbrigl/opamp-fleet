@@ -212,6 +212,7 @@ itself as a service, so let your service manager run it. A systemd unit for an a
 Description=OpAMP Fleet Server
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 User=opamp-fleet-server
@@ -219,6 +220,7 @@ ExecStart=/usr/local/bin/server --config /etc/opamp-fleet-server/server.toml
 StateDirectory=opamp-fleet-server
 UMask=0077
 Restart=on-failure
+RestartSec=5
 
 # The Server writes under data_dir and nowhere else, binds ports above 1024,
 # and needs no privilege, device or kernel interface.
@@ -248,6 +250,12 @@ SystemCallArchitectures=native
 WantedBy=multi-user.target
 ```
 
+`RestartSec=5` and `StartLimitIntervalSec=0` keep systemd starting a Server that ends at once, as
+one does beside another on
+[the same `data_dir`](server.md#one-server-per-data-directory), or a `server-ha` before its database
+answers. Without them systemd gives up after five starts in ten seconds, and the Server stays down
+until you start it by hand.
+
 `ProtectSystem=strict` leaves the whole file system read-only to the Server except its
 `StateDirectory`, `/var/lib/opamp-fleet-server`, which holds `data_dir` in the configuration above.
 A `data_dir` anywhere else needs a `ReadWritePaths=` line naming it. A `listen` or `[rest] listen`
@@ -256,8 +264,9 @@ port below 1024 needs
 of the empty lines. `systemd-analyze security opamp-fleet-server` rates what the unit leaves open.
 
 The Server refuses an unsafe or incomplete configuration at startup and names the key, for
-example `[enrolment] needs [client_ca]: an approved request is signed by it`. Fix what it names and
-start it again.
+example `[enrolment] needs [client_ca]: an approved request is signed by it`. Read the message with
+`journalctl -u opamp-fleet-server` and fix what it names; the unit above tries again every five
+seconds.
 
 **Check it from your machine**, through the tunnel:
 

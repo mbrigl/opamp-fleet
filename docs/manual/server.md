@@ -882,6 +882,11 @@ revocations and break the audit record.
 - **Stop the old Server before you start the new one**, in an update too: an orchestrator that
   starts the new container first sees it fail until the old one has ended. The second Server does
   not wait for the lock; the service manager starts it again.
+- **Let the service manager keep trying.** A refused start ends at once, and systemd by its defaults
+  gives up after five starts in ten seconds, so no Server runs once the old one has ended.
+  [The unit in the setup](setup.md#2-configure-and-start-the-server) does not give up. Give a
+  unit of your own the same `StartLimitIntervalSec=0` under `[Unit]`, and `RestartSec=5` and
+  `Restart=on-failure` under `[Service]`.
 - **The lock ends with the process**, after a crash too. `server.lock` stays, and means nothing
   while no process holds it: there is nothing to clean up before a start. Never delete it while a
   Server runs: the next one would make and lock a new file, and both would run.
@@ -912,8 +917,9 @@ server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 ```
 
 - It refuses a database that holds any of the Server's tables, and a `--data-dir` that is not
-  empty, and checks the database before it creates anything. A `--data-dir` that holds
-  `server.lock` alone counts as empty.
+  empty or lies inside the old `data_dir`, and checks the database before it creates anything. A
+  `--data-dir` that holds `server.lock` alone counts as empty. Where the old `data_dir` is a whole
+  volume, as [in a container](#in-a-container), mount a second one for the new.
 - With an S3 bucket in [`[blobs]`](#blobs) it takes no `--data-dir`, as a Server on PostgreSQL and
   S3 keeps nothing on its disk, and refuses one, naming the flag:
 
@@ -945,6 +951,10 @@ server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 - It copies rather than moves: the old `data_dir` stays as the backup. It prints what it copied,
   and exits non-zero when it could not copy all of it, leaving the database without the Server's
   tables and the new `data_dir` empty but for `server.lock`: run it again on the same directory.
+- Where the connection to the database ends before the last step is answered, the copy says that
+  this answer is lost: the database then holds every record or none. Run the same command again. If
+  it refuses, naming the Server's tables, they are from the first run. With S3 that copy is whole.
+  With a new `data_dir`, whose artifacts the copy removed, empty the database and run it once more.
 
 Then set `data_dir` to the new directory and `[database] store = "postgres"`, and start `server-ha`;
 `server` refuses this configuration. With S3 there is no new `data_dir`: the `server.toml` the copy
@@ -1239,11 +1249,10 @@ the instance before it: at once when that process ends, and for a host that is g
 database notices the lost connection. It then takes over that instance's lease, closes its audit
 chain, and the Agents reconnect to it.
 
-- **Let the service manager keep trying.** A refused start exits within a second, and systemd
-  stops restarting a unit that fails five times in ten seconds. Give the standby's unit
-  `StartLimitIntervalSec=0` under `[Unit]` and `RestartSec=5` under `[Service]`, beside the
-  `Restart=on-failure` of
-  [the unit in the setup](setup.md#2-configure-and-start-the-server). An orchestrator that waits
+- **Let the service manager keep trying.** A refused start exits within a second.
+  [The unit in the setup](setup.md#2-configure-and-start-the-server) tries again every five seconds
+  and does not give up; give a unit of your own the settings
+  [One Server per data directory](#one-server-per-data-directory) names. An orchestrator that waits
   longer between restarts after each failed one delays the takeover as long.
 - **Bound how long the database takes to notice a host that is gone.** The database keeps the
   session of a host that vanished until its TCP keepalives give up, by the operating system's
