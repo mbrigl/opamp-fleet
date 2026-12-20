@@ -1189,6 +1189,31 @@ fn serving(config: &Path) -> ServerUnderTest {
     server
 }
 
+/// A Server on PostgreSQL that keeps its blobs in `data_dir` locks that directory too: a second one
+/// beside it fails naming the directory, and it starts twice in a row, its `server.lock` no record
+/// of the filesystem store.
+// Verifies: SRV-one-server-per-data-dir
+#[test]
+fn a_server_on_postgresql_locks_the_data_dir_of_its_blobs() {
+    let Some(role) = Role::named() else { return };
+    let files = tempfile::tempdir().expect("tempdir");
+    let (config, _, _) = on_postgres_with_a_data_dir(&role, files.path());
+    let config_arg = config.display().to_string();
+    let data = files.path().join("data").display().to_string();
+
+    let first = serving(&config);
+    let (status, _, stderr) = command(files.path(), &["--config", &config_arg]);
+    assert_eq!(status, Some(1), "{stderr}");
+    assert!(
+        stderr.contains(&format!("{data} is held by another process")),
+        "{stderr}"
+    );
+    drop(first);
+    // The killed Server's lease and lock on the database end a few seconds after it.
+    std::thread::sleep(Duration::from_secs(4));
+    drop(serving(&config));
+}
+
 /// Runs the `server` binary with `args` in `dir`, no configuration named by the environment.
 fn command(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_server"))

@@ -15,6 +15,7 @@ mod deployments;
 mod enrolment;
 mod enrolment_token;
 mod floors;
+mod lock;
 mod packages;
 mod revocation;
 
@@ -31,6 +32,7 @@ pub use deployments::FsDeploymentBackend;
 pub use enrolment::FsEnrolmentStore;
 pub use enrolment_token::FsEnrolmentTokenStore;
 pub use floors::FsFloorStore;
+pub use lock::{DataDirLock, LOCK};
 pub use packages::FsPackageBackend;
 pub use revocation::FsLedgerStore;
 
@@ -111,7 +113,7 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
         let known = if DIRECTORIES.contains(&name.as_str()) {
             path.is_dir()
         } else {
-            FILES.contains(&name.as_str()) && path.is_file()
+            (FILES.contains(&name.as_str()) || name == LOCK) && path.is_file()
         };
         if !known {
             return Err(unknown(&path));
@@ -120,11 +122,30 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `root` holds nothing but the file its lock is taken on, which is no record
+/// (SRV-one-server-per-data-dir §2). A directory that is missing is empty.
+///
+/// # Errors
+/// Returns an error when the directory cannot be read.
+pub(crate) fn is_empty(root: &Path) -> Result<bool, String> {
+    let failed = |e| format!("cannot read {}: {e}", root.display());
+    let listed = match std::fs::read_dir(root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        listed => listed.map_err(failed)?,
+    };
+    for entry in listed {
+        if entry.map_err(failed)?.file_name() != LOCK {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Opens the data directory of a Server whose records live in PostgreSQL and whose blobs are files
-/// (SRV-state-stores-contract-pair §1): it holds `blobs/`, and nothing else
-/// but `audit/`, the record of files kept before the record moved into the database, which stays
-/// as its archive and is not created. A path of the filesystem layout fails naming it and
-/// `server migrate-to-postgres` — those records would otherwise be silently left behind.
+/// (SRV-state-stores-contract-pair §1): it holds `blobs/`, and nothing else but `server.lock` and
+/// `audit/`, the record of files kept before the record moved into the database, which stays as its
+/// archive and is not created. A path of the filesystem layout fails naming it and `server
+/// migrate-to-postgres` — those records would otherwise be silently left behind.
 ///
 /// # Errors
 /// Returns an error naming the path when a directory cannot be created, or when the data
@@ -132,7 +153,7 @@ pub fn check_layout(root: &Path) -> Result<(), String> {
 pub fn open_data_dir_beside_database(root: &Path) -> Result<(), String> {
     private_dir(root)?;
     for (name, path) in entries(root)? {
-        if (name == AUDIT || name == BLOBS) && path.is_dir() {
+        if (name == AUDIT || name == BLOBS) && path.is_dir() || name == LOCK && path.is_file() {
             continue;
         }
         if DIRECTORIES.contains(&name.as_str()) || FILES.contains(&name.as_str()) {
@@ -479,6 +500,31 @@ mod tests {
         open_data_dir(&root, true).expect("open an empty data directory");
         std::fs::write(root.join(PACKAGE_FLOORS), "{}").expect("floors");
         open_data_dir(&root, true).expect("the floors' file is named by the layout");
+    }
+
+    /// The file the lock is taken on is part of both layouts, as a file, and no record: a
+    /// directory that holds it alone counts as empty.
+    /// Verifies: SRV-one-server-per-data-dir
+    #[test]
+    fn the_locks_file_is_part_of_the_layout_and_no_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (name, beside_database) in [("files", false), ("database", true)] {
+            let open = |root: &Path| match beside_database {
+                false => open_data_dir(root, true),
+                true => open_data_dir_beside_database(root),
+            };
+            let root = dir.path().join(name);
+            assert!(is_empty(&root).expect("missing"));
+            std::fs::create_dir(&root).expect("mkdir");
+            std::fs::write(root.join(LOCK), "").expect("lock file");
+            assert!(is_empty(&root).expect("read"));
+            open(&root).expect("the layout names it");
+            assert!(!is_empty(&root).expect("read"));
+            std::fs::remove_file(root.join(LOCK)).expect("remove");
+            std::fs::create_dir(root.join(LOCK)).expect("mkdir");
+            let error = open(&root).expect_err("a directory in its place");
+            assert!(error.contains(LOCK), "{error}");
+        }
     }
 
     /// With the records in PostgreSQL and the blobs as files, `data_dir` holds `blobs/`, and

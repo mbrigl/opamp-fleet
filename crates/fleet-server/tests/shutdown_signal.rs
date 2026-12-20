@@ -111,7 +111,7 @@ fn sigterm_shuts_the_server_down_gracefully() {
     );
 
     // Started on an empty data_dir, the Server laid out every directory of PKG-versions-high-water-mark-floor §23,
-    // each owner-only, and nothing else.
+    // each owner-only, with the file of its lock (SRV-one-server-per-data-dir), and nothing else.
     let data = dir.path().join("data");
     let mut found: Vec<String> = std::fs::read_dir(&data)
         .expect("the data directory")
@@ -136,7 +136,8 @@ fn sigterm_shuts_the_server_down_gracefully() {
             "configurations",
             "deployments",
             "hosts",
-            "packages"
+            "packages",
+            "server.lock"
         ]
     );
     for name in std::iter::once(String::new()).chain(found) {
@@ -145,6 +146,7 @@ fn sigterm_shuts_the_server_down_gracefully() {
             .expect("meta")
             .permissions()
             .mode();
-        assert_eq!(mode & 0o777, 0o700, "{name} is not owner-only");
+        let owner_only = if name == "server.lock" { 0o600 } else { 0o700 };
+        assert_eq!(mode & 0o777, owner_only, "{name} is not owner-only");
     }
 }

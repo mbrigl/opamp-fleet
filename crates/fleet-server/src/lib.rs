@@ -62,6 +62,22 @@ fn named(error: String) -> String {
     format!("data_dir: {error}")
 }
 
+/// Locks the `data_dir` `config` names, where it names one, so that no second Server uses it
+/// (SRV-one-server-per-data-dir). The Server takes it before it opens its [`Records`].
+///
+/// # Errors
+/// Returns an error naming the directory when another process holds it, or when it cannot be
+/// locked.
+pub fn lock_data_dir(
+    config: &config::ServerConfig,
+) -> Result<Option<stores::fs::DataDirLock>, String> {
+    config
+        .data_dir()
+        .map(stores::fs::DataDirLock::exclusive)
+        .transpose()
+        .map_err(named)
+}
+
 /// Where the Server keeps its records (SRV-state-stores-contract-pair §1): files under `data_dir`, or one
 /// PostgreSQL database. The composition root asks it for each port's adapter, so the rest of the
 /// Server names the ports alone.

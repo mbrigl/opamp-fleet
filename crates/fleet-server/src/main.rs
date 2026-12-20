@@ -699,6 +699,16 @@ async fn serve() {
     } else {
         None
     };
+    // The data directory is this process's alone until it ends, whatever still writes there while
+    // it shuts down: the lock is never given back, and the operating system takes it
+    // (SRV-one-server-per-data-dir §1).
+    match fleet_server::lock_data_dir(&config) {
+        Ok(lock) => std::mem::forget(lock),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
     // Where the records live (SRV-state-stores-contract-pair): the data directory, its layout created owner-only and
     // checked before any store opens (SRV-state-stores-contract-pair), and with PostgreSQL the database, its lock taken
     // and its schema applied. Its startup sweep marks what it deletes under the lease the instance

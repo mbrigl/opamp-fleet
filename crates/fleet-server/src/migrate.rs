@@ -67,19 +67,28 @@ impl Report {
 /// `data_dir`.
 ///
 /// # Errors
-/// Returns an error — and writes nothing — when `config_dir` is not a directory or `data_dir` is
-/// not empty, and an error naming the path when the new `data_dir` cannot be written.
+/// Returns an error — and writes nothing — when `config_dir` is not a directory, or `data_dir` is
+/// not empty or is held by another process, and an error naming the path when the new `data_dir`
+/// cannot be written.
 pub fn run(config_dir: &Path, packages_dir: &Path, data_dir: &Path) -> Result<Report, String> {
     if !config_dir.is_dir() {
         return Err(format!("{} is not a directory", config_dir.display()));
     }
-    if std::fs::read_dir(data_dir).is_ok_and(|mut entries| entries.next().is_some()) {
-        return Err(format!(
+    let refuse_unless_empty = || {
+        if fs::is_empty(data_dir)? {
+            return Ok(());
+        }
+        Err(format!(
             "{} is not empty — the migration writes into a new data directory only, so nothing \
              already there is overwritten",
             data_dir.display()
-        ));
-    }
+        ))
+    };
+    // Before the lock, so that a directory named by mistake is left as it is, and again under it,
+    // since another process may have written there meanwhile (SRV-one-server-per-data-dir §5).
+    refuse_unless_empty()?;
+    let _lock = fs::DataDirLock::exclusive(data_dir)?;
+    refuse_unless_empty()?;
     fs::open_data_dir(data_dir, true)?;
     let mut report = Report::default();
     carry_register(config_dir, data_dir, &mut report)?;
@@ -1412,5 +1421,23 @@ mod tests {
         assert!(ledger.hosts["h1"].instance_uids.contains(&old.released));
         let bootstrap_store = fs::FsBootstrapStore::open(&data_dir).expect("open");
         assert_eq!(bootstrap_store.load().expect("load").len(), 1);
+    }
+
+    /// A `data_dir` that holds `server.lock` alone counts as empty, and one another process holds
+    /// is refused before anything is written.
+    /// Verifies: SRV-one-server-per-data-dir
+    #[test]
+    fn a_migration_takes_the_lock_of_an_empty_data_dir() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (old, data_dir) = (dir.path().join("old"), dir.path().join("data"));
+        std::fs::create_dir(&old).expect("old");
+        let held = fs::DataDirLock::exclusive(&data_dir).expect("lock");
+        let err = run(&old, &old, &data_dir).expect_err("another process holds it");
+        assert!(err.contains("held by another process"), "{err}");
+        assert!(fs::is_empty(&data_dir).expect("read"), "nothing is written");
+        drop(held);
+        let report = run(&old, &old, &data_dir).expect("server.lock alone is empty");
+        assert!(!report.trust_failed, "{:?}", report.lines);
+        assert!(data_dir.join(fs::LOCK).is_file());
     }
 }

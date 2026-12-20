@@ -19,6 +19,19 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A Server locks its `data_dir`, and a second one on the same directory fails its start**
+  ([SRV-one-server-per-data-dir](docs/adr/SRV-one-server-per-data-dir.md)). Two Servers on one
+  directory undid each other's revocations and broke the audit record. The lock is on a new file,
+  `data_dir/server.lock`, and ends with the process. `server migrate`, `server migrate-to-postgres`
+  and `server blobs-to-s3` take it too, and fail beside a running Server. **What to do:**
+  - Stop the old Server before the new one starts. The Server you update from takes no lock, so the
+    new one does not notice it. Set an orchestrator to stop the old container before it starts the
+    new one.
+  - Before you go back to an earlier release, stop the Server and delete `data_dir/server.lock`:
+    an earlier release refuses the file.
+  - A `data_dir` on a filesystem without locks no longer works; move it to one that has them
+    ([One Server per data directory](docs/manual/server.md#one-server-per-data-directory)).
+
 - **The 7z reader takes up `sevenz-rust2` 0.28**
   ([PKG-signed-packages-and-delivery §54](docs/adr/PKG-signed-packages-and-delivery.md)). It checks
   the CRC that 7-Zip and earlier releases of `opamp-fleetctl` store for an encrypted header, so a

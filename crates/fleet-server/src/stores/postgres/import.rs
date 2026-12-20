@@ -9,10 +9,12 @@
 //! `data_dir`, and the blobs the Package entries reference are uploaded into the bucket. The audit
 //! record is not copied: the old `audit/` stays as the closed archive, and the `seq` and the hash
 //! of its last entry are recorded for the first chain the database opens to name as its
-//! predecessor. Then the schema and every record are written in one transaction, so a copy that fails leaves the
-//! database without the Server's tables, and the new `data_dir` as empty as it was. The old
-//! `data_dir` is only read — no directory created, no mode changed, no file removed: it stays as
-//! the backup. Moving records back from PostgreSQL to files is not provided.
+//! predecessor. Then the schema and every record are written in one transaction, so a copy that
+//! fails leaves the database without the Server's tables, and the new `data_dir` empty but for its
+//! `server.lock` (SRV-one-server-per-data-dir §5). The old `data_dir` is locked against a running
+//! Server where it holds a `server.lock`, and only read — no directory created, no mode changed, no
+//! file removed: it stays as the backup. Moving records back from PostgreSQL to files is not
+//! provided.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -193,6 +195,7 @@ pub(crate) fn run_in(
     if !from.is_dir() {
         return Err(format!("{} is not a data directory", from.display()));
     }
+    let _read = fs::DataDirLock::shared(from)?;
     let to = match blobs {
         Blobs::Files(to) => to,
         Blobs::Bucket(bucket) => {
@@ -201,37 +204,35 @@ pub(crate) fn run_in(
             return copy(from, Target::Bucket(&store, bucket), &database);
         }
     };
-    let existed = to.exists();
-    if existed {
-        let empty = std::fs::read_dir(to)
-            .map_err(|e| format!("cannot read {}: {e}", to.display()))?
-            .next()
-            .is_none();
-        if !empty {
-            return Err(format!(
-                "{} is not empty — name a new, empty directory as --data-dir",
-                to.display()
-            ));
+    let refuse_unless_empty = || {
+        if fs::is_empty(to)? {
+            return Ok(());
         }
-    }
+        Err(format!(
+            "{} is not empty — name a new, empty directory as --data-dir",
+            to.display()
+        ))
+    };
+    refuse_unless_empty()?;
     let database = checked(config, schema)?;
+    // Checked again under the lock, since another process may have written there meanwhile
+    // (SRV-one-server-per-data-dir §5).
+    let _written = fs::DataDirLock::exclusive(to)?;
+    refuse_unless_empty()?;
     let copied = copy(from, Target::Dir(to), &database);
     if copied.is_err() {
-        // `to` was empty or absent, so whatever is in it now is this copy's.
-        let _ = if existed {
-            std::fs::read_dir(to).map(|entries| {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    let _ = if path.is_dir() {
-                        std::fs::remove_dir_all(&path)
-                    } else {
-                        std::fs::remove_file(&path)
-                    };
-                }
-            })
-        } else {
-            std::fs::remove_dir_all(to)
-        };
+        // `to` was empty when it was locked, so whatever is in it now is this copy's. The lock's
+        // file stays: another process may have opened it already.
+        for entry in std::fs::read_dir(to).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let _ = if entry.file_name() == fs::LOCK {
+                Ok(())
+            } else if path.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            };
+        }
     }
     copied
 }
@@ -392,6 +393,7 @@ pub(crate) fn blobs_to_s3_in(
     sweep_wait: std::time::Duration,
     open: &dyn Fn(&S3BlobsConfig) -> Result<crate::stores::s3::S3BlobStore, String>,
 ) -> Result<Report, String> {
+    let _read = fs::DataDirLock::shared(data_dir)?;
     let blobs = data_dir.join(fs::BLOBS);
     if !blobs.is_dir() {
         return Err(format!(
@@ -1321,11 +1323,11 @@ mod tests {
         assert!(!new.exists(), "no new data_dir");
     }
 
-    /// A copy that fails part-way through its transaction leaves the database without the
-    /// Server's tables and the new `data_dir` empty. The failure is an object in the way of the
-    /// schema's last table — no table, so the copy starts, and the first tables are created before
-    /// the statement fails.
-    /// Verifies: SRV-state-stores-contract-pair
+    /// A copy that fails part-way through its transaction leaves the database without the Server's
+    /// tables and the new `data_dir` empty but for `server.lock`, and runs again. The failure is an
+    /// object in the way of the schema's last table — no table, so the copy starts, and the first
+    /// tables are created before the statement fails.
+    /// Verifies: SRV-state-stores-contract-pair, SRV-one-server-per-data-dir
     #[test]
     fn a_copy_that_fails_leaves_the_database_without_the_servers_tables() {
         let Some(test) = TestDatabase::named() else {
@@ -1336,6 +1338,12 @@ mod tests {
         fixture(&old);
         test.sql("CREATE TYPE enrolment_requests AS (id text)");
         let new = dir.path().join("new");
+        // A new data_dir another process holds is refused, and nothing is removed there.
+        let held = fs::DataDirLock::exclusive(&new).expect("lock");
+        let err = run_in(&old, Blobs::Files(&new), &test.config(), Some(&test.schema))
+            .expect_err("another process holds it");
+        assert!(err.contains("held by another process"), "{err}");
+        drop(held);
         let err = run_in(&old, Blobs::Files(&new), &test.config(), Some(&test.schema))
             .expect_err("the last table cannot be created");
         assert!(
@@ -1353,7 +1361,16 @@ mod tests {
         )
         .expect("connect");
         assert!(database.server_tables().expect("tables").is_empty());
-        assert!(!new.exists(), "the new data_dir is left as it was: absent");
+        let left: Vec<_> = std::fs::read_dir(&new)
+            .expect("the new data_dir")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(left, [fs::LOCK], "nothing of the copy is left");
+        // What is left counts as empty (SRV-one-server-per-data-dir §2).
+        test.sql("DROP TYPE enrolment_requests");
+        drop(database);
+        run_in(&old, Blobs::Files(&new), &test.config(), Some(&test.schema))
+            .expect("the copy runs again into the same data_dir");
     }
 
     /// After a move from files, the first chain the database opens names the archive's last entry

@@ -387,7 +387,9 @@ nowhere and the test does not exempt it.
   floor the operator signed per Agent type
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); `LedgerStore`
   in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`, which also
-  opens the data directory and refuses anything its layout does not name; the Agent records' is
+  opens the data directory and refuses anything its layout does not name, and locks it
+  (`stores::fs::DataDirLock`): the Server for its whole run, the offline commands for theirs
+  ([SRV-one-server-per-data-dir](adr/SRV-one-server-per-data-dir.md)); the Agent records' is
   `stores::fs::agents`. With `[database] store = "postgres"` every port but the blob port has its
   PostgreSQL adapter in `postgres` instead (`stores::postgres::agents`, with the query of a page in
   `stores::postgres::agent_page`, `configs`, `deployments`, `packages`, `ledger`, `bootstrap`,
@@ -1057,10 +1059,13 @@ inside), `hosts/`,
 `certificates/` (the register), `revocations.json`, `bootstrap/`, `enrolment.json` (the window and
 its queue), `enrolment-tokens.json` (the enrolment tokens, by the hashes of their secrets),
 `package-floors.json` (the floor of each Agent type) and `audit/`
-([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
+([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)). Beside them stands
+`server.lock`, no record: the running Server holds the lock on it, and a second Server on the same
+`data_dir` fails its start
+([SRV-one-server-per-data-dir](adr/SRV-one-server-per-data-dir.md)).
 With `[database] store = "postgres"` the records are rows of one PostgreSQL database instead, and
-`data_dir` keeps, with the filesystem blob store, `blobs/` and an archived `audit/`; with the blobs
-in S3 too there is no `data_dir`, and an instance keeps nothing on its disk
+`data_dir` keeps, with the filesystem blob store, `blobs/`, `server.lock` and an archived `audit/`;
+with the blobs in S3 too there is no `data_dir`, and an instance keeps nothing on its disk
 ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
 On files the Server loads every record at startup and answers from memory; on PostgreSQL an
 instance holds only the Agents connected to it, each read at its first report, and the Operator
