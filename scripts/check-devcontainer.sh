@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Dev Container check for this repository (NUC-container-hides-host-daemon).
+# Dev Container check for this repository (NUC-container-hides-host-daemon, NUC-hooks-run-nuc §4).
 #
 # NUC-container-hides-host-daemon keeps the host daemon out of a Dev Container's reach, locks its
 # Features, and mounts each project under a path of its own. A tree without .devcontainer/ has no
@@ -21,6 +21,13 @@
 #      inside the 'remote.extensionKind' object). A tree without .vscode/ is not checked for it.
 #   §5 Mount path: 'workspaceFolder' and the target of 'workspaceMount', where the file sets them,
 #      are '/workspaces/${localWorkspaceFolderBasename}', the default of Dev Containers.
+#   nuc: devcontainer.json adds the Feature ghcr.io/hivevm/features/nuc, which installs the nuc the
+#      git hooks hand their work to; without it they run no check and only guard main
+#      (NUC-hooks-run-nuc §4, §7). §3 holds its tag and its lock as any Feature's. Where nuc.toml
+#      names a minimum X.Y.Z (NUC-hooks-run-nuc §3), the version the lock pins for the Feature,
+#      which names the release of nuc it installs, is an X.Y.Z no older than that minimum: a
+#      container rebuilt from a lock behind it installs a nuc every hook refuses. nuc.toml is read
+#      as scripts/check-hooks.sh reads it (scripts/lib/pin.sh).
 #   §6 Git settings: the postStartCommand of devcontainer.json runs 'git config core.hooksPath
 #      .githooks', 'git config merge.ff false', 'git config pull.ff only', and 'git config
 #      merge.adr-index.driver' with the driver's command as CONTRIBUTING.md writes it. The value is
@@ -34,6 +41,9 @@
 # depth over the text split at braces and commas, so a block written on one line reads the same
 # as one written out. The files are small and hand-written, and no JSON parser is guaranteed on
 # PATH.
+# A file of the three that is no JSON fails on that alone, and the rules that read it say nothing:
+# it holds an object at its root, closes every string and bracket by its own kind, and holds
+# nothing after the object but blanks and comments. The commas, colons, and values are not read.
 #
 # Pure bash + coreutils/grep/awk. Usage:
 #     scripts/check-devcontainer.sh [--root <dir>]
@@ -49,6 +59,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check.sh"
 
+# shellcheck source-path=SCRIPTDIR source=lib/pin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pin.sh"
+
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
 usage="scripts/check-devcontainer.sh [--root <dir>]"
@@ -60,6 +73,47 @@ SETTINGS=".vscode/settings.json"
 
 # uncommented <file> — the file without its full-line '//' comments.
 uncommented() { grep -vE '^[[:space:]]*//' "$1"; }
+
+# readable <file> — true if the file is one object of JSON with comments: an object at its root,
+# every string and bracket closed by its own kind, and nothing after it but blanks and comments.
+# Strings are skipped with their escapes, and '//' and '/* */' comments outside them; the commas,
+# colons, and values between the brackets are not read.
+# A byte-order mark that starts the file is skipped, as a parser of JSON may skip it.
+readable() {
+  LC_ALL=C awk '
+    NR == 1 && substr($0, 1, 3) == "\357\273\277" { $0 = substr($0, 4) }
+    { text = text $0 "\n" }
+    END {
+      n = length(text)
+      for (i = 1; i <= n; i++) {
+        c = substr(text, i, 1)
+        if (in_string) {
+          if (c == "\\") i++
+          else if (c == "\"") in_string = 0
+          continue
+        }
+        if (c == "/" && substr(text, i + 1, 1) == "/") {
+          while (i <= n && substr(text, i, 1) != "\n") i++
+          continue
+        }
+        if (c == "/" && substr(text, i + 1, 1) == "*") {
+          end = index(substr(text, i + 2), "*/")
+          if (!end) exit 1
+          i += end + 2
+          continue
+        }
+        if (c ~ /[[:space:]]/) continue
+        if (closed || (!depth && c != "{")) exit 1
+        if (c == "\"") in_string = 1
+        else if (c == "{" || c == "[") open[++depth] = c
+        else if (c == "}" || c == "]") {
+          if (open[depth--] != (c == "}" ? "{" : "[")) exit 1
+          if (!depth) closed = 1
+        }
+      }
+      exit !closed
+    }' "$1"
+}
 
 # feature_ids <file> — the keys directly inside the "features" object, one per line.
 feature_ids() {
@@ -113,13 +167,33 @@ top_level_value() {
     }'
 }
 
-features=()
+# locked_entry <lock> <feature id> — the text inside the braces of the Feature's entry in the lock,
+# its lines joined; nothing where the lock has no entry for it. The entry is the quoted id that a
+# colon and an opening brace follow, so the id named as a value, as in a 'dependsOn' list, is
+# skipped. An entry of the lock holds no object of its own, so its first closing brace ends it.
+locked_entry() {
+  uncommented "$1" | tr '\n' ' ' | awk -v key="\"$2\"" '{
+    rest = $0
+    while ((i = index(rest, key))) {
+      rest = substr(rest, i + length(key))
+      if (rest ~ /^[[:space:]]*:[[:space:]]*\{/) {
+        from = index(rest, "{"); to = index(rest, "}")
+        if (to > from) print substr(rest, from + 1, to - from - 1)
+        exit
+      }
+    }
+  }'
+}
+
+features=() locked=()
 if [[ ! -d "$ROOT/.devcontainer" ]]; then
   echo "Dev Container check passed: no .devcontainer/, so nothing binds (NUC-container-hides-host-daemon §1). [devcontainer/check:unbound]"
   exit 0
 fi
 if [[ ! -f "$ROOT/$CONFIG" ]]; then
   add_error "$CONFIG: not found — a .devcontainer/ without its definition (NUC-container-hides-host-daemon §1) [devcontainer/definition:absent]"
+elif ! readable "$ROOT/$CONFIG"; then
+  add_error "$CONFIG: is no JSON — an object at its root, every string and bracket closed by its own kind; repair it, so that the clauses of the decision can be read from it (NUC-container-hides-host-daemon §1) [devcontainer/definition:unreadable]"
 else
   # §2 Socket.
   if grep -qE 'docker\.sock|/var/run/docker' <<< "$(uncommented "$ROOT/$CONFIG")"; then
@@ -139,6 +213,8 @@ else
   # §3 Lock.
   if [[ ! -f "$ROOT/$LOCK" ]]; then
     add_error "$LOCK: not found — the lock is committed so that the same commit yields the same Features (NUC-container-hides-host-daemon §3) [devcontainer/lock:absent]"
+  elif ! readable "$ROOT/$LOCK"; then
+    add_error "$LOCK: is no JSON — an object at its root, every string and bracket closed by its own kind; regenerate the lock (rebuild the container) (NUC-container-hides-host-daemon §3) [devcontainer/lock:unreadable]"
   else
     mapfile -t locked < <(feature_ids "$ROOT/$LOCK")
     for id in "${features[@]}"; do
@@ -149,6 +225,29 @@ else
       _contains "$id" "${features[@]}" \
         || add_error "$LOCK: lists Feature '$id', which $CONFIG no longer adds — the lock was not regenerated (NUC-container-hides-host-daemon §3) [devcontainer/lock:stale]"
     done
+  fi
+
+  # NUC-hooks-run-nuc §4: the nuc Feature, on any tag; §3 above holds the tag.
+  nuc_id=""
+  for id in "${features[@]}"; do
+    [[ "$id" == ghcr.io/hivevm/features/nuc || "$id" == ghcr.io/hivevm/features/nuc:* ]] && nuc_id="$id"
+  done
+  [[ -n "$nuc_id" ]] \
+    || add_error "$CONFIG: adds no Feature 'ghcr.io/hivevm/features/nuc' — the git hooks hand their work to nuc, and without it they run no check and only guard main (NUC-hooks-run-nuc §4, §7) [devcontainer/nuc:absent]"
+
+  # NUC-hooks-run-nuc §3, §4: the version the lock pins for the nuc Feature names the release of
+  # nuc it installs, and is no older than the minimum of nuc.toml. Without a nuc.toml or a minimum
+  # X.Y.Z, scripts/check-hooks.sh fails and this rule says nothing; a lock without the entry fails
+  # §3 above.
+  minimum="$(nuc_minimum "$ROOT")"
+  if [[ -n "$nuc_id" && "$minimum" =~ $NUC_VERSION_RE ]] && _contains "$nuc_id" "${locked[@]}"; then
+    version="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' \
+      <<< "$(locked_entry "$ROOT/$LOCK" "$nuc_id")")"
+    if [[ ! "$version" =~ $NUC_VERSION_RE ]]; then
+      add_error "$LOCK: its entry for '$nuc_id' names no version X.Y.Z — the version names the release of nuc the Feature installs, which the minimum of nuc.toml bounds; regenerate the lock (NUC-hooks-run-nuc §3, §4) [devcontainer/nuc:unversioned]"
+    elif version_older "$version" "$minimum"; then
+      add_error "$LOCK: pins the nuc Feature at $version, older than the minimum $minimum of nuc.toml — a container rebuilt from it installs a nuc every hook refuses; move the lock with the minimum (NUC-hooks-run-nuc §3, §4) [devcontainer/nuc:outdated]"
+    fi
   fi
 
   # §6 Git settings: the text from the postStartCommand key to the next top-level key, its
@@ -183,6 +282,8 @@ fi
 # first closing brace.
 if [[ -d "$ROOT/.vscode" && ! -f "$ROOT/$SETTINGS" ]]; then
   add_error "$SETTINGS: not found — it pins the container-management extension to the host side (NUC-container-hides-host-daemon §4) [devcontainer/settings:absent]"
+elif [[ -d "$ROOT/.vscode" ]] && ! readable "$ROOT/$SETTINGS"; then
+  add_error "$SETTINGS: is no JSON — an object at its root, every string and bracket closed by its own kind; repair it, so that the pin of the container-management extension can be read (NUC-container-hides-host-daemon §4) [devcontainer/settings:unreadable]"
 elif [[ -d "$ROOT/.vscode" ]] && ! grep -qE '"remote\.extensionKind":\{[^}]*"ms-azuretools\.vscode-containers":\["ui"\]' \
        <<< "$(uncommented "$ROOT/$SETTINGS" | tr -d ' \t\n')"; then
   add_error "$SETTINGS: does not pin 'ms-azuretools.vscode-containers' to [\"ui\"] under 'remote.extensionKind' — without it the extension runs in the container and asks for the socket (NUC-container-hides-host-daemon §4) [devcontainer/settings:unpinned]"

@@ -26,6 +26,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-store.sh [--root <dir>] s3|postgres"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
@@ -103,6 +105,7 @@ if [[ "$1" == "postgres" ]]; then
 fi
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
+enter_build alone
 if [[ "$1" == "s3" ]]; then
   cargo test -p fleet-server-ha --lib --locked s3:: -- --nocapture 2>&1 | tee "$log"
 else

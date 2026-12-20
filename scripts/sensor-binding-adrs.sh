@@ -19,6 +19,12 @@
 # where the ADR governs a part of it. It reports and never fails, so that the implementing
 # session and the reviewer of AGENTS.md section 5 start from the same list.
 #
+# Whatever paths the run asks about, it also lists, of each proposed ADR with a Supersedes field,
+# each path of a predecessor's Applies to that the ADR does not name, itself or by a directory
+# above it: the reviewer judges each drop. An accepted ADR's drops were judged at its proposal.
+# The field names a predecessor linked, bare, or as the target of a link of other text. Paths are
+# compared, not the rule keys before them.
+#
 # Pure bash + git. Usage:
 #     scripts/sensor-binding-adrs.sh [--root <dir>] [--sections]
 #                                    {[--path <path>]... | [base [head]]}
@@ -27,10 +33,10 @@
 # record (AGENTS.md section 2): of each ADR listed its header and the sections ADR_RULE_SECTIONS of
 # scripts/lib/adr.sh names, so that no session opens a whole ADR for them, and the Applies to of
 # every other ADR in force that paths alone do not decide, the 'NUC-' ones of the base included,
-# read from its file for the session to match by its prose: an item of it, split at commas and
-# 'and', that is not one path in backticks. Each --path names a path the work is about to touch,
-# for a session that has changed nothing yet; the paths stand in for the change, and the ADRs are
-# read as the working tree has them. A named directory also binds an ADR that names a path under
+# read from its file whole, where it holds prose, as has_prose below says, for the session to
+# match by their words. Each --path names a path the work is about to touch, for a session that
+# has changed nothing yet; the paths stand in for the change, and the ADRs are read as the working
+# tree has them. A named directory also binds an ADR that names a path under
 # it. With --path, a base or head given as well exits 2. Without a base, the merge base of head
 # with origin/main (else main) is used; CI passes the pull request's base. A base of zeros, which
 # a push event reports for a new branch, counts as none. Without a head, the change is the working
@@ -116,9 +122,74 @@ adr_list() {
   fi
 }
 
-# finish — print what --sections asks for, and end. Reads 'files', the ADRs listed.
+# drops — the drops of the header's second paragraph: each path of a predecessor's Applies to that
+# a proposed successor names neither itself nor by a directory above it.
+drops() {
+  local file text id p o applies own=() named_by out=()
+  local -A cited=()
+  # The categories of the index as the change has it, which adr_refs reads identifiers by.
+  adr_categories <(show docs/adr/README.md 2>/dev/null)
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    text="$(show "$file")"
+    [[ "$(adr_field_line - Status <<< "$text")" == *"🟡"* ]] || continue
+    # Each identifier of the field and its continuation lines, read as every script reads it.
+    adr_refs "$(adr_field_block - Supersedes <<< "$text")"
+    ((${#REFS[@]})) || continue
+    own=()
+    while IFS=$'\t' read -r p _; do own+=("$p"); done \
+      < <(adr_rule_paths "$(adr_field_line - 'Applies to' <<< "$text")")
+    cited=()
+    for id in "${REFS[@]}"; do
+      [[ -v cited["$id"] ]] && continue
+      cited["$id"]=1
+      applies="$(adr_field_line - 'Applies to' <<< "$(show "docs/adr/$id.md" 2>/dev/null)")"
+      while IFS=$'\t' read -r p _; do
+        [[ -n "$p" ]] || continue
+        named_by=0
+        for o in "${own[@]}"; do [[ "$p" == "$o" || "$p" == "$o/"* ]] && named_by=1; done
+        ((named_by)) && continue
+        # The path as the predecessor writes it, a directory with its slash.
+        [[ "$applies" == *"\`$p/\`"* ]] && p+=/
+        out+=("$p — in the Applies to of $id, not of its successor $(adr_id "$file")")
+      done < <(adr_rule_paths "$applies")
+    done
+  done < <(successors)
+  ((${#out[@]})) || return 0
+  echo
+  echo "Paths a proposed ADR drops from the Applies to of an ADR it supersedes; judge each drop:"
+  printf '  - %s\n' "${out[@]}"
+}
+
+# successors — the ADR files as the change has them that carry a Supersedes field, found by one
+# grep, so that each ADR is not read twice.
+successors() {
+  if ((worktree)); then
+    adr_list | xargs -r grep -lE "${ADR_ITEM_RE}Supersedes:[*][*]" 2>/dev/null
+  else
+    local line
+    while IFS= read -r line; do
+      line="${line#"$head":}"
+      [[ "$line" =~ ^docs/adr/$ADR_FILE_RE$ ]] && printf '%s\n' "$line"
+    done < <(git grep -lE "${ADR_ITEM_RE}Supersedes:[*][*]" "$head" -- docs/adr/)
+  fi
+}
+
+# has_prose <applies> — whether an Applies to holds a word outside its tokens in backticks and the
+# separators of a list, so that no path alone decides it and a session reads it whole.
+# shellcheck disable=SC2016  # the backticks are Markdown to match, not a command substitution
+has_prose() {
+  local w
+  local -a words
+  read -r -a words <<< "$(sed -E 's/`[^`]*`/ /g; s/,/ /g' <<< "$1")"
+  for w in "${words[@]}"; do [[ "$w" == and || "$w" == or ]] || return 0; done
+  return 1
+}
+
+# finish — print the drops and what --sections asks for, and end. Reads 'files', the ADRs listed.
 files=()
 finish() {
+  drops
   if ((sections)); then
     local file text listed=" " applies status rows=0 prose=() parts part banner="the header"
     # The banner of an ADR names what is printed of it: its header and ADR_RULE_SECTIONS.
@@ -127,7 +198,6 @@ finish() {
       [[ "$part" == "${parts[-1]}" ]] && banner+=", and the $part" || banner+=", the $part"
     done
     listed+="${files[*]} "
-    # shellcheck disable=SC2016  # the backticks are Markdown to match, not a command substitution
     while IFS= read -r file; do
       [[ -n "$file" ]] || continue
       text="$(show "$file")"
@@ -137,9 +207,8 @@ finish() {
       [[ "$listed" == *" $file "* ]] && continue
       adr_field_value "$(adr_field_line - 'Applies to' <<< "$text")" 'Applies to'
       applies="${ADR_VALUE#"${ADR_VALUE%%[![:space:]]*}"}"
-      grep -qvE '^[[:space:]]*`[^`[:space:]]+`[[:space:]]*$' \
-        <<< "$(sed -E 's/, and /\n/g; s/ and /\n/g; s/, /\n/g' <<< "$applies")" \
-        && prose+=("$(adr_id "$file"): $applies")
+      has_prose "$applies" || applies=""
+      [[ -n "$applies" ]] && prose+=("$(adr_id "$file"): $applies")
     done < <(adr_list)
     echo
     if ((rows == 0)); then

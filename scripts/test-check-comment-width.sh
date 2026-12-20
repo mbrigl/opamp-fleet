@@ -12,10 +12,9 @@
 # stood before, a rename or a move carries over, or an edit in place keeps, pass. With --worktree,
 # as the pre-commit hook runs it, a wide comment staged or only written, in a file new or not,
 # fails, and one already committed on the branch too. Last, base and head the same commit, an
-# argument the check does not read, and the lines of scripts/check-all.sh and
-# .github/workflows/checks.yml that run it.
+# argument the check does not read, and the lines of scripts/check-all.sh that run it.
 #
-# Inputs: scripts/check-comment-width.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
+# Inputs: scripts/check-comment-width.sh scripts/lib/ scripts/check-all.sh
 #
 # Usage:
 #     scripts/test-check-comment-width.sh
@@ -226,15 +225,12 @@ d="$(repo extra-argument)"
 out="$(bash "$CHECK" --root "$d" base HEAD extra 2>&1)"; rc=$?
 check "an argument the check does not read exits 2" test "$rc" -eq 2
 
-check "check-all.sh runs the check" \
-  grep -qx -- 'run "Comment width" scripts/check-comment-width.sh' "$ROOT/scripts/check-all.sh"
+# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
+check "check-all.sh runs the check, with the base CI hands it" \
+  grep -qxF -- 'run "Comment width" scripts/check-comment-width.sh "${range_base[@]}"' "$ROOT/scripts/check-all.sh"
 check "check-all.sh runs the self-test" \
   grep -qx -- 'run "Comment width self-test" scripts/test-check-comment-width.sh' \
   "$ROOT/scripts/check-all.sh"
-# shellcheck disable=SC2016 # the step's "$BASE" is the text the workflow holds, not expanded here
-check "checks.yml runs the check against the base" \
-  grep -qx -- '        run: bash scripts/check-comment-width.sh "$BASE"' \
-  "$ROOT/.github/workflows/checks.yml"
 
 # --- summary ---------------------------------------------------------------------------------
 

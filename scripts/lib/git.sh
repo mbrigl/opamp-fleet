@@ -42,3 +42,36 @@ resolve_change() {
 # empty, else at the commit <head> names. Fails as cat or git show fails, for a file the change
 # does not have.
 change_file() { if [[ -z "$1" ]]; then cat -- "$2"; else git show "$1:$2"; fi; }
+
+# find_handoff <base> <head> — the hand-off commit of the range (AGENTS.md, section 5) and the
+# newest one passed over, '<hand-off> <passed over>', '-' for none. The hand-off is the newest
+# commit of <base>..<head> with a 'Reviewed-tree:' or 'Reviewed-base:' trailer whose
+# Reviewed-base is the merge base of the two, or is no hash. One with another base is passed
+# over: a ticket's hand-off on a feat/ branch names the feat/ branch it was reviewed against.
+find_handoff() {
+  local merge c at other=-
+  merge="$(git merge-base "$2" "$1")"
+  while IFS= read -r c; do
+    at="$(git log -1 --format='%(trailers:key=Reviewed-base,valueonly,separator=%x0A)' "$c" \
+      | sed -n '1{s/[[:space:]`]//g;p;}')"
+    [[ -n "$at$(git log -1 --format='%(trailers:key=Reviewed-tree,valueonly)' "$c")" ]] || continue
+    if [[ "${at,,}" =~ ^[0-9a-f]{7,40}$ && "$merge" != "${at,,}"* ]]; then
+      [[ "$other" != - ]] || other="$c"
+      continue
+    fi
+    echo "$c $other"
+    return 0
+  done < <(git rev-list --no-merges "$1..$2")
+  echo "- $other"
+}
+
+# merge_name <subject> — how a sensor names a merge by its subject: '#<n> <branch>' where the
+# subject is GitHub's, 'Merge pull request #<n> from <owner>/<branch>', else the subject itself.
+# Any host's merge commit counts; only GitHub's subject carries a number to read.
+merge_name() {
+  if [[ "$1" =~ ^Merge\ pull\ request\ \#([0-9]+)\ from\ [^/]+/(.+)$ ]]; then
+    echo "#${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+  else
+    echo "$1"
+  fi
+}

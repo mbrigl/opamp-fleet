@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-repo-settings.sh.
+# Self-test of scripts/host/github/sensor-repo-settings.sh.
 #
 # The sensor reads GitHub through gh; here a stand-in named by GH answers instead, with the lines
 # gh's --jq would print for each endpoint, kept in a fixture directory. Each case writes those
@@ -10,17 +10,17 @@
 # the --jq expressions make of GitHub's JSON is not run here, since it needs gh; that is review.
 #
 # Verifies: NUC-main-only-via-pr NUC-checks-are-bash
-# Inputs: scripts/sensor-repo-settings.sh scripts/lib/
+# Inputs: scripts/host/github/sensor-repo-settings.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-sensor-repo-settings.sh
+#     scripts/host/github/test-sensor-repo-settings.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-repo-settings.sh"
+# shellcheck source-path=SCRIPTDIR source=../../lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/selftest.sh"
+SENSOR="$ROOT/scripts/host/github/sensor-repo-settings.sh"
 
 # The stand-in for gh: 'repo view' prints the repository, 'api <path>' the fixture file of that
 # path, and fails where there is none, as gh does on an error.

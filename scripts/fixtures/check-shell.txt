@@ -11,7 +11,8 @@
 # reason word, and holds each subject, in that order and with no ASCII letter, digit, hyphen,
 # or underscore beside it; the rest of its wording is free.
 #
-# A line that starts with '#' is a comment, not a case. The subjects are looked for in the part of
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is no case stops the self-test and names the line. The subjects are looked for in the part of
 # the line before its key, so that none holds by the key alone. A field may start with '!': it then
 # holds where no line that ends in '[<key>]' holds the subjects in their order.
 #
@@ -63,6 +64,12 @@ pass | - | a skill script that sources the bash floor stops below bash 4.4 | scr
 fail | shell/bash-floor:silent @ .agents/skills/x/run.sh | a skill script whose floor does not stop it | write .agents/skills/x/lib/bash.sh # shellcheck shell=bash; script .agents/skills/x/run.sh floorless
 fail | shell/bash-floor:silent @ scripts/test-build.sh | a self-test whose floor does not stop it | write scripts/lib/bash.sh # shellcheck shell=bash; script scripts/test-build.sh floor
 pass | - | a script below scripts/ is not held to the bash floor | write scripts/tools/lib/bash.sh # shellcheck shell=bash; script scripts/tools/build.sh floorless
+pass | - | a host's script that takes its root through root.sh | script scripts/host/acme/sensor-x.sh rooted
+fail | shell/root:unrooted @ scripts/host/acme/sensor-x.sh | a host's script that calls no enter_root | script scripts/host/acme/sensor-x.sh unrooted
+fail | shell/root:verbose @ scripts/host/acme/sensor-x.sh | a host's script without rest_args, which takes --verbose | script scripts/host/acme/sensor-x.sh noargs
+pass | - | a host's self-test is not held to the root | script scripts/host/acme/test-x.sh unrooted
+fail | shell/bash-floor:silent @ scripts/host/acme/test-x.sh | a host's self-test whose floor does not stop it | write scripts/lib/bash.sh # shellcheck shell=bash; script scripts/host/acme/test-x.sh floor
+pass | - | a script below a host's subdirectory is not held | script scripts/host/acme/tools/build.sh unrooted
 pass | - | an option whose branch reads a value, written with its value in the usage | script scripts/build.sh cased
 fail | shell/root:valued @ scripts/build.sh @ --path | an option whose branch reads a value, written without one in the usage | script scripts/build.sh caseless
 fail | shell/root:valued @ scripts/build.sh @ --require | an option a test reads a value after, written without one in the usage | script scripts/build.sh tested
@@ -73,6 +80,8 @@ pass | - | a flag dropped by 'set -- "${@:2}"', a positional '$2' read after | s
 pass | - | a flag test that ends in 'fi', a positional '$2' read on the line after | script scripts/build.sh fiflag
 pass | - | a script tracked executable | script scripts/build.sh rooted; mode scripts/build.sh 100755
 fail | shell/mode:exec @ scripts/build.sh @ 100644 @ NUC-checks-are-bash @ §9 | a script tracked without the executable bit | script scripts/build.sh rooted; mode scripts/build.sh 100644
+fail | shell/mode:exec @ scripts/host/x/check-x.sh @ 100644 @ NUC-checks-are-bash @ §9 | an adapter's script tracked without the executable bit | script scripts/host/x/check-x.sh rooted; mode scripts/host/x/check-x.sh 100644
+pass | - | a fixture of an adapter is data, not a script | script scripts/host/x/check-x.sh rooted; mode scripts/host/x/check-x.sh 100755; script scripts/host/x/fixtures/case.sh unrooted; mode scripts/host/x/fixtures/case.sh 100644
 pass | - | a skill script tracked executable | script .agents/skills/x/run.sh unrooted; mode .agents/skills/x/run.sh 100755
 fail | shell/mode:exec @ .agents/skills/x/run.sh @ 100644 @ NUC-checks-are-bash @ §9 | a skill script tracked without the executable bit | script .agents/skills/x/run.sh unrooted; mode .agents/skills/x/run.sh 100644
 pass | - | a library under scripts/lib/ is sourced, not run, and is not held to the mode | write scripts/lib/extra.sh # shellcheck shell=bash; mode scripts/lib/extra.sh 100644

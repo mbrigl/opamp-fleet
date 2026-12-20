@@ -10,7 +10,8 @@
 # a reason word, and holds each subject, in that order and with no ASCII letter, digit, hyphen,
 # or underscore beside it; the rest of its wording is free.
 #
-# A line that starts with '#' is a comment, not a case. The subjects are looked for in the part of
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is no case stops the self-test and names the line. The subjects are looked for in the part of
 # the line before its key, so that none holds by the key alone. A field may start with '!': it then
 # holds where no line that ends in '[<key>]' holds the subjects in their order, so a field
 # '!<key> @ <a> @ <b>' is not broken by a line that names <b> before <a>.
@@ -43,6 +44,7 @@
 #                                 Review only.
 #   mark <file> <ids>           the file, holding the one line 'Verifies: <ids>'
 #   file <file>                 the file, holding the one line 'text' and no marker
+#   text <file> <lines>         the file, holding the lines, which ' ⏎ ' separates
 #
 # A status reads '🟢 accepted', '🟡 proposed', or, for superseded:<id>, '⚪ superseded by <id>'. An id
 # is written as in scripts/fixtures/check-docs-record.txt, and so is the notation of that file's
@@ -57,6 +59,29 @@ fail | traceability/coverage:uncited @ SEC:host-socket-closed | an accepted ADR 
 fail | traceability/citations:inactive @ SEC:old-rule | a marker citing a superseded ADR | spec **G-1** — it works.; adr SEC:old-rule superseded:SEC:new-rule; adr SEC:new-rule accepted; mark tests/t.txt SEC:old-rule SEC:new-rule G-1
 fail | traceability/sensor-tests:absent @ scripts/sensor-x.sh @ scripts/test-sensor-x.sh | a sensor without its self-test | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; file scripts/sensor-x.sh; mark tests/t.txt G-1
 fail | traceability/sensor-tests:uncited @ scripts/test-sensor-x.sh @ NUC:checks-are-bash | a self-test of a sensor that cites another ADR only | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; adr SEC:host-socket-closed accepted; file scripts/sensor-x.sh; mark scripts/test-sensor-x.sh SEC:host-socket-closed G-1
+fail | traceability/sensor-tests:absent @ scripts/host/h/sensor-x.sh @ scripts/host/h/test-sensor-x.sh | a sensor of an adapter without its self-test | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; file scripts/host/h/sensor-x.sh; mark tests/t.txt G-1
+fail | traceability/sensor-tests:uncited @ scripts/host/h/test-sensor-x.sh @ NUC:checks-are-bash | a self-test of an adapter's sensor that cites another ADR only | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; adr SEC:host-socket-closed accepted; file scripts/host/h/sensor-x.sh; mark scripts/host/h/test-sensor-x.sh SEC:host-socket-closed G-1
+pass | - | a script below an adapter's directory is no sensor | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; file scripts/host/h/fixtures/sensor-x.sh; mark tests/t.txt G-1
 pass | - | a self-test of a sensor that cites the ADR on the checks and another | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; adr SEC:host-socket-closed accepted; file scripts/sensor-x.sh; mark scripts/test-sensor-x.sh SEC:host-socket-closed NUC:checks-are-bash G-1
 pass | - | a self-test without its sensor is no concern of this rule | spec **G-1** — it works.; adr NUC:checks-are-bash proposed; mark scripts/test-sensor-x.sh G-1
 fail | traceability/sensor-tests:adr @ NUC:checks-are-bash | sensors in a tree without the ADR on the checks give one error | spec **G-1** — it works.; file scripts/sensor-x.sh; file scripts/sensor-y.sh; mark tests/t.txt G-1
+
+# A marker stands on one line (NUC-decisions-cite-tests §2): one that ends in a comma or 'and',
+# with a line of identifiers only after it, behind a comment mark or none, is split, and the
+# citation on the second line would be lost unseen (#74).
+fail | traceability/citations:split @ tests/t.sh:1 | a marker that ends in a comma, continued on the next comment line | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: G-1, ⏎ # SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.sh:1 | a marker that ends in 'and', continued on the next comment line | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: G-1 and ⏎ # SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.js:1 | a split marker in comments of two slashes | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.js // Verifies: G-1, ⏎ // SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.sh:1 | a split marker whose second line lists two identifiers | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; adr SEC:other-rule-here accepted; text tests/t.sh # Verifies: G-1, ⏎ # SEC:host-socket-closed, SEC:other-rule-here
+pass | - | a marker followed by a comment line of prose that names an identifier | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: SEC:host-socket-closed G-1 ⏎ # SEC:host-socket-closed is what this test decides
+pass | - | a marker that ends in a comma, followed by a comment line of prose | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: SEC:host-socket-closed G-1, ⏎ # and a sentence that goes on
+pass | - | a marker that ends in a comma, followed by a line of code | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: SEC:host-socket-closed G-1, ⏎ check_it SEC:host-socket-closed
+pass | - | a marker on one line, followed by a comment line of identifiers | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.sh # Verifies: SEC:host-socket-closed G-1 ⏎ # SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.py:2 | a split marker in a docstring, whose second line has no comment mark | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.py """ ⏎ Verifies: G-1, ⏎     SEC:host-socket-closed ⏎ """
+fail | traceability/citations:split @ tests/t.html:1 | a split marker in an HTML comment | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.html <!-- Verifies: G-1, ⏎ SEC:host-socket-closed -->
+fail | traceability/citations:split @ tests/t.rs:1 | a split marker in inner doc comments of Rust | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.rs //! Verifies: G-1, ⏎ //! SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.sh:1 | a split marker that joins by 'and' and ends in a comma | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; adr SEC:other-rule-here accepted; text tests/t.sh # Verifies: G-1 and SEC:other-rule-here, ⏎ # SEC:host-socket-closed
+pass | - | a marker on one line that joins its identifiers by 'and' cites each | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; mark tests/t.txt G-1 and SEC:host-socket-closed
+fail | traceability/citations:split @ tests/t.html:1 | a split marker in two HTML comments, one per line | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.html <!-- Verifies: G-1, --> ⏎ <!-- SEC:host-socket-closed -->
+fail | traceability/citations:split @ tests/t.hs:1 | a split marker in a block comment of Haskell | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.hs {- Verifies: G-1, ⏎ {- SEC:host-socket-closed -}
+fail | traceability/citations:split @ tests/t.lua:1 | a split marker in a block comment of Lua | spec **G-1** — it works.; adr SEC:host-socket-closed accepted; text tests/t.lua --[[ Verifies: G-1, ⏎ --[[ SEC:host-socket-closed ]]

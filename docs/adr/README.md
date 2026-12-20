@@ -16,58 +16,23 @@ base. This section carries only the mechanics of the record;
 verifies.
 
 - **File.** Copy [`template.md`](template.md) to `<CAT>-<slug>.md` and head it
-  `# <CAT>-<slug>: <title>`, the category from the [list](#categories). The author picks the
-  identifier when creating the file, and it never changes or returns
-  ([NUC-adrs-are-named-by-category §1](NUC-adrs-are-named-by-category.md)).
+  `# <CAT>-<slug>: <title>`, the category from the [list](#categories). The identifier follows
+  [NUC-adrs-are-named-by-category §1](NUC-adrs-are-named-by-category.md).
 - **Wording.** The *Decision* and the *Enforcement* follow the writing rule of
   [`AGENTS.md` §4](../../AGENTS.md#4-working-style).
-- **Index.** The tables below list the project's ADRs, grouped by category, and no `NUC-` ADR
-  ([NUC-adrs-are-named-by-category §5](NUC-adrs-are-named-by-category.md)). They change in the same
-  commit as the ADR they describe, for additions, supersessions, and status flips alike. The status
-  is shown via the legend's bullet and the ADR's `Applies to` header is mirrored verbatim in its own
-  column. The index routes a reader from a change to the decisions that bind it, so a row says what
-  its ADR governs without the file being opened. Two tables keep what a session reads apart from
-  what it looks up: an accepted or proposed ADR sits under **Binding**, a superseded or rejected one
-  under **Superseded and rejected**, and a status flip moves the row.
-- **Identifiers are permanent once on `main`.** A normalization keeps them, and only a merged or
-  split ADR takes a new one
-  ([NUC-decisions-are-proposed-then-accepted §8](NUC-decisions-are-proposed-then-accepted.md)).
-  Between two normalizations, never rename, delete, or merge an ADR there: other ADRs, commits
-  (`Implements <CAT>-<slug>`), and code cite it. A superseded ADR keeps its file and its body. The
-  superseding ADR's `Supersedes` field names it from the proposal on; its `Status` line flips to
-  `⚪ superseded by <CAT>-<slug>` in the change where a human accepts the successor
-  ([NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md)), its index row moving
-  with it.
-- **Between normalizations, sprawl is curbed by supersession, never by editing.** One ADR may
-  supersede several whose decisions have grown into one. Its `Supersedes` field names each, and
-  each flips its status when the superseding ADR is accepted, so the set an agent reads shrinks
-  while every identifier and every body stays.
-- **A normalization restates the record**
-  ([NUC-decisions-are-proposed-then-accepted §8](NUC-decisions-are-proposed-then-accepted.md)).
-  - **Start.** The tree has no proposed ADR, no feature spec or ticket under `docs/plan/`, and
-    green checks.
-  - **Steps.** Three, in this order on one branch, each handed to the human and confirmed
-    before the next begins: the restated specification, whose `G-n` and `Q-n` run from 1; the
-    supersessions it calls for; and the restated record. The record begins once the human has
-    decided each supersession. One pull request lands them, merged by a human.
-  - **Identifiers.** An ADR restated alone keeps its identifier; a merged or split one takes a
-    new one. The `NUC-` files stay as the release brought them.
-  - **Clauses.** Every clause of an old ADR lives on in one new ADR. The hand-off of the
-    record lists each clause with the new ADR that carries it.
-  - **Header.** A new ADR keeps the status of the ADRs it restates. Its `Deciders` name all of
-    theirs, its `Date` is the latest of theirs, and it has no `Supersedes` field. In an
-    adoption, an ADR the project had accepted stays accepted. A decision found outside any
-    record enters as proposed.
-  - **Dead ADRs.** Superseded and rejected ADRs are deleted. What one of them chose, and why it
-    did not stand, becomes an entry under *Alternatives considered* in the new ADR that governs
-    its topic.
-  - **References.** Each step moves its references with a map, old to new, applied by the map
-    script of the `normalize` skill. The map stands in the hand-off and the
-    commit body, and in no document. A commit older than the normalization cites the identifiers
-    it had then.
-- **Cite only what exists.** Every citation, `<CAT>-<slug>` or a clause `<CAT>-<slug> §n`, names a
-  file already in this directory. An anticipated follow-up is described by topic ("a follow-up ADR
-  on session storage"). What counts as a citation, and its form in Markdown, is
+- **Index.** The tables below follow
+  [NUC-adrs-are-named-by-category §5](NUC-adrs-are-named-by-category.md). A row lets a reader
+  route a change to the decisions that bind it without opening the file.
+- **Supersession.** The successor's `Supersedes` field and the old ADR's status line
+  `⚪ superseded by <CAT>-<slug>` name each other, as
+  [NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md) says. One ADR that
+  supersedes several shrinks the set an agent reads, while the old files stay until a
+  normalization
+  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+- **Normalization.** The rules are
+  [NUC-decisions-are-proposed-then-accepted §8](NUC-decisions-are-proposed-then-accepted.md), and
+  the order of work is the `normalize` skill. Its map script moves the references.
+- **Citations.** What counts as a citation, and its form in Markdown, is
   [NUC-adrs-are-named-by-category §6](NUC-adrs-are-named-by-category.md).
 
 ## Index
@@ -117,7 +82,7 @@ How the project is built and shaped.
 | [DEV-design-revision-light-by-default](DEV-design-revision-light-by-default.md) | A design revision files only what prevents a product defect, and every fourth goes deep | every design revision of this project, the tickets and backlog entries it files, the `Last deep design revision` line of `docs/ARCHITECTURE.md`, and the backlog entry `docs/backlog/process-candidates-of-light-revisions.md` | 🟢 accepted |
 | [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md) | Locally, the Rust checks and the release builds run only for the crates a branch affects, and no run repeats what another run of the gate already does, while CI runs the whole workspace | `scripts/check-rust.sh` and its self-test, `scripts/check-release-build.sh` and its self-test, the libraries under `scripts/lib/` both source for the scope, the run lines of both in `scripts/check-all.sh`, the `rust` job of `.github/workflows/checks.yml`, the `release-build` job of `.github/workflows/ci.yml`, and every document that says what the local gate builds and tests | 🟢 accepted |
 | [DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md) | Tests run under one pinned cargo-nextest, timed waits need reasons, UI tests drive Chromium | the test runs of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the installs of cargo-nextest and Chromium in `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, the test commands of `README.md` (*Build, Test & Run*), `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh` with their runs in `scripts/check-all.sh` and `checks.yml`, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, every sleep and `Duration` literal a change adds to a Rust test under `crates/`, every test that runs the JavaScript of `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `[workspace.dependencies]` of `Cargo.toml` and in the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, and every document that says what the local gate needs installed | 🟢 accepted |
-| [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) | The workspace's crates are cut by concern: libraries named `hivevm-`, free of this project, with typed errors and versioned with the application, beside `fleet-core`, the programs, and an operator tool that depends on neither end | Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `scripts/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library | 🟢 accepted |
+| [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) | The workspace's crates are cut by concern: libraries named `hivevm-`, free of this project, with typed errors and versioned with the application, beside `fleet-core`, the programs, and an operator tool that depends on neither end | Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `scripts/host/github/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library | 🟢 accepted |
 | [DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md) | Both ends communicate through shared libraries: the OpAMP protocol without input or output in `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the listener and the connect in `hivevm-transport`, and the TLS in `hivevm-tls` | `crates/hivevm-opamp/` (its manifest, `build.rs` and `src/`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/` and `tests/`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs` | 🟢 accepted |
 | [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md) | The programs run on `tokio`, `tracing` and `axum`, the UI is static files in the Server, the Client is a library under a thin binary, a configuration is parsed strictly, and CI builds, tests and lints on every platform a program ships on | the runtime, the log and the HTTP stack of `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-agent/`, the bundled UI under crates/fleet-server/static/, crates/fleet-agent/src/lib.rs and main.rs, the visibility of an item in `crates/fleet-agent/`, the stubs under `crates/fleet-agent/src/bin/`, the strict parse of server.toml and supervisor.toml and of every file a binary reads at startup to restore its state, the `tokio`, `tracing` and `axum` entries of Cargo.toml, and the build, the tests and the lints of the workspace in `scripts/check-rust.sh`, `.github/workflows/checks.yml` and `.github/workflows/ci.yml` | 🟢 accepted |
 
@@ -196,7 +161,7 @@ The supply chain, the operator program, the version, and the releases.
 | ADR | Title | Applies to | Status |
 |-----|-------|------------|--------|
 | [OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md) | `Cargo.toml` decides the product's version, the internal crate's build stamps it with git's provenance, and the commit is compared nowhere | `Cargo.toml` `[workspace.package] version`, `crates/fleet-core/build.rs`, `crates/fleet-core/src/version.rs`, the `version` job of `.github/workflows/release.yml`, and every surface that states, compares or displays a version | 🟢 accepted |
-| [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md) | A third-party GitHub Action is pinned to a commit SHA with its version in a comment, a first-party one to its major tag, and Dependabot keeps both current | every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/check-action-refs.sh` and `scripts/test-check-action-refs.sh`, the `actions` job of `.github/workflows/checks.yml`, and the section *Actions in the workflows* of `SECURITY.md` | 🟢 accepted |
+| [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md) | A third-party GitHub Action is pinned to a commit SHA with its version in a comment, a first-party one to its major tag, and Dependabot keeps both current | every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/host/github/check-action-refs.sh` and `scripts/host/github/test-check-action-refs.sh`, the `actions` job of `.github/workflows/checks.yml`, and the section *Actions in the workflows* of `SECURITY.md` | 🟢 accepted |
 | [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) | Releases with Linux binaries built against an old glibc, one-line installers, attested, and the Server's two images | `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the images `ghcr.io/mbrigl/opamp-fleet-server` and `ghcr.io/mbrigl/opamp-fleet-server-ha`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the floor job of `.github/workflows/ci.yml` and the `scripts/check-glibc-floor.sh` it runs, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or an image of the Server (`README.md`, `docs/manual/`, `CHANGELOG.md`) | 🟢 accepted |
 | [OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md) | One operator program, `opamp-fleetctl`, makes the fleet's certificates and keys and repacks upstream trees | `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/program.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/hivevm-archive/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries | 🟢 accepted |
 

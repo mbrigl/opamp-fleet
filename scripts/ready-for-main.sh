@@ -14,7 +14,8 @@
 #
 # It pushes nothing and touches no pull request: it ends by naming the review again where it
 # rebased, then the push, with --force-with-lease where the branch was reworked or rebased after
-# its last push, and 'gh pr ready'. The pre-push hook runs the checks on what goes out.
+# its last push, and the host's step that marks the pull request ready, which CONTRIBUTING.md
+# names for GitHub. The pre-push hook runs the checks on what goes out.
 #
 # It refuses the checkout of main, a detached HEAD, a working tree with changes or untracked
 # files, a merge or a rebase in progress, and a repository without origin or without origin/main.
@@ -97,4 +98,4 @@ if upstream="$(git rev-parse -q --verify '@{upstream}' 2> /dev/null)"; then
 else
   push="git push -u origin $branch"
 fi
-echo "ready-for-main: ready. Next, on instruction: ${review}$push, then gh pr ready."
+echo "ready-for-main: ready. Next, on instruction: ${review}$push, then mark the pull request ready for review on the host."

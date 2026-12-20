@@ -11,10 +11,13 @@
 #      '## Enforcement' section carries a paragraph starting '**Not mechanically decidable:**'
 #      followed by a reason is exempt.
 #   3. Citations: every marker names an identifier that exists, and no ADR that is ⚪ superseded
-#      or 🔴 rejected.
-#   4. Sensor self-tests: every scripts/sensor-<name>.sh has its self-test
-#      scripts/test-sensor-<name>.sh, and that self-test carries a marker citing the ADR that
-#      decides the checks (NUC-checks-are-bash §4), whichever else it cites.
+#      or 🔴 rejected. A marker stands on one line: one that ends in a comma or 'and', with a
+#      line of identifiers only after it, with or without a comment mark, fails as split, since
+#      that line cites nothing.
+#   4. Sensor self-tests: every scripts/sensor-<name>.sh or scripts/host/<host>/sensor-<name>.sh has
+#      its self-test test-sensor-<name>.sh in the same directory, and that self-test carries a
+#      marker citing the ADR that decides the checks (NUC-checks-are-bash §4), whichever else it
+#      cites.
 #   5. Named tests: every name an accepted ADR's '## Enforcement' section gives in backticks that
 #      reads as a test's, lower case words joined by at least three underscores, is defined at the
 #      start of a line of a file that is not Markdown, as a function ('fn <name>') or a field
@@ -29,8 +32,8 @@
 # does not fail — nothing in the specification marks the state, so meeting a goal touches the
 # tests, not the constitution.
 #
-# A marker is the word 'Verifies', a colon, and one or more identifiers separated by spaces or
-# commas: an ADR's, such as NUC-base-is-fixed, G-1, or Q-2. A
+# A marker is the word 'Verifies', a colon, and one or more identifiers separated by spaces,
+# commas, or 'and': an ADR's, such as NUC-base-is-fixed, G-1, or Q-2. A
 # word of another form fails. Markers count in any file git does not ignore that is not Markdown,
 # which is excluded so that the specification and the ADRs can describe markers without being
 # counted as one.
@@ -59,6 +62,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/check.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/host.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/host.sh"
 usage="scripts/check-traceability.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
@@ -68,6 +73,15 @@ ID_RE="$ADR_ID_RE"
 # The ADR that decides the checks, which each self-test of a sensor cites: a NUC- identifier no
 # normalization moves (NUC-decisions-are-proposed-then-accepted §8).
 CHECKS_ADR="NUC-checks-are-bash"
+# The identifiers of a marker, separated by spaces, commas, or 'and'.
+IDS_RE="($ID_RE)(([[:space:],]+|[[:space:]]+and[[:space:]]+)($ID_RE))*"
+# What may close a comment after a marker or its continuation: C, HTML, OCaml, Haskell, Lua, Python.
+TRAIL_RE='[[:space:]]*(\*/|-->|\*\)|-\}|\]\]|"""|'"'''"')?[[:space:]]*$'
+# The rest of a marker after its colon, ending in a comma or 'and' (item 3).
+SPLIT_RE="^[[:space:]]*$IDS_RE([[:space:]]*,|[[:space:]]+and)$TRAIL_RE"
+# A line of identifiers only, behind a comment mark or none: what continues a split marker.
+LEAD_RE='(#+|//+!?|--+(\[\[)?|;+|/?\*+|%+|!+|'"'"'+|\(\*|<!--|\{-)'
+CONTINUED_RE="^[[:space:]]*(${LEAD_RE}[[:space:]]*)?${IDS_RE}[[:space:],]*$TRAIL_RE"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -183,7 +197,14 @@ while IFS= read -r -d '' rel; do
 
   while IFS= read -r hit; do
     lineno="${hit%%:*}"
-    mapfile -t ids < <(grep -oE "Verifies:[[:space:]]*($ID_RE)([[:space:],]+($ID_RE))*" <<< "${hit#*:}" \
+    if [[ "${hit#*Verifies:}" =~ $SPLIT_RE ]]; then
+      next="$(sed -n "$((lineno + 1))p" "$f")"
+      next="${next%$'\r'}"
+      if [[ "$next" =~ $CONTINUED_RE ]]; then
+        add_error "$rel:$lineno: a marker split over two lines, whose next line's identifiers it does not cite — write the marker on one line (NUC-decisions-cite-tests §2) [traceability/citations:split]"
+      fi
+    fi
+    mapfile -t ids < <(grep -oE "Verifies:[[:space:]]*$IDS_RE" <<< "${hit#*:}" \
                        | sed -E 's/^Verifies:[[:space:]]*//' | grep -oE "$ID_RE")
     for id in "${ids[@]}"; do
       cited+=("$id")
@@ -206,11 +227,13 @@ done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard -z)
 # 4. Sensor self-tests: each sensor has one, and it cites the ADR that decides the checks.
 
 while IFS= read -r -d '' rel; do
-  [[ "$rel" =~ ^scripts/sensor-([^/]+)\.sh$ && -f "$ROOT/$rel" ]] || continue
+  name="${rel##*/}"
+  held_script "$rel" || continue
+  [[ "$name" == sensor-*.sh && -f "$ROOT/$rel" ]] || continue
   if [[ ! -f "$ROOT/$ADR_DIR/$CHECKS_ADR.md" ]]; then
     add_error "$CHECKS_ADR, which the self-test of each sensor cites, is not in $ADR_DIR/ [traceability/sensor-tests:adr]"; break
   fi
-  self_test="scripts/test-sensor-${BASH_REMATCH[1]}.sh"
+  self_test="${rel%/*}/test-$name"
   if [[ ! -f "$ROOT/$self_test" ]]; then
     add_error "$rel has no self-test $self_test — each sensor runs after one that cites $CHECKS_ADR [traceability/sensor-tests:absent]"
   elif [[ " ${cited_in[$self_test]:-}" != *" $CHECKS_ADR "* ]]; then

@@ -31,6 +31,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-interop.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
@@ -63,6 +65,7 @@ opamp_go() {
   [[ -z "$unformatted" ]] || { echo "gofmt would change:" >&2; echo "$unformatted" >&2; exit 1; }
   (cd interop && go vet ./...)
 
+  enter_build beside
   echo "Building the interop test"
   cargo test -p fleet-agent --test interop_opamp_go --locked --no-run
   echo "Running both ends against opamp-go"
@@ -87,6 +90,7 @@ collector() {
     echo "Skipped: no otelcol-contrib (scripts/lib/otelcol.sh pins it; set OTELCOL_CONTRIB or put it on the PATH)."
     return 0
   fi
+  enter_build beside
   echo "Building the Collector interop test"
   cargo test -p fleet-agent --test interop_collector --locked --no-run
   echo "Running the Supervisor Endpoint against $("$binary" --version)"

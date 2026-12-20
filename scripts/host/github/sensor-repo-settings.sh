@@ -19,25 +19,26 @@
 # it; the sensor reports it all the same, and the reviewer reads it against the maintainers the
 # harness ADR names.
 #
-# It runs on a human's instruction, not in scripts/check-all.sh or checks.yml: the workflow
-# token cannot read every setting, and a gate on the network would refuse work for a reason the
-# work does not have. It reports and never fails. scripts/test-sensor-repo-settings.sh runs it
-# on fixture responses: GH names the command that stands in for gh.
+# On instruction: the workflow token cannot read every setting, and a gate on the network would
+# refuse work for a reason the work does not have (NUC-checks-are-bash §7). So neither
+# scripts/check-all.sh nor CI runs it. It reports and never fails. Its self-test,
+# test-sensor-repo-settings.sh beside it, runs it on fixture responses: GH names the command that
+# stands in for gh.
 #
 # Bash + coreutils + grep + sed, plus the GitHub CLI, authenticated through its web flow
 # (NUC-main-only-via-pr §3); the JSON is read by gh's own --jq. Usage:
-#     scripts/sensor-repo-settings.sh [--root <dir>]
+#     scripts/host/github/sensor-repo-settings.sh [--root <dir>]
 # The repository is the one gh resolves from the root's git remote. Exit code 0 always, except
 # 2 when the root does not exist, gh is missing, or gh cannot resolve the repository.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../../lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/bash.sh"
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/sensor-repo-settings.sh [--root <dir>]"
+# shellcheck source-path=SCRIPTDIR source=../../lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/root.sh"
+usage="scripts/host/github/sensor-repo-settings.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 GH="${GH:-gh}"

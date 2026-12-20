@@ -2,11 +2,13 @@
 #
 # Sensor: the commits of the merged work that were red alone.
 #
-# For each of the ten newest merges of a pull request on main, it runs the scripts/check-all.sh
-# of every commit the merge brought in, merges aside, in a temporary worktree of that commit, and
-# lists each on which it exited 1, a failed check. A commit on which it exited otherwise is named
-# as not decided, such as an old script refusing its bash; one without scripts/check-all.sh, or
-# whose worktree could not be made, is counted as not run. It reports and never fails.
+# For each of the ten newest merges on the first-parent line of main, it runs the
+# scripts/check-all.sh of every commit the merge brought in, merges aside, in a temporary worktree
+# of that commit, and lists each on which it exited 1, a failed check. A merge whose subject is
+# GitHub's, 'Merge pull request #<n> from <owner>/<branch>', is named by its number and branch; any
+# other merge by its subject. A commit on which it exited otherwise is named as not decided, such
+# as an old script refusing its bash; one without scripts/check-all.sh, or whose worktree could
+# not be made, is counted as not run. It reports and never fails.
 #
 # It needs only git and the commits. It runs on a human's instruction, not in scripts/check-all.sh
 # or checks.yml, since it costs a full run of the checks per commit (NUC-checks-are-bash §7).
@@ -29,6 +31,8 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/bash.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
@@ -44,15 +48,14 @@ git -C "$ROOT" rev-parse --git-dir > /dev/null 2>&1 \
 main=origin/main
 git -C "$ROOT" rev-parse -q --verify "$main^{commit}" > /dev/null || main=main
 
-# Every merge of a pull request on main, the newest first: '<merge> <pull request> <branch>'.
-mapfile -t merges < <(git -C "$ROOT" log --first-parent --merges --format='%H %s' "$main" -- 2>/dev/null \
-  | sed -nE 's/^([0-9a-f]+) Merge pull request #([0-9]+) from [^/]+\/(.+)$/\1 \2 \3/p')
+# Every merge on the first-parent line of main, the newest first: '<merge> <subject>'.
+mapfile -t merges < <(git -C "$ROOT" log --first-parent --merges --format='%H %s' "$main" -- 2>/dev/null)
 if ((${#merges[@]} == 0)); then
-  echo "$NAME: no merge of a pull request on main — nothing to report."
+  echo "$NAME: no merge on main — nothing to report."
   exit 0
 fi
 read_n=$((last < ${#merges[@]} ? last : ${#merges[@]}))
-echo "$NAME: ${#merges[@]} merge$( ((${#merges[@]} == 1)) || echo s) of a pull request on main, the newest $read_n read."
+echo "$NAME: ${#merges[@]} merge$( ((${#merges[@]} == 1)) || echo s) on main, the newest $read_n read."
 
 # red_alone <merge> — the commits the merge brought in, merges aside, oldest first, each run with
 # its own scripts/check-all.sh in a temporary worktree. Prints a line for each on which it exited
@@ -103,8 +106,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 for entry in "${merges[@]:0:read_n}"; do
-  read -r merge pr branch <<< "$entry"
-  echo "  - #$pr $branch"
+  merge="${entry%% *}"
+  echo "  - $(merge_name "${entry#* }")"
   red_alone "$merge"
 done
 exit 0

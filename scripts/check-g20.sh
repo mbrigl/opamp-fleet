@@ -30,6 +30,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-g20.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
@@ -74,6 +76,7 @@ echo "File descriptors: $(ulimit -n)"
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
+enter_build beside
 echo "Building the tests and the Server (release)"
 cargo test --release -p fleet-server-ha --test g20 --locked --no-run
 cargo test --release -p fleet-server-ha --test g20 --locked -- --nocapture --test-threads=1 2>&1 | tee "$log"

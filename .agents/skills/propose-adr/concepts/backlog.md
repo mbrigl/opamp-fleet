@@ -41,8 +41,8 @@ the project board the entries carry, and no file test applies.
 
 ## Sensors
 
-`scripts/sensor-backlog.sh`, which ships with the template: it lists the entries on `main` and
-those that local branches add and `main` does not have yet, with the branch, and fails nothing.
+Its sensor ships with the template: it lists the entries on `main` and those that local branches
+add and `main` does not have yet, with the branch, and fails nothing.
 The design revision lists the entries that touch the modules it revisits. With issues, the host's
 own list is the sensor.
 

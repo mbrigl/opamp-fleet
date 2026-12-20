@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-action-refs.sh. Verifies: OPS-actions-pinned-by-sha
+# Self-test of scripts/host/github/check-action-refs.sh. Verifies: OPS-actions-pinned-by-sha
 #
 # Each case builds a fixture under a temporary directory — one workflow with one 'uses:' line and
 # a dependabot.yml with the github-actions ecosystem — runs the check against it, and asserts the
@@ -8,16 +8,16 @@
 # every other case breaks one thing OPS-actions-pinned-by-sha decides, or writes a reference in a form the check
 # has to read like the plain one.
 #
-# Inputs: scripts/check-action-refs.sh scripts/lib/
+# Inputs: scripts/host/github/check-action-refs.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-check-action-refs.sh
+#     scripts/host/github/test-check-action-refs.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHECK="$ROOT/scripts/check-action-refs.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+CHECK="$ROOT/scripts/host/github/check-action-refs.sh"
 
 # sed_in <file> <sed script> — edit a fixture file in place, the same way on GNU and BSD sed.
 sed_in() {

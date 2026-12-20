@@ -4,24 +4,19 @@
 # section 3 — the ADRs reviewed apart from their implementation).
 #
 # Whether the review ran in a fresh context no script can tell; the session that wrote a change
-# can write any line the reviewer could. What it can tell is which commit the review saw. A
-# branch integrates linearly (NUC-main-only-via-pr §5), so no merge message carries a hand-off:
-# the hand-off of a branch is the description of its pull request. Its *Review* section carries
-# the line 'Reviewed at: <commit>' (.github/PULL_REQUEST_TEMPLATE.md). Given that description as
-# a file with --hand-off, this sensor holds the line against the commits between a base and a
-# head:
+# can write any line the reviewer could. What it can tell is what the review saw.
 #
-#   1. No line, or one without a commit: the review is bound to nothing.
-#   2. Anything but the hash of a commit of the branch since the base: a hash that does not
-#      resolve, a commit elsewhere, or a name such as the branch's, which moves with the branch
-#      and so binds nothing.
-#   3. Commits between the reviewed one and the head: what landed unreviewed, usually the fixes
-#      made after the findings, or a rework. They are listed, with the diffstat they add up to.
-#
-# Reviewed at the head, the hand-off covers every commit since the base. Without --hand-off, as
-# scripts/check-all.sh runs it, the sensor counts the commits and says that only a hand-off binds
-# them. A rework, a rebase or a regroup, rewrites the commit the line names; the review that binds
-# after one is a review of the whole branch at its head.
+# The hand-off is a commit, so any host shows it and no description is read. It is the newest
+# commit since the base whose message carries the trailers 'Reviewed-tree:' and 'Reviewed-base:',
+# the tree and the merge base with the branch's target the last review saw, and it changes no
+# file. Its Reviewed-base is the merge base of the head with the base given, so the hand-off of a
+# ticket on a feat/ branch binds the pull request into that branch, not the branch into main. The
+# review binds while the head keeps both, so a fold keeps it. Where the base moved, or no commit
+# has the reviewed tree, only a review of the whole branch binds. Otherwise the commits after
+# the newest one with the reviewed tree that change the tree are listed, before the hand-off
+# commit or after it. A trailer without a hash, or a hand-off commit that changes files, binds
+# nothing. Without a hand-off commit, as on a branch still at work, the sensor counts the commits
+# and says that only one binds them.
 #
 # A merge between the base and the head is listed, since a feat/ branch carries none
 # (NUC-main-only-via-pr §5); the commits it brought are counted with the others, and its message
@@ -40,15 +35,15 @@
 # such.
 #
 # Pure bash + git. Usage:
-#     scripts/sensor-review-binding.sh [--root <dir>] [--hand-off <file>] [base [head]]
+#     scripts/sensor-review-binding.sh [--root <dir>] [base [head]]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # The head defaults to HEAD, the branch checked out. Without a base, the merge base of head with
 # origin/main (else main) is used: the commits of the branch not yet on the remote's main. CI
-# passes the pull request's base and head, never its synthetic merge commit, and its description
-# as the hand-off. A base of zeros, which a push event reports for a new branch, counts as none.
-# Exit code 0 always, except 2 on a base or head that does not resolve, a hand-off that is no
-# file, an argument it does not read, or a root that is no directory.
+# passes the pull request's base and head, never its synthetic merge commit. A base of zeros,
+# which a push event reports for a new branch, counts as none.
+# Exit code 0 always, except 2 on a base or head that does not resolve, an argument it does not
+# read, or a root that is no directory.
 
 set -uo pipefail
 
@@ -60,61 +55,15 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/adr.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/adr.sh"
 
-caller="$PWD"
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/sensor-review-binding.sh [--root <dir>] [--hand-off <file>] [base [head]]"
+usage="scripts/sensor-review-binding.sh [--root <dir>] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
-set -- "${ARGS[@]}"
-
-# The hand-off is a path from where the sensor was called.
-hand_off=""
-if [[ "${1:-}" == "--hand-off" ]]; then
-  hand_off="${2:-}"
-  shift 2 2>/dev/null || shift $#
-  [[ -z "$hand_off" || "$hand_off" == /* ]] || hand_off="$caller/$hand_off"
-  [[ -f "$hand_off" ]] \
-    || { echo "Review binding sensor: hand-off '$hand_off' is no file." >&2; exit 2; }
-fi
-
-rest_args "${BASH_SOURCE[0]}" "$usage" 2 "$@"
-resolve_change "Review binding sensor" "${1:-}" "${2:-HEAD}" || exit 0
+rest_args "${BASH_SOURCE[0]}" "$usage" 2 "${ARGS[@]}"
+resolve_change "Review binding sensor" "${ARGS[0]:-}" "${ARGS[1]:-HEAD}" || exit 0
 base="$CHANGE_BASE" head="$CHANGE_HEAD"
 
 findings=()
-
-# bind <label> <message> <tip> <before> <what> — hold the message's 'Reviewed at:' line against
-# the commits after <before> up to <tip>, <what> naming them in a finding. Returns 0 for a
-# review at the tip, 2 with the commits after the review added as a finding, 1 with a finding
-# that it binds nothing.
-bind() {
-  local label="$1" message="$2" tip="$3" before="$4" what="$5" line reviewed sha n finding c
-  line="$(grep -m1 -E '^[[:space:]]*([-*][[:space:]]+)?Reviewed at:[[:space:]]*[^[:space:]]' <<< "$message")"
-  reviewed="$(sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:],].*$//; s/`//g' <<< "$line")"
-  if [[ -z "$reviewed" ]]; then
-    findings+=("$label: no 'Reviewed at:' commit in its message — the review is bound to nothing")
-    return 1
-  fi
-  # A hash only: a branch name or 'HEAD~1' resolves to wherever it points now, not to what the
-  # review saw, and so does a ref whose name looks like one, which git prefers to the hash.
-  sha=""
-  [[ "$reviewed" =~ ^[0-9a-fA-F]{7,40}$ ]] && sha="$(git rev-parse --verify -q "$reviewed^{commit}" 2>/dev/null)"
-  [[ "$sha" == "${reviewed,,}"* ]] || sha=""
-  if [[ -z "$sha" ]] || ! git merge-base --is-ancestor "$sha" "$tip" \
-    || git merge-base --is-ancestor "$sha" "$before"; then
-    findings+=("$label: reviewed at '$reviewed', which is no commit of $what")
-    return 1
-  fi
-  if [[ "$sha" == "$(git rev-parse "$tip")" ]]; then
-    return 0
-  fi
-  n="$(git rev-list --count "$sha..$tip")"
-  finding="$label: $n commit$( ((n == 1)) || echo s) after the review at $(git rev-parse --short "$sha"), unreviewed:"
-  while IFS= read -r c; do finding+=$'\n'"    $c"; done < <(git log --format='%h %s' "$sha..$tip")
-  while IFS= read -r c; do finding+=$'\n'"   $c"; done < <(git diff --stat "$sha" "$tip")
-  findings+=("$finding")
-  return 2
-}
 
 # adr_text <commit> — the ADR files whose text the commit changes, Status, Date, and Deciders
 # lines aside.
@@ -171,19 +120,79 @@ report() {
   exit 0
 }
 
-if ((n == 0 && ${#merges[@]} == 0)); then
-  echo "Review binding sensor: no commit since $since — nothing to read."
-  exit 0
-fi
+# trailer <key> <commit> — the first value of the trailer <key> in the commit's message.
+trailer() {
+  git log -1 --format="%(trailers:key=$1,valueonly,separator=%x0A)" "$2" | sed -n '1{s/[[:space:]`]//g;p;}'
+}
 
-if [[ -z "$hand_off" ]]; then
-  echo "Review binding sensor: $commits since $since, bound only by a hand-off: name the pull request's description with --hand-off <file>$(below)."
+# The hand-off commit, and the newest one passed over, as find_handoff of scripts/lib/git.sh finds
+# them: a ticket's hand-off on a feat/ branch is passed over, so the feat/ branch needs one of its
+# own, and the one passed over is reported where none is found. A trailer without a hash makes its
+# commit the hand-off, which then binds nothing.
+merge="$(git merge-base "$head" "$base")"
+read -r handoff other <<< "$(find_handoff "$base" "$head")"
+[[ "$handoff" == - ]] && handoff=""
+[[ "$other" == - ]] && other=""
+
+# git_bind — hold the trailers of the hand-off commit against the head: the review binds while the
+# head keeps the reviewed tree and base. Returns 0 where it binds, 2 with the commits the review
+# did not see added as a finding, and 1 with a finding that it binds nothing.
+git_bind() {
+  local short tree at head_tree seen finding c
+  local hex='^[0-9a-fA-F]{7,40}$'
+  short="$(git rev-parse --short "$handoff")"
+  tree="$(trailer Reviewed-tree "$handoff")" at="$(trailer Reviewed-base "$handoff")"
+  for c in "Reviewed-tree:$tree" "Reviewed-base:$at"; do
+    if [[ ! "${c#*:}" =~ $hex ]]; then
+      findings+=("the hand-off commit $short: its '${c%%:*}:' trailer names no hash — the review is bound to nothing")
+      return 1
+    fi
+  done
+  tree="${tree,,}" at="${at,,}"
+  if [[ "$(git rev-parse "$handoff^{tree}")" != "$(git rev-parse "$handoff~1^{tree}" 2> /dev/null)" ]]; then
+    findings+=("the hand-off commit $short changes files; a hand-off commit has an empty diff — the review is bound to nothing")
+    return 1
+  fi
+  head_tree="$(git rev-parse "$head^{tree}")"
+  [[ "$head_tree" == "$tree"* ]] && return 0
+  # The newest commit with the reviewed tree; what changed the tree after it is unreviewed.
+  seen=""
+  while IFS= read -r c; do
+    [[ "$(git rev-parse "$c^{tree}")" == "$tree"* ]] && { seen="$c"; break; }
+  done < <(git rev-list "$base..$head")
+  if [[ -z "$seen" ]]; then
+    findings+=("the hand-off commit $short: no commit since the base has the reviewed tree ${tree:0:7} — only a review of the whole branch binds")
+    return 1
+  fi
+  finding="the hand-off commit $short: the review saw $(git rev-parse --short "$seen"); these commits change the tree after it, unreviewed:"
+  while IFS= read -r c; do
+    [[ "$(git rev-parse "$c^{tree}")" == "$(git rev-parse "$c~1^{tree}")" ]] && continue
+    finding+=$'\n'"    $(git log -1 --format='%h %s' "$c")"
+  done < <(git rev-list --reverse --no-merges "$seen..$head")
+  while IFS= read -r c; do finding+=$'\n'"   $c"; done < <(git diff --stat "$seen" "$head")
+  findings+=("$finding")
+  return 2
+}
+
+if ((n == 0 && ${#merges[@]} == 0)); then
+  echo "Review binding sensor: no commit since $since — nothing to read$(below)."
   report
 fi
 
-if bind "the hand-off" "$(cat "$hand_off")" "$head" "$base" "the branch since the base"; then
-  echo "Review binding sensor: the hand-off was reviewed at the head, $(git rev-parse --short "$head"), which covers the $commits since $since$(below)."
+if [[ -z "$handoff" && -n "$other" ]]; then
+  findings+=("the hand-off commit $(git rev-parse --short "$other"): the review saw the base $(trailer Reviewed-base "$other" | cut -c1-7), but the head stands on $(git rev-parse --short "$merge") — a rebase since the review, or a ticket's hand-off on a feat/ branch; only a review of the whole branch binds")
+  echo "Review binding sensor: $commits since $since, with no hand-off commit of their own$(below)."
+  report
+fi
+
+if [[ -z "$handoff" ]]; then
+  echo "Review binding sensor: $commits since $since, bound only by a hand-off commit with the trailers Reviewed-tree and Reviewed-base (AGENTS.md, section 5)$(below)."
+  report
+fi
+
+if git_bind; then
+  echo "Review binding sensor: the hand-off commit $(git rev-parse --short "$handoff") binds the review at the head, $(git rev-parse --short "$head"), which covers the $commits since $since$(below)."
 else
-  echo "Review binding sensor: $commits since $since, bound only by the hand-off$(below)."
+  echo "Review binding sensor: $commits since $since, bound only by the hand-off commit $(git rev-parse --short "$handoff")$(below)."
 fi
 report

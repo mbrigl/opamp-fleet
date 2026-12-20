@@ -23,6 +23,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 # A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
 # unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
 usage="scripts/check-service-smoke.sh [--root <dir>]"
@@ -53,6 +55,7 @@ if [[ "${#as_root[@]}" -gt 0 ]]; then
   trap 'sudo chown -R "$owner" "$target_dir" || true' EXIT
 fi
 
+enter_build beside
 echo "Building the smoke test"
 cargo test -p fleet-agent --test service_smoke --locked --no-run
 echo "Install, start, kill, restart, update, roll back, stop, uninstall ($os)"

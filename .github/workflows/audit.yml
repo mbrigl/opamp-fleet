@@ -38,12 +38,12 @@ jobs:
         with:
           persist-credentials: false
       # The version the advisories job of release.yml gates a tag with and the Dev Container
-      # installs, so all read the advisory database alike. scripts/check-build-hardening.sh fails
+      # installs, so all read the advisory database alike. scripts/host/github/check-build-hardening.sh fails
       # where they differ.
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-deny@0.20.2
       # The workspace and the fuzz targets, which have a lockfile of their own (fuzz/Cargo.lock).
       - name: cargo deny
-        run: bash scripts/check-deny.sh
+        run: bash scripts/check-all.sh --only "Supply chain"
 

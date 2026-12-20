@@ -68,7 +68,7 @@
 # file there that names "CARGO_MANIFEST_DIR" reads the tree, so it carries that mark or a line
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
-# With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
+# With --changed, which scripts/check-all.sh passes in its own changed mode and nuc gate always, the run covers the
 # affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against the
 # merge base with origin/main, else main, untracked files included, and every workspace crate that
 # depends on one of them by a normal, build or development dependency, transitively, read from
@@ -107,6 +107,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/scope.sh
@@ -180,6 +182,7 @@ scoped=0
 if ((changed_mode)) && [[ -z "$WHOLE" ]]; then scoped=1; fi
 # in_scope <crate> — whether the run covers the crate: the whole workspace, or an affected crate.
 in_scope() { ((!scoped)) || [[ " ${AFFECTED[*]-} " == *" $1 "* ]]; }
+enter_build beside
 
 # The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, each test
 # process with a token directory of its own in a temporary directory; a CI run without it fails,

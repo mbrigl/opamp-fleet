@@ -26,8 +26,9 @@ Authority runs **specification → accepted ADRs → task**
    of integration ([NUC-main-only-via-pr](docs/adr/NUC-main-only-via-pr.md)). Run
    [`scripts/check-all.sh`](scripts/check-all.sh) locally before pushing
    ([§5](AGENTS.md#5-quality-bar--definition-of-done)). It runs the same checks CI runs on every
-   pull request, and the repository's git hooks run them for you ([Git hooks](#git-hooks)). They
-   need bash 4.4 or later and coreutils, already in the Dev Container. The shell lint
+   pull request, and where `nuc` is installed, the repository's git hooks run its list for you
+   ([Git hooks](#git-hooks)). They need bash 4.4 or later and coreutils, already in the Dev
+   Container. The shell lint
    additionally needs [ShellCheck](https://www.shellcheck.net), which the Dev Container installs;
    elsewhere it skips itself where that is missing, and CI runs it always. The tests of the
    bundled UI need Chromium, which the Dev Container installs and CI's runner carries; elsewhere
@@ -73,27 +74,34 @@ packaging/            # what the release packs with: Linux maintainer scripts, W
 fuzz/                 # the fuzz targets of every parser that reads untrusted bytes
 interop/              # the Go side of the interop check against opamp-go
 observability/        # the development observability stack, run on the host
-scripts/check-all.sh  # runs the checks, sensors, and self-tests, as the hooks and CI do; with
-                      # --changed, the Rust checks cover the affected crates only
+scripts/check-all.sh  # runs the checks, sensors, and self-tests, the list the hooks and CI run;
+                      # with --changed, the Rust checks cover the affected crates only
 scripts/check-*.sh    # checks: each fails on what breaks a rule
-scripts/sensor-*.sh   # sensors: report for the reviewer; sensor-repo-settings.sh,
-                      # sensor-work-measures.sh, sensor-release-notes.sh, and
-                      # sensor-red-commits.sh run by hand
+scripts/sensor-*.sh   # sensors: report for the reviewer; sensor-red-commits.sh
+                      # runs by hand
 scripts/test-*.sh     # self-tests of the checks, the sensors, the hooks, and the scripts run by
                       # hand
 scripts/lib/          # what the scripts share: the bash floor (bash.sh), the ADR header (adr.sh),
                       # the findings of a check (check.sh), git (git.sh), the root a script
-                      # reads (root.sh): every scripts/*.sh but the self-tests and check-all.sh
-                      # takes it, as check-shell.sh checks; the plain rules (rules.sh), the
-                      # scope of a local Cargo check (scope.sh), the self-tests (selftest.sh),
-                      # the ticket path (ticket.sh)
+                      # reads (root.sh): every scripts/*.sh and scripts/host/<host>/*.sh but the
+                      # self-tests and check-all.sh takes it, as check-shell.sh checks; the plain
+                      # rules (rules.sh), the scope of a local Cargo check (scope.sh), what a
+                      # script that builds does first (build.sh), the self-tests (selftest.sh), the
+                      # ticket path (ticket.sh), the files the hooks' blob list pins (pin.sh), the
+                      # scripts of a host's adapter check-all.sh finds (host.sh), the forms that
+                      # open an issue (issue.sh)
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
+scripts/host/github/  # the GitHub adapter's scripts: check-all.sh runs each self-test, check, and
+                      # sensor it finds there, but sensor-repo-settings.sh, which runs by hand;
+                      # check-github.sh reads the files of .github/, its cases in fixtures/
 scripts/*.sh          # run by hand: the dev tools, and steps 7 and 8 of the integration
                       # branches, ready-for-main.sh and drop-merged-branch.sh
-.githooks/            # git hooks: nothing lands on main locally; checks before a commit, a merge,
-                      # and a push
-.github/workflows/    # checks.yml runs the checks; review-binding.yml reads each pull request's
-                      # hand-off; the project's build, release, interop, fuzz, and smoke workflows
+.githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
+                      # before a commit, a merge, and a push; their blob list nuc.blobs
+nuc.toml              # the minimum nuc the hooks need and the hook/ rules they run
+.github/workflows/    # checks.yml: one job that calls scripts/check-all.sh with the PR's range, and
+                      # one for each check that builds the product; the project's build, release,
+                      # interop, fuzz, and smoke workflows
 .github/              # Dependabot, issue & pull request templates, code owners
 .devcontainer/        # the Dev Container definition
 .vscode/              # shared editor settings
@@ -103,6 +111,15 @@ scripts/*.sh          # run by hand: the dev tools, and steps 7 and 8 of the int
 .gitattributes        # LF everywhere, and the ADR index merged by its driver
 .gitignore            # what git leaves out, .scratch/ for session artifacts among it
 ```
+
+The scripts and their library, the git hooks, and the scripts of the skills are the core. It
+needs git and bash, `nuc` for its hooks, and no host or its CLI. The host adapter is what the host
+reads and the scripts that call the host: for GitHub, `.github/` and `scripts/host/github/`. A
+project on another host deletes that adapter and writes one CI file of its own that installs `nuc`
+and calls `scripts/check-all.sh`
+([NUC-host-is-an-adapter](docs/adr/NUC-host-is-an-adapter.md)). The rule
+`boundary/core` of `scripts/check-boundary.sh` fails on a core script that calls the host's CLI or
+names the adapter's directory.
 
 A script `scripts/*.sh` of the project, other than its self-tests, takes its root as the
 template's do ([NUC-checks-are-bash §9](docs/adr/NUC-checks-are-bash.md)): it reads its own
@@ -116,7 +133,8 @@ script `scripts/*.sh` or `.agents/skills/<name>/*.sh` whose mode in the index is
 
 The environment is [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json): a
 prebuilt base image with Dev Container Features, pinned in the committed `devcontainer-lock.json`,
-and VS Code extensions on top — no Dockerfile.
+which Dependabot moves by a pull request ([`.github/dependabot.yml`](.github/dependabot.yml)), and
+VS Code extensions on top — no Dockerfile.
 
 The development observability stack — Collector, ClickHouse and Grafana — runs on the **host**,
 started when you want it, and the container reaches it on its own loopback; see
@@ -189,9 +207,19 @@ The collector runs on the host, outside the container, which starts no container
 ([NUC-container-hides-host-daemon](docs/adr/NUC-container-hides-host-daemon.md)).
 `172.17.0.1` is the host on the default bridge of Docker on Linux; Docker Desktop names it
 `host.docker.internal`. The collector listens on that interface. The event
-`claude_code.api_request` carries the tokens of each call. The tokens of a hand-off's `Measures:`
-line come from there, or from `nuc measure` of
-[hivevm/nuc-tools#81](https://github.com/hivevm/nuc-tools/issues/81).
+`claude_code.api_request` carries the tokens of each call.
+
+`nuc measure` reads the tokens from the transcripts of Claude Code that the working tree's
+sessions left ([its documentation](https://github.com/hivevm/nuc-tools#commands)). It counts the
+sessions of the branch it runs on, subagents included, and those of each branch a `--branch`
+adds; `--finding` splits the figure into input, cache reads, cache written, and output. A
+hand-off's `Measures:` line carries its tokens as `tokens <fresh> + <cache reads> cached`, in the
+form and by the command of the `review` skill's
+[`after-review.md`](.agents/skills/review/after-review.md). Two limits shape the figure:
+- A session that spans several branches counts in full toward each.
+- A session in another worktree, such as a ticket's, has a transcript directory of its own,
+  which a run elsewhere does not read. So each ticket measures in its own worktree, and the
+  `feat/` branch that gathers it adds the tokens of the ticket's hand-off to its own.
 
 ## Git hooks
 
@@ -206,6 +234,25 @@ git config pull.ff only
 git config merge.adr-index.driver '.githooks/merge-adr-index %O %A %B %S %X %Y'
 ```
 
+The hooks are the reference shims of `nuc`, the binary of
+[`hivevm/nuc-tools`](https://github.com/hivevm/nuc-tools), copied unchanged from the release that
+[`.githooks/nuc.blobs`](.githooks/nuc.blobs) names
+([NUC-hooks-run-nuc](docs/adr/NUC-hooks-run-nuc.md)). Each hands its decision to
+`nuc hook <name>` and runs the checks where `nuc` answers that they run, by `nuc gate`. It reads
+the list of `scripts/check-all.sh` and runs each check as its script or as the port `nuc` carries,
+as [NUC-checks-are-bash §3](docs/adr/NUC-checks-are-bash.md) says.
+[`scripts/check-hooks.sh`](scripts/check-hooks.sh) fails on a hook that differs from its blob.
+Where `nuc` is installed, a hook needs one no older than the `minimum` of [`nuc.toml`](nuc.toml),
+whose `rules` turn on every `hook/` rule; a project removes none of them. The Dev Container installs
+`nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins actions by
+commit SHA installs it by the installer of a release instead, as the ADR's latitude says. Outside
+the Dev Container, install it from the [releases](https://github.com/hivevm/nuc-tools/releases).
+With one too old, every hook that asks it refuses in a key, such as `[config/toml:old]`. Without
+`nuc`, the hooks guard `main`, as in `[shim/pre-commit:absent-main]`. They pass the rest with a
+warning, as in `[shim/pre-commit:absent]`, and leave the checks to CI on the pull request
+([NUC-hooks-run-nuc §7](docs/adr/NUC-hooks-run-nuc.md)). A newer release replaces the hooks
+and the blob list from its `shims/` in one change, and the `minimum` with them.
+
 `merge.ff false` makes every merge a merge commit, so that any merge on `main` is a merge commit
 the `pre-merge-commit` hook refuses, and any other merge one it gates; a fast-forward would make
 no commit and run no hook. A `feat/` branch carries no merge commit
@@ -217,32 +264,38 @@ brought. The merge driver of the ADR index keeps the rows both sides add and sto
 ([`.githooks/merge-adr-index`](.githooks/merge-adr-index)); without it, every row two branches
 append conflicts.
 
-| Hook | Refuses | Bypassed by |
-|---|---|---|
-| `reference-transaction` | moving the local `main` to a commit `origin/main` lacks: by a commit, merge, cherry-pick, reset, or `git branch -f`. It lets through `git merge --ff-only origin/main`, a reset to it, `git fetch origin main:main`, a write of `main` where it already is, and a deletion. Needs git 2.28 or later. | running git without the hooks (`git -c core.hooksPath=/dev/null`), or moving `origin/main` by hand; not by `--no-verify` |
-| `pre-commit` | a commit on `main`; any other commit while `scripts/check-docs.sh` or `scripts/check-comment-width.sh --worktree HEAD` is red on the working tree; the conclusion of a conflicted merge on a `feat/` branch, and elsewhere while `scripts/check-all.sh --changed` is red | `--no-verify` |
-| `pre-merge-commit` | a merge on `main` or on a `feat/` branch; a merge into any other branch while `scripts/check-docs.sh` is red | `--no-verify` |
-| `pre-push` | a push to the remote's `main`, a deletion included; any other push while `scripts/check-all.sh --changed` is red, except one that only deletes, and one from a clean working tree whose tree the checks passed on before, as after a rework that only regroups | `--no-verify`, as the claim on a ticket does ([NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md)); a tree written by hand into `checks-green-trees` of the git directory |
+| Hook | Refuses | Without `nuc` | Bypassed by |
+|---|---|---|---|
+| `reference-transaction` | moving the local `main` to a commit `origin/main` lacks: by a commit, merge, cherry-pick, reset, or `git branch -f`. It lets through `git merge --ff-only origin/main`, a reset to it, `git fetch origin main:main`, a write of `main` where it already is, and a deletion. Needs git 2.28 or later. | passes every update, without a warning: git runs it on every update of a ref | running git without the hooks (`git -c core.hooksPath=/dev/null`), or moving `origin/main` by hand; not by `--no-verify` |
+| `pre-commit` | a commit on `main`; any other commit while `scripts/check-docs.sh` is red on the working tree; the conclusion of a conflicted merge on a `feat/` branch, and elsewhere while `nuc gate --changed` is red | refuses a commit on `main`; passes every other commit with a warning, and runs no check | `--no-verify` |
+| `pre-merge-commit` | a merge on `main` or on a `feat/` branch; a merge into any other branch while `scripts/check-docs.sh` is red | refuses a merge on `main`; passes every other merge with a warning, and runs no check | `--no-verify` |
+| `pre-push` | a push to the remote's `main`, a deletion included; a push of a `fixup!`, `squash!`, or `amend!` commit `origin/main` lacks, to any branch but those under `ticket/` and `feat/`; any other push while `nuc gate --changed` is red, except one that only deletes, and one from a clean working tree whose tree the checks passed on before, as after a rework that only regroups | refuses a push to the remote's `main`, a deletion included; passes every other push with a warning, and runs no check | `--no-verify`, as the claim on a ticket does ([NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md)); a tree written by hand into `checks-green-trees` of the git directory |
+| `merge-adr-index` | nothing: it merges the rows of the ADR index from both sides, and stops on a conflict in its prose | merges the index as text, with a warning | a clone without the driver, which merges the index as text |
 
-With `--changed`, the self-tests of what the branch left untouched since `main` are skipped; CI runs
-every one before anything reaches `main`. In that mode, `scripts/check-rust.sh` also builds, tests
+With `--changed`, the self-tests of what the branch left untouched since `main` are skipped. `nuc
+gate` also skips the self-test of a script whose work `nuc` does itself. CI runs
+every one on a pull request that changes a path under `scripts/`, `.agents/skills/`, or
+`.githooks/`, and on `main` ([NUC-checks-are-bash §6](docs/adr/NUC-checks-are-bash.md)). Locally,
+`scripts/check-rust.sh` also builds, tests
 and lints only the affected crates, those the branch changed and those that depend on them, and
 `scripts/check-release-build.sh` builds a program only when it or a crate it links changed, or
 when the run is whole: on `main`, without a merge base, or for a change to the root `Cargo.toml`,
 `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the script or a library it sources. CI checks the
-whole workspace and builds both programs
+whole workspace and builds every program
 ([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 A bypass is a deliberate act, not a default;
 [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md) says when an agent may. Each refusal
 says what to do instead.
-[`scripts/test-git-hooks.sh`](scripts/test-git-hooks.sh) exercises every row.
+[`scripts/test-git-hooks.sh`](scripts/test-git-hooks.sh) exercises every row, and asserts
+each refusal by its key.
 
 ## Integration branches
 
 A change reaches `main` through a pull request. Several branches may integrate first on a
 `feat/` branch, each rebased onto it, and it stays the human's to rework until its pull request
 into `main` merges ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)). A `feat/`
-branch carries no merge commit. Each step waits for a human's instruction
+branch carries no merge commit. A plan lands on `main` before a `feat/` branch gathers its
+tickets, as the `plan-feature` skill says. Each step waits for a human's instruction
 ([NUC-main-only-via-pr §2](docs/adr/NUC-main-only-via-pr.md)).
 
 1. Start it at the remote's `main`: `git fetch origin`, then
@@ -250,46 +303,61 @@ branch carries no merge commit. Each step waits for a human's instruction
 2. Integrate a reviewed branch linearly. On it, `git rebase feat/<topic>`; then, on the `feat/`
    branch, `git merge --ff-only <branch>`, which moves it forward to the rebased commits. A
    rebase that stops on a conflict goes on, once resolved and staged, with
-   `git rebase --continue`. The push of step 6 runs the checks. The branch's hand-off draft stays
-   under `.scratch/` of the main checkout for the description of step 6. The dispatching session
-   copies a ticket's draft there as `.scratch/<spec>-<NN>-<slug>.md` before it removes the
-   ticket's worktree, as the `work-tickets` skill says.
+   `git rebase --continue`. The push of step 6 runs the checks. The branch's hand-off commit comes
+   along at its head.
 3. Or test it in the pipelines first, so that they run what the local gate cannot, such as
    another platform or a service
    ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)). Rebase it onto the `feat/`
    branch as in step 2, push both, and on the branch
-   `gh pr create --base feat/<topic> --body-file .scratch/<hand-off>.md`. Once it is green, move
+   `gh pr create --base feat/<topic> --fill`. Once it is green, move
    the `feat/` branch forward to it by `git merge --ff-only` as in step 2, and push it. GitHub
    marks the pull request merged only when its current head reaches the base. If the `feat/`
    branch moved since the pull request opened, rebase the branch onto it again, push it with
    `git push --force-with-lease`, and wait for green before the fast-forward. Never merge it by
    `gh pr merge` or the web interface, which write a merge commit or new commits. Never use
    GitHub's "Update branch", which writes a merge; only "Update with rebase" keeps it linear.
+   While it or the `feat/` branch carries a fixup, name it under `ticket/`: the `pre-push` hook
+   takes any other name but `feat/` for a branch bound for `main`, and refuses the push.
 4. Rework it as often as needed: rebase it, regroup its commits, or drop what did not hold,
-   with `git rebase -i --autosquash`. `--autosquash` folds in the fixups a review leaves, as the
-   `review` skill says. A pull request still open against the `feat/` branch is rebased onto the
-   rework.
+   with `git rebase -i --autosquash`. `--autosquash` folds in the fixups a review leaves;
+   [`after-review.md`](.agents/skills/review/after-review.md) of the `review` skill gives the
+   forms that need no editor. A pull request still open against the `feat/` branch is rebased
+   onto the rework.
 5. After a rework, review the whole branch at its head
-   ([`AGENTS.md` §5](AGENTS.md#5-quality-bar--definition-of-done)) and name that commit on the
-   `Reviewed at:` line of the pull request of step 6, which
-   [`review-binding.yml`](.github/workflows/review-binding.yml) reads on every push and edit.
+   ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)) and append its hand-off commit,
+   as [`after-review.md`](.agents/skills/review/after-review.md) of the `review` skill says.
+   The review binding sensor reads it in CI on every push. A fold
+   that keeps the base and the tree of the reviewed head keeps the hand-off commit at the head,
+   and needs no new review.
 6. Test it in the pipelines: `git push -u origin feat/<topic>`, then open a draft pull request,
-   `gh pr create --draft --base main --body-file .scratch/<hand-off>.md`, which runs them on every
-   push against what the merge into `main` would produce. Its description is the hand-off of the
-   whole branch: it gathers the summaries, the doubts, and what a derived project acts on from the
-   hand-off drafts of the branches it integrates, which step 2 keeps under `.scratch/`. A branch
-   kept without a pull request, such as an experiment, runs them by hand:
-   `gh workflow run checks.yml --ref feat/<topic>`. A rework already pushed goes out with
-   `git push --force-with-lease`.
-7. Make the pull request ready. First rebuild the branch on `main` as one commit per topic:
-   `git fetch origin`, then `git rebase -i --autosquash origin/main`. A topic that changes ADRs
-   carries them in a commit of ADRs only, before its code. Each topic's message names the work it
-   folds, such as the tickets and the reviewed branches.
+   `gh pr create --draft --base main --fill`, which runs them on every
+   push against what the merge into `main` would produce. While the branch carries a fixup, the
+   fixups check in its `checks` job fails on each fixup
+   ([`scripts/check-fixups.sh`](scripts/check-fixups.sh)), until the rebuild of step 7. Its
+   hand-off commit is the hand-off of the whole branch: it gathers the summaries, the doubts, and
+   what a derived project acts on from the hand-off commits of the branches it integrates,
+   `git log --grep='^Reviewed-tree: ' --format=%B origin/main..feat/<topic>`, before step 7
+   folds them away. A branch kept without a pull request, such as an experiment,
+   runs them by hand: `gh workflow run checks.yml --ref feat/<topic>`. A rework already pushed
+   goes out with `git push --force-with-lease`.
+7. Make the pull request ready. The rebuild folds the tickets' hand-off commits, so step 6 reads
+   them first. Then rebuild the branch on `main` as one commit per topic:
+   `git fetch origin`, then `git rebase -i --autosquash origin/main`, or a form without an editor
+   that step 4 points at. A topic that changes ADRs carries them in a commit of ADRs only, before
+   its code. The template's correction of a `NUC-` ADR carries its lines of `scripts/budget.txt`
+   and `docs/adr/NUC.blobs` there; the line of `AGENTS.md` in `NUC.blobs` goes with the commit
+   that changes `AGENTS.md`, so that neither commit is red alone. Each topic's message names the
+   work it folds, such as the reviewed branches and the tickets, as `ticket 03 of <spec>` or
+   `tickets 01 and 02 of <spec>`: the revision count reads that form
+   ([NUC-design-is-revised §4](docs/adr/NUC-design-is-revised.md)).
    [`scripts/ready-for-main.sh`](scripts/ready-for-main.sh) then refuses a fixup the rework left,
-   and rebases the branch onto the remote's `main` where it lacks it. The rebuild is a rework, so
-   the review of step 5 follows; then the push the script names, and `gh pr ready`. What `main`
-   gains later is taken up by the script again, and the review of step 5 follows it again. Never
-   take `main` up by GitHub's "Update branch", which writes a merge into the branch.
+   and rebases the branch onto the remote's `main` where it lacks it. A rebuild that keeps the
+   reviewed tree and base keeps the review
+   ([NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md)); one that changes either needs
+   the review of step 5. Then run the push the script names, and mark the pull request ready for
+   review: on GitHub, `gh pr ready`. What `main` gains later is taken up by the script again, and
+   the review of step 5 follows it again, since the base changes. Never take `main` up by
+   GitHub's "Update branch", which writes a merge into the branch.
 8. Once the pull request into `main` has merged as a merge commit, take it up and drop the branch:
    on it, [`scripts/drop-merged-branch.sh`](scripts/drop-merged-branch.sh) refuses a branch
    `origin/main` lacks, takes up the remote's `main`, and deletes the local branch; then the
@@ -300,15 +368,16 @@ branch carries no merge commit. Each step waits for a human's instruction
 Some of this project's rules cannot be enforced by files in the repository
 ([NUC-main-only-via-pr §7](docs/adr/NUC-main-only-via-pr.md)). They are settings on the GitHub
 repository itself, configured once by a maintainer and worth re-checking after a repository move
-or transfer:
+or transfer. They are the GitHub adapter's part; a project on another host rewrites this section
+for the settings of its own host:
 
 - a **ruleset on `main`** that requires pull requests and allows the merge method **merge commit**
   only, since squash folds the topics of a `feat/` branch into one, and rebase writes new
   commits in place of those a review saw
   ([NUC-main-only-via-pr §4](docs/adr/NUC-main-only-via-pr.md)); requires the
-  <!-- required-checks begin — compared with the workflow's jobs by scripts/check-docs.sh -->
-  `docs`, `traceability`, `devcontainer`, `actions`, `sensors`, `shell`, `rust`,
-  `client-windows`, `client-macos`, `s3-store`, and `postgres-store`
+  <!-- required-checks begin — compared with the workflow's jobs by check-github.sh -->
+  `checks`, `actions`, `rust`, `client-windows`, `client-macos`, `s3-store`, and
+  `postgres-store`
   <!-- required-checks end -->
   jobs as required status checks: every job of the **Checks** workflow, the Client's Windows and
   macOS jobs and the S3 and PostgreSQL stores' tests against a real store among them (rulesets
@@ -335,9 +404,9 @@ or transfer:
   the image without an account
   ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
 
-[`scripts/sensor-repo-settings.sh`](scripts/sensor-repo-settings.sh) reads these settings
-through `gh` and reports each one that differs from this list. It runs on a human's
-instruction ([NUC-checks-are-bash §7](docs/adr/NUC-checks-are-bash.md)).
+[`scripts/host/github/sensor-repo-settings.sh`](scripts/host/github/sensor-repo-settings.sh)
+reads these settings through `gh` and reports each one that differs from this list. It runs on a
+human's instruction ([NUC-checks-are-bash §7](docs/adr/NUC-checks-are-bash.md)).
 
 ## License of contributions
 

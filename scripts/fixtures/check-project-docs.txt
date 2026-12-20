@@ -1,0 +1,66 @@
+# Cases of scripts/check-project-docs.sh, read by scripts/test-check-project-docs.sh.
+#
+# One case per line, four fields separated by ' | ', the fields of
+# scripts/fixtures/check-traceability.txt:
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# The tree is a list of steps separated by ' ;; ', applied in order to the baseline the self-test
+# builds, or '-' for the baseline alone. The baseline passes: a README.md of five lines with the
+# section Template, a CONTRIBUTING.md with the sections Project Layout and Repository settings, a
+# .github/workflows/checks.yml of four lines, and a record with the proposed ADR SEC:decision-1, its
+# index, and its template. Every file is staged before the check runs.
+#
+#   adr <id> <status> [<id>...]  docs/adr/<id>.md, which supersedes the ADRs named; the status is
+#                                accepted, proposed, rejected, or superseded:<id>
+#   clauses <id> <n>             n numbered clauses, added to that ADR's Decision
+#   add <file> <lines>           the lines, which ' ⏎ ' separates, added to the file
+#   text <file> <lines>          the file, holding the lines
+#
+# In a line, '=>' reads as the arrow before a section named in quotes, so that the check does not
+# read a case as a reference. An identifier is written as in that file: a colon after two to five
+# capital letters, not preceded by a letter, a digit, or '_', and before a letter or a digit, reads
+# as a hyphen.
+
+pass | - | the baseline names no section and cites no clause | -
+fail | docs/named-sections:heading @ .github/workflows/checks.yml:5 @ "Nowhere" @ README.md | a named section no heading of the README carries | add .github/workflows/checks.yml # Runs the docs (README.md => "Nowhere").
+pass | - | a named section of the README and of CONTRIBUTING.md that exists | add .github/workflows/checks.yml # Runs the docs (README => "Template", CONTRIBUTING.md => "Repository settings"). ⏎ # Listed as CONTRIBUTING.md => "Project Layout" says.
+pass | - | a named section wrapped inside its heading is joined | add .github/workflows/checks.yml # Gated (CONTRIBUTING.md => "Repository ⏎ # settings").
+fail | docs/named-sections:heading @ .github/workflows/checks.yml:5 @ "Nowhere" @ README.md | a named section wrapped after its arrow is joined | add .github/workflows/checks.yml # Runs the docs (README.md => ⏎ # "Nowhere").
+pass | - | a quoted word before 'in README.md' is not read as a heading | add .github/workflows/checks.yml # The release sets "unreleased" in README.md to the tag.
+fail | docs/named-sections:heading @ src/lib.rs:1 @ "Nowhere" @ README.md | a reference wrapped under a '//!' comment is joined | text src/lib.rs //! Built as README.md => ⏎ //! "Nowhere" says.
+fail | docs/named-sections:heading @ .github/workflows/checks.yml:5 @ "Fenced" @ README.md | a heading inside a fenced code block is no heading | add .github/workflows/checks.yml # Runs the docs (README.md => "Fenced"). ;; add README.md  ⏎ ``` ⏎ ## Fenced ⏎ ```
+pass | - | the README beside the file is the one named | text sub/README.md # Sub ⏎  ⏎ ## Local ;; text sub/notes.md See README.md => "Local".
+fail | docs/named-sections:heading @ sub/notes.md:1 @ "Template" @ sub/README.md | the README beside the file is chosen before the root one | text sub/README.md # Sub ⏎  ⏎ ## Local ;; text sub/notes.md See README => "Template".
+pass | - | a file name after '../' is a path, past the README beside the file | text sub/README.md # Sub ⏎  ⏎ ## Local ;; text sub/notes.md See ../README.md => "Template".
+fail | docs/named-sections:document @ .github/workflows/checks.yml:5 @ "Template" @ ../README.md | a path to a document that does not exist | add .github/workflows/checks.yml # Runs the docs (../README.md => "Template").
+pass | - | with no README beside the file, the root one is named | text sub/notes.md See README.md => "Template".
+pass | - | a placeholder heading in angle brackets names nothing | add README.md Every README => "<Heading>" is checked.
+pass | - | a clause cited in every form a citation takes, within the Decision | clauses SEC:decision-1 4 ;; text src/lib.rs // SEC:decision-1 §4 and SEC:decision-1 §1; SEC:decision-1 §2, §3. ⏎ // SEC:decision-1 §1, §2 and §3, SEC:decision-1 §1, §2, and §4, SEC:decision-1 §1–§4. ⏎ // [SEC:decision-1 §2](docs/adr/SEC:decision-1.md), and wrapped: SEC:decision-1 ⏎ // §3.
+fail | docs/clause-citations:beyond @ README.md:6 @ SEC:decision-1 @ §4 @ 3 | a clause beyond the Decision's numbered clauses | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 §4.
+fail | docs/clause-citations:beyond @ README.md:6 @ SEC:decision-1 @ §5 @ 3 | a range whose end lies beyond the Decision | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 §1, §2, and §2–§5.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 | a clause named before 'of' and the identifier, the older form | clauses SEC:decision-1 3 ;; add README.md As clause 7 of [SEC:decision-1](docs/adr/SEC:decision-1.md) says.
+fail | docs/clause-citations:beyond @ src/lib.rs:1 @ SEC:decision-1 @ §9 @ 3 | a citation wrapped under a '///' comment is joined | clauses SEC:decision-1 3 ;; text src/lib.rs /// Held as SEC:decision-1 ⏎ /// §9 says.
+pass | - | a Decision that numbers no clauses is not held, as the template's fixtures are not | add README.md Decided by SEC:decision-1 §1.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ point | a place cited instead of a clause | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1, point 2.
+fail | docs/clause-citations:inactive @ README.md:6 @ SEC:decision-1 | a clause of a superseded ADR, outside the record | adr SEC:decision-1 superseded:SEC:decision-3 ;; clauses SEC:decision-1 3 ;; adr SEC:decision-2 superseded:SEC:decision-3 ;; adr SEC:decision-3 accepted SEC:decision-1 SEC:decision-2 ;; clauses SEC:decision-3 3 ;; add README.md Decided by SEC:decision-1 §2.
+pass | - | a superseded ADR cited by the record and the changelog; a superseded ADR not read | adr SEC:decision-1 superseded:SEC:decision-3 ;; clauses SEC:decision-1 3 ;; add docs/adr/SEC:decision-1.md The successor's SEC:decision-3 §9. ;; adr SEC:decision-2 superseded:SEC:decision-3 ;; adr SEC:decision-3 accepted SEC:decision-1 SEC:decision-2 ;; clauses SEC:decision-3 3 ;; add docs/adr/SEC:decision-3.md It restates SEC:decision-1 §2. ;; text CHANGELOG.md # Changelog ⏎  ⏎ - Changed as SEC:decision-1 §3 and SEC:decision-1, point 1 said.
+fail | docs/clause-citations:beyond @ src/lib.rs:1 @ SEC:decision-1 @ §3 @ 2 | each form a citation takes is read: src/lib.rs:1 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ src/lib.rs:2 @ SEC:decision-1 @ §4 @ 2 | each form a citation takes is read: src/lib.rs:2 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ src/lib.rs:3 @ SEC:decision-1 @ §5 @ 2 | each form a citation takes is read: src/lib.rs:3 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ src/lib.rs:4 @ SEC:decision-1 @ §6 @ 2 | each form a citation takes is read: src/lib.rs:4 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ src/lib.rs:5 @ SEC:decision-1 @ §7 @ 2 | each form a citation takes is read: src/lib.rs:5 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ src/lib.rs:7 @ SEC:decision-1 @ §8 @ 2 | each form a citation takes is read: src/lib.rs:7 | clauses SEC:decision-1 2 ;; text src/lib.rs // SEC:decision-1 §3. ⏎ // [SEC:decision-1 §4](docs/adr/SEC:decision-1.md). ⏎ // SEC:decision-1 §1 and §5. ⏎ // SEC:decision-1 §1, §2, and §6. ⏎ // SEC:decision-1 ⏎ // §7. ⏎ let s = "per SEC:decision-1 \ ⏎     §8";
+fail | docs/clause-citations:beyond @ README.md:6 @ SEC:decision-1 @ §0 @ 3 | clause 0, below the Decision's first | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 §0.
+fail | docs/clause-citations:beyond @ README.md:6 @ SEC:decision-1 @ §4 @ 3 | a numbered line or a heading inside a fence in the Decision is no clause | clauses SEC:decision-1 2 ;; add docs/adr/SEC:decision-1.md  ⏎ ~~~markdown ⏎ ## Example ⏎  ⏎ 3. x ⏎ 4. x ⏎ ~~~ ⏎  ⏎ 3. **Clause 3.** We will. ;; add README.md Decided by SEC:decision-1 §4.
+pass | - | a number after bare space or one a date goes on from is no clause | clauses SEC:decision-1 3 ;; text src/lib.rs // SEC:decision-1 §2 ⏎ // 404 answers it. ⏎ // SEC:decision-1 §3, 2026-11-14 was the day.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ clause | the older word clause instead of the section sign | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 clause 2.
+fail | docs/clause-citations:place @ src/lib.rs:1 @ SEC:decision-1 | the section sign after a link instead of in its text | clauses SEC:decision-1 3 ;; text src/lib.rs // [SEC:decision-1](docs/adr/SEC:decision-1.md) §2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ paragraph | a place cited instead of a clause: paragraph | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 paragraph 2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ line | a place cited instead of a clause: line | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 line 2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ rule | a place cited instead of a clause: rule | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 rule 2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ item | a place cited instead of a clause: item | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 item 2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ step | a place cited instead of a clause: step | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 step 2.
+fail | docs/clause-citations:place @ README.md:6 @ SEC:decision-1 @ section | a place cited instead of a clause: section | clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 section 2.
+fail | docs/clause-citations:inactive @ README.md:6 @ SEC:decision-1 | a clause of a rejected ADR | adr SEC:decision-1 rejected ;; clauses SEC:decision-1 3 ;; add README.md Decided by SEC:decision-1 §2.
+pass | - | the template is not read | add docs/adr/template.md As SEC:decision-1 §9 says.

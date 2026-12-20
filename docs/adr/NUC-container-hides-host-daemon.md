@@ -100,7 +100,7 @@ Only the way to the containers has a catalogue entry. The other choices need no 
 
 ## Enforcement
 
-`scripts/check-devcontainer.sh`, job `devcontainer`, holds clauses 1 to 6. Its self-test cites
+`scripts/check-devcontainer.sh` holds clauses 1 to 6. Its self-test cites
 this ADR. The check fails when:
 
 - a `.devcontainer/` holds no `devcontainer.json` (clause 1);

@@ -110,8 +110,8 @@ Constraints from other decisions and from the specification:
   major tag ([OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)).
 - The release workflow installs every tool that writes what ships at an exact version, raised by a
   reviewed commit (`cargo install --locked cargo-deb@3.8.0 …`).
-  [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) check 3 holds that
-  rule.
+  [`scripts/host/github/check-build-hardening.sh`](../../scripts/host/github/check-build-hardening.sh)
+  check 3 holds that rule.
 - The workflow keeps tokens away from code it does not control. The `advisories` job runs apart
   from the job that can write the release, and no checkout persists credentials. The build script
   of every dependency runs in `build`. A job holding `id-token: write` could mint an attestation for
@@ -800,9 +800,10 @@ None.
     - Its builder's image is pinned by digest.
     - It runs the version, user and shell checks.
     - It sets no tag.
-- [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) check 3 fails on a
-  `cargo install` in `release.yml` without an exact version. It covers the tool of clause 8. Its
-  check 2 fails on a cache in `release.yml`.
+-
+  [`scripts/host/github/check-build-hardening.sh`](../../scripts/host/github/check-build-hardening.sh)
+  check 3 fails on a `cargo install` in `release.yml` without an exact version. It covers the tool
+  of clause 8. Its check 2 fails on a cache in `release.yml`.
 - A test that carries `Verifies: OPS-releases-glibc-floor-installers` holds clause 16:
   `a_data_dir_the_account_cannot_write_fails_startup_naming_it` in
   [`config.rs`](../../crates/fleet-server/src/config.rs). The test of the Containerfile above

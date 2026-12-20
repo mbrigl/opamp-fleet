@@ -90,7 +90,7 @@ check "the branch's ADR keeps its identifier" grep -q "^# $(id work): " "$d/docs
 check "the index lists all three" test "$(grep -c '^| \[' "$d/docs/adr/README.md")" -eq 3
 check "the working tree is clean" test -z "$(g "$d" status --porcelain)"
 check "a branch never pushed is pushed with its upstream" \
-  grep -qF "Next, on instruction: review the rebased branch at its head (CONTRIBUTING.md, Integration branches, step 5), then git push -u origin feat/work, then gh pr ready." <<< "$out"
+  grep -qF "Next, on instruction: review the rebased branch at its head (CONTRIBUTING.md, Integration branches, step 5), then git push -u origin feat/work, then mark the pull request ready for review on the host." <<< "$out"
 
 # Pushed before, and only added to since: a plain push.
 d="$(repo pushed)"
@@ -101,7 +101,7 @@ g "$d" commit -q -a -m "more"
 out="$(bash "$SCRIPT" --root "$d" 2>&1)"; rc=$?
 check "a pushed branch succeeds" test "$rc" -eq 0
 check "a pushed branch only added to is pushed plainly" \
-  grep -qF "Next, on instruction: git push, then gh pr ready." <<< "$out"
+  grep -qF "Next, on instruction: git push, then mark the pull request ready for review on the host." <<< "$out"
 
 # Pushed before, then reworked: a push with lease.
 d="$(repo reworked)"
@@ -109,7 +109,7 @@ g "$d" push -q -u origin feat/work
 out="$(bash "$SCRIPT" --root "$d" 2>&1)"; rc=$?
 check "a reworked branch succeeds" test "$rc" -eq 0
 check "a branch the take-up rebased is pushed with lease" \
-  grep -qF "Next, on instruction: review the rebased branch at its head (CONTRIBUTING.md, Integration branches, step 5), then git push --force-with-lease, then gh pr ready." <<< "$out"
+  grep -qF "Next, on instruction: review the rebased branch at its head (CONTRIBUTING.md, Integration branches, step 5), then git push --force-with-lease, then mark the pull request ready for review on the host." <<< "$out"
 
 # Rebased and pushed, then reworked by an amend: a push with lease.
 d="$(repo amended)"
@@ -119,7 +119,7 @@ g "$d" commit -q --amend -m "an ADR, reworded"
 out="$(bash "$SCRIPT" --root "$d" 2>&1)"; rc=$?
 check "an amended branch succeeds" test "$rc" -eq 0
 check "an amended branch is pushed with lease" \
-  grep -qF "Next, on instruction: git push --force-with-lease, then gh pr ready." <<< "$out"
+  grep -qF "Next, on instruction: git push --force-with-lease, then mark the pull request ready for review on the host." <<< "$out"
 
 # Already containing origin/main: nothing to do.
 d="$(repo current)"

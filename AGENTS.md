@@ -3,11 +3,10 @@
 > **The single rule file of this project**
 > ([NUC-documents-are-fixed §3](docs/adr/NUC-documents-are-fixed.md)).
 > It states each working rule or links the `NUC-` clause that carries it. Where another document
-> repeats a rule, the wording here governs. The file belongs to the template, and a derived
-> project must not edit it. A project extends or narrows a `NUC-` clause only by an ADR of its own
-> ([NUC-base-is-fixed §1](docs/adr/NUC-base-is-fixed.md)). A project writes its
-> conventions into [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md), into checks, and into ADRs. A
-> procedure is a skill under [`.agents/skills/`](.agents/skills/) and states no rule of its own
+> repeats a rule, the wording here governs. A derived project must not edit this file
+> ([NUC-base-is-fixed §1](docs/adr/NUC-base-is-fixed.md)). It writes its conventions into
+> [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md), into checks, and into ADRs. Procedures are skills
+> under [`.agents/skills/`](.agents/skills/)
 > ([NUC-procedures-are-skills §3](docs/adr/NUC-procedures-are-skills.md)).
 
 ## 1. Principles
@@ -39,18 +38,15 @@ Before any non-trivial work, the agent must read the decisions that bind it. Of 
 read only what the work needs.
 
 1. **The ADRs.** The agent must run
-   [`scripts/sensor-binding-adrs.sh`](scripts/sensor-binding-adrs.sh) `--sections`. While nothing
-   has changed yet, it must name each path the work will touch with a `--path`.
-   - The sensor prints the `NUC-` ADRs like any other. It reads each *Applies to* from the ADR
-     file, not from the index [`docs/adr/README.md`](docs/adr/README.md).
+   [`scripts/sensor-binding-adrs.sh`](scripts/sensor-binding-adrs.sh) `--sections`, with a
+   `--path` for each path the work will touch while nothing has changed yet. It must read what
+   the sensor prints and match the prose it lists against the work by hand.
    - Accepted ADRs are binding
      ([NUC-decisions-are-proposed-then-accepted §5](docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
-   - The agent must match each *Applies to* written in prose against the work by hand. Of each ADR
-     that binds the work, it must read the header, *Decision*, and *Enforcement*.
+     A `proposed` ADR binds the work that implements it. Rejected and superseded ADRs explain
+     *why*. They are not rules.
    - The agent must read the rest of an ADR when the change questions, revises, or supersedes it.
      It must read the mechanics of the index when the change writes one.
-   - A `proposed` ADR binds the work that implements it. Rejected and superseded ADRs explain
-     *why*. They are not rules.
 2. **The specification.** [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md) holds the problem,
    the goals, and the success criteria, in the vocabulary of the
    [glossary](docs/GLOSSARY.md). The agent must read it when the work serves or moves a goal
@@ -119,9 +115,9 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   - The author must state a duty with *must* or *must not*, and a permission with *may*. *Should*,
     *could*, *might*, and *ideally* leave the reader guessing.
 
-  [`scripts/sensor-plain-rules.sh`](scripts/sensor-plain-rules.sh) reports each sentence over 25
-  words, each soft modal verb, and each word the glossary lists under _Avoid:_ on the lines a
-  change adds. With `--require`, it fails on a soft modal verb or an avoided word in a project ADR.
+  [`scripts/sensor-plain-rules.sh`](scripts/sensor-plain-rules.sh) reports what breaks this on
+  the lines a change adds. With `--require`, it fails on a project ADR, under the keys `rules/`
+  ([NUC-documents-are-fixed](docs/adr/NUC-documents-are-fixed.md), *Enforcement*).
 - **Plan work larger than one session:**
   [NUC-large-work-is-planned §1](docs/adr/NUC-large-work-is-planned.md) to
   [NUC-large-work-is-planned §5](docs/adr/NUC-large-work-is-planned.md). Skill: `plan-feature`.
@@ -130,33 +126,22 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   [NUC-large-work-is-planned §6](docs/adr/NUC-large-work-is-planned.md) to
   [NUC-large-work-is-planned §8](docs/adr/NUC-large-work-is-planned.md).
 - **Work with the human.** The agent must work in small steps, surface its reasoning, and seek
-  feedback early. A task may run unattended only when its ticket answers for all of the following:
-  - a test decides its criteria;
-  - its scope is isolated, and a wrong result costs one revert;
-  - it touches nothing the harness ADR keeps with the human, and it fits under that ADR's cap on
-    open agent work;
-  - it says how a wrong result is noticed and undone, and what proves it right;
-  - it names the stop past which the session hands off instead of trying on.
-
-  The harness ADR is the project's ADR in the role `harness`
-  ([NUC-base-is-fixed §3](docs/adr/NUC-base-is-fixed.md)). It decides who
-  decides, which agents work, and how much agent work may be open at once.
+  feedback early. A task may run unattended only as
+  [NUC-large-work-is-planned §10](docs/adr/NUC-large-work-is-planned.md) allows.
 - **Keep the context lean.**
   - Besides a review, the agent may delegate to a subagent only independent work or a search
-    whose answer is a conclusion.
-  - A subagent must return conclusions, not file dumps. Its brief must give paths, not the
-    content of the files.
+    whose answer is a conclusion. The subagent must return conclusions. Its brief must give
+    paths, not the content of the files.
   - Alignment, implementation, and review must each start in a fresh session with only what it
-    needs. No session may start by compacting the old one.
-  - The implementing session loads what the *Read first* of its ticket names.
+    needs, never by compacting the old one. The implementing session loads what the *Read first*
+    of its ticket names.
   - The agent must read a file by the sections the work needs. It must read a file whole where a
     rule or a procedure says so, or where the work judges the file as a whole.
-  - The agent must run a command whose output is longer than the work reads through a filter for
-    its purpose. It must read the exit status and a failure unfiltered.
-  - A degraded session must hand off, and so must one whose topic is done. Every turn resends the
-    whole session.
-  - A session that hands off must leave a note under `.scratch/`. The note says what the next
-    session needs, not what this one did.
+  - The agent must filter an output longer than the work reads for its purpose. It must read the
+    exit status and a failure unfiltered.
+  - A degraded session must hand off, and so must one whose topic is done. A session that hands
+    off must leave a note under `.scratch/` that says what the next session needs, not what this
+    one did.
   - A review's topic lasts until the fixes it asked for are judged.
 - **Session artifacts are not tracked.** Session plans, handoff notes, and scratch files live
   under `.scratch/` (gitignored) or outside the tree. What has to outlive the session becomes a
@@ -177,8 +162,8 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   locally and in CI. Nobody may hand off a red change or propose merging it.
 - **Run [`scripts/check-all.sh`](scripts/check-all.sh) before pushing.** It runs the repository's
   checks and the build, test, and lint commands of the README's **Build, Test & Run** section.
-  CI runs the same on every pull request. The git hooks run the checks before a commit, a merge,
-  and a push ([NUC-checks-are-bash §6](docs/adr/NUC-checks-are-bash.md)).
+  CI runs the same on every pull request. Where `nuc` is installed, the git hooks run the checks
+  before a commit, a merge, and a push ([NUC-checks-are-bash §6](docs/adr/NUC-checks-are-bash.md)).
 - **New behaviour must ship with tests.** A bug fix must ship with a regression test that fails
   before the fix and passes after. For behaviour that is genuinely untestable, the agent must say
   so and why.
@@ -201,22 +186,17 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   - A finding that must be fixed must be fixed before the hand-off. A lesser one must be fixed or
     named in the doubts of the hand-off.
   - Each existing test that the diff changes or removes must have a reason.
-  - The hand-off must name the commit the review saw. A sensor lists what landed after it. A
-    sensor is a script that reports. It fails only where a decision makes it a check, as
-    `--require` makes the plain-rules sensor
+  - The hand-off is a commit at the head of the branch. Its trailers `Reviewed-tree:` and
+    `Reviewed-base:` name what the review saw, and the review binds while the branch keeps both.
+    [NUC-main-only-via-pr §8](docs/adr/NUC-main-only-via-pr.md) decides this and which change
+    gets a light review.
+    [`scripts/sensor-review-binding.sh`](scripts/sensor-review-binding.sh) lists each commit the
+    review did not see.
+  - A sensor reports and fails nothing until a decision makes it a check
     ([NUC-checks-are-bash §4](docs/adr/NUC-checks-are-bash.md)).
-  - A rework replaces the commits a review saw. After a rework, only a review of the whole branch
-    at its head binds.
-  - The review scales with the change ([§1](#1-principles)). A change with green checks gets a
-    light review when it touches only these paths:
-    - `.github/ISSUE_TEMPLATE/`;
-    - documents under `docs/`, except `docs/plan/` and the set of
-      [NUC-documents-are-fixed §1](docs/adr/NUC-documents-are-fixed.md).
-  - A light review reads the diff, the task, the doubts, and the check output. Every other change
-    gets the full review.
 - **A feature spec closes only after a design revision:**
   [NUC-design-is-revised §1](docs/adr/NUC-design-is-revised.md) to
-  [NUC-design-is-revised §6](docs/adr/NUC-design-is-revised.md). Skill: `design-revision`.
+  [NUC-design-is-revised §7](docs/adr/NUC-design-is-revised.md). Skill: `design-revision`.
 - **A mistake that a check would have caught must become a check,** shipped with the fix. A rule in
   prose is the fallback for what no check can decide. The design revision drops what prevented
   nothing.
@@ -241,7 +221,9 @@ The rules of integration stand in
   [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md). What each hook refuses is under
   [Git hooks](CONTRIBUTING.md#git-hooks).
 - What enforces a rule: [NUC-main-only-via-pr §7](docs/adr/NUC-main-only-via-pr.md).
-- Credentials for `gh`: [NUC-main-only-via-pr §3](docs/adr/NUC-main-only-via-pr.md).
+- The host adapter, GitHub's in the template:
+  [NUC-host-is-an-adapter §2](docs/adr/NUC-host-is-an-adapter.md). Its credentials:
+  [NUC-main-only-via-pr §3](docs/adr/NUC-main-only-via-pr.md).
 - `main` only through a pull request: [NUC-main-only-via-pr §4](docs/adr/NUC-main-only-via-pr.md).
   What no file can enforce is under [Repository settings](CONTRIBUTING.md#repository-settings).
 - Integration on a `feat/` branch: [NUC-main-only-via-pr §5](docs/adr/NUC-main-only-via-pr.md).
@@ -250,7 +232,7 @@ The rules of integration stand in
 ## 7. Secrets
 
 - **Never write a secret into a tracked file, commit message, ADR, log, or CI output.** Secrets
-  live in environment variables, gitignored `.env*` files, or GitHub Actions secrets. A
+  live in environment variables, gitignored `.env*` files, or the host's secrets. A
   placeholder in a tracked `.env.example` is not a secret.
 - **A secret that reaches git is compromised.** The human must rotate it first. Removing it from
   the branch tip is cleanup, not remediation. The agent must tell the human immediately.

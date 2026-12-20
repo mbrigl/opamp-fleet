@@ -31,6 +31,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 # A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
 # unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
 usage="scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server|fleet-server-ha"
@@ -61,4 +63,5 @@ if ((changed_mode)); then
   source "$(dirname "$script")/lib/scope.sh"
   scope_release "$script" "$1" || exit 0
 fi
+enter_build beside
 cargo build -p "$1" --release --locked --features post-quantum

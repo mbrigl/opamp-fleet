@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-19
 - **Deciders:** Markus Brigl
-- **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/check-action-refs.sh` and `scripts/test-check-action-refs.sh`, the `actions` job of `.github/workflows/checks.yml`, and the section *Actions in the workflows* of `SECURITY.md`
+- **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/host/github/check-action-refs.sh` and `scripts/host/github/test-check-action-refs.sh`, the `actions` job of `.github/workflows/checks.yml`, and the section *Actions in the workflows* of `SECURITY.md`
 
 ## Context
 
@@ -176,8 +176,8 @@ None.
     failure is the signal clause 4 exists for.
   - The comment grammar `vX.Y.Z` excludes an action whose tags carry no leading `v`. Taking one on
     means changing this decision.
-- Negative / trade-offs: `scripts/check-action-refs.sh` and its self-test differ from the
-  template's. A template release that changes them is merged by hand. The template's major-tag
+- Negative / trade-offs: `scripts/host/github/check-action-refs.sh` and its self-test differ from
+  the template's. A template release that changes them is merged by hand. The template's major-tag
   rule does not apply here, whatever the template does with it.
 - Follow-ups: whether Dependabot *alerts*, as opposed to version updates, match a SHA-pinned action
   against an advisory is not verified. Also open: a networked check that a first-party major tag
@@ -185,9 +185,9 @@ None.
 
 ## Enforcement
 
-[`scripts/check-action-refs.sh`](../../scripts/check-action-refs.sh) runs in the job `actions` of
-[`checks.yml`](../../.github/workflows/checks.yml). It reads every uncommented `uses:` line of the
-workflows and fails on any of these:
+[`scripts/host/github/check-action-refs.sh`](../../scripts/host/github/check-action-refs.sh) runs in
+the job `actions` of [`checks.yml`](../../.github/workflows/checks.yml). It reads every uncommented
+`uses:` line of the workflows and fails on any of these:
 
 - an `actions/*` reference that is not a major version tag (clause 2);
 - a third-party reference that is not a 40-character lowercase SHA followed by `# vX.Y.Z`
@@ -199,8 +199,8 @@ With `--resolve`, which the `actions` job passes, it also runs `git ls-remote` o
 repository. It fails when the commented tag does not exist or does not peel to the pinned SHA
 (clause 4).
 
-[`scripts/test-check-action-refs.sh`](../../scripts/test-check-action-refs.sh) carries a
-`Verifies:` marker for this ADR. It covers these cases:
+[`scripts/host/github/test-check-action-refs.sh`](../../scripts/host/github/test-check-action-refs.sh)
+carries a `Verifies:` marker for this ADR. It covers these cases:
 
 - A third-party SHA with its comment passes.
 - Each of these fails with a message naming clause 3:

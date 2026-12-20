@@ -24,7 +24,7 @@
 #      A superseded or rejected row sits below the 'Superseded and rejected' heading and an
 #      accepted or proposed one above it: the first table is what a session reads, and a
 #      row in the wrong one is either a dead decision read as binding or a binding one
-#      never read (docs/adr/README.md).
+#      never read (NUC-adrs-are-named-by-category §5).
 #   docs/adr-identifiers (was: docs/adr-numbering)
 #      ADR identifier integrity: every identifier has the form of NUC-adrs-are-named-by-category
 #      clause 1, its category is fixed or in the category list of the index (clause 2), and the
@@ -61,9 +61,15 @@
 #      topic, never by an identifier that does not exist yet (NUC-adrs-are-named-by-category §6).
 #      A reference is a word of its own: a one-word slug, such as API-first, or a longer chain is
 #      none. An identifier in a Markdown code span is no citation (clause 6) and is not read.
+#      Each identifier fails at most once a line.
 #      Every rule key that the Applies to of an ADR in force names of scripts/check-docs.sh,
 #      'the rule `<key>` of `scripts/check-docs.sh`', is an item of this header or an old key
 #      one carries: a key that names no check binds the ADR to no check, and no check fails.
+#      Outside docs/adr/, a citation of a superseded or rejected ADR fails, unless its line also
+#      names the successor its status names, outside a code span; a rejected ADR has none
+#      (NUC-adrs-are-named-by-category §6). docs/SPECIFICATION.md is no exception, and the message
+#      says only a human lands its change. A file .gitattributes marks 'linguist-generated' is
+#      exempt, as from docs/prose-width. Its reason word is 'inactive'.
 #   docs/adr-link-targets
 #      ADR link agreement: a Markdown link whose text cites an ADR points at that ADR's own
 #      file — the identifier and the file it links to must name the same decision
@@ -88,23 +94,33 @@
 #      '⚪ superseded by <identifier>' status line of every old one it names — one, or several it
 #      consolidates — name each other, in either form of identifier. While it is
 #      proposed or rejected, no old one names it as its successor: only a human changes a status,
-#      and the human flips the old lines when accepting the new one (docs/adr/README.md). A new
-#      ADR superseded in its turn counts as accepted, so a chain stays whole. docs/adr-index cannot
-#      see a missing half: it only mirrors the index against whatever status the file carries.
+#      and the human flips the old lines when accepting the new one
+#      (NUC-adrs-are-named-by-category §4). A new ADR superseded in its turn counts as accepted,
+#      so a chain stays whole. docs/adr-index cannot see a missing half: it only mirrors the
+#      index against whatever status the file carries.
 #      Every name of a Supersedes field counts, on whichever line it sits. No project ADR
 #      supersedes a 'NUC-' ADR, and each clause an 'Extends:' or 'Narrows:' field names, as
 #      'NUC-<slug> §n', is a numbered clause of that ADR's Decision (NUC-base-is-fixed §1).
 #   docs/check-lists
-#      Check-list agreement: the jobs of .github/workflows/checks.yml and the required status
-#      checks named between the 'required-checks' markers in CONTRIBUTING.md list the same jobs, and
-#      the workflows under .github/workflows/ and scripts/check-all.sh run the same scripts. A
-#      check that runs in only one of them is a gate somebody believes in and does not have
-#      (AGENTS.md, section 5). A job that runs no script under scripts/ fails too: its commands
-#      run in CI and never in the local gate; a workflow check-all.sh names on a '# Not a gate:'
-#      line, one that publishes rather than checks, is exempt, while the scripts it runs still
-#      count. So does a script under scripts/ that neither list runs, unless check-all.sh names
-#      it on an '# On instruction:' line. A job with a matrix reports one check run per entry, so
-#      CONTRIBUTING.md names it by those, '<job> (<values>)', and never by its bare name.
+#      Check-list agreement (NUC-checks-are-bash §5): check-all.sh runs every script under
+#      scripts/. A script under scripts/ that check-all.sh does not run fails, unless check-all.sh
+#      names it on an '# On instruction:' line. The runner's list holds the scripts it finds in a
+#      subdirectory of scripts/host/ (NUC-host-is-an-adapter §3); a script there that the runner
+#      does not find is exempt where its header says '# On instruction: <why>'. A runner with no
+#      'run' line fails, since then nothing is compared. The host's CI and the required checks are
+#      the adapter's files, and the check of the adapter holds them to the runner, as the rule
+#      github/check-lists of scripts/host/github/check-github.sh does for GitHub
+#      (NUC-host-is-an-adapter §2).
+#   docs/check-tables
+#      Check cases in a table: every check <dir>/check-<name>.sh but check-all.sh whose text holds
+#      a rule key, '[<area>/<rule>:<reason>]', has a table <dir>/fixtures/check-<name>.txt or
+#      check-<name>-*.txt, and its self-test <dir>/test-check-<name>.sh names one on a line that is
+#      no comment, so that a port of the checks is held to the same cases (docs/CONVENTIONS.md). The
+#      <dir> is scripts/, or the subdirectory of scripts/host/ of a host's adapter
+#      (NUC-checks-are-bash §8). A check without a key, such as the one that runs a project's
+#      toolchain, has no case a table could state. A check may be a symlink. A table
+#      check-<name>-<more>.txt is not check-<name>'s where a longer-named check owns it, as
+#      check-<name>-<more>.sh owns check-<name>-<more>.txt and check-<name>-<more>-*.txt.
 #   docs/project-layout
 #      Project Layout integrity: every path listed in the 'Project Layout' block of CONTRIBUTING.md
 #      exists, a trailing '/' meaning a directory. The block is written by hand and nothing else
@@ -134,25 +150,26 @@
 #      (NUC-base-is-fixed §3), and none of the template's placeholders is left.
 #      Step 1 of the setup: the project name NUC in the README title, its
 #      intro, its Why NUC section, and the Dev Container name, the template's repository in the
-#      README badges, the copyright holder in LICENSE, the security contact in SECURITY.md, the
-#      reporting contact in CODE_OF_CONDUCT.md, and a CODEOWNERS with no active rule or with its
-#      TODO. Step 3: the '<Project Name>' title of the specification, the overview, the glossary,
-#      and the conventions, a criterion of the specification still reading '…' or '<Quality', and
-#      the scaffold's '<Part>', '<Term>', and '<Convention>' entries. Step 5: a 'TODO' as the
-#      Build, Test, Lint, or Run command of the README, its Overview sentence, and its Usage TODO.
-#      The close: the issue template .github/ISSUE_TEMPLATE/template-finding.md, whose findings go
-#      to the template's repository (NUC-template-learns-from-projects §6). A placeholder that
-#      survives the setup describes the template, not the project. A file that does not exist has
-#      nothing to check.
+#      README badges, the copyright holder in LICENSE, the security contact in SECURITY.md, and the
+#      reporting contact in CODE_OF_CONDUCT.md. Step 3: the '<Project Name>' title of the
+#      specification, the overview, the glossary, and the conventions, a criterion of the
+#      specification still reading '…' or '<Quality', and the scaffold's '<Part>', '<Term>', and
+#      '<Convention>' entries. Step 5: a 'TODO' as the Build, Test, Lint, or Run command of the
+#      README, its Overview sentence, and its Usage TODO. A placeholder that survives the setup
+#      describes the template, not the project. A file that does not exist has nothing to check.
+#      The placeholders in the adapter's files, the code owners and the issue template of
+#      findings, are the check of the adapter's, the rule github/template-identity for GitHub.
 #   docs/opens-no-issue
 #      No file of the template opens an issue on its own: only a human sends a finding
 #      (NUC-template-learns-from-projects §4). While TEMPLATE-SETUP.md exists, the repository is
-#      the template, and the rule reads every text file under scripts/, .githooks/, .github/, and
-#      .agents/ but the fixture tables under scripts/fixtures/, which nothing runs. After the
-#      setup the files are the project's, and the rule reads none. A line whose first non-space
-#      character is '#' is a comment and is not read; a trailing '# comment' on a command line is
-#      read with it. A line that ends in a backslash goes on in the next one. A line fails in five
-#      plain forms, each its reason:
+#      the template, and the rule reads every text file under scripts/, .githooks/, and .agents/
+#      but the fixture tables under scripts/fixtures/ and scripts/host/<host>/fixtures/, which
+#      nothing runs. The adapter's files are the check of the adapter's, the rule
+#      github/opens-no-issue for GitHub. After the setup the files are the project's, and the rule
+#      reads none. A line whose first non-space character is '#' is a comment and is not read; a
+#      trailing '# comment' on a command line is read with it. A line that ends in a backslash goes
+#      on in the next one. A line fails in five plain forms, each its reason, as the library
+#      scripts/lib/issue.sh reads them:
 #        cli      'gh issue create', or its alias 'gh issue new';
 #        api      'gh api' on a path that ends in 'repos/…/issues', with '-X POST', '--method
 #                 POST', or a field, '-f', '-F', '--field', '--raw-field', or '--input', and with
@@ -217,6 +234,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/adr.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/host.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/host.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/issue.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/issue.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/pin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pin.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
@@ -288,7 +311,8 @@ read_adr_headers() {
       stray) ADR_STRAY["$file"]+="$value"$'\n' ;;
       needle) ADR_NEEDLE["$file"]=1 ;;
     esac
-  done < <(awk -v mark="$ADR_FIELD_MARK_RE" -v item="$ADR_ITEM_RE" -v field="$ADR_FIELD_ITEM_RE" -v needle="$(instruction_needle)" '
+  done < <(awk -v mark="$ADR_FIELD_MARK_RE" -v item="$ADR_ITEM_RE" -v field="$ADR_FIELD_ITEM_RE" \
+    -v contre="$ADR_CONT_RE" -v needle="$(instruction_needle)" '
     function out(k, v) { printf "%s\037%s\037%s\n", FILENAME, k, v }
     FNR == 1 { head = 1; cont = ""; split("", seen) }
     {
@@ -296,7 +320,7 @@ read_adr_headers() {
       if (head && $0 ~ mark && $0 !~ item) out("stray", FNR ":" $0)
       if (needle != "" && !("needle" in seen) && index($0, needle)) { seen["needle"]; out("needle", 1) }
       if (!("heading" in seen) && /^# /) { seen["heading"]; out("heading", $0) }
-      if (cont != "" && /^[[:space:]]+[^[:space:]]/) { out(cont, $0); next }
+      if (cont != "" && $0 ~ contre) { out(cont, $0); next }
       cont = ""
       if (match($0, field)) {
         name = substr($0, 5, RLENGTH - 7)
@@ -334,13 +358,17 @@ applies_to_of() { adr_field_value "$HEADER_APPLIES" 'Applies to'; trim "$ADR_VAL
 # The list comes from git: tracked files plus new, not-yet-added ones, minus everything
 # .gitignore excludes. That keeps generated trees (node_modules/, target/, dist/) out without
 # this script having to guess the directory names of a toolchain this repository does not yet know.
-# Binary files are dropped by grep -I, which never matches inside one.
+# Binary files are dropped by grep -I, which never matches inside one. A file the hooks' blob list
+# pins is dropped too: it is another repository's file, held by its pin (scripts/lib/pin.sh), and
+# the ADRs it cites are that repository's.
 # Outside a work tree (an exported tarball) git cannot answer, so fall back to a plain walk.
 TEXT_FILES=()
 collect_text_files() {
   local f paths=()
+  local -A pinned=()
+  while IFS= read -r f; do pinned["$ROOT/$f"]=1; done < <(pinned_files "$ROOT")
   while IFS= read -r f; do
-    [[ -f "$f" ]] && paths+=("$f")
+    [[ -f "$f" && ! -v pinned["$f"] ]] && paths+=("$f")
   done < <(
     if git -C "$ROOT" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
       git -C "$ROOT" ls-files --cached --others --exclude-standard \
@@ -578,23 +606,12 @@ superseding_id() {
   return 0
 }
 
-# adr_refs <text> — sets REFS to every ADR identifier the text cites, in order.
-REFS=()
-adr_refs() {
-  local rest="$1"
-  REFS=()
-  while [[ "$rest" =~ $ADR_REF_WORD_RE ]]; do
-    REFS+=("${BASH_REMATCH[2]}")
-    rest="${rest#*"${BASH_REMATCH[0]}"}"
-  done
-}
-
 # A supersession is written into two files: the new ADR's '**Supersedes:**' field, from the
 # proposal on, and the old ADR's status line, which the human flips when accepting the new one
-# (docs/adr/README.md). Nothing else compares them — check_adr_index only mirrors the index
-# against whatever status a file carries, so a half performed flip passes it. Both directions
-# are verified here; a cited identifier that names no file is left to check_adr_refs, which reports
-# it repository-wide. A Supersedes field wraps at the line width like any other header field,
+# (NUC-adrs-are-named-by-category §4). Nothing else compares them — check_adr_index only
+# mirrors the index against whatever status a file carries, so a half performed flip passes it.
+# Both directions are verified here; a cited identifier that names no file is left to
+# check_adr_refs, which reports it repository-wide. A Supersedes field wraps at the line width like any other header field,
 # and a name on its second line counts.
 check_adr_supersessions() {  # docs/adr-supersessions
   local f base nr line target target_file succ_file named accepted field rest re="(NUC-$ADR_SLUG_RE) ?§ ?([0-9]+)"
@@ -690,8 +707,9 @@ anchor_resolves() {
   if [[ "$frag" =~ ^L([0-9]+)(-L([0-9]+))?$ ]]; then
     start="${BASH_REMATCH[1]}"; end="${BASH_REMATCH[3]:-$start}"
     lines="$(wc -l < "$file")"
-    # +1 tolerates a final line with no trailing newline (uncounted by wc -l).
-    (( start >= 1 && end >= start && end <= lines + 1 ))
+    # wc -l counts newlines, so a last line without one is added; the substitution drops a newline.
+    [[ -z "$(tail -c 1 "$file")" ]] || (( lines += 1 ))
+    (( start >= 1 && end >= start && end <= lines ))
     return
   fi
   case "$file" in
@@ -965,6 +983,24 @@ check_section_refs() {  # docs/section-refs
   done
 }
 
+# generated_files — fill GENERATED with each text file, by its path from the root, that
+# .gitattributes marks 'linguist-generated': a tool writes it, so docs/prose-width leaves its width
+# and docs/adr-refs its citations of inactive ADRs alone. Asked of git once for every rule.
+declare -A GENERATED=()
+GENERATED_READ=0
+generated_files() {
+  ((GENERATED_READ)) && return 0
+  GENERATED_READ=1
+  local attr f
+  while IFS= read -r attr; do
+    case "$attr" in
+      *": linguist-generated: set" | *": linguist-generated: true")
+        GENERATED["${attr%: linguist-generated: *}"]=1 ;;
+    esac
+  done < <(for f in "${TEXT_FILES[@]}"; do printf '%s\n' "${f#"$ROOT"/}"; done \
+             | git -C "$ROOT" check-attr --stdin linguist-generated 2>/dev/null)
+}
+
 check_adr_refs() {  # docs/adr-refs
   local f files=() lineno line match
   for f in "${TEXT_FILES[@]}"; do
@@ -973,13 +1009,36 @@ check_adr_refs() {  # docs/adr-refs
     files+=("$f")
   done
   ((${#files[@]})) || return 0
+  generated_files
+  local prose msg rel seen
   # One grep over every file; --null ends each file name with a NUL, which no path carries.
   while IFS= read -r -d '' f && IFS=: read -r lineno line; do
+    rel="${f#"$ROOT"/}" seen=" "
     [[ "$f" == *.md ]] && code_spans_out "$line" && line="$LINE"
+    prose="$line"   # the line without its code spans, where a successor is named
     while [[ "$line" =~ $ADR_REF_WORD_RE ]]; do
       match="${BASH_REMATCH[2]}" line="${line#*"${BASH_REMATCH[0]}"}"
-      [[ -v ADR_BY_ID["$match"] ]] \
-        || add_error "${f#"$ROOT"/}:$lineno: reference '$match' matches no ADR file in docs/adr/ [docs/adr-refs:unmatched]"
+      # Each identifier is read once a line: a link to an ADR names it in its text and its target.
+      [[ "$seen" != *" $match "* ]] || continue
+      seen+="$match "
+      if [[ ! -v ADR_BY_ID["$match"] ]]; then
+        add_error "$rel:$lineno: reference '$match' matches no ADR file in docs/adr/ [docs/adr-refs:unmatched]"
+        continue
+      fi
+      # Outside the record, a citation of a superseded or rejected ADR names on its line the
+      # successor its status names; a rejected ADR has none (NUC-adrs-are-named-by-category §6).
+      [[ "$f" != "$ADR_DIR"/* && ! -v GENERATED["$rel"] ]] || continue
+      is_inactive_adr "${ADR_BY_ID["$match"]}" || continue
+      superseding_id "${ADR_STATUS["${ADR_BY_ID["$match"]}"]-}"
+      [[ -n "$SUCCESSOR" && "$prose" =~ (^|[^$ADR_WORD_CHARS])$SUCCESSOR([^$ADR_WORD_CHARS]|$) ]] \
+        && continue
+      if [[ -n "$SUCCESSOR" ]]; then
+        msg="'$match', which is superseded by $SUCCESSOR — cite the successor on this line"
+      else
+        msg="'$match', which is rejected — cite the decision in force instead"
+      fi
+      [[ "$rel" == docs/SPECIFICATION.md ]] && msg+="; only a human lands a change of docs/SPECIFICATION.md"
+      add_error "$rel:$lineno: cites $msg (NUC-adrs-are-named-by-category §6) [docs/adr-refs:inactive]"
     done
   done < <(grep -Hn --null -E "$ADR_REF_RE" "${files[@]}")
   # A rule key an ADR in force names of this script is a key of its header (see the header).
@@ -1049,78 +1108,14 @@ check_adr_backlog_links() {  # docs/adr-backlog-links
 }
 
 check_check_lists() {  # docs/check-lists
-  local rel_wf=".github/workflows/checks.yml" rel_all="scripts/check-all.sh"
-  local wf="$ROOT/$rel_wf" all="$ROOT/$rel_all" readme="$ROOT/CONTRIBUTING.md"
-  local f
-  for f in "$wf" "$all" "$readme"; do
-    if [[ ! -f "$f" ]]; then
-      add_error "${f#"$ROOT"/}: not found — the check lists cannot be compared [docs/check-lists:absent]"
-      return
-    fi
-  done
-
-  # The workflow: job names at two-space indent under 'jobs:', and the check script each job runs.
-  # A job that runs no script under scripts/ — its commands written inline — is work CI does and
-  # the local gate cannot: the toolchain job of a derived project, written that way, left the
-  # pre-push hook without the build and the tests while the two lists still agreed.
-  # Every workflow under .github/workflows/ counts for the scripts it runs; the jobs of checks.yml
-  # alone are the required checks. A workflow that publishes rather than checks, such as a
-  # release, builds and uploads with commands of its own that no push could run; the local runner
-  # names it on a line '# Not a gate: .github/workflows/<file>', and its jobs may then run no
-  # script, while the scripts they do run still count. checks.yml is the gate and cannot be named.
-  local not_gate=() name
-  while IFS= read -r name; do
-    if [[ "$ROOT/$name" == "$wf" ]]; then
-      add_error "$rel_all: '# Not a gate: $name' names the workflow of the required checks [docs/check-lists:gate]"
-    elif [[ ! "$name" =~ ^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$ || ! -f "$ROOT/$name" ]]; then
-      add_error "$rel_all: '# Not a gate: $name' names no workflow of this repository [docs/check-lists:nonworkflow]"
-    fi
-    not_gate+=("$name")
-  done < <(sed -n 's/^#[[:space:]]*Not a gate:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$all")
-  local line job="" job_scripts=0 in_jobs=0 file rel is_checks is_gate key=""
-  local wf_jobs=() wf_scripts=() matrix_jobs=()
-  # job_done — report the job just parsed when none of its steps ran a script.
-  job_done() {
-    [[ -n "$job" ]] && ((is_gate && job_scripts == 0)) \
-      && add_error "$rel: job '$job' runs no script under scripts/ — the local gate cannot run what it does [docs/check-lists:inline]"
-    job=""
-  }
-  for file in "$ROOT"/.github/workflows/*.yml "$ROOT"/.github/workflows/*.yaml; do
-    [[ -f "$file" ]] || continue
-    rel="${file#"$ROOT"/}" in_jobs=0 job="" job_scripts=0 is_checks=0 is_gate=1
-    [[ "$file" == "$wf" ]] && is_checks=1
-    _contains "$rel" "${not_gate[@]}" && is_gate=0
-    while IFS= read -r line; do
-      [[ "$line" == "jobs:"* ]] && { in_jobs=1; continue; }
-      ((in_jobs)) || continue
-      if [[ "$line" =~ ^\ \ ([a-z][a-z0-9-]*):[[:space:]]*$ ]]; then
-        job_done
-        job="${BASH_REMATCH[1]}"
-        job_scripts=0
-        ((is_checks)) && wf_jobs+=("$job")
-        key=""
-        continue
-      fi
-      # A job with a matrix reports one check run per entry, '<job> (<values>)', never '<job>'.
-      # The matrix is the one under the job's 'strategy:', in block or in flow style; a 'matrix'
-      # elsewhere, such as an output that computes one, is no strategy of this job.
-      [[ "$line" =~ ^\ {4}([a-z][a-z-]*): ]] && key="${BASH_REMATCH[1]}"
-      if ((is_checks)) && [[ -n "$job" ]] \
-        && { [[ "$key" == strategy && "$line" =~ ^\ {6}matrix: ]] \
-          || [[ "$line" =~ ^\ {4}strategy:.*[{,][[:space:]]*matrix: ]]; }; then
-        _contains "$job" "${matrix_jobs[@]}" || matrix_jobs+=("$job")
-      fi
-      [[ "$line" =~ run:[[:space:]]+bash[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] \
-        && { wf_scripts+=("${BASH_REMATCH[1]}"); job_scripts=$((job_scripts + 1)); }
-    done < "$file"
-    job_done
-  done
-  if ((${#wf_jobs[@]} == 0)); then
-    add_error "$rel_wf: no jobs found under 'jobs:' — the check lists cannot be compared [docs/check-lists:jobless]"
+  local rel_all="scripts/check-all.sh" all="$ROOT/scripts/check-all.sh" line name s
+  if [[ ! -f "$all" ]]; then
+    add_error "$rel_all: not found — the check lists cannot be compared [docs/check-lists:absent]"
     return
   fi
 
-  # The local runner: every 'run <label> <script>' line.
+  # The local runner: every 'run <label> <script>' line, and every script of a host's
+  # subdirectory that it finds there by convention (NUC-host-is-an-adapter §3).
   local all_scripts=()
   while IFS= read -r line; do
     [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] \
@@ -1130,64 +1125,69 @@ check_check_lists() {  # docs/check-lists
     add_error "$rel_all: no 'run <label> <script>' invocations found — the check lists cannot be compared [docs/check-lists:runless]"
     return
   fi
+  while IFS= read -r line; do all_scripts+=("$line"); done < <(host_scripts "$ROOT")
 
-  local s
-  for s in "${wf_scripts[@]}"; do
-    _contains "$s" "${all_scripts[@]}" \
-      || add_error "$rel_all: does not run '$s', which a workflow runs — CI and the local gate disagree [docs/check-lists:unrun]"
-  done
-  for s in "${all_scripts[@]}"; do
-    _contains "$s" "${wf_scripts[@]}" \
-      || add_error "$rel_all: runs '$s', which no job of a workflow runs — CI and the local gate disagree [docs/check-lists:extra]"
-  done
-
-  # Every script under scripts/ runs in the two lists, unless the local runner names it on a line
-  # '# On instruction: scripts/<name>.sh', as for the scripts of NUC-checks-are-bash §7.
-  # A script in neither list is a check nobody runs.
-  local on_instruction=() name
+  # Every script under scripts/ runs in the local runner, unless the runner names it on a line
+  # '# On instruction: scripts/<name>.sh', as for the scripts of NUC-checks-are-bash §7. A script
+  # of a host's subdirectory says so in its header instead, on a line '# On instruction: <why>'.
+  # A script the runner does not run is a check nobody runs.
+  local on_instruction=()
   while IFS= read -r name; do on_instruction+=("$name"); done \
     < <(sed -n 's/^#[[:space:]]*On instruction:[[:space:]]*\(scripts\/[A-Za-z0-9._-]*\.sh\).*/\1/p' "$all")
   while IFS= read -r name; do
     s="scripts/${name##*/}"
     [[ "$s" == "$rel_all" ]] && continue
     _contains "$s" "${all_scripts[@]}" "${on_instruction[@]}" \
-      || add_error "$s: no workflow and not $rel_all runs it — add it to both lists, or name it on an '# On instruction:' line of $rel_all [docs/check-lists:orphan]"
+      || add_error "$s: $rel_all does not run it — add a 'run' line, or name it on an '# On instruction:' line of $rel_all [docs/check-lists:orphan]"
   done < <(find "$ROOT/scripts" -maxdepth 1 -type f -name '*.sh' | LC_ALL=C sort)
-
-  # The contributing guide: the check names fenced by the 'required-checks' markers, which a
-  # maintainer copies into the ruleset. Rulesets name checks as they report: a job by its name, a
-  # job with a matrix by one check run per entry, '<job> (<values>)'. A name that does not report
-  # is a required check that never arrives and blocks every pull request. Which values a matrix
-  # has is the workflow's; the check holds only the form.
-  local in_block=0 readme_names=() readme_jobs=() base
-  while IFS= read -r line; do
-    [[ "$line" == *"required-checks begin"* ]] && { in_block=1; continue; }
-    [[ "$line" == *"required-checks end"* ]] && { in_block=0; continue; }
-    ((in_block)) || continue
-    # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
-    while IFS= read -r name; do
-      readme_names+=("$name")
-    done < <(grep -oE '`[a-z][a-z0-9-]*( \([^`()]+\))?`' <<< "$line" | tr -d '`')
-  done < "$readme"
-  if ((${#readme_names[@]} == 0)); then
-    add_error "CONTRIBUTING.md: no job names between the 'required-checks' markers — the required status checks are unverifiable [docs/check-lists:unnamed]"
-    return
-  fi
-
-  for name in "${readme_names[@]}"; do
-    base="${name%% (*}"
-    readme_jobs+=("$base")
-    if ! _contains "$base" "${wf_jobs[@]}"; then
-      add_error "CONTRIBUTING.md: required check '$name' is not a job of $rel_wf — a ruleset would wait for a check that never reports [docs/check-lists:unreported]"
-    elif [[ "$name" == "$base" ]] && _contains "$base" "${matrix_jobs[@]}"; then
-      add_error "CONTRIBUTING.md: required check '$name' is a job with a matrix, which reports as '$name (<values>)' — name each check run [docs/check-lists:matrix]"
-    elif [[ "$name" != "$base" ]] && ! _contains "$base" "${matrix_jobs[@]}"; then
-      add_error "CONTRIBUTING.md: required check '$name' names a check run of '$base', which has no matrix and reports as '$base' [docs/check-lists:nomatrix]"
-    fi
+  for name in "$ROOT"/scripts/host/*/*.sh; do
+    [[ -f "$name" ]] || continue
+    s="${name#"$ROOT"/}"
+    _contains "$s" "${all_scripts[@]}" || host_on_instruction "$name" \
+      || add_error "$s: $rel_all does not find it — name it test-, check-, or sensor-*.sh, or say in its header '# On instruction: <why>' [docs/check-lists:orphan]"
   done
-  for job in "${wf_jobs[@]}"; do
-    _contains "$job" "${readme_jobs[@]}" \
-      || add_error "CONTRIBUTING.md: job '$job' of $rel_wf is missing from the required checks — it would run without gating a merge [docs/check-lists:ungated]"
+}
+
+check_check_tables() {  # docs/check-tables
+  local dir
+  # Each directory of the checks held_script names, the core's and each adapter's, with its
+  # tables under fixtures/ and its self-test beside it (NUC-checks-are-bash §8).
+  while IFS= read -r dir; do
+    tables_in_dir "$dir"
+  done < <(find "$ROOT/scripts" \( -type f -o -type l \) -name 'check-*.sh' 2>/dev/null \
+    | while IFS= read -r s; do s="${s#"$ROOT"/}"; held_script "$s" && echo "${s%/*}"; done \
+    | LC_ALL=C sort -u)
+}
+
+# tables_in_dir <dir> — the rule docs/check-tables over the checks of one directory.
+tables_in_dir() {
+  local dir="$1" key_re='\[[a-z]+/[a-z-]+:[a-z]+\]' check name other base test table tables owned
+  local -a names
+  # A check, a file or a symlink; the names of all of them decide who owns a table.
+  mapfile -t names < <(find "$ROOT/$dir" -maxdepth 1 \( -type f -o -type l \) -name 'check-*.sh' 2>/dev/null \
+    | sed 's|.*/||; s|\.sh$||' | LC_ALL=C sort)
+  for name in "${names[@]}"; do
+    check="$ROOT/$dir/$name.sh"
+    [[ "$name" == check-all ]] && continue
+    grep -qE "$key_re" "$check" 2>/dev/null || continue
+    tables=()
+    for table in "$ROOT/$dir/fixtures/$name.txt" "$ROOT/$dir/fixtures/$name"-*.txt; do
+      [[ -f "$table" ]] || continue
+      # check-<name>-<more>.txt is a longer-named check's when that check exists.
+      base="$(basename "$table" .txt)" owned=""
+      for other in "${names[@]}"; do
+        [[ "$other" == "$name"-* && ( "$base" == "$other" || "$base" == "$other"-* ) ]] && owned=1
+      done
+      [[ -n "$owned" ]] || tables+=("${table#"$ROOT"/}")
+    done
+    test="$dir/test-$name.sh"
+    if ((${#tables[@]} == 0)); then
+      add_error "$dir/$name.sh: no table $dir/fixtures/$name.txt or $name-*.txt holds its cases — a check with rule keys writes its cases into a table, so that a port of the checks is held to them (docs/CONVENTIONS.md) [docs/check-tables:absent]"
+    elif [[ ! -f "$ROOT/$test" ]]; then
+      add_error "$dir/$name.sh: has a table, but no self-test $test reads it [docs/check-tables:untested]"
+    elif ! grep -qF -f <(printf '%s\n' "${tables[@]}") <<< "$(grep -v '^[[:space:]]*#' "$ROOT/$test")"; then
+      add_error "$test: names no table of $dir/$name.sh, ${tables[*]}, on a line that is no comment — the self-test reads its cases from the table (docs/CONVENTIONS.md) [docs/check-tables:unread]"
+    fi
   done
 }
 
@@ -1338,10 +1338,6 @@ check_template_identity() {  # docs/template-identity
   placeholder LICENSE '^Copyright\b.*\bMaintainer\b' "the copyright holder is still the placeholder; name the maintainer" copyright
   placeholder SECURITY.md 'TODO: add a security contact' "the security contact is still the placeholder" security
   placeholder CODE_OF_CONDUCT.md 'TODO: add a contact address' "the reporting contact is still the placeholder" conduct
-  placeholder .github/CODEOWNERS '^# TODO: add a code owner' "the instruction to add a code owner is still there; remove it once the rules are active" instruction
-  if [[ -f "$ROOT/.github/CODEOWNERS" ]] && ! grep -qE '^[^#[:space:]]' "$ROOT/.github/CODEOWNERS"; then
-    add_error ".github/CODEOWNERS: no active rule; name the code owner and uncomment the two rules [docs/template-identity:codeowners]"
-  fi
   local doc
   for doc in SPECIFICATION ARCHITECTURE GLOSSARY CONVENTIONS; do
     placeholder "docs/$doc.md" '^# .*<Project Name>' "the title still carries '<Project Name>'; give the project its name" projectname
@@ -1351,8 +1347,6 @@ check_template_identity() {  # docs/template-identity
   placeholder docs/GLOSSARY.md '^- \*\*<Term>\*\*' "the scaffold's entry is still listed; write the first term, or delete the entry" term
   placeholder docs/CONVENTIONS.md '^- \*\*<Convention>\*\*' "the scaffold's entry is still listed; write the first convention, or delete the entry" convention
   placeholder README.md '^- \*\*(Build|Test|Lint|Run):\*\* TODO' "a Build, Test, Lint, or Run command is still TODO; name the command the toolchain ADR chose" command
-  [[ -f "$ROOT/.github/ISSUE_TEMPLATE/template-finding.md" ]] \
-    && add_error ".github/ISSUE_TEMPLATE/template-finding.md: the template's form for findings about itself is still here; delete it, since a finding goes to the template's repository (NUC-template-learns-from-projects §6) [docs/template-identity:finding]"
   local role n f
   for role in "${ADR_ROLES[@]}"; do
     n=0
@@ -1370,41 +1364,13 @@ check_opens_no_issue() {  # docs/opens-no-issue
   local f files=() file line reason
   for f in "${TEXT_FILES[@]}"; do
     case "${f#"$ROOT"/}" in
-      scripts/fixtures/*) ;;
-      scripts/* | .githooks/* | .github/* | .agents/*) files+=("$f") ;;
+      scripts/fixtures/* | scripts/host/*/fixtures/*) ;;
+      scripts/* | .githooks/* | .agents/*) files+=("$f") ;;
     esac
   done
-  ((${#files[@]})) || return 0
-  # One awk pass: a command is a line and the lines its trailing backslashes join to it, named by
-  # its first line; the first form it matches is its reason.
   while IFS=$'\t' read -r file line reason; do
     add_error "${file#"$ROOT"/}:$line: opens an issue on its own ($reason) — only a human sends a finding, and no file of the template sends anything (NUC-template-learns-from-projects §4) [docs/opens-no-issue:$reason]"
-  done < <(awk '
-    function word(w) { return "(^|[^[:alnum:]_-])" w "([^[:alnum:]_-]|$)" }
-    function form(c) {
-      if (c ~ word("gh[[:space:]]+issue[[:space:]]+(create|new)")) return "cli"
-      if (c ~ word("gh[[:space:]]+api") && c ~ path && c !~ get && (c ~ post || c ~ field)) return "api"
-      if (c ~ /(^|[^[:alnum:]_])createIssue[[:space:]]*[(]/) return "graphql"
-      if (c ~ word("(curl|wget)") && c ~ path && (c ~ post || c ~ data)) return "http"
-      if (c ~ /(^|[^[:alnum:]_])issues\.create[[:space:]]*[(]/ || c ~ /uses:[[:space:]]*[^[:space:]]*create-(an-)?issue/) return "script"
-      return ""
-    }
-    BEGIN {
-      path = "repos/[^[:space:]]*/issues([[:space:]\"\047`]|$)"
-      get = "(-X|--method|--request)[[:space:]=]*GET"
-      post = "(-X|--method|--request)[[:space:]=]*POST"
-      field = "[[:space:]](-f|-F|--field|--raw-field|--input)([[:space:]=]|$)"
-      data = "[[:space:]](-d|--data[a-z-]*|--json|--post-data|--post-file)([[:space:]=]|$)"
-    }
-    FNR == 1 { cmd = "" }
-    {
-      if (cmd == "") { if ($0 ~ /^[[:space:]]*#/) next; at = FNR }
-      if (/\\$/) { cmd = cmd substr($0, 1, length($0) - 1) " "; next }
-      c = cmd $0; cmd = ""
-      r = form(c)
-      if (r != "") printf "%s\t%s\t%s\n", FILENAME, at, r
-    }
-  ' "${files[@]}")
+  done < <(issue_openers "${files[@]}")
 }
 
 # LINK_SPACE_RE — a space inside the text of a link; docs/prose-width reads a link as one word.
@@ -1422,22 +1388,14 @@ columns() {
 # is one column; scan_markdown hands over only the lines longer than 100 bytes outside front
 # matter and fences.
 check_prose_width() {  # docs/prose-width
-  local f rel n line indent body in_adr attr COLUMNS_OF
+  local f rel n line indent body in_adr COLUMNS_OF
   local LC_ALL=C.UTF-8
-  # A file git marks as generated is written by a tool, not wrapped by hand; asked once for all.
-  local -A generated=()
-  while IFS= read -r attr; do
-    case "$attr" in
-      *": linguist-generated: set" | *": linguist-generated: true")
-        generated["${attr%: linguist-generated: *}"]=1 ;;
-    esac
-  done < <(for f in "${!MD_WIDE[@]}"; do printf '%s\n' "${f#"$ROOT"/}"; done \
-             | git -C "$ROOT" check-attr --stdin linguist-generated 2>/dev/null)
+  generated_files   # a file git marks as generated is written by a tool, not wrapped by hand
   for f in "${TEXT_FILES[@]}"; do
     [[ -v MD_WIDE["$f"] ]] || continue
     is_inactive_adr "$f" && continue
     rel="${f#"$ROOT"/}"
-    [[ -v generated["$rel"] ]] && continue
+    [[ -v GENERATED["$rel"] ]] && continue
     in_adr=0
     [[ "$f" == "$ADR_DIR"/* ]] && in_adr=1
     while IFS= read -r line; do
@@ -1526,6 +1484,7 @@ check_adr_refs
 check_adr_link_targets
 check_adr_backlog_links
 check_check_lists
+check_check_tables
 check_project_layout
 check_skill_pointers
 check_base_blobs

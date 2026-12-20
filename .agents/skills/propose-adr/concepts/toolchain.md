@@ -2,7 +2,7 @@
 
 The language, its build, test, and lint commands, and the sensors that check what an agent
 wrote. Every project decides it at setup; the template ships none. The toolchain ADR is the one
-the review skill, the pull request template, and the shape entries of this catalogue name when
+the review skill, its hand-off form, and the shape entries of this catalogue name when
 they speak of "the sensors the toolchain ADR names". It carries the header field
 `Role: toolchain`
 ([NUC-base-is-fixed §3](../../../../docs/adr/NUC-base-is-fixed.md)).
@@ -35,34 +35,35 @@ The sensors come in three kinds:
   run; mutation testing is too slow to gate a push and runs as a workflow of its own.
 
 Whichever fits, the ADR names the build, test, and lint commands of the README; the one script
-under `scripts/` that runs them, which `scripts/check-all.sh` invokes with a `run` line and a job
-of `checks.yml` runs after setting up the toolchain; and, for each column of the table below, a
-tool or "none" and why, and where it runs. A job with a matrix, such as one per operating
-system, reports one check run per entry, so the required checks of `CONTRIBUTING.md` name those,
-`build (ubuntu-latest)`, and not the job. A job of `checks.yml` keeps the name GitHub gives it,
-with no `name:` of its own, since the rule `docs/check-lists` holds the required checks to the
-job's id. A workflow that publishes, such as a release, is named on a `# Not a gate:` line of
-`scripts/check-all.sh`.
+under `scripts/` that runs them, which `scripts/check-all.sh` invokes with a `run` line; the steps
+that set the toolchain up in the one job of the adapter's CI file, `checks.yml` on GitHub, before
+it calls the runner; and, for each column of the table below, a tool or "none" and why, and where
+it runs. The project adds no job. Where it needs a matrix, such as one per operating system, the
+job becomes one, and the required checks of `CONTRIBUTING.md` name its check runs,
+`checks (ubuntu-latest)`, and not the job. A matrix runs every template check once per entry, so
+its entries stay on Linux runners, or the project accepts the cost. On GitHub, the job has no
+`name:`, since `github/check-lists` holds the required checks to its id. A workflow that
+publishes, such as a release, is named on a `# Not a gate:` line of `scripts/check-all.sh`.
 
 ## Does not fit
 
-- Commands written inline in the workflow: they run in CI and never in the pre-push hook; the
-  rule `docs/check-lists` of `scripts/check-docs.sh` fails on such a job.
+- The build, test, or lint commands as steps of the CI file: they run in CI and never in the
+  pre-push hook.
 - A sensor that runs only in someone's head: it is a rule in prose.
-- A slow suite as a job of `checks.yml`: it gates every push; it is a workflow of its own on a
-  schedule.
+- A slow suite in the one job: it gates every push; it runs on a schedule of its own.
 
 ## The rule a test decides
 
 The golden path's tests cite the toolchain ADR with a `Verifies:` marker, and the ADR flips to
-accepted with them. The rule `docs/check-lists` of `scripts/check-docs.sh` holds the build job,
-the local runner, and the required checks of `CONTRIBUTING.md` together.
+accepted with them. On GitHub, the rule `github/check-lists` of
+`scripts/host/github/check-github.sh` holds the one job, the local runner, and the required checks
+of `CONTRIBUTING.md` together.
 
 ## Sensors
 
 The tools the ADR names. Two ship with the template because no toolchain has them:
-`scripts/sensor-tests-kept.sh` reports the test files deleted and the skip markers added since
-the base, and `scripts/sensor-action-refs.sh` the forms of the action references. The checks also
+one reports the test files deleted and the skip markers added since the base, the other the forms
+of the action references. The checks also
 run once a week against `main`, which catches what changes without a commit: the runner image, a
 retagged action, a toolchain download.
 

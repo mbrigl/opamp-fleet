@@ -6,8 +6,9 @@ works inside it. Its **guides** steer an agent before it acts: the rule file, th
 golden path. Its **sensors** check what the agent did: the computational ones, tests and checks
 that are deterministic and cheap enough to run on every change, and the inferential one, the
 review in a fresh context. The harness ADR is the one
-[`AGENTS.md` §4](../../../../AGENTS.md#4-working-style) names for the parts kept with the human
-and the cap on open agent work. It carries the header field `Role: harness`
+[NUC-large-work-is-planned §10](../../../../docs/adr/NUC-large-work-is-planned.md) names for the
+parts kept with the human and the cap on open agent work.
+It carries the header field `Role: harness`
 ([NUC-base-is-fixed §3](../../../../docs/adr/NUC-base-is-fixed.md)).
 
 ## Signals
@@ -47,11 +48,8 @@ stronger one, such as a light review, a search whose answer is a conclusion, or 
 no decision; the command that starts a session of each without a human, such as the agent's
 non-interactive mode, and the one that continues a session, where the agent has one; how parallel
 sessions are kept apart, if there are any, and on which remote claims on tickets are made where the
-sessions do not all share one repository; whether the plan lies in the tree or in the host's issues,
-where the assignment of a ticket's issue is the claim, the host's list of open, unblocked,
-unassigned ticket issues the frontier, and closing an issue replaces deleting the file
-([NUC-large-work-is-planned §9](../../../../docs/adr/NUC-large-work-is-planned.md)); how much agent
-work may be open at once; and which parts of the system are never worked unattended however small
+sessions do not all share one repository; how much agent work may be open at once; and which
+parts of the system are never worked unattended however small
 the ticket, such as authentication and authorization, payment, public interfaces, data migrations,
 and whatever else the specification's threats protect.
 
@@ -77,8 +75,7 @@ review of the repository settings.
 
 The review skill, the inferential sensor; the git hooks under `.githooks/`; the required checks
 and the Code Owners review listed under *Repository settings* in `CONTRIBUTING.md`;
-[`scripts/sensor-plan-frontier.sh`](../../../../scripts/sensor-plan-frontier.sh), which lists
-the tickets that may be claimed, for the dispatching session.
+the frontier sensor, which lists the claimable tickets for the dispatching session.
 
 ## Alternatives
 

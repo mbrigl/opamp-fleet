@@ -100,4 +100,4 @@ jobs:
           FLEET_TEST_S3_BUCKET: fleet
           FLEET_TEST_S3_ACCESS_KEY_ID: fleet-ci
           FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE: ${{ runner.temp }}/s3-secret
-        run: bash scripts/check-g20.sh
+        run: bash scripts/check-all.sh --only "G-20 failover and load"

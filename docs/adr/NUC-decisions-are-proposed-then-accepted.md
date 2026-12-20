@@ -50,7 +50,7 @@ accepts it.
    - A commit that changes the text of an ADR must change nothing outside `docs/adr/`.
    - A normalization may carry the restated ADRs together with the text that cites them.
    - The template repository's correction of its own `NUC-` ADRs may carry the corrected ADRs
-     together with the text that cites them.
+     together with the text that cites them and their lines of `scripts/budget.txt`.
    - Findings return as revisions, each a commit of ADRs only.
    - The hand-off must name the commit of ADRs that the human reviewed.
 5. **Status.** Only a human may change the status of an ADR. The flip to accepted changes the
@@ -67,13 +67,23 @@ accepts it.
    specification and an ADR conflict, the specification wins. An agent must raise the conflict
    instead of choosing silently.
 8. **Normalization.** A normalization restates the record, only on a human's instruction.
+   - It starts only when the tree has no proposed ADR, no feature spec or ticket under
+     `docs/plan/`, and green checks.
    - It restates the specification, then supersedes the ADRs that invalidates, then rewrites the
-     project ADRs in force as a new set.
-   - It changes no decision, and it deletes superseded and rejected ADRs.
-   - A merged or split ADR takes a new identifier. The others keep theirs.
-   - A map moves the references to the new identifiers. It stands in the hand-off and the commit
-     body, in no document.
+     project ADRs in force as a new set. The human confirms each step before the next. One pull
+     request lands all three, and a human merges it.
+   - It changes no decision. Every clause of an old ADR must live on in one new ADR. The hand-off
+     lists each clause with the new ADR that carries it.
+   - It deletes superseded and rejected ADRs. What one of them chose, and why it did not stand,
+     becomes an entry under *Alternatives considered* of the new ADR on its topic.
    - It leaves the `NUC-` files as they are.
+   - A new ADR keeps the status of the ADRs it restates. In an adoption, a decision found outside
+     any record enters as proposed.
+   - A map moves the references to the new identifiers. It stands in the hand-off and in the
+     commit body, in no document. A commit older than the normalization keeps the identifiers it
+     cites.
+   - The `normalize` skill carries the mechanics: the identifiers and the header of a new ADR, the
+     numbering of the criteria, and the form of the map.
 
 **Out of scope:**
 
@@ -115,19 +125,16 @@ None.
 ## Enforcement
 
 `scripts/test-normalize-remap.sh` cites this ADR. It holds that a map moves every reference
-exactly once (clause 8). The map script refuses a chain or a cycle among ADR identifiers, so a
-second run changes nothing ([NUC-adrs-are-named-by-category §1](NUC-adrs-are-named-by-category.md)).
-A map of criteria may swap them in one pass.
+exactly once (clause 8).
 
 These scripts fail nothing:
 
 - `scripts/sensor-review-binding.sh` lists each commit that changes the text of an ADR and a path
   outside `docs/adr/` (clause 4).
 - `scripts/sensor-binding-adrs.sh` lists the ADRs in force whose *Applies to* names a path the
-  change touches or the session names (clause 5). Where an *Applies to* names checks of a file by
-  number, it lists that ADR only for a change inside one of those checks. A change it cannot
-  attribute to a check lists every ADR that names the file. With `--sections` it prints the parts a
-  session reads. Its self-test cites this ADR.
+  change touches or the session names (clause 5). For each proposed ADR with `Supersedes:`, it
+  lists each path of a predecessor's *Applies to* that the successor does not name. The reviewer
+  judges each drop. Its self-test cites this ADR.
 
 **Not mechanically decidable:** the review judges these (clauses 1 to 4, 8):
 

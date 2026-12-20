@@ -63,8 +63,8 @@
 
 ## ADR impact
 
-<!-- Which ADRs in force bind this work (by identifier, the `NUC-` ones included, as
-     scripts/sensor-binding-adrs.sh lists them), and whether it needs a new `proposed` ADR before
-     implementation starts
+<!-- Which ADRs bind this work (by identifier, `NUC-` ones included, as
+     scripts/sensor-binding-adrs.sh --sections --path lists them), and whether it needs a new
+     `proposed` ADR before implementation starts
      ([NUC-decisions-are-proposed-then-accepted §2](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
      "None" is an answer; write why. -->

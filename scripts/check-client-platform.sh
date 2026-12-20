@@ -51,6 +51,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 # A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
 # unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
 usage="scripts/check-client-platform.sh [--root <dir>] [--list]"
@@ -105,6 +107,7 @@ if [[ "$(uname -s)" == Linux ]]; then
       "(cargo install cargo-xwin; rustup target add x86_64-pc-windows-msvc)."
     exit 0
   fi
+  enter_build beside
   cargo xwin clippy "${packs[@]}" -p fleet-tools \
     --features "$features" --all-targets --locked \
     --target x86_64-pc-windows-msvc -- -D warnings
@@ -116,6 +119,7 @@ if ! cargo nextest --version >/dev/null 2>&1; then
     "cargo install --locked cargo-nextest@0.9.152" >&2
   exit 1
 fi
+enter_build beside
 cargo clippy "${packs[@]}" -p fleet-tools \
   --features "$features" --all-targets --locked -- -D warnings
 cargo test "${packs[@]}" --features "$features" --locked

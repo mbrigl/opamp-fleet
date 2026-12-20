@@ -15,7 +15,7 @@ decides. The template ships none: the container has no engine and no socket.
 ## Fits when
 
 - **No container access**, the template's state: unit tests and fakes cover the core, and
-  integration tests run in CI only.
+  integration tests run in the adapter's CI file only.
 - **Compose with service containers**: the services are fixed and known (a database, a cache);
   `devcontainer.json` names a Compose file, the services run beside the workspace container, and
   no engine is reachable from inside.
@@ -39,7 +39,8 @@ decides. The template ships none: the container has no engine and no socket.
 
 No mount of the host's Docker socket: the Dev Container check of NUC-container-hides-host-daemon
 decides it, whichever option is chosen. For Compose, a test that the services the toolchain needs
-are named in the Compose file; for an engine inside, a smoke test in CI that starts one container.
+are named in the Compose file; for an engine inside, a smoke test in the job of the adapter's CI
+file that starts one container.
 
 ## Sensors
 

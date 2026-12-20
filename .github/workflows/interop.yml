@@ -46,4 +46,4 @@ jobs:
       # The harness linted, the test built, then both ends against opamp-go on both transports,
       # then the Supervisor Endpoint against the Collector; the script says which step failed.
       - name: Both ends against opamp-go, and the Supervisor Endpoint against the Collector
-        run: bash scripts/check-interop.sh
+        run: bash scripts/check-all.sh --only "Interop with opamp-go and the Collector"
