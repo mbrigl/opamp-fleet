@@ -322,6 +322,27 @@ sed_in "$d/.github/workflows/release.yml" 's/tool: cargo-deny@0.20.2/tool: cargo
 devcontainer "$d" '"deny": "cargo install --locked cargo-deny@0.20.3"'
 expect fail "a pin inside a tool list" "$d" "release.yml:12:0.20.2"
 
+# --- 9. plain values --------------------------------------------------------------------------
+
+checkout=("- uses: actions/checkout@v7" "  with:" "    persist-credentials: false")
+
+d="$(repo plain-colon)"
+workflow "$d" "${checkout[@]}" "- name: Check" '  run: bash scripts/check-all.sh --only "github: check-action-refs.sh"'
+expect fail "an unquoted value with a colon and a space" "$d" "checks.yml:11: an unquoted value"
+
+d="$(repo plain-colon-item)"
+workflow "$d" "${checkout[@]}" "- run: echo done:"
+expect fail "an unquoted value of a list item that ends in a colon" "$d" "checks.yml:10: an unquoted value"
+
+d="$(repo plain-colon-after-block)"
+workflow "$d" "${checkout[@]}" "- run: |" "    echo a: b" "- name: one: two"
+expect fail "an unquoted value after a block scalar" "$d" "checks.yml:12: an unquoted value"
+
+d="$(repo plain-colon-allowed)"
+workflow "$d" "${checkout[@]}" '- name: "one: two"' "  env:" "    LABEL: 'github: x'" \
+  "    URL: https://example.invalid # a comment: not read" "  run: |" "    key: value: more" "" "    echo done:"
+expect pass "a quoted value, a URL, a comment, and a block scalar" "$d" "check passed"
+
 # --- summary ----------------------------------------------------------------------------------
 
 if ((failed)); then

@@ -285,8 +285,8 @@ run() {
     pids+=("")
     return
   fi
-  # Counted anew each time: from bash 5.3 on 'wait -n' also returns for a process substitution that
-  # ended, so its returns do not count the checks that ended.
+  # Counted anew each time: from bash 5.3 on 'wait -n' also returns for what is no check, such as a
+  # process substitution, so its returns do not count the checks that ended.
   while (($(jobs -rp | wc -l) >= max_jobs)); do wait -n; flush; done
   {
     check="" stopped=0 start=$SECONDS
