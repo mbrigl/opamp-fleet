@@ -36,15 +36,16 @@ never uninstalls itself.
   restart tests of both transports, of the REST API, of the audit export, and of the Client's
   Supervisor and its process adapter pin this. They stay green; a Server that sets no command
   identifier and a Client that reports no status must still work together, as the Baseline asks.
-- Removing a Package from a Deployment keeps it on the hosts. That stays so: only the new act
-  uninstalls. An Agent is never sent an empty package set today; an empty offer only echoes its
-  hash on the Client. The Deployment and package tests pin this.
+- Removing a Package from a Deployment keeps it on the hosts, and a press pins what each Agent is
+  offered into its assignment. Both stay: only the new act uninstalls, through what a press pins.
+  An Agent is never sent an empty package set today; an empty offer only echoes its hash on the
+  Client. The Deployment, rollout and package tests pin this.
 - The Client refuses an offer that lacks its own package but holds another, and the self-Agent
   never declares that it accepts a restart. Both stay.
 - A Supervisor removed from the Supervisor set is retired and its directory purged. That path is
   untouched; an uninstall keeps the Supervisor, without its program.
-- Stored Agents and Deployments gain fields; a record written before reads with the new fields
-  empty, in the file store and in PostgreSQL.
+- Stored Agents, assignments and Deployments gain fields. A record written before reads with them
+  empty, in the file store by its own rule for earlier records, and in PostgreSQL by a migration.
 
 ## Goals served
 
@@ -85,16 +86,22 @@ never uninstalls itself.
   status did not arrive. It keeps the last command of each Agent, with its type, identifier,
   status, error, and times, in the Agent's record in both stores.
 - The restart route answers `202` with the identifier. The Agent's view in the REST API and in
-  the UI shows its last command. A terminal status writes one audit entry.
+  the UI shows its last command: queued, sent once a connection took it, then the status the
+  Agent reports. A terminal status writes one audit entry. Every Server instance sees the same
+  last command.
 - The Client declares that it reports command status on each Supervisor-backed Agent. It reports
   executing when it hands the restart to the process adapter, completed once the process runs
-  again, and failed where it does not come up. A restart for an Agent that declares no restart is
-  answered unsupported. A repeat of the identifier it handled last reports that command's status
-  again, without a second restart.
-- How a Package is uninstalled is the proposed ADR PKG-uninstall-on-explicit-removal: the
-  trigger, what a host deletes, the self-Agent, and what the Agent reports.
-- The Server records `Uninstalling` and `UninstallFailed` from any Agent, shows them, and writes
-  an uninstall's outcome to the audit record as it does for an install.
+  again, and failed where the process adapter reports that the start failed. A repeat of the
+  identifier it handled last reports that command's status again, without a second restart. The
+  self-Agent declares neither restart nor command status, and ignores a restart, as today.
+- How a Package is uninstalled is the proposed ADR PKG-uninstall-on-explicit-removal: the act and
+  its mark, what a press pins, the offer and its hash, what a host deletes and keeps, the
+  self-Agent, what the Agent reports, and the audit record.
+- The Server shows `Uninstalling` and `UninstallFailed` from any Agent from the Baseline move on;
+  their audit entry comes with the act.
+- The tickets: 01 moves the Baseline; 02 and 03 are the Server's and the Client's half of command
+  status; 04 and 05 those of the uninstall. 05 follows 03, since both change the Client's
+  Supervisor and process adapter.
 
 ## Testing decisions
 
@@ -124,10 +131,16 @@ never uninstalls itself.
   changes only there.
 - PKG-signed-packages-and-delivery and SRV-deployments-and-pinned-rollouts bind the offer and the
   Deployment. The new ADR extends them.
-- CLT-supervisor-set-and-log-level and CLT-plugins-act-through-the-core bind the Supervisor and its
-  kinds, whose data directories an uninstall deletes.
+- SRV-deployments-and-pinned-rollouts: an Agent claimed later waits for a press, and taking
+  content away never uninstalls. The new ADR keeps the first, and narrows the second for its own
+  act; the next normalization moves that clause's text.
+- CLT-plugins-act-through-the-core §9 and CLT-accounts-network-and-sysusers bind the purge of a
+  retired Supervisor. The new ADR moves what it deletes into a tombstone, which the same purge
+  deletes unchanged, and sends the Plugin no `Uninstall`, since the Supervisor stays.
+- PKG-versions-high-water-mark-floor holds a reinstall to the type's high-water mark and floor.
+- CLT-supervisor-set-and-log-level binds the Supervisor and its kinds.
 - SEC-audit-records-chained binds the new audit entries.
-- New, proposed in this plan: PKG-uninstall-on-explicit-removal. Tickets 03 and 04 wait for it to
+- New, proposed in this plan: PKG-uninstall-on-explicit-removal. Tickets 04 and 05 wait for it to
   be accepted.
 - Command status needs no ADR of its own: it is the Baseline's behaviour, recorded in the
   conformance matrix, and the choices beyond it (an identifier per command, no resend, one audit
