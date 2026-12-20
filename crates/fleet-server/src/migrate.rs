@@ -795,7 +795,7 @@ fn check_opens(data_dir: &Path, report: &mut Report) {
     }
 }
 
-/// Every store the Server's startup in `main.rs` opens, in files, as a Server opens them with
+/// Every store the Server's startup in `program` opens, in files, as a Server opens them with
 /// `[enrolment]` and without its `bootstrap_ca`, with the artifacts under `blobs/` and without the
 /// revocation list's authorities, which the list reads only after it opened.
 fn open_every_store(data_dir: &Path) -> Result<(), String> {

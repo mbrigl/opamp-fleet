@@ -386,12 +386,15 @@ fn every_command_answers_alike() {
     Pki::new(dir);
     let (config, _, _) = configured(dir, "");
     Serving::start("server", &config).stop();
-    std::fs::create_dir(dir.join("old")).expect("dir");
+    // The state of an older Server, with one list to carry.
+    std::fs::create_dir_all(dir.join("old/revocation")).expect("dir");
+    std::fs::write(dir.join("old/revocation/revocations.json"), "[]").expect("list");
 
-    let succeeds: [&[&str]; 4] = [
+    let succeeds: [&[&str]; 5] = [
         &["--version"],
         &["audit-verify", "data/audit"],
         &["pki", "status"],
+        &["pki", "status", "--config", "server.toml"],
         &[
             "migrate",
             "--config-dir",
@@ -410,13 +413,19 @@ fn every_command_answers_alike() {
     let hashed = alike(dir, &["hash-credential", "--basic"], Some("s3cret\n"));
     assert!(hashed.status.success(), "{hashed:?}");
 
-    let fails: [(i32, &[&str]); 12] = [
+    let fails: [(i32, &[&str]); 15] = [
         (2, &["--help"]),
         (2, &["--config"]),
         (2, &["hash-credential"]),
         (2, &["audit-verify"]),
         (1, &["audit-verify", "nowhere"]),
         (1, &["audit-verify", "--config", "server.toml"]),
+        (2, &["audit-verify", "data/audit", "--since", "server.toml"]),
+        (
+            2,
+            &["audit-verify", "data/audit", "--archive", "data/audit"],
+        ),
+        (1, &["audit-verify", "data/audit", "--audit-key", "ca.pem"]),
         (2, &["pki"]),
         (2, &["migrate", "--config-dir", "old"]),
         (2, &["migrate-to-postgres"]),

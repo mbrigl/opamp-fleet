@@ -259,7 +259,7 @@ Twelve crates in one workspace
   that turns `issue` on. `hivevm-pki` and `hivevm-tls` are the only crates whose code changes with
   `post-quantum`. The products' development dependencies turn it on in both, so the workspace is
   tested in one build, with it; `scripts/check-rust.sh` tests the two crates without it once more,
-  and checks that the three programs compile without it. `dependency_direction.rs` holds the
+  and checks that the four programs compile without it. `dependency_direction.rs` holds the
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
@@ -362,15 +362,14 @@ Twelve crates in one workspace
 Inside the Server and the Client the code is ports and adapters
 ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md)): a **core** that holds the domain and owns
 its **ports**, **adapters** that bind a port to a technology, and a **composition root** — `lib.rs`,
-`main.rs`, and on the Client `supervisor`, `service::runtime` and `service::enrol` — that wires the
-two. On the Client a fourth role, the **Plugin**, is a Supervisor kind: it names the Plugin port
-and nothing of the host
-([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's
-role is listed in
-[`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which fails when a
-core module names an adapter or a technology, when a Plugin names more than its port, when a
-module has no role, when a role names no module, and when this overview names a module with a role
-nowhere and the test does not exempt it.
+`main.rs`, on the Server `program` and `shared`, and on the Client `supervisor`, `service::runtime`
+and `service::enrol` — that wires the two. On the Client a fourth role, the **Plugin**, is a
+Supervisor kind: it names the Plugin port and nothing of the host
+([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's role
+is listed in [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which
+fails when a core module names an adapter or a technology, when a Plugin names more than its port,
+when a module has no role, when a role names no module, and when this overview names a module with a
+role nowhere and the test does not exempt it.
 
 - **Server stores** — one port per domain in the core module it serves, shaped so a database or an
   object store could implement it, and speaking in domain types, never paths

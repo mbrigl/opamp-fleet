@@ -23,8 +23,8 @@
 #      (DEV-ten-crates-drivers-apart §11), not a moving channel name.
 #   6. Release profile: Cargo.toml has a '[profile.release]' with 'overflow-checks = true'.
 #   7. Unsafe code: the crate roots in FORBID_UNSAFE carry '#![forbid(unsafe_code)]'. The roots
-#      not listed (hivevm-nofollow, the Client's library and binaries, the Server's binary) hold
-#      documented unsafe.
+#      not listed (hivevm-nofollow, the Client's library and binaries, the programs `server` and
+#      `server-ha`) hold documented unsafe.
 #   8. One cargo-deny: every 'cargo-deny@<version>' of the workflows and of
 #      .devcontainer/devcontainer.json names the same version, no workflow installs cargo-deny
 #      without one, and a Dev Container installs one where a workflow does. Otherwise

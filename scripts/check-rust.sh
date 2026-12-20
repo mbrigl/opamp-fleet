@@ -43,10 +43,10 @@
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (SEC-post-quantum-hybrid §29,
 # SEC-post-quantum-hybrid §13). Only hivevm-pki and hivevm-tls carry that code, and the
-# programs fleet-agent, fleet-server and fleet-tools have a feature that only forwards to theirs
-# (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default build is held to
-# name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the three programs'
-# feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
+# programs fleet-agent, fleet-server, fleet-server-ha and fleet-tools have a feature that only
+# forwards to theirs (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default
+# build is held to name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the four
+# programs' feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
 # (SEC-post-quantum-hybrid §1): fleet-core's `p12-keystore` brings the same version, so the
 # check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #

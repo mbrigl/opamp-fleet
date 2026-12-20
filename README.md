@@ -75,7 +75,7 @@ is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Build, Test & Run
 
-One Cargo workspace on Rust stable, which the Dev Container provides; its eleven crates are
+One Cargo workspace on Rust stable, which the Dev Container provides; its twelve crates are
 described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of
 the build, test and run commands, for humans and agents alike.
 [`scripts/check-rust.sh`](scripts/check-rust.sh) runs the build, test and lint commands and the

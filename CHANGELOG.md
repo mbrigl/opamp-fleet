@@ -47,6 +47,13 @@ carries a date once its tag exists.
   certificates verify as before. **What to do:** nothing, unless a foreign agent, a browser or a
   proxy in front of the Server is restricted to P-384; allow it X25519 or P-256.
 
+- **The lines of the Server's start and shutdown have a new log target.** They carried `server`, and
+  now carry that of the library's modules, `fleet_server::program` and `fleet_server::shared`
+  ([SRV-ha-server-own-crate](docs/adr/SRV-ha-server-own-crate.md)). Among them are the line that
+  says which planes are served, the warning of an audit record without signed heads, and the errors
+  of a shutdown that lost audit entries. **What to do:** a `RUST_LOG` or a log filter that names
+  `server` names `fleet_server` instead; the default `info` shows every line as before.
+
 ## [0.8.14] - 2026-12-14
 
 ### Fixed

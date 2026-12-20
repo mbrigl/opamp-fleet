@@ -33,7 +33,7 @@ s3_request() { printf '%s' "HEAD / HTTP/1.0\r\nHost: 127.0.0.1:$1\r\n\r\n 5"; }
 stubs="$work/bin"
 stores="$work/stores"
 mkdir -p "$stubs"
-printf '#!/bin/sh\necho "cargo stub ran"\n' > "$stubs/cargo"
+printf '#!/bin/sh\necho "cargo stub ran: $*"\n' > "$stubs/cargo"
 # Handed: 10 bash -c <probe> _ <host> <port> <request> <count>.
 cat > "$stubs/timeout" <<'STUB'
 #!/bin/sh
@@ -57,6 +57,9 @@ serve() {
   printf '%s' "$3" > "$stores/$1.answer"
 }
 
+# ran <name> <cargo arguments> — the last case ran the tests so.
+ran() { check "$1" grep -qF -- "cargo stub ran: $2" <<< "$OUT"; }
+
 # expect <pass|fail> <name> <store> <needle> <probes> [VAR=value...] — run the check on the store
 # in an environment that names only the variables given. A failing case must name the needle and
 # must not reach the tests, a passing one must reach them; both must have made the probes, one
@@ -66,6 +69,7 @@ expect() {
   shift 5
   out="$(env -i PATH="$stubs:$PATH" HOME="$work" STORES="$stores" FLEET_TEST_PKCS11_MODULE=stub \
     "$@" bash "$CHECK" "$store" 2>&1)"; rc=$?
+  OUT="$out"
   made="$(cat "$stores/calls" 2>/dev/null)"
   if [[ "$want" == pass ]]; then
     ((rc == 0)) && [[ "$out" == *"cargo stub ran"* ]] && ok=1
@@ -127,6 +131,12 @@ serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
 expect pass "a PostgreSQL and an S3 endpoint that answer" postgres "" \
   "127.0.0.1:5432 $PG_REQUEST"$'\n'"127.0.0.1:9000 $(s3_request 9000)" \
   "${PG[@]}" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000
+
+ran "with PostgreSQL the library's tests run" "test -p fleet-server --lib --locked"
+ran "with PostgreSQL the tests of several instances run" "test -p fleet-server --locked --test instances"
+ran "with PostgreSQL the test of a Server without a disk runs" \
+  "test -p fleet-server --locked --test stateless_instance"
+ran "with PostgreSQL the tests of fleet-server-ha run whole" "test -p fleet-server-ha --locked -- --nocapture"
 
 fresh
 expect pass "an https endpoint is not probed" s3 "" "" FLEET_TEST_S3_ENDPOINT=https://s3.example.invalid

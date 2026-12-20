@@ -38,6 +38,10 @@ and how.
   `observability/README.md`, `docs/GLOSSARY.md`, `CHANGELOG.md`.
 - SRV-ha-server-own-crate §5 and §8; SRV-configuration-toml-and-environment;
   SEC-audit-records-chained §8; SRV-one-server-per-data-dir §5 and its *Enforcement*.
+- The refusal comes before the configuration is read into its sections, but `program::load_config`
+  does not know its program, and `Program::open` runs after the TLS files are read and the data
+  directory is locked. So `load_config` and its callers have to be handed what a program refuses.
+  A `Command` that only refuses must not appear in the usage.
 - The golden path: how `config_dir` and `packages_dir` are refused today, by name.
 - The seam: the real programs, as in `crates/fleet-server/tests/data_dir_lock.rs`.
 
