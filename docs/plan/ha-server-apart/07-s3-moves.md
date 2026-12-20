@@ -27,8 +27,8 @@ The S3 adapter, the bridge onto its runtime and the cleanup of the staging objec
   `crates/fleet-server/src/lib.rs`, `crates/fleet-server/Cargo.toml`, `crates/fleet-server-ha/`,
   `crates/fleet-core/tests/dependency_direction.rs`, `scripts/check-store.sh`,
   `.github/workflows/checks.yml`, `docs/ARCHITECTURE.md`.
-- SRV-ha-server-own-crate §1, §2, §4 and its *Enforcement*; SRV-state-stores-contract-pair, clauses
-  14, 16 and 19.
+- SRV-ha-server-own-crate §1, §2, §4 and its *Enforcement*;
+  SRV-state-stores-contract-pair §14, §16 and §19.
 - The golden path: the move of PostgreSQL in the ticket before.
 - `reqwest` stays in `fleet-server`: the export of the audit record sends through it.
 

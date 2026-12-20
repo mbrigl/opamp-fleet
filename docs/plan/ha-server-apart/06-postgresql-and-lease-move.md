@@ -32,7 +32,7 @@ About 28,000 lines move, most of them unchanged but for their paths.
   `crates/fleet-server-ha/`, `crates/fleet-core/tests/dependency_direction.rs`,
   `scripts/check-store.sh`, `scripts/test-check-store.sh`, `scripts/check-rust.sh`,
   `docs/ARCHITECTURE.md`.
-- SRV-ha-server-own-crate, clauses 1, 2, 6, 8, 9 and 10; SRV-state-stores-contract-pair;
+- SRV-ha-server-own-crate §1, §2, §6, §8, §9 and §10; SRV-state-stores-contract-pair;
   SRV-server-grouped-and-ranked §1; SEC-client-secrets-kept-close §1.
 - The seam: the moved suites themselves, and the structural test.
 - The commit that moves the files comes first and changes nothing else; the paths follow in the
