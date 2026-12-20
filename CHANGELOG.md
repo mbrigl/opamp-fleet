@@ -60,12 +60,18 @@ carries a date once its tag exists.
     `/usr/local/bin/server-ha`. Data and configuration stay as they are
     ([A Server on PostgreSQL or S3](docs/manual/upgrade.md#a-server-on-postgresql-or-s3)).
 
-- **The lines of the Server's start and shutdown have a new log target.** They carried `server`, and
-  now carry that of the library's modules, `fleet_server::program` and `fleet_server::shared`
-  ([SRV-ha-server-own-crate](docs/adr/SRV-ha-server-own-crate.md)). Among them are the line that
-  says which planes are served, the warning of an audit record without signed heads, and the errors
-  of a shutdown that lost audit entries. **What to do:** a `RUST_LOG` or a log filter that names
-  `server` names `fleet_server` instead; the default `info` shows every line as before.
+- **Lines of the Server have a new log target**
+  ([SRV-ha-server-own-crate](docs/adr/SRV-ha-server-own-crate.md)). The default `info` shows every
+  line as before. Two groups moved:
+  - The lines of the start and the shutdown carried `server` and now carry `fleet_server::program`.
+    Among them are the line that says which planes are served and the errors of a shutdown that lost
+    audit entries.
+  - On `server-ha`, the lines of PostgreSQL, S3, the lease and the presence carried targets under
+    `fleet_server::stores` and `fleet_server::instance`, and now carry the same under
+    `fleet_server_ha`.
+
+  **What to do:** a `RUST_LOG` or a log filter that names `server` names `fleet_server` instead, and
+  on `server-ha` one that names `fleet_server` names `fleet_server_ha` beside it.
 
 ## [0.8.14] - 2026-12-14
 

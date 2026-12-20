@@ -657,7 +657,7 @@ impl OnePlane {
                 .arg("--config")
                 .arg(&config)
                 .current_dir(files)
-                .env("RUST_LOG", "info,fleet_server::instance=debug")
+                .env("RUST_LOG", "info,fleet_server_ha::instance=debug")
                 .env("FLEET_SERVER__PLANES", planes)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
