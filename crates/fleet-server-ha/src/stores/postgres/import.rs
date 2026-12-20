@@ -17,7 +17,7 @@
 //! provided.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use hivevm_opamp::uid::InstanceUid;
 
@@ -175,10 +175,10 @@ pub enum Blobs<'a> {
 /// says (SRV-state-stores-contract-pair §27).
 ///
 /// # Errors
-/// Returns an error naming what could not be read or copied, when the new `data_dir` is not
-/// empty, when the database holds any of the Server's tables, when a blob does not match its
-/// name, and when a Package entry's blob is neither in the old `data_dir` nor in the bucket; the
-/// database then holds none of the Server's tables.
+/// Returns an error naming what could not be read or copied, when the new `data_dir` is not empty
+/// or not outside `from`, when the database holds any of the Server's tables, when a blob does not
+/// match its name, and when a Package entry's blob is neither in the old `data_dir` nor in the
+/// bucket; the database then holds none of the Server's tables.
 pub fn run(from: &Path, blobs: Blobs<'_>, config: &PostgresConfig) -> Result<Report, String> {
     run_in(from, blobs, config, None)
 }
@@ -204,6 +204,16 @@ pub(crate) fn run_in(
             return copy(from, Target::Bucket(&store, bucket), &database);
         }
     };
+    // The old data_dir is only read, and a Server reads no path its layout does not name, so a new
+    // one inside would keep the old one from opening.
+    if reaches_into(to, from)? {
+        return Err(format!(
+            "{} has to lie outside {}, which the copy only reads — name a new, empty directory \
+             elsewhere as --data-dir",
+            to.display(),
+            from.display()
+        ));
+    }
     let refuse_unless_empty = || {
         if fs::is_empty(to)? {
             return Ok(());
@@ -235,6 +245,39 @@ pub(crate) fn run_in(
         }
     }
     copied
+}
+
+/// Whether `to` is the directory `root` or lies in it, or creating it would create a directory
+/// there on the way. Symbolic links are followed as far as `to` exists; what does not exist yet is
+/// no link, so `..` behind it only drops a name.
+fn reaches_into(to: &Path, root: &Path) -> Result<bool, String> {
+    let failed = |path: &Path, e| format!("cannot resolve {}: {e}", path.display());
+    let root = root.canonicalize().map_err(|e| failed(root, e))?;
+    let mut at = PathBuf::new();
+    for part in std::path::absolute(to)
+        .map_err(|e| failed(to, e))?
+        .components()
+    {
+        match part {
+            Component::ParentDir => {
+                at.pop();
+            }
+            Component::Normal(name) => {
+                at.push(name);
+                match at.canonicalize() {
+                    Ok(real) => at = real,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        if at.starts_with(&root) {
+                            return Ok(true);
+                        }
+                    }
+                    Err(e) => return Err(failed(&at, e)),
+                }
+            }
+            other => at.push(other),
+        }
+    }
+    Ok(at.starts_with(&root))
 }
 
 /// The database `config` names, checked to hold none of the Server's tables.
@@ -1288,6 +1331,30 @@ mod tests {
         clear(&crate::stores::s3::S3BlobStore::open(&bucket).expect("open"));
     }
 
+    /// A database nothing answers for, its password file in `dir`.
+    fn unreachable(dir: &Path) -> PostgresConfig {
+        let password = dir.join("password");
+        std::fs::write(&password, "secret").expect("write");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&password, std::fs::Permissions::from_mode(0o600))
+                .expect("chmod");
+        }
+        PostgresConfig {
+            host: "127.0.0.1".to_string(),
+            // Where nothing listens, so it refuses at once on every system. No test binds it: no
+            // test draws port 1, so it cannot be raced.
+            port: 1,
+            dbname: "fleet".to_string(),
+            user: "fleet".to_string(),
+            password_file: password,
+            ca_file: None,
+            tls: false,
+            pool_size: fleet_server::stores::sections::DEFAULT_POOL_SIZE,
+        }
+    }
+
     /// The database is checked before anything is touched: one that cannot be reached leaves the
     /// old `data_dir` as it was — no directory created, no mode changed, no leftover removed — and
     /// creates no new one (SRV-state-stores-contract-pair §27). Needs no database.
@@ -1299,31 +1366,53 @@ mod tests {
         fixture(&old);
         unrepaired(&old);
         let before = snapshot(&old);
-        let password = dir.path().join("password");
-        std::fs::write(&password, "secret").expect("write");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&password, std::fs::Permissions::from_mode(0o600))
-                .expect("chmod");
-        }
-        // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
-        // no test draws port 1, so it cannot be raced.
-        let port = 1;
-        let config = PostgresConfig {
-            host: "127.0.0.1".to_string(),
-            port,
-            dbname: "fleet".to_string(),
-            user: "fleet".to_string(),
-            password_file: password,
-            ca_file: None,
-            tls: false,
-            pool_size: fleet_server::stores::sections::DEFAULT_POOL_SIZE,
-        };
+        let config = unreachable(dir.path());
         let err = run(&old, Blobs::Files(&new), &config).expect_err("nothing listens");
-        assert!(err.contains(&format!("127.0.0.1:{port}")), "{err}");
+        assert!(err.contains("127.0.0.1:1"), "{err}");
         assert_eq!(snapshot(&old), before, "the old data_dir is unchanged");
         assert!(!new.exists(), "no new data_dir");
+    }
+
+    /// A new `data_dir` inside the old one is refused before anything is created, however it is
+    /// written: the old one would hold a path its layout does not name, and no Server would open it
+    /// again. One beside it whose name begins alike is taken. Needs no database.
+    /// Verifies: SRV-state-stores-contract-pair
+    #[test]
+    fn a_copy_refuses_a_new_data_dir_inside_the_old_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let old = dir.path().join("fleet-data");
+        fixture(&old);
+        std::fs::create_dir(dir.path().join("beside")).expect("dir");
+        let before = snapshot(&old);
+        let config = unreachable(dir.path());
+        let inside = |new: &Path| {
+            let err = run(&old, Blobs::Files(new), &config).expect_err("inside the old one");
+            assert!(err.contains("has to lie outside"), "{err}");
+            for named in [new, &old] {
+                assert!(err.contains(&named.display().to_string()), "{err}");
+            }
+            assert_eq!(snapshot(&old), before, "the old data_dir is unchanged");
+        };
+        inside(&old);
+        inside(&old.join("pg"));
+        inside(&old.join("pg/data"));
+        inside(&dir.path().join("beside/../fleet-data/pg"));
+        // Neither `none` exists: the first would be created beside the old one, the second in it.
+        inside(&dir.path().join("none/../fleet-data/pg"));
+        inside(&old.join("none/../../new"));
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&old, &link).expect("link");
+            inside(&link.join("pg"));
+            inside(&link.join("blobs/../pg"));
+        }
+
+        for new in ["fleet-data-pg", "fleet-data/../new", "beside"] {
+            let err = run(&old, Blobs::Files(&dir.path().join(new)), &config)
+                .expect_err("nothing listens");
+            assert!(err.contains("127.0.0.1:1"), "{new}: {err}");
+        }
     }
 
     /// A copy that fails part-way through its transaction leaves the database without the Server's

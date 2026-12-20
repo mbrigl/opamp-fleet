@@ -212,6 +212,7 @@ itself as a service, so let your service manager run it. A systemd unit for an a
 Description=OpAMP Fleet Server
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 User=opamp-fleet-server
@@ -219,6 +220,7 @@ ExecStart=/usr/local/bin/server --config /etc/opamp-fleet-server/server.toml
 StateDirectory=opamp-fleet-server
 UMask=0077
 Restart=on-failure
+RestartSec=5
 
 # The Server writes under data_dir and nowhere else, binds ports above 1024,
 # and needs no privilege, device or kernel interface.
@@ -247,6 +249,13 @@ SystemCallArchitectures=native
 [Install]
 WantedBy=multi-user.target
 ```
+
+`RestartSec=5` and `StartLimitIntervalSec=0` keep systemd starting a Server that ends at once, as
+one does beside another on
+[the same `data_dir`](server.md#one-server-per-data-directory) or before its database answers.
+Without them systemd gives up after five starts in ten seconds, and the Server stays down until you
+start it by hand. A Server that refuses its configuration is tried every five
+seconds too, so read its message in `journalctl -u opamp-fleet-server`.
 
 `ProtectSystem=strict` leaves the whole file system read-only to the Server except its
 `StateDirectory`, `/var/lib/opamp-fleet-server`, which holds `data_dir` in the configuration above.

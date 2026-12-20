@@ -30,6 +30,10 @@ carries a date once its tag exists.
     new one.
   - Before you go back to an earlier release, stop the Server and delete `data_dir/server.lock`:
     an earlier release refuses the file.
+  - If your systemd unit comes from the manual, add `StartLimitIntervalSec=0` under `[Unit]` and
+    `RestartSec=5` under `[Service]`. A refused start ends at once, and without them systemd gives
+    up after five starts, so the Server stays down until you start it by hand
+    ([the unit](docs/manual/setup.md#2-configure-and-start-the-server)).
   - A `data_dir` on a filesystem without locks no longer works; move it to one that has them
     ([One Server per data directory](docs/manual/server.md#one-server-per-data-directory)).
 
@@ -72,6 +76,13 @@ carries a date once its tag exists.
 
   **What to do:** a `RUST_LOG` or a log filter that names `server` names `fleet_server` instead, and
   on `server-ha` one that names `fleet_server` names `fleet_server_ha` beside it.
+
+### Fixed
+
+- **`migrate-to-postgres` refuses a `--data-dir` inside the old `data_dir`**
+  ([SRV-state-stores-contract-pair §27](docs/adr/SRV-state-stores-contract-pair.md)). It left a
+  directory in the old one, which then no Server opened. **What to do:** nothing. If an earlier copy
+  put its new `data_dir` there, move it out, and name its new place in `server.toml`.
 
 ## [0.8.14] - 2026-12-14
 
