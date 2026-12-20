@@ -1202,15 +1202,26 @@ fn a_server_on_postgresql_locks_the_data_dir_of_its_blobs() {
     let data = files.path().join("data").display().to_string();
 
     let first = serving(&config);
-    let (status, _, stderr) = command(files.path(), &["--config", &config_arg]);
+    let (ended, end) = mpsc::channel();
+    let dir = files.path().to_path_buf();
+    std::thread::spawn(move || {
+        let _ = ended.send(command(&dir, &["--config", &config_arg]));
+    });
+    let (status, _, stderr) = end
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the second server ends");
     assert_eq!(status, Some(1), "{stderr}");
     assert!(
         stderr.contains(&format!("{data} is held by another process")),
         "{stderr}"
     );
     drop(first);
-    // The killed Server's lease and lock on the database end a few seconds after it.
-    std::thread::sleep(Duration::from_secs(4));
+    // The database frees the lock of the killed Server as it ends that Server's sessions.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while role.count(&format!("pg_stat_activity WHERE usename = '{}'", role.name)) > 0 {
+        assert!(Instant::now() < deadline, "the sessions never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     drop(serving(&config));
 }
 

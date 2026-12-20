@@ -592,13 +592,14 @@ an error naming the database, ends every session, refuses every write from then 
 Restart it once the database answers. With the blobs in S3 and no CA key in a file, any number of
 instances share one database.
 
-With `"postgres"` and the filesystem blob store, `data_dir` holds the artifacts (`blobs/`), and an
-`audit/` a Server wrote there before as the archive, and nothing else; the audit record is in the
-database. With `"postgres"` and [`[blobs] store = "s3"`](#blobs) the Server keeps nothing on its
-disk: it creates no data directory, and a `data_dir` in the file or the environment stops the start,
-naming the key. A record of the filesystem store found there —
-`agents/`, `configurations/`, `revocations.json` and the rest — stops the start, naming it and
-`server migrate-to-postgres`. A backup takes the database and `data_dir` together.
+With `"postgres"` and the filesystem blob store, `data_dir` holds the artifacts (`blobs/`), the file
+of [its lock](#one-server-per-data-directory) (`server.lock`), and an `audit/` a Server wrote there
+before as the archive, and nothing else; the audit record is in the database. With `"postgres"` and
+[`[blobs] store = "s3"`](#blobs) the Server keeps nothing on its disk: it creates no data directory,
+and a `data_dir` in the file or the environment stops the start, naming the key. A record of the
+filesystem store found there — `agents/`, `configurations/`, `revocations.json` and the rest — stops
+the start, naming it and `server migrate-to-postgres`. A backup takes the database and `data_dir`
+together.
 
 ### `[tls]`
 
@@ -859,7 +860,8 @@ revocations and break the audit record.
   starts the new container first sees it fail until the old one has ended. The second Server does
   not wait for the lock; the service manager starts it again.
 - **The lock ends with the process**, after a crash too. `server.lock` stays, and means nothing
-  while no process holds it: there is nothing to clean up before a start.
+  while no process holds it: there is nothing to clean up before a start. Never delete it while a
+  Server runs: the next one would make and lock a new file, and both would run.
 - **The offline commands take it too.** `server migrate` and `server migrate-to-postgres` fail when
   another process holds the directory they write into, and `server migrate-to-postgres --from` and
   `server blobs-to-s3` fail while a Server runs on the one they read. `server audit-verify` takes no
@@ -869,8 +871,8 @@ revocations and break the audit record.
   commands that read the directory cannot lock either: with no Server running, delete the file,
   then copy the directory to a filesystem with locks.
 - **On NFS**, Linux carries the lock to the server, so two hosts see each other's. Mounted with
-  `local_lock=flock` or `local_lock=all` they do not, and nothing stops a second Server on another
-  host.
+  `nolock`, `local_lock=flock` or `local_lock=all` they do not, and nothing stops a second Server on
+  another host.
 - **Going back to 0.8.14 or earlier**: stop the Server and delete `server.lock` first. Those
   releases refuse it as a file outside the layout. They take no lock either, so during the first
   update to this release make sure that the old Server has ended.

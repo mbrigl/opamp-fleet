@@ -181,7 +181,10 @@ fn a_lock_that_cannot_be_taken_fails_the_start() {
 
 /// Beside a running Server every command that writes its data directory or copies from it fails
 /// and changes nothing there, and `server audit-verify`, which takes no lock, reads its record. No
-/// store is reached: the lock comes first.
+/// store is reached. A command that reads is refused by the lock. One that writes already finds the
+/// directory not empty; that it takes the lock is decided on an empty one, by
+/// `a_migration_takes_the_lock_of_an_empty_data_dir` and, with a database,
+/// `a_copy_that_fails_leaves_the_database_without_the_servers_tables`.
 /// Verifies: SRV-one-server-per-data-dir
 #[test]
 fn the_offline_commands_fail_beside_a_running_server() {
