@@ -15,6 +15,15 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
+## [0.8.16]
+
+### Fixed
+
+- **`server audit-verify` no longer reports a break for a line a running Server is writing**
+  ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). In rare cases it read the
+  last line half written and said that the chain breaks there. It now reads the record once more
+  before it reports such a line. **What to do:** nothing.
+
 ## [0.8.15] - 2026-12-20
 
 ### Changed

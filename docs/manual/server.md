@@ -2225,6 +2225,9 @@ $ server audit-verify /var/lib/opamp-fleet-server/audit
 5113 entries in 1 files, the chain holds
 ```
 
+`audit-verify` also checks the record of a running Server. Where the last line is not whole, the
+Server may be writing it, so the command reads the record once more before it reports the line.
+
 Each line carries the SHA-256 of the line before it, so a line edited or removed afterwards breaks
 the chain where it happened; `audit-verify` names the first entry that does not follow. A crash
 mid-write leaves a torn last line; the next start keeps it and first writes `audit.chain_broken`,

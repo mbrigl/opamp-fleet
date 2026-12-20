@@ -278,15 +278,30 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     Ok(placed)
 }
 
+/// How long [`verify_in`] waits before it reads a record again whose last line is not an entry: a
+/// running Server ends the line it is writing well within it.
+const REREAD_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The audit record in `dir` as [`verify`](crate::domain::audit::verify) finds it: how many
 /// files it listed, a file a rotation deleted before its read among them, and the chain's [`Held`]
-/// or its first break.
+/// or its first break. It takes no lock, so a running Server may be writing the last line as it is
+/// read: a record whose last line is not an entry is read once more, [`REREAD_AFTER`] later.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
 pub fn verify_in(dir: &Path) -> Result<(usize, Result<Held, String>), String> {
-    let files = files_in(dir)?;
-    let lines = read_lines(&files)?;
+    verify_after(dir, || std::thread::sleep(REREAD_AFTER))
+}
+
+/// [`verify_in`], with `pause` run between the first read and the second.
+fn verify_after(dir: &Path, pause: impl FnOnce()) -> Result<(usize, Result<Held, String>), String> {
+    let mut files = files_in(dir)?;
+    let mut lines = read_lines(&files)?;
+    if lines.last().is_some_and(|(_, line)| seq_of(line).is_none()) {
+        pause();
+        files = files_in(dir)?;
+        lines = read_lines(&files)?;
+    }
     Ok((
         files.len(),
         crate::domain::audit::verify(
@@ -642,6 +657,32 @@ mod tests {
     fn tear(file: &Path, bytes: usize) {
         let text = std::fs::read(file).expect("read");
         std::fs::write(file, &text[..text.len() - 1 - bytes]).expect("tear");
+    }
+
+    /// A last line read while a running Server writes it is no break: the record is read once more,
+    /// and holds. One that is still cut short on the second read is reported, and a record that ends
+    /// on an entry is read once.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_last_line_still_being_written_is_read_again_before_it_is_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        record_into(dir.path(), &["a", "b"]);
+        let root = dir.path().join("audit");
+        let (_, held) =
+            verify_after(&root, || panic!("a whole record is read once")).expect("read");
+        assert_eq!(held.expect("the chain holds").entries, 2);
+
+        let file = files_in(&root).expect("files").pop().expect("a file");
+        let whole = std::fs::read(&file).expect("read");
+        tear(&file, 9);
+        let (_, held) =
+            verify_after(&root, || std::fs::write(&file, &whole).expect("the rest")).expect("read");
+        assert_eq!(held.expect("the chain holds").entries, 2);
+
+        tear(&file, 9);
+        let (_, held) = verify_after(&root, || {}).expect("read");
+        let broken = held.expect_err("a crash left the line torn");
+        assert!(broken.contains("audit-1.jsonl:2"), "{broken}");
     }
 
     /// A line that holds a byte which is not UTF-8 other than an incomplete character at its end
