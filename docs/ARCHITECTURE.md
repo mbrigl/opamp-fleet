@@ -395,7 +395,7 @@ role nowhere and the test does not exempt it.
   `trust::token_secrets::SystemSecrets`; `FloorStore` under the `PackageFloors` in `floors`, the
   floor the operator signed per Agent type
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); `LedgerStore`
-  in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`, which also
+  in `revocation`; `AuditStore` in `domain::audit`. The filesystem adapters are in `fs`, which also
   opens the data directory and refuses anything its layout does not name, and locks it
   (`stores::fs::lock`): the Server for its whole run, the offline commands for theirs
   ([SRV-one-server-per-data-dir](adr/SRV-one-server-per-data-dir.md)); the Agent records' is
@@ -660,10 +660,10 @@ role nowhere and the test does not exempt it.
   with the check of a signature by the audit key in `stores::checkpoint::AuditKey`, the adapter of
   `CheckpointKey`, is what `server audit-verify --audit-key` runs over either store
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
-- **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
-  implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
-  `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
-  client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
+- **Server ports beyond storage** — `trust::signing` owns `CertificateSigner`, which the local CA in
+  `ca` implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and
+  the `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of
+  a client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
   key, which `ca` signs with the ML-DSA client CA where `hivevm-tls` answers that the build carries
   ML-DSA-65, is a renewal or a move a Host makes at once
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
@@ -671,11 +671,12 @@ role nowhere and the test does not exempt it.
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the
   process, and holds a place in the audit record before it signs
   (SEC-admission-bootstrap-ca-optional);
-  `opamp-fleetctl`'s `token` makes the keys on it. `fleet` also owns
+  `opamp-fleetctl`'s `token` makes the keys on it. `domain::time` owns
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed
-  as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s
-  `Lease::take_as`. `clock::Elapsed::monotonic` is the adapter on `std::time::Instant`, and
-  `os::since_boot` is `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
+  as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `Lease::take_as` in
+  `instance` of `fleet-server-ha`. `clock::Elapsed::monotonic` is the adapter on
+  `std::time::Instant`, and `os::since_boot` is `CLOCK_BOOTTIME`, which counts a suspend of the
+  host, on Linux
   ([SRV-peer-is-host-or-certificate §3](adr/SRV-peer-is-host-or-certificate.md)).
   The `[connection_offer]` and `[telemetry_offer]` sections become the fleet's offers in
   `config`.
