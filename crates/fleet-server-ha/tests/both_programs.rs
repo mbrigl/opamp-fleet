@@ -465,28 +465,30 @@ fn a_refused_start_names_a_command_both_programs_have() {
     let (config, agent, operator) = configured(dir, "");
     // One Agent record and one Configuration, for the cases that spoil them.
     take_turns(&["server"], &config, agent, operator, &pki.client());
-    let refused = |case: &str, command: &str| {
+    // `reason` is what one refusal alone says.
+    let refused = |reason: &str, command: &str| {
         let output = alike(dir, &["--config", "server.toml"], None);
         let stderr = text(&output.stderr);
-        assert_eq!(output.status.code(), Some(1), "{case}: {stderr}");
+        assert_eq!(output.status.code(), Some(1), "{reason}: {stderr}");
+        assert!(stderr.contains(reason), "{reason}: {stderr}");
         assert!(
             stderr.contains(&format!("this program's command `{command}")),
-            "{case}: {stderr}"
+            "{reason}: {stderr}"
         );
-        assert!(!stderr.contains("`server"), "{case}: {stderr}");
+        assert!(!stderr.contains("`server"), "{reason}: {stderr}");
     };
 
     let sound = std::fs::read_to_string(&config).expect("the configuration");
     for key in ["config_dir", "packages_dir"] {
         std::fs::write(&config, format!("{key} = \"old\"\n{sound}")).expect("write");
         refused(
-            key,
+            &format!("{key} is removed"),
             "migrate --config-dir <old> --packages-dir <old> --data-dir <new>`",
         );
     }
     let salt = "MDEyMzQ1Njc4OWFiY2RlZg";
-    for (case, entry) in [
-        ("in clear", "plain-password".to_string()),
+    for (reason, entry) in [
+        ("kept in clear", "plain-password".to_string()),
         (
             "cheaper than",
             format!("$argon2id$v=19$m=4096,t=1,p=1${salt}${}", "A".repeat(43)),
@@ -501,19 +503,27 @@ fn a_refused_start_names_a_command_both_programs_have() {
             format!("{sound}[rest.auth.basic_users]\nops = {entry:?}\n"),
         )
         .expect("write");
-        refused(case, "hash-credential --basic`");
-        let output = alike(dir, &["--config", "server.toml"], None);
-        assert!(text(&output.stderr).contains(case), "{case}: {output:?}");
+        refused(reason, "hash-credential --basic`");
     }
     std::fs::write(&config, &sound).expect("write");
 
     let stray = dir.join("data/labels");
     std::fs::create_dir(&stray).expect("a path the layout does not name");
-    refused("a stray path", "migrate`");
+    refused("data/labels is not part of", "migrate`");
     std::fs::remove_dir(&stray).expect("clean");
-    for (records, key, value) in [
-        ("agents", "version", serde_json::json!(1)),
-        ("configurations", "selector", serde_json::json!({})),
+    for (records, key, value, reason) in [
+        (
+            "agents",
+            "version",
+            serde_json::json!(1),
+            "envelope version 1",
+        ),
+        (
+            "configurations",
+            "selector",
+            serde_json::json!({}),
+            "carries a selector",
+        ),
     ] {
         let record = std::fs::read_dir(dir.join("data").join(records))
             .expect("the records")
@@ -524,7 +534,7 @@ fn a_refused_start_names_a_command_both_programs_have() {
         let mut spoiled: serde_json::Value = serde_json::from_slice(&whole).expect("JSON");
         spoiled[key] = value;
         std::fs::write(&record, spoiled.to_string()).expect("write");
-        refused(records, "migrate`");
+        refused(reason, "migrate`");
         std::fs::write(&record, whole).expect("restore");
     }
 }
