@@ -1248,7 +1248,6 @@ dependencies = [
  "hivevm-transport",
  "libc",
  "ml-dsa",
- "object_store",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",

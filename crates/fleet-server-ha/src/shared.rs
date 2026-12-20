@@ -8,13 +8,13 @@ use std::sync::Arc;
 
 use tracing::{info, warn};
 
+use crate::stores::s3;
 use fleet_server::config::{BlobsConfig, ServerConfig};
 use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::AppState;
 use fleet_server::program::{
     load_config, AuditAdapters, Command, HeldLease, Opening, Program, Stores, VerifiedRecord,
 };
-use fleet_server::stores::s3;
 use fleet_server::{FileRecords, RecordStores};
 
 use crate::stores::postgres;

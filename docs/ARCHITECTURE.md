@@ -327,12 +327,12 @@ Twelve crates in one workspace
   (`program`), so its program `server` is an entry alone.
 - **`fleet-server-ha`** — the program `server-ha`, the Server on PostgreSQL and S3 with several
   instances: an entry that calls the same start, and a library with the PostgreSQL adapters in
-  `stores::postgres`, the lease and what follows from it in `instance`, and the opening of every
-  store in `shared`. The library is there for the crate's integration tests. The crate depends on
+  `stores::postgres`, the adapter of S3 in `stores::s3`, the runtime both run their clients on in
+  `stores::bridge`, the lease and what follows from it in `instance`, and the opening of every store
+  in `shared`. The library is there for the crate's integration tests. The crate depends on
   `fleet-server`, and no crate depends on it
   ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). `server` refuses a configuration
-  that names PostgreSQL or S3, and names this program. For now the adapter of S3 is still in
-  `fleet-server`.
+  that names PostgreSQL or S3, and names this program.
 - **`fleet-agent`** — the Client in all its modes, the program `supervisor`, its command-line
   surface in `cli`.
 - **`fleet-tools`** — the operator tool, the one program `opamp-fleetctl`: its `package` commands
@@ -386,8 +386,9 @@ role nowhere and the test does not exempt it.
   `ConfigStore` in `configs`; `DeploymentBackend` under the `DeploymentStore` in `deployments`;
   `PackageBackend` and `BlobStore` (`blobs`, artifact bytes by SHA-256) under the `PackageStore` in
   `packages`, the bytes in `data_dir` or, with `[blobs] store = "s3"`, in one bucket of an
-  S3-compatible store through the adapter in `s3`, which bridges the synchronous port onto a runtime
-  of its own (`bridge`) ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
+  S3-compatible store through the adapter in `s3` of `fleet-server-ha`, which bridges the
+  synchronous port onto a runtime of its own (`bridge`)
+  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
   `BootstrapStore` under the `BootstrapCertificates` in `bootstrap`; `EnrolmentStore` under the
   `Enrolment` in `enrolment`; `EnrolmentTokenStore` under the `EnrolmentTokens` in
   `enrolment_token`, which draws and compares its secrets through `TokenSecrets`, whose adapter is

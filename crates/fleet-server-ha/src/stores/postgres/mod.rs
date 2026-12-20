@@ -62,7 +62,7 @@ use tokio_postgres::config::SslMode;
 use tokio_postgres::NoTls;
 use tokio_postgres_rustls::MakeRustlsConnect;
 
-use fleet_server::stores::bridge::Bridge;
+use crate::stores::bridge::Bridge;
 use fleet_server::stores::sections::PostgresConfig;
 
 /// How long a connection may take to be made, at startup and while the Server runs.
@@ -102,12 +102,10 @@ const KEEPALIVES_RETRIES: u32 = 3;
 /// How long after its last renewal a sweep's mark of a lease that is not live, or of none, is kept
 /// (SRV-state-stores-contract-pair §14). A renewal that answered was stamped by the database at
 /// most one call's bound, [`CALL_TIMEOUT`], before its answer; one call to the blob store follows,
-/// at most [`LONGEST_CALL`](fleet_server::stores::s3::LONGEST_CALL); [`MARKS_MARGIN`] covers the
+/// at most [`LONGEST_CALL`](crate::stores::s3::LONGEST_CALL); [`MARKS_MARGIN`] covers the
 /// waits between that call's retries and the clocks of two primaries after a failover.
 pub(crate) const MARKS_OUTLIVE: Duration = Duration::from_secs(
-    CALL_TIMEOUT.as_secs()
-        + fleet_server::stores::s3::LONGEST_CALL.as_secs()
-        + MARKS_MARGIN.as_secs(),
+    CALL_TIMEOUT.as_secs() + crate::stores::s3::LONGEST_CALL.as_secs() + MARKS_MARGIN.as_secs(),
 );
 
 /// What [`MARKS_OUTLIVE`] adds to the time a sweep that renewed a mark may still be deleting.

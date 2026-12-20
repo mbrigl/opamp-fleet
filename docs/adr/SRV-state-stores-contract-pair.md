@@ -1274,22 +1274,24 @@ otherwise.
     `a_sweep_paused_within_the_bound_of_its_renewal_deletes_as_before`,
     `marks_that_could_not_be_taken_away_are_taken_away_by_the_next_try`;
   - [`s3.rs`](../../crates/fleet-server-ha/src/stores/s3.rs):
-    `the_blob_port_contract_holds_on_the_filesystem`, `the_blob_port_contract_holds_on_s3`,
-    `the_download_reads_what_the_upload_stored_on_the_filesystem`,
-    `the_download_reads_what_the_upload_stored_on_s3`,
+    `the_blob_port_contract_holds_on_the_filesystem`,
+    `the_blob_port_contract_holds_on_s3`,
     `leftover_staging_objects_go_and_unknown_keys_fail_startup_on_s3`,
     `a_bucket_that_does_not_exist_fails_startup_naming_it`,
     `a_store_that_never_answers_fails_the_call_within_the_limits`,
     `a_ca_file_without_a_certificate_fails_startup`,
     `aws_variables_change_neither_the_endpoint_nor_plaintext`,
     `the_secret_file_is_read_and_must_be_the_servers_alone`,
-    `switching_to_s3_copies_what_the_bucket_lacks_and_leaves_the_file`,
     `the_copy_from_the_filesystem_verifies_each_file_and_leaves_it`,
     `the_cleanup_leaves_the_staging_objects_of_a_live_lease_and_deletes_a_lapsed_ones`,
     `the_cleanup_lists_the_staging_keys_before_it_asks_which_leases_are_live`,
+    `a_store_opened_before_its_lease_takes_no_upload_until_the_lease_is_named`;
+  - [`s3/wired.rs`](../../crates/fleet-server-ha/src/stores/s3/wired.rs):
     `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`,
     `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`,
-    `a_store_opened_before_its_lease_takes_no_upload_until_the_lease_is_named`;
+    `the_download_reads_what_the_upload_stored_on_the_filesystem`,
+    `the_download_reads_what_the_upload_stored_on_s3`,
+    `switching_to_s3_copies_what_the_bucket_lacks_and_leaves_the_file`;
   - [`config.rs`](../../crates/fleet-server/src/config.rs):
     `the_blob_store_is_chosen_and_checked_naming_the_key`,
     `the_blob_store_is_configured_from_the_environment_too`,

@@ -1272,14 +1272,14 @@ impl ServerConfig {
         }
         if self.blobs.s3().is_some()
             && u64::try_from(self.max_package_size_bytes).unwrap_or(u64::MAX)
-                > crate::stores::s3::LARGEST_COPY
+                > crate::stores::sections::LARGEST_COPY
         {
             return Err(format!(
                 "max_package_size_bytes is {} with [blobs] store = \"s3\", past the {} bytes \
                  (5 GiB) one copy in the bucket moves, which an upload is placed with — lower it \
                  to at most that",
                 self.max_package_size_bytes,
-                crate::stores::s3::LARGEST_COPY
+                crate::stores::sections::LARGEST_COPY
             ));
         }
         if self.max_total_package_bytes == 0 {

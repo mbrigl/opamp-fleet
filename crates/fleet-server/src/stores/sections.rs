@@ -114,6 +114,10 @@ impl PostgresConfig {
     }
 }
 
+/// The largest object one copy in the bucket moves, as S3 bounds `CopyObject`: what a staged upload
+/// is placed under its name with, so no larger artifact can be stored.
+pub(crate) const LARGEST_COPY: u64 = 5 * 1024 * 1024 * 1024;
+
 /// The `[blobs.s3]` section (SRV-state-stores-contract-pair §16–§18): the one bucket that keeps the artifacts,
 /// and how the Server reaches it. Every setting of the connection is here and nowhere else; the
 /// Server reads no `AWS_*` variable that would change one.

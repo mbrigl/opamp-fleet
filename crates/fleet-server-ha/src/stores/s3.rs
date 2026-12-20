@@ -1,5 +1,5 @@
 //! Artifact bytes in one bucket of an S3-compatible object store (SRV-state-stores-contract-pair): the second adapter
-//! behind [`BlobStore`](crate::domain::blobs::BlobStore), beside the filesystem's.
+//! behind [`BlobStore`](fleet_server::domain::blobs::BlobStore), beside the filesystem's.
 //!
 //! The port is synchronous and `object_store` is not, so the adapter bridges inside itself
 //! (SRV-state-stores-contract-pair §13) through a [`Bridge`]: a small Tokio runtime of its own, onto which every
@@ -13,7 +13,6 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use axum::body::Bytes;
 use futures_util::{StreamExt as _, TryStreamExt as _};
 use object_store::aws::{AmazonS3, AmazonS3Builder, AmazonS3ConfigKey};
 use object_store::client::{HttpClient, HttpConnector};
@@ -22,11 +21,12 @@ use object_store::{
     BackoffConfig, ClientConfigKey, ClientOptions, ObjectStore, ObjectStoreExt as _, PutPayload,
     RetryConfig,
 };
+use prost::bytes::Bytes;
 use sha2::{Digest, Sha256};
 
-use crate::domain::blobs::{is_hash, BlobStore};
 use crate::stores::bridge::Bridge;
-use crate::stores::sections::S3BlobsConfig;
+use fleet_server::domain::blobs::{is_hash, BlobStore};
+use fleet_server::stores::sections::S3BlobsConfig;
 
 /// The bytes of one part of a multipart upload. S3 takes no part below 5 MiB but the last, so an
 /// upload holds this much in memory while it is streamed.
@@ -82,10 +82,6 @@ const LIMITS: Limits = Limits {
     retry_for: Duration::from_secs(60),
 };
 
-/// The largest object one copy in the bucket moves, as S3 bounds `CopyObject`: what a staged upload
-/// is placed under its name with, so no larger artifact can be stored.
-pub(crate) const LARGEST_COPY: u64 = 5 * 1024 * 1024 * 1024;
-
 /// The longest a call to the store may take under [`LIMITS`]: a retry started at the end of
 /// `retry_for`, its connection, and its silence.
 pub const LONGEST_CALL: Duration = Duration::from_secs(
@@ -100,7 +96,7 @@ pub enum Uploader {
     Alone,
     /// An instance on PostgreSQL: `<lease>` is the lease it holds when the upload starts. While it
     /// holds none it takes no upload, as its planes are closed then.
-    Lease(crate::domain::lease::Held),
+    Lease(fleet_server::domain::lease::Held),
 }
 
 /// The leases that are live, as the database answers at the moment of the call.
@@ -124,7 +120,7 @@ pub struct S3BlobStore {
     live: Option<LiveLeases>,
     /// Called once an upload is staged and before it is copied to its blob's key: where a test
     /// holds an upload in progress.
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     staged: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -153,7 +149,7 @@ impl S3BlobStore {
             bridge: Arc::new(Bridge::new("blobs-s3")?),
             uploader: Arc::new(OnceLock::from(Uploader::Alone)),
             live: None,
-            #[cfg(any(test, feature = "testing"))]
+            #[cfg(test)]
             staged: None,
         };
         let root = s3.root();
@@ -185,7 +181,7 @@ impl S3BlobStore {
 
     /// The store, `staged` called once each upload is staged and before it is copied: where a
     /// test outside this module holds an upload in progress.
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     #[must_use]
     pub fn holding_at_staged(mut self, staged: Arc<dyn Fn() + Send + Sync>) -> Self {
         self.staged = Some(staged);
@@ -377,7 +373,8 @@ impl S3BlobStore {
 
 /// How the blob store's lock is held alone
 /// (SRV-state-stores-contract-pair §14).
-pub type HoldBlobs = Arc<dyn Fn() -> Result<crate::domain::blobs::BlobHold, String> + Send + Sync>;
+pub type HoldBlobs =
+    Arc<dyn Fn() -> Result<fleet_server::domain::blobs::BlobHold, String> + Send + Sync>;
 
 /// The cleanup of the staging objects of leases that are no longer live, kept for an instance to
 /// run again whenever it takes over a lapsed lease
@@ -400,7 +397,7 @@ impl StagingCleanup {
     /// Stages the store's uploads under the lease `held` from now on, on every clone of the store.
     /// Only the first call names it: an instance holds one lease handle for its whole run, and the
     /// lease it names may change behind it.
-    pub fn stage_under(&self, held: crate::domain::lease::Held) {
+    pub fn stage_under(&self, held: fleet_server::domain::lease::Held) {
         let _ = self.store.uploader.set(Uploader::Lease(held));
     }
 
@@ -428,7 +425,7 @@ impl BlobStore for S3BlobStore {
     fn put(&self, bytes: &mut dyn Read) -> Result<(String, u64), String> {
         let staging = self.staging_key()?;
         let (sha256, size) = self.stage(&staging, bytes)?;
-        #[cfg(any(test, feature = "testing"))]
+        #[cfg(test)]
         if let Some(staged) = &self.staged {
             staged();
         }
@@ -607,7 +604,7 @@ fn builder(
         .with_http_connector(TlsConnector::new(config.ca_file.as_deref(), limits)?);
     match (&config.access_key_id, &config.secret_access_key_file) {
         (Some(key_id), Some(file)) => {
-            let secret = crate::trust::sections::read_secret_file(
+            let secret = fleet_server::trust::sections::read_secret_file(
                 "[blobs.s3] secret_access_key_file",
                 file,
             )?;
@@ -652,7 +649,7 @@ impl TlsConnector {
             let pem = std::fs::read(path)
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?;
             for certificate in hivevm_tls::certificates(&pem)
-                .map_err(|e| crate::trust::error::with_causes(&e))
+                .map_err(|e| fleet_server::trust::error::with_causes(&e))
                 .map_err(|e| format!("[blobs.s3] ca_file {}: {e}", path.display()))?
             {
                 roots
@@ -753,15 +750,17 @@ pub fn copy_from_filesystem<'a>(
     Ok(uploaded)
 }
 
-#[cfg(any(test, feature = "testing"))]
-#[cfg_attr(not(test), allow(dead_code, unused_imports))]
-pub mod tests {
+#[cfg(test)]
+mod wired;
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
-    use crate::stores::fs::FsBlobStore;
+    use fleet_server::stores::fs::FsBlobStore;
 
     /// The store the S3 tests run against (SRV-state-stores-contract-pair §20), under a prefix of its own so that
     /// tests running at once never see each other's keys; `None`, said aloud, where none is named.
-    pub fn named_store() -> Option<S3BlobsConfig> {
+    pub(crate) fn named_store() -> Option<S3BlobsConfig> {
         let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let (Some(endpoint), Some(bucket)) = (
             variable("FLEET_TEST_S3_ENDPOINT"),
@@ -790,7 +789,7 @@ pub mod tests {
     }
 
     /// The same settings again — a second Server start on the same prefix.
-    pub fn again(config: &S3BlobsConfig) -> S3BlobsConfig {
+    pub(crate) fn again(config: &S3BlobsConfig) -> S3BlobsConfig {
         S3BlobsConfig {
             endpoint: config.endpoint.clone(),
             bucket: config.bucket.clone(),
@@ -804,7 +803,7 @@ pub mod tests {
 
     /// Writes an object at `key` under the store's prefix, past the port — what another writer, or
     /// an interrupted upload, would leave.
-    pub fn plant(store: &S3BlobStore, key: &str) {
+    pub(crate) fn plant(store: &S3BlobStore, key: &str) {
         let key = Key::parse(format!("{}{key}", store.prefix)).expect("key");
         let raw = store.store.clone();
         store
@@ -814,7 +813,7 @@ pub mod tests {
     }
 
     /// Every key under the store's prefix, past the port.
-    pub fn keys(store: &S3BlobStore) -> Vec<String> {
+    pub(crate) fn keys(store: &S3BlobStore) -> Vec<String> {
         let raw = store.store.clone();
         let root = store.root();
         let mut keys: Vec<String> = store
@@ -829,17 +828,17 @@ pub mod tests {
     }
 
     /// Leaves the bucket as the test found it.
-    pub fn clear(store: &S3BlobStore) {
+    pub(crate) fn clear(store: &S3BlobStore) {
         for key in keys(store) {
             store.delete_key(Key::from(key)).expect("clear");
         }
     }
 
-    pub fn sha256(bytes: &[u8]) -> String {
+    pub(crate) fn sha256(bytes: &[u8]) -> String {
         hex::encode(Sha256::digest(bytes))
     }
 
-    pub fn read_all(mut bytes: Box<dyn Read + Send>) -> Vec<u8> {
+    pub(crate) fn read_all(mut bytes: Box<dyn Read + Send>) -> Vec<u8> {
         let mut read = Vec::new();
         bytes.read_to_end(&mut read).expect("read");
         read
@@ -1096,7 +1095,7 @@ pub mod tests {
         let cleanup = StagingCleanup::new(
             store.clone(),
             Arc::new(|| Ok(HashSet::new())),
-            Arc::new(|| Ok(crate::domain::blobs::BlobHold::none())),
+            Arc::new(|| Ok(fleet_server::domain::blobs::BlobHold::none())),
         );
         let err = store.put(&mut &b"x"[..]).expect_err("no lease yet");
         assert!(err.contains("holds no lease yet"), "{err}");
@@ -1271,7 +1270,7 @@ pub mod tests {
 
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([
-                &crate::test_support::test_path!(aws_variables_child),
+                &fleet_server::test_support::test_path!(aws_variables_child),
                 "--exact",
                 "--nocapture",
             ])

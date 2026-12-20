@@ -1525,7 +1525,7 @@ mod tests {
     fn the_marks_outlive_a_renewal_its_call_and_the_longest_blob_call() {
         assert!(
             crate::stores::postgres::MARKS_OUTLIVE
-                >= crate::stores::postgres::CALL_TIMEOUT + fleet_server::stores::s3::LONGEST_CALL,
+                >= crate::stores::postgres::CALL_TIMEOUT + crate::stores::s3::LONGEST_CALL,
             "a mark outlives what a sweep that renewed it may still be doing"
         );
         assert_eq!(

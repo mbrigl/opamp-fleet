@@ -1,13 +1,13 @@
 //! The tests of the artifacts in a bucket that open a database, or the Packages as
-//! [`open_packages`] wires them. The store itself is `fleet_server::stores::s3`.
+//! [`open_packages`] wires them.
 
 use std::sync::Arc;
 
+use crate::stores::s3::tests::{again, clear, keys, named_store, plant, read_all, sha256};
+use crate::stores::s3::{LiveLeases, S3BlobStore, StagingCleanup};
 use fleet_server::clock::Elapsed;
 use fleet_server::config::{BlobsConfig, S3BlobsConfig};
 use fleet_server::domain::packages::{PackageId, PackageStore, Platform};
-use fleet_server::stores::s3::tests::{again, clear, keys, named_store, plant, read_all, sha256};
-use fleet_server::stores::s3::{LiveLeases, S3BlobStore, StagingCleanup};
 use fleet_server::FileRecords;
 
 use crate::shared::{open_packages, Records};

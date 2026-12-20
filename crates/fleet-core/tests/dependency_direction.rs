@@ -334,7 +334,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("operator_plane::api::ui_contrast", Adapter),
             ("stores::audit_export", Adapter),
             ("stores::audit_log", Adapter),
-            ("stores::bridge", Adapter),
             ("trust::ca", Adapter),
             ("stores::checkpoint", Adapter),
             ("clock", Adapter),
@@ -358,7 +357,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("migrate", Adapter),
             ("trust::pki", Adapter),
             ("trust::pkcs11", Adapter),
-            ("stores::s3", Adapter),
             ("stores::sections", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
@@ -496,8 +494,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("stores::postgres::notify", Adapter),
             ("stores::postgres::packages", Adapter),
             ("stores::postgres::schema", Adapter),
-            // Test-only: the tests of the bucket that open a database or the Packages whole.
+            ("stores::bridge", Adapter),
             ("stores::s3", Adapter),
+            // Test-only: the tests of the bucket that open a database or the Packages whole.
+            ("stores::s3::wired", Adapter),
             // Test-only: the tests of the fleet that open a database
             // (SRV-ha-server-own-crate §9).
             ("fleet_tests", Adapter),
@@ -1361,7 +1361,7 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
     ),
     (
         "fleet-server-ha",
-        "stores::s3",
+        "stores::s3::wired",
         "the tests of the bucket that open a database; built for tests alone",
     ),
     (
@@ -1835,10 +1835,11 @@ fn the_ha_server_rule_finds_it_in_each_dependency_table() {
     );
 }
 
-/// The crates that speak PostgreSQL, which `fleet-server` takes through no dependency
-/// (SRV-ha-server-own-crate §2).
-const DATABASE_CRATES: &[&str] = &[
+/// The crates that speak to a shared store, PostgreSQL or S3, which `fleet-server` takes through no
+/// dependency (SRV-ha-server-own-crate §1).
+const SHARED_STORE_CRATES: &[&str] = &[
     "deadpool-postgres",
+    "object_store",
     "tokio-postgres",
     "tokio-postgres-rustls",
 ];
@@ -1907,12 +1908,12 @@ fn built_on(
     found
 }
 
-/// `fleet-server` builds on no crate that speaks PostgreSQL, through any crate, and
+/// `fleet-server` builds on no crate that speaks to a shared store, through any crate, and
 /// `fleet-server-ha` on each, so the names are the ones the lockfile holds.
 ///
 /// Verifies: SRV-ha-server-own-crate
 #[test]
-fn the_server_builds_on_no_database_crate() {
+fn the_server_builds_on_no_shared_store_crate() {
     let inherited = workspace_dependencies();
     let members = workspace_packages()
         .into_iter()
@@ -1925,21 +1926,21 @@ fn the_server_builds_on_no_database_crate() {
     let lock = read_manifest(crates_dir().join("../Cargo.lock"));
     let of = |krate: &str| {
         let on = built_on(krate, &members, &lock);
-        DATABASE_CRATES
+        SHARED_STORE_CRATES
             .iter()
             .copied()
             .filter(|name| on.contains(*name))
             .collect::<Vec<_>>()
     };
     assert_eq!(of("fleet-server"), Vec::<&str>::new());
-    assert_eq!(of("fleet-server-ha"), DATABASE_CRATES);
+    assert_eq!(of("fleet-server-ha"), SHARED_STORE_CRATES);
 }
 
 /// The check the test above stands on finds a package behind a member and a crate from outside,
 /// for a target, as a build dependency, under a rename and inherited, and does not follow a
 /// development dependency.
 #[test]
-fn the_database_rule_follows_every_dependency_but_those_of_the_tests() {
+fn the_shared_store_rule_follows_every_dependency_but_those_of_the_tests() {
     let table = |text: &str| text.parse::<toml::Table>().expect("the table parses");
     let inherited = table("renamed = { version = \"1\", package = \"inherited\" }");
     let takes = |manifest: &str| shipped_dependencies(&table(manifest), &inherited);
@@ -4579,7 +4580,7 @@ fn the_stores_declare_no_port() {
 fn the_stores_checks_find_what_they_refuse() {
     let reexports = reexports();
     let reaching = r##"
-        use crate::stores::s3::S3BlobStore;
+        use crate::stores::fs::FsBlobStore;
         fn f() { crate::stores::audit_log::AuditLog::start(); }
         fn g() { crate::domain::audit::render(); }
         #[cfg(test)]

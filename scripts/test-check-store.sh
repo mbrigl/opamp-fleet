@@ -124,8 +124,7 @@ fresh
 serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
 expect pass "an S3 endpoint that answers with a status line" s3 "" \
   "127.0.0.1:9000 $(s3_request 9000)" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000/
-ran "with S3 the store's tests of both crates run" \
-  "test -p fleet-server -p fleet-server-ha --lib --locked s3:: -- --nocapture"
+ran "with S3 the store's tests run" "test -p fleet-server-ha --lib --locked s3:: -- --nocapture"
 
 fresh
 serve 5432 "$PG_REQUEST" "$PG_ANSWER"

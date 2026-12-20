@@ -104,8 +104,7 @@ fi
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 if [[ "$1" == "s3" ]]; then
-  # The store itself, and its tests that open the Packages whole.
-  cargo test -p fleet-server -p fleet-server-ha --lib --locked s3:: -- --nocapture 2>&1 | tee "$log"
+  cargo test -p fleet-server-ha --lib --locked s3:: -- --nocapture 2>&1 | tee "$log"
 else
   # The adapters, several Server instances on one database, each through its real listeners, and
   # `server-ha` on PostgreSQL and S3 that keeps nothing on its disk, with the bucket the
