@@ -3791,7 +3791,7 @@ async fn shown_package(server: &TestServer) -> serde_json::Value {
 /// opamp-spec v0.21.0 adds `Uninstalling` and `UninstallFailed`. An Agent may report them for a
 /// package it removes on its own, and an operator sees them with the version it still has and
 /// the reason it failed, never as `Unknown`.
-/// Verifies: API-protocol-checked-by-two-oracles
+/// Verifies: PKG-signed-packages-and-delivery, SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn an_uninstall_another_agent_reports_is_shown() {
     let (server, _scratch) = spawn_with_packages().await;

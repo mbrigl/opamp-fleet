@@ -12,9 +12,7 @@ repository = "https://github.com/mbrigl/opamp-fleet"
 readme = "README.md"
 keywords = ["opamp", "opentelemetry", "protobuf", "agent-management"]
 categories = ["network-programming", "encoding"]
-# Only the Baseline's schema ships. `proto/v0.20.0/` stays in the tree for the accepted ADRs that
-# link into it, until the next normalization moves those links and deletes it.
-include = ["build.rs", "src/**", "proto/v0.21.0/**", "README.md", "LICENSE", "NOTICE"]
+include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
 # No feature and no input or output: the wire layer and the protocol logic of both sides, on
 # prost, uuid and flate2 alone (DEV-communication-in-shared-libraries §1,

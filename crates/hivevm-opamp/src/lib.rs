@@ -11,7 +11,7 @@
 //! brings its own input and output, or takes the drivers of `hivevm-opamp-connect`, which connect
 //! an Agent and serve an endpoint over either transport.
 //!
-//! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
+//! This crate's version follows the specification's: `0.21.x` is generated from opamp-spec
 //! `v0.21.0`, which [`BASELINE`] states.
 
 // API-protocol-checked-by-two-oracles, DEV-crates-cut-by-concern;
