@@ -208,7 +208,7 @@ if [[ ! "$max_jobs" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 out="$(mktemp -d)"
-labels=() kinds=() pids=() running=0 shown=0
+labels=() kinds=() pids=() shown=0
 lock_held=0
 # stop — on every exit, a signal's included: stop every job the runner still has, the one started
 # an instant before included, wait for them, and remove their files.
@@ -285,7 +285,9 @@ run() {
     pids+=("")
     return
   fi
-  while ((running >= max_jobs)); do wait -n; running=$((running - 1)); flush; done
+  # Counted anew each time: from bash 5.3 on 'wait -n' also returns for a process substitution that
+  # ended, so its returns do not count the checks that ended.
+  while (($(jobs -rp | wc -l) >= max_jobs)); do wait -n; flush; done
   {
     check="" stopped=0 start=$SECONDS
     trap 'stopped=1; [[ -z "$check" ]] || { kill "$check" 2>/dev/null; wait "$check"; exit 143; }' TERM
@@ -298,7 +300,6 @@ run() {
     : > "$out/$i.done"
   } &
   pids+=("$!")
-  running=$((running + 1))
 }
 
 failed=()

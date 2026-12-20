@@ -580,7 +580,7 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 # A green run on a clean tree records the tree for the pre-push hook; a run on a changed tree, and
 # a red run, record nothing.
 # recorded <dir> — whether the tree of HEAD stands in the record.
-# shellcheck disable=SC2317 # run by check
+# shellcheck disable=SC2317,SC2329 # run by check
 recorded() { grep -qxF "$(git -C "$1" rev-parse 'HEAD^{tree}')" "$1/.git/checks-green-trees" 2>/dev/null; }
 d="$(repo green-tree)"
 expect "a green run on a clean tree" "$d" "" "" --changed
