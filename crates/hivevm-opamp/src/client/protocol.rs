@@ -11,7 +11,7 @@
 //! brings its own I/O can drive it directly; the drivers of `hivevm-opamp-connect` are built on top
 //! of it.
 
-// DEV-communication-in-shared-libraries; DEV-communication-in-shared-libraries §6.
+// DEV-communication-in-shared-libraries §6.
 
 use std::time::Duration;
 

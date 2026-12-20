@@ -1,19 +1,20 @@
-# DEV-programs-on-tokio-and-axum: The programs run on `tokio`, `tracing` and `axum`, the UI is static files in the Server, the Client is a library under a thin binary, and a configuration is parsed strictly
+# DEV-programs-on-tokio-and-axum: The programs run on `tokio`, `tracing` and `axum`, the UI is static files in the Server, the Client is a library under a thin binary, a configuration is parsed strictly, and CI builds, tests and lints on every platform a program ships on
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** the runtime, the log and the HTTP stack of `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-agent/`, the bundled UI under crates/fleet-server/static/, crates/fleet-agent/src/lib.rs and main.rs, the visibility of an item in `crates/fleet-agent/`, the stubs under `crates/fleet-agent/src/bin/`, the strict parse of server.toml and supervisor.toml and of every file a binary reads at startup to restore its state, and the platforms `.github/workflows/checks.yml` and `.github/workflows/ci.yml` build and test on
+- **Applies to:** the runtime, the log and the HTTP stack of `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-agent/`, the bundled UI under crates/fleet-server/static/, crates/fleet-agent/src/lib.rs and main.rs, the visibility of an item in `crates/fleet-agent/`, the stubs under `crates/fleet-agent/src/bin/`, the strict parse of server.toml and supervisor.toml and of every file a binary reads at startup to restore its state, the `tokio`, `tracing` and `axum` entries of Cargo.toml, and the build, the tests and the lints of the workspace in `scripts/check-rust.sh`, `.github/workflows/checks.yml` and `.github/workflows/ci.yml`
 
 ## Context
 
 The Server and the Client are network programs that hold many connections at once. Both serve OpAMP:
-the Server on its planes, the Client on the Gateway and the Supervisor Endpoint. The Server also
-serves a REST API and a UI, which the specification's Non-Goal *Shipping a production UI* caps at
-rudimentary. So the programs need a runtime, a log, an HTTP stack and a way to ship the UI.
+the Server on its Agent plane, the Client on the Gateway and the Supervisor Endpoint. The Server
+also serves a REST API and a UI, which the specification's Non-Goal *Shipping a production UI* caps
+at rudimentary. So the programs need a runtime, a log, an HTTP stack and a way to ship the UI.
 
-The Client runs on Linux, Windows and macOS and writes to the host it manages. Its tests have to
-reach its modules from outside the crate and to spawn real programs on all three platforms.
+The Client runs on Linux, Windows and macOS and writes to the host it manages. So the build and the
+tests have to run on all three. The tests have to reach its modules from outside the crate and to
+spawn real programs on all three platforms.
 
 An operator writes `server.toml` and `supervisor.toml` by hand. A key with a typing error that is
 ignored leaves a setting at its default without a word, and a setting here may be a security rule.
@@ -26,8 +27,9 @@ and the TLS are [DEV-communication-in-shared-libraries](DEV-communication-in-sha
 ## Decision
 
 We will run the programs on `tokio`, `tracing` and `axum`, embed the UI in the Server as static
-files, build the Client as a library under a thin binary, and hold the Client and both Server
-programs to a strict parse of their configuration.
+files, build the Client as a library under a thin binary, let CI hold the stack to the Definition of
+Done on every platform a program ships on, and hold the Client and both Server programs to a strict
+parse of their configuration.
 
 1. **`tokio` and `tracing`.** Both ends run the multi-threaded `tokio` runtime. They log with
    `tracing` and `tracing-subscriber`, structured. `serde` serves the REST API's JSON and the
@@ -121,7 +123,7 @@ None.
 
 ## Consequences
 
-- Positive: one runtime, one HTTP stack and one log format serve both ends.
+- Positive: one runtime, one HTTP stack and one logging library serve both ends.
 - Positive: each program of the Server is one binary that embeds the UI. The operations that write
   to a host are tested on all three platforms. `crates/fleet-agent` is what runs on a managed host,
   and its manifest says so.
@@ -133,7 +135,7 @@ None.
 
 ## Enforcement
 
-The tests below carry `Verifies: DEV-programs-on-tokio-and-axum`.
+The two tests of the configuration below carry `Verifies: DEV-programs-on-tokio-and-axum`.
 
 - [`.github/workflows/checks.yml`](../../.github/workflows/checks.yml) runs `rust` on Linux and
   `client-windows` and `client-macos` on Windows and macOS (clause 4).

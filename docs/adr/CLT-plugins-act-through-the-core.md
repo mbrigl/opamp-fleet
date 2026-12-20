@@ -22,11 +22,13 @@ The specification asks for a hexagonal core. The supervision domain is written a
 the Server-facing side speaking OpAMP, and the Managed-Process side (lifecycle, configuration,
 health). Plugins are the adapters, so a new process type is a new Plugin (G-8).
 [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) keeps such seams as
-modules until a need makes them crates, and requires a typo in the hand-edited TOML to fail loudly
-at startup. serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`
-(serde-rs/serde#1547), so a block whose kind-specific keys sit beside the common ones cannot be one
-strict struct. The Server-managed set, its two switches and the repeated offer of a configuration
-are decided in [CLT-supervisor-set-and-log-level](CLT-supervisor-set-and-log-level.md).
+modules until a need makes them crates.
+[DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md) requires a typo in the
+hand-edited TOML to fail loudly at startup. serde cannot combine `#[serde(flatten)]` with
+`deny_unknown_fields` (serde-rs/serde#1547), so a block whose kind-specific keys sit beside the
+common ones cannot be one strict struct. The Server-managed set, its two switches and the repeated
+offer of a configuration are decided in
+[CLT-supervisor-set-and-log-level](CLT-supervisor-set-and-log-level.md).
 
 **The boundary.** How a Plugin reaches the host decides whether the core's checks hold for every
 kind. Q-5 keeps a Plugin, as it keeps a remote configuration, inside its Supervisor, reaching

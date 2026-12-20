@@ -91,8 +91,8 @@ holding the whole OpAMP communication layer with its TLS and its listener. On 20
 moved to a crate of its own, today `hivevm-tls`, and the certificate code to another, today
 `hivevm-pki`. The same day the listener and the connect moved to a third, today `hivevm-transport`.
 On 2026-12-09 the drivers moved to today's `hivevm-opamp-connect`. On 2026-12-12 the five libraries
-took their `hivevm-` names. One record held every clause until the normalization of 2026-12-20. It
-cut that record by topic: this one holds the cut of the crates,
+took their `hivevm-` names. Since 2026-12-12 one record held every clause. The normalization of
+2026-12-20 cut it by topic: this one holds the cut of the crates,
 [DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md) the protocol, the
 transport and the TLS, and [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md) the
 stack of the programs.
@@ -361,7 +361,7 @@ A library is a crate another project uses as it stands. The workspace holds:
    - A default build of `hivevm-pki` carries no ML-DSA code.
 
 8. **The workspace crates depend in one direction, libraries on libraries alone.** A test decides
-   each rule; the rules a test does not decide yet are those the Enforcement lists under "will".
+   each rule.
    - No library names a `fleet-` crate.
    - `hivevm-pki` names no workspace crate.
    - `hivevm-tls` names no workspace crate but `hivevm-pki`. It names that one only behind
@@ -525,6 +525,8 @@ None.
   - the edges `platform`→`supervisor::process` and `service::manager`→`cli`;
   - the call from `stores/postgres/agent_page.rs` into `fleet::placement`;
   - the three `create_private_dir`.
+- `crates.io`'s index, queried on 2026-12-09: no crate named `opamp` was registered, so no registry
+  user held a version of the protocol crate.
 - The human's choices of 2026-12-12, and Q-8 of [`docs/SPECIFICATION.md`](../SPECIFICATION.md).
 - The Cargo book, *The Manifest Format*, on `package.name` and the `[lib] name` derived from it;
   crates.io's policy that names are first come, first served. Whether the `hivevm-` names are free
@@ -571,6 +573,11 @@ None.
   - the CSR flow in `hivevm-opamp` or `hivevm-pki` if a second user wants it.
 
 ## Enforcement
+
+The commands that build, test and lint the workspace are
+[DEV-programs-on-tokio-and-axum §4](DEV-programs-on-tokio-and-axum.md)'s, and the test runner is
+[DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)'s. This record names the
+sensors of the crates and their dependencies.
 
 The tests below carry `Verifies: DEV-crates-cut-by-concern`.
 

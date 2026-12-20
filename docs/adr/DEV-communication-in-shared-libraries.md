@@ -45,9 +45,9 @@ The human decided on 2026-12-09:
 
 **What the ends share.** The Server has two planes. The Client has an upstream connection, a probe
 of offered settings, a Gateway with a downstream endpoint and an upstream pool, and the Supervisor
-Endpoint. Each needs a listener or a connect with the same TLS floor, the same bounds and the same
-reading of the protocol. Written once per surface, the bounds of one would be missing from the
-others.
+Endpoint. Each needs a listener or a connect with the same bounds, with the same TLS floor where it
+speaks TLS, and with the same reading of OpAMP where it carries it. Written once per surface, the
+bounds of one would be missing from the others.
 
 **How the libraries came apart.** Until 2026-12-07 one crate held the protocol, its TLS and its
 listener. The TLS left it that day, and the listener and the connect the same day. The drivers left
@@ -493,7 +493,7 @@ None.
   standard library. The client's `Session`, `ReportSink` and `StopSignal` named no runtime.
 - `crates.io`'s index, queried on 2026-12-09: no crate named `opamp-connect` or `opamp` was
   registered, so no registry user held a version of the protocol crate.
-- The human's direction of 2026-12-09, a backlog entry until this record carried it.
+- The human's direction of 2026-12-09, a backlog entry until the record of that day carried it.
 - The code read on `main` at `5b45d9a6d`: the protocol crate's `src/client/` (`mod.rs`,
   `backoff.rs`, `connection.rs`, `http.rs`, `ws.rs`), `src/server.rs` and `src/server/`
   (`listen.rs`, `pace.rs`), `endpoint.rs`, `frame.rs`, `websocket.rs` and `random.rs`, and the
