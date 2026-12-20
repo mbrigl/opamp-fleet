@@ -2,4 +2,5 @@
 
 pub mod postgres;
 #[cfg(test)]
+#[path = "stores/s3/wired.rs"]
 mod s3;

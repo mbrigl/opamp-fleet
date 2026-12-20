@@ -1548,7 +1548,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_reload_crossed_by_own_acts_ends_after_its_bounded_reads`;
   - `a_reload_never_swaps_an_older_read_over_a_newer_one`;
   - `a_reload_after_one_that_panicked_still_swaps`;
-- in `crates/fleet-server-ha/src/stores/s3.rs`:
+- in `crates/fleet-server-ha/src/stores/s3/wired.rs`:
   - `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`;
   - `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`;
 - in `crates/fleet-server-ha/tests/g20.rs`:
