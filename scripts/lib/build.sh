@@ -82,9 +82,9 @@ build_first() {
 }
 
 # enter_build <beside|alone> — call it before the first cargo command that builds, with 'alone' in a
-# check that no build may run beside. Exits 1 on a short disk. The run is named by the process that holds
-# the gate's lock and by the second it started, since a process id comes back. The lock and the
-# state lie in the git directory of the checkout, and the lock goes when the script ends.
+# check that no build may run beside. Exits 1 on a short disk. The run is named by the process that
+# holds the gate's lock and by the second it started, since a process id comes back. The lock and
+# the state lie in the git directory of the checkout, and the lock goes when the script ends.
 enter_build() {
   local holder="${NUC_GATE_LOCK_HOLDER:-${CHECK_ALL_LOCK_HOLDER:-}}" dir run state
   [[ -n "$holder" && "${CI:-}" != true ]] || return 0

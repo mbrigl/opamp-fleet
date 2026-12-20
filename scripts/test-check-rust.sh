@@ -971,14 +971,18 @@ check ".config/nextest.toml configures no retry" \
 check ".config/nextest.toml declares the serial group with max-threads = 1" \
   grep -qxE 'serial[[:space:]]*=[[:space:]]*\{[[:space:]]*max-threads[[:space:]]*=[[:space:]]*1[[:space:]]*\}' "$nextest_toml"
 
-# One cargo-nextest version: the Dev Container's install, the rust job's, and the check's hint.
+# One cargo-nextest version: the Dev Container's install, the two jobs', and the check's hint.
 container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
-job_pin="$(sed -n '/^  rust:/,/^  [a-z-]*:$/p' "$ROOT/.github/workflows/checks.yml" | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
 hint_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]"]*' "$ROOT/scripts/check-rust.sh")"
 check "the Dev Container installs cargo-nextest with cargo install --locked" \
   grep -qF "cargo install --locked $container_pin" "$ROOT/.devcontainer/devcontainer.json"
 check "the Dev Container pins one cargo-nextest" test "$(grep -c . <<< "$container_pin")" -eq 1
-check "the rust job installs cargo-nextest at the Dev Container's version" test "$job_pin" = "$container_pin"
+for job in checks rust; do
+  job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/checks.yml" \
+    | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
+  check "the $job job installs cargo-nextest at the Dev Container's version" \
+    test "$job_pin" = "$container_pin"
+done
 check "the check names the Dev Container's version" test "$hint_pin" = "$container_pin"
 
 # --- the callers -----------------------------------------------------------------------------

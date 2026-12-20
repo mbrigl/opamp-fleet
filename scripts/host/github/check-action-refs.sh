@@ -35,9 +35,9 @@
 #
 # Pure bash + coreutils/grep/sed, and git for --resolve. Usage:
 #     scripts/host/github/check-action-refs.sh [--root <dir>] [--resolve]
-# The root defaults to this repository; scripts/host/github/test-check-action-refs.sh passes fixtures and a
-# stub git. Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read
-# or a root that is no directory.
+# The root defaults to this repository; scripts/host/github/test-check-action-refs.sh passes
+# fixtures and a stub git. Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it
+# does not read or a root that is no directory.
 
 set -uo pipefail
 

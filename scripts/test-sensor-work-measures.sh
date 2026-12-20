@@ -200,8 +200,9 @@ merged "$d6" 7 feat/u7 "2026-11-07T08:00:00Z" "2026-11-07T09:00:00Z" \
 expect "a rounds field with text after its figure leaves the rounds unknown" "$d6" 0 \
   "  - #7 feat/u7: 1 h from its first commit to its merge, rounds of review unknown, tokens unknown"
 
-# The tokens field is 'tokens <fresh> + <cache reads> cached' and nothing else (review/after-review.md).
-# The headline counts the merges read whose line carries no such field, so a gap shows on every run.
+# The tokens field is 'tokens <fresh> + <cache reads> cached' and nothing else
+# (review/after-review.md). The headline counts the merges read whose line carries no such field, so
+# a gap shows on every run.
 d8="$(repo tokens)"
 merged "$d8" 1 feat/t1 "2026-11-01T08:00:00Z" "2026-11-01T09:00:00Z" \
   '- Measures: checks 36 s | review rounds 2 | repeats 1 | tokens 378726 + 10774136 cached'

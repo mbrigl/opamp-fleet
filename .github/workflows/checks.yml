@@ -95,6 +95,10 @@ jobs:
           echo "$NUC_SHA256  $RUNNER_TEMP/nuc/nuc" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/nuc/nuc"
           echo "$RUNNER_TEMP/nuc" >> "$GITHUB_PATH"
+      # The self-tests of the Rust check and of the Client's run the real cargo beside each other,
+      # and two installs of the pinned toolchain at once would collide.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       # The self-test of the Rust check runs it, at the version the Dev Container installs.
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:

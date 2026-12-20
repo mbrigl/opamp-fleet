@@ -18,7 +18,7 @@
 # cargo-nextest. A case reads that the jobs client-windows and client-macos of checks.yml install
 # the cargo-nextest the Dev Container pins.
 #
-# Inputs: scripts/check-client-platform.sh scripts/lib/
+# Inputs: scripts/check-client-platform.sh scripts/lib/ .github/workflows/checks.yml .devcontainer/devcontainer.json rust-toolchain.toml crates/
 #
 # Usage:
 #     scripts/test-check-client-platform.sh

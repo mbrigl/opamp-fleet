@@ -32,8 +32,8 @@
 
 // CLT-accounts-network-and-sysusers; SEC-client-secrets-kept-close.
 // Not `forbid(unsafe_code)`: `at` makes the `*at` system calls through `libc` on Unix, each in
-// one `unsafe` block beside the call (scripts/host/github/check-build-hardening.sh lists the crate roots that
-// forbid it, and this one is not among them).
+// one `unsafe` block beside the call (scripts/host/github/check-build-hardening.sh lists the crate
+// roots that forbid it, and this one is not among them).
 
 use std::io;
 use std::path::{Path, PathBuf};

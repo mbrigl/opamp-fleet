@@ -6,7 +6,8 @@
 # exit code and the key and data of the line it expects. The cases stand in the table
 # scripts/fixtures/check-budget.txt, which says its format and what each case decides, so that a
 # port of the check is held to them. The table is read in the locales C.UTF-8 and C, since a count
-# must not move with the locale, and once more against a copy of the check that rewords its messages.
+# must not move with the locale, and once more against a copy of the check that rewords its
+# messages.
 #
 # Verifies: NUC-rule-text-is-budgeted
 # Inputs: scripts/check-budget.sh scripts/lib/ scripts/fixtures/check-budget.txt

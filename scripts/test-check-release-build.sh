@@ -233,17 +233,6 @@ FROM="$work" release --root "$repo" --changed fleet-agent
 check "from another directory, a change to fleet-tools: the check passes" test "$RC" -eq 0
 skips "from another directory, a change to fleet-tools" fleet-agent
 
-# The macOS runner of the release-build job parses the script under bash 3.2, the branch of the
-# changed mode included, which it does not run: the script's own text holds no syntax of bash 4.
-# Its comments aside, it names no '-v' test, no associative array, and no mapfile or readarray.
-code="$(grep -v '^[[:space:]]*#' "$ROOT/scripts/check-release-build.sh")"
-check "the script's own text holds no '-v' test of bash 4.2" \
-  test "$(grep -cE '\[\[[^]]*[[:space:]]-v[[:space:]]' <<< "$code")" -eq 0
-check "the script's own text holds no associative array" \
-  test "$(grep -cE '(declare|local|typeset)[[:space:]]+-[A-Za-z]*A' <<< "$code")" -eq 0
-check "the script's own text holds no mapfile or readarray" \
-  test "$(grep -cwE 'mapfile|readarray' <<< "$code")" -eq 0
-
 # An argument the check does not read fails it with 2, in either mode.
 release --changed
 check "--changed without a program exits 2" test "$RC" -eq 2

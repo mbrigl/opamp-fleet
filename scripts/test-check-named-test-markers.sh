@@ -2,10 +2,10 @@
 #
 # Self-test of scripts/check-named-test-markers.sh. Verifies: NUC-decisions-cite-tests
 #
-# The cases stand in the table scripts/fixtures/check-named-test-markers.txt: each builds a throwaway
-# git repository with ADRs whose Enforcement names tests and a Rust file that defines them, runs the
-# check against it, and asserts the exit code, the rule key, and the record and the test the finding
-# names. Last, the two lines of scripts/check-all.sh that run the check.
+# The cases stand in the table scripts/fixtures/check-named-test-markers.txt: each builds a
+# throwaway git repository with ADRs whose Enforcement names tests and a Rust file that defines
+# them, runs the check against it, and asserts the exit code, the rule key, and the record and the
+# test the finding names. Last, the two lines of scripts/check-all.sh that run the check.
 #
 # Inputs: scripts/check-named-test-markers.sh scripts/fixtures/ scripts/lib/ scripts/check-all.sh
 #

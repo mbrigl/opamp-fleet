@@ -40,7 +40,7 @@
 #
 # Needs the Rust toolchain of rust-toolchain.toml; on Windows and macOS, cargo-nextest at the
 # version the Dev Container pins, and it fails without it; on Linux, cargo-xwin and the target
-# x86_64-pc-windows-msvc. A macOS runner runs it under bash 3.2.
+# x86_64-pc-windows-msvc.
 #
 # Usage:
 #     scripts/check-client-platform.sh [--root <dir>] [--list]
@@ -53,8 +53,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/build.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
-# A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
-# unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
 usage="scripts/check-client-platform.sh [--root <dir>] [--list]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 list=0
@@ -62,7 +60,7 @@ if [[ "${ARGS[0]-}" == --list ]]; then
   list=1
   ARGS=("${ARGS[@]:1}")
 fi
-rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
+rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 

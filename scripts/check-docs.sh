@@ -611,8 +611,8 @@ superseding_id() {
 # (NUC-adrs-are-named-by-category §4). Nothing else compares them — check_adr_index only
 # mirrors the index against whatever status a file carries, so a half performed flip passes it.
 # Both directions are verified here; a cited identifier that names no file is left to
-# check_adr_refs, which reports it repository-wide. A Supersedes field wraps at the line width like any other header field,
-# and a name on its second line counts.
+# check_adr_refs, which reports it repository-wide. A Supersedes field wraps at the line width like
+# any other header field, and a name on its second line counts.
 check_adr_supersessions() {  # docs/adr-supersessions
   local f base nr line target target_file succ_file named accepted field rest re="(NUC-$ADR_SLUG_RE) ?§ ?([0-9]+)"
   for f in "${ADR_LIST[@]}"; do

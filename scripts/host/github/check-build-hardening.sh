@@ -36,9 +36,9 @@
 # and block comments there are read as content.
 # Pure bash + coreutils/grep/awk. Usage:
 #     scripts/host/github/check-build-hardening.sh [--root <dir>]
-# The root defaults to this repository; scripts/host/github/test-check-build-hardening.sh passes fixtures.
-# Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or a
-# root that is no directory.
+# The root defaults to this repository; scripts/host/github/test-check-build-hardening.sh passes
+# fixtures. Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or
+# a root that is no directory.
 
 set -uo pipefail
 
