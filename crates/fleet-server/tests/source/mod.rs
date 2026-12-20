@@ -105,8 +105,20 @@ fn read_items(items: &[Item], file: &Path, dir: &Path, visit: &mut dyn FnMut(&Pa
         match &module.content {
             Some((_, inner)) => read_items(inner, file, &child, visit),
             None => {
-                let path = [dir.join(format!("{name}.rs")), child.join("mod.rs")]
+                // `#[path]` names the file beside the one that declares the module.
+                let named = module.attrs.iter().find_map(|attr| match &attr.meta {
+                    Meta::NameValue(named) if named.path.is_ident("path") => match &named.value {
+                        Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(path),
+                            ..
+                        }) => Some(file.with_file_name(path.value())),
+                        _ => None,
+                    },
+                    _ => None,
+                });
+                let path = named
                     .into_iter()
+                    .chain([dir.join(format!("{name}.rs")), child.join("mod.rs")])
                     .find(|path| path.exists())
                     .unwrap_or_else(|| panic!("no file for `mod {name};` of {file:?}"));
                 read_module(&path, &child, visit);

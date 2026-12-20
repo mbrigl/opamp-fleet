@@ -15,6 +15,8 @@ pub mod instance;
 pub mod listeners;
 pub mod migrate;
 pub mod operator_plane;
+pub mod program;
+pub mod shared;
 pub mod stores;
 #[cfg(test)]
 mod test_support;
@@ -78,6 +80,58 @@ pub fn lock_data_dir(
         .map_err(named)
 }
 
+/// The adapter of each record port (SRV-state-stores-contract-pair): what the composition root
+/// asks of the store of the records, whichever it is.
+pub trait RecordStores: Send + Sync {
+    /// The Agent records.
+    ///
+    /// # Errors
+    /// Returns an error when the filesystem adapter's directory cannot be created.
+    fn agents(&self) -> Result<Box<dyn domain::agent_store::AgentStore>, String>;
+
+    /// The Configurations.
+    ///
+    /// # Errors
+    /// As [`agents`](Self::agents).
+    fn configs(&self) -> Result<Box<dyn domain::configs::ConfigBackend>, String>;
+
+    /// The Deployments.
+    ///
+    /// # Errors
+    /// As [`agents`](Self::agents).
+    fn deployments(&self) -> Result<Box<dyn domain::deployments::DeploymentBackend>, String>;
+
+    /// The Package records.
+    ///
+    /// # Errors
+    /// As [`agents`](Self::agents).
+    fn packages(&self) -> Result<Box<dyn domain::packages::PackageBackend>, String>;
+
+    /// The bootstrap certificates the Server issued.
+    ///
+    /// # Errors
+    /// As [`agents`](Self::agents).
+    fn bootstrap(&self) -> Result<Box<dyn trust::bootstrap::BootstrapStore>, String>;
+
+    /// The enrolment window and its queue.
+    #[must_use]
+    fn enrolment(&self) -> Box<dyn trust::enrolment::EnrolmentStore>;
+
+    /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
+    #[must_use]
+    fn enrolment_tokens(&self) -> Box<dyn trust::enrolment_token::EnrolmentTokenStore>;
+
+    /// The floor of each Agent type (PKG-versions-high-water-mark-floor §15).
+    #[must_use]
+    fn floors(&self) -> Box<dyn domain::floors::FloorStore>;
+
+    /// The register, the revocation list and the Hosts.
+    ///
+    /// # Errors
+    /// As [`agents`](Self::agents).
+    fn ledger(&self) -> Result<Box<dyn trust::revocation::LedgerStore>, String>;
+}
+
 /// Where the Server keeps its records (SRV-state-stores-contract-pair §1): files under `data_dir`, or one
 /// PostgreSQL database. The composition root asks it for each port's adapter, so the rest of the
 /// Server names the ports alone.
@@ -124,34 +178,24 @@ impl Records {
             }
         }
     }
+}
 
-    /// The Agent records.
-    ///
-    /// # Errors
-    /// Returns an error when the filesystem adapter's directory cannot be created.
-    pub fn agents(&self) -> Result<Box<dyn domain::agent_store::AgentStore>, String> {
+impl RecordStores for Records {
+    fn agents(&self) -> Result<Box<dyn domain::agent_store::AgentStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsAgentStore::open(dir)?),
             Records::Postgres(db) => Box::new(stores::postgres::PgAgentStore::open(db.clone())?),
         })
     }
 
-    /// The Configurations.
-    ///
-    /// # Errors
-    /// As [`agents`](Self::agents).
-    pub fn configs(&self) -> Result<Box<dyn domain::configs::ConfigBackend>, String> {
+    fn configs(&self) -> Result<Box<dyn domain::configs::ConfigBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsConfigBackend::open(dir)?),
             Records::Postgres(db) => Box::new(stores::postgres::PgConfigBackend::new(db.clone())),
         })
     }
 
-    /// The Deployments.
-    ///
-    /// # Errors
-    /// As [`agents`](Self::agents).
-    pub fn deployments(&self) -> Result<Box<dyn domain::deployments::DeploymentBackend>, String> {
+    fn deployments(&self) -> Result<Box<dyn domain::deployments::DeploymentBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsDeploymentBackend::open(dir)?),
             Records::Postgres(db) => {
@@ -160,40 +204,28 @@ impl Records {
         })
     }
 
-    /// The Package records.
-    ///
-    /// # Errors
-    /// As [`agents`](Self::agents).
-    pub fn packages(&self) -> Result<Box<dyn domain::packages::PackageBackend>, String> {
+    fn packages(&self) -> Result<Box<dyn domain::packages::PackageBackend>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(FsPackageBackend::open(dir)?),
             Records::Postgres(db) => Box::new(stores::postgres::PgPackageBackend::new(db.clone())),
         })
     }
 
-    /// The bootstrap certificates the Server issued.
-    ///
-    /// # Errors
-    /// As [`agents`](Self::agents).
-    pub fn bootstrap(&self) -> Result<Box<dyn trust::bootstrap::BootstrapStore>, String> {
+    fn bootstrap(&self) -> Result<Box<dyn trust::bootstrap::BootstrapStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(stores::fs::FsBootstrapStore::open(dir)?),
             Records::Postgres(db) => Box::new(stores::postgres::PgBootstrapStore::new(db.clone())),
         })
     }
 
-    /// The enrolment window and its queue.
-    #[must_use]
-    pub fn enrolment(&self) -> Box<dyn trust::enrolment::EnrolmentStore> {
+    fn enrolment(&self) -> Box<dyn trust::enrolment::EnrolmentStore> {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsEnrolmentStore::open(dir)),
             Records::Postgres(db) => Box::new(stores::postgres::PgEnrolmentStore::new(db.clone())),
         }
     }
 
-    /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
-    #[must_use]
-    pub fn enrolment_tokens(&self) -> Box<dyn trust::enrolment_token::EnrolmentTokenStore> {
+    fn enrolment_tokens(&self) -> Box<dyn trust::enrolment_token::EnrolmentTokenStore> {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsEnrolmentTokenStore::open(dir)),
             Records::Postgres(db) => {
@@ -202,25 +234,40 @@ impl Records {
         }
     }
 
-    /// The floor of each Agent type (PKG-versions-high-water-mark-floor §15).
-    #[must_use]
-    pub fn floors(&self) -> Box<dyn domain::floors::FloorStore> {
+    fn floors(&self) -> Box<dyn domain::floors::FloorStore> {
         match self {
             Records::Files(dir) => Box::new(stores::fs::FsFloorStore::open(dir)),
             Records::Postgres(db) => Box::new(stores::postgres::PgFloorStore::new(db.clone())),
         }
     }
 
-    /// The register, the revocation list and the Hosts.
-    ///
-    /// # Errors
-    /// As [`agents`](Self::agents).
-    pub fn ledger(&self) -> Result<Box<dyn trust::revocation::LedgerStore>, String> {
+    fn ledger(&self) -> Result<Box<dyn trust::revocation::LedgerStore>, String> {
         Ok(match self {
             Records::Files(dir) => Box::new(stores::fs::FsLedgerStore::open(dir)?),
             Records::Postgres(db) => Box::new(stores::postgres::PgLedgerStore::new(db.clone())),
         })
     }
+}
+
+/// The audit record in files under `data_dir` (SEC-audit-records-chained): its store, and the
+/// checkpoint the next one follows, read only where the record is `signed`.
+///
+/// # Errors
+/// Returns an error when the files cannot be opened or read.
+pub fn audit_in_files(
+    data_dir: &std::path::Path,
+    signed: bool,
+) -> Result<program::AuditAdapters, String> {
+    let store = stores::fs::FsAuditStore::open(data_dir)?;
+    let tip = if signed {
+        stores::fs::last_audit_checkpoint(&data_dir.join(stores::fs::AUDIT))?
+    } else {
+        None
+    };
+    Ok((
+        Box::new(store),
+        Box::new(stores::checkpoint::OneChain::new(tip)),
+    ))
 }
 
 /// The default wiring of the fleet's state to its storage adapters (DEV-ports-and-adapters): it
@@ -249,7 +296,7 @@ impl AppState {
     ///
     /// # Errors
     /// Returns an error when a store cannot be opened or holds a record that does not decode.
-    pub fn on(records: &Records) -> Result<Self, String> {
+    pub fn on(records: &dyn RecordStores) -> Result<Self, String> {
         Self::with_stores(
             records.agents()?,
             records.configs()?,
@@ -388,7 +435,10 @@ impl PackageOffering {
     ///
     /// # Errors
     /// Returns an error when the Deployments cannot be opened or one of them does not decode.
-    pub fn on(records: &Records, store: domain::packages::PackageStore) -> Result<Self, String> {
+    pub fn on(
+        records: &dyn RecordStores,
+        store: domain::packages::PackageStore,
+    ) -> Result<Self, String> {
         let deployments = DeploymentStore::open(records.deployments()?)?;
         Ok(Self::with_deployments(store, deployments))
     }
@@ -419,7 +469,7 @@ impl trust::bootstrap::BootstrapCertificates {
     /// Returns an error when the store cannot be opened or read.
     pub fn on(
         signer: Option<Box<dyn trust::bootstrap::BootstrapSigner>>,
-        records: &Records,
+        records: &dyn RecordStores,
         clock: Arc<dyn domain::time::Clock>,
     ) -> Result<Self, String> {
         Self::open(signer, records.bootstrap()?, clock)

@@ -108,6 +108,9 @@ cargo test -p fleet-server --lib --locked "$filter" -- --nocapture 2>&1 | tee "$
 if [[ "$1" == "postgres" ]]; then
   cargo test -p fleet-server --locked --test instances -- --nocapture 2>&1 | tee -a "$log"
   cargo test -p fleet-server --locked --test stateless_instance -- --nocapture 2>&1 | tee -a "$log"
+  # Both programs of the Server on one database. The whole crate, as its tests start `server`, which
+  # Cargo builds for them as an example, and a run of one target builds none.
+  cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee -a "$log"
   if grep -q "skipped: no S3 store" "$log"; then
     echo "the test of a Server on PostgreSQL and S3 was skipped: name a bucket too" >&2
     exit 1

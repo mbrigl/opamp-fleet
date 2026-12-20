@@ -18,7 +18,7 @@
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/fleet-core", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/fleet-core", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.15"

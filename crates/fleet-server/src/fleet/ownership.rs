@@ -3874,6 +3874,7 @@ mod tests {
 
     impl LosingAnswers {
         fn on(test: &crate::stores::postgres::testing::TestDatabase) -> Self {
+            use crate::RecordStores as _;
             let database = test.shared();
             let records = crate::Records::Postgres(database.clone());
             let revocations = Revocations::open(

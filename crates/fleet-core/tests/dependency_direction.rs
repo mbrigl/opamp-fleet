@@ -247,6 +247,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The calls on the operating system that `main.rs` makes, and that of `server-ha` with
+            // it: in no library.
+            ("os", Adapter),
+            // The start and the commands every program of the Server shares, and the stores a
+            // program hands it (SRV-ha-server-own-crate §4).
+            ("program", Root),
+            ("shared", Root),
             // The root of a group (SRV-server-grouped-and-ranked §2): it declares the group's
             // modules.
             ("domain", Core),
@@ -476,6 +483,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("platform::win32::files", Adapter),
         ],
     ),
+    // The program `server-ha` (SRV-ha-server-own-crate §2): its entry alone, for now.
+    ("fleet-server-ha", &[("main", Root)]),
     (
         "fleet-tools",
         &[
@@ -1714,6 +1723,58 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
     );
 }
 
+/// What the manifest `manifest` of `krate` names of `fleet-server-ha`, in any dependency table.
+fn names_the_ha_server(krate: &str, manifest: &str, inherited: &toml::Table) -> Vec<String> {
+    let ha = BTreeSet::from(["fleet-server-ha".to_owned()]);
+    edges_breaking(krate, manifest, &ha, inherited, &[])
+}
+
+/// No crate names `fleet-server-ha` in any dependency table, the fuzz crate outside the workspace
+/// included: the dependency points from it to `fleet-server` alone (SRV-ha-server-own-crate §3).
+///
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn no_crate_names_the_ha_server() {
+    let inherited = workspace_dependencies();
+    let members = workspace_packages();
+    assert!(members.contains("fleet-server-ha"), "{members:?}");
+    let mut paths: Vec<PathBuf> = members.iter().map(|m| crates_dir().join(m)).collect();
+    paths.push(crates_dir().join("../fuzz"));
+    let mut broken = Vec::new();
+    for dir in paths {
+        let krate = dir.file_name().expect("a name").to_string_lossy();
+        let manifest = fs::read_to_string(dir.join("Cargo.toml"))
+            .unwrap_or_else(|e| panic!("read the manifest of {}: {e}", dir.display()));
+        broken.extend(names_the_ha_server(&krate, &manifest, &inherited));
+    }
+    assert!(
+        broken.is_empty(),
+        "a crate depends on fleet-server-ha (SRV-ha-server-own-crate §3): {broken:#?}"
+    );
+}
+
+/// The check the test above stands on finds `fleet-server-ha` in each dependency table, for a
+/// target, under a rename and inherited, and does not find `fleet-server`.
+#[test]
+fn the_ha_server_rule_finds_it_in_each_dependency_table() {
+    let inherited: toml::Table = "ha = { path = \"x\", package = \"fleet-server-ha\" }"
+        .parse()
+        .expect("the table parses");
+    let manifest = "[dependencies]\nha.workspace = true\nfleet-server = { path = \"a\" }\n\
+                    [build-dependencies]\nfleet-server-ha = { path = \"x\" }\n\
+                    [dev-dependencies]\nother = { package = \"fleet-server-ha\", path = \"x\" }\n\
+                    [target.'cfg(unix)'.dependencies]\nfleet-server-ha = { path = \"x\" }\n";
+    assert_eq!(
+        names_the_ha_server("fleet-agent", manifest, &inherited),
+        [
+            "crates/fleet-agent/Cargo.toml: [dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [build-dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [dev-dependencies] names fleet-server-ha",
+            "crates/fleet-agent/Cargo.toml: [target.cfg(unix).dependencies] names fleet-server-ha",
+        ]
+    );
+}
+
 /// The edge rule finds a workspace crate in each dependency table, under a rename too, and lets a
 /// crate name the crates it may and any crate outside the workspace, a rename in the workspace's
 /// `[workspace.dependencies]` too; the re-export rule finds a `pub use` of a neutral crate's item
@@ -2189,7 +2250,13 @@ fn libraries() -> Vec<String> {
 
 /// The programs and this project's shared crate, which publish nothing
 /// (DEV-ten-crates-drivers-apart §2, §16).
-const APPLICATION_CRATES: &[&str] = &["fleet-core", "fleet-server", "fleet-agent", "fleet-tools"];
+const APPLICATION_CRATES: &[&str] = &[
+    "fleet-core",
+    "fleet-server",
+    "fleet-server-ha",
+    "fleet-agent",
+    "fleet-tools",
+];
 
 /// The library that keeps its own version, the Baseline's (DEV-ten-crates-drivers-apart §2).
 const OWN_VERSION: &str = "hivevm-opamp";
@@ -2278,7 +2345,7 @@ fn the_crate_list_check_finds_each_fault() {
         crate_list_faults(&members, false),
         [
             "fleet-extra: neither a hivevm- library nor one of [\"fleet-core\", \"fleet-server\", \
-             \"fleet-agent\", \"fleet-tools\"]",
+             \"fleet-server-ha\", \"fleet-agent\", \"fleet-tools\"]",
             "hivevm-a: a library that does not publish",
             "hivevm-b: a library without the workspace's version",
             "fleet-core: an application crate that publishes",
@@ -3960,6 +4027,9 @@ const SERVER_GROUPS: &[(&str, u8)] = &[
 const SERVER_ROOT: &[&str] = &[
     "",
     "main",
+    "os",
+    "program",
+    "shared",
     "instance",
     "config",
     "migrate",
@@ -4718,13 +4788,19 @@ const PRODUCTS: &[&str] = &[
     "hivevm-archive",
     "fleet-core",
     "fleet-server",
+    "fleet-server-ha",
     "fleet-agent",
     "fleet-tools",
 ];
 
 /// The programs, each with a `post-quantum` feature that forwards to [`FORWARDING`] and gates no
 /// code of its own (SEC-post-quantum-hybrid §3).
-const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
+const PROGRAMS: &[&str] = &[
+    "fleet-agent",
+    "fleet-server",
+    "fleet-server-ha",
+    "fleet-tools",
+];
 
 /// What a program's `post-quantum` feature names, and nothing else
 /// (SEC-post-quantum-hybrid §3).

@@ -1283,6 +1283,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-server-ha"
+version = "0.8.15"
+dependencies = [
+ "fleet-server",
+ "hex",
+ "hivevm-pki",
+ "hivevm-tls",
+ "libc",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
+ "tokio-postgres-rustls",
+ "uuid",
+]
+
+[[package]]
 name = "fleet-tools"
 version = "0.8.15"
 dependencies = [

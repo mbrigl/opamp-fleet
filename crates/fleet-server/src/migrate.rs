@@ -41,6 +41,7 @@ use crate::domain::packages::{Entry, Package, PackageId, Platform};
 use crate::stores::fs;
 use crate::trust::bootstrap::{BootstrapStore as _, Entry as BootstrapEntry};
 use crate::trust::revocation::{Host, Issued, LedgerStore as _};
+use crate::RecordStores as _;
 
 /// What a migration did, line by line, and whether all of the trust data made it.
 #[derive(Debug, Default)]

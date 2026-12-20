@@ -1,0 +1,48 @@
+[package]
+name = "fleet-server-ha"
+description = "OpAMP Fleet Server on shared stores: the program server-ha (SRV-ha-server-own-crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No library: no crate of this workspace depends on this one (SRV-ha-server-own-crate §3).
+[[bin]]
+name = "server-ha"
+path = "src/main.rs"
+
+[features]
+# As `fleet-server` has it (SEC-post-quantum-hybrid §3, §29; SRV-ha-server-own-crate §7): it forwards
+# and gates no code of this crate.
+post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
+
+[dependencies]
+# The Server: its start, its commands and its planes (SRV-ha-server-own-crate §4).
+fleet-server = { path = "../fleet-server" }
+# Named for the feature above alone.
+hivevm-pki.workspace = true
+hivevm-tls.workspace = true
+# The calls on the operating system both programs compile from one file.
+libc.workspace = true
+
+# `server` for the tests, from its one source: a crate's tests see only the programs of their own
+# crate. No release builds an example.
+[[example]]
+name = "server"
+path = "../fleet-server/src/main.rs"
+
+[dev-dependencies]
+# The tests start both programs, as Clients and operators of them, on files and on PostgreSQL.
+hex.workspace = true
+hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }
+hivevm-pki = { workspace = true, features = ["post-quantum"] }
+rcgen.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+rustls.workspace = true
+tempfile = "3"
+tokio.workspace = true
+tokio-postgres.workspace = true
+tokio-postgres-rustls.workspace = true
+uuid.workspace = true

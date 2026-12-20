@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Eleven crates in one workspace
+Twelve crates in one workspace
 ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -323,7 +323,12 @@ Eleven crates in one workspace
   issues none: only its tests turn on `issue`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
-  the Operator plane, whose credential check is `credentials`.
+  the Operator plane, whose credential check is `credentials`. Its library starts the program too
+  (`program`), so its program `server` is an entry alone.
+- **`fleet-server-ha`** — the program `server-ha`, the Server on PostgreSQL and S3 with several
+  instances: an entry that calls the same start. It depends on `fleet-server`, and no crate depends
+  on it ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). For now it opens what `server`
+  opens, and the adapters are still in `fleet-server`.
 - **`fleet-agent`** — the Client in all its modes, the program `supervisor`, its command-line
   surface in `cli`.
 - **`fleet-tools`** — the operator tool, the one program `opamp-fleetctl`: its `package` commands
@@ -415,7 +420,8 @@ nowhere and the test does not exempt it.
   `Enrolment::open_on` — and `lib.rs` chooses the adapters by `[database]` in `Records`, which
   `AppState::on`, `PackageStore::open_on`, `PackageOffering::on` and `BootstrapCertificates::on`
   take, and wires the filesystem adapters in `AppState::new`, `PackageStore::open`,
-  `PackageOffering::new` and `BootstrapCertificates::on_disk`. `migrate` is the one module that
+  `PackageOffering::new` and `BootstrapCertificates::on_disk`. The three named `on` take
+  it as `RecordStores`, a trait with one method for each port. `migrate` is the one module that
   reads the layout of an older Server, for `server migrate`, and nothing in the running Server calls
   it.
 - **The golden path** — a Server store: the port `FloorStore` in the core module `floors`, its
@@ -513,13 +519,18 @@ nowhere and the test does not exempt it.
   `trust::error`; `fleet`, the OpAMP delivery with its ranked contexts; `stores`,
   the adapters of the storage ports and the audit record; `listeners`, how a plane is served;
   `agent_plane` and `operator_plane`, each plane's endpoints with its use cases, which never name
-  each other. The crate root holds the composition: `lib.rs`, `main.rs`, `instance`, `config`,
-  `migrate` and `clock`. A section of the configuration lives in the group that reads it, in its
-  `sections` module (`trust::sections`, `stores::sections`, `listeners::sections`,
-  `operator_plane::sections`), and `config` composes them; the instance's open planes are
-  `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every other group
-  reaches the Server's storage through the core's ports, and the crate root chooses the adapters
-  behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
+  each other. The crate root holds the composition: `lib.rs`, `main.rs`, `os`, `program`, `shared`,
+  `instance`, `config`, `migrate` and `clock`. `program` is the start of the Server and its
+  commands, for both programs; it is handed a `Program`, which opens the `Stores` the configuration
+  names and adds commands of its own. `shared` is what both hand it today: every store, and with
+  PostgreSQL the lease, the notices and the presence. `os` holds the `unsafe` calls on the operating
+  system, which the library forbids: `main.rs` of each program compiles that one file
+  ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). A section of the configuration lives
+  in the group that reads it, in its `sections` module (`trust::sections`, `stores::sections`,
+  `listeners::sections`, `operator_plane::sections`), and `config` composes them; the instance's
+  open planes are `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every
+  other group reaches the Server's storage through the core's ports, and the crate root chooses the
+  adapters behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
   plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
@@ -529,7 +540,7 @@ nowhere and the test does not exempt it.
   the Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
   Neither endpoint module names the other plane's modules or a type of the core that holds state;
   the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
-  are `answers`. `lib.rs` builds each module over one core, and `main.rs` builds only those of the
+  are `answers`. `lib.rs` builds each module over one core, and `program` builds only those of the
   planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
   presence ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are
   adapters in the table, since they read certificates and credentials through adapters, and
@@ -652,14 +663,14 @@ nowhere and the test does not exempt it.
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed
   as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s
   `Lease::take_as`. `clock::Elapsed::monotonic` is the adapter on `std::time::Instant`, and
-  `main.rs` hands both of them `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
+  `os::since_boot` is `CLOCK_BOOTTIME`, which counts a suspend of the host, on Linux
   ([SRV-peer-is-host-or-certificate §3](adr/SRV-peer-is-host-or-certificate.md)).
   The `[connection_offer]` and `[telemetry_offer]` sections become the fleet's offers in
   `config`.
 - **Server configuration** — `config` builds one TOML document from the defaults, `server.toml`
   when one is read, and the `FLEET_SERVER__…` variables over it, and deserializes it once, so the
   environment is checked as strictly as the file; `config::server_variables` reads the
-  `FLEET_SERVER__…` variables of the process, and `main.rs` hands them in
+  `FLEET_SERVER__…` variables of the process, and `program` hands them in
   ([SRV-configuration-toml-and-environment](adr/SRV-configuration-toml-and-environment.md)).
 - **REST views** — what the REST API reads and returns is shaped in `api`, which derives its OpenAPI
   schema ([SRV-configurations-compose-one-map](adr/SRV-configurations-compose-one-map.md)); the

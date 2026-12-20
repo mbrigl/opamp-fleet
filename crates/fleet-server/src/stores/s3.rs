@@ -1159,6 +1159,7 @@ pub(crate) mod tests {
             );
             let (_named, held) = tokio::sync::watch::channel(Some(lease.to_string()));
             cleanup.stage_under(held);
+            use crate::RecordStores as _;
             let records = crate::Records::Postgres(database);
             let packages = PackageStore::with_backend(
                 records.packages().expect("the Packages"),

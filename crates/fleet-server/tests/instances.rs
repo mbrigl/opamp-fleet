@@ -19,7 +19,7 @@ use fleet_server::domain::floors::PackageFloors;
 use fleet_server::stores::postgres::{Database, Migration, Opening, MIGRATIONS, UP_TO_0_8_10};
 use fleet_server::trust::enrolment::Enrolment;
 use fleet_server::trust::revocation::{CertId, Revocations};
-use fleet_server::Records;
+use fleet_server::{RecordStores as _, Records};
 use hivevm_opamp::proto::{AgentCapabilities, AgentToServer};
 use hivevm_opamp::uid::InstanceUid;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};

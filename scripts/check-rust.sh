@@ -250,7 +250,7 @@ if ((scoped)); then
 fi
 # The programs, whose `post-quantum` feature forwards to hivevm-pki and hivevm-tls alone
 # (SEC-post-quantum-hybrid §3): the graph with their feature is the release's.
-programs=(fleet-agent fleet-server fleet-tools)
+programs=(fleet-agent fleet-server fleet-server-ha fleet-tools)
 graph_features="$(printf '%s/post-quantum,' "${programs[@]}")"
 graph_features="${graph_features%,}"
 if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi

@@ -553,6 +553,7 @@ mod tests {
     use crate::trust::revocation::{
         CertId, Facts, Host, Issued, Revocation, Revoked, SubjectValues,
     };
+    use crate::RecordStores as _;
 
     /// The final check of `blobs-to-s3` refuses an object of another length under an artifact's
     /// name, naming the artifact and both sizes, as it refuses one missing; the right length
