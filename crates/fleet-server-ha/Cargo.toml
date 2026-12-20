@@ -21,7 +21,7 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 [dependencies]
 # The Server: its start, its commands and its planes (SRV-ha-server-own-crate §4).
 fleet-server = { path = "../fleet-server" }
-# Named for the feature above alone.
+# The feature above, the TLS of the connection to the database and the lengths of a signature.
 hivevm-pki.workspace = true
 hivevm-tls.workspace = true
 # The order of two versions, which a floor and a package are compared by.

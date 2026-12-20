@@ -1418,7 +1418,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
   - `a_label_set_while_a_report_reads_the_record_is_not_undone`;
   - `a_report_whose_agent_leaves_memory_meanwhile_starts_again`;
   - `a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable`;
-- in `crates/fleet-server/src/fleet/views.rs`:
+- in `crates/fleet-server-ha/src/fleet_tests/views.rs`:
   - `an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet`;
 - in `crates/fleet-server/src/instance.rs`:
   - `a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse`;

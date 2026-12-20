@@ -1142,12 +1142,13 @@ impl AppState {
     /// created or read before (SRV-fleet-record-agents-hosts §14), so only what a report decides is written of
     /// it, and nothing creates it again.
     ///
-    /// `persisted` is what the record held when the report let the fleet lock go, and it is
-    /// written after: no other report waits for the write. Two writes of one record do not race,
-    /// so an older state never lands after a newer one, since the Agent's own lock, which every
-    /// report of it holds from its start to its answer, is held across the write; and a report is
-    /// answered only once its record is written (SRV-fleet-record-agents-hosts §4). What a store's write may take
-    /// is bounded: a PostgreSQL call fails after `postgres::CALL_TIMEOUT` (SRV-state-stores-contract-pair §24).
+    /// `persisted` is what the record held when the report let the fleet lock go, and it is written
+    /// after: no other report waits for the write. Two writes of one record do not race, so an
+    /// older state never lands after a newer one, since the Agent's own lock, which every report of
+    /// it holds from its start to its answer, is held across the write; and a report is answered
+    /// only once its record is written (SRV-fleet-record-agents-hosts §4). What a store's write may
+    /// take is bounded: a call of `fleet-server-ha` to PostgreSQL fails after its `CALL_TIMEOUT`
+    /// (SRV-state-stores-contract-pair §24).
     ///
     /// On a shared store, an Agent this instance was answered no count of takes for, its take not
     /// written or its answer lost, has its record written at every report and no digest kept: a

@@ -1,5 +1,5 @@
-//! Helpers the unit tests of this crate share: what they log, read back from one global
-//! subscriber of the test process.
+//! Helpers the unit tests of this crate and of `fleet-server-ha` share: what they log, read back
+//! from one global subscriber of the test process.
 //!
 //! A subscriber set for one test with `tracing::subscriber::with_default` misses lines another test
 //! reached first on a thread with none: `tracing` caches whether a line is wanted when it is first

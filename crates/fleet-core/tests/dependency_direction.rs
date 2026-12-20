@@ -4546,24 +4546,27 @@ fn only_the_crate_root_names_the_stores() {
     );
 }
 
-/// `stores` declares no public trait: every storage port, the audit record's included, is the
-/// core's.
+/// `stores` declares no public trait, in either crate of the Server: every storage port, the audit
+/// record's included, is the core's.
 ///
 /// Verifies: SRV-stores-only-behind-ports
 #[test]
 fn the_stores_declare_no_port() {
-    let src = crates_dir().join("fleet-server").join("src");
-    let mut files = Vec::new();
-    rust_files(&src, &mut files);
-    files.sort();
     let mut found = Vec::new();
-    for file in files {
-        let module = module_path(&src, &file);
-        if !within(&module, "stores") {
-            continue;
-        }
-        for (name, line) in public_traits(&fs::read_to_string(&file).unwrap()) {
-            found.push(format!("{module}:{line}: declares the port {name}"));
+    for krate in ["fleet-server", "fleet-server-ha"] {
+        let src = crates_dir().join(krate).join("src");
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        files.retain(|file| within(&module_path(&src, file), "stores"));
+        files.sort();
+        assert!(!files.is_empty(), "{krate} has no stores");
+        for file in files {
+            let module = module_path(&src, &file);
+            for (name, line) in public_traits(&fs::read_to_string(&file).unwrap()) {
+                found.push(format!(
+                    "{krate}: {module}:{line}: declares the port {name}"
+                ));
+            }
         }
     }
     assert!(found.is_empty(), "a port among the stores: {found:#?}");

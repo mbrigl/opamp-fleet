@@ -223,8 +223,8 @@ fi
 for file in ${structural[@]+"${structural[@]}"}; do
   cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
-# The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
-# integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
+# The tests on the stores run in scripts/check-store.sh, which runs the whole of fleet-server-ha
+# and the S3 tests of fleet-server, and the G-20 tests in scripts/check-g20.sh. Run here as well,
 # they would run twice, and two test processes on one database open twice the schemas each caps
 # itself at. So the workspace's tests run without the variables that name a store or the G-20
 # stack, and their tests on them skip. A store's variables are dropped by their prefix, so one

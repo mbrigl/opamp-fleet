@@ -439,10 +439,10 @@ role nowhere and the test does not exempt it.
   instance reads and checks the whole configuration
   ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). `instance` of
   `fleet-server-ha` takes a lease, a row of `stores::postgres::lease`, before any listener it opens,
-  renews it, proves it before every answer, and closes the planes it opens while it cannot. The
-  lease records those planes, and each take and renewal warns once of a plane no live lease serves.
-  Each lease it takes checks the schema under the migrations' lock and records the instance's
-  release and its `[audit] key_label`, refused while a live lease names another label, and a
+  and renews it; the planes it opens are closed while it cannot prove it. The lease records
+  those planes, and each take and renewal warns once of a plane no live lease serves. Each lease it
+  takes checks the schema under the migrations' lock and records the instance's release
+  and its `[audit] key_label`, refused while a live lease names another label, and a
   migration refuses while a live lease is of a release older than the schema it leaves needs, so two
   consecutive versions run side by side. A change that concerns a live session is one `NOTIFY` of
   `stores::postgres::notify`, sent in the transaction that commits it, or right after the commit for

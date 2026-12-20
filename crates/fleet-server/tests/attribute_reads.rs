@@ -154,18 +154,23 @@ fn below(src: &Path, path: &Path) -> String {
 // Verifies: CLT-client-measures
 #[test]
 fn the_server_reads_an_agents_type_version_and_keys_through_the_shared_lookups() {
-    let src: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files = production_files(&src);
-    assert!(
-        files
-            .iter()
-            .any(|(path, _)| below(&src, path) == "domain/listing.rs"),
-        "the reader found no domain/listing.rs under {src:?}"
-    );
-    let found: Vec<String> = files
-        .iter()
-        .flat_map(|(path, code)| reads_past_the_lookups(&below(&src, path), code))
-        .collect();
+    let mut found = Vec::new();
+    for (src, holds) in [
+        ("src", "domain/listing.rs"),
+        ("../fleet-server-ha/src", "stores/postgres/agents.rs"),
+    ] {
+        let src: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(src);
+        let files = production_files(&src);
+        assert!(
+            files.iter().any(|(path, _)| below(&src, path) == holds),
+            "the reader found no {holds} under {src:?}"
+        );
+        found.extend(
+            files
+                .iter()
+                .flat_map(|(path, code)| reads_past_the_lookups(&below(&src, path), code)),
+        );
+    }
     assert!(
         found.is_empty(),
         "read these through hivevm_opamp::attributes (reported, agent_type, agent_version):\n{}",
