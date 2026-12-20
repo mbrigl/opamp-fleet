@@ -2310,4 +2310,40 @@ mod tests {
             "the read tried again carries what was heard while the first failed"
         );
     }
+
+    /// A request announced by name in one read with a missed notification drops its kept
+    /// put-back though the record no longer queues it, delivered through the other instance
+    /// meanwhile: the catch-up keeps such a put-back, and the named request still drops it, so
+    /// the Agent is not restarted twice.
+    /// Verifies: SRV-peer-is-host-or-certificate
+    #[test]
+    fn a_request_announced_with_a_missed_notification_drops_a_put_back_its_delivery_left() {
+        use crate::domain::agent_store::AgentStore as _;
+        use crate::fleet::fixtures::{kept_put_back, queued, with_failing_restarts};
+        let (state, failing, stored, _dir) = with_failing_restarts();
+        let uid = InstanceUid([0x3a; 16]);
+        kept_put_back(&state, &failing, &uid);
+        assert_eq!(stored.set_restart_pending(&uid, true), Ok(Some(false)));
+        assert_eq!(
+            stored.set_restart_pending(&uid, false),
+            Ok(Some(true)),
+            "requested and delivered through another instance"
+        );
+
+        // A take that names no Agent has every holder read again: a catch-up.
+        super::take_up_held_for(
+            &state,
+            &[
+                Heard::Notified(Notice::new(Changed::Taken, "")),
+                Heard::Notified(Notice::new(Changed::Restart, &uid.to_string())),
+            ],
+        )
+        .expect("taken up");
+        assert_eq!(state.retry_restarts(), 0, "nothing is kept");
+        assert_eq!(
+            queued(&stored, &uid),
+            Some(false),
+            "no second restart is queued"
+        );
+    }
 }

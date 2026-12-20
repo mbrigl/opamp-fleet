@@ -492,6 +492,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // (SRV-ha-server-own-crate §9).
             ("fleet_tests", Adapter),
             ("fleet_tests::delivery", Adapter),
+            ("fleet_tests::ownership", Adapter),
             ("fleet_tests::placement", Adapter),
             ("fleet_tests::rollout", Adapter),
             ("fleet_tests::session", Adapter),
@@ -1356,6 +1357,11 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
     (
         "fleet-server-ha",
         "fleet_tests::delivery",
+        "as `fleet_tests`",
+    ),
+    (
+        "fleet-server-ha",
+        "fleet_tests::ownership",
         "as `fleet_tests`",
     ),
     (

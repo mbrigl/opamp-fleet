@@ -29,7 +29,7 @@ impl Groups {
     }
 
     /// Whether any group holds `uid`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(super) fn hold(&self, uid: &InstanceUid) -> bool {
         self.lock().values().any(|members| members.contains(uid))
     }

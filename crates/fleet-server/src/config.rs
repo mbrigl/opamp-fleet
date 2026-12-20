@@ -1306,6 +1306,15 @@ impl ServerConfig {
         OpenPlanes::named(&self.planes).unwrap_or_default()
     }
 
+    /// The key that makes an instance on PostgreSQL be alone on its database; `None` where others
+    /// may share it ([`crate::exclusive`]).
+    fn alone_on_its_database(&self) -> Option<String> {
+        match crate::exclusive(self) {
+            crate::stores::postgres::Exclusive::Alone(because) => Some(because),
+            crate::stores::postgres::Exclusive::Shared => None,
+        }
+    }
+
     /// `planes` names at least one plane, each once, and both where the instance must be alone
     /// (SRV-peer-is-host-or-certificate §22 and §23). Checked after every other check, so an
     /// instance of one plane refuses each other mistake as one of both planes does, with the same
@@ -1318,10 +1327,7 @@ impl ServerConfig {
         let alone = if self.database.postgres().is_none() {
             Some("[database] store = \"fs\"".to_string())
         } else {
-            match crate::exclusive(self) {
-                crate::stores::postgres::Exclusive::Alone(because) => Some(because),
-                crate::stores::postgres::Exclusive::Shared => None,
-            }
+            self.alone_on_its_database()
         };
         match alone {
             Some(because) => Err(format!(
@@ -3296,10 +3302,7 @@ mod tests {
                     [client_ca]\ncert_file = \"ca.pem\"\nkey_label = \"client-ca\"\n\
                     [enrolment]\nbootstrap_ca_file = \"b.pem\"\nbootstrap_ca_key_label = \"b\"\n";
         let config = toml::from_str::<ServerConfig>(&format!("{TLS}{toml}")).expect("parse");
-        assert_eq!(
-            crate::exclusive(&config),
-            crate::stores::postgres::Exclusive::Shared
-        );
+        assert_eq!(config.alone_on_its_database(), None);
     }
 
     /// `[client_ca]` names its key as exactly one of a file and a label; a label, there or in
@@ -3395,25 +3398,20 @@ mod tests {
             )
         };
         let exclusive = |toml: &str| {
-            crate::exclusive(&toml::from_str::<ServerConfig>(&format!("{TLS}{toml}")).expect(toml))
+            toml::from_str::<ServerConfig>(&format!("{TLS}{toml}"))
+                .expect(toml)
+                .alone_on_its_database()
         };
-        use crate::stores::postgres::Exclusive;
-        assert_eq!(
-            exclusive(""),
-            Exclusive::Alone("[blobs] store = \"fs\"".to_string())
-        );
-        assert_eq!(exclusive(s3), Exclusive::Shared);
-        assert_eq!(
-            exclusive(&format!("{s3}{}", bootstrap(false))),
-            Exclusive::Shared
-        );
+        assert_eq!(exclusive(""), Some("[blobs] store = \"fs\"".to_string()));
+        assert_eq!(exclusive(s3), None);
+        assert_eq!(exclusive(&format!("{s3}{}", bootstrap(false))), None);
         assert_eq!(
             exclusive(&format!("{s3}{client_ca}")),
-            Exclusive::Alone("[client_ca] key_file".to_string())
+            Some("[client_ca] key_file".to_string())
         );
         assert_eq!(
             exclusive(&format!("{s3}{}", bootstrap(true))),
-            Exclusive::Alone("[enrolment] bootstrap_ca_key_file".to_string())
+            Some("[enrolment] bootstrap_ca_key_file".to_string())
         );
     }
 

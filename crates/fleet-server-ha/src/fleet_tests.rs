@@ -2,6 +2,7 @@
 //! fleet they test. What they share with the tests of `fleet-server` is its feature `testing`.
 
 mod delivery;
+mod ownership;
 mod placement;
 mod rollout;
 mod session;

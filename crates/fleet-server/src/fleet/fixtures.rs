@@ -3,11 +3,11 @@
 //! of `fleet-server-ha` use them through the feature `testing`, and reach through them the little
 //! of the fleet's memory they read, which stays private otherwise (SRV-ha-server-own-crate §9).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hivevm_opamp::proto::AgentToServer;
+use hivevm_opamp::proto::{AgentToServer, AgentToServerFlags, ServerToAgent};
 
 use crate::domain::agent_store::{Creation, Pin};
 use crate::domain::configs::Revision;
@@ -38,6 +38,37 @@ pub fn fleet_lock_is_free(state: &AppState) -> bool {
 pub fn placement_of(state: &AppState, uid: &InstanceUid) -> Option<Placement> {
     let fleet = state.fleet.lock().expect("fleet lock");
     fleet.get(uid).map(|record| record.placement.clone())
+}
+
+/// What `read` finds in the record `state` holds of the Agent `uid`; `None` for one it does not
+/// hold.
+pub fn in_memory<T>(
+    state: &AppState,
+    uid: &InstanceUid,
+    read: impl FnOnce(&AgentRecord) -> T,
+) -> Option<T> {
+    state.fleet.lock().expect("fleet lock").get(uid).map(read)
+}
+
+/// Takes the Agent `uid` out of the memory of `state` alone, as no call of the Server does.
+pub fn drop_from_memory(state: &AppState, uid: &InstanceUid) {
+    state.fleet.lock().expect("fleet lock").remove(uid);
+}
+
+/// The Agents whose put-back of a restart `state` keeps for retry.
+pub fn kept_restarts(state: &AppState) -> HashSet<InstanceUid> {
+    let kept = state.kept.unput_restarts.lock().expect("restarts lock");
+    kept.keys().copied().collect()
+}
+
+/// Whether `state` keeps what it last wrote of the presence of the Agent `uid`, and the count of
+/// its last take.
+pub fn presence_kept(state: &AppState, uid: &InstanceUid) -> (bool, bool) {
+    let written = state.kept.presence_written.lock().expect("presence lock");
+    (
+        written.agents.contains_key(uid),
+        written.takes.contains_key(uid),
+    )
 }
 
 /// The records of the Agents that last arrived over `host`, as `state` reads them from its store.
@@ -1160,5 +1191,211 @@ pub fn the_list_answers(state: &AppState) {
         only(selector(&[hybrid])),
         [],
         "a stored reserved label matches nothing"
+    );
+}
+
+/// A restart whose command was not sent is queued again, on a lease that lapsed meanwhile
+/// too, and the Agent's next connection is sent it, once; a message that carries no restart
+/// leaves nothing queued. Run on each store.
+pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dyn AgentStore) {
+    let uid = InstanceUid([0x30; 16]);
+    let restartable = |sequence_num| {
+        let mut msg = report(&uid, sequence_num);
+        msg.capabilities |= hivevm_opamp::proto::AgentCapabilities::AcceptsRestartCommand as u64;
+        msg
+    };
+    state.process(restartable(1), Transport::WebSocket, Some(1));
+    assert!(state.request_restart(&uid).is_ok(), "queued");
+    let command = state.restart_command_for(&uid, 1).expect("sent");
+    assert!(
+        !stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .restart_pending
+    );
+
+    state.unsent(&ServerToAgent {
+        instance_uid: uid.as_bytes().to_vec(),
+        ..Default::default()
+    });
+    assert!(
+        !stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .restart_pending,
+        "a message without the command queues nothing"
+    );
+
+    let mut pushes = state.subscribe();
+    pushes.mark_unchanged();
+    state.answer_while(|| false);
+    state.unsent(&command);
+    state.answer_while(|| true);
+    assert!(
+        pushes.has_changed().expect("pushes"),
+        "a session that carries the Agent now is told"
+    );
+    state.mark_disconnected(&[uid], 1);
+    assert!(
+        stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .restart_pending,
+        "queued again"
+    );
+
+    let reply = state
+        .process(restartable(2), Transport::WebSocket, Some(2))
+        .reply;
+    assert_eq!(
+        reply.command.map(|c| c.r#type),
+        Some(hivevm_opamp::proto::CommandType::Restart as i32),
+        "the next connection is sent it"
+    );
+    let reply = state
+        .process(restartable(3), Transport::WebSocket, Some(2))
+        .reply;
+    assert!(reply.command.is_none(), "once");
+    assert!(
+        !stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .restart_pending
+    );
+}
+
+/// An instance whose put-backs of restarts fail until `failing` is cleared, on files, with the
+/// store it writes and a second handle on that store, as another instance writes it.
+#[cfg(test)]
+pub(crate) fn with_failing_restarts() -> (
+    AppState,
+    Arc<std::sync::atomic::AtomicBool>,
+    crate::stores::fs::FsAgentStore,
+    tempfile::TempDir,
+) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let hooked = Hooked::new(Box::new(
+        crate::stores::fs::FsAgentStore::open(dir.path()).expect("open"),
+    ));
+    let failing = hooked.failing_restarts.clone();
+    let state = AppState::with_stores(
+        Box::new(hooked),
+        Box::new(crate::stores::fs::FsConfigBackend::open(dir.path()).expect("configs")),
+        Box::new(crate::clock::SystemClock),
+    )
+    .expect("state");
+    let stored = crate::stores::fs::FsAgentStore::open(dir.path()).expect("open");
+    (state, failing, stored, dir)
+}
+
+/// A restart taken whose send failed and whose put-back the store refused: kept for retry.
+pub fn kept_put_back(state: &AppState, failing: &std::sync::atomic::AtomicBool, uid: &InstanceUid) {
+    state.process(restartable(uid, 1), Transport::WebSocket, Some(1));
+    assert!(state.request_restart(uid).is_ok(), "queued");
+    let command = state.restart_command_for(uid, 1).expect("sent");
+    failing.store(true, Ordering::SeqCst);
+    state.unsent(&command);
+    failing.store(false, Ordering::SeqCst);
+}
+
+/// A re-key an Agent asks for on the instance that holds it leaves nothing of it under the old
+/// identity, on a shared store what was written of its presence included. The restart kept for
+/// retry, tried again, is queued on the new identity.
+pub fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    let old = InstanceUid([0x55; 16]);
+    kept_put_back(state, failing, &old);
+    let mut rekey = restartable(&old, 2);
+    rekey.flags = AgentToServerFlags::RequestInstanceUid as u64;
+    let new = state
+        .process(rekey, Transport::WebSocket, Some(1))
+        .uid
+        .expect("carried");
+    assert_ne!(new, old, "re-keyed");
+    assert!(
+        !state.holds_anything_of(&old),
+        "nothing is left under the old identity"
+    );
+    assert_eq!(
+        state.retry_restarts(),
+        0,
+        "the kept restart was tried and held"
+    );
+    assert_eq!(queued(stored, &new), Some(true), "on the new identity");
+}
+
+/// A forgotten Agent leaves nothing of it in what the instance holds, whatever was kept of it.
+/// Before the forget it has a restart kept for retry, a re-key that failed and whose read back
+/// failed too, so not known to have moved, the digest of its record, which a report written
+/// since left, and on a shared store its presence written. Each part kept of it is shown to
+/// keep something, so a part the setup misses fails here. `hooks` are the put-backs that fail,
+/// the re-keys that fail and the read backs that fail of the [`Hooked`] store under `state`.
+pub fn a_forgotten_agent_leaves_nothing_behind(
+    state: &AppState,
+    hooks: [&std::sync::atomic::AtomicBool; 3],
+    shared: bool,
+) {
+    let [failing, refused, unreadable] = hooks;
+    let uid = InstanceUid([0x54; 16]);
+    kept_put_back(state, failing, &uid);
+    refused.store(true, Ordering::SeqCst);
+    unreadable.store(true, Ordering::SeqCst);
+    let mut rekey = restartable(&uid, 2);
+    rekey.flags = AgentToServerFlags::RequestInstanceUid as u64;
+    let answered = state.process(rekey, Transport::WebSocket, Some(1));
+    refused.store(false, Ordering::SeqCst);
+    assert_eq!(answered.uid, Some(uid), "not known: it keeps its identity");
+    state.process(restartable(&uid, 3), Transport::WebSocket, Some(1));
+    unreadable.store(false, Ordering::SeqCst);
+    state.mark_disconnected(&[uid], 1);
+    let mut parts = vec!["written", "unsure_rekeys", "unput_restarts"];
+    if shared {
+        parts.insert(1, "presence_written");
+    }
+    assert_eq!(state.kept.keeping(&uid), parts, "each part keeps something");
+    assert!(state.forget_agent(&uid).is_ok(), "forgotten");
+    assert!(
+        !state.holds_anything_of(&uid),
+        "nothing of the Agent is left"
+    );
+}
+
+/// A kept put-back follows the re-key its Agent asks for: the retry queues the restart on the
+/// new identity, and the Agent's next report under it is sent the restart. Run on each store.
+pub fn a_kept_put_back_follows_a_rekey_the_agent_asks_for(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    let uid = InstanceUid([0x3b; 16]);
+    kept_put_back(state, failing, &uid);
+    let mut rekey = restartable(&uid, 2);
+    rekey.flags = AgentToServerFlags::RequestInstanceUid as u64;
+    let new = state
+        .process(rekey, Transport::WebSocket, Some(1))
+        .uid
+        .expect("carried");
+    assert_ne!(new, uid, "re-keyed");
+    assert_eq!(state.retry_restarts(), 0, "the retry held");
+    assert_eq!(queued(stored, &uid), None, "the old row is gone");
+    assert_eq!(
+        queued(stored, &new),
+        Some(true),
+        "queued on the new identity"
+    );
+    let reply = state
+        .process(restartable(&new, 3), Transport::WebSocket, Some(1))
+        .reply;
+    assert_eq!(
+        reply.command.map(|c| c.r#type),
+        Some(hivevm_opamp::proto::CommandType::Restart as i32),
+        "the next report is sent it"
     );
 }

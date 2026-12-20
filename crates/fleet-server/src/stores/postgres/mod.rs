@@ -498,8 +498,8 @@ impl Database {
 
     /// Bounds every call from now on by `bound`: what a test that means to lose one call's answer
     /// sets for that call alone, and sets back after it.
-    #[cfg(test)]
-    pub(crate) fn bound_calls_by(&self, bound: Duration) {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn bound_calls_by(&self, bound: Duration) {
         self.bound.store(
             u64::try_from(bound.as_millis()).unwrap_or(u64::MAX),
             Ordering::SeqCst,
@@ -1277,6 +1277,26 @@ pub mod testing {
 
     /// The digest a row of `agents` holds of the columns its derived ones come from, as SQL.
     pub const STAMP: &str = super::schema::stamp!();
+
+    /// The bound of each call on a database, unless a test bounds it otherwise
+    /// ([`Database::bound_calls_by`]).
+    pub const CALL_TIMEOUT: Duration = super::CALL_TIMEOUT;
+
+    /// Has the pool of `database` hold three idle connections, so the call after one that lost its
+    /// answer is not queued behind that call's commit on its connection.
+    pub fn spare_connections(database: &Database) {
+        database
+            .run(|pool| async move {
+                let held = (
+                    super::client(&pool).await?,
+                    super::client(&pool).await?,
+                    super::client(&pool).await?,
+                );
+                drop(held);
+                Ok(())
+            })
+            .expect("three connections");
+    }
 
     /// One test's schema in the named database, dropped with it.
     pub struct TestDatabase {
