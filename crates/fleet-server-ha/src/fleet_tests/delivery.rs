@@ -7,6 +7,8 @@ use fleet_server::domain::packages::{PackageId, Platform};
 use fleet_server::fleet::fixtures::*;
 use hivevm_opamp::uid::InstanceUid;
 
+use super::delivering_on;
+
 /// On PostgreSQL the check of a Gateway's package download, and the view of an Agent behind
 /// it, read the Agents that arrived over the Gateway's Host through the port's `query_page`,
 /// not the whole fleet, and still find the Client Agent behind the Gateway whose labels the

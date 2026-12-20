@@ -1,5 +1,6 @@
 //! The test helpers the contexts of `fleet` share: an Agent put into the fleet, a report, the
-//! view of one Agent, labels, the list read a page at a time, and a clock the test moves. The tests
+//! view of one Agent, labels, the list read a page at a time, a clock the test moves, and the cases
+//! of a restart put back, a re-key and a forget, which run on each store. The tests
 //! of `fleet-server-ha` use them through the feature `testing`, and reach through them the little
 //! of the fleet's memory they read, which stays private otherwise (SRV-ha-server-own-crate §9).
 
@@ -16,11 +17,11 @@ use crate::trust::revocation::Presented;
 
 use super::{
     AgentDescription, AgentQuery, AgentRecord, AgentStore, AgentView, AppState, Arc, AtomicU64,
-    BTreeMap, CertId, Clock, Duration, HashMap, InstanceUid, Mutex, PackageOffering, PackageStore,
-    PersistedAgent, Placement, Presence, Processed, Revocations, Transport,
+    BTreeMap, CertId, Clock, Duration, HashMap, InstanceUid, Mutex, PersistedAgent, Presence,
+    Processed, Transport,
 };
 #[cfg(test)]
-use super::{OnceLock, PackageId};
+use super::{OnceLock, PackageId, PackageOffering, PackageStore, Placement, Revocations};
 
 #[cfg(test)]
 pub(super) fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
@@ -32,12 +33,6 @@ pub(super) fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
 /// Whether no one holds the fleet lock of `state`.
 pub fn fleet_lock_is_free(state: &AppState) -> bool {
     state.fleet.try_lock().is_ok()
-}
-
-/// Where `state` holds the Agent `uid` placed; `None` for an Agent it does not hold.
-pub fn placement_of(state: &AppState, uid: &InstanceUid) -> Option<Placement> {
-    let fleet = state.fleet.lock().expect("fleet lock");
-    fleet.get(uid).map(|record| record.placement.clone())
 }
 
 /// What `read` finds in the record `state` holds of the Agent `uid`; `None` for one it does not
@@ -697,50 +692,6 @@ impl AgentStore for Hooked {
     }
 }
 
-/// An instance on `database`, its Agent records in `agents`, and the host register on the
-/// database read at once: what another instance binds after this is not known to it.
-pub fn on_postgres(
-    database: &Arc<crate::stores::postgres::Database>,
-    agents: Box<dyn AgentStore>,
-) -> AppState {
-    let revocations = Revocations::open(
-        Box::new(crate::stores::postgres::PgLedgerStore::new(
-            database.clone(),
-        )),
-        Arc::new(crate::clock::SystemClock),
-        Vec::new(),
-    )
-    .expect("revocations");
-    AppState::with_stores(
-        agents,
-        Box::new(crate::stores::postgres::PgConfigBackend::new(
-            database.clone(),
-        )),
-        Box::new(crate::clock::SystemClock),
-    )
-    .expect("state")
-    .with_revocations(Some(Arc::new(revocations)))
-}
-
-/// An instance on PostgreSQL with package delivery, its blobs under `dir`.
-pub fn delivering_on(
-    database: &Arc<crate::stores::postgres::Database>,
-    agents: Box<dyn AgentStore>,
-    dir: &std::path::Path,
-) -> AppState {
-    let records = crate::Records::Postgres(database.clone());
-    let (packages, _) = PackageStore::open_on(
-        &records,
-        Some(dir),
-        &toml::from_str::<crate::config::BlobsConfig>("").expect("blobs"),
-        crate::clock::Elapsed::monotonic(),
-    )
-    .expect("packages");
-    on_postgres(database, agents).with_packages(Some(
-        PackageOffering::on(&records, packages).expect("deployments"),
-    ))
-}
-
 /// A Deployment `early`, selecting `ring=early`, that holds a Configuration for `otelcol`.
 pub fn aim_at_the_early_ring(state: &AppState) {
     state
@@ -919,18 +870,6 @@ impl crate::trust::revocation::LedgerStore for ProbedLedger {
         (self.probe)("save_hosts", None);
         self.inner.save_hosts(hosts)
     }
-}
-
-/// The Deployment the stored assignment of `uid` was released through.
-pub fn released_through(
-    database: &Arc<crate::stores::postgres::Database>,
-    uid: &InstanceUid,
-) -> Option<String> {
-    crate::stores::postgres::PgAgentStore::new(database.clone())
-        .get(uid)
-        .expect("read")
-        .and_then(|stored| stored.assignment)
-        .map(|assignment| assignment.deployment)
 }
 
 pub const C1: InstanceUid = InstanceUid([0xa1; 16]);

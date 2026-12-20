@@ -16,6 +16,8 @@ use hivevm_opamp::proto::{
 };
 use hivevm_opamp::uid::InstanceUid;
 
+use super::{delivering_on, on_postgres};
+
 /// Verifies: SRV-peer-is-host-or-certificate
 #[test]
 fn a_restart_whose_send_failed_is_queued_again_on_postgres() {

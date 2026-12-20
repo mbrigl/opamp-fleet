@@ -7,6 +7,8 @@ use fleet_server::fleet::fixtures::*;
 use fleet_server::fleet::AppState;
 use hivevm_opamp::uid::InstanceUid;
 
+use super::on_postgres;
+
 /// Instance A on a database of its own, and B on another that follows the notifications on a
 /// runtime of its own, once it has read everything; both on the schema of `test`.
 struct FollowingB {
@@ -52,7 +54,7 @@ impl FollowingB {
 
     /// Whether `agent`, as B holds it, inherits `labels` from `client`.
     fn inherits(&self, agent: &InstanceUid, client: &InstanceUid, labels: &[(&str, &str)]) -> bool {
-        placement_of(&self.b, agent).is_some_and(|placement| {
+        in_memory(&self.b, agent, |record| record.placement.clone()).is_some_and(|placement| {
             placement.client_agent == Some(*client)
                 && placement.inherited
                     == labels
@@ -64,7 +66,8 @@ impl FollowingB {
 
     /// The Client Agent `agent` is placed under in B's memory.
     fn client_of(&self, agent: &InstanceUid) -> Option<InstanceUid> {
-        placement_of(&self.b, agent).and_then(|placement| placement.client_agent)
+        in_memory(&self.b, agent, |record| record.placement.clone())
+            .and_then(|placement| placement.client_agent)
     }
 }
 

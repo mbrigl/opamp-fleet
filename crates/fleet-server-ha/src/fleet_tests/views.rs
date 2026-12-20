@@ -11,6 +11,8 @@ use hivevm_opamp::proto::AgentDescription;
 use hivevm_opamp::uid::InstanceUid;
 use prost::Message as _;
 
+use super::{delivering_on, on_postgres, released_through};
+
 /// The list of Agents on PostgreSQL, read through the port's `query_page`, answers what the
 /// filesystem store answers; a row the release before wrote, without its derived columns, is
 /// derived again before it is read; and a label set on a Client Agent writes that one row and

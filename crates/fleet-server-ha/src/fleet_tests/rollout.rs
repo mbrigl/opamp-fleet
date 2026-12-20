@@ -8,6 +8,8 @@ use fleet_server::domain::packages::PackageId;
 use fleet_server::fleet::fixtures::*;
 use fleet_server::fleet::AppState;
 
+use super::delivering_on;
+
 /// Two instances on `database`, A opened first: a Configuration `base` and a Package A saved,
 /// an empty Deployment `stable`, and a Deployment `canary` that holds both, which B reads
 /// when it opens. What B deletes after, A holds in memory until it takes it up.

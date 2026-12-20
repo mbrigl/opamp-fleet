@@ -14,6 +14,8 @@ use fleet_server::trust::revocation::Revocations;
 use hivevm_opamp::proto::AgentToServerFlags;
 use hivevm_opamp::uid::InstanceUid;
 
+use super::{delivering_on, on_postgres, released_through};
+
 /// An Agent bound to a direct Host that reports over a Gateway since is placed by the Gateway
 /// it arrived over: the list, its view and a rollout to it all inherit the labels of the
 /// Client Agent behind that Gateway.
