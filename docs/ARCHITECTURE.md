@@ -388,7 +388,7 @@ nowhere and the test does not exempt it.
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); `LedgerStore`
   in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`, which also
   opens the data directory and refuses anything its layout does not name, and locks it
-  (`stores::fs::DataDirLock`): the Server for its whole run, the offline commands for theirs
+  (`stores::fs::lock`): the Server for its whole run, the offline commands for theirs
   ([SRV-one-server-per-data-dir](adr/SRV-one-server-per-data-dir.md)); the Agent records' is
   `stores::fs::agents`. With `[database] store = "postgres"` every port but the blob port has its
   PostgreSQL adapter in `postgres` instead (`stores::postgres::agents`, with the query of a page in
