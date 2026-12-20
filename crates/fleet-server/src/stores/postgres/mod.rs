@@ -205,7 +205,8 @@ pub struct Opening<'a> {
     #[doc(hidden)]
     pub release: &'static str,
     /// The migrations applied as this release's schema, or `None` to touch nothing: what `server-ha
-    /// migrate-to-postgres`, `server-ha blobs-to-s3` and `server audit-verify` connect for.
+    /// migrate-to-postgres`, `server-ha blobs-to-s3` and `server-ha audit-verify` connect
+    /// for.
     #[doc(hidden)]
     pub migrations: Option<&'static [schema::Migration]>,
     /// What one call may take: what the tests of a database that stops answering shorten.

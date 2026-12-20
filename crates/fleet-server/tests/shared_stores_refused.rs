@@ -99,12 +99,32 @@ fn an_environment_that_names_a_shared_store_stops_server_naming_server_ha() {
             "FLEET_SERVER__DATABASE__POSTGRES__HOST",
             "127.0.0.1",
         ),
+        (
+            "[database] store = \"postgres\"",
+            "FLEET_SERVER__DATABASE",
+            "{store = \"postgres\"}",
+        ),
         ("[blobs] store = \"s3\"", "FLEET_SERVER__BLOBS__STORE", "s3"),
         ("[blobs.s3]", "FLEET_SERVER__BLOBS__S3__BUCKET", "fleet"),
     ] {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("server.toml"), FILES).expect("write");
         refused(dir.path(), &server(dir.path(), &[], &[(name, value)]), key);
+
+        // A container has no file, and all of it in its environment.
+        let alone = tempfile::tempdir().expect("tempdir");
+        let output = server(alone.path(), &[], &[(name, value)]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{key}: {stderr}");
+        assert!(stderr.contains(key), "{key}: {stderr}");
+        assert!(stderr.contains("server-ha"), "{key}: {stderr}");
+        assert_eq!(
+            std::fs::read_dir(alone.path())
+                .expect("the directory")
+                .count(),
+            0,
+            "{key}: nothing is written"
+        );
     }
 }
 
@@ -125,6 +145,12 @@ fn a_key_of_a_shared_store_beside_files_is_refused_naming_server_ha() {
         ),
         ("pool_size", "", "[database]\npool_size = 16\n"),
         ("[audit] retain_days", "", "[audit]\nretain_days = 30\n"),
+        (
+            "[database] store must be",
+            "",
+            "[database]\nstore = \"Postgres\"\n",
+        ),
+        ("[blobs] store must be", "", "[blobs]\nstore = \"S3\"\n"),
         ("planes names the Agent plane", "planes = [\"agent\"]\n", ""),
         (
             "planes names the Operator plane",

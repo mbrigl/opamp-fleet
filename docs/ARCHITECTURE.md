@@ -400,18 +400,18 @@ role nowhere and the test does not exempt it.
   `stores::postgres::agent_page`, `configs`, `deployments`, `packages`, `ledger`, `bootstrap`,
   `enrolment`, `floors`, `audit`), each write one transaction; every read of several statements that
   must agree — the load of the Configurations, the Packages, the Deployments, the enrolment queue
-  and the ledger, a page, the Agents' `query`, a checkpoint and `server audit-verify` — reads one
+  and the ledger, a page, the Agents' `query`, a checkpoint and `server-ha audit-verify` — reads one
   read-only snapshot, which `stores::postgres::snapshot` alone builds. `postgres` holds the
   connection they share — TLS 1.3 on *ring*, a pool on a `bridge` runtime of its own, each call
   bounded in time by `Database::run` and `run_within`, the exclusive lock of an instance that must
-  be alone on the database, the blob lock a sweep, the staging cleanup and `server blobs-to-s3` hold
-  alone and an upload holds shared (`hold_blobs`), the leases of `stores::postgres::lease` and the
-  notifications of `stores::postgres::notify` — and applies the schema embedded in
+  be alone on the database, the blob lock a sweep, the staging cleanup and `server-ha blobs-to-s3`
+  hold alone and an upload holds shared (`hold_blobs`), the leases of `stores::postgres::lease` and
+  the notifications of `stores::postgres::notify` — and applies the schema embedded in
   `stores::postgres::schema` as numbered migrations. Every session-level advisory lock is a
   `stores::postgres::SessionLock`: a session of its own, a try and a wait, the unlock on drop, and
   the watch that says the session and the lock are gone, which the exclusive lock, the blob lock,
-  the prune lock and the signer's lock take. `stores::postgres::import` is `server
-  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server
+  the prune lock and the signer's lock take. `stores::postgres::import` is `server-ha
+  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server-ha
   blobs-to-s3`, which copies the blob files into the bucket
   ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
   `config::read_secret_file` is the one reader of the password, PIN and secret files the PostgreSQL,

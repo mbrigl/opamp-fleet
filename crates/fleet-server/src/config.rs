@@ -426,7 +426,7 @@ impl BlobsConfig {
     /// Loud validation (SRV-state-stores-contract-pair §14, §17 and §18): a known store, the bucket's section exactly
     /// when the store is S3, and an S3 connection that stays off plaintext and holds no half of a
     /// key pair.
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, shared_in: Option<&str>) -> Result<(), String> {
         match (self.store.as_str(), &self.s3) {
             ("fs", None) => Ok(()),
             ("fs", Some(_)) => Err(
@@ -441,7 +441,8 @@ impl BlobsConfig {
             ),
             ("s3", Some(s3)) => s3.check(),
             (other, _) => Err(format!(
-                "[blobs] store must be \"fs\" or \"s3\", not {other:?}"
+                "[blobs] store must be \"fs\" or \"s3\", not {other:?}{}",
+                taken_by("s3", shared_in)
             )),
         }
     }
@@ -637,7 +638,8 @@ impl DatabaseConfig {
             ),
             ("postgres", Some(postgres)) => postgres.check(),
             (other, _) => Err(format!(
-                "[database] store must be \"fs\" or \"postgres\", not {other:?}"
+                "[database] store must be \"fs\" or \"postgres\", not {other:?}{}",
+                taken_by("postgres", shared_in)
             )),
         }
     }
@@ -1223,7 +1225,7 @@ impl ServerConfig {
         self.packages.verification_key()?;
         self.packages
             .check_ml_dsa_key(hivevm_pki::ml_dsa::available())?;
-        self.blobs.check()?;
+        self.blobs.check(shared_in)?;
         self.database.check(shared_in)?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
             return Err(
@@ -1758,11 +1760,17 @@ fn refuse_shared_stores(document: &toml::Table, program: &str) -> Result<(), Str
         };
         return Err(format!(
             "{key} needs the program {program} — this one keeps its state in files under data_dir \
-             alone. Start {program} instead: it reads this configuration and keeps the data. To \
-             keep the state in files, remove the key"
+             alone. Start {program} instead: it reads this configuration and keeps the data"
         ));
     }
     Ok(())
+}
+
+/// What the refusal of an unknown store adds where another program has the store `store`.
+fn taken_by(store: &str, shared_in: Option<&str>) -> String {
+    shared_in.map_or_else(String::new, |program| {
+        format!(" — {store:?} takes the program {program}")
+    })
 }
 
 /// What the refusal of a key that PostgreSQL alone takes adds where another program has that store.

@@ -23,7 +23,8 @@ The page has five parts:
 - [From 0.6 or 0.7](#from-06-or-07): which steps of the next part such a fleet still takes, and
   what changed on the way to 0.8.11 that asks something of it.
 - [From 0.5](#from-05): a fleet on a 0.5 release, to 0.8.11 in one pass. Such a fleet passes
-  0.8.9 too, so the notes of the first two parts hold for it as well, and so does
+  0.8.9 too, so the notes of [From 0.8.10 to 0.8.11](#from-0810-to-0811) and
+  [From 0.8.8 to 0.8.9](#from-088-to-089) hold for it as well, and so does
   [On the way to 0.8.11](#on-the-way-to-0811).
 
 [`CHANGELOG.md`](../../CHANGELOG.md) has every change with its own *What to do*. This page puts
@@ -61,11 +62,16 @@ status 1 and one line that names the key and the program to start:
 $ server --config /etc/opamp-fleet/server.toml
 /etc/opamp-fleet/server.toml: [database] store = "postgres" needs the program server-ha — this one
 keeps its state in files under data_dir alone. Start server-ha instead: it reads this configuration
-and keeps the data. To keep the state in files, remove the key
+and keeps the data
 ```
 
-To go back to an earlier release, exchange the image again: the one program of 0.8.14 and earlier
-has both.
+Do not answer it by removing the key: `server` would then start on an empty `data_dir`, without the
+fleet's records and without its revocation list, and nothing copies records back from PostgreSQL.
+
+To go back to 0.8.14 or earlier, exchange the image again: the one program of those releases has
+every store. Where a `data_dir` is named, stop the Server and delete `data_dir/server.lock` before
+the old release starts, which refuses the file
+([One Server per data directory](server.md#one-server-per-data-directory)).
 
 ## From 0.8.10 to 0.8.11
 

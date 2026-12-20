@@ -13,7 +13,9 @@
 # bucket named too, for a Server on both stores, and runs the whole library, whose tests outside
 # the store's module open the database too. FLEET_TEST_SERVER_IMAGE names the Server's image for
 # the test that runs it read-only on both stores; it skips without one, except in a CI run. Skipped
-# is not passed: once a store is named, a test that reports it skipped fails the run.
+# is not passed: once a store is named, a test that reports it skipped fails the run. The G-20 tests
+# are the exception: scripts/check-g20.sh runs them, and they skip here
+# even where the stack is named.
 #
 # Usage:
 #     scripts/check-store.sh [--root <dir>] s3|postgres
@@ -110,7 +112,7 @@ if [[ "$1" == "postgres" ]]; then
   # `server-ha` on the stores, without a disk and from its image among them. The whole crate, as
   # its tests start `server`, which Cargo builds for them as an example, and a run of one target
   # builds none.
-  cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee -a "$log"
+  env -u FLEET_G20_STACK cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee -a "$log"
   if grep -q "skipped: no S3 store" "$log"; then
     echo "the test of a Server on PostgreSQL and S3 was skipped: name a bucket too" >&2
     exit 1

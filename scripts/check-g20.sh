@@ -12,7 +12,9 @@
 # variables scripts/check-store.sh reads; the stores named alone do not run it, for it runs for
 # about half an hour. Without it the check says so and skips, except in a CI run (CI=true), where
 # it fails. Skipped is not passed: once the stack is named, a test that reports it skipped fails the
-# run. The tests run in the release profile, as the Server ships.
+# run. The tests run in the release profile. The `server-ha` they start is the one that ships,
+# but for the hooks of the feature `testing`, which a development dependency turns on and no test
+# here uses.
 #
 # A shorter run on a smaller machine sets FLEET_G20_LOAD_AGENTS, FLEET_G20_AGENTS_PER_HOST,
 # FLEET_G20_LOAD_SECS or FLEET_G20_RAMP_PER_SEC; the load test then says it did not decide G-20,
