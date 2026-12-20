@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-13, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-20, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -205,23 +205,24 @@ Twelve crates in one workspace
   ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
   [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
-  ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
-  It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs a
-  client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
-  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by its
-  `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
-  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring. In
-  every build, `hivevm_tls::offers_x25519mlkem768` and `hivevm_tls::ml_dsa::available` answer
-  whether the provider offers the hybrid and verifies and loads ML-DSA-65, and
-  `hivevm_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
-  answers ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). With the
-  `post-quantum` feature, `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's
-  algorithms through `hivevm-pki`, and loads an ML-DSA-65 key and signs with it through
-  `hivevm-pki`'s `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers
-  `0x0905` alone and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its
-  HTTPS clients take the rustls configuration it builds; its exempt form (`ClientTls::exempt`)
-  offers and accepts what it would without the anchor
-  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
+  ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it:
+  `client_builder`, and `server_builder`, which offers no P-384 for the key exchange
+  ([SEC-post-quantum-hybrid §11](adr/SEC-post-quantum-hybrid.md)). It reads no file. Behind the
+  feature `client`, the adapter `client` holds `ClientTls`, which CAs a client trusts and what it
+  presents, and builds every HTTPS client of the Client, the Gateway and the operator tool through
+  `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by its `Timeouts`. With the
+  `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange X25519MLKEM768 in front of
+  ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring. In every build,
+  `hivevm_tls::offers_x25519mlkem768` and `hivevm_tls::ml_dsa::available` answer whether the
+  provider offers the hybrid and verifies and loads ML-DSA-65, and `hivevm_tls::ml_dsa::issuer_of`
+  reads the issuer of a certificate; the products decide by these answers
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). With the `post-quantum` feature,
+  `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's algorithms through `hivevm-pki`,
+  and loads an ML-DSA-65 key and signs with it through `hivevm-pki`'s `ml_dsa`. A `ClientTls` whose
+  CA file holds an ML-DSA CA names those CAs, offers `0x0905` alone and accepts only an ML-DSA
+  chain, on `wss://` and on `https://` alike, since its HTTPS clients take the rustls configuration
+  it builds; its exempt form (`ClientTls::exempt`) offers and accepts what it would without the
+  anchor ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
   ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
@@ -402,22 +403,22 @@ role nowhere and the test does not exempt it.
   `stores::fs::agents`. With `[database] store = "postgres"` every port but the blob port has its
   PostgreSQL adapter in `postgres` of `fleet-server-ha` instead (`stores::postgres::agents`, with
   the query of a page in `stores::postgres::agent_page`, `configs`, `deployments`, `packages`,
-  `ledger`, `bootstrap`, `enrolment`, `floors`, `audit`), each write one transaction; every read of
-  several statements that must agree — the load of the Configurations, the Packages, the
-  Deployments, the enrolment queue and the ledger, a page, the Agents' `query`, a checkpoint and
-  `server-ha audit-verify` — reads one read-only snapshot, which `stores::postgres::snapshot` alone
-  builds. `postgres` holds the connection they share — TLS 1.3 on *ring*, a pool on a `bridge`
-  runtime of its own, each call bounded in time by `Database::run` and `run_within`, the exclusive
-  lock of an instance that must be alone on the database, the blob lock a sweep, the staging cleanup
-  and `server-ha blobs-to-s3` hold alone and an upload holds shared (`hold_blobs`), the leases of
-  `stores::postgres::lease` and the notifications of `stores::postgres::notify` — and applies the
-  schema embedded in `stores::postgres::schema` as numbered migrations. Every session-level advisory
-  lock is a `stores::postgres::SessionLock`: a session of its own, a try and a wait, the unlock on
-  drop, and the watch that says the session and the lock are gone, which the exclusive lock, the
-  blob lock, the prune lock and the signer's lock take. `stores::postgres::import` is `server-ha
-  migrate-to-postgres`, which copies a `data_dir` into the database offline, and `server-ha
-  blobs-to-s3`, which copies the blob files into the bucket
-  ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
+  `ledger`, `bootstrap`, `enrolment`, `stores::postgres::enrolment_token`, `floors`, `audit`), each
+  write one transaction; every read of several statements that must agree — the load of the
+  Configurations, the Packages, the Deployments, the enrolment queue and the ledger, a page, the
+  Agents' `query`, a checkpoint and `server-ha audit-verify` — reads one read-only snapshot, which
+  `stores::postgres::snapshot` alone builds. `postgres` holds the connection they share — TLS 1.3 on
+  *ring*, a pool on a `bridge` runtime of its own, each call bounded in time by `Database::run` and
+  `run_within`, the exclusive lock of an instance that must be alone on the database, the blob lock
+  a sweep, the staging cleanup and `server-ha blobs-to-s3` hold alone and an upload holds shared
+  (`hold_blobs`), the leases of `stores::postgres::lease` and the notifications of
+  `stores::postgres::notify` — and applies the schema embedded in `stores::postgres::schema` as
+  numbered migrations. Every session-level advisory lock is a `stores::postgres::SessionLock`: a
+  session of its own, a try and a wait, the unlock on drop, and the watch that says the session and
+  the lock are gone, which the exclusive lock, the blob lock, the prune lock and the signer's lock
+  take. `stores::postgres::import` is `server-ha migrate-to-postgres`, which copies a `data_dir`
+  into the database offline, and `server-ha blobs-to-s3`, which copies the blob files into the
+  bucket ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
   `config::read_secret_file` is the one reader of the password, PIN and secret files the PostgreSQL,
   S3 and PKCS#11 adapters name. The core's constructors take the ports — `AppState::with_stores`,
   `PackageStore::with_backend`, `PackageOffering::with_deployments`, `BootstrapCertificates::open`,
