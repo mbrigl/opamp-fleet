@@ -6,7 +6,7 @@ name: G-20
 # Enforcement); the same fleet on three Agent-plane instances, one of them killed, while an
 # Operator-plane instance answers within 2 seconds (SRV-peer-is-host-or-certificate); and the
 # presence and notifications of 100 000 simulated Agents for ten minutes.
-# `crates/fleet-server/tests/g20.rs` holds them; the balancer and the simulated fleet are the
+# `crates/fleet-server-ha/tests/g20.rs` holds them; the balancer and the simulated fleet are the
 # test's own, so the stack needs no image beyond the stores' ones.
 #
 # Deliberately not on `push` or `pull_request`: it runs for about half an hour on the whole

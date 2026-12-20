@@ -233,7 +233,7 @@ fn prune_in_rounds_of(
             // A next round would find what this one found.
             return Err(
                 "a round of the audit prune was cut off by its budget and pruned no \
-                        chain, so the prune stopped — run server audit-verify --config"
+                        chain, so the prune stopped — run server-ha audit-verify --config"
                     .to_string(),
             );
         }
@@ -502,7 +502,7 @@ async fn plan(
                 chain = %chain,
                 seq = end,
                 "the audit chain holds no entry where the prune would cut it, so it is not \
-                 pruned — run server audit-verify --config"
+                 pruned — run server-ha audit-verify --config"
             );
             continue;
         };
@@ -614,7 +614,7 @@ async fn delete(client: &impl GenericClient, chains: &[Link]) -> Result<(), Stri
             Some(line) if line_hash(&line) != link.last_hash => {
                 return Err(format!(
                     "chain {}, entry {}: it is not the entry the audit.pruned recorded, so the \
-                     chain was not pruned — run server audit-verify --config",
+                     chain was not pruned — run server-ha audit-verify --config",
                     link.chain, link.last_seq
                 ));
             }
@@ -1485,7 +1485,7 @@ mod tests {
         let database = Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()

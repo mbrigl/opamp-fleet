@@ -1734,7 +1734,7 @@ The two planes (clauses 13, 14, 15 and 20):
   binds that plane's address alone (clause 20). On a stop it closes that listener and ends its
   sessions with `1001` (clause 23).
 -
-  [`crates/fleet-server/tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  [`crates/fleet-server-ha/tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
   `an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task`. Each instance
   listens on its own plane's port alone, and a failed bind names the plane (clause 20).
 
@@ -1909,7 +1909,7 @@ A silent WebSocket (clauses 34 to 40):
   - `a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled` (Q-2);
   - `a_connection_with_the_limit_in_bytes_waiting_is_read_no_further_until_one_is_handled` (Q-2);
   - `messages_before_a_peers_close_are_handled_and_their_replies_reported_unsent`.
-- [`crates/fleet-server/tests/g20.rs`](../../crates/fleet-server/tests/g20.rs):
+- [`crates/fleet-server-ha/tests/g20.rs`](../../crates/fleet-server-ha/tests/g20.rs):
   `g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds`. It runs the
   failover with the instance stopped by `SIGSTOP` rather than killed, under G-20's bounds.
 

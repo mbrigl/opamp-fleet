@@ -5,7 +5,7 @@
 # frozen, under 10 000 simulated Agents; the same fleet on three Agent-plane instances, one of them
 # killed, while a fourth instance that opens the Operator plane alone answers each page of the
 # Agents and each revocation within 2 seconds; and the presence and notifications of 100 000
-# simulated Agents for ten minutes. `crates/fleet-server/tests/g20.rs` holds them and says what
+# simulated Agents for ten minutes. `crates/fleet-server-ha/tests/g20.rs` holds them and says what
 # they assert. The .github/workflows/g20.yml workflow starts the stores and runs this on demand.
 #
 # The stack is named by FLEET_G20_STACK=1 beside the FLEET_TEST_POSTGRES_* and FLEET_TEST_S3_*
@@ -73,8 +73,8 @@ echo "File descriptors: $(ulimit -n)"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 echo "Building the tests and the Server (release)"
-cargo test --release -p fleet-server --test g20 --locked --no-run
-cargo test --release -p fleet-server --test g20 --locked -- --nocapture --test-threads=1 2>&1 | tee "$log"
+cargo test --release -p fleet-server-ha --test g20 --locked --no-run
+cargo test --release -p fleet-server-ha --test g20 --locked -- --nocapture --test-threads=1 2>&1 | tee "$log"
 if grep -q "skipped: no G-20 stack" "$log"; then
   echo "a G-20 test was skipped although the stack is named" >&2
   exit 1

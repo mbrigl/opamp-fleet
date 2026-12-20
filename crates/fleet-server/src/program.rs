@@ -23,20 +23,33 @@ pub struct Program {
     /// Opens the stores the configuration names.
     pub open: for<'a> fn(Opening<'a>) -> Result<Box<dyn Stores + 'a>, String>,
     /// `audit-verify --config`: checks the audit record in the database the configuration names.
-    pub verify_audit: VerifyAudit,
+    /// `None` where the program has no database.
+    pub verify_audit: Option<VerifyAudit>,
     /// The commands this program has beside those every program has.
     pub commands: &'static [Command],
+    /// The program that keeps state in PostgreSQL and S3, where this one refuses to
+    /// (SRV-ha-server-own-crate §5).
+    pub shared_in: Option<SharedIn>,
 }
 
-/// Checks every chain of the audit record in the configuration's database, with the archive a move
+/// Another program, which has the stores this one refuses.
+pub struct SharedIn {
+    /// Its name, which every refusal gives.
+    pub program: &'static str,
+    /// Its commands on those stores. This program answers them with that name, and its usage does
+    /// not list them.
+    pub commands: &'static [&'static str],
+}
+
+/// Checks every chain of the audit record in that database, with the archive a move
 /// from files left, and against the signed checkpoints where a check is given.
 pub type VerifyAudit = fn(
-    &ServerConfig,
+    &crate::config::PostgresConfig,
     Option<&std::path::Path>,
     Option<crate::domain::audit::Check>,
 ) -> Result<VerifiedRecord, String>;
 
-/// What [`Program::verify_audit`] found.
+/// What a [`VerifyAudit`] found.
 pub struct VerifiedRecord {
     /// What the command prints, line by line.
     pub lines: Vec<String>,
@@ -145,11 +158,14 @@ const USAGE: &[&str] = &[
     "[--config <server.toml>] [--version]",
     "hash-credential --basic   (reads the password from standard input)",
     "audit-verify <data_dir>/audit [--audit-key <PEM file> [--since <file>]]",
-    "audit-verify --config <server.toml> [--archive <old data_dir>/audit]\n          \
-                        [--audit-key <PEM file> [--since <file>]]",
     "pki status [--config <server.toml>]",
     "migrate --config-dir <old> --packages-dir <old> --data-dir <new>",
 ];
+
+/// The command a program with a database has beside them.
+const USAGE_VERIFY_DATABASE: &str =
+    "audit-verify --config <server.toml> [--archive <old data_dir>/audit]\n          \
+                        [--audit-key <PEM file> [--since <file>]]";
 
 impl Program {
     /// Prints how the program is called, and ends the process.
@@ -158,6 +174,7 @@ impl Program {
         let lines: Vec<String> = USAGE
             .iter()
             .copied()
+            .chain(self.verify_audit.map(|_| USAGE_VERIFY_DATABASE))
             .chain(own)
             .map(|line| format!("{} {line}", self.name))
             .collect();
@@ -244,7 +261,7 @@ fn print_checked(report: Option<&crate::domain::audit::Report>) {
     }
 }
 
-/// `server audit-verify --config <server.toml>`: every chain of the record in the database.
+/// `server-ha audit-verify --config <server.toml>`: every chain of the record in the database.
 fn audit_verify_database(
     program: &Program,
     config: &std::path::Path,
@@ -252,8 +269,15 @@ fn audit_verify_database(
     check: Option<crate::domain::audit::Check>,
 ) -> Result<std::convert::Infallible, String> {
     let checked = check.is_some();
-    let config = load_config(Some(config.to_path_buf())).config;
-    let verified = (program.verify_audit)(&config, archive, check)?;
+    let config = load_config(program, Some(config.to_path_buf())).config;
+    let (Some(database), Some(verify)) = (config.database.postgres(), program.verify_audit) else {
+        return Err(format!(
+            "the configuration names no database — with [database] store = \"fs\" verify the \
+             files: {} audit-verify <data_dir>/audit",
+            program.name
+        ));
+    };
+    let verified = verify(database, archive, check)?;
     for line in &verified.lines {
         println!("{line}");
     }
@@ -298,8 +322,8 @@ fn audit_verify_files(
 /// The configuration every command that reads one reads (SRV-configuration-toml-and-environment §2): the file `--config`
 /// or `FLEET_SERVER_CONFIG` names, or `server.toml` in the working directory when it exists, with
 /// the environment over it. The keys the environment set are logged by name. Stops the process on
-/// an error.
-pub fn load_config(named: Option<PathBuf>) -> Layered {
+/// an error, and where the configuration names a store `program` refuses.
+pub fn load_config(program: &Program, named: Option<PathBuf>) -> Layered {
     let layered = crate::config::config_file(
         named,
         std::env::var_os(crate::config::CONFIG_FILE_VARIABLE),
@@ -307,7 +331,11 @@ pub fn load_config(named: Option<PathBuf>) -> Layered {
     )
     .and_then(|file| {
         let variables = crate::config::server_variables()?;
-        ServerConfig::load_layered(file.as_deref(), variables)
+        ServerConfig::load_for(
+            file.as_deref(),
+            variables,
+            program.shared_in.as_ref().map(|other| other.program),
+        )
     })
     .unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -335,7 +363,7 @@ fn pki(program: &Program, mut args: impl Iterator<Item = String>) -> ! {
         (Some("status"), Some("--config"), Some(path), None) => Some(PathBuf::from(path)),
         _ => program.usage(),
     };
-    let config = load_config(named).config;
+    let config = load_config(program, named).config;
     let endings =
         pki::status(&config.certificate_files(), &config.ca_bundles()).unwrap_or_else(|e| {
             eprintln!("{e}");
@@ -477,6 +505,22 @@ fn read_secret(program: &Program) -> std::io::Result<zeroize::Zeroizing<String>>
     Ok(line)
 }
 
+/// Ends the process on a command `program` does not have: named where another program has it, and
+/// with the usage elsewhere.
+fn refuse_command(program: &Program, name: &str) -> ! {
+    match &program.shared_in {
+        Some(other) if other.commands.contains(&name) => {
+            eprintln!(
+                "{name} needs the program {other}, which has PostgreSQL and S3 — run `{other} \
+                 {name}` with the same arguments",
+                other = other.program
+            );
+            std::process::exit(1);
+        }
+        _ => program.usage(),
+    }
+}
+
 /// The file `--config` names, if it does.
 fn parse_args(program: &Program) -> Option<PathBuf> {
     let mut config = None;
@@ -500,7 +544,7 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
             }
             name => match program.commands.iter().find(|command| command.name == name) {
                 Some(command) => (command.run)(program, &mut args),
-                None => program.usage(),
+                None => refuse_command(program, name),
             },
         }
     }
@@ -547,7 +591,7 @@ async fn serve(program: &Program) {
     // handed to the package store and the lease.
     let elapsed = (program.since_boot)().unwrap_or_else(crate::clock::Elapsed::monotonic);
 
-    let Layered { config, origin, .. } = load_config(parse_args(program));
+    let Layered { config, origin, .. } = load_config(program, parse_args(program));
     // The planes this instance opens; the whole configuration was read and checked as for both
     // (SRV-peer-is-host-or-certificate §22 and §25).
     let opens = config.planes();

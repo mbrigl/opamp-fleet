@@ -20,7 +20,8 @@ fn main() {
         since_boot: os::since_boot,
         echo_off: os::echo_off,
         open: shared::open,
-        verify_audit: shared::verify_audit,
+        verify_audit: Some(shared::verify_audit),
         commands: shared::COMMANDS,
+        shared_in: None,
     });
 }

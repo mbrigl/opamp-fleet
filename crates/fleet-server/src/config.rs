@@ -267,7 +267,7 @@ impl AuditConfig {
 
     /// Each key against the store `store` names: one set for the other store fails naming it, and
     /// none bounds the record to nothing — the record is never switched off.
-    fn check(&self, store: &str) -> Result<(), String> {
+    fn check(&self, store: &str, shared_in: Option<&str>) -> Result<(), String> {
         let postgres = store == "postgres";
         let (wrong, right) = if postgres {
             ("\"postgres\"", "retain_days")
@@ -282,7 +282,8 @@ impl AuditConfig {
             if set && !applies {
                 return Err(format!(
                     "[audit] {key} is set but [database] store is {wrong} — on this store the \
-                     record is bounded by {right}; remove {key}"
+                     record is bounded by {right}; remove {key}{}",
+                    or_run(shared_in)
                 ));
             }
         }
@@ -560,7 +561,7 @@ impl DatabaseConfig {
     /// The lease keys: PostgreSQL alone has a lease, so with the filesystem store each one set
     /// fails startup naming it; with PostgreSQL a renewal is at least a second and a lease holds at
     /// least three of them.
-    fn check_lease(&self) -> Result<(), String> {
+    fn check_lease(&self, shared_in: Option<&str>) -> Result<(), String> {
         if self.store == "fs" {
             for (key, value) in [
                 ("lease_renew_secs", self.lease_renew_secs),
@@ -572,7 +573,8 @@ impl DatabaseConfig {
                     return Err(format!(
                         "[database] {key} is set but [database] store is \"fs\" — a lease and \
                          the presence it writes are what an instance on PostgreSQL holds; remove \
-                         {key}"
+                         {key}{}",
+                        or_run(shared_in)
                     ));
                 }
             }
@@ -619,8 +621,8 @@ impl DatabaseConfig {
 
     /// Loud validation (SRV-state-stores-contract-pair §1 and §24): a known store, the database's section exactly
     /// when the store is PostgreSQL, and a connection that stays off plaintext beyond the loopback.
-    fn check(&self) -> Result<(), String> {
-        self.check_lease()?;
+    fn check(&self, shared_in: Option<&str>) -> Result<(), String> {
+        self.check_lease(shared_in)?;
         match (self.store.as_str(), &self.postgres) {
             ("fs", None) => Ok(()),
             ("fs", Some(_)) => Err(
@@ -1058,6 +1060,22 @@ impl ServerConfig {
         file: Option<&Path>,
         variables: Vec<(String, String)>,
     ) -> Result<Layered, String> {
+        Self::load_for(file, variables, None)
+    }
+
+    /// [`load_layered`](Self::load_layered) for one program. `shared_in` is the program that keeps
+    /// state in PostgreSQL and S3 where the one that loads does not: a document that names such a
+    /// store is refused, naming the key and that program, before it is read into its sections, so
+    /// an incomplete section and one beside the wrong store get the same answer
+    /// (SRV-ha-server-own-crate §5).
+    ///
+    /// # Errors
+    /// As [`load_layered`](Self::load_layered), and where the document names a store refused.
+    pub fn load_for(
+        file: Option<&Path>,
+        variables: Vec<(String, String)>,
+        shared_in: Option<&str>,
+    ) -> Result<Layered, String> {
         let text = file
             .map(|path| {
                 std::fs::read_to_string(path)
@@ -1079,6 +1097,9 @@ impl ServerConfig {
             (None, false) => "the environment".to_string(),
             (None, true) => "the defaults".to_string(),
         };
+        if let Some(program) = shared_in {
+            refuse_shared_stores(&document, program).map_err(|e| format!("{origin}: {e}"))?;
+        }
         // A table read from a file is never beside the same table written inline
         // (SRV-configuration-toml-and-environment §5): one of the two would be silently ignored.
         for (table, file_key) in TABLES_FROM_FILES {
@@ -1119,7 +1140,7 @@ impl ServerConfig {
                 })?;
         config
             .read_table_files()
-            .and_then(|()| config.check(hivevm_tls::ml_dsa::available()))
+            .and_then(|()| config.check(hivevm_tls::ml_dsa::available(), shared_in))
             .map_err(|e| format!("{origin}: {e}"))?;
         config.database.carry_pool_size();
         Ok(Layered {
@@ -1150,8 +1171,8 @@ impl ServerConfig {
     /// The startup checks every layered document passes, its source aside. `ml_dsa_65` is
     /// whether the build serves and signs ML-DSA-65, as [`hivevm_tls::ml_dsa::available`] answers;
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
-    /// (SEC-post-quantum-hybrid §5).
-    fn check(&self, ml_dsa_65: bool) -> Result<(), String> {
+    /// (SEC-post-quantum-hybrid §5). `shared_in` is as in [`load_for`](Self::load_for).
+    fn check(&self, ml_dsa_65: bool, shared_in: Option<&str>) -> Result<(), String> {
         // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
         // that silently did nothing would tell them the fleet still needs it.
@@ -1203,7 +1224,7 @@ impl ServerConfig {
         self.packages
             .check_ml_dsa_key(hivevm_pki::ml_dsa::available())?;
         self.blobs.check()?;
-        self.database.check()?;
+        self.database.check(shared_in)?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
             return Err(
                 "data_dir is named, and with [database] store = \"postgres\" and [blobs] store = \
@@ -1294,8 +1315,8 @@ impl ServerConfig {
                 self.drain_secs
             ));
         }
-        self.check_secure(ml_dsa_65)?;
-        self.check_planes()
+        self.check_secure(ml_dsa_65, shared_in)?;
+        self.check_planes(shared_in)
     }
 
     /// The planes this instance opens, as `planes` names them, or both where the key is not set
@@ -1319,7 +1340,7 @@ impl ServerConfig {
     /// (SRV-peer-is-host-or-certificate §22 and §23). Checked after every other check, so an
     /// instance of one plane refuses each other mistake as one of both planes does, with the same
     /// message (clause 25).
-    fn check_planes(&self) -> Result<(), String> {
+    fn check_planes(&self, shared_in: Option<&str>) -> Result<(), String> {
         let planes = OpenPlanes::named(&self.planes)?;
         if planes.both() {
             return Ok(());
@@ -1332,13 +1353,14 @@ impl ServerConfig {
         match alone {
             Some(because) => Err(format!(
                 "planes names {} alone, and an instance with {because} must be alone and opens \
-                 both planes — remove planes, or run on PostgreSQL with the blobs in S3 and no \
+                 both planes — remove planes, or run {}on PostgreSQL with the blobs in S3 and no \
                  CA key in a file",
                 planes
                     .each()
                     .into_iter()
                     .find_map(|(open, name)| open.then_some(name))
-                    .unwrap_or("no plane")
+                    .unwrap_or("no plane"),
+                shared_in.map_or_else(String::new, |program| format!("{program} "))
             )),
             None => Ok(()),
         }
@@ -1390,7 +1412,7 @@ impl ServerConfig {
 
     /// The transport rules of the specification's Q-1 (SEC-tls13-transports-bounded): the Agent plane always serves
     /// TLS, and the Operator plane off the loopback requires authentication.
-    fn check_secure(&self, ml_dsa_65: bool) -> Result<(), String> {
+    fn check_secure(&self, ml_dsa_65: bool, shared_in: Option<&str>) -> Result<(), String> {
         let Some(tls) = &self.tls else {
             return Err(
                 "[tls] is required — the Agent plane always serves TLS 1.3; set cert_file and \
@@ -1503,7 +1525,7 @@ impl ServerConfig {
                 ));
             }
         }
-        self.audit.check(&self.database.store)?;
+        self.audit.check(&self.database.store, shared_in)?;
         if self.pkcs11.is_none() {
             if let Some(key) = self.token_labels().first() {
                 return Err(format!(
@@ -1720,6 +1742,34 @@ impl Variable {
         table.insert(last.clone(), self.value.clone());
         Ok(())
     }
+}
+
+/// Refuses `document` where it names PostgreSQL or S3, by the key that does, for a program that
+/// keeps its state in files; `program` is the one that has those stores.
+fn refuse_shared_stores(document: &toml::Table, program: &str) -> Result<(), String> {
+    for (section, store) in [("database", "postgres"), ("blobs", "s3")] {
+        let chosen = lookup(document, &[section, "store"]).and_then(toml::Value::as_str);
+        let key = if chosen == Some(store) {
+            format!("[{section}] store = \"{store}\"")
+        } else if lookup(document, &[section, store]).is_some() {
+            format!("[{section}.{store}]")
+        } else {
+            continue;
+        };
+        return Err(format!(
+            "{key} needs the program {program} — this one keeps its state in files under data_dir \
+             alone. Start {program} instead: it reads this configuration and keeps the data. To \
+             keep the state in files, remove the key"
+        ));
+    }
+    Ok(())
+}
+
+/// What the refusal of a key that PostgreSQL alone takes adds where another program has that store.
+fn or_run(shared_in: Option<&str>) -> String {
+    shared_in.map_or_else(String::new, |program| {
+        format!(", or run {program}, the program that has PostgreSQL")
+    })
 }
 
 /// The value at `path` in `document`, if there is one.
@@ -4110,7 +4160,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("read");
         toml::from_str::<ServerConfig>(&text)
             .expect("parse")
-            .check(ml_dsa_65)
+            .check(ml_dsa_65, None)
     }
 
     /// The file `load_ml_dsa` loads, written to `dir` with the files it names.

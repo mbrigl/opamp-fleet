@@ -191,7 +191,8 @@ Deployment, and the Agent reporting it applied. From there:
 - [Rollout walkthrough](docs/manual/rollout.md) — an artifact built, signed, uploaded, rolled out;
 - [Running the Client as an OS service](docs/manual/client-install.md#running-it-as-an-os-service);
 - [Several Server instances](docs/manual/server.md#several-instances) on PostgreSQL and S3, with
-  the records moved by `server migrate-to-postgres` and the artifacts by `server blobs-to-s3`;
+  the program `server-ha`, the records moved by its `migrate-to-postgres` and the artifacts by its
+  `blobs-to-s3`;
 - [the REST API](docs/manual/server.md#the-rest-api), whose contract is the OpenAPI document at
   `/api/v1/openapi.json`.
 

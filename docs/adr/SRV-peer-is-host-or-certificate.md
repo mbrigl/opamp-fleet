@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
@@ -1227,9 +1227,9 @@ decide:
 - An instance of N that starts while one of N+2 migrates either is seen by it, which then fails, or
   sees N+2's schema and fails. An instance of N whose lease lapsed while N+2 migrated stops when it
   takes its new lease
-  ([`stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs)
+  ([`stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs)
   `an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions`).
-- The two G-20 tests of [`g20.rs`](../../crates/fleet-server/tests/g20.rs) run three Server
+- The two G-20 tests of [`g20.rs`](../../crates/fleet-server-ha/tests/g20.rs) run three Server
   processes at the defaults, `max_connections` and `max_agents` raised for the fleet.
   - They run behind a layer-4 balancer of the test's own. It hashes the peer's address over the
     instances that answer its probe. It connects to the instance from the peer's own address, which
@@ -1292,8 +1292,8 @@ what clauses 1 and 3 say of the planes an instance opens:
 - An instance test on PostgreSQL runs one instance of each plane. A revocation committed through
   the Operator-plane instance ends the session on the Agent-plane instance within one lease
   renewal interval, as G-20 asks.
-- A G-20 test in [`g20.rs`](../../crates/fleet-server/tests/g20.rs) runs another topology than the
-  two G-20 tests above, whose arithmetic clause 20 states:
+- A G-20 test in [`g20.rs`](../../crates/fleet-server-ha/tests/g20.rs) runs another topology than
+  the two G-20 tests above, whose arithmetic clause 20 states:
   - Three Server processes open the Agent plane alone, and a fourth opens the Operator plane
     alone. They carry the 10 000 simulated Agents of the failover test.
   - One Agent-plane instance is killed (`SIGKILL`), and its Agents reconnect to the other two.
@@ -1550,7 +1550,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/src/stores/s3.rs`:
   - `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`;
   - `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`;
-- in `crates/fleet-server/tests/g20.rs`:
+- in `crates/fleet-server-ha/tests/g20.rs`:
   - `g20_a_killed_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
   - `g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
   - the topology of one Operator-plane instance:
@@ -1619,7 +1619,7 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/tests/mutual_tls.rs`:
   - `a_handshake_completes_and_a_report_is_answered_while_another_reports_store_call_waits`;
   - `a_ping_is_answered_on_a_connection_whose_report_waits_for_its_store_call`;
-- in `crates/fleet-server/tests/stateless_instance.rs`:
+- in `crates/fleet-server-ha/tests/stateless_instance.rs`:
   - `a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write`;
   - `a_bucket_that_fails_startup_leaves_no_lease_behind`;
   - `an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions`;

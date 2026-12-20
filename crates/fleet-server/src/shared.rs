@@ -241,19 +241,12 @@ impl Stores for Shared<'_> {
 /// Server's own credentials, touching nothing (SEC-audit-records-chained §8).
 ///
 /// # Errors
-/// Returns an error when the configuration names no database, or it cannot be read.
+/// Returns an error when the database cannot be read.
 pub fn verify_audit(
-    config: &ServerConfig,
+    database: &crate::config::PostgresConfig,
     archive: Option<&std::path::Path>,
     check: Option<crate::domain::audit::Check>,
 ) -> Result<VerifiedRecord, String> {
-    let Some(database) = config.database.postgres() else {
-        return Err(
-            "the configuration names no database — with [database] store = \"fs\" verify the \
-             files: server audit-verify <data_dir>/audit"
-                .to_string(),
-        );
-    };
     let database = crate::stores::postgres::Database::open(
         database,
         crate::stores::postgres::Opening {
@@ -269,7 +262,7 @@ pub fn verify_audit(
     })
 }
 
-/// `server migrate-to-postgres --from <data_dir> [--data-dir <new>] [--config <server.toml>]`
+/// `server-ha migrate-to-postgres --from <data_dir> [--data-dir <new>] [--config <server.toml>]`
 /// (SRV-state-stores-contract-pair §27): copies the records of `data_dir` into
 /// the database the configuration names, leaving the old directory as the backup and its audit
 /// record as the archive the first chain links to. With the filesystem blob store the blobs go into
@@ -293,7 +286,7 @@ fn migrate_to_postgres(program: &Program, args: &mut dyn Iterator<Item = String>
         }
     }
     let Some(from) = from else { program.usage() };
-    let config = load_config(config).config;
+    let config = load_config(program, config).config;
     let Some(database) = config.database.postgres() else {
         eprintln!(
             "the configuration names no database — set [database] store = \"postgres\" and \
@@ -349,7 +342,7 @@ fn migrate_to_postgres(program: &Program, args: &mut dyn Iterator<Item = String>
     }
 }
 
-/// `server blobs-to-s3 --data-dir <data_dir> [--config <server.toml>]`
+/// `server-ha blobs-to-s3 --data-dir <data_dir> [--config <server.toml>]`
 /// (SRV-state-stores-contract-pair §19): uploads the artifacts of a Server
 /// already on PostgreSQL with the filesystem blob store into the bucket the configuration names,
 /// once, while no instance runs. The configuration is the one the Server will start with: the
@@ -371,7 +364,7 @@ fn blobs_to_s3(program: &Program, args: &mut dyn Iterator<Item = String>) -> ! {
     let Some(data_dir) = data_dir else {
         program.usage()
     };
-    let config = load_config(config).config;
+    let config = load_config(program, config).config;
     let (Some(database), Some(bucket)) = (config.database.postgres(), config.blobs.s3()) else {
         eprintln!(
             "the configuration names no database or no bucket — set [database] store = \

@@ -22,8 +22,9 @@ carries a date once its tag exists.
 - **A Server locks its `data_dir`, and a second one on the same directory fails its start**
   ([SRV-one-server-per-data-dir](docs/adr/SRV-one-server-per-data-dir.md)). Two Servers on one
   directory undid each other's revocations and broke the audit record. The lock is on a new file,
-  `data_dir/server.lock`, and ends with the process. `server migrate`, `server migrate-to-postgres`
-  and `server blobs-to-s3` take it too, and fail beside a running Server. **What to do:**
+  `data_dir/server.lock`, and ends with the process. `server migrate`, `server-ha
+  migrate-to-postgres` and `server-ha blobs-to-s3` take it too, and fail beside a running Server.
+  **What to do:**
   - Stop the old Server before the new one starts. The Server you update from takes no lock, so the
     new one does not notice it. Set an orchestrator to stop the old container before it starts the
     new one.
@@ -46,6 +47,18 @@ carries a date once its tag exists.
   P-384 alone can no longer connect. The Client and `opamp-fleetctl` still offer P-384, and P-384
   certificates verify as before. **What to do:** nothing, unless a foreign agent, a browser or a
   proxy in front of the Server is restricted to P-384; allow it X25519 or P-256.
+
+- **A Server on PostgreSQL or S3 is the program `server-ha`, with an image of its own**
+  ([SRV-ha-server-own-crate](docs/adr/SRV-ha-server-own-crate.md)). `server`, in the image
+  `ghcr.io/mbrigl/opamp-fleet-server`, now keeps its state in files alone. Started with
+  `[database] store = "postgres"`, `[database.postgres]`, `[blobs] store = "s3"` or `[blobs.s3]`, it
+  exits before it opens anything, and names the key and `server-ha`. The commands
+  `migrate-to-postgres`, `blobs-to-s3` and `audit-verify --config` are `server-ha`'s. Both programs
+  read the same configuration and serve the same API and UI. **What to do:**
+  - On files: nothing.
+  - On PostgreSQL or S3: run the image `ghcr.io/mbrigl/opamp-fleet-server-ha`, whose program is
+    `/usr/local/bin/server-ha`. Data and configuration stay as they are
+    ([A Server on PostgreSQL or S3](docs/manual/upgrade.md#a-server-on-postgresql-or-s3)).
 
 - **The lines of the Server's start and shutdown have a new log target.** They carried `server`, and
   now carry that of the library's modules, `fleet_server::program` and `fleet_server::shared`

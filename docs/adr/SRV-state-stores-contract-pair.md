@@ -1324,7 +1324,7 @@ otherwise.
     `blobs_to_s3_uploads_the_referenced_blobs_and_checks_every_entry`,
     `blobs_to_s3_holds_the_blob_lock_alone_and_fails_naming_it_when_held`,
     `an_object_of_the_wrong_size_under_an_artifact_fails_the_check_naming_it`;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `blobs_to_s3_names_a_missing_or_wrong_argument`,
     `blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it`.
 - PostgreSQL adapters (clauses 2, 3, 4, 9, 10 and 21). One port contract test per port runs
@@ -1432,7 +1432,7 @@ otherwise.
     `the_migrations_are_numbered_and_this_server_understands_them`, `a_pin_is_counted_by_index`;
   - [`postgres/lease.rs`](../../crates/fleet-server/src/stores/postgres/lease.rs):
     `the_live_leases_are_those_neither_lapsed_nor_released`;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `an_instance_takes_its_lease_before_it_opens_a_listener`. It holds the lock its lease is taken
     under elsewhere, and observes that neither plane takes a connection until the instance holds a
     lease.
@@ -1465,7 +1465,7 @@ otherwise.
   - [`config.rs`](../../crates/fleet-server/src/config.rs):
     `with_postgresql_and_s3_a_named_data_dir_fails_startup_naming_it`. With S3 the Server has no
     `data_dir` and refuses one the configuration names;
-  - [`tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  - [`tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
     `a_bucket_that_fails_startup_leaves_no_lease_behind`,
     `a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write`,
     `the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3`;

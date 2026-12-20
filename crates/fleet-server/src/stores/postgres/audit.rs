@@ -1,7 +1,7 @@
 //! The audit record on PostgreSQL, one hash chain per lease
 //! (SEC-audit-records-chained): the adapter
 //! behind [`AuditStore`], the opening and closing of chains that a lease's take and renewal do in
-//! their own transactions, and `server audit-verify --config`.
+//! their own transactions, and `server-ha audit-verify --config`.
 //!
 //! A chain is named by the instance id of the lease that opened it, a random UUID drawn with each
 //! lease. Its record and its first entry, `audit.chain_opened`, are written in the transaction that
@@ -123,7 +123,7 @@ impl PgAuditStore {
                         return Err(format!(
                             "the audit chain {chain} ends at entry {last} on a line this \
                              instance did not write there, so the database was restored or \
-                             changed behind it: run server audit-verify --config to see where \
+                             changed behind it: run server-ha audit-verify --config to see where \
                              the chain breaks, and restart this instance so that it writes into \
                              a chain of a new lease"
                         ));
@@ -331,7 +331,7 @@ fn now_ms() -> u64 {
 /// `files` is the end of the file record a Server on PostgreSQL kept under `data_dir/audit/`
 /// before its record moved into the database
 /// ([`Terms::archive`](super::lease::Terms::archive)): with no chain and no archive recorded yet,
-/// it is recorded as the archive here, as `server migrate-to-postgres` records one, and named as
+/// it is recorded as the archive here, as `server-ha migrate-to-postgres` records one, and named as
 /// the predecessor.
 pub(crate) async fn open_chain(
     transaction: &impl GenericClient,
@@ -478,7 +478,7 @@ pub(crate) async fn close_lapsed(
     }))
 }
 
-/// What `server audit-verify --config` found: a line for each chain and for the predecessor, and
+/// What `server-ha audit-verify --config` found: a line for each chain and for the predecessor, and
 /// whether anything failed.
 #[derive(Debug, Default)]
 pub struct Verified {
@@ -2267,7 +2267,7 @@ mod tests {
             .expect_err("entry 1 is chain_opened");
         assert!(
             err.contains("did not write there")
-                && err.contains("server audit-verify --config")
+                && err.contains("server-ha audit-verify --config")
                 && err.contains("restart this instance"),
             "{err}"
         );

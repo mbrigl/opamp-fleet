@@ -5,7 +5,7 @@
 //! within 2 seconds while the Agents of a killed Agent-plane instance reconnect
 //! (SRV-peer-is-host-or-certificate and its Enforcement).
 //!
-//! Each runs three `server` processes at the defaults, `max_connections` and `max_agents` raised
+//! Each runs three `server-ha` processes at the defaults, `max_connections` and `max_agents` raised
 //! for the fleet, on the database the `FLEET_TEST_POSTGRES_*` variables name, in a role and schema
 //! of the test's own, and on the bucket the `FLEET_TEST_S3_*` variables name. The three open both
 //! planes, except in the test of the planes on instances of their own: there they open the Agent
@@ -31,6 +31,7 @@
 //! instances' `RUST_LOG`.
 #![cfg(unix)]
 
+#[path = "../../fleet-server/tests/ports/mod.rs"]
 mod ports;
 
 use std::collections::{HashMap, HashSet};
@@ -623,7 +624,7 @@ impl Instance {
             ),
         )
         .expect("write server.toml");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_server"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(&config)
             .env(

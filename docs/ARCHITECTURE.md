@@ -327,8 +327,9 @@ Twelve crates in one workspace
   (`program`), so its program `server` is an entry alone.
 - **`fleet-server-ha`** — the program `server-ha`, the Server on PostgreSQL and S3 with several
   instances: an entry that calls the same start. It depends on `fleet-server`, and no crate depends
-  on it ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). For now it opens what `server`
-  opens, and the adapters are still in `fleet-server`.
+  on it ([SRV-ha-server-own-crate](adr/SRV-ha-server-own-crate.md)). `server` refuses a
+  configuration that names PostgreSQL or S3, and names this program. For now the adapters of both
+  are still in `fleet-server`.
 - **`fleet-agent`** — the Client in all its modes, the program `supervisor`, its command-line
   surface in `cli`.
 - **`fleet-tools`** — the operator tool, the one program `opamp-fleetctl`: its `package` commands

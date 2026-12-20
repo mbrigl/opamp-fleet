@@ -12,12 +12,13 @@
 //! skip. Beside them, a Server on PostgreSQL alone, its blobs in a data directory, takes its lease
 //! before it opens a listener (SRV-state-stores-contract-pair §23).
 //!
-//! The commands an operator runs against those stores run here as the binary: `server
-//! blobs-to-s3`, its arguments refused without a store, and `server audit-verify --config`. The
+//! The commands an operator runs against those stores run here as the binary: `server-ha
+//! blobs-to-s3`, its arguments refused without a store, and `server-ha audit-verify --config`. The
 //! Server's image runs read-only and with no volume where `FLEET_TEST_SERVER_IMAGE` names one, and
 //! that test skips, saying so, where none is named.
 #![cfg(unix)]
 
+#[path = "../../fleet-server/tests/ports/mod.rs"]
 mod ports;
 mod role;
 
@@ -219,7 +220,7 @@ fn a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write() {
     std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o555)).expect("chmod");
 
     let mut server = ServerUnderTest(
-        Command::new(env!("CARGO_BIN_EXE_server"))
+        Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(&config)
             .current_dir(root.path())
@@ -389,7 +390,7 @@ fn a_bucket_that_fails_startup_leaves_no_lease_behind() {
             ),
         )
         .expect("write server.toml");
-        let output = Command::new(env!("CARGO_BIN_EXE_server"))
+        let output = Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(&config)
             .current_dir(files.path())
@@ -453,7 +454,7 @@ fn an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions()
     )
     .expect("write server.toml");
     let mut server = ServerUnderTest(
-        Command::new(env!("CARGO_BIN_EXE_server"))
+        Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(&config)
             .current_dir(files.path())
@@ -561,7 +562,7 @@ fn an_instance_takes_its_lease_before_it_opens_a_listener() {
     );
 
     let mut server = ServerUnderTest(
-        Command::new(env!("CARGO_BIN_EXE_server"))
+        Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(&config)
             .current_dir(files.path())
@@ -652,7 +653,7 @@ impl OnePlane {
                 .expect("a port")
         };
         let mut server = ServerUnderTest(
-            Command::new(env!("CARGO_BIN_EXE_server"))
+            Command::new(env!("CARGO_BIN_EXE_server-ha"))
                 .arg("--config")
                 .arg(&config)
                 .current_dir(files)
@@ -870,7 +871,7 @@ fn an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task() 
     );
     // A second instance of the Agent plane on the same `server.toml` finds its address taken: its
     // start fails, naming the plane.
-    let output = Command::new(env!("CARGO_BIN_EXE_server"))
+    let output = Command::new(env!("CARGO_BIN_EXE_server-ha"))
         .arg("--config")
         .arg(started[1].1.path().join("server.toml"))
         .current_dir(started[1].1.path())
@@ -920,7 +921,7 @@ fn on_postgres_with_a_data_dir(role: &Role, files: &Path) -> (PathBuf, u16, Stri
 /// Starts the Server on `config` and waits until it serves.
 fn serving(config: &Path) -> ServerUnderTest {
     let mut server = ServerUnderTest(
-        Command::new(env!("CARGO_BIN_EXE_server"))
+        Command::new(env!("CARGO_BIN_EXE_server-ha"))
             .arg("--config")
             .arg(config)
             .current_dir(config.parent().expect("a directory"))
@@ -989,9 +990,9 @@ fn a_server_on_postgresql_locks_the_data_dir_of_its_blobs() {
     drop(serving(&config));
 }
 
-/// Runs the `server` binary with `args` in `dir`, no configuration named by the environment.
+/// Runs the `server-ha` binary with `args` in `dir`, no configuration named by the environment.
 fn command(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_server"))
+    let output = Command::new(env!("CARGO_BIN_EXE_server-ha"))
         .args(args)
         .current_dir(dir)
         .env_remove("FLEET_SERVER_CONFIG")
@@ -1005,7 +1006,7 @@ fn command(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
-/// `server blobs-to-s3` refuses an argument missing, unknown or given twice with its usage line,
+/// `server-ha blobs-to-s3` refuses an argument missing, unknown or given twice with its usage line,
 /// which names the arguments, and exit status 2; a configuration without a bucket, naming the
 /// keys to set, and a `--data-dir` that holds no `blobs/`, naming `--data-dir`, with status 1.
 /// No store is reached, so it runs everywhere.
@@ -1013,7 +1014,7 @@ fn command(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
 #[test]
 fn blobs_to_s3_names_a_missing_or_wrong_argument() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let usage = "server blobs-to-s3 --data-dir <data_dir> [--config <server.toml>]";
+    let usage = "server-ha blobs-to-s3 --data-dir <data_dir> [--config <server.toml>]";
     for args in [
         &["blobs-to-s3"][..],
         &["blobs-to-s3", "--data-dir"],
@@ -1068,11 +1069,10 @@ fn blobs_to_s3_names_a_missing_or_wrong_argument() {
     );
 }
 
-/// `server blobs-to-s3`, run as the operator runs it once every instance has stopped, uploads the
-/// artifact of an entry the Server on PostgreSQL kept in its data directory into the bucket and
-/// checks the bucket holds it; run again with the artifact neither in the data directory nor in
-/// the bucket, it exits non-zero naming the entry
-/// (SRV-state-stores-contract-pair §19).
+/// `server-ha blobs-to-s3`, run as the operator runs it once every instance has stopped, uploads
+/// the artifact of an entry the Server on PostgreSQL kept in its data directory into the bucket and
+/// checks the bucket holds it; run again with the artifact neither in the data directory nor in the
+/// bucket, it exits non-zero naming the entry (SRV-state-stores-contract-pair §19).
 // Verifies: SRV-state-stores-contract-pair
 #[test]
 fn blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it() {
@@ -1172,7 +1172,7 @@ fn blobs_to_s3_copies_an_entrys_artifact_into_the_bucket_and_checks_it() {
     );
 }
 
-/// `server audit-verify --config`, with no schema named, reads the record in the schema that is
+/// `server-ha audit-verify --config`, with no schema named, reads the record in the schema that is
 /// the role's default, where the Server wrote it: it lists the Server's chain and exits 0 while
 /// the record holds, and exits 1 naming the entry once a line is changed
 /// (SEC-audit-records-chained §8).

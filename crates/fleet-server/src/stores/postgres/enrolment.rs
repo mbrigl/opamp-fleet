@@ -1825,7 +1825,7 @@ mod tests {
             &through,
             Opening {
                 exclusive: crate::stores::postgres::Exclusive::Alone(
-                    "server migrate-to-postgres".to_string(),
+                    "server-ha migrate-to-postgres".to_string(),
                 ),
                 schema: Some(&test.schema),
                 migrations: None,

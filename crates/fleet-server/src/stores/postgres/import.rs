@@ -1,5 +1,5 @@
-//! `server migrate-to-postgres` (SRV-state-stores-contract-pair §27): an existing `data_dir` copied into
-//! PostgreSQL while the Server is stopped.
+//! `server-ha migrate-to-postgres` (SRV-state-stores-contract-pair §27): an existing `data_dir`
+//! copied into PostgreSQL while the Server is stopped.
 //!
 //! The database is checked first: it must hold none of the Server's tables, and nothing is created
 //! before it has been found so. Every record of the old `data_dir` is then read in place through
@@ -245,7 +245,7 @@ fn checked(
     let database = Database::open(
         config,
         Opening {
-            exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+            exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
             schema,
             migrations: None,
             ..Opening::default()
@@ -359,7 +359,7 @@ fn copy(from: &Path, target: Target<'_>, database: &Database) -> Result<Report, 
     Ok(report)
 }
 
-/// `server blobs-to-s3 --data-dir <data_dir>` (SRV-state-stores-contract-pair §19):
+/// `server-ha blobs-to-s3 --data-dir <data_dir>` (SRV-state-stores-contract-pair §19):
 /// the blobs of a Server already on PostgreSQL with the filesystem blob store, uploaded into
 /// the bucket `bucket` names. It runs while no instance holds a live lease, under the database's
 /// exclusive lock, and only reads `data_dir`; the database is read and not changed, its schema
@@ -404,7 +404,7 @@ pub(crate) fn blobs_to_s3_in(
     let database = Database::open(
         config,
         Opening {
-            exclusive: Exclusive::Alone("server blobs-to-s3".to_string()),
+            exclusive: Exclusive::Alone("server-ha blobs-to-s3".to_string()),
             schema,
             migrations: None,
             ..Opening::default()
@@ -1064,7 +1064,7 @@ mod tests {
             crate::stores::postgres::Database::open(
                 &second.config(),
                 Opening {
-                    exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                    exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                     schema: Some(&second.schema),
                     migrations: None,
                     ..Opening::default()
@@ -1079,11 +1079,11 @@ mod tests {
         clear(&store);
     }
 
-    /// `server blobs-to-s3` moves the blobs of a Server already on PostgreSQL with the filesystem
-    /// blob store: it refuses while an instance holds a live lease, uploads every blob a Package
-    /// entry references and nothing else, leaves the data directory as it was, and a Server on
-    /// PostgreSQL and S3 then opens every entry's blob; a second run uploads nothing. An entry whose
-    /// blob the bucket does not hold afterwards fails it, naming the entry
+    /// `server-ha blobs-to-s3` moves the blobs of a Server already on PostgreSQL with the
+    /// filesystem blob store: it refuses while an instance holds a live lease, uploads every blob a
+    /// Package entry references and nothing else, leaves the data directory as it was, and a Server
+    /// on PostgreSQL and S3 then opens every entry's blob; a second run uploads nothing. An entry
+    /// whose blob the bucket does not hold afterwards fails it, naming the entry
     /// (SRV-state-stores-contract-pair §19).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
@@ -1203,8 +1203,8 @@ mod tests {
         clear(&store);
     }
 
-    /// `server blobs-to-s3` holds the blob store's lock alone for its whole run: while it uploads,
-    /// no sweep has the lock, and with the lock held elsewhere it fails naming the lock
+    /// `server-ha blobs-to-s3` holds the blob store's lock alone for its whole run: while it
+    /// uploads, no sweep has the lock, and with the lock held elsewhere it fails naming the lock
     /// (SRV-state-stores-contract-pair §19).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
@@ -1354,7 +1354,7 @@ mod tests {
         let database = crate::stores::postgres::Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()
@@ -1533,7 +1533,7 @@ mod tests {
         let database = crate::stores::postgres::Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()

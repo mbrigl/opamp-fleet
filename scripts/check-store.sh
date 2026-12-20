@@ -102,14 +102,14 @@ fi
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 cargo test -p fleet-server --lib --locked "$filter" -- --nocapture 2>&1 | tee "$log"
-# Several Server instances on one database, each through its real listeners, and a Server on
-# PostgreSQL and S3 that keeps nothing on its disk: integration tests of their own, against the same
-# database, the latter with the bucket the FLEET_TEST_S3_* variables name too.
+# Several Server instances on one database, each through its real listeners, and `server-ha` on
+# PostgreSQL and S3 that keeps nothing on its disk: integration tests, against the same database,
+# the latter with the bucket the FLEET_TEST_S3_* variables name too.
 if [[ "$1" == "postgres" ]]; then
   cargo test -p fleet-server --locked --test instances -- --nocapture 2>&1 | tee -a "$log"
-  cargo test -p fleet-server --locked --test stateless_instance -- --nocapture 2>&1 | tee -a "$log"
-  # Both programs of the Server on one database. The whole crate, as its tests start `server`, which
-  # Cargo builds for them as an example, and a run of one target builds none.
+  # `server-ha` on the stores, without a disk and from its image among them. The whole crate, as
+  # its tests start `server`, which Cargo builds for them as an example, and a run of one target
+  # builds none.
   cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee -a "$log"
   if grep -q "skipped: no S3 store" "$log"; then
     echo "the test of a Server on PostgreSQL and S3 was skipped: name a bucket too" >&2

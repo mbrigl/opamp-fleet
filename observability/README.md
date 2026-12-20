@@ -150,8 +150,8 @@ curl --aws-sigv4 aws:amz:us-east-1:s3 --user fleet-dev:fleet-dev-secret -X PUT \
   -H "x-amz-content-sha256: $(printf '' | sha256sum | cut -d' ' -f1)" http://127.0.0.1:9100/fleet
 ```
 
-Then point the Server at it with `[blobs] store = "s3"` and a `[blobs.s3]` section naming that
-endpoint, `bucket = "fleet"`, a `region`, `access_key_id = "fleet-dev"` and a
+Then point the program `server-ha` at it with `[blobs] store = "s3"` and a `[blobs.s3]` section
+naming that endpoint, `bucket = "fleet"`, a `region`, `access_key_id = "fleet-dev"` and a
 `secret_access_key_file` holding the secret, mode `0600`. The same settings run the S3 store's
 tests: `FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9100 FLEET_TEST_S3_BUCKET=fleet
 FLEET_TEST_S3_ACCESS_KEY_ID=fleet-dev FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE=<file> cargo test -p
@@ -160,18 +160,17 @@ fleet-server s3::`.
 ### The database
 
 The stack carries PostgreSQL for a development Server that keeps its records in a database
-([SRV-state-stores-contract-pair](../docs/adr/SRV-state-stores-contract-pair.md)).
-It is published on
-port 5432 and forwarded onto the Dev Container's loopback like the Collector, so `127.0.0.1:5432` is
-the same database on the host and in the container. The image creates the database and the role
-`fleet`, password `fleet`, on its first start; the Server creates its own tables. Point the Server
-at it with `[database] store = "postgres"` and a `[database.postgres]` section naming
+([SRV-state-stores-contract-pair](../docs/adr/SRV-state-stores-contract-pair.md)). It is published
+on port 5432 and forwarded onto the Dev Container's loopback like the Collector, so `127.0.0.1:5432`
+is the same database on the host and in the container. The image creates the database and the role
+`fleet`, password `fleet`, on its first start; the Server creates its own tables. Point the program
+`server-ha` at it with `[database] store = "postgres"` and a `[database.postgres]` section naming
 `host = "127.0.0.1"`, `dbname = "fleet"`, `user = "fleet"`, `tls = false` — plaintext, which the
 loopback alone allows — and a `password_file` holding `fleet`, mode `0600`. The same settings run
 the PostgreSQL store's tests: `FLEET_TEST_POSTGRES_HOST=127.0.0.1 FLEET_TEST_POSTGRES_PORT=5432
 FLEET_TEST_POSTGRES_DBNAME=fleet FLEET_TEST_POSTGRES_USER=fleet
-FLEET_TEST_POSTGRES_PASSWORD_FILE=<file> cargo test -p fleet-server postgres::`; each test works
-in a schema of its own and drops it. `FLEET_TEST_POSTGRES_CA_FILE` runs them over TLS against a
+FLEET_TEST_POSTGRES_PASSWORD_FILE=<file> cargo test -p fleet-server postgres::`; each test works in
+a schema of its own and drops it. `FLEET_TEST_POSTGRES_CA_FILE` runs them over TLS against a
 database whose certificate that root signs.
 
 ## Pointing this Server's Agents at it

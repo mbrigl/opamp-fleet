@@ -1052,7 +1052,7 @@ Further tests carry `Verifies: SEC-audit-records-chained` (clauses 1 to 17):
 - [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
   `every_mutating_operation_of_the_document_names_its_503`.
 -
-  [`crates/fleet-server/tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  [`crates/fleet-server-ha/tests/stateless_instance.rs`](../../crates/fleet-server-ha/tests/stateless_instance.rs):
   `audit_verify_with_no_schema_named_reads_the_default_and_fails_where_the_record_does_not_hold`.
 
 These tests also carry `Verifies: Q-2`. Each holds a bound on what a flood of refusals, a silent

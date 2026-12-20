@@ -12,8 +12,10 @@ from there takes the current release as every later update does. A Client that s
 starts on the new version without a probation, and no rollback follows if it fails. Take every
 such host to 0.8.11 with the parts below, and from there to this release.
 
-The page has four parts:
+The page has five parts:
 
+- [A Server on PostgreSQL or S3](#a-server-on-postgresql-or-s3): it exchanges its program or its
+  image on the way to this release.
 - [From 0.8.10 to 0.8.11](#from-0810-to-0811): the one step a fleet takes before its Server
   runs 0.8.11.
 - [From 0.8.8 to 0.8.9](#from-088-to-089): what an operator notices on a fleet that runs 0.8.8,
@@ -31,6 +33,39 @@ behaviour.
 A fleet that holds [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) rolls its Server back
 only after it takes the ML-DSA server CA out of every host's `server-ca.pem`. A Server rolled back
 first serves the classical chain alone, and cuts off every host that holds that CA.
+
+## A Server on PostgreSQL or S3
+
+**From 0.8.15 on, PostgreSQL, S3 and several instances are in a program of their own, `server-ha`.**
+`server` keeps its state in files alone. A Server on files updates as ever, and this part does not
+concern it.
+
+It concerns a Server whose `server.toml` or environment has `[database] store = "postgres"` or
+`[blobs] store = "s3"`:
+
+1. **Exchange the image** `ghcr.io/mbrigl/opamp-fleet-server` for
+   `ghcr.io/mbrigl/opamp-fleet-server-ha` in the step that updates the version, with the digest the
+   release notes name for it ([In a container](server.md#in-a-container)). Where a script or an
+   orchestrator names the entrypoint, it is `/usr/local/bin/server-ha`. For a program built from a
+   checkout, build `server-ha` from `fleet-server-ha`.
+2. **Change nothing else.** `server-ha` reads the same `server.toml`, the same environment, the same
+   database, bucket and `data_dir`. Several instances are replaced one at a time, as in every
+   [rolling update](server.md#a-rolling-update).
+3. **Change the scripts that run the Server's commands** on those stores: `migrate-to-postgres`,
+   `blobs-to-s3` and `audit-verify --config` are `server-ha`'s.
+
+The new `server` started on such a configuration serves nothing and changes nothing. It exits with
+status 1 and one line that names the key and the program to start:
+
+```console
+$ server --config /etc/opamp-fleet/server.toml
+/etc/opamp-fleet/server.toml: [database] store = "postgres" needs the program server-ha — this one
+keeps its state in files under data_dir alone. Start server-ha instead: it reads this configuration
+and keeps the data. To keep the state in files, remove the key
+```
+
+To go back to an earlier release, exchange the image again: the one program of 0.8.14 and earlier
+has both.
 
 ## From 0.8.10 to 0.8.11
 

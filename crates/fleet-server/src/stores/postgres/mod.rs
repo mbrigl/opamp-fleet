@@ -83,7 +83,7 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 /// writes every Agent it assigns in one transaction.
 pub(crate) const PER_RECORD: Duration = Duration::from_millis(20);
 
-/// What the copy of `server migrate-to-postgres` may take: the whole of an old `data_dir` in one
+/// What the copy of `server-ha migrate-to-postgres` may take: the whole of an old `data_dir` in one
 /// transaction, while no Server runs.
 pub(crate) const IMPORT_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
@@ -204,8 +204,8 @@ pub struct Opening<'a> {
     /// by side start each version as.
     #[doc(hidden)]
     pub release: &'static str,
-    /// The migrations applied as this release's schema, or `None` to touch nothing: what `server
-    /// migrate-to-postgres`, `server blobs-to-s3` and `server audit-verify` connect for.
+    /// The migrations applied as this release's schema, or `None` to touch nothing: what `server-ha
+    /// migrate-to-postgres`, `server-ha blobs-to-s3` and `server audit-verify` connect for.
     #[doc(hidden)]
     pub migrations: Option<&'static [schema::Migration]>,
     /// What one call may take: what the tests of a database that stops answering shorten.
@@ -589,7 +589,7 @@ impl Database {
 
 impl Database {
     /// Holds [`BLOB_LOCK`] alone on a connection of its own until the hold is dropped, which
-    /// closes the connection: what a sweep, a staging cleanup and `server blobs-to-s3` hold,
+    /// closes the connection: what a sweep, a staging cleanup and `server-ha blobs-to-s3` hold,
     /// waiting up to [`SWEEP_WAIT`] for it. An upload takes it shared in its entry's transaction
     /// instead. The hold's connection runs on this database's runtime, so the lock is let go,
     /// too, once the database is dropped: the caller keeps it for as long as it holds.
@@ -711,7 +711,7 @@ impl Database {
 pub(crate) fn blob_lock_refused(error: tokio_postgres::Error) -> String {
     format!(
         "{BLOB_LOCK_NAME} is not to be had — another instance sweeps the blobs or records an \
-         upload, or `server blobs-to-s3` runs: {}",
+         upload, or `server-ha blobs-to-s3` runs: {}",
         sql(error)
     )
 }
@@ -918,13 +918,13 @@ pub(crate) const EXCLUSIVE_LOCK: &str =
 /// holds it alone (SRV-state-stores-contract-pair §22).
 const HELD_ALONE_BEFORE_MIGRATING: &str = "another Server holds the database alone — a Server of \
      0.7.1 or earlier, an instance that keeps its blobs as files ([blobs] store = \"fs\") or a CA \
-     key in a file ([client_ca] key_file, [enrolment] bootstrap_ca_key_file), or a `server \
-     migrate-to-postgres` or `server blobs-to-s3` still running; stop the instance, or let the \
+     key in a file ([client_ca] key_file, [enrolment] bootstrap_ca_key_file), or a `server-ha \
+     migrate-to-postgres` or `server-ha blobs-to-s3` still running; stop the instance, or let the \
      command finish, before this one starts, which changed nothing in the database";
 
 /// The lock of the blob store (SRV-state-stores-contract-pair §14), by the key
 /// its schema gives it: a sweep or a staging cleanup holds it alone, an upload shared in the
-/// transaction that checks its blob and writes its entry, and `server blobs-to-s3` alone for its
+/// transaction that checks its blob and writes its entry, and `server-ha blobs-to-s3` alone for its
 /// run.
 pub(crate) const BLOB_LOCK: &str =
     "hashtextextended('opamp-fleet-server-blobs:' || coalesce(current_schema(), ''), 0)";
@@ -1995,7 +1995,7 @@ mod tests {
             let err = Database::open(
                 &named,
                 Opening {
-                    exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                    exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                     migrations: None,
                     ..Opening::default()
                 },
@@ -2044,7 +2044,7 @@ mod tests {
         let err = Database::open(
             &gone,
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 migrations: None,
                 ..Opening::default()
             },
@@ -2093,7 +2093,7 @@ mod tests {
         let err = Database::open(
             &silent,
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 migrations: None,
                 // timed: the bound of a call, not a wait
                 bound: Duration::from_millis(500),
@@ -2231,7 +2231,7 @@ mod tests {
         Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()
@@ -2246,7 +2246,7 @@ mod tests {
         let database = Database::open(
             &through,
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 bound,
@@ -2363,7 +2363,7 @@ mod tests {
             let err = Database::open(
                 &named,
                 Opening {
-                    exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                    exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                     migrations: None,
                     // timed: the bound of a call, not a wait
                     bound: Duration::from_secs(5),
@@ -2516,7 +2516,7 @@ mod tests {
             let database = Database::open(
                 &test.config(),
                 Opening {
-                    exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                    exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                     schema: Some(&test.schema),
                     migrations: None,
                     ..Opening::default()
@@ -2594,7 +2594,7 @@ mod tests {
             let database = Database::open(
                 &test.config(),
                 Opening {
-                    exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                    exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                     schema: Some(&test.schema),
                     migrations: None,
                     ..Opening::default()
@@ -2634,7 +2634,7 @@ mod tests {
         let database = Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()
@@ -2696,7 +2696,7 @@ mod tests {
         let release_before = Database::open(
             &test.config(),
             Opening {
-                exclusive: Exclusive::Alone("server migrate-to-postgres".to_string()),
+                exclusive: Exclusive::Alone("server-ha migrate-to-postgres".to_string()),
                 schema: Some(&test.schema),
                 migrations: None,
                 ..Opening::default()
@@ -2717,7 +2717,7 @@ mod tests {
         .map(|_| ())
         .expect_err("held alone");
         assert!(err.contains("holds the database alone"), "{err}");
-        assert!(err.contains("server blobs-to-s3"), "{err}");
+        assert!(err.contains("server-ha blobs-to-s3"), "{err}");
         assert!(err.contains("before this one starts"), "{err}");
         assert!(
             err.contains(&format!("database {}", test.config.dbname)),

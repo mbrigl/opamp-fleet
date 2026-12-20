@@ -144,7 +144,7 @@ pub(crate) fn is_empty(root: &Path) -> Result<bool, String> {
 /// Opens the data directory of a Server whose records live in PostgreSQL and whose blobs are files
 /// (SRV-state-stores-contract-pair §1): it holds `blobs/`, and nothing else but `server.lock` and
 /// `audit/`, the record of files kept before the record moved into the database, which stays as its
-/// archive and is not created. A path of the filesystem layout fails naming it and `server
+/// archive and is not created. A path of the filesystem layout fails naming it and `server-ha
 /// migrate-to-postgres` — those records would otherwise be silently left behind.
 ///
 /// # Errors
@@ -159,7 +159,7 @@ pub fn open_data_dir_beside_database(root: &Path) -> Result<(), String> {
         if DIRECTORIES.contains(&name.as_str()) || FILES.contains(&name.as_str()) {
             return Err(format!(
                 "{} is a record of the filesystem store, and [database] store = \"postgres\" — \
-                 copy the records into the database with `server migrate-to-postgres --from \
+                 copy the records into the database with `server-ha migrate-to-postgres --from \
                  <data_dir> --data-dir <new>` and start the Server on the new data_dir",
                 path.display()
             ));
@@ -176,7 +176,7 @@ thread_local! {
 
 /// Runs `read` with this thread's filesystem adapters reading in place and changing nothing: a
 /// missing directory is read as empty rather than created, no mode is set, a temporary file a crash
-/// left is passed over rather than removed, and every write fails. What `server
+/// left is passed over rather than removed, and every write fails. What `server-ha
 /// migrate-to-postgres` reads the old `data_dir` with, so that nothing in it changes and no record
 /// is copied elsewhere to be read (SRV-state-stores-contract-pair §27).
 pub(crate) fn reading_only<T>(read: impl FnOnce() -> T) -> T {
@@ -529,7 +529,7 @@ mod tests {
 
     /// With the records in PostgreSQL and the blobs as files, `data_dir` holds `blobs/`, and
     /// `audit/` only where an older Server left it as the archive; a record of the filesystem
-    /// store found there fails the open naming it and `server migrate-to-postgres`, and anything
+    /// store found there fails the open naming it and `server-ha migrate-to-postgres`, and anything
     /// else fails as a stray entry.
     /// Verifies: SRV-state-stores-contract-pair, PKG-versions-high-water-mark-floor
     #[test]
@@ -572,7 +572,7 @@ mod tests {
             }
             let error = open_data_dir_beside_database(&root).expect_err("a record in files");
             assert!(error.contains(record), "{error}");
-            assert!(error.contains("server migrate-to-postgres"), "{error}");
+            assert!(error.contains("server-ha migrate-to-postgres"), "{error}");
             if path.is_dir() {
                 std::fs::remove_dir(&path).expect("clean");
             } else {

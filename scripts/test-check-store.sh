@@ -134,8 +134,6 @@ expect pass "a PostgreSQL and an S3 endpoint that answer" postgres "" \
 
 ran "with PostgreSQL the library's tests run" "test -p fleet-server --lib --locked"
 ran "with PostgreSQL the tests of several instances run" "test -p fleet-server --locked --test instances"
-ran "with PostgreSQL the test of a Server without a disk runs" \
-  "test -p fleet-server --locked --test stateless_instance"
 ran "with PostgreSQL the tests of fleet-server-ha run whole" "test -p fleet-server-ha --locked -- --nocapture"
 
 fresh

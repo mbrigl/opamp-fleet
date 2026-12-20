@@ -1,15 +1,16 @@
-//! `server` and `server-ha` are one Server (SRV-ha-server-own-crate §4), on the real programs: each
-//! serves what the other left, `server-ha` takes a lease on PostgreSQL, and every command answers
-//! alike. Cargo builds `server` here as an example of this crate, from the one source of
-//! `fleet-server`, since a crate's tests see only its own programs. A run of one
-//! target alone (`--test`) builds no example, so run the crate's tests whole.
+//! `server` and `server-ha` are one Server on files (SRV-ha-server-own-crate §4), on the real
+//! programs: each serves what the other left, and every command they share answers alike.
+//! `server-ha` alone takes a lease on PostgreSQL and copies a data directory into a shared store
+//! (§5); what `server` answers there is tested in its crate. Cargo builds `server` here as an
+//! example of this crate, from the one source of `fleet-server`, since a crate's tests see only its
+//! own programs. A run of one target alone (`--test`) builds no example, so run the crate's tests
+//! whole.
 //!
-//! The test on PostgreSQL skips, saying so, where no database is named.
+//! The tests on PostgreSQL skip, saying so, where no database is named.
 #![cfg(unix)]
 
 #[path = "../../fleet-server/tests/ports/mod.rs"]
 mod ports;
-#[path = "../../fleet-server/tests/role/mod.rs"]
 mod role;
 
 use std::collections::BTreeMap;
@@ -214,13 +215,18 @@ async fn read(client: &reqwest::Client, operator: u16) -> String {
     all
 }
 
-/// `server`, `server-ha` and `server` again on one configuration: each serves both planes, with
-/// every Agent and Configuration the ones before it left. What each logged.
-fn take_turns(config: &Path, agent: u16, operator: u16, client: &reqwest::Client) -> Vec<String> {
+/// The programs `turns` names, one after the other on one configuration: each serves both planes,
+/// with every Agent and Configuration the ones before it left. What each logged.
+fn take_turns(
+    turns: &[&str],
+    config: &Path,
+    agent: u16,
+    operator: u16,
+    client: &reqwest::Client,
+) -> Vec<String> {
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
-    let turns = [("server", 1u8), ("server-ha", 2), ("server", 3)];
     let mut logs = Vec::new();
-    for (name, turn) in turns {
+    for (name, turn) in turns.iter().zip(1u8..) {
         let serving = Serving::start(name, config);
         runtime.block_on(write(
             client,
@@ -247,14 +253,15 @@ fn each_program_serves_the_data_dir_the_other_left() {
     let dir = tempfile::tempdir().expect("tempdir");
     let pki = Pki::new(dir.path());
     let (config, agent, operator) = configured(dir.path(), "");
-    take_turns(&config, agent, operator, &pki.client());
+    let turns = ["server", "server-ha", "server"];
+    take_turns(&turns, &config, agent, operator, &pki.client());
 }
 
-/// On PostgreSQL `server-ha` takes a lease, serves what `server` left there and gives the lease
-/// back, and `server` after it; the commands on the database answer alike.
+/// On PostgreSQL `server-ha` takes a lease, serves what an instance before it left there and gives
+/// the lease back; `audit-verify --config` then finds the record whole.
 /// Verifies: SRV-ha-server-own-crate
 #[test]
-fn both_programs_serve_one_database_under_a_lease() {
+fn server_ha_serves_a_database_under_a_lease() {
     let Some(role) = Role::named() else { return };
     let dir = tempfile::tempdir().expect("tempdir");
     let pki = Pki::new(dir.path());
@@ -263,45 +270,49 @@ fn both_programs_serve_one_database_under_a_lease() {
         role.section(dir.path())
     );
     let (config, agent, operator) = configured(dir.path(), &stores);
-    for log in take_turns(&config, agent, operator, &pki.client()) {
+    for log in take_turns(&["server-ha"; 2], &config, agent, operator, &pki.client()) {
         assert!(log.contains("took a lease"), "{log}");
         assert!(log.contains("released the lease"), "{log}");
     }
     assert_eq!(role.count("leases"), 0, "every lease is given back");
 
-    let config = config.display().to_string();
-    let verified = alike(dir.path(), &["audit-verify", "--config", &config], None);
+    let verified = program("server-ha")
+        .args(["audit-verify", "--config"])
+        .arg(&config)
+        .output()
+        .expect("run");
     assert_eq!(verified.status.code(), Some(0), "{verified:?}");
 }
 
-/// `migrate-to-postgres` copies a `data_dir` into a database of its own alike.
+/// `server-ha migrate-to-postgres` copies the `data_dir` a `server` left into a database.
 /// Verifies: SRV-ha-server-own-crate
 #[test]
-fn both_programs_copy_a_data_dir_into_postgresql_alike() {
-    let mut copied = Vec::new();
-    for name in PROGRAMS {
-        let Some(role) = Role::named() else { return };
-        let dir = tempfile::tempdir().expect("tempdir");
-        Pki::new(dir.path());
-        let (files, _, _) = configured(dir.path(), "");
-        Serving::start("server", &files).stop();
-        let stores = format!(
-            "[database]\nstore = \"postgres\"\n{}",
-            role.section(dir.path())
-        );
-        let (config, _, _) = configured(dir.path(), &stores);
-        let output = program(name)
-            .current_dir(dir.path())
-            .args(["migrate-to-postgres", "--from", "data", "--data-dir", "new"])
-            .arg("--config")
-            .arg(&config)
-            .output()
-            .expect("run");
-        assert!(output.status.success(), "{name}: {output:?}");
-        let files: Vec<PathBuf> = tree(&dir.path().join("new")).into_keys().collect();
-        copied.push((text(&output.stdout), files, role.count("audit_chains")));
-    }
-    assert_eq!(copied[0], copied[1]);
+fn server_ha_copies_the_data_dir_of_a_server_into_postgresql() {
+    let Some(role) = Role::named() else { return };
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pki = Pki::new(dir.path());
+    let (files, agent, operator) = configured(dir.path(), "");
+    take_turns(&["server"], &files, agent, operator, &pki.client());
+    let stores = format!(
+        "[database]\nstore = \"postgres\"\n{}",
+        role.section(dir.path())
+    );
+    let (config, _, _) = configured(dir.path(), &stores);
+    let output = program("server-ha")
+        .current_dir(dir.path())
+        .args(["migrate-to-postgres", "--from", "data", "--data-dir", "new"])
+        .arg("--config")
+        .arg(&config)
+        .output()
+        .expect("run");
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        text(&output.stdout).contains("copied into the database"),
+        "{output:?}"
+    );
+    assert!(dir.path().join("new/blobs").is_dir(), "{output:?}");
+    assert_eq!(role.count("agents"), 1, "the Agent that reported");
+    assert_eq!(role.count("configurations"), 1, "the Configuration saved");
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -366,18 +377,25 @@ fn alike(dir: &Path, args: &[&str], input: Option<&str>) -> Output {
             (&ha.0.stderr, &server.0.stderr),
         ] {
             let (ha, server) = (text(ha), text(server));
-            let named = if server.starts_with("Usage: ") || args == ["--version"] {
+            let named = if args == ["--version"] || args.starts_with(&["audit-verify", "--config"])
+            {
                 server.replace("server ", "server-ha ")
             } else {
                 server
             };
+            if let Some(shared) = named.strip_prefix("Usage: ") {
+                // What `server-ha` has beyond `server` follows what both have.
+                let shared = format!("Usage: {}", shared.replace("server ", "server-ha "));
+                assert!(ha.starts_with(shared.trim_end()), "{args:?}: {ha}");
+                continue;
+            }
             assert_eq!(ha, named, "{args:?}");
         }
     }
     server.0
 }
 
-/// Every command with what it needs and without, and the two the programs share no store for here.
+/// Every command both programs have, with what it needs and without.
 /// Verifies: SRV-ha-server-own-crate
 #[test]
 fn every_command_answers_alike() {
@@ -413,7 +431,7 @@ fn every_command_answers_alike() {
     let hashed = alike(dir, &["hash-credential", "--basic"], Some("s3cret\n"));
     assert!(hashed.status.success(), "{hashed:?}");
 
-    let fails: [(i32, &[&str]); 15] = [
+    let fails: [(i32, &[&str]); 11] = [
         (2, &["--help"]),
         (2, &["--config"]),
         (2, &["hash-credential"]),
@@ -428,17 +446,186 @@ fn every_command_answers_alike() {
         (1, &["audit-verify", "data/audit", "--audit-key", "ca.pem"]),
         (2, &["pki"]),
         (2, &["migrate", "--config-dir", "old"]),
-        (2, &["migrate-to-postgres"]),
-        (
-            1,
-            &["migrate-to-postgres", "--from", "data", "--data-dir", "out"],
-        ),
-        (2, &["blobs-to-s3"]),
-        (1, &["blobs-to-s3", "--data-dir", "data"]),
     ];
     for (code, args) in fails {
         let output = alike(dir, args, None);
         assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
         assert!(!output.stderr.is_empty(), "{args:?}");
     }
+}
+
+/// The usage of `server-ha` lists its commands on the shared stores, and each of them refuses a
+/// call without its arguments and a configuration without the store. What it refuses beside the
+/// filesystem store it refuses without the name of a program.
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn server_ha_answers_for_the_shared_stores_itself() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = dir.path();
+    Pki::new(dir);
+    configured(dir, "");
+    let run = |args: &[&str]| {
+        let output = program("server-ha")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .expect("run");
+        (output.status.code(), text(&output.stderr))
+    };
+    let (_, usage) = run(&["--help"]);
+    for command in [
+        "migrate-to-postgres",
+        "blobs-to-s3",
+        "audit-verify --config",
+    ] {
+        assert!(usage.contains(&format!("server-ha {command}")), "{usage}");
+    }
+    let copy = ["migrate-to-postgres", "--from", "data", "--data-dir", "out"];
+    for (code, args) in [
+        (2, &["migrate-to-postgres"][..]),
+        (1, &copy),
+        (2, &["blobs-to-s3"]),
+        (1, &["blobs-to-s3", "--data-dir", "data"]),
+    ] {
+        let (status, stderr) = run(args);
+        assert_eq!(status, Some(code), "{args:?}: {stderr}");
+    }
+    for (key, stores) in [
+        ("lease_secs", "[database]\nlease_secs = 30\n"),
+        ("retain_days", "[audit]\nretain_days = 30\n"),
+        (
+            "[database.postgres]",
+            "[database.postgres]\nhost = \"127.0.0.1\"\n",
+        ),
+    ] {
+        configured(dir, stores);
+        let (status, stderr) = run(&[]);
+        assert_eq!(status, Some(1), "{key}: {stderr}");
+        assert!(!stderr.contains("server-ha"), "{key}: {stderr}");
+    }
+}
+
+/// A configuration on a PostgreSQL nothing answers for, its password file under `dir`.
+fn unreachable_database(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt as _;
+    let password = dir.join("database-password");
+    std::fs::write(&password, "secret").expect("password");
+    std::fs::set_permissions(&password, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    format!(
+        "[tls]\ncert_file = \"cert.pem\"\nkey_file = \"key.pem\"\nclient_ca_file = \"ca.pem\"\n\
+         [database]\nstore = \"postgres\"\n[database.postgres]\nhost = \"127.0.0.1\"\nport = 1\n\
+         dbname = \"fleet\"\nuser = \"fleet\"\npassword_file = {password:?}\ntls = false\n"
+    )
+}
+
+/// The sections that put the artifacts into a bucket nothing answers for.
+const UNREACHABLE_BUCKET: &str = "[blobs]\nstore = \"s3\"\n[blobs.s3]\n\
+                                  endpoint = \"http://127.0.0.1:1\"\nbucket = \"fleet\"\n\
+                                  region = \"us-east-1\"\n";
+
+/// Beside a running Server each copy into a shared store that reads its data directory or writes it
+/// fails and changes nothing there. No store is reached. A command that reads is refused by the
+/// lock. One that writes already finds the directory not empty; that it takes the lock is decided
+/// on an empty one, by `a_copy_that_fails_leaves_the_database_without_the_servers_tables`.
+/// Verifies: SRV-one-server-per-data-dir
+#[test]
+fn the_copies_into_a_shared_store_fail_beside_a_running_server() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = dir.path();
+    Pki::new(dir);
+    let (config, _, _) = configured(dir, "");
+    let data = dir.join("data");
+    let files = unreachable_database(dir);
+    let on_files = dir.join("postgres.toml");
+    std::fs::write(&on_files, &files).expect("write");
+    let on_bucket = dir.join("bucket.toml");
+    std::fs::write(&on_bucket, format!("{files}{UNREACHABLE_BUCKET}")).expect("write");
+    let old = dir.join("old");
+    std::fs::create_dir(&old).expect("old");
+    let new = dir.join("new");
+    let from_to = |from: &Path, to: &Path| {
+        program("server-ha")
+            .arg("migrate-to-postgres")
+            .arg("--from")
+            .arg(from)
+            .arg("--data-dir")
+            .arg(to)
+            .arg("--config")
+            .arg(&on_files)
+            .output()
+            .expect("run")
+    };
+
+    let _running = Serving::start("server", &config);
+    let before = tree(&data);
+
+    for reads in [
+        from_to(&data, &new),
+        program("server-ha")
+            .arg("blobs-to-s3")
+            .arg("--data-dir")
+            .arg(&data)
+            .arg("--config")
+            .arg(&on_bucket)
+            .output()
+            .expect("run"),
+    ] {
+        assert_eq!(reads.status.code(), Some(1), "{reads:?}");
+        assert!(
+            text(&reads.stderr).contains("held by another process"),
+            "{reads:?}"
+        );
+    }
+    let writes = from_to(&old, &data);
+    assert_eq!(writes.status.code(), Some(1), "{writes:?}");
+    assert!(
+        text(&writes.stderr).contains(&data.display().to_string()),
+        "{writes:?}"
+    );
+    assert_eq!(tree(&data), before, "a command changed the directory");
+
+    // A directory without `server.lock` is read without one, and left without one.
+    let unreachable = from_to(&old, &new);
+    assert!(
+        text(&unreachable.stderr).contains("127.0.0.1:1"),
+        "{unreachable:?}"
+    );
+    assert_eq!(tree(&old), BTreeMap::new());
+}
+
+/// `server-ha migrate-to-postgres` takes no `--data-dir` when the configuration names S3, as a
+/// Server on PostgreSQL and S3 keeps nothing on its disk, and refuses one before it reaches the
+/// database or the bucket, naming the flag; with the filesystem blob store a call without it is a
+/// usage error (SRV-state-stores-contract-pair §27).
+/// Verifies: SRV-state-stores-contract-pair
+#[test]
+fn migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let database = unreachable_database(dir.path());
+    let from = dir.path().join("fleet-data");
+    std::fs::create_dir(&from).expect("from");
+    let run = |config: &str, data_dir: Option<&str>| {
+        let path = dir.path().join("server.toml");
+        std::fs::write(&path, config).expect("server.toml");
+        let mut command = program("server-ha");
+        command
+            .arg("migrate-to-postgres")
+            .arg("--from")
+            .arg(&from)
+            .arg("--config")
+            .arg(&path);
+        if let Some(data_dir) = data_dir {
+            command.arg("--data-dir").arg(dir.path().join(data_dir));
+        }
+        command.output().expect("run server-ha")
+    };
+
+    let refused = run(&format!("{database}{UNREACHABLE_BUCKET}"), Some("new"));
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(stderr.starts_with("--data-dir: "), "{stderr}");
+    assert!(!dir.path().join("new").exists(), "nothing is created");
+
+    let usage = run(&database, None);
+    assert_eq!(usage.status.code(), Some(2), "{usage:?}");
 }
