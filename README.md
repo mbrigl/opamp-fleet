@@ -100,7 +100,7 @@ The release builds of the Client and the Server run only when the program or a c
 changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the
 check itself or a library it sources checks the whole workspace, and so does a run on `main` or
 without a merge base. The first line of the run names the affected crates. CI checks the whole
-workspace and builds both programs on every pull request
+workspace and builds all programs on every pull request
 ([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 
 - **Build:** `cargo build --workspace`

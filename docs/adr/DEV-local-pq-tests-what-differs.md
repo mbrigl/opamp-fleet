@@ -281,7 +281,7 @@ and outside every crate; the first line of clause 9; and that `ci.yml` runs it w
 `--changed`.
 
 `scripts/check-all.sh` and a job of the `checks.yml` workflow run both self-tests, as
-[NUC-checks-are-bash §5](NUC-checks-are-bash.md) asks. CI runs the whole workspace and both release
+[NUC-checks-are-bash §5](NUC-checks-are-bash.md) asks. CI runs the whole workspace and all release
 builds on every pull request.
 
 **Not mechanically decidable:** the review judges whether a test or a release build reads a file
