@@ -4126,8 +4126,8 @@ mod tests {
         }
         let at = |file: &str| dir.join(file).display().to_string();
         let fill = |text: &str| {
-            text.replace("ML", &at("ml.pem"))
-                .replace("MK", &at("ml-key.pem"))
+            text.replace("\"ML\"", &format!("{:?}", at("ml.pem")))
+                .replace("\"MK\"", &format!("{:?}", at("ml-key.pem")))
         };
         let toml = format!(
             "[tls]\ncert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = \"ca.pem\"\n{}\
@@ -4154,6 +4154,18 @@ mod tests {
         );
         let config = load_ml_dsa("", "validity_days = 90\n").expect("90 days");
         assert_eq!(config.client_ca.expect("[client_ca]").validity_days, 90);
+    }
+
+    /// A directory whose name holds a placeholder of `write_ml_dsa`, as a random name may, leaves
+    /// the paths in the file whole.
+    #[test]
+    fn the_ml_dsa_fixture_names_its_files_in_any_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let named = dir.path().join("MLMK");
+        std::fs::create_dir(&named).expect("directory");
+        let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
+        let loaded = ServerConfig::load(&write_ml_dsa(&named, pair, pair));
+        assert!(loaded.is_ok(), "{:?}", loaded.err());
     }
 
     /// The bound is one constant of its own: it cites Q-7 and is written out, not taken from the
