@@ -329,8 +329,9 @@ or transfer:
 - enable **secret scanning with push protection**, the only mechanical backstop behind the secrets
   rule ([`AGENTS.md` §7](AGENTS.md#7-secrets)), which is otherwise carried by review alone;
 - enable **private vulnerability reporting** (see [`SECURITY.md`](SECURITY.md)).
-- after the first release that pushes the Server's image, set the package
-  **`opamp-fleet-server`** on `ghcr.io` to **public** and linked to this repository: a package a
+- after the first release that pushes each Server image, set the packages
+  **`opamp-fleet-server`** and **`opamp-fleet-server-ha`** on `ghcr.io` to **public** and linked to
+  this repository: a package a
   workflow publishes for the first time is private, and operators pull the image without an account
   ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
 

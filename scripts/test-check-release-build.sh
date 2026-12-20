@@ -2,7 +2,7 @@
 #
 # Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
 #
-# Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates
+# Each case runs a copy of the check in a throwaway git repository: a workspace of eleven crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
 # receives to a file and answers the query of the workspace's graph with a fixed resolve, the graph
 # of this repository's crates: without development dependencies when asked without them, where
@@ -37,7 +37,7 @@ repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
-members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-agent fleet-tools)
+members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -73,6 +73,8 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
   for d in fleet-core fleet-unpack hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  echo "0fleet-server-ha v0.8.11 (@ROOT@/crates/fleet-server-ha)"
+  echo "1fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
   for d in fleet-core hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
@@ -188,6 +190,11 @@ fleet-server|fleet-unpack|builds
 fleet-server|hivevm-tls|builds
 fleet-server|fleet-agent|skips
 fleet-server|fleet-tools|skips
+fleet-server|fleet-server-ha|skips
+fleet-server-ha|fleet-server-ha|builds
+fleet-server-ha|fleet-server|builds
+fleet-server-ha|hivevm-tls|builds
+fleet-server-ha|fleet-agent|skips
 TABLE
 
 # A file outside every crate that a program compiles in changes it; a document changes nothing.
@@ -199,7 +206,7 @@ builds "a file fleet-agent compiles in" fleet-agent
 check "a file fleet-agent compiles in: the first line names fleet-agent" \
   test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-agent, as fleet-agent changed; CI builds every program."
 branch docs/a.md
-for program in fleet-agent fleet-server; do
+for program in fleet-agent fleet-server fleet-server-ha; do
   release --changed "$program"
   check "a document alone, $program: the check passes" test "$RC" -eq 0
   skips "a document alone" "$program"
@@ -244,6 +251,9 @@ check "--changed with another package exits 2" test "$RC" -eq 2
 # The ci.yml workflow runs the check without --changed, so CI builds every program.
 wf="$ROOT/.github/workflows/ci.yml"
 check "ci.yml runs scripts/check-release-build.sh" grep -qE 'run:[[:space:]]+bash scripts/check-release-build\.sh ' "$wf"
+for program in fleet-agent fleet-server fleet-server-ha; do
+  check "ci.yml builds $program" grep -qF -- "package: $program, " "$wf"
+done
 check "ci.yml never runs scripts/check-release-build.sh with --changed" \
   test "$(grep -cE 'check-release-build\.sh.*--changed' "$wf")" -eq 0
 
@@ -262,12 +272,12 @@ g "$runner" add -A
 g "$runner" commit -q -m init
 g "$runner" switch -q -c feature
 out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" --changed 2>&1)"
-for program in fleet-agent fleet-server; do
+for program in fleet-agent fleet-server fleet-server-ha; do
   check "the runner in changed mode passes --changed for $program" \
     grep -qE "RAN scripts/check-release-build\.sh --changed $program\$" <<< "$out"
 done
 out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
-for program in fleet-agent fleet-server; do
+for program in fleet-agent fleet-server fleet-server-ha; do
   check "the runner without --changed builds $program without it" \
     grep -qE "RAN scripts/check-release-build\.sh $program\$" <<< "$out"
 done

@@ -1,9 +1,9 @@
 name: CI
 
 # Release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
-# Linux build against glibc 2.28 that hosts receive — and of the Server on Linux only (docs/SPECIFICATION.md),
-# on the stack of DEV-ten-crates-drivers-apart. The Client checked and tested on Windows and macOS,
-# and the stores' tests against a real store, are jobs of checks.yml, required checks like the
+# Linux build against glibc 2.28 that hosts receive — and of both Servers on Linux only
+# (docs/SPECIFICATION.md), on the stack of DEV-ten-crates-drivers-apart. The Client checked and
+# tested on Windows and macOS, and the stores' tests against a real store, are jobs of checks.yml, required checks like the
 # rest of it. The commands MUST match README.md →
 # "Build, Test & Run", the single source of truth.
 
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  # The Client ships on Linux, macOS, and Windows; the Server on Linux only.
+  # The Client ships on Linux, macOS, and Windows; the two Servers on Linux only.
   release-build:
     name: release (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -28,6 +28,7 @@ jobs:
           - { name: client-windows, os: windows-latest, package: fleet-agent, binary: target/release/supervisor.exe }
           - { name: client-macos, os: macos-latest, package: fleet-agent, binary: target/release/supervisor }
           - { name: server-linux, os: ubuntu-latest, package: fleet-server, binary: target/release/server }
+          - { name: server-ha-linux, os: ubuntu-latest, package: fleet-server-ha, binary: target/release/server-ha }
     steps:
       - uses: actions/checkout@v7
         with:

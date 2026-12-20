@@ -359,6 +359,7 @@ run "Client on its platform" scripts/check-client-platform.sh
 run "Release build check self-test" scripts/test-check-release-build.sh
 run "Release build of the Client" scripts/check-release-build.sh ${rust_mode[@]+"${rust_mode[@]}"} fleet-agent
 run "Release build of the Server" scripts/check-release-build.sh ${rust_mode[@]+"${rust_mode[@]}"} fleet-server
+run "Release build of the HA Server" scripts/check-release-build.sh ${rust_mode[@]+"${rust_mode[@]}"} fleet-server-ha
 run "Glibc floor check self-test" scripts/test-check-glibc-floor.sh
 run "Glibc floor of the Client" scripts/check-glibc-floor.sh
 run "Supply chain" scripts/check-deny.sh

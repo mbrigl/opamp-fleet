@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
 # Builds one shipped program in its release profile: the 'release-build' job of
-# .github/workflows/ci.yml runs it for the Client on Linux, Windows, and macOS and for the Server
-# on Linux, the platforms each ships on (docs/SPECIFICATION.md). It shows on every pull request
-# that a release would build; the release itself builds in .github/workflows/release.yml. It builds
-# with the post-quantum feature, as the release does (SEC-post-quantum-hybrid §29); the default
-# build is scripts/check-rust.sh's.
-# scripts/check-all.sh runs it for both programs on the local platform.
+# .github/workflows/ci.yml runs it for the Client on Linux, Windows, and macOS and for both Servers
+# on Linux, the platforms each ships on (docs/SPECIFICATION.md). It shows on every pull request that
+# a release would build; the release itself builds in .github/workflows/release.yml. It builds with
+# the post-quantum feature, as the release does (SEC-post-quantum-hybrid §29); the default build is
+# scripts/check-rust.sh's.
+# scripts/check-all.sh runs it for each of them on the local platform.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, it builds the program
 # only when the program's crate changed, or a workspace crate the program depends on by a normal or
@@ -23,7 +23,8 @@
 # Needs the Rust toolchain of rust-toolchain.toml.
 #
 # Usage:
-#     scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server
+#     scripts/check-release-build.sh [--root <dir>] [--changed] \
+#         fleet-agent|fleet-server|fleet-server-ha
 # Exit code 0 when the build succeeds, 2 on a wrong argument or a root that is no directory.
 
 set -euo pipefail
@@ -32,7 +33,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
 # A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
 # unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
-usage="scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server"
+usage="scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server|fleet-server-ha"
 # The script by its absolute path, read in changed mode after enter_root changes the directory.
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
@@ -45,8 +46,8 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 ${ARGS[@]+"${ARGS[@]}"}
 
 case "${1:-}" in
-  fleet-agent | fleet-server) ;;
-  *) echo "check-release-build.sh: name fleet-agent or fleet-server — usage: $usage" >&2; exit 2 ;;
+  fleet-agent | fleet-server | fleet-server-ha) ;;
+  *) echo "check-release-build.sh: name fleet-agent, fleet-server or fleet-server-ha — usage: $usage" >&2; exit 2 ;;
 esac
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 

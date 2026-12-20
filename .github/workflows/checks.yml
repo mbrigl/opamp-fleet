@@ -763,18 +763,21 @@ jobs:
           exit 1
       - name: Write the secret key file
         run: (umask 077 && printf '%s' fleet-ci-secret > "$RUNNER_TEMP/s3-secret")
-      # The image of packaging/container/Containerfile, around the binary of the tests' own
-      # profile, for the test that runs it read-only and with no volume (SRV-state-stores-contract-pair §1). Its
-      # debug information is stripped, so the image stays small. It stays in the runner's Docker;
-      # nothing is pushed.
-      - name: Build the Server's image
+      # Both images of packaging/container/Containerfile, around the binary of the tests' own
+      # profile. The tests run the Server's read-only and with no volume
+      # (SRV-state-stores-contract-pair §1). The debug information is stripped, so the images stay
+      # small. They stay in the runner's Docker; nothing is pushed.
+      - name: Build the Servers' images
         run: |
           set -euo pipefail
-          cargo build -p fleet-server --bin server --locked
+          cargo build -p fleet-server -p fleet-server-ha --bin server --bin server-ha --locked
           mkdir -p "$RUNNER_TEMP/image"
-          strip -o "$RUNNER_TEMP/image/server-linux-amd64" target/debug/server
-          docker build --file packaging/container/Containerfile --tag opamp-fleet-server:ci \
-            "$RUNNER_TEMP/image"
+          for program in server server-ha; do
+            strip -o "$RUNNER_TEMP/image/$program-linux-amd64" "target/debug/$program"
+            docker build --file packaging/container/Containerfile --target "$program" \
+              --tag "opamp-fleet-$program:ci" "$RUNNER_TEMP/image"
+            docker run --rm "opamp-fleet-$program:ci" --version
+          done
       - name: Test against PostgreSQL
         # Over TLS against the CA above; each test works in a schema of its own
         # (SRV-state-stores-contract-pair §25). Skipped is not passed: the database is named, so every PostgreSQL
