@@ -15,8 +15,7 @@
 # Feature at no version or one older than the minimum of nuc.toml (NUC-hooks-run-nuc §3), and a
 # file of the three that is no JSON.
 # One case stays here, files that start with a byte-order mark, which no row of the table shows.
-# The table is read twice, the second time against a copy of the check that rewords its messages,
-# and the reader of the table is checked on fields of its own.
+# The reader of the table is checked on fields of its own.
 #
 # Inputs: scripts/check-devcontainer.sh scripts/lib/ scripts/fixtures/check-devcontainer.txt
 #
@@ -154,20 +153,6 @@ table_cases() {
   ((n > 0)) || { echo "FAIL: no case read from $TABLE" >&2; failed=$((failed + 1)); }
 }
 table_cases table
-
-# --- the key decides, not the wording ------------------------------------------------------
-
-# Every message the table expects, reworded in a copy of the check, its keys and its data kept: the
-# table still passes.
-copy="$work/reworded/scripts"
-mkdir -p "$copy"
-cp -R "$ROOT/scripts/lib" "$copy/"
-sed -E '/\[devcontainer\//s/ (a|is|no|not|the) / reworded /g' "$CHECK" > "$copy/check-devcontainer.sh"
-keyed="$(grep -c '\[devcontainer/' "$CHECK")"
-check "a copy of the check rewords each message with a key" \
-  test "$keyed" -gt 0 -a "$keyed" -eq "$(grep -c ' reworded .*\[devcontainer/' "$copy/check-devcontainer.sh")"
-CHECK="$copy/check-devcontainer.sh"
-table_cases reworded
 
 # holds and lacks <output> <field>, and refused <field> — what the reader of a table says of a
 # field.

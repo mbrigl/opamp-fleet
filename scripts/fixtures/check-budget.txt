@@ -29,6 +29,7 @@
 
 pass | budget/check:passed | every item on its line | template; file AGENTS.md 3; file .agents/skills/a/SKILL.md 4; file .agents/skills/a/ref.md 2; adr docs/adr/NUC:x.md 5; line 3 AGENTS.md; line 6 .agents/skills/a/; line 5 docs/adr/NUC:x.md
 pass | budget/check:passed | an ADR counts only its Decision and Enforcement, without their headings | template; adr docs/adr/NUC:x.md 2; line 2 docs/adr/NUC:x.md
+pass | budget/check:passed | a line of a Decision that ends in the text of a heading is counted | template; text docs/adr/NUC:x.md # t\n\n## Decision\n\na ## Decision\nb ## Enforcement\n; line 6 docs/adr/NUC:x.md
 pass | budget/check:passed | a comment and a blank line of the list are skipped | template; line # a comment; line ; file AGENTS.md 1; line 1 AGENTS.md
 pass | budget/check:passed | a file of a skill that is no Markdown is not counted | template; file .agents/skills/a/SKILL.md 2; file .agents/skills/a/remap.sh 9; line 2 .agents/skills/a/
 pass | budget/check:passed | a correction of an ADR carries its raised line, as one commit of ADRs only does | template; adr docs/adr/NUC:x.md 4; line 4 docs/adr/NUC:x.md
@@ -45,6 +46,9 @@ fail | budget/list:missing @ .agents/skills/b/ | a skill without a line | templa
 fail | budget/list:missing @ docs/adr/NUC:y.md | a NUC ADR without a line | template; adr docs/adr/NUC:y.md 1
 fail | budget/list:gone @ scripts/budget.txt @ docs/adr/NUC:z.md | a line that names no item | template; line 4 docs/adr/NUC:z.md
 fail | budget/list:malformed @ 3 | a line without an item | template; line 3
+fail | budget/list:malformed @ scripts/budget.txt:3 | a malformed line is named by its number, comments and blank lines counted | template; line # a comment; line ; line 3
+fail | budget/list:malformed @ scripts/budget.txt:1 | a line whose count is no number | template; file AGENTS.md 3; line x3 AGENTS.md
+fail | budget/list:malformed @ scripts/budget.txt:1 | a line with a word after its item | template; file AGENTS.md 3; line 3 AGENTS.md x
 fail | budget/list:absent | no list | template; nolist
 
 # --- a word is a run of bytes between ASCII white space, in each locale the self-test reads

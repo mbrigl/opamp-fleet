@@ -9,8 +9,9 @@ name: Checks
 #
 # The checks job runs the list. On a pull request that changes a path under scripts/,
 # .agents/skills/, or .githooks/, and on main, it runs every self-test; on any other pull request a
-# self-test by its inputs (NUC-checks-are-bash §6). It shows all each check and sensor printed, with
-# --verbose, for the reviewer. The checks that build the product are skipped there, and the runner
+# self-test by its inputs. A self-test that repeats the others runs by its inputs on every pull
+# request (NUC-checks-are-bash §6). It shows all each check and sensor printed, with --verbose, for
+# the reviewer. The checks that build the product are skipped there, and the runner
 # says so: each runs in a job of its own by its label, with '--only', on the platform and beside
 # the store it needs. Those jobs are the ones below, and those of ci.yml, audit.yml, fuzz.yml,
 # interop.yml, service-smoke.yml and g20.yml.
@@ -85,8 +86,8 @@ jobs:
           fetch-depth: 0
       - name: Install nuc, which the git hooks hand their work to
         env:
-          NUC_VERSION: 0.6.0
-          NUC_SHA256: b2864bb139870132254d7ad9286c29c84f04aa590f75f27ebce288eddc2cdcfa
+          NUC_VERSION: 0.7.0
+          NUC_SHA256: 28835ddba2304d3bd0022f3a8fac67c093fa13506bd51c480f54b0e1d02def59
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nuc"

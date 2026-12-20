@@ -12,6 +12,9 @@ implementer first weighs a design that closes the set instead of listing it. It 
 design to the human where it changes a decision
 ([NUC-decisions-are-proposed-then-accepted §3](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
 
+A further round reads the fixes, but for those that
+[NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md) exempts.
+
 How a fix is committed depends on the branch:
 
 - On a `feat/` branch and on a `ticket/` branch that integrates on one, a fix of one commit is
@@ -60,6 +63,5 @@ branch adds the tokens of each gathered hand-off to its own, and gives `tokens -
 of them does.
 
 ```bash
-nuc measure --finding | awk '/^tokens [0-9]+ \(/ { gsub(/[(),]/,"")
-  printf "tokens %d + %d cached\n",$4+$10+$12,$7; f=1 } END { if (!f) print "tokens -" }'
+{ nuc measure --split 2>/dev/null || echo "tokens -"; } | head -n 1
 ```

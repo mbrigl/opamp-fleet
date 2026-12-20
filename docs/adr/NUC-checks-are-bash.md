@@ -26,7 +26,7 @@ hooks and CI run them from one list, but for the scripts of clause 7.
 1. **Scripts.** The template ships every check and sensor as a bash script under `scripts/`. A
    script must need nothing beyond bash 4.4 or later, git, coreutils, grep, sed, awk, find, and
    tar. The shell lint may also need ShellCheck.
-2. **Self-test.** Each script runs after its own self-test, which runs it on fixture repositories.
+2. **Self-test.** Each script has its own self-test, which runs it on fixture repositories.
 3. **Hooks.** The git hooks under `.githooks/` are the pinned shims of `nuc`, and what a hook
    itself needs is decided by [NUC-hooks-run-nuc](NUC-hooks-run-nuc.md). A hook runs the checks by
    `nuc gate`, which reads the list of `scripts/check-all.sh` and runs the scripts of clause 1.
@@ -48,8 +48,9 @@ hooks and CI run them from one list, but for the scripts of clause 7.
      `# Inputs:` line names a changed path.
    - `nuc gate` may leave to CI the self-test of a script whose work `nuc` does itself.
    - CI must run every self-test on `main`, and on a pull request that changes a path under
-     `scripts/`, `.agents/skills/`, or `.githooks/`. On any other pull request it may run as
-     `--changed` does.
+     `scripts/`, `.agents/skills/`, or `.githooks/`. On any other pull request it may run a
+     self-test as `--changed` does. It may run a self-test that runs the other self-tests again
+     as `--changed` does on every pull request.
 7. **On instruction.** Three kinds of script run only on a human's instruction, never in
    `scripts/check-all.sh` or CI:
    - a sensor that reads what only the host holds, which may need the host's CLI, signed in as
@@ -129,7 +130,7 @@ The catalogue has no entry for the binary, and choosing it needs an ADR that nar
   binding a take-up carries to it.
 - Negative: a pull request that changes no script, skill, or hook runs a self-test by its
   `# Inputs:` line, which no check holds. One that names too little lets a red self-test show
-  first on `main`.
+  first on `main`, and so does a fixture that only the self-test repeating the others breaks.
 - Follow-ups: whether the checks move to a binary in CI too.
 
 ## Enforcement
@@ -155,7 +156,7 @@ The self-tests of these checks cite this ADR.
 **Not mechanically decidable:** the review holds these judgements:
 
 - whether a script needs a further tool (clause 1);
-- whether a script runs after its self-test (clause 2);
+- whether a script has its self-test (clause 2);
 - whether an ADR of the project stands behind the rules of a check its `nuc.toml` turns on
   (clauses 3 and 8);
 - whether a sensor's header says what it counts, and whether it never fails on that (clause 4);

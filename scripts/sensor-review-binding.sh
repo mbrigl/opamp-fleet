@@ -30,9 +30,13 @@
 # docs/adr/ is listed too. Its Status, Date, and Deciders lines are not its text here: the flip to
 # accepted, which moves the date, may land with the implementation, and the Deciders line is the
 # human's record of who decided, not the decision. The index under docs/adr/ goes with its ADRs
-# either way. The commits of the exceptions the rules name, a normalization and the template
-# repository's correction of its own ADRs, are listed like any other, and the human reads them as
-# such.
+# either way.
+#
+# The template repository's correction of its own ADRs with their lines of scripts/budget.txt is
+# not listed: the tree holds TEMPLATE-SETUP.md, and each ADR whose text the commit changes is a
+# NUC- ADR, accepted before the commit and after it. The other commits the rules except, such a
+# correction together with the text that cites the ADR and a normalization, are listed like any
+# other, and the human reads them as such.
 #
 # Pure bash + git. Usage:
 #     scripts/sensor-review-binding.sh [--root <dir>] [base [head]]
@@ -76,12 +80,34 @@ adr_text() {
   '
 }
 
+# is_correction <commit> <ADR file...> — whether the commit is the template's correction of these
+# ADRs, accepted before it and after, with no other path than their lines of the budget.
+is_correction() {
+  local c="$1" ids="" f at
+  shift
+  git cat-file -e "$c:TEMPLATE-SETUP.md" 2>/dev/null || return 1
+  for f in "$@"; do
+    [[ "$f" == docs/adr/NUC-* ]] || return 1
+    for at in "$c~1" "$c"; do
+      [[ "$(adr_field_line <(git show "$at:$f" 2>/dev/null) Status)" == *🟢* ]] || return 1
+    done
+    adr_key_of "$f"
+    ids+="${ids:+|}$ADR_ID"
+  done
+  git diff-tree -r --no-commit-id -p -U0 --no-color "$c" -- scripts/budget.txt \
+    | awk -v theirs="^[-+][0-9]+ docs/adr/($ids)[.]md\$" '
+      /^@@ / { hunk = 1; next }
+      hunk && $0 !~ theirs { other = 1 }
+      END { exit other }'
+}
+
 mixed=()
 while IFS= read -r c; do
   mapfile -t texts < <(adr_text "$c")
   ((${#texts[@]})) || continue
   mapfile -t others < <(git diff-tree -r --root --no-commit-id --name-only "$c" -- . ':(exclude)docs/adr/')
   ((${#others[@]})) || continue
+  [[ "${others[*]}" == scripts/budget.txt ]] && is_correction "$c" "${texts[@]}" && continue
   more=""
   ((${#others[@]} > 3)) && more=" and $((${#others[@]} - 3)) more"
   mixed+=("$(git log -1 --format='%h %s' "$c"): changes the text of ${texts[*]} together with ${others[*]:0:3}$more")

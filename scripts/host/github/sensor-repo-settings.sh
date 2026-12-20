@@ -57,7 +57,7 @@ finding() { findings+=("$1"); }
 # the check runs of a matrix job, '<job> (<values>)', one per line.
 # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
 mapfile -t expected < <(sed -n '/required-checks begin/,/required-checks end/p' "$ROOT/CONTRIBUTING.md" 2>/dev/null \
-  | grep -oE '`[a-z][a-z0-9-]*( \([^`()]+\))?`' | tr -d '`' | sort -u)
+  | grep -oE '`[A-Za-z_][A-Za-z0-9_-]*( \([^`()]+\))?`' | tr -d '`' | sort -u)
 
 # 1. The rules in effect on main, one line per rule of every ruleset, fields split by a tab:
 # 'pull_request <methods> <code owners>', 'strict <true|false>' and one 'check <name>' per

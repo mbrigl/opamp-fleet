@@ -11,7 +11,9 @@
 # changes files, and the newest of several. Others cover a merge on the branch and main taken up
 # by one, and a base that does not resolve. The cases after them commit ADRs and code together
 # and apart: the text of an ADR with other paths is listed, its Status, Date, and Deciders lines
-# and the index are not, inside a merged branch too.
+# and the index are not, inside a merged branch too. The last ones hold the template's correction
+# of its own accepted ADRs with their lines of the budget, which is not listed, and what it is
+# not: one with any other change, of a proposed ADR, or in a derived project.
 #
 # Verifies: NUC-checks-are-bash
 # Inputs: scripts/sensor-review-binding.sh scripts/lib/
@@ -373,6 +375,93 @@ expect 0 "a hand-off commit at the head still lists the mixed commit" "$d" \
   "mixed on the topic: changes the text"
 expect 0 "a hand-off commit at the head counts the mixed commits in its headline" "$d" \
   "which covers the 2 commits since $(g "$d" rev-parse --short base); 2 findings below."
+
+# --- the template's correction of its own ADRs -----------------------------------------------
+
+# The identifiers of the fixture's NUC- ADRs, assembled so that check-docs.sh reads no reference.
+NUC_ONE="NUC""-rule-one" NUC_TWO="NUC""-rule-two"
+
+# template_repo <name> — the repository of adr_repo as the template's: TEMPLATE-SETUP.md, two
+# accepted NUC- ADRs, their lines of the budget, and a guide that cites the first.
+template_repo() {
+  local dir id
+  dir="$(adr_repo "$1")"
+  mkdir -p "$dir/scripts"
+  echo "# Template setup" > "$dir/TEMPLATE-SETUP.md"
+  for id in "$NUC_ONE" "$NUC_TWO"; do
+    printf '# %s: A rule\n\n- **Status:** 🟢 accepted\n\n## Decision\n\n1. One.\n' "$id" > "$dir/docs/adr/$id.md"
+  done
+  printf '10 AGENTS.md\n20 docs/adr/%s.md\n30 docs/adr/%s.md\n' "$NUC_ONE" "$NUC_TWO" > "$dir/scripts/budget.txt"
+  printf '# Guide\n\nAs %s §1 says, it is one.\n' "$NUC_ONE" > "$dir/GUIDE.md"
+  commit_all "$dir" "the template"
+  g "$dir" tag -f base > /dev/null
+  echo "$dir"
+}
+
+# correct <dir> — correct the first NUC- ADR and its line of the budget, uncommitted.
+correct() {
+  swap "$1/docs/adr/$NUC_ONE.md" 's/^1\. One\./1. One and more./'
+  swap "$1/scripts/budget.txt" "s|^20 |22 |"
+}
+
+d="$(template_repo correction)"
+correct "$d"
+commit_all "$d" "correct the rule"
+reject "the template's correction of its ADR with its line of the budget is not listed" "$d" "mixing ADR text"
+
+d="$(template_repo correction-cited)"
+correct "$d"
+swap "$d/GUIDE.md" "s/^As $NUC_ONE §1 says,/As $NUC_ONE §1 now says,/"
+commit_all "$d" "correct the rule and the text that cites it"
+expect 0 "the template's correction with the text that cites it is listed, for the human to read" "$d" \
+  "together with GUIDE.md scripts/budget.txt"
+
+d="$(template_repo correction-proposed)"
+swap "$d/docs/adr/$NUC_ONE.md" 's/🟢 accepted/🟡 proposed/'
+commit_all "$d" "the rule is only proposed"
+g "$d" tag -f base > /dev/null
+correct "$d"
+commit_all "$d" "revise the proposal"
+expect 0 "a revision of a proposed ADR with its line of the budget is listed" "$d" "together with scripts/budget.txt"
+swap "$d/docs/adr/$NUC_ONE.md" 's/🟡 proposed/🟢 accepted/; s/^1\. One and more\./1. One./'
+swap "$d/scripts/budget.txt" "s|^22 |20 |"
+commit_all "$d" "revise and accept"
+expect 0 "a flip to accepted that also changes the text is listed" "$d" "revise and accept: changes the text"
+
+d="$(template_repo correction-budget)"
+correct "$d"
+swap "$d/scripts/budget.txt" "s|^30 |33 |"
+commit_all "$d" "correct the rule and raise another"
+expect 0 "a correction with the budget line of another ADR is listed" "$d" "together with scripts/budget.txt"
+
+d="$(template_repo correction-new-adr)"
+correct "$d"
+printf '# Three\n' > "$d/docs/adr/$NUC_ONE-b.md"
+commit_all "$d" "correct a rule and propose one"
+expect 0 "a correction in a commit with a new ADR is listed" "$d" "together with scripts/budget.txt"
+
+d="$(template_repo correction-delete)"
+g "$d" rm -q "docs/adr/$NUC_ONE.md"
+swap "$d/scripts/budget.txt" "/^20 /d"
+commit_all "$d" "drop the rule"
+expect 0 "the template dropping an ADR with its line of the budget is listed" "$d" "together with scripts/budget.txt"
+
+d="$(template_repo correction-project)"
+swap "$d/docs/adr/FIX-rule-one.md" 's/🟡 proposed/🟢 accepted/'
+commit_all "$d" "accept the project's rule"
+g "$d" tag -f base > /dev/null
+correct "$d"
+echo "More." >> "$d/docs/adr/FIX-rule-one.md"
+commit_all "$d" "correct a rule and a project ADR"
+expect 0 "a correction in a commit with a project ADR's text is listed" "$d" "together with scripts/budget.txt"
+
+d="$(template_repo correction-derived)"
+g "$d" rm -q TEMPLATE-SETUP.md
+g "$d" commit -q -m "the setup is done"
+g "$d" tag -f base > /dev/null
+correct "$d"
+commit_all "$d" "a project changes a rule of the base"
+expect 0 "the same commit in a derived project is listed" "$d" "together with scripts/budget.txt"
 
 d="$(repo bad-base)"
 report "a base that does not resolve" "$d" 2 "does not resolve to a commit" "" no-such-ref

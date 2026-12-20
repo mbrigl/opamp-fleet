@@ -22,8 +22,10 @@
 #      with a matrix reports one check run per entry, so CONTRIBUTING.md names it by those,
 #      '<job> (<values>)', and never by its bare name. A step counts as running a script only on
 #      a line 'run: bash scripts/<name>.sh': a script named in a block scalar ('run: |') or on a
-#      folded continuation line is not seen. The rule docs/check-lists of scripts/check-docs.sh
-#      holds the local runner to the scripts under scripts/.
+#      folded continuation line is not seen. A job is seen only where its name stands without
+#      quotes, indented by two spaces, with nothing but a comment after the colon. The rule
+#      docs/check-lists of scripts/check-docs.sh holds the local runner to the scripts under
+#      scripts/.
 #   github/template-identity
 #      Setup done: once TEMPLATE-SETUP.md is gone, .github/CODEOWNERS has an active rule and no
 #      longer its TODO (step 1 of the setup), and the issue template
@@ -108,8 +110,11 @@ check_check_lists() {  # github/check-lists
     _contains "$rel" "${not_gate[@]}" && is_gate=0
     while IFS= read -r line; do
       [[ "$line" == "jobs:"* ]] && { in_jobs=1; continue; }
+      # Another key of the top level ends the jobs: 'on:' may stand below them.
+      [[ "$line" =~ ^[^[:space:]#] ]] && in_jobs=0
       ((in_jobs)) || continue
-      if [[ "$line" =~ ^\ \ ([a-z][a-z0-9-]*):[[:space:]]*$ ]]; then
+      # A job's name as GitHub allows it: letters, digits, '-', and '_', no digit or '-' first.
+      if [[ "$line" =~ ^\ \ ([A-Za-z_][A-Za-z0-9_-]*):([[:space:]]+#.*|[[:space:]]*)$ ]]; then
         job_done
         job="${BASH_REMATCH[1]}"
         job_runner=0
@@ -173,7 +178,7 @@ check_check_lists() {  # github/check-lists
     # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
     while IFS= read -r name; do
       readme_names+=("$name")
-    done < <(grep -oE '`[a-z][a-z0-9-]*( \([^`()]+\))?`' <<< "$line" | tr -d '`')
+    done < <(grep -oE '`[A-Za-z_][A-Za-z0-9_-]*( \([^`()]+\))?`' <<< "$line" | tr -d '`')
   done < "$readme"
   if ((${#readme_names[@]} == 0)); then
     add_error "CONTRIBUTING.md: no job names between the 'required-checks' markers — the required status checks are unverifiable [github/check-lists:unnamed]"

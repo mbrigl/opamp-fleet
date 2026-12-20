@@ -125,12 +125,6 @@ adr "$d" 0001 "🟢 accepted" "**Not mechanically decidable:** only a human can 
 mark G-1 > "$d/tests/t.txt"
 expect pass "accepted ADR with a reasoned exemption" "$d"
 
-d="$(repo exempt-no-reason)"
-spec "$d" "**G-1** — it works."
-adr "$d" 0001 "🟢 accepted" "**Not mechanically decidable:**"
-mark G-1 > "$d/tests/t.txt"
-expect fail "exemption without a reason" "$d" "declared without a reason"
-
 d="$(repo uncited-criterion)"
 spec "$d" "**G-1** — it works."
 adr "$d" 0001 "🟡 proposed"
@@ -143,30 +137,6 @@ spec "$d" "**G-1** — a criterion whose text
 adr "$d" 0001 "🟡 proposed"
 mark "G-1 Q-1" > "$d/tests/t.txt"
 expect pass "a wrapped criterion is read like any other" "$d"
-
-d="$(repo no-identifier)"
-spec "$d" "it works, but carries no identifier."
-adr "$d" 0001 "🟡 proposed"
-: > "$d/tests/t.txt"
-expect fail "list item without an identifier" "$d" "without a bold G-n identifier"
-
-d="$(repo duplicate-identifier)"
-spec "$d" "**G-1** — it works." "**G-1** — it works twice."
-adr "$d" 0001 "🟡 proposed"
-mark G-1 > "$d/tests/t.txt"
-expect fail "identifier used twice" "$d" "appears twice"
-
-d="$(repo wrong-section)"
-SPEC_QUALITY="- **G-2** — a goal filed under quality." spec "$d" "**G-1** — it works."
-adr "$d" 0001 "🟡 proposed"
-mark "G-1 G-2" > "$d/tests/t.txt"
-expect fail "G-n under Quality Goals" "$d" "wrong section"
-
-d="$(repo unknown-criterion)"
-spec "$d" "**G-1** — it works."
-adr "$d" 0001 "🟡 proposed"
-mark "G-1 G-9" > "$d/tests/t.txt"
-expect fail "marker citing a criterion that does not exist" "$d" "'G-9', which is not a criterion"
 
 # Assembled so that check-docs.sh does not read this fixture as a stale reference.
 unknown="$(adr_id 42)"

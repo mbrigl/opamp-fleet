@@ -84,6 +84,10 @@ through merged pull requests.
      review saw.
    - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
      base needs a review of the whole branch.
+   - A fix made after the last review needs no further review in two cases. The hand-off must name
+     the commit of each such fix and its case.
+     - A test decides the fix. The test was seen to fail before the fix and to pass after it.
+     - The fix takes the wording the reviewer handed back.
    - A change with green checks gets a light review when it touches only these paths:
      - the host's issue templates;
      - documents under `docs/`, except `docs/plan/` and the set of
@@ -186,4 +190,5 @@ It never fails.
   (clause 5);
 - a bypass under clause 6;
 - clause 7 beyond the repository settings;
-- whether a change took the light review rightly (clause 8).
+- whether a change took the light review rightly, and whether a fix that no further review read is
+  one of the two cases (clause 8).

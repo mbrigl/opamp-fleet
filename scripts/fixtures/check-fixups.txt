@@ -36,6 +36,7 @@ pass | history/check:none | an empty branch to go into is no pull request | "" b
 
 # --- a pull request into main --------------------------------------------------------------------
 pass | history/check:passed | a pull request into main without a fixup | main base HEAD | base; branch fix/x; commit work; commit more work
+pass | history/check:passed @ 2 | the commits of the pull request are counted | main base HEAD | commit before; base; branch fix/x; commit work; commit more work
 fail | history/fixups:fixup @ rework | a pull request into main that carries a fixup | main base HEAD | base; branch fix/x; commit work; commit fixup! rework
 fail | history/fixups:fixup @ rework | a pull request into main that carries a squash | main base HEAD | base; branch fix/x; commit work; commit squash! rework
 fail | history/fixups:fixup @ rework | a pull request into main that carries an amend | main base HEAD | base; branch fix/x; commit work; commit amend! rework

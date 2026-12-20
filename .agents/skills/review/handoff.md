@@ -13,6 +13,7 @@ What the change does, and why.
 ## Proof
 
 - Tests: the tests that decide the criteria, by name; each new one as seen to fail, or as a pin
+  with the edit to the code that makes it fail
 - Tests changed: each existing test changed or removed, with its reason, or none
 - Checks: the result of scripts/check-all.sh and the sensors the toolchain ADR names
 - Demo: a command and its output, where a test cannot show it
@@ -35,4 +36,5 @@ What the change does, and why.
 
 ## Review
 
-Who reviewed, the findings on both axes, and what was fixed.
+Who reviewed, the findings on both axes, what was fixed, and each fix no further round read, by its
+commit and the reason.

@@ -53,12 +53,20 @@ fail | hooks/pin:unlisted @ pre-commit | a hook the list does not pin | unpin pr
 fail | hooks/pin:missing @ .githooks/reference-transaction | a hook the list pins and the tree lacks | rm .githooks/reference-transaction
 fail | hooks/pin:release @ .githooks/nuc.blobs | a list without a release | unrelease
 fail | hooks/pin:entry @ .githooks/nuc.blobs @ 1234 | a line the list cannot read | append .githooks/nuc.blobs pre-push 1234
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ 1234 @ pre-push | a hook pinned by a word that is no blob | append .githooks/nuc.blobs 1234 pre-push
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ pre-push @ extra | a pin with a word after its hook | pin pre-push pre-push extra
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ v9.9.9 | a version behind another word than 'release' | append .githooks/nuc.blobs releases v9.9.9
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ xv9.9.9 | a release that is no 'v<X.Y.Z>' | append .githooks/nuc.blobs release xv9.9.9
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ docs/prose-width | a rule of the list that is no hook/ rule | append .githooks/nuc.blobs rule docs/prose-width
+fail | hooks/pin:entry @ .githooks/nuc.blobs @ 1234 | the lines after an empty line are read | append .githooks/nuc.blobs; append .githooks/nuc.blobs pre-push 1234
+pass | hooks/check:passed | a comment and an empty line are no entries | append .githooks/nuc.blobs; append .githooks/nuc.blobs # a comment
 fail | hooks/pin:foreign @ own | a list that pins a file of the project's own, though its blob holds | pin pre-push own; copy .githooks/pre-push .githooks/own
 fail | hooks/pin:foreign @ ../pre-push | a list that pins a path outside the hooks | pin pre-push ../pre-push
 fail | hooks/pin:absent @ .githooks/nuc.blobs | no blob list | rm .githooks/nuc.blobs
 # git stores a file checked out with CRLF under core.autocrlf as LF, so the blob it hashes holds,
 # as on Git for Windows.
 pass | hooks/check:passed | a hook checked out with CRLF under core.autocrlf passes as git stores it | crlf .githooks/pre-commit
+pass | hooks/check:passed | a blob list checked out with CRLF | crlf .githooks/nuc.blobs
 
 # --- clause 3, nuc.toml --------------------------------------------------------------------------
 fail | hooks/toml:absent @ nuc.toml | no nuc.toml | rm nuc.toml
@@ -71,3 +79,7 @@ fail | hooks/toml:rule @ nuc.toml @ <rule> | a rules list that lacks a hook/ rul
 fail | hooks/toml:rule @ <rule> | a hook/ rule only in a comment after a rule | write nuc.toml minimum = "<release>"\nrules = [\n<other rules>, # "<rule>",\n]
 pass | hooks/check:passed | a '#' inside a string starts no comment | write nuc.toml minimum = "<release>"\nrules = [<rules>, "docs/x#y"] # a comment
 fail | hooks/toml:rule @ <rule> | a hook/ rule only in a comment of the rules list | write nuc.toml minimum = "<release>"\nrules = [\n  # "<rule>",\n<other rules>\n]
+fail | hooks/toml:rule @ <rule> | a hook/ rule only in another list whose name ends in 'rules' | write nuc.toml minimum = "<release>"\nrules = [<other rules>]\nmore_rules = ["<rule>"]
+fail | hooks/toml:rule @ <rule> | a rule whose name only starts with that of the hook/ rule | write nuc.toml minimum = "<release>"\nrules = [<other rules>, "<rule>-x"]
+pass | hooks/check:passed | a rules list without a blank around its '=' | write nuc.toml minimum="<release>"\nrules=[<rules>]
+pass | hooks/check:passed | a nuc.toml checked out with CRLF | crlf nuc.toml

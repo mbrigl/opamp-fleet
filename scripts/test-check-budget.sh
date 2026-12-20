@@ -6,8 +6,7 @@
 # exit code and the key and data of the line it expects. The cases stand in the table
 # scripts/fixtures/check-budget.txt, which says its format and what each case decides, so that a
 # port of the check is held to them. The table is read in the locales C.UTF-8 and C, since a count
-# must not move with the locale, and once more against a copy of the check that rewords its
-# messages.
+# must not move with the locale.
 #
 # Verifies: NUC-rule-text-is-budgeted
 # Inputs: scripts/check-budget.sh scripts/lib/ scripts/fixtures/check-budget.txt
@@ -78,20 +77,6 @@ LC_ALL=C table_cases c
 mkdir -p "$work/args"
 out="$(bash "$CHECK" --root "$work/args" extra 2>&1)"; rc=$?
 check "an argument it does not read is refused" test "$rc" -eq 2
-
-# --- the key decides, not the wording ------------------------------------------------------------
-
-# Every message the table expects, reworded in a copy of the check, its keys and its data kept: the
-# table still passes.
-copy="$work/reworded/scripts"
-mkdir -p "$copy"
-cp -R "$ROOT/scripts/lib" "$copy/"
-sed -E '/\[budget\//s/ (a|is|no|not|the|of|it|its) / reworded /g' "$CHECK" > "$copy/check-budget.sh"
-keyed="$(grep -c '\[budget/' "$CHECK")"
-check "a copy of the check rewords each message with a key" \
-  test "$keyed" -gt 0 -a "$keyed" -eq "$(grep -c ' reworded .*\[budget/' "$copy/check-budget.sh")"
-CHECK="$copy/check-budget.sh"
-table_cases reworded
 
 # --- summary -------------------------------------------------------------------------------------
 

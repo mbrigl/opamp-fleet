@@ -45,6 +45,13 @@
 #                                    the positional '$2' on the line after
 #                          quoted    reads '"--path" | -p)' with its value, its usage writing
 #                                    '[--path|-p]'
+#                          oneline   reads its options in a case loop, each with its value on the line
+#                                    of its label: --base, and --path-2, which its usage writes
+#                                    without one
+#                          onelined  as oneline, its usage writing "[--base <ref>] [--path-2 <path>]"
+#                          commented names "--path) $2" in a comment, and reads no such option
+#                          nameless  as rooted, but refuses --verbose without its name
+#                          selftest  sources scripts/lib/selftest.sh and prints a word
 #   write <path> <text>    the file written with the text and a line break, its directories made
 #   mode <path> <mode>     the file at the path added to the index with the mode, 100644 or 100755
 #   link <path> <target>   a symbolic link at the path to the target, added to the index
@@ -63,6 +70,9 @@ pass | - | a skill script is not held to the root | script .agents/skills/x/run.
 pass | - | a skill script that sources the bash floor stops below bash 4.4 | script .agents/skills/x/run.sh floor
 fail | shell/bash-floor:silent @ .agents/skills/x/run.sh | a skill script whose floor does not stop it | write .agents/skills/x/lib/bash.sh # shellcheck shell=bash; script .agents/skills/x/run.sh floorless
 fail | shell/bash-floor:silent @ scripts/test-build.sh | a self-test whose floor does not stop it | write scripts/lib/bash.sh # shellcheck shell=bash; script scripts/test-build.sh floor
+fail | shell/bash-floor:silent @ scripts/test-build.sh | a self-test that sources selftest.sh, whose floor does not stop it | write scripts/lib/bash.sh # shellcheck shell=bash; script scripts/test-build.sh selftest
+fail | shell/bash-floor:silent @ scripts/test-build.sh | a floor that stops with exit 2 and says nothing | write scripts/lib/bash.sh exit 2; script scripts/test-build.sh floor
+pass | - | a script below a skill's directory is not held to the bash floor | write .agents/skills/x/tools/lib/bash.sh # shellcheck shell=bash; script .agents/skills/x/tools/run.sh floorless
 pass | - | a script below scripts/ is not held to the bash floor | write scripts/tools/lib/bash.sh # shellcheck shell=bash; script scripts/tools/build.sh floorless
 pass | - | a host's script that takes its root through root.sh | script scripts/host/acme/sensor-x.sh rooted
 fail | shell/root:unrooted @ scripts/host/acme/sensor-x.sh | a host's script that calls no enter_root | script scripts/host/acme/sensor-x.sh unrooted
@@ -78,6 +88,10 @@ pass | - | a flag shifted on a line of its own in a test, a positional '$2' read
 fail | shell/root:valued @ scripts/build.sh @ --path | a quoted case label with an alternative reads a value | script scripts/build.sh quoted
 pass | - | a flag dropped by 'set -- "${@:2}"', a positional '$2' read after | script scripts/build.sh setflag
 pass | - | a flag test that ends in 'fi', a positional '$2' read on the line after | script scripts/build.sh fiflag
+fail | shell/root:valued @ scripts/build.sh @ --path-2 | an option whose value stands on the line of its label, written without one in the usage | script scripts/build.sh oneline
+pass | - | the same, both options written with their values in the usage | script scripts/build.sh onelined
+pass | - | a comment that names an option and '$2' reads none | script scripts/build.sh commented
+fail | shell/root:verbose @ scripts/build.sh | a script that refuses --verbose with exit 2 and without its name | script scripts/build.sh nameless
 pass | - | a script tracked executable | script scripts/build.sh rooted; mode scripts/build.sh 100755
 fail | shell/mode:exec @ scripts/build.sh @ 100644 @ NUC-checks-are-bash @ §9 | a script tracked without the executable bit | script scripts/build.sh rooted; mode scripts/build.sh 100644
 fail | shell/mode:exec @ scripts/host/x/check-x.sh @ 100644 @ NUC-checks-are-bash @ §9 | an adapter's script tracked without the executable bit | script scripts/host/x/check-x.sh rooted; mode scripts/host/x/check-x.sh 100644

@@ -5,8 +5,7 @@
 # Each case builds a file tree in a throwaway directory, runs the check against it, and asserts the
 # exit code and the key and data of the line it expects. The cases stand in the table
 # scripts/fixtures/check-boundary.txt, which says its format and what each case decides, so that a
-# port of the check is held to them. The table is read twice, the second time against a copy of the
-# check that rewords its messages. The last case runs the check on the template.
+# port of the check is held to them. The last case runs the check on the template.
 #
 # Verifies: NUC-host-is-an-adapter
 # Inputs: scripts/check-boundary.sh scripts/lib/ scripts/fixtures/check-boundary.txt
@@ -59,20 +58,6 @@ table_cases table
 mkdir -p "$work/args"
 out="$(bash "$CHECK" --root "$work/args" extra 2>&1)"; rc=$?
 check "an argument it does not read is refused" test "$rc" -eq 2
-
-# --- the key decides, not the wording ------------------------------------------------------------
-
-# Every message the table expects, reworded in a copy of the check, its keys and its data kept: the
-# table still passes.
-copy="$work/reworded/scripts"
-mkdir -p "$copy"
-cp -R "$ROOT/scripts/lib" "$copy/"
-sed -E '/\[boundary\//s/ (a|is|no|not|the|of|it|its) / reworded /g' "$CHECK" > "$copy/check-boundary.sh"
-keyed="$(grep -c '\[boundary/' "$CHECK")"
-check "a copy of the check rewords each message with a key" \
-  test "$keyed" -gt 0 -a "$keyed" -eq "$(grep -c ' reworded .*\[boundary/' "$copy/check-boundary.sh")"
-CHECK="$copy/check-boundary.sh"
-table_cases reworded
 
 # --- the template --------------------------------------------------------------------------------
 

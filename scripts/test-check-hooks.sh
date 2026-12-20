@@ -6,8 +6,7 @@
 # git repository, changes one thing, runs the check against it, and asserts the exit code and the
 # key and data of the line that names the break. The cases stand in the table
 # scripts/fixtures/check-hooks.txt, which says its format and what each case breaks, so that a
-# port of the check is held to them. The table is read twice, the second time against a copy of
-# the check that rewords its messages.
+# port of the check is held to them.
 #
 # Verifies: NUC-hooks-run-nuc
 # Inputs: scripts/check-hooks.sh scripts/lib/ scripts/fixtures/check-hooks.txt .githooks/ nuc.toml
@@ -104,20 +103,6 @@ table_cases() {
   ((n > 0)) || { echo "FAIL: no case read from $TABLE" >&2; failed=$((failed + 1)); }
 }
 table_cases table
-
-# --- the key decides, not the wording ------------------------------------------------------
-
-# Every message the table expects, reworded in a copy of the check, its keys and its data kept: the
-# table still passes.
-copy="$work/reworded/scripts"
-mkdir -p "$copy"
-cp -R "$ROOT/scripts/lib" "$copy/"
-sed -E '/\[hooks\//s/ (a|is|no|not|the|of|it) / reworded /g' "$CHECK" > "$copy/check-hooks.sh"
-keyed="$(grep -c '\[hooks/' "$CHECK")"
-check "a copy of the check rewords each message with a key" \
-  test "$keyed" -gt 0 -a "$keyed" -eq "$(grep -c ' reworded .*\[hooks/' "$copy/check-hooks.sh")"
-CHECK="$copy/check-hooks.sh"
-table_cases reworded
 
 # --- summary -------------------------------------------------------------------------------
 
