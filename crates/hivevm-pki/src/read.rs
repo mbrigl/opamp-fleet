@@ -172,7 +172,7 @@ mod tests {
 
     /// RFC 8032's first test vector verifies: its key, the empty message and its signature; with
     /// one bit of the signature, of the message or of the key flipped, it does not.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-crates-cut-by-concern
     #[test]
     fn an_ed25519_signature_verifies_with_its_key_and_not_with_a_bit_flipped() {
         let key = hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")

@@ -4,7 +4,7 @@
 //! - [`retry_after`] — the `Retry-After` of a header map, in delta-seconds.
 //! - [`retry_after_seconds`] — the reading of a `Retry-After` value.
 
-// DEV-ten-crates-drivers-apart §29.
+// DEV-communication-in-shared-libraries §11.
 
 use std::time::Duration;
 
@@ -103,7 +103,7 @@ mod tests {
 
     /// The header is taken out of a header map: delta-seconds are read; an HTTP date, a value
     /// that is no text and a missing header are `None`.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-communication-in-shared-libraries
     #[test]
     fn the_retry_after_of_a_header_map_is_read_in_delta_seconds() {
         use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
@@ -199,7 +199,7 @@ mod tests {
 
     /// A response whose `Content-Length` states more than the limit is refused before its body is
     /// read: the server never sends one.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-communication-in-shared-libraries
     #[tokio::test]
     async fn a_stated_length_past_the_limit_is_refused_before_the_body_is_read() {
         let url = serve("HTTP/1.1 200 OK\r\nContent-Length: 100", vec![], None).await;
@@ -213,7 +213,7 @@ mod tests {
 
     /// A body without a stated length that grows past the limit is abandoned at the first chunk
     /// past it, though the server goes on holding the connection open.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-communication-in-shared-libraries
     #[tokio::test]
     async fn a_body_that_grows_past_the_limit_is_abandoned_at_the_first_chunk_past_it() {
         let url = serve(

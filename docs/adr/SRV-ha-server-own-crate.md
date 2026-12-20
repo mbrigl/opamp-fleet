@@ -26,7 +26,7 @@ What was already in place:
   adapters could leave the crate without a change to a plane.
 - The lease reaches the planes as values of `domain::lease`, and a Server without one passes none.
 - A further crate needs a concrete need a module cannot meet, a dependency boundary among them
-  ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)). Two programs, one without
+  ([DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md)). Two programs, one without
   the database drivers, are that need.
 
 What was not:
@@ -123,7 +123,7 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - A test against PostgreSQL or S3 moves to `fleet-server-ha` and keeps its assertions, those
      inside `fleet` included.
    - Where such a test reaches a private item, the item becomes public by need
-     ([DEV-ten-crates-drivers-apart §20](DEV-ten-crates-drivers-apart.md)).
+     ([DEV-programs-on-tokio-and-axum §6](DEV-programs-on-tokio-and-axum.md)).
    - Where that would expose an invariant of `fleet`, a feature that only tests turn on exposes the
      item. No release build has that feature.
    - The scripts and CI jobs that run the suites of a shared store run them in the new crate.
@@ -186,7 +186,7 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - *The Twelve-Factor App*, IV. Backing services, <https://12factor.net/backing-services>: a
   backing service is exchanged by configuration, without a change of code. This decision departs
   from it for the simple Server on purpose, and keeps it for `server-ha`.
-- [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md),
+- [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md),
   [SRV-groups-ranked-stores-behind-ports](SRV-groups-ranked-stores-behind-ports.md),
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) and
   [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md), as they stand.

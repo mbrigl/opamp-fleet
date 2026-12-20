@@ -112,7 +112,7 @@ carries a date once its tag exists.
 
 - **The Client's unpacking logs under `hivevm_archive`, and the directories it and the Server
   create privately are owner-only up from the first one created**
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
+  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
   A member the Client leaves outside a program's directory is logged at `debug` under
   `hivevm_archive` instead of `fleet_util::archive`. Where the Server's file store or the Client's
   state creates a missing parent of a private directory, the parent is `0700` rather than the
@@ -120,7 +120,7 @@ carries a date once its tag exists.
   `hivevm_archive`.
 
 - **The libraries' log targets carry their new names**
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
+  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
   The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to
   `hivevm-opamp`, `opamp-connect` to `hivevm-opamp-connect`, `fleet-transport` to
   `hivevm-transport`, `fleet-tls` to `hivevm-tls` and `fleet-pki` to `hivevm-pki`. A line they
@@ -892,10 +892,10 @@ a test dependency updated. **What to do:** nothing.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). The key
-  the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
-  Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed, as
-  the other secrets already were. Nothing is configured.
+  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)). The
+  key the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer.
+  The Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed,
+  as the other secrets already were. Nothing is configured.
 
 ## [0.8.8] - 2026-11-29
 
@@ -3609,7 +3609,7 @@ a test dependency updated. **What to do:** nothing.
 - **The Gateway's downstream endpoint and the Supervisor Endpoint bound connection setup** as the
   Server's two planes do: a peer has 30 seconds to send its request headers, and on a TLS Gateway
   10 seconds to complete the handshake
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). A
+  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)). A
   plaintext Gateway now drains for at most 35 seconds on shutdown, as a TLS one already did.
   **What to do:** nothing.
 
@@ -4446,7 +4446,7 @@ a test dependency updated. **What to do:** nothing.
 - **The REST API and the UI moved to their own port, on loopback**
   ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md),
   superseding the single-listener decision of
-  [DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). The Server
+  [DEV-programs-on-tokio-and-axum](docs/adr/DEV-programs-on-tokio-and-axum.md)). The Server
   now serves two planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the
   OpAMP endpoint
   and the package download an offer's `download_url` points at. The **Operator plane** is new —
@@ -4515,7 +4515,7 @@ a test dependency updated. **What to do:** nothing.
   place; such an artifact is now unpacked instead. Nothing else changes: `.tar.gz` stays the
   right container for a tree on Unix, being the one that carries file modes.
 - **The operator tools moved to their own crate**
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)).
+  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
   `opamp-package-sign` and the new `opamp-package-fetch` are `crates/package-tools`, not binaries
   of the Client: the crate that runs on every managed host no longer carries tooling that never
   runs there. The binaries keep their names and their behaviour.
@@ -5022,8 +5022,9 @@ a test dependency updated. **What to do:** nothing.
   running to completion first.
 
   Both endpoints now read one implementation of the rule
-  ([DEV-ten-crates-drivers-apart](docs/adr/DEV-ten-crates-drivers-apart.md)). Nothing to
-  change on any host — an affected Agent works through a Gateway as soon as it runs this version.
+  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)).
+  Nothing to change on any host — an affected Agent works through a Gateway as soon as it runs this
+  version.
 
 - **`server --version` now names the build it is, not the release it is heading for.** It printed
   the

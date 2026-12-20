@@ -436,7 +436,8 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
         return None;
     }
     let identity = crate::connection::tls::client_tls(config).ok()?.identity?;
-    // Read here only to sign, from a buffer wiped on drop (DEV-ten-crates-drivers-apart §4).
+    // Read here only to sign, from a buffer wiped on drop
+    // (DEV-communication-in-shared-libraries §3).
     let certificate = hivevm_tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;
     let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;

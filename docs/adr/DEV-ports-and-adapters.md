@@ -25,7 +25,7 @@ deciding once:
   erodes first.
 
 The workspace and its toolchain are decided in
-[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md). The structural test that keeps the
+[DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md). The structural test that keeps the
 shape lives beside the code it reads.
 
 ## Decision

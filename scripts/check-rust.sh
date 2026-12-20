@@ -1,38 +1,38 @@
 #!/usr/bin/env bash
 #
 # Builds, tests and lints the Cargo workspace: the commands of README.md → "Build, Test & Run",
-# with the lockfile held as it is (DEV-ten-crates-drivers-apart §15). scripts/check-all.sh runs it as the local
-# gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build and the
-# tests are part of what a push and a merge wait for (AGENTS.md §5).
+# with the lockfile held as it is (DEV-programs-on-tokio-and-axum §4). scripts/check-all.sh runs it
+# as the local gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build
+# and the tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
 # The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
 # builds it with every feature any crate asks for, so only a build of each feature on its own shows
-# that it stands alone (DEV-ten-crates-drivers-apart §3); hivevm-opamp has no feature, and the
-# workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
+# that it stands alone (DEV-communication-in-shared-libraries §2); hivevm-opamp has no feature, and
+# the workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
 # `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
 # `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-ten-crates-drivers-apart §3), and hivevm-archive, with no
+# `client` and with `server` (DEV-communication-in-shared-libraries §2), and hivevm-archive, with no
 # feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
 # (SEC-post-quantum-hybrid §2).
 #
-# The Client links no issuing code (DEV-ten-crates-drivers-apart §24): the normal dependency
+# The Client links no issuing code (DEV-crates-cut-by-concern §7): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
 # `issue` of hivevm-pki. A build of several packages unifies their features, and the Client's tests
 # turn `issue` on, so only the graph of the one package shows what its release build links. Nor
 # does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
-# operator tool turns on (DEV-ten-crates-drivers-apart §17). The checks run in every scope.
+# operator tool turns on (DEV-crates-cut-by-concern §4). The checks run in every scope.
 #
-# hivevm-opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the normal
-# dependency graph of hivevm-opamp-connect, read for that package alone with `client` and `server`,
-# must not name hivevm-pki, which hivevm-tls names only behind its own `post-quantum`, a feature no
-# crate of that graph turns on. The graph must name its root, or the check fails as one that cannot
-# run. The check runs in every scope.
+# hivevm-opamp-connect links no certificate code (DEV-communication-in-shared-libraries §10,
+# DEV-crates-cut-by-concern §8): the normal dependency graph of hivevm-opamp-connect, read for that
+# package alone with `client` and `server`, must not name hivevm-pki, which hivevm-tls names only
+# behind its own `post-quantum`, a feature no crate of that graph turns on. The graph must name its
+# root, or the check fails as one that cannot run. The check runs in every scope.
 #
 # A build of hivevm-transport without a feature has no dependency
-# (DEV-ten-crates-drivers-apart §29): the normal and build dependency graph of hivevm-transport
-# alone, with its default features, none, must name hivevm-transport and nothing else. The graph
-# is read on its own, so a failing 'cargo tree' fails the run, and a graph that does not name
-# hivevm-transport fails as one that cannot run. The check runs in every scope.
+# (DEV-communication-in-shared-libraries §11): the normal and build dependency graph of
+# hivevm-transport alone, with its default features, none, must name hivevm-transport and nothing
+# else. The graph is read on its own, so a failing 'cargo tree' fails the run, and a graph that does
+# not name hivevm-transport fails as one that cannot run. The check runs in every scope.
 #
 # fleet-agent is linted without any wrapped Supervisor kind and with each one alone, and tested
 # without any: the default build carries every kind, so only these show that a build leaving one
@@ -60,8 +60,8 @@
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
 # function a target calls fails the required checks and not only the Fuzz workflow (specification
-# Q-2, DEV-ten-crates-drivers-apart §15). The check compiles libFuzzer's C++ sources, which needs a C++ compiler;
-# the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
+# Q-2, DEV-programs-on-tokio-and-axum §4). The check compiles libFuzzer's C++ sources, which needs a
+# C++ compiler; the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
 # The structural tests run first, so a change they refuse fails before the workspace's build. A
 # structural test is a file of crates/*/tests/ whose first line begins `//! Structural:`. A test
@@ -309,26 +309,26 @@ done < <(awk '$1 == "x509-cert" { print $2 }' <<< "$default_graph" | sort -u)
 if ! client_graph="$(cargo tree -p fleet-agent --locked -e normal --target all --all-features \
   --prefix none --format '{p} [{f}]')"; then
   echo "'cargo tree -p fleet-agent' failed, so the check that the Client links no issuing code" \
-    "(DEV-ten-crates-drivers-apart §24) cannot run" >&2
+    "(DEV-crates-cut-by-concern §7) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of the Client, and proves nothing.
 if ! grep -qE '^fleet-agent ' <<< "$client_graph"; then
   echo "'cargo tree -p fleet-agent' printed no graph of fleet-agent, so the check that the Client" \
-    "links no issuing code (DEV-ten-crates-drivers-apart §24) cannot run" >&2
+    "links no issuing code (DEV-crates-cut-by-concern §7) cannot run" >&2
   exit 1
 fi
 client_pki="$(grep -E '^hivevm-pki ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
   echo "the Client links issuing code: the normal dependency graph of fleet-agent turns on" \
-    "'issue' of hivevm-pki, which only its tests may (DEV-ten-crates-drivers-apart §24);" \
+    "'issue' of hivevm-pki, which only its tests may (DEV-crates-cut-by-concern §7);" \
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-pki' shows the path" >&2
   exit 1
 fi
 client_archive="$(grep -E '^hivevm-archive ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?pack(,[^]]*)?\]' <<< "$client_archive"; then
   echo "the Client links a packer: the normal dependency graph of fleet-agent turns on 'pack' of" \
-    "hivevm-archive, which only the operator tool may (DEV-ten-crates-drivers-apart §17);" \
+    "hivevm-archive, which only the operator tool may (DEV-crates-cut-by-concern §4);" \
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-archive' shows the path" >&2
   exit 1
 fi
@@ -353,21 +353,21 @@ fi
 if ! opamp_graph="$(cargo tree -p hivevm-opamp-connect --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-opamp-connect' failed, so the check that hivevm-opamp-connect links no hivevm-pki" \
-    "(DEV-ten-crates-drivers-apart §25) cannot run" >&2
+    "(DEV-communication-in-shared-libraries §10) cannot run" >&2
   exit 1
 fi
 # A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of
 # hivevm-opamp-connect, and proves nothing.
 if ! grep -qE '^hivevm-opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^hivevm-tls ' <<< "$opamp_graph"; then
   echo "'cargo tree -p hivevm-opamp-connect' printed no graph that names hivevm-opamp-connect and hivevm-tls, so" \
-    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-ten-crates-drivers-apart §25)" \
+    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-communication-in-shared-libraries §10)" \
     "cannot run" >&2
   exit 1
 fi
 if grep -qE '^hivevm-pki ' <<< "$opamp_graph"; then
   echo "hivevm-opamp-connect links hivevm-pki: the normal dependency graph of hivevm-opamp-connect with client" \
     "and server names it, which hivevm-tls takes only behind its own post-quantum" \
-    "(DEV-ten-crates-drivers-apart §25, §26); 'cargo tree -p hivevm-opamp-connect" \
+    "(DEV-communication-in-shared-libraries §10, DEV-crates-cut-by-concern §8); 'cargo tree -p hivevm-opamp-connect" \
     "-e normal,features --no-default-features --features client,server -i hivevm-pki' shows the" \
     "path" >&2
   exit 1
@@ -377,20 +377,20 @@ fi
 if ! transport_graph="$(cargo tree -p hivevm-transport --locked -e normal,build --target all \
   --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-transport' failed, so the check that a build of hivevm-transport" \
-    "without a feature has no dependency (DEV-ten-crates-drivers-apart §29) cannot run" >&2
+    "without a feature has no dependency (DEV-communication-in-shared-libraries §11) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of hivevm-transport, and proves nothing.
 if ! grep -qE '^hivevm-transport ' <<< "$transport_graph"; then
   echo "'cargo tree -p hivevm-transport' printed no graph of hivevm-transport, so the check that a" \
-    "build of it without a feature has no dependency (DEV-ten-crates-drivers-apart §29)" \
+    "build of it without a feature has no dependency (DEV-communication-in-shared-libraries §11)" \
     "cannot run" >&2
   exit 1
 fi
 transport_deps="$(grep -vE '^hivevm-transport ' <<< "$transport_graph" || true)"
 if [[ -n "$transport_deps" ]]; then
   echo "a build of hivevm-transport without a feature has a dependency, which" \
-    "DEV-ten-crates-drivers-apart §29 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
+    "DEV-communication-in-shared-libraries §11 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
     "'cargo tree -p hivevm-transport -e normal,build,features' shows why" >&2
   exit 1
 fi

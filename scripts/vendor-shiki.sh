@@ -4,12 +4,13 @@
 # Agent's effective configuration with (SRV-ui-colours-with-shiki), and pins its SHA-256 in scripts/vendor-shiki.lock.
 #
 # Dev-only: run it when the version is to change, on a developer's machine. CI and the Dev
-# Container never run it and need no node (DEV-ten-crates-drivers-apart §14). The bundle is built from the
-# inputs under scripts/vendor-shiki/: package.json names the exact versions, package-lock.json
-# pins every package with its integrity hash, entry.mjs is the code bundled. To change a version,
-# edit package.json, refresh the lock with `npm install --package-lock-only --ignore-scripts` in
-# that directory, and run this script; commit the lock, shiki.js and vendor-shiki.lock together,
-# since a test fails while the bundle's hash differs from the pinned one.
+# Container never run it and need no node (DEV-programs-on-tokio-and-axum §3). The bundle is built
+# from the inputs under scripts/vendor-shiki/: package.json names the exact versions,
+# package-lock.json pins every package with its integrity hash, entry.mjs is the code bundled. To
+# change a version, edit package.json, refresh the lock with `npm install --package-lock-only
+# --ignore-scripts` in that directory, and run this script; commit the lock, shiki.js and
+# vendor-shiki.lock together, since a test fails while the bundle's hash differs from the pinned
+# one.
 #
 # Needs node >= 22.22.2 or >= 24.15.0 (npm's own requirement) as `node` on PATH or named by
 # $NODE, curl, tar and sha256sum. npm is not needed: the script fetches the pinned npm release from

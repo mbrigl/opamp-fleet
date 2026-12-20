@@ -1,6 +1,6 @@
 //! The host a certificate names, read with `x509-parser` from a certificate `hivevm_pki::read`
 //! took: the adapter the Server's admission and a Gateway's downstream admission read it through,
-//! beside the rule in [`super`] (DEV-ten-crates-drivers-apart §27).
+//! beside the rule in [`super`] (DEV-crates-cut-by-concern §9).
 
 use x509_parser::prelude::X509Certificate;
 

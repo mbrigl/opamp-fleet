@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-opamp"
 description = "The OpAMP protocol without input or output: protobuf types generated from the specification, framing and body rules, and the protocol logic of an agent and a server"
-# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-ten-crates-drivers-apart) — not the product's
+# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-crates-cut-by-concern) — not the product's
 # release number in `[workspace.package]`. A test fails when it disagrees with `BASELINE`.
 version = "0.20.0"
 edition.workspace = true
@@ -15,15 +15,16 @@ categories = ["network-programming", "encoding"]
 include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
 # No feature and no input or output: the wire layer and the protocol logic of both sides, on
-# prost, uuid and flate2 alone (DEV-ten-crates-drivers-apart §1, §30). The drivers, which connect
-# and serve, are `hivevm-opamp-connect`'s.
+# prost, uuid and flate2 alone (DEV-communication-in-shared-libraries §1,
+# DEV-communication-in-shared-libraries §12). The drivers, which connect and serve, are
+# `hivevm-opamp-connect`'s.
 [dependencies]
 prost.workspace = true
 uuid.workspace = true
-# DEV-ten-crates-drivers-apart: the endpoint's gzip MUST, written once for both ends.
+# DEV-communication-in-shared-libraries: the endpoint's gzip MUST, written once for both ends.
 flate2.workspace = true
 
-# docs.rs builds the crate with all features, of which it has none (DEV-ten-crates-drivers-apart §3).
+# docs.rs builds the crate with all features, of which it has none (DEV-communication-in-shared-libraries §2).
 [package.metadata.docs.rs]
 all-features = true
 

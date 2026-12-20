@@ -181,9 +181,12 @@ group and the ML-DSA chains:
 - [SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md): TLS 1.3
   alone, rustls, the three suites, `ring` for everything but the hybrid group and ML-DSA, no
   OpenSSL and no `aws-lc-rs`;
-- [DEV-ten-crates-drivers-apart §3, §24, §25 and §29](DEV-ten-crates-drivers-apart.md): the
-  feature sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, the group behind the
-  feature of `hivevm-tls`, and the listener's second identity;
+- [DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md),
+  [DEV-crates-cut-by-concern §7](DEV-crates-cut-by-concern.md),
+  [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md),
+  [DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md): the feature
+  sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, the group behind the feature of
+  `hivevm-tls`, and the listener's second identity;
 - [DEV-local-pq-tests-what-differs §6, §10 and §11](DEV-local-pq-tests-what-differs.md): the one
   pass and the runs beside it;
 - [SEC-admission-bootstrap-ca-optional §5 and §8](SEC-admission-bootstrap-ca-optional.md) and
@@ -197,7 +200,7 @@ group and the ML-DSA chains:
 
 Checked and left as they stand: "`hivevm-tls` names no workspace crate but `hivevm-pki`. It names
 that one only behind `post-quantum`"
-([DEV-ten-crates-drivers-apart §26](DEV-ten-crates-drivers-apart.md)) stays true. The run-time
+([DEV-crates-cut-by-concern §8](DEV-crates-cut-by-concern.md)) stays true. The run-time
 answer of `hivevm-tls`, the issuer of a certificate and the choice of a chain take rustls and DER
 alone.
 

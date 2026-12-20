@@ -7,7 +7,8 @@
 //! a WebSocket upgrade, takes the connection over and holds its messages to the floors and its
 //! session to the listener's drain.
 
-// DEV-ten-crates-drivers-apart §5, §6, §29.
+// DEV-communication-in-shared-libraries §4, DEV-communication-in-shared-libraries §5,
+// DEV-communication-in-shared-libraries §11.
 
 pub mod listen;
 pub mod pace;

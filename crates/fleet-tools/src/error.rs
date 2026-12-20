@@ -1,6 +1,6 @@
 //! A library's error as the operator tool prints it: its message, then each cause the library
 //! leaves to `source()`, down to the first error that is no library's
-//! (DEV-ten-crates-drivers-apart §31).
+//! (DEV-crates-cut-by-concern §11).
 
 use std::error::Error;
 

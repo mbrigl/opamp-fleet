@@ -44,9 +44,9 @@ of the locked crates:
 
 **Where the proxy lives.** On 2026-12-07 the human decided that the protocol-neutral transport
 layer leaves `hivevm-opamp` for `hivevm-transport`, and that the proxy lands there
-([DEV-ten-crates-drivers-apart §29](DEV-ten-crates-drivers-apart.md)). The one proxy decision, its
-`Proxy-Authorization` value and the `CONNECT` exchange of a WebSocket are therefore
-`hivevm-transport`'s (clauses 7 and 9).
+([DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md)). The one
+proxy decision, its `Proxy-Authorization` value and the `CONNECT` exchange of a WebSocket are
+therefore `hivevm-transport`'s (clauses 7 and 9).
 
 **The human's decisions of 2026-12-06,** after the interrogation:
 
@@ -72,9 +72,9 @@ layer leaves `hivevm-opamp` for `hivevm-transport`, and that the proxy lands the
 - Opening a WebSocket is bounded address by address
   ([SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md)).
 - `hivevm_opamp_connect::client::Connection` is the one description a connection is built from
-  ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)). The `client`
-  feature names its dependencies
-  ([DEV-ten-crates-drivers-apart §3](DEV-ten-crates-drivers-apart.md)).
+  ([DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md)). The
+  `client` feature names its dependencies
+  ([DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md)).
 - A password the Client keeps beyond one call is held in its locked buffer
   ([SEC-client-secrets-kept-close §5](SEC-client-secrets-kept-close.md)).
 - `cargo deny` bans `aws-lc-rs`, `aws-lc-sys`, `openssl` and `native-tls`, and admits a list of
@@ -92,8 +92,8 @@ and no `NUC-` clause is touched.
 - [SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md) resolves the endpoint's
   name. Through a proxy the Client resolves the proxy's name instead, and the proxy resolves the
   endpoint's. The bounds stay the same, per address of the proxy (clause 6).
-- [DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md) lists what the
-  description holds. The proxy is part of it (clause 9).
+- [DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md) lists what
+  the description holds. The proxy is part of it (clause 9).
 - [SRV-configuration-toml-and-environment §1](SRV-configuration-toml-and-environment.md) holds for
   the proxy variables too (clause 8).
 

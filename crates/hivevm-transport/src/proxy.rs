@@ -8,7 +8,7 @@
 //! names. It is built behind the `client` feature, with the `CONNECT` exchange a WebSocket opens
 //! its tunnel with and the HTTPS clients of [`crate::client::https`].
 
-// CLT-proxy-tunnel-in-fleet-transport §1, §3, §9; DEV-ten-crates-drivers-apart §29.
+// CLT-proxy-tunnel-in-fleet-transport §1, §3, §9; DEV-communication-in-shared-libraries §11.
 
 use std::net::{IpAddr, Ipv6Addr};
 

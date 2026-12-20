@@ -48,7 +48,7 @@ async fn past(state: &AppState, after: u64) {
 /// WebSocket transport: the approval issues one certificate and the renewal one more. The request
 /// proves the bootstrap certificate it is queued under.
 /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-communication-in-shared-libraries
 #[tokio::test]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() {
     enrol_and_renew("wss").await;
@@ -56,7 +56,7 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 
 /// The same over plain HTTP polling.
 /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-communication-in-shared-libraries
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
     enrol_and_renew("https").await;

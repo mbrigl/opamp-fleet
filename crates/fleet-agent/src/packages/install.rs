@@ -75,7 +75,7 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
 
 /// What the Client says when an artifact is not unpacked: the archive's own words, but where the
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
-/// (PKG-signed-packages-and-delivery, DEV-ten-crates-drivers-apart §17).
+/// (PKG-signed-packages-and-delivery, DEV-crates-cut-by-concern §4).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
     use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     use hivevm_archive::ArchiveError;

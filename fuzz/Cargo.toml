@@ -24,7 +24,7 @@ fleet-core = { path = "../crates/fleet-core" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
 # ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
 # `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
-# against (SEC-post-quantum-hybrid §32, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
+# against (SEC-post-quantum-hybrid §32, DEV-crates-cut-by-concern §7). `fleet-core` reads
 # the renewal proofs through this crate and has no `post-quantum` feature of its own
 # (SEC-post-quantum-hybrid §2).
 hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }

@@ -9,8 +9,9 @@
 
 Both binaries read a TOML file: the Server `server.toml`, the Client `supervisor.toml`. Each is
 parsed with the `toml` crate into `serde` structs that refuse unknown keys
-([DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md)). A file is what an installer
-lays down and an operator diffs. TOML carries comments and the Client's per-Supervisor structure.
+([DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md)). A file is what an
+installer lays down and an operator diffs. TOML carries comments and the Client's per-Supervisor
+structure.
 
 The Server runs in a container. An orchestrator configures a container through its environment: a
 variable per setting, changed per installation without rebuilding the image or mounting a file.
@@ -158,8 +159,8 @@ environment:
   `toml` already does.
 - **The `config` crate.** Layered sources and environment overrides, but a larger surface: several
   formats, its own value type, a builder. It loses `serde`'s field names in some error messages,
-  which the loud validation of [DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md)
-  relies on.
+  which the loud validation of
+  [DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md) relies on.
 - **A fixed list of documented variables.** Each needs code and documentation, and a key added
   later is out of reach of a container until someone adds its variable.
 - **Secrets as plain variables beside their `…_file` keys** (`…_PASSWORD` as well as
@@ -168,7 +169,7 @@ environment:
   reason.
 - **Ignore unknown `FLEET_SERVER__…` variables.** It tolerates a typo, which then leaves a setting
   silently at its default: the failure the strict parse of
-  [DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md) exists to prevent.
+  [DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md) exists to prevent.
 - **A single underscore as separator.** Keys like `data_dir` and `cert_file` contain underscores
   themselves, so `FLEET_SERVER_REST_TLS_CERT_FILE` has no unique reading.
 - **Generate the file from the environment in the image's entrypoint.** It needs a shell or a

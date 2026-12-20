@@ -12,7 +12,7 @@ use crate::supervisor::port::{
 };
 
 /// The block's plugin-specific keys, parsed strictly — a typo fails startup, per
-/// DEV-ten-crates-drivers-apart.
+/// DEV-programs-on-tokio-and-axum.
 ///
 /// `command` is not among them: the core takes it out and resolves it
 /// (CLT-plugins-act-through-the-core §27), and starts what it resolved.

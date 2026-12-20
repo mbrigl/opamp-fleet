@@ -1,6 +1,6 @@
 //! A library's error as the programs print it: its message, then each cause the library leaves to
 //! `source()`, down to the first error that is no library's. A library's error leaves its cause
-//! out of its message (DEV-ten-crates-drivers-apart §31), so a program that printed the message
+//! out of its message (DEV-crates-cut-by-concern §11), so a program that printed the message
 //! alone would drop the cause; a dependency's error ends the line with its own text, as the
 //! libraries printed it before they left it out.
 

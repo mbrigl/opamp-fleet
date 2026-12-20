@@ -13,15 +13,15 @@
 # and a Windows path, fleet-core is what the Client shares with the Server, hivevm-pki reads the
 # certificates of both, hivevm-tls builds the TLS and the HTTPS clients of both, and
 # hivevm-transport holds the connections both share, whose listener wakes its writers differently on
-# each platform (SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart). hivevm-opamp-connect
-# is built with both of its features, as a Gateway serves its downstreams with its endpoint on
-# hivevm-transport's listener, which fleet-agent names with `server`; hivevm-opamp has no feature
-# (DEV-ten-crates-drivers-apart §3). fleet-tools is linted with them: every Client archive carries
-# `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The development dependencies
-# of the products turn on the post-quantum feature of hivevm-pki and hivevm-tls, as every release
-# artifact carries it (SEC-post-quantum-hybrid §29), so the lint of every target and the tests
-# build once, with it, and name it for no crate (SEC-post-quantum-hybrid §6). --list prints the
-# crates it tests and runs nothing.
+# each platform (SEC-tls13-transports-bounded, DEV-communication-in-shared-libraries).
+# hivevm-opamp-connect is built with both of its features, as a Gateway serves its downstreams with
+# its endpoint on hivevm-transport's listener, which fleet-agent names with `server`; hivevm-opamp
+# has no feature (DEV-communication-in-shared-libraries §2). fleet-tools is linted with them: every
+# Client archive carries `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). The
+# development dependencies of the products turn on the post-quantum feature of hivevm-pki and
+# hivevm-tls, as every release artifact carries it (SEC-post-quantum-hybrid §29), so the lint of
+# every target and the tests build once, with it, and name it for no crate
+# (SEC-post-quantum-hybrid §6). --list prints the crates it tests and runs nothing.
 #
 # The default build of hivevm-pki and hivevm-tls, without `post-quantum`, runs after them, where the
 # Client reaches the crate: each package on its own, so no development dependency of another

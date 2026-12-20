@@ -1,4 +1,4 @@
-//! The OpAMP Fleet Server (DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded): the
+//! The OpAMP Fleet Server (DEV-programs-on-tokio-and-axum, SEC-tls13-transports-bounded): the
 //! control plane that tells Agents which configuration they should run and records what they report
 //! back.
 //!

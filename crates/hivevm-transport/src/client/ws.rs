@@ -7,7 +7,7 @@
 //! interval. [`Liveness`] reads a WebSocket within those bounds: it says when to ping and when the
 //! connection has been silent too long, and the caller pings and ends it in its own way.
 
-// SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart §29.
+// SEC-tls13-transports-bounded, DEV-communication-in-shared-libraries §11.
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;

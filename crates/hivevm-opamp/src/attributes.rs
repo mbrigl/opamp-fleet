@@ -11,7 +11,7 @@
 //! that quietly finds nothing, or a package that reaches nobody. As constants it is a name the
 //! compiler knows. That is the whole reason they live here rather than in each end.
 
-// DEV-ten-crates-drivers-apart; CLT-client-measures; PKG-signed-packages-and-delivery.
+// DEV-crates-cut-by-concern; CLT-client-measures; PKG-signed-packages-and-delivery.
 
 use crate::proto::{any_value, AgentDescription, AnyValue, ArrayValue, KeyValue};
 
@@ -188,7 +188,7 @@ mod tests {
 
     /// The rule PKG-signed-packages-and-delivery leans on: an Agent that reports its type as an empty string reports no
     /// type, so it matches no package rather than every untyped one.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-crates-cut-by-concern
     #[test]
     fn an_empty_string_is_not_a_value() {
         assert_eq!(string_value(&attrs(), SERVICE_VERSION), None);

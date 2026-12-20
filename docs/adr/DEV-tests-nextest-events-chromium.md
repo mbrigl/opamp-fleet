@@ -113,7 +113,7 @@ No criterion names the bundled UI. It serves one goal directly and touches two:
   holds either way; the update fails instead.
 - Q-3, touched: the CDP crate enters the dependency graph that `deny.toml` checks.
 - G-5, touched: the REST API is the contract for an external UI, and the bundled UI is one more
-  client of it ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)).
+  client of it ([DEV-programs-on-tokio-and-axum §3](DEV-programs-on-tokio-and-axum.md)).
 
 The non-goal "Shipping a production UI" keeps the UI rudimentary. It does not release the UI from
 working.
@@ -130,11 +130,11 @@ The human decided on 2026-12-11:
 
 Forces from the record:
 
-- [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md) fixes the workspace's crates.
+- [DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md) fixes the workspace's crates.
   A further crate needs a need a module cannot meet.
   `crates/fleet-core/tests/dependency_direction.rs` reads the members and every crate's
   `[dev-dependencies]`.
-- [DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md) keeps the UI free of a
+- [DEV-programs-on-tokio-and-axum §3](DEV-programs-on-tokio-and-axum.md) keeps the UI free of a
   frontend toolchain. [SRV-ui-colours-with-shiki](SRV-ui-colours-with-shiki.md) keeps CI and the
   Dev Container free of `node`.
 - A change to `index.html` affects `fleet-server`, so the local run takes its browser tests
@@ -377,7 +377,7 @@ None.
   features pull banned crates.
 - **A separate test crate for the browser tests.** It keeps the CDP crate out of `fleet-server`'s
   manifest. It is one more crate, which
-  [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md) allows only for a need a
+  [DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md) allows only for a need a
   module cannot meet, and `dependency_direction.rs` would have to know it. A dev-dependency meets
   the need.
 - **A JavaScript engine in Rust, such as boa or deno_core, without a browser.** It runs the
@@ -491,12 +491,12 @@ None.
   - This ADR takes up the runner that
     [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md) leaves out of scope. It
     keeps that ADR's scope, modes and gates as they stand.
-  - [DEV-ten-crates-drivers-apart §15](DEV-ten-crates-drivers-apart.md) names this ADR's runner for
-    CI's tests on Linux, and `cargo test --doc` for the doctests. This ADR decides the runner of
+  - [DEV-programs-on-tokio-and-axum §4](DEV-programs-on-tokio-and-axum.md) names this ADR's runner
+    for CI's tests on Linux, and `cargo test --doc` for the doctests. This ADR decides the runner of
     the workspace's tests, not what they gate.
   - It adds a kind of test, the browser test, to what
-    [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) decides. It adds no crate to
-    the workspace, so [DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md) stands.
+    [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md) decides. It adds no crate to
+    the workspace, so [DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md) stands.
   - The install of cargo-nextest uses an action pinned by
     [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md), which the workflows already use for
     cargo-deny. It adds no third-party GitHub Action.

@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-archive"
 description = "The unpackers of a program's archive — .tar.gz, .7z (encrypted with a key) and .zip — that write one member or a whole tree within bounds, refuse links and paths that leave the tree, and, behind a feature, the packers of the same formats"
-# The application's version (DEV-ten-crates-drivers-apart §2).
+# The application's version (DEV-crates-cut-by-concern §1).
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,8 +13,8 @@ keywords = ["archive", "tar", "7z", "zip", "unpack"]
 categories = ["compression", "filesystem"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
-# No feature is on by default: a default build unpacks and packs nothing (DEV-ten-crates-drivers-apart
-# §17).
+# No feature is on by default: a default build unpacks and packs nothing (DEV-crates-cut-by-concern
+# §4).
 [features]
 # The packers of a `.tar.gz` and of a `.7z`, encrypted with a key where one is given. A program
 # that only unpacks leaves it off, so it links no packer.
@@ -29,7 +29,7 @@ sevenz-rust2.workspace = true
 zip.workspace = true
 # The members of a tree left unwritten are named at debug level.
 tracing.workspace = true
-# The errors of the unpackers and the packers (DEV-ten-crates-drivers-apart §31).
+# The errors of the unpackers and the packers (DEV-crates-cut-by-concern §11).
 thiserror.workspace = true
 
 [dev-dependencies]

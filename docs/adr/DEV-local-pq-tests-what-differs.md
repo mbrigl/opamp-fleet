@@ -211,7 +211,7 @@ None.
 - **Separate repositories per crate.** Each repository would build only its own crate. A change
   across the crates, such as the ML-DSA work that touched every crate, would split into several
   pull requests in a fixed order, and the one lockfile and the one toolchain of
-  [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) would come apart.
+  [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) would come apart.
 - **Only the changed crates, without the crates that depend on them.** It runs least. A change to
   `fleet-core` that breaks `fleet-server` would pass locally and fail only in CI.
 - **A compiler cache such as sccache.** It spares a compile that ran before with the same inputs.

@@ -208,7 +208,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      them ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - The Client logs a `401` as an admission failure and retries with the transport's backoff.
    - The communication layer refuses `ws://` and `http://` to a host that is not LOOPBACK
-     ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)).
+     ([DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md)).
 4. **What the Server offers reaches only admitted members.** The Server sends a
    connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
    whose certificate the client CA issued. An enrolment connection

@@ -1016,7 +1016,7 @@ mod tests {
     }
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
-    /// strictness DEV-ten-crates-drivers-apart asks of the file.
+    /// strictness DEV-programs-on-tokio-and-axum asks of the file.
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_malformed_block_names_its_entry() {

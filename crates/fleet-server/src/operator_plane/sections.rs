@@ -48,7 +48,7 @@ impl RestAuthConfig {
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
     /// empty user or password is a half-written credential rather than an intent
-    /// (DEV-ten-crates-drivers-apart).
+    /// (DEV-programs-on-tokio-and-axum).
     pub(crate) fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(

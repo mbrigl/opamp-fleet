@@ -5,7 +5,7 @@
 //! [`ClientTls`]. This module builds the rustls configuration a WebSocket takes, and the HTTP
 //! clients: TLS 1.3 alone, no redirect followed, bounded by their [`Timeouts`].
 
-// DEV-ten-crates-drivers-apart §25.
+// DEV-communication-in-shared-libraries §10.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -110,7 +110,7 @@ impl ClientTls {
     ///
     /// # Errors
     /// Returns an error naming the part — CA, certificate or key — that cannot be used.
-    // DEV-ten-crates-drivers-apart.
+    // DEV-communication-in-shared-libraries.
     pub fn rustls_config(&self) -> Result<Option<Arc<rustls::ClientConfig>>, ClientTlsError> {
         Ok(Some(Arc::new(self.config(self.identity.as_ref())?)))
     }
@@ -198,7 +198,7 @@ impl ClientTls {
         };
         // reqwest's rustls backend takes key and certificate as one PEM buffer, key first. The
         // buffer holds the key, so it is wiped on drop and sized up front: a reallocation would
-        // free a copy of the key unwiped (DEV-ten-crates-drivers-apart §4).
+        // free a copy of the key unwiped (DEV-communication-in-shared-libraries §3).
         let key = &identity.key_pem;
         let mut pem =
             zeroize::Zeroizing::new(Vec::with_capacity(key.len() + 1 + identity.cert_pem.len()));
@@ -264,7 +264,7 @@ impl ClientTls {
 mod tests {
     use super::*;
 
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-communication-in-shared-libraries
     #[test]
     fn no_tls_material_still_offers_tls_1_3_alone() {
         let config = ClientTls::default()

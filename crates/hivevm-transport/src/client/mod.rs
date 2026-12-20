@@ -8,7 +8,7 @@
 //! - [`https`] — every HTTPS client, with the one proxy decision set on the builder `hivevm-tls`
 //!   hands out, and no proxy of the environment.
 
-// DEV-ten-crates-drivers-apart §29.
+// DEV-communication-in-shared-libraries §11.
 
 mod backoff;
 // The recording proxy the tests of every crate share: here, it ships with the crate and is

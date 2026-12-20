@@ -165,9 +165,9 @@ address space ([RFC 1918](https://www.rfc-editor.org/rfc/rfc1918)'s three IPv4 r
 [RFC 4193](https://www.rfc-editor.org/rfc/rfc4193)'s `fc00::/7`) is not routable across the public
 internet, but a stream sent into it crosses every switch, VLAN and tenant between the host and the
 Collector. A name is not an address: `localhost` resolves wherever the host's resolver says.
-[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) draws the same line for
-the OpAMP connection, at the literals `127.0.0.1` and `::1`, and builds every rustls configuration
-for TLS 1.3 alone.
+[DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md) draws the same
+line for the OpAMP connection, at the literals `127.0.0.1` and `::1`, and builds every rustls
+configuration for TLS 1.3 alone.
 
 **The Baseline cannot switch own telemetry off.** For each `own_*` field the schema says "If this
 field is not set then the Agent should assume that the settings are unchanged", and the empty
@@ -643,7 +643,7 @@ telemetry, measures and certificates' time left to the destinations the Server o
       plaintext.
     - It speaks TLS 1.3 alone, with TLS 1.3 as its minimum and the three TLS 1.3 suites of the ring
       provider. Every rustls configuration of this project does the same
-      ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+      ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
     - A destination that speaks only TLS 1.2 or older fails the handshake, and that export fails.
     - The client carries a 5 s timeout, half the reporting interval. Neither the periodic reader nor
       a client handed to `opentelemetry-otlp` bounds an export. A destination that stops answering
@@ -955,7 +955,7 @@ None.
 - **Admit `localhost` by name.** It is loopback by convention
   ([RFC 6761](https://www.rfc-editor.org/rfc/rfc6761)), but what it resolves to is the host
   resolver's answer, not the URL's, and the OpAMP connection refuses it for the same reason
-  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+  ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
 - **Resolve names and admit those that resolve to the loopback.** The answer would depend on what
   DNS said when the offer arrived, and the name can be re-pointed afterwards without any offer
   changing.

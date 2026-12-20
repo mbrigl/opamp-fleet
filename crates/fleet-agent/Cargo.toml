@@ -2,7 +2,7 @@
 name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway-bounds)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
-# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-ten-crates-drivers-apart).
+# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-crates-cut-by-concern).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -31,29 +31,29 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 [dependencies]
 clap.workspace = true
 # The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint: the
-# protocol, and its drivers of both sides (DEV-ten-crates-drivers-apart §30).
+# protocol, and its drivers of both sides (DEV-communication-in-shared-libraries §12).
 hivevm-opamp.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["client", "server"] }
 # The TLS of every connection and every HTTPS client of the Client and the Gateway
-# (DEV-ten-crates-drivers-apart §25).
+# (DEV-communication-in-shared-libraries §10).
 hivevm-tls = { workspace = true, features = ["client"] }
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and
 # every offered endpoint are checked, the listener the Gateway's downstream endpoint and the
 # Supervisor Endpoint serve on, the backoff of the restarts and the downloads, the reading of a
 # `Retry-After`, and the bounds of the Gateway's silent upstream connections
-# (DEV-ten-crates-drivers-apart §6, §29).
+# (DEV-communication-in-shared-libraries §5, DEV-communication-in-shared-libraries §11).
 hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on
-# (DEV-ten-crates-drivers-apart §24). With `pkcs12`, a bootstrap file's certificate is written as
+# (DEV-crates-cut-by-concern §7). With `pkcs12`, a bootstrap file's certificate is written as
 # PEM and the reason it does not open is told apart.
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The unpackers of a package's artifact, without the packers: the Client never turns on `pack`
-# (DEV-ten-crates-drivers-apart §17).
+# (DEV-crates-cut-by-concern §4).
 hivevm-archive.workspace = true
 # The file operations that follow no link and the private directories of the state
-# (DEV-ten-crates-drivers-apart §17, CLT-accounts-network-and-sysusers).
+# (DEV-crates-cut-by-concern §4, CLT-accounts-network-and-sysusers).
 hivevm-nofollow.workspace = true
 # CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
@@ -96,7 +96,7 @@ async-trait.workspace = true
 # `host.mac` (CLT-client-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is `hivevm_opamp_connect::server`'s, an axum router;
-# its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-ten-crates-drivers-apart). The HTTP engine under it — hyper, tower,
+# its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-communication-in-shared-libraries). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-client-secrets-kept-close: the Client's keys, the password and bytes of a
@@ -189,7 +189,7 @@ post_trans_script = "../../packaging/linux/posttrans"
 
 [dev-dependencies]
 # The tests issue certificates of either kind; only they turn on `issue`
-# (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65; a test of a default
+# (DEV-crates-cut-by-concern §7). The one test build carries ML-DSA-65; a test of a default
 # build's refusal passes the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # The one test build's TLS carries the hybrid key exchange and ML-DSA-65
@@ -208,7 +208,7 @@ plist = "1"
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `hivevm-archive`'s (DEV-ten-crates-drivers-apart).
+# `hivevm-archive`'s (DEV-crates-cut-by-concern).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.

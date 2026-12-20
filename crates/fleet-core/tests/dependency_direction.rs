@@ -11,10 +11,10 @@
 //! The test reads source text, not the compiled crate, so every `cfg` branch is checked whatever
 //! the host — the Windows and macOS paths included. Code under `#[cfg(test)]` is not checked.
 //!
-//! The crate edges of DEV-ten-crates-drivers-apart §26 and §27: a crate below the ends names in
-//! its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports an item of a
-//! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
-//! crate of this project.
+//! The crate edges of DEV-crates-cut-by-concern §8, DEV-crates-cut-by-concern §9: a crate below the
+//! ends names in its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports
+//! an item of a neutral crate, and the shipped code of a neutral crate names no URI, no name and no
+//! workspace crate of this project.
 //!
 //! The `post-quantum` feature of SEC-post-quantum-hybrid: no product names it in code, only
 //! the programs declare it, as a forwarding to `hivevm-pki` and `hivevm-tls`, no product takes the
@@ -63,7 +63,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("frame", Core),
             ("uid", Core),
             // The client's protocol and the traits a driver calls, with no I/O
-            // (DEV-ten-crates-drivers-apart §7).
+            // (DEV-communication-in-shared-libraries §6).
             ("client", Core),
             ("client::protocol", Core),
             ("server", Core),
@@ -76,7 +76,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             // The drivers of the protocol, on `tokio`, `reqwest`, `tokio-tungstenite`, `axum` and
-            // `hivevm-transport` (DEV-ten-crates-drivers-apart §30).
+            // `hivevm-transport` (DEV-communication-in-shared-libraries §12).
             ("client", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
@@ -92,7 +92,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The strict decode of a request and the URIs it asks for, with `x509-parser`.
             ("csr", Adapter),
             // The crate's error, which carries the errors of `x509-parser`, `rcgen` and `hex`
-            // (DEV-ten-crates-drivers-apart §31).
+            // (DEV-crates-cut-by-concern §11).
             ("error", Adapter),
             // What every issued certificate gets, with `ring`, `rcgen` and `time`, behind `issue`.
             ("issue", Adapter),
@@ -139,7 +139,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Root),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
             // one, with `tokio` and `tungstenite`, behind `client`
-            // (DEV-ten-crates-drivers-apart §29).
+            // (DEV-communication-in-shared-libraries §11).
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
@@ -154,7 +154,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client::tunnel", Adapter),
             ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
-            // address types (DEV-ten-crates-drivers-apart §29).
+            // address types (DEV-communication-in-shared-libraries §11).
             ("loopback", Core),
             // The one proxy, its no-proxy list and the decision which connection goes through it,
             // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
@@ -163,15 +163,16 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // jitter.
             ("random", Adapter),
             // The read of a body within a limit and the reading of a `Retry-After`, with `reqwest`,
-            // behind `response` (DEV-ten-crates-drivers-apart §29).
+            // behind `response` (DEV-communication-in-shared-libraries §11).
             ("response", Adapter),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
-            // `rustls` and `hivevm-tls`, behind `server` (DEV-ten-crates-drivers-apart §6, §29).
+            // `rustls` and `hivevm-tls`, behind `server` (DEV-communication-in-shared-libraries §5,
+            // DEV-communication-in-shared-libraries §11).
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
             // The paced WebSocket upgrade, with `axum`, `hyper` and `tungstenite`
-            // (DEV-ten-crates-drivers-apart §29).
+            // (DEV-communication-in-shared-libraries §11).
             ("server::upgrade", Adapter),
             // The WebSocket configuration both sides share, with `tungstenite`.
             ("websocket", Adapter),
@@ -534,7 +535,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 
 /// The external crates the core may name: data formats, codecs, the logging facade, the buffer a
 /// secret is wiped from on drop (SEC-client-secrets-kept-close), and the derive of a
-/// library's error types (DEV-ten-crates-drivers-apart §31) — none of them reaches a file, a
+/// library's error types (DEV-crates-cut-by-concern §11) — none of them reaches a file, a
 /// socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
     "prost",
@@ -619,7 +620,7 @@ const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "platform::loc
 /// that is not core — an adapter, or a composition root — is outside it, unless
 /// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
 /// root, which is the crate's own vocabulary, unless the root is itself an adapter, as the root of
-/// `hivevm-tls` is (DEV-ten-crates-drivers-apart §25).
+/// `hivevm-tls` is (DEV-communication-in-shared-libraries §10).
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
     if module.is_empty() {
@@ -1610,7 +1611,7 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 }
 
 /// The workspace crates each crate below the ends names, in any dependency table of its manifest
-/// (DEV-ten-crates-drivers-apart §26). The Server, the Client and the operator tool are not held
+/// (DEV-crates-cut-by-concern §8). The Server, the Client and the operator tool are not held
 /// here; `depends_on_neither_end.rs` holds what the operator tool may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("hivevm-pki", &[]),
@@ -1627,7 +1628,8 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
-/// their shipped code names nothing of this project (DEV-ten-crates-drivers-apart §26, §27).
+/// their shipped code names nothing of this project (DEV-crates-cut-by-concern §8,
+/// DEV-crates-cut-by-concern §9).
 const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("hivevm_pki", "hivevm-pki"),
     ("hivevm_tls", "hivevm-tls"),
@@ -1637,7 +1639,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
-/// its URIs and its name (DEV-ten-crates-drivers-apart §27).
+/// its URIs and its name (DEV-crates-cut-by-concern §9).
 const PROJECT_NAMES: &[&str] = &[
     "urn:opamp-fleet:",
     "opamp-fleet",
@@ -1744,8 +1746,8 @@ fn neutral_reexports(src: &str) -> Vec<String> {
 }
 
 /// Each crate names in any dependency table only the workspace crates below it, and no crate
-/// re-exports an item of a neutral crate (DEV-ten-crates-drivers-apart §26).
-/// Verifies: DEV-ten-crates-drivers-apart, Q-8
+/// re-exports an item of a neutral crate (DEV-crates-cut-by-concern §8).
+/// Verifies: DEV-crates-cut-by-concern, Q-8
 #[test]
 fn each_crate_names_only_the_workspace_crates_below_it() {
     let workspace = workspace_packages();
@@ -1779,7 +1781,7 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
     }
     assert!(
         broken.is_empty(),
-        "a crate names a workspace crate DEV-ten-crates-drivers-apart §26 does not allow it, \
+        "a crate names a workspace crate DEV-crates-cut-by-concern §8 does not allow it, \
          or re-exports an item of a neutral crate: {broken:#?}"
     );
 }
@@ -2341,10 +2343,11 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
 
 /// The rules take `hivevm-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
 /// is a re-export, and its code may name `hivevm-pki` and no other workspace crate
-/// (DEV-ten-crates-drivers-apart §25, §26). A path into its root leaves the core, since that root
-/// is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names the
-/// adapter `client` and left the core before it. `hivevm_opamp::BASELINE` and
-/// `hivevm_pki::name_hash` show that a root of role Root or Core still does not.
+/// (DEV-communication-in-shared-libraries §10, DEV-crates-cut-by-concern §8). A path into its root
+/// leaves the core, since that root is an adapter: the `provider` case alone decides that rule, as
+/// `client::ClientTls` names the adapter `client` and left the core before it.
+/// `hivevm_opamp::BASELINE` and `hivevm_pki::name_hash` show that a root of role Root or Core still
+/// does not.
 #[test]
 fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     let src = "pub use hivevm_tls::client::ClientTls;\nuse hivevm_tls::Identity;\n\
@@ -2368,11 +2371,12 @@ fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     assert!(!leaves_the_core("hivevm-pki", &path("name_hash")));
 }
 
-/// The rules take `hivevm-transport` as a neutral crate (DEV-ten-crates-drivers-apart §26, §27): a
-/// `pub use` or a `pub type` of one of its items is a re-export; its manifest may name `hivevm-tls`
-/// and no other workspace crate, `hivevm-opamp` the two and no other; and its shipped code may name
-/// no workspace crate but the other neutral ones, so a path into `hivevm-opamp` is found. A path
-/// into its module `loopback` stays in the core, as a path into `hivevm_opamp::endpoint` did.
+/// The rules take `hivevm-transport` as a neutral crate (DEV-crates-cut-by-concern §8,
+/// DEV-crates-cut-by-concern §9): a `pub use` or a `pub type` of one of its items is a re-export;
+/// its manifest may name `hivevm-tls` and no other workspace crate, `hivevm-opamp` the two and no
+/// other; and its shipped code may name no workspace crate but the other neutral ones, so a path
+/// into `hivevm-opamp` is found. A path into its module `loopback` stays in the core, as a path
+/// into `hivevm_opamp::endpoint` did.
 #[test]
 fn hivevm_transport_is_held_as_a_neutral_crate() {
     let src = "pub use hivevm_transport::loopback::check_url;\n\
@@ -2473,8 +2477,8 @@ fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
 }
 
 /// The shipped code of the neutral crates names no URI of this project, not its name and no
-/// workspace crate but each other (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart, Q-8
+/// workspace crate but each other (DEV-crates-cut-by-concern §9).
+/// Verifies: DEV-crates-cut-by-concern, Q-8
 #[test]
 fn the_neutral_crates_name_nothing_of_this_project() {
     let mut found = Vec::new();
@@ -2553,7 +2557,8 @@ fn members() -> Vec<(String, toml::Table)> {
 }
 
 /// The libraries held to the neutral surface, the error types and the re-exports, by crate
-/// directory: every `hivevm-` crate of the workspace (DEV-ten-crates-drivers-apart §26, §27, §31).
+/// directory: every `hivevm-` crate of the workspace (DEV-crates-cut-by-concern §8,
+/// DEV-crates-cut-by-concern §9, DEV-crates-cut-by-concern §11).
 fn libraries() -> Vec<String> {
     let libraries: Vec<String> = members()
         .into_iter()
@@ -2565,7 +2570,7 @@ fn libraries() -> Vec<String> {
 }
 
 /// The programs and this project's shared crate, which publish nothing
-/// (DEV-ten-crates-drivers-apart §2, §16).
+/// (DEV-crates-cut-by-concern §1, DEV-crates-cut-by-concern §3).
 const APPLICATION_CRATES: &[&str] = &[
     "fleet-core",
     "fleet-server",
@@ -2574,7 +2579,7 @@ const APPLICATION_CRATES: &[&str] = &[
     "fleet-tools",
 ];
 
-/// The library that keeps its own version, the Baseline's (DEV-ten-crates-drivers-apart §2).
+/// The library that keeps its own version, the Baseline's (DEV-crates-cut-by-concern §1).
 const OWN_VERSION: &str = "hivevm-opamp";
 
 /// What breaks the list of libraries and their versions among `members`, by crate: a crate that
@@ -2624,9 +2629,9 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 
 /// Every crate of the workspace is a library named `hivevm-*` that publishes, or one of
 /// `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`, which publish nothing; and every
-/// library but `hivevm-opamp` takes the workspace's version (DEV-ten-crates-drivers-apart §2, §11,
-/// §16).
-/// Verifies: DEV-ten-crates-drivers-apart, Q-8
+/// library but `hivevm-opamp` takes the workspace's version (DEV-crates-cut-by-concern §1,
+/// DEV-crates-cut-by-concern §2, DEV-crates-cut-by-concern §3).
+/// Verifies: DEV-crates-cut-by-concern, Q-8
 #[test]
 fn every_crate_is_a_library_or_an_application_crate() {
     let root = read_manifest(crates_dir().join("../Cargo.toml"));
@@ -2641,7 +2646,7 @@ fn every_crate_is_a_library_or_an_application_crate() {
 /// The check of the list finds a crate of neither kind, a library that does not publish or has a
 /// version of its own, and an application crate that publishes; it passes `hivevm-opamp`'s own
 /// version.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn the_crate_list_check_finds_each_fault() {
     let manifest = |text: &str| -> (String, toml::Table) {
@@ -2670,7 +2675,7 @@ fn the_crate_list_check_finds_each_fault() {
 }
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
-/// them: `DEV` of `DEV-ten-crates-drivers-apart.md`.
+/// them: `DEV` of `DEV-crates-cut-by-concern.md`.
 fn adr_categories() -> BTreeSet<String> {
     let dir = crates_dir().join("../docs/adr");
     fs::read_dir(&dir)
@@ -2933,8 +2938,8 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 /// of its shipped code and no line of its `README.md` names an identifier of the record, a link
 /// into `docs/`, this project's name, `server.toml` or `supervisor.toml`, or a role of this
 /// project, "the Server" or "the Client". Why the library chose
-/// something stays in a `//` comment beside the item (DEV-ten-crates-drivers-apart §27).
-/// Verifies: DEV-ten-crates-drivers-apart, Q-8
+/// something stays in a `//` comment beside the item (DEV-crates-cut-by-concern §9).
+/// Verifies: DEV-crates-cut-by-concern, Q-8
 #[test]
 fn a_library_documents_itself_without_this_project() {
     let categories = adr_categories();
@@ -2968,8 +2973,8 @@ fn a_library_documents_itself_without_this_project() {
 }
 
 /// No `pub fn` of a library returns a `String` or a `Box<dyn …>` as its error: each returns an
-/// error type of its own crate, which a caller can match (DEV-ten-crates-drivers-apart §31).
-/// Verifies: DEV-ten-crates-drivers-apart, Q-8
+/// error type of its own crate, which a caller can match (DEV-crates-cut-by-concern §11).
+/// Verifies: DEV-crates-cut-by-concern, Q-8
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
@@ -3104,7 +3109,7 @@ fn printed_sources(src: &str) -> Vec<String> {
 /// No message of a library's error prints the cause it carries as its source: the cause stands
 /// once in the chain, where `source()` gives it, and a caller that prints the chain shows it once.
 /// A variant with no words of its own is `#[error(transparent)]`.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn a_library_error_leaves_its_cause_to_the_source() {
     let mut found = Vec::new();
@@ -3132,7 +3137,7 @@ fn a_library_error_leaves_its_cause_to_the_source() {
 /// The check of the messages finds a source printed by position, by name, with a format spec and
 /// as an argument, on a variant and on a struct; it passes a message that leaves the source out,
 /// a transparent one, a field that is no source, and an escaped brace.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn the_message_check_finds_a_printed_source() {
     let src = r#"#[derive(Debug, thiserror::Error)]
@@ -3169,7 +3174,7 @@ pub struct S(#[source] std::num::ParseIntError);
 
 /// The crates that print a library's error with its causes, each with the file of its
 /// `leaves_cause`: `fleet-core`, which prints `hivevm-pki`'s, and the programs, whose lists
-/// take `fleet-core`'s in too (DEV-ten-crates-drivers-apart §31).
+/// take `fleet-core`'s in too (DEV-crates-cut-by-concern §11).
 const CAUSE_PRINTERS: &[(&str, &str)] = &[
     ("fleet-core", "fleet-core/src/error.rs"),
     ("fleet-agent", "fleet-agent/src/error.rs"),
@@ -3598,7 +3603,7 @@ fn unclaimed_errors(
 /// Every public error of a library that leaves its cause to `source()` and is compiled into a
 /// crate that prints library errors is claimed by that crate's `leaves_cause`, or the crate
 /// would print the message without the cause.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn a_crate_claims_every_library_error_that_leaves_a_cause() {
     let core = fs::read_to_string(crates_dir().join("fleet-core/src/error.rs")).unwrap();
@@ -3645,7 +3650,7 @@ fn a_crate_claims_every_library_error_that_leaves_a_cause() {
 /// without a source, and one or a module a feature that is off leaves out, but not one a platform
 /// leaves out; it reads a claim from a `use`, a renamed `use` and a path in a `leaves_cause`, and
 /// none from another function.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn the_claim_check_finds_an_unclaimed_library_error() {
     let library = r#"#[derive(Debug, thiserror::Error)]
@@ -3826,8 +3831,8 @@ fn dependency_names(krate: &str) -> BTreeSet<String> {
 
 /// No library re-exports a dependency's crate: a dependency's type in a signature is part of the
 /// interface, but a `pub use` of it would move the library's surface with each release of that
-/// dependency. A re-export of the library's own module stands (DEV-ten-crates-drivers-apart §26).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// dependency. A re-export of the library's own module stands (DEV-crates-cut-by-concern §8).
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn a_library_reexports_no_dependency() {
     let locked = locked_crates();
@@ -3857,7 +3862,7 @@ fn a_library_reexports_no_dependency() {
 
 /// The check of re-exports finds a `pub use` of a dependency, alone, in a group and with a leading
 /// `::`, and passes a re-export of the file's own module, a private `use` and test code.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn the_reexport_check_finds_a_dependency() {
     let dependencies: BTreeSet<String> = ["zeroize", "tokio_tungstenite", "backoff"]
@@ -3888,11 +3893,11 @@ mod tests { pub use zeroize::Zeroizing; }
 /// `Result` alias; they pass a citation in a `//` comment, the protocol's name, a link of rustdoc,
 /// a role's word in lower case, in code or in a quotation, also one over two lines, a restricted
 /// `fn`, a private trait, an error type of the crate and test code.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-crates-cut-by-concern
 #[test]
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
     let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
-    let src = r#"//! Reads OpAMP frames (DEV-ten-crates-drivers-apart §27).
+    let src = r#"//! Reads OpAMP frames (DEV-crates-cut-by-concern §9).
 // SEC-tls13-transports-bounded §4: why the bound is what it is.
 /// See [the record](../../docs/adr/README.md) and `server.toml`.
 pub fn f() -> Result<(), String> { Ok(()) }
@@ -3907,7 +3912,7 @@ impl S {
 }
 #[cfg(test)]
 mod tests {
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-crates-cut-by-concern
     pub fn t() -> Result<(), String> { Ok(()) }
 }
 pub trait T { fn m(&self) -> Result<(), String>; }
@@ -3919,7 +3924,7 @@ pub fn w() {}
     assert_eq!(
         record_in_docs(src, &categories),
         [
-            "1: names DEV-ten-crates-drivers-apart",
+            "1: names DEV-crates-cut-by-concern",
             "3: names server.toml",
             "22: names the role \"the Client\"",
         ]
@@ -3978,14 +3983,15 @@ pub fn w() {}
     );
 }
 
-/// The crates the core of `hivevm-opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart
-/// §1).
+/// The crates the core of `hivevm-opamp` depends on, and nothing else
+/// (DEV-communication-in-shared-libraries §1).
 const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
 
 /// The core of `hivevm-opamp` depends on `prost`, `uuid` and `flate2` alone and declares no
 /// feature: the drivers and every dependency they bring are `hivevm-opamp-connect`'s
-/// (DEV-ten-crates-drivers-apart §1, §3, §30).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// (DEV-communication-in-shared-libraries §1, DEV-communication-in-shared-libraries §2,
+/// DEV-communication-in-shared-libraries §12).
+/// Verifies: DEV-communication-in-shared-libraries
 #[test]
 fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
     let manifest = read_manifest(crates_dir().join("hivevm-opamp/Cargo.toml"));
@@ -4014,7 +4020,8 @@ fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
 }
 
 /// What in the shipped code `src` reads a clock, logs, runs on `tokio`, sleeps or spawns a thread
-/// with `std::thread`, or reaches the network, by its line (DEV-ten-crates-drivers-apart §30).
+/// with `std::thread`, or reaches the network, by its line
+/// (DEV-communication-in-shared-libraries §12).
 fn opamp_core_breaks(src: &str) -> Vec<String> {
     paths(&tokenize(src))
         .into_iter()
@@ -4035,8 +4042,8 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
 
 /// The shipped code of `hivevm-opamp` reads no clock, sets no timer, logs nothing and opens no
 /// socket: it names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`,
-/// `std::thread` or `std::net` (DEV-ten-crates-drivers-apart §30).
-/// Verifies: DEV-ten-crates-drivers-apart
+/// `std::thread` or `std::net` (DEV-communication-in-shared-libraries §12).
+/// Verifies: DEV-communication-in-shared-libraries
 #[test]
 fn the_opamp_core_reads_no_clock_and_logs_nothing() {
     let src = crates_dir().join("hivevm-opamp/src");

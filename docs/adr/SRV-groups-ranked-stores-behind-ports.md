@@ -18,7 +18,7 @@ Several concerns are apart in the code:
 - one storage port per domain, with adapters for the filesystem, PostgreSQL and S3
   ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
 - the protocol in a crate of its own without state
-  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md));
+  ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md));
 - one use-case module per plane, between its endpoints and the core;
 - the contexts of the core module `fleet`.
 
@@ -108,7 +108,7 @@ to own it, a type of a view kept in `rollout`, the helpers of the round's answer
 and its persist path in `ownership`.
 
 A separate crate for the Operator plane was weighed against
-[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md). No release, operation or build
+[DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md). No release, operation or build
 needs it apart: each program of the Server, and its image, carries both planes.
 
 ### The storage behind the core's ports
@@ -370,7 +370,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
   bodies would sit in two files; the human chose one module per resource instead (2026-12-12).
 - **A crate per plane, or per group.** It would make the boundary a crate boundary that the
   compiler holds. It adds manifests, a public API per crate, and builds, for no release or
-  operation need ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). The groups
+  operation need ([DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md)). The groups
   are where a cut would go if one ever appears.
 - **Group by layer** (endpoints, use cases, core, adapters). It cuts across the concerns: the
   Operator plane's endpoint and its use cases would stay apart, and the question what the plane

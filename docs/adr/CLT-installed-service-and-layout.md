@@ -48,7 +48,7 @@ Forces:
   name and a directory name on every platform.
 - **Nothing ships the configuration.** A release artifact is the bare binary. The Client loads
   defaults when its file is absent
-  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). A service
+  ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)). A service
   installed without a file therefore starts, dials the development default, and manages nothing,
   silently. `install` is also the command an Ansible play, an MDM profile or an MSI invokes: a
   prompt there does not fail, it hangs. A first configuration names a client identity: files
@@ -138,7 +138,7 @@ service and which native packages deliver. The program:
    - The global flags are `--config` (default `supervisor.toml`) and `--state-dir`. Every service
      verb takes `--user`.
    - There is no configuration by environment variable. The Client is file-configured
-     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). A registered
+     ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)). A registered
      service carries the configuration's *path*, never its content.
    - clap's `version` is wired to `fleet_core::version::current()`
      ([OPS-cargo-decides-product-version §5](OPS-cargo-decides-product-version.md)).

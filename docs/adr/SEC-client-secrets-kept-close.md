@@ -69,8 +69,8 @@ What the crates around the secrets do, read in the locked sources:
   a `String`. Neither names `zeroize`.
 
 `hivevm_tls::Identity` carries the key as PEM into every connection
-([DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md)). There the key is a
-`Zeroizing` buffer, wiped on drop but not locked.
+([DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)). There the
+key is a `Zeroizing` buffer, wiped on drop but not locked.
 
 The human chose to lock the buffers of the Client's long-lived secrets, and to warn when the lock
 fails. Two facts shape where the lock lives:
@@ -79,7 +79,7 @@ fails. Two facts shape where the lock lives:
   `hivevm_tls::Identity`, which keeps the long-lived copy. `hivevm-tls` is out of scope, so no
   buffer of the Client's own holds that key long enough to lock.
 - The locked buffer has no place in `fleet-core`.
-  [DEV-ten-crates-drivers-apart §16](DEV-ten-crates-drivers-apart.md) puts in `fleet-core` only
+  [DEV-crates-cut-by-concern §3](DEV-crates-cut-by-concern.md) puts in `fleet-core` only
   what two of the Server, the Client and the operator tool share, and the Server and the tool lock
   nothing (clause 7).
 
@@ -110,7 +110,7 @@ A secret here is any of these:
 
 1. **One dependency, default features.**
    - `[workspace.dependencies]` must pin `zeroize` once
-     ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)), with its default
+     ([DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md)), with its default
      `alloc` feature and no derive.
    - `fleet-core`, `fleet-agent`, `fleet-server`, `fleet-server-ha` and `fleet-tools` must name it
      where they hold a secret. `fleet-server-ha` holds the database's password and the object
@@ -193,9 +193,9 @@ A secret here is any of these:
 
 **Out of scope:**
 
-- `hivevm-tls`. [DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md) wipes the key
-  `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface again and is
-  its own decision.
+- `hivevm-tls`. [DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)
+  wipes the key `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface
+  again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
 - The ciphertext the Server keeps of a bootstrap certificate, which lies at rest in the Server's
   store anyway: under `data_dir` with the filesystem store, in the database with PostgreSQL.

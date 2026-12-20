@@ -268,7 +268,7 @@ stated in it. A bound that follows it keeps the failover inside G-20 whatever th
 costs one ping per connection per interval at most, since anything that arrives counts.
 
 The driver's crate, `hivevm-opamp-connect`, carries the application's version, below 1.0
-([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A new field on its public
+([DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md)). A new field on its public
 settings would break its interface. The heartbeat is already a field of the driver's settings.
 
 **An admitted peer's rate.** Admission on the Agent plane ends at the handshake
@@ -412,7 +412,7 @@ bound every read, write, silence and named wait.
 
    The shared helpers that implement this live in `crates/hivevm-opamp`,
    `crates/hivevm-opamp-connect` and `crates/hivevm-transport`
-   ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+   ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
 
 4. **Reconnection belongs to the Client's transport layer, and a fleet comes back spread out.**
    - The first reconnect after an established connection is lost — cut, or closed by a Server
@@ -460,7 +460,7 @@ bound every read, write, silence and named wait.
      checks every other signature.
    - Every rustls configuration of both ends is built from it with the protocol versions pinned
      to TLS 1.3
-     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+     ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
    - Each binary installs it process-wide at startup, and every `reqwest` client is built with a
      minimum of TLS 1.3.
    - This covers every connection: OpAMP, the REST API, downloads, mirrors, own telemetry and the
@@ -535,7 +535,7 @@ bound every read, write, silence and named wait.
     so that the plane's own settings live inside it: its authentication
     ([SEC-admission-bootstrap-ca-optional §13](SEC-admission-bootstrap-ca-optional.md)) and its
     connection cap. Unknown keys are refused as everywhere
-    ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). The router is
+    ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)). The router is
     split accordingly: `fleet_server::agent_app(state, admission)` and
     `fleet_server::operator_app(state, auth)`.
 
@@ -594,9 +594,9 @@ bound every read, write, silence and named wait.
 21. **Every plane's server is built in one place, and 30 seconds bound the time to a
     connection's first request and to each HTTP/1 header read.** `listen::plane` serves each
     plane an instance opens on `hivevm_transport::server::listen`
-    ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)), which serves
-    plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds and
-    hyper's own default, in two places on every listener:
+    ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)), which
+    serves plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds
+    and hyper's own default, in two places on every listener:
     - as the HTTP/1 `header_read_timeout`, with `hyper_util::rt::TokioTimer` installed on the
       HTTP/1 builder;
     - as `axum_server`'s `first_request_timeout`, which bounds the time to a connection's first
@@ -784,7 +784,7 @@ bound every read, write, silence and named wait.
       opened from a local address the caller names
       ([SRV-peer-is-host-or-certificate §20](SRV-peer-is-host-or-certificate.md)).
     - Both are additions, not breaks under
-      [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
+      [DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md).
     - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 36
       have passed.
 
@@ -1133,7 +1133,7 @@ What a listener reads:
   default is a knob nobody turns.
 - **The bound as a shared layer in `crates/hivevm-opamp`.** It is one framework's builder knob in
   one binary; the Client's outbound transports have no counterpart
-  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+  ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
 - **HTTP/2 bounds and connection caps as `server.toml` keys alike.** A cap depends on the size of
   the fleet, so an operator must be able to raise it. The HTTP/2 numbers depend on the protocol's
   use, which is the same in every installation.
@@ -1198,7 +1198,7 @@ A silent WebSocket:
   an interval. But each attempt opens several connections at once and needs a staggering of its
   own. Trying the addresses in turn is simpler and bounded too.
 - **A new field on the driver's settings.** It would break the `hivevm-opamp-connect` crate's
-  interface ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)) and gives nothing
+  interface ([DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md)) and gives nothing
   the heartbeat does not.
 
 An admitted peer's rate:
@@ -1514,7 +1514,7 @@ An admitted peer's rate:
 - Negative / trade-offs: a chunk read on demand adds the latency of one read from the store to the
   download.
 - Negative / trade-offs: `hivevm-transport`'s listener has a setting for the cut's callback, an
-  addition under [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
+  addition under [DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md).
 - Negative / trade-offs: an instance that reads nothing for a whole interval, overloaded rather
   than lost, loses its Agents to the others. Its connections come back spread by the drawn delay.
   A stall of the Server's handling is not such a case (clause 40). But a peer that sends eight
