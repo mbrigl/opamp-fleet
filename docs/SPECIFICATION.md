@@ -109,10 +109,11 @@ protocol and its agents actually allow.
   Client installs as a native operating-system service and can replace its own binary in place, and
   it is built for Linux, macOS, and Windows so one client shape manages a heterogeneous fleet. The
   Server targets Linux only.
-- **Keep the Server's state in stores the operator runs.** The Server keeps its state under one
-  data directory, or in PostgreSQL and an S3-compatible object store. On the shared stores,
-  several Server instances serve one fleet, and any instance that serves the Agent plane takes over
-  the Agents of one that is lost. Making the stores redundant is the operator's.
+- **Keep the Server's state in stores the operator runs.** The Server comes as two programs. One
+  keeps its state under one data directory. The other also keeps it in PostgreSQL and an
+  S3-compatible object store. On the shared stores, several Server instances serve one fleet, and
+  any instance that serves the Agent plane takes over the Agents of one that is lost. Making the
+  stores redundant is the operator's.
 - **Bring agents the project was never built for into OpAMP.** A Custom Supervisor plugin owns
   a foreign agent — one whose configuration format, lifecycle, and health nothing here already
   knows — and translates all three into OpAMP toward the Server, so heterogeneous agents share
@@ -226,9 +227,9 @@ Only a normalization renumbers them
     them, are filled in on the host and reach the Server only masked.
 19. **G-19** — **The Server's state can live outside its host.** The Server shall keep its
     Packages' artifacts under its data directory or in an S3-compatible object store, and its
-    records under its data directory or in PostgreSQL, as the operator names. An Agent receives
-    the same verified bytes either way, through the Server, and the fleet never reaches a store
-    itself.
+    records under its data directory or in PostgreSQL, as the operator names. The shared stores may
+    need a program of their own, which shall serve a data directory as well. An Agent receives the
+    same verified bytes either way, through the Server, and the fleet never reaches a store itself.
 20. **G-20** — **A fleet of up to about 100 000 Agents is served on when a Server instance is
     lost.** Two or more Server instances shall serve one fleet of up to about 100 000 Agents from
     one PostgreSQL database and one S3-compatible object store, with no CA key in a file on the
