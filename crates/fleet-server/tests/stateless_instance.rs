@@ -1220,7 +1220,7 @@ fn a_server_on_postgresql_locks_the_data_dir_of_its_blobs() {
     let deadline = Instant::now() + Duration::from_secs(60);
     while role.count(&format!("pg_stat_activity WHERE usename = '{}'", role.name)) > 0 {
         assert!(Instant::now() < deadline, "the sessions never ended");
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20)); // timed: the poll's own pace
     }
     drop(serving(&config));
 }
