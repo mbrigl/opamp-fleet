@@ -34,7 +34,7 @@ path = "../fleet-server/src/main.rs"
 
 [dev-dependencies]
 # The tests of the fleet on PostgreSQL, with the fixtures they share with the Server's own
-# (SRV-ha-server-own-crate §9). No build of a program has the feature.
+# (SRV-ha-server-own-crate §9). No release build has the feature.
 fleet-server = { path = "../fleet-server", features = ["testing"] }
 hivevm-opamp.workspace = true
 prost.workspace = true

@@ -1343,11 +1343,12 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
     );
 }
 
-/// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
+/// Every shipped program is built with the post-quantum feature and no other, so with none that
+/// only tests turn on (SRV-ha-server-own-crate §9): the Client, the operator tool and
 /// the Server, and the SBOMs that describe them name the same features, those of the three
 /// programs and of no other crate (SEC-post-quantum-hybrid §29, SEC-post-quantum-hybrid
 /// §3).
-/// Verifies: SEC-post-quantum-hybrid
+/// Verifies: SEC-post-quantum-hybrid, SRV-ha-server-own-crate
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
     let workflow = workflow();
@@ -1366,7 +1367,12 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
             .find(|line| line.trim_start().starts_with("run: cargo "))
             .unwrap_or_else(|| panic!("{name} runs cargo: {build}"));
         assert!(run.contains(bin), "{run}");
-        assert!(run.contains(" --features post-quantum"), "{run}");
+        let words: Vec<&str> = run.split_whitespace().collect();
+        let named: Vec<&[&str]> = words
+            .windows(2)
+            .filter(|pair| pair[0].contains("features") || pair[0].starts_with("-F"))
+            .collect();
+        assert_eq!(named, [["--features", "post-quantum"]], "{run}");
     }
     let write = step(job(&workflow, "sbom"), "Write the SBOMs");
     let pq = write

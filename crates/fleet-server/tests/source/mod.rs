@@ -151,8 +151,9 @@ fn test_only(attrs: &[Attribute]) -> bool {
 
 /// Whether the `cfg` predicate holds in a build without `test`: `Some(false)` where it cannot,
 /// `None` where it depends on what else the build sets, such as `unix` or a feature, or where it
-/// is no predicate, such as a macro's `$m`. The feature `testing` is as `test`: only development
-/// dependencies turn it on, so no shipped build has it (SRV-ha-server-own-crate §9).
+/// is no predicate, such as a macro's `$m`. The feature `testing` is as `test`: `fleet-server`
+/// alone has it, and only development dependencies turn it on, so no shipped build does
+/// (SRV-ha-server-own-crate §9).
 fn holds_without_test(predicate: &Meta) -> Option<bool> {
     match predicate {
         Meta::Path(path) => path.is_ident("test").then_some(false),

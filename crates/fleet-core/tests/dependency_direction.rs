@@ -483,7 +483,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("platform::win32::files", Adapter),
         ],
     ),
-    // The program `server-ha` (SRV-ha-server-own-crate §2): its entry alone, for now.
+    // The program `server-ha` (SRV-ha-server-own-crate §2): its entry, for now.
     (
         "fleet-server-ha",
         &[
@@ -1841,7 +1841,8 @@ fn turns_testing_on(path: &str, manifest: &toml::Table) -> Vec<String> {
     }
     let mut found = Vec::new();
     for (prefix, table) in tables {
-        for kind in ["dependencies", "build-dependencies"] {
+        // Cargo takes the older spelling with an underscore too.
+        for kind in ["dependencies", "build-dependencies", "build_dependencies"] {
             for (name, entry) in table
                 .get(kind)
                 .and_then(toml::Value::as_table)
@@ -1869,7 +1870,9 @@ fn turns_testing_on(path: &str, manifest: &toml::Table) -> Vec<String> {
 }
 
 /// The feature that shows tests the fleet's fixtures is turned on by development dependencies
-/// alone, and Cargo's resolver keeps those out of a build of a program: so neither program has it.
+/// alone, and Cargo's resolver keeps those out of a release build, whose command line the test of
+/// the release workflow reads. No other crate has a feature of the name, which the reader of
+/// shipped code takes for test code ([`source::shipped`]).
 ///
 /// Verifies: SRV-ha-server-own-crate
 #[test]
@@ -1886,12 +1889,12 @@ fn only_development_dependencies_turn_the_testing_feature_on() {
     for member in members {
         let path = format!("crates/{member}/Cargo.toml");
         let manifest = read_manifest(crates_dir().join("..").join(&path));
-        if member == "fleet-server" {
-            assert!(
-                manifest["features"].get(TESTING).is_some(),
-                "fleet-server has the feature this test is about"
-            );
-        }
+        let has = manifest.get("features").and_then(|f| f.get(TESTING));
+        assert_eq!(
+            has.is_some(),
+            member == "fleet-server",
+            "{path}: fleet-server alone has the feature {TESTING}"
+        );
         found.extend(turns_testing_on(&path, &manifest));
     }
     assert!(
@@ -1910,6 +1913,7 @@ fn the_testing_rule_finds_what_turns_the_feature_on_in_a_program() {
          [dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
          [build-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
          [dev-dependencies]\nfleet-server = { path = \"x\", features = [\"testing\"] }\n\
+         [build_dependencies]\nolder = { path = \"x\", features = [\"testing\"] }\n\
          [target.'cfg(unix)'.dependencies]\ns = { path = \"x\", features = [\"testing\"] }\n\
          [workspace.dependencies]\nw = { path = \"x\", features = [\"testing\"] }\n"
         .parse()
@@ -1920,6 +1924,7 @@ fn the_testing_rule_finds_what_turns_the_feature_on_in_a_program() {
         found,
         [
             "m: [build-dependencies] fleet-server turns on testing",
+            "m: [build_dependencies] older turns on testing",
             "m: [dependencies] fleet-server turns on testing",
             "m: [target.cfg(unix).dependencies] s turns on testing",
             "m: [workspace.dependencies] w turns on testing",

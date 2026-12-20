@@ -16,12 +16,14 @@ use crate::trust::revocation::Presented;
 
 use super::{
     AgentDescription, AgentQuery, AgentRecord, AgentStore, AgentView, AppState, Arc, AtomicU64,
-    BTreeMap, CertId, Clock, Duration, HashMap, InstanceUid, Mutex, OnceLock, PackageId,
-    PackageOffering, PackageStore, PersistedAgent, Placement, Presence, Processed, Revocations,
-    Transport,
+    BTreeMap, CertId, Clock, Duration, HashMap, InstanceUid, Mutex, PackageOffering, PackageStore,
+    PersistedAgent, Placement, Presence, Processed, Revocations, Transport,
 };
+#[cfg(test)]
+use super::{OnceLock, PackageId};
 
-pub fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
+#[cfg(test)]
+pub(super) fn insert(state: &AppState, record: AgentRecord) -> InstanceUid {
     let uid = InstanceUid::default();
     state.fleet.lock().expect("fleet lock").insert(uid, record);
     uid
@@ -83,7 +85,7 @@ pub fn view(state: &AppState, uid: &InstanceUid) -> AgentView {
 
 /// Stores labels past the check a label set passes, as a label written before its key was
 /// reserved is stored.
-pub fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
+fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
     let set: BTreeMap<String, String> = pairs
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
@@ -195,7 +197,8 @@ pub fn listed(
 
 /// A fleet delivering `otelcol@1.0.0`, uploaded and signed for linux/amd64 and held by the
 /// `stable` channel that claims every `otelcol`, with a host register.
-pub fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocations>, PackageId) {
+#[cfg(test)]
+pub(super) fn delivering_fleet(dir: &std::path::Path) -> (AppState, Arc<Revocations>, PackageId) {
     let store = PackageStore::open(dir.join("packages")).expect("store");
     let id = PackageId::new("otelcol", "1.0.0").expect("id");
     store.create(&id).expect("create");
@@ -233,7 +236,8 @@ pub fn linux() -> Platform {
 }
 
 /// Signs `id` for linux/amd64 and puts it into the `stable` channel — saved, released to nobody.
-pub fn put_signed(state: &AppState, id: &PackageId) {
+#[cfg(test)]
+pub(super) fn put_signed(state: &AppState, id: &PackageId) {
     state
         .put_package_entry_signature(id, &linux(), vec![1; 64])
         .expect("signature");
@@ -252,7 +256,8 @@ pub fn body(text: &str) -> Revision {
 }
 
 /// A fleet whose host register is kept in `dir`, so a reopen restores both.
-pub fn hosted_fleet(dir: &std::path::Path) -> AppState {
+#[cfg(test)]
+pub(super) fn hosted_fleet(dir: &std::path::Path) -> AppState {
     let revocations = Arc::new(
         Revocations::open(
             Box::new(crate::stores::fs::FsLedgerStore::open(dir).expect("ledger")),
@@ -273,7 +278,8 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub fn record_with(capabilities: u64) -> AgentRecord {
+#[cfg(test)]
+pub(super) fn record_with(capabilities: u64) -> AgentRecord {
     AgentRecord {
         sequence_num: 1,
         capabilities,
@@ -742,7 +748,8 @@ pub fn of_host(host: &str) -> Presented {
 
 /// A state on files with a host register whose writes of the Hosts run `probe` first, and the
 /// state `probe` may reach once it is made.
-pub fn with_probed_register(
+#[cfg(test)]
+pub(super) fn with_probed_register(
     dir: &std::path::Path,
     probe: Probe,
     of: &Arc<OnceLock<std::sync::Weak<AppState>>>,
