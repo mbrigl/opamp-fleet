@@ -454,6 +454,81 @@ fn every_command_answers_alike() {
     }
 }
 
+/// A start both programs refuse names the command that mends it and no program: the code is one,
+/// and a host of `server-ha` may have no `server`.
+/// Verifies: SRV-ha-server-own-crate
+#[test]
+fn a_refused_start_names_a_command_both_programs_have() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = dir.path();
+    let pki = Pki::new(dir);
+    let (config, agent, operator) = configured(dir, "");
+    // One Agent record and one Configuration, for the cases that spoil them.
+    take_turns(&["server"], &config, agent, operator, &pki.client());
+    let refused = |case: &str, command: &str| {
+        let output = alike(dir, &["--config", "server.toml"], None);
+        let stderr = text(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{case}: {stderr}");
+        assert!(
+            stderr.contains(&format!("this program's command `{command}")),
+            "{case}: {stderr}"
+        );
+        assert!(!stderr.contains("`server"), "{case}: {stderr}");
+    };
+
+    let sound = std::fs::read_to_string(&config).expect("the configuration");
+    for key in ["config_dir", "packages_dir"] {
+        std::fs::write(&config, format!("{key} = \"old\"\n{sound}")).expect("write");
+        refused(
+            key,
+            "migrate --config-dir <old> --packages-dir <old> --data-dir <new>`",
+        );
+    }
+    let salt = "MDEyMzQ1Njc4OWFiY2RlZg";
+    for (case, entry) in [
+        ("in clear", "plain-password".to_string()),
+        (
+            "cheaper than",
+            format!("$argon2id$v=19$m=4096,t=1,p=1${salt}${}", "A".repeat(43)),
+        ),
+        (
+            "shorter than",
+            format!("$argon2id$v=19$m=19456,t=2,p=1${salt}${}", "A".repeat(16)),
+        ),
+    ] {
+        std::fs::write(
+            &config,
+            format!("{sound}[rest.auth.basic_users]\nops = {entry:?}\n"),
+        )
+        .expect("write");
+        refused(case, "hash-credential --basic`");
+        let output = alike(dir, &["--config", "server.toml"], None);
+        assert!(text(&output.stderr).contains(case), "{case}: {output:?}");
+    }
+    std::fs::write(&config, &sound).expect("write");
+
+    let stray = dir.join("data/labels");
+    std::fs::create_dir(&stray).expect("a path the layout does not name");
+    refused("a stray path", "migrate`");
+    std::fs::remove_dir(&stray).expect("clean");
+    for (records, key, value) in [
+        ("agents", "version", serde_json::json!(1)),
+        ("configurations", "selector", serde_json::json!({})),
+    ] {
+        let record = std::fs::read_dir(dir.join("data").join(records))
+            .expect("the records")
+            .map(|entry| entry.expect("entry").path())
+            .find(|path| path.extension().is_some_and(|e| e == "json"))
+            .expect("a record");
+        let whole = std::fs::read(&record).expect("read");
+        let mut spoiled: serde_json::Value = serde_json::from_slice(&whole).expect("JSON");
+        spoiled[key] = value;
+        std::fs::write(&record, spoiled.to_string()).expect("write");
+        refused(records, "migrate`");
+        std::fs::write(&record, whole).expect("restore");
+    }
+}
+
 /// The usage of `server-ha` lists its commands on the shared stores, and each of them refuses a
 /// call without its arguments and a configuration without the store. What it refuses beside the
 /// filesystem store it refuses without the name of a program.

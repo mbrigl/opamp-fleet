@@ -1195,9 +1195,9 @@ impl ServerConfig {
             if named {
                 return Err(format!(
                     "{key} is removed — the Server keeps all of its state under data_dir \
-                     (SRV-state-stores-contract-pair). Stop the Server, run `server migrate --config-dir <old> \
-                     --packages-dir <old> --data-dir <new>`, then replace config_dir and \
-                     packages_dir with data_dir"
+                     (SRV-state-stores-contract-pair). Stop the Server, run this program's command \
+                     `migrate --config-dir <old> --packages-dir <old> --data-dir <new>`, then \
+                     replace config_dir and packages_dir with data_dir"
                 ));
             }
         }
@@ -2142,7 +2142,7 @@ mod tests {
     }
 
     /// All state lives under one `data_dir`, `fleet-data` by default, and a leftover `config_dir`
-    /// or `packages_dir` fails startup naming the key and `server migrate` — the directory it
+    /// or `packages_dir` fails startup naming the key and the command `migrate` — the directory it
     /// names holds trust data this Server would otherwise start without.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
@@ -2155,7 +2155,7 @@ mod tests {
             std::fs::write(&path, format!("{key} = \"old\"\n")).expect("write");
             let err = ServerConfig::load(&path).expect_err("refused");
             assert!(err.contains(&format!("{key} is removed")), "{err}");
-            assert!(err.contains("server migrate"), "{err}");
+            assert!(err.contains("command `migrate "), "{err}");
         }
     }
 

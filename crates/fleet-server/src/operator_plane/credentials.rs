@@ -282,7 +282,7 @@ impl Credentials {
 pub fn check_basic(phc: &str) -> Result<Params, String> {
     let refused = || {
         "is not an Argon2id hash — a password is never kept in clear; make the entry with \
-         `server hash-credential --basic`"
+         this program's command `hash-credential --basic`"
             .to_string()
     };
     let hash = PasswordHash::new(phc).map_err(|_| refused())?;
@@ -296,7 +296,8 @@ pub fn check_basic(phc: &str) -> Result<Params, String> {
     {
         return Err(format!(
             "is an Argon2id hash cheaper than m={MIN_MEMORY_KIB}, t={MIN_ITERATIONS}, \
-             p={MIN_PARALLELISM} — make it again with `server hash-credential --basic`"
+             p={MIN_PARALLELISM} — make it again with this program's \
+             command `hash-credential --basic`"
         ));
     }
     let output = hash.hash.map_or(0, |output| output.len());
@@ -304,7 +305,8 @@ pub fn check_basic(phc: &str) -> Result<Params, String> {
     if output < MIN_OUTPUT_LEN || salt < MIN_SALT_LEN {
         return Err(format!(
             "is an Argon2id hash shorter than {MIN_OUTPUT_LEN} bytes or with a salt shorter than \
-             {MIN_SALT_LEN} bytes — make it again with `server hash-credential --basic`"
+             {MIN_SALT_LEN} bytes — make it again with this program's \
+             command `hash-credential --basic`"
         ));
     }
     Ok(params)
