@@ -9,6 +9,11 @@
       "version": "1.6.0",
       "resolved": "ghcr.io/devcontainers/features/rust@sha256:846c949f52c9dea98d4f90a11957cbf152fb3f6e8a70ddd7cb83014a7d1d0c98",
       "integrity": "sha256:846c949f52c9dea98d4f90a11957cbf152fb3f6e8a70ddd7cb83014a7d1d0c98"
+    },
+    "ghcr.io/hivevm/features/nuc:0": {
+      "version": "0.6.0",
+      "resolved": "ghcr.io/hivevm/features/nuc@sha256:0b79bec3671f5731152d5de99fb0804bc555b858fb09214ac3e2334497d6d4a9",
+      "integrity": "sha256:0b79bec3671f5731152d5de99fb0804bc555b858fb09214ac3e2334497d6d4a9"
     }
   }
 }
