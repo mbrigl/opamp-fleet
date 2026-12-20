@@ -23,7 +23,14 @@ ignores a set without its own package and echoes its hash.
 - [ ] Given a kind whose process runs under a process account, when it is uninstalled, then the
       files that account wrote are gone too, and the second service's checks are the ones it has.
 - [ ] Given a tombstone an uninstall left behind, when the Client starts again, then it is reaped,
-      and the live Supervisor is untouched.
+      the live Supervisor is untouched, and a reap that deletes it ends `UninstallFailed`.
+- [ ] Given an apply of the Supervisor set while an uninstall moves files, when it gathers the
+      tombstones, then it finds none still being filled: the uninstall fills it under another name
+      and renames it last.
+- [ ] Given a `data` root that is a link, when it is uninstalled, then the link goes and what it
+      points to stays, as the purge follows no link.
+- [ ] Given an uninstalled Supervisor, when its process adapter runs on, then it starts no Managed
+      Process until a Package is installed.
 - [ ] Given that state, when the Agent reports its health, then it is unhealthy and names that no
       program is installed; its identity, state, Configurations and Plugin are still there.
 - [ ] Given a deletion that fails, when the uninstall ends, then the Agent reports
