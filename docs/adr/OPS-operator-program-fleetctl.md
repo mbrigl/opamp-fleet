@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/main.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/hivevm-archive/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
+- **Applies to:** `crates/fleet-tools/` (the one program it builds, its `pki` commands in `src/pki.rs`, `pki token-init` among them in `src/token.rs`, `p12-extract`, and the deterministic repack of `package fetch` in `src/fetch.rs`, `pack_tree` and `collect_members`, its numbering of a later repack, and its verification of an upstream's OpenPGP signature in `src/gpgv.rs`), the dependencies of `crates/fleet-tools/Cargo.toml`, `cryptoki` among them, and their entries in `deny.toml`, the Server's `pki status` command in `crates/fleet-server/src/program.rs` and the module that carries it, the expiry warnings of the running Server, the leaf naming of host and bootstrap certificates in `crates/fleet-server/src/trust/ca.rs` and its startup check, how the Server holds its CA keys, in a file or on a PKCS#11 token, the ending rule, the reading of a certificate's end with the line `pki status` prints for it, the naming rule in `crates/fleet-core/`, the kept-link rule in `crates/hivevm-archive/src/tree.rs`, the operator-tool build and its archives in `.github/workflows/release.yml`, the release notes, `scripts/dev-pki.sh` and what reads its output (`scripts/seed_test_configs.sh`, `.vscode/launch.json`, `.vscode/tasks.json`, the startup message of `crates/fleet-server/src/config.rs` that names it), every kind whose upstream tree the repack packs, and every document that names an operator command, tells an operator how to make, inspect or convert a certificate, or says what a repacked package carries
 
 ## Context
 
@@ -130,7 +130,7 @@ The forces:
 - **The reading of a certificate's end has a natural home in `fleet-core`.** `fleet-core` carries
   `x509-parser` and `time` through `hivevm-pki`. Each program still reads the file itself, through
   `hivevm-tls`, the one reader of a certificate's PEM
-  ([DEV-ten-crates-drivers-apart §17](DEV-ten-crates-drivers-apart.md)). The core `ending` stays
+  ([DEV-crates-cut-by-concern §4](DEV-crates-cut-by-concern.md)). The core `ending` stays
   plain date arithmetic without a dependency, as that clause describes it. The reading is its
   adapter `ending::read`.
 
@@ -156,7 +156,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 1. **The crate builds exactly this program.**
    - `crates/fleet-tools` has no library and one binary, `opamp-fleetctl`.
    - It keeps the dependency direction of
-     [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md).
+     [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md).
    - It uses the items of the internal crate `fleet-core` and of the libraries `hivevm-pki`,
      `hivevm-tls`, `hivevm-transport`, `hivevm-nofollow` and `hivevm-archive`. It depends on
      neither end. Nothing depends on it.
@@ -756,7 +756,7 @@ None.
   warns instead (clauses 21 and 22).
 - **`p12-extract` opens the file with the Client's own reader, depending on `fleet-agent`.** It
   links the whole Client into the operator program
-  ([DEV-ten-crates-drivers-apart §22](DEV-ten-crates-drivers-apart.md)). The same reader lives in
+  ([DEV-crates-cut-by-concern §6](DEV-crates-cut-by-concern.md)). The same reader lives in
   `fleet-core`, which both use.
 - **`p12-extract` writes the key encrypted (PKCS#8 `ENCRYPTED PRIVATE KEY`).** The key stays
   protected at rest. But the Client's install reads the pair in the clear

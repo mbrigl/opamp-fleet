@@ -6,7 +6,7 @@
 //! different blocks out of one input, and a proof read through one would then cover a key the
 //! other hands on to be signed.
 
-// DEV-ten-crates-drivers-apart §24.
+// DEV-crates-cut-by-concern §7.
 
 use crate::error::REQUEST_LABEL as LABEL;
 use crate::Error;

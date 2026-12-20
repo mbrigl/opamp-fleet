@@ -3,10 +3,10 @@
 //! settings it is offered, a goodbye and a forget. Its entry points are methods of `AppState`.
 //!
 //! `approval`, which issues a certificate within the round, ranks below `session` and shares some of
-//! the round's parts (SRV-server-grouped-and-ranked): the persist path that writes what changed
-//! stands in `ownership`, the answers every refused report gets in `approval`, and the end a report
-//! answers with (`Ending`) and `compose_settings_offer`, which composes one offer message with its
-//! hash, in the module root. `settings_offer`, which builds the offer, stays here.
+//! the round's parts (SRV-groups-ranked-stores-behind-ports): the persist path that writes what
+//! changed stands in `ownership`, the answers every refused report gets in `approval`, and the end
+//! a report answers with (`Ending`) and `compose_settings_offer`, which composes one offer message
+//! with its hash, in the module root. `settings_offer`, which builds the offer, stays here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,6 +1,6 @@
 //! The section of the Server's configuration that `operator_plane` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the Operator plane's
-//! credential. [`crate::config`] composes it.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): the Operator
+//! plane's credential. [`crate::config`] composes it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -48,7 +48,7 @@ impl RestAuthConfig {
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
     /// empty user or password is a half-written credential rather than an intent
-    /// (DEV-ten-crates-drivers-apart).
+    /// (DEV-programs-on-tokio-and-axum).
     pub(crate) fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(

@@ -1,7 +1,7 @@
 //! The sections of the Server's configuration that `trust` reads
-//! (SRV-configuration-toml-and-environment, SRV-server-grouped-and-ranked §1): the listeners'
-//! certificates, enrolment, the client CA and the PKCS#11 token, and how a secret is read from its
-//! file. [`crate::config`] composes them.
+//! (SRV-configuration-toml-and-environment, SRV-groups-ranked-stores-behind-ports §1): the
+//! listeners' certificates, enrolment, the client CA and the PKCS#11 token, and how a secret is
+//! read from its file. [`crate::config`] composes them.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -122,7 +122,7 @@ impl ClientCaConfig {
         )
     }
 
-    /// Loud validation (DEV-ten-crates-drivers-apart): a CA that cannot sign, or one whose
+    /// Loud validation (DEV-programs-on-tokio-and-axum): a CA that cannot sign, or one whose
     /// certificates expire before the Client would renew them, is a configuration error rather than
     /// a runtime surprise. `ml_dsa_65` is whether the build serves and signs ML-DSA-65, as the
     /// start passes it (SEC-post-quantum-hybrid §5).

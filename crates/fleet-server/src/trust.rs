@@ -1,6 +1,6 @@
 //! Admission, certificates and revocation: the local CA and its keys, bootstrap certificates,
 //! enrolment and its tokens, the revocation list, the throttle and the Agent plane's rate limits
-//! (SRV-server-grouped-and-ranked §1).
+//! (SRV-groups-ranked-stores-behind-ports §1).
 
 pub mod agent_rate;
 pub mod bootstrap;

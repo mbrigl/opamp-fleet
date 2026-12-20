@@ -99,7 +99,7 @@ pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
-    /// what the next report owes, and the status messages (DEV-ten-crates-drivers-apart).
+    /// what the next report owes, and the status messages (DEV-communication-in-shared-libraries).
     protocol: AgentProtocol,
     /// What this Client reports about it.
     local: Local,
@@ -136,7 +136,7 @@ fn logged_hash(hash: &[u8]) -> String {
 }
 
 /// What this Client reports about one Agent, and the package bookkeeping behind its status — the
-/// content the protocol asks for (DEV-ten-crates-drivers-apart).
+/// content the protocol asks for (DEV-communication-in-shared-libraries).
 struct Local {
     /// What the host says about itself (CLT-client-measures).
     host: Box<dyn HostFacts>,
@@ -491,7 +491,7 @@ impl AgentState {
     }
 
     /// The next `AgentToServer`: which fields it carries is the protocol's to decide, what they
-    /// hold is this Agent's (DEV-ten-crates-drivers-apart).
+    /// hold is this Agent's (DEV-communication-in-shared-libraries).
     pub fn next_report(&mut self) -> AgentToServer {
         self.note_floor();
         self.protocol.next_report(&self.local)
@@ -534,7 +534,7 @@ impl AgentState {
     pub fn handle(&mut self, reply: &ServerToAgent) -> Handled {
         let received = self.protocol.receive(reply);
         // The protocol logs nothing; what it settled and a reader may want is logged here
-        // (DEV-ten-crates-drivers-apart §7).
+        // (DEV-communication-in-shared-libraries §6).
         if let Some(message) = received.server_error {
             error!(message = %message, "the server reported an error");
         }

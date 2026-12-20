@@ -28,7 +28,7 @@ pub const DEFAULT_MAX_MESSAGE_SIZE: usize = 64 << 20; // 64 MiB
 ///
 /// The status has a name in every WebSocket stack, so each caller uses its own; the sentence does
 /// not. One string, so a peer reading a log sees the same words whichever end hung up.
-// DEV-ten-crates-drivers-apart.
+// DEV-communication-in-shared-libraries.
 pub const TOO_BIG_CLOSE_REASON: &str = "message exceeds the OpAMP message size limit";
 
 /// The header value this protocol version mandates. A non-zero header is reserved for future

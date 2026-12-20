@@ -3,7 +3,7 @@
 //! A host name is never loopback, not even `localhost`, because a name can be made to resolve
 //! anywhere. The rule takes a URL or a host as text and reads it with the standard library alone.
 
-// DEV-ten-crates-drivers-apart §8, §29.
+// DEV-communication-in-shared-libraries §7, DEV-communication-in-shared-libraries §11.
 
 /// Checks the transport rule on a URL: `wss://` and `https://` anywhere, `ws://`
 /// and `http://` only to a loopback literal, any other scheme never.
@@ -27,7 +27,7 @@ pub fn check_url(url: &str) -> Result<(), UrlError> {
 
 /// Why [`check_url`] refuses a URL.
 // Written by hand rather than derived with `thiserror`: a build without a feature has no
-// dependency (DEV-ten-crates-drivers-apart §29, §31).
+// dependency (DEV-communication-in-shared-libraries §11, DEV-crates-cut-by-concern §11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum UrlError {
@@ -106,7 +106,7 @@ pub fn is_loopback_literal(host: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
+    /// Verifies: DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded
     #[test]
     fn only_the_loopback_literals_are_loopback() {
         for host in ["127.0.0.1", "::1", "[::1]"] {
@@ -125,7 +125,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-communication-in-shared-libraries
     #[test]
     fn plaintext_urls_are_accepted_on_the_loopback_literals_alone() {
         for url in [

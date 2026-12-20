@@ -1,6 +1,6 @@
-//! An entry as its line (SEC-audit-records-chained, SRV-stores-only-behind-ports §3): the line
-//! and its hash, the lease a decision was taken under and how the line names it, and the entries
-//! the record writes of its own.
+//! An entry as its line (SEC-audit-records-chained, SRV-groups-ranked-stores-behind-ports §16): the
+//! line and its hash, the lease a decision was taken under and how the line names it, and the
+//! entries the record writes of its own.
 
 use serde_json::{Map, Value};
 
@@ -166,8 +166,8 @@ mod tests {
     }
 
     /// The line as the record has always written it: one JSON object, its keys in the order
-    /// `serde_json` writes them, which every hash of the chain covers (SRV-stores-only-behind-ports
-    /// §6).
+    /// `serde_json` writes them, which every hash of the chain covers
+    /// (SRV-groups-ranked-stores-behind-ports §19).
     /// Verifies: SEC-audit-records-chained
     #[test]
     fn a_line_is_one_json_object_chained_to_the_one_before() {

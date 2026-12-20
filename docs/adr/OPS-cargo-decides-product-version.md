@@ -17,7 +17,7 @@ The version a binary carries bears load in several places at once:
   ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
 The version resolution and its helper do not belong in a publishable crate, such as `hivevm-opamp`
-([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). Those crates carry nothing of
+([DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md)). Those crates carry nothing of
 this project's own.
 
 Forces:
@@ -53,7 +53,7 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 1. **`Cargo.toml` decides the number.**
    - The base is `[workspace.package] version`, the product's release number. Every library carries
      it but `hivevm-opamp`, which carries the Baseline's `MAJOR.MINOR`
-     ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A bump of its `MAJOR` or
+     ([DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md)). A bump of its `MAJOR` or
      `MINOR` raises the `version` of each library under `[workspace.dependencies]` with it.
    - Cargo hands it to the build script as `CARGO_PKG_VERSION`.
    - Bumping it is an ordinary reviewed commit.
@@ -219,10 +219,10 @@ None.
   duplicates the tag grammar and the failure modes where they can drift.
 - **A crate holding only build support.** A further crate for one function, where a shared crate
   already sits between the two ends
-  ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)).
+  ([DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md)).
 - **The resolution in the `hivevm-opamp` crate.** A crate fetched from a registry is never inside a
   git checkout, so it would not build for anyone else
-  ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
+  ([DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md)).
 - **Keep comparing the full string and document `%2B`.** It treats an unusable interface as a
   training problem.
 - **Compare the base only, dropping the pre-release too.** An offer of `0.1.1` would be satisfied
@@ -237,8 +237,8 @@ None.
   as one pair.
 - **No prefix (`PRODUCT_VERSION`).** Common in other toolchains, so an ambient value would set the
   version. `OPAMP_` is the prefix the build uses for `OPAMP_BASELINE`
-  ([DEV-ten-crates-drivers-apart §1](DEV-ten-crates-drivers-apart.md)). It names the protocol, not
-  the product, so it holds in every variant.
+  ([DEV-communication-in-shared-libraries §1](DEV-communication-in-shared-libraries.md)). It names
+  the protocol, not the product, so it holds in every variant.
 
 ## Sources / Prior art
 

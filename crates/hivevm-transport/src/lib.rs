@@ -21,7 +21,7 @@
 //!
 //! Every WebSocket either side opens takes one configuration, private to the crate.
 
-// DEV-ten-crates-drivers-apart §27, §29.
+// DEV-crates-cut-by-concern §9, DEV-communication-in-shared-libraries §11.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

@@ -5,7 +5,7 @@
 //! first renews it (SEC-enrolment-bootstrap-or-token §17), and a Gateway binds its Agents to that
 //! same host before the renewal (CLT-modes-and-gateway-bounds §15), so the renewal does not move
 //! them. [`read`] reads the host a certificate names, on the Server and on a Gateway alike
-//! (DEV-ten-crates-drivers-apart §27).
+//! (DEV-crates-cut-by-concern §9).
 
 pub mod read;
 

@@ -1,8 +1,8 @@
-//! The listener a server serves its router on (DEV-ten-crates-drivers-apart §6): the bound on
-//! connection setup, the client-certificate rules, what the handshake carries into a request, and
-//! the pace floors on request bodies and responses. The tests that drive a WebSocket through
+//! The listener a server serves its router on (DEV-communication-in-shared-libraries §5): the bound
+//! on connection setup, the client-certificate rules, what the handshake carries into a request,
+//! and the pace floors on request bodies and responses. The tests that drive a WebSocket through
 //! `hivevm-opamp-connect`'s endpoint on this listener are in `hivevm-opamp-connect`'s tests, under
-//! their names (DEV-ten-crates-drivers-apart §28).
+//! their names (DEV-crates-cut-by-concern §10).
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -122,7 +122,7 @@ async fn get_text(client: &reqwest::Client, port: u16) -> reqwest::Result<String
 
 /// A peer that sends a request line and then falls silent is hung up on, rather than holding the
 /// connection for as long as it likes.
-/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded
+/// Verifies: DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded
 #[tokio::test]
 async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
     let bound = Duration::from_secs(1);
@@ -310,7 +310,7 @@ async fn a_plain_listener_carries_the_peer_and_no_certificate() {
 
 /// With an optional client certificate the handshake succeeds either way, and the request says
 /// whether a verified certificate came with it — so the application can require one per route.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-communication-in-shared-libraries
 #[tokio::test]
 async fn an_optional_client_certificate_is_carried_into_the_request() {
     let pki = Pki::new();
@@ -332,7 +332,7 @@ async fn an_optional_client_certificate_is_carried_into_the_request() {
 
 /// With a required client certificate, a peer without one never gets past the handshake, and one
 /// from another CA neither.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-communication-in-shared-libraries
 #[tokio::test]
 async fn a_required_client_certificate_refuses_the_handshake_without_one() {
     let pki = Pki::new();
@@ -405,7 +405,8 @@ fn without_ml_dsa_65_an_ml_dsa_identity_names_the_feature() {
 /// A client that offers TLS 1.2 alone never completes the handshake: the listener speaks TLS 1.3
 /// and nothing older. The client holds every suite of ring, those of TLS 1.2 among them, so the
 /// refusal is the listener's.
-/// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded, CLT-modes-and-gateway-bounds, Q-3
+/// Verifies: DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded
+/// Verifies: CLT-modes-and-gateway-bounds, Q-3
 #[tokio::test]
 async fn a_client_offering_only_tls_1_2_is_refused() {
     let pki = Pki::new();
@@ -709,7 +710,7 @@ async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed
 
 /// A listener without TLS on an address other than the loopback literals is refused before it
 /// accepts anything: plaintext is for the loopback alone.
-/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart, Q-1
+/// Verifies: SEC-tls13-transports-bounded, DEV-communication-in-shared-libraries, Q-1
 #[tokio::test]
 async fn a_plaintext_listener_off_the_loopback_is_refused() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").expect("bind");

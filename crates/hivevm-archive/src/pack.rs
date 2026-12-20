@@ -2,7 +2,7 @@
 //! a `.tar.gz` whose bytes depend on the program alone, or as a `.7z` that marks it executable and
 //! is encrypted with AES-256 where a key is given. Behind the feature `pack`.
 
-// PKG-signed-packages-and-delivery; DEV-ten-crates-drivers-apart §17.
+// PKG-signed-packages-and-delivery; DEV-crates-cut-by-concern §4.
 
 use std::path::{Path, PathBuf};
 

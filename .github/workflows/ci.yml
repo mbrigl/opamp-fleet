@@ -2,7 +2,7 @@ name: CI
 
 # Release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
 # Linux build against glibc 2.28 that hosts receive — and of both Servers on Linux only
-# (docs/SPECIFICATION.md), on the stack of DEV-ten-crates-drivers-apart. The Client checked and
+# (docs/SPECIFICATION.md), on the stack of DEV-programs-on-tokio-and-axum. The Client checked and
 # tested on Windows and macOS, and the stores' tests against a real store, are jobs of checks.yml,
 # required checks like the rest of it. The commands MUST match README.md → "Build, Test & Run", the
 # single source of truth.

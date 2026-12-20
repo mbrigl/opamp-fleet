@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-transport"
 description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone and the one decision of what goes through an HTTP proxy, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect, through a CONNECT tunnel where one is named, with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
-# The application's version (DEV-ten-crates-drivers-apart §2).
+# The application's version (DEV-crates-cut-by-concern §1).
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,19 +14,20 @@ categories = ["network-programming"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
 # No feature is on by default: a default build is the loopback rule and has no dependency
-# (DEV-ten-crates-drivers-apart §29).
+# (DEV-communication-in-shared-libraries §11).
 [features]
 # What a client reads of an HTTP response: a body within a limit and the `Retry-After` in
-# delta-seconds, with `reqwest` alone (DEV-ten-crates-drivers-apart §29).
+# delta-seconds, with `reqwest` alone (DEV-communication-in-shared-libraries §11).
 response = ["dep:reqwest", "dep:thiserror"]
 # The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
 # the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
-# (DEV-ten-crates-drivers-apart §29). The proxy's HTTPS clients start from the builder of
+# (DEV-communication-in-shared-libraries §11). The proxy's HTTPS clients start from the builder of
 # `hivevm-tls`, and its `Proxy-Authorization` value is held in a `Zeroizing` buffer
 # (CLT-proxy-tunnel-in-fleet-transport §7, §9).
 client = ["response", "dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:hivevm-tls", "hivevm-tls?/client", "dep:zeroize", "dep:thiserror"]
 # The listener with its bounds and pace floors, the paced WebSocket upgrade whose sessions a drain
-# closes, and the one WebSocket configuration (DEV-ten-crates-drivers-apart §6, §29).
+# closes, and the one WebSocket configuration (DEV-communication-in-shared-libraries §5,
+# DEV-communication-in-shared-libraries §11).
 server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:hivevm-tls", "dep:thiserror"]
 
 [dependencies]
@@ -47,17 +48,18 @@ socket2 = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 # The listener's TLS, built with `hivevm-tls`, the one workspace crate this one names
-# (DEV-ten-crates-drivers-apart §26).
+# (DEV-crates-cut-by-concern §8).
 rustls = { workspace = true, optional = true }
 hivevm-tls = { workspace = true, optional = true }
 # The `Proxy-Authorization` value of a proxy with Basic is wiped when it is dropped, only with
 # `client` (CLT-proxy-tunnel-in-fleet-transport §7). `hivevm-tls` links it in any case.
 zeroize = { workspace = true, optional = true }
 # The HTTP client whose responses `response` reads: the bounded read of a body and the
-# `Retry-After` of a header map (DEV-ten-crates-drivers-apart §29).
+# `Retry-After` of a header map (DEV-communication-in-shared-libraries §11).
 reqwest = { workspace = true, optional = true }
 # The error enums behind the features; the rule of `loopback` writes its own, so a build without a
-# feature has no dependency (DEV-ten-crates-drivers-apart §29, §31).
+# feature has no dependency (DEV-communication-in-shared-libraries §11,
+# DEV-crates-cut-by-concern §11).
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]

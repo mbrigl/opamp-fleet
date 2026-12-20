@@ -120,9 +120,9 @@ pub const NO_ML_DSA_CA: &str = "the request is for an ML-DSA-65 key, and this Se
 impl ClientCa {
     /// Loads the CA from `[client_ca]`, its key from a file. Either file being unreadable, or a key
     /// that is not PKCS#8, fails startup rather than the first enrolment
-    /// (DEV-ten-crates-drivers-apart), and so does a CA whose name gives its certificates a common
-    /// name longer than 64 characters (OPS-operator-program-fleetctl §19). Whether the key belongs
-    /// to the certificate is not checked here.
+    /// (DEV-programs-on-tokio-and-axum), and so does a CA whose name gives its certificates a
+    /// common name longer than 64 characters (OPS-operator-program-fleetctl §19). Whether the key
+    /// belongs to the certificate is not checked here.
     ///
     /// # Errors
     /// As [`from_config_on`](Self::from_config_on).
@@ -1456,7 +1456,7 @@ mod tests {
     /// A CA key file that cannot be read or holds no key, and a certificate that cannot serve as
     /// a CA, are refused naming their file: the Server reads the key itself and hands it to
     /// `hivevm-pki`, whose errors name no file.
-    /// Verifies: OPS-operator-program-fleetctl, DEV-ten-crates-drivers-apart
+    /// Verifies: OPS-operator-program-fleetctl, DEV-crates-cut-by-concern
     #[test]
     fn a_ca_key_file_and_a_non_ca_certificate_are_named_when_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

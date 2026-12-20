@@ -109,7 +109,7 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
    - The API sits behind the plane's authentication
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - It sits beside the rendered docs page
-     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+     ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)).
 
 **Out of scope:**
 

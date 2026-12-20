@@ -1459,7 +1459,7 @@ mod tests {
 
     /// Each directory `create_private_dir` creates, parents included, is `0700`, whichever
     /// `Existing` it is given.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-crates-cut-by-concern
     #[test]
     fn a_private_directory_and_its_new_parents_are_owner_only() {
         for existing in [Existing::Keep, Existing::Narrow] {
@@ -1478,7 +1478,7 @@ mod tests {
 
     /// An existing directory is narrowed to `0700` with `Narrow` and left as it is with `Keep`;
     /// an existing parent is left as it is either way.
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-crates-cut-by-concern
     #[test]
     fn an_existing_directory_is_narrowed_or_kept_as_asked() {
         use std::os::unix::fs::PermissionsExt as _;

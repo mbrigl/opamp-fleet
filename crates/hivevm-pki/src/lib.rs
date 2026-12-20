@@ -12,7 +12,7 @@
 //! certificates with `x509-cert`. `pkcs12`, only in a build with the feature `pkcs12`, seals a
 //! certificate and its key in a PKCS#12 file and opens one. Every failure is an [`Error`].
 
-// DEV-ten-crates-drivers-apart §24, §27; SEC-admission-bootstrap-ca-optional,
+// DEV-crates-cut-by-concern §7, DEV-crates-cut-by-concern §9; SEC-admission-bootstrap-ca-optional,
 // SEC-enrolment-bootstrap-or-token §17; SEC-post-quantum-hybrid,
 // SEC-post-quantum-hybrid §4.
 

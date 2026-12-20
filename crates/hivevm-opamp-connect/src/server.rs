@@ -15,7 +15,7 @@
 //! which holds the session to the listener's floors and drain; the session loop around the
 //! [`Handler`] is this crate's.
 
-// DEV-ten-crates-drivers-apart §5; DEV-ten-crates-drivers-apart §6.
+// DEV-communication-in-shared-libraries §4; DEV-communication-in-shared-libraries §5.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -280,7 +280,7 @@ fn peer_of(extensions: &Extensions) -> Option<SocketAddr> {
 /// accepts or refuses the connection, and the upgrade answers it and takes the connection over
 /// through hyper, so that `hivevm-opamp` reads the frames itself and can judge a message by its
 /// data.
-// DEV-ten-crates-drivers-apart §5.
+// DEV-communication-in-shared-libraries §4.
 async fn upgrade<H: Handler>(
     State(endpoint): State<Arc<Endpoint<H>>>,
     request: Request,

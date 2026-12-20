@@ -6,7 +6,7 @@
 //!
 //! It also holds the answers every refused report gets (`bad_request`, `unavailable` and what a
 //! refused certificate request is told), which it answers with itself and which `session` uses:
-//! `approval` ranks below `session` (SRV-server-grouped-and-ranked).
+//! `approval` ranks below `session` (SRV-groups-ranked-stores-behind-ports).
 
 use hivevm_opamp::proto::{
     OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, TlsCertificate,

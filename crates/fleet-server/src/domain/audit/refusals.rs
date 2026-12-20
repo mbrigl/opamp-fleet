@@ -1,6 +1,6 @@
 //! The refusals the record counts rather than writes (SEC-audit-records-chained §4, §5): ten a
 //! second per event and peer, the rest as one aggregate, and the share of the writer's channel
-//! they may take (SRV-stores-only-behind-ports §3).
+//! they may take (SRV-groups-ranked-stores-behind-ports §16).
 
 use std::collections::HashMap;
 

@@ -2,7 +2,7 @@
 //! Operator plane writes, the upload limit of the store, the offer of a Package to an Agent and of
 //! an artifact to a Host, and the Packages a Deployment holds. Its entry points are methods of
 //! `AppState`. `PackageOffering`, a part of the state, stands in the module root, which names no
-//! context (SRV-server-grouped-and-ranked).
+//! context (SRV-groups-ranked-stores-behind-ports).
 
 use std::sync::atomic::Ordering;
 

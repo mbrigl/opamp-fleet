@@ -1,6 +1,6 @@
 [package]
 name = "fleet-server"
-description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-ten-crates-drivers-apart, SEC-tls13-transports-bounded)"
+description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-programs-on-tokio-and-axum, SEC-tls13-transports-bounded)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -28,20 +28,20 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 testing = []
 
 [dependencies]
-# The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).
+# The protocol, and its server endpoint (DEV-communication-in-shared-libraries §12).
 hivevm-opamp.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["server"] }
-# The TLS of both planes and of the audit export (DEV-ten-crates-drivers-apart §4).
+# The TLS of both planes and of the audit export (DEV-communication-in-shared-libraries §3).
 hivevm-tls.workspace = true
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and the
 # audit export are checked, and the listener both planes serve on
-# (DEV-ten-crates-drivers-apart §6, §29).
+# (DEV-communication-in-shared-libraries §5, DEV-communication-in-shared-libraries §11).
 hivevm-transport = { workspace = true, features = ["server"] }
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
-# The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-ten-crates-drivers-apart §24).
+# The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-crates-cut-by-concern §7).
 hivevm-pki = { workspace = true, features = ["issue"] }
-# The private directories of the file store (DEV-ten-crates-drivers-apart §17).
+# The private directories of the file store (DEV-crates-cut-by-concern §4).
 hivevm-nofollow.workspace = true
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
 # dependency the Client already builds on, promoted from dev-only.
@@ -65,7 +65,8 @@ constant_time_eq.workspace = true
 # SEC-admission-bootstrap-ca-optional: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
-# The configuration the listener of `hivevm-transport` serves with (DEV-ten-crates-drivers-apart).
+# The configuration the listener of `hivevm-transport` serves with
+# (DEV-communication-in-shared-libraries).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`
@@ -99,11 +100,12 @@ zeroize.workspace = true
 # The one test build carries ML-DSA-65 and the hybrid key exchange; a test of a default build's
 # refusal passes the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["post-quantum"] }
-# The tests connect as a Client does, through `ClientTls` (DEV-ten-crates-drivers-apart §25).
+# The tests connect as a Client does, through `ClientTls`
+# (DEV-communication-in-shared-libraries §10).
 hivevm-tls = { workspace = true, features = ["client", "post-quantum"] }
 tokio-tungstenite.workspace = true
 # The tests open their WebSockets as a Client does, through `hivevm-transport`'s `client`
-# (DEV-ten-crates-drivers-apart §29).
+# (DEV-communication-in-shared-libraries §11).
 hivevm-transport = { workspace = true, features = ["client"] }
 tempfile = "3"
 # The capability matrix reads the production code as a syntax tree (G-12).

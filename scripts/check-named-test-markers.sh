@@ -6,8 +6,8 @@
 # That check reads each name an accepted ADR's '## Enforcement' section gives in backticks, lower
 # case words joined by at least three underscores, and fails where no file defines it. It does not
 # ask whether the test carries the record's 'Verifies:' marker: seven tests that
-# DEV-ten-crates-drivers-apart named did not, and only a review found them (5b559150b). Until
-# the template's check takes the rule up, this script decides it:
+# DEV-communication-in-shared-libraries named did not, and only a review found them (5b559150b).
+# Until the template's check takes the rule up, this script decides it:
 #
 #   traceability/named-test-markers
 #      Every Rust function defined under a name an accepted ADR's Enforcement gives, which is a

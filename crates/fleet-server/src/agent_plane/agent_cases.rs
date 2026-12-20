@@ -1,8 +1,8 @@
-//! The Agent plane's use cases (SRV-server-grouped-and-ranked §4): every operation the Agent plane
-//! performs — admission, a report, a certificate request, an enrolment, a download, and the
-//! Gateways' read of the revocation list — as the methods of one type, [`AgentCases`]. `transport`
-//! carries the protocol and calls these methods and nothing else that holds state; the core's
-//! values cross unchanged (SRV-server-grouped-and-ranked §4).
+//! The Agent plane's use cases (SRV-groups-ranked-stores-behind-ports §4): every operation the
+//! Agent plane performs — admission, a report, a certificate request, an enrolment, a download, and
+//! the Gateways' read of the revocation list — as the methods of one type, [`AgentCases`].
+//! `transport` carries the protocol and calls these methods and nothing else that holds state; the
+//! core's values cross unchanged (SRV-groups-ranked-stores-behind-ports §4).
 //!
 //! What a peer must prove is [`Admission`]; the root builds it and hands it to [`AgentCases`] with
 //! the fleet's state.
@@ -274,8 +274,8 @@ fn checked(
     Ok(Some(facts))
 }
 
-/// The Agent plane's operations over the fleet's state (SRV-server-grouped-and-ranked §4). The
-/// root builds one with the plane's [`Admission`] and hands it to `transport`, which reaches
+/// The Agent plane's operations over the fleet's state (SRV-groups-ranked-stores-behind-ports §4).
+/// The root builds one with the plane's [`Admission`] and hands it to `transport`, which reaches
 /// state through it alone.
 pub struct AgentCases {
     state: Arc<AppState>,

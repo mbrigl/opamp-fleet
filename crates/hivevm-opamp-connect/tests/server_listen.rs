@@ -1,7 +1,7 @@
 //! `hivevm-opamp-connect`'s endpoint on the listener of `hivevm-transport`
-//! (DEV-ten-crates-drivers-apart §6): the WebSocket sessions under the cap and in a drain, and the
-//! pace floors on WebSocket messages and writes. The tests that reach only plain routes are in
-//! `hivevm-transport`'s tests, under their names (DEV-ten-crates-drivers-apart §28).
+//! (DEV-communication-in-shared-libraries §5): the WebSocket sessions under the cap and in a drain,
+//! and the pace floors on WebSocket messages and writes. The tests that reach only plain routes are
+//! in `hivevm-transport`'s tests, under their names (DEV-crates-cut-by-concern §10).
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -288,7 +288,7 @@ fn full_ping() -> Vec<u8> {
 
 /// A message whose fragments are interleaved with Pings, which RFC 6455 allows, is judged by its
 /// data alone: the Pings are no progress on it, and it closes its connection with `1008`.
-/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-communication-in-shared-libraries
 #[tokio::test]
 async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
     let port = spawn_paced();
@@ -336,7 +336,7 @@ async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
 }
 
 /// A peer that only pings has no message in flight, and is left open.
-/// Verifies: DEV-ten-crates-drivers-apart
+/// Verifies: DEV-communication-in-shared-libraries
 #[tokio::test]
 async fn a_websocket_that_only_pings_stays_open() {
     let port = spawn_paced();
@@ -412,7 +412,7 @@ impl hivevm_opamp_connect::server::Handler for Stuck {
 /// it separately: one stuck in its handler is cut at the drain's deadline, and `serve` returns only
 /// once it is — whatever follows a listener's shutdown sees no session still at work.
 ///
-/// Verifies: SEC-tls13-transports-bounded, DEV-ten-crates-drivers-apart
+/// Verifies: SEC-tls13-transports-bounded, DEV-communication-in-shared-libraries
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
     use futures_util::SinkExt;

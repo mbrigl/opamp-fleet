@@ -73,15 +73,15 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Twelve crates in one workspace
-([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
+([DEV-crates-cut-by-concern](adr/DEV-crates-cut-by-concern.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
-  ([DEV-ten-crates-drivers-apart §1](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). It has no feature and
-  depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the framing of a
-  WebSocket message behind its varint header (`frame`), and the endpoint's body rules. `uid` is
-  the `InstanceUid` and `attributes` the attribute keys both sides use. `client::protocol` is an
-  Agent's protocol state machine, and `client` holds the `Session` the application implements,
+  ([DEV-communication-in-shared-libraries §1](adr/DEV-communication-in-shared-libraries.md),
+  [DEV-communication-in-shared-libraries §12](adr/DEV-communication-in-shared-libraries.md)). It has
+  no feature and depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the
+  framing of a WebSocket message behind its varint header (`frame`), and the endpoint's body rules.
+  `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use. `client::protocol`
+  is an Agent's protocol state machine, and `client` holds the `Session` the application implements,
   with `ReportSink`, `StopSignal`, `AfterReply` and `Ended`, which a driver calls and is called
   by. The state machine logs nothing: an error the Server reported, an identity it adopted and a
   malformed one it ignored come back in `Received`, and the Client's `supervisor::agent` logs them.
@@ -92,11 +92,11 @@ Twelve crates in one workspace
   Server, the Gateway and the Supervisor Endpoint call it. The crate reads no clock, sets no
   timer, opens no socket and names neither `tokio` nor `tracing`.
 - **`hivevm-opamp-connect`** — the drivers of the protocol, publishable on its own
-  ([DEV-ten-crates-drivers-apart §30](adr/DEV-ten-crates-drivers-apart.md)). Behind `client`,
-  the two transports — `client::http`, one POST per exchange, and `client::ws`, one connection
-  for every Agent of the session — and `client::connection`, which builds a connection and its
-  headers from a `Connection` the application fills in, with its TLS and its HTTP client taken
-  from the `hivevm_tls::client::ClientTls` the `Connection` holds. The WebSocket driver ends a
+  ([DEV-communication-in-shared-libraries §12](adr/DEV-communication-in-shared-libraries.md)).
+  Behind `client`, the two transports — `client::http`, one POST per exchange, and `client::ws`, one
+  connection for every Agent of the session — and `client::connection`, which builds a connection
+  and its headers from a `Connection` the application fills in, with its TLS and its HTTP client
+  taken from the `hivevm_tls::client::ClientTls` the `Connection` holds. The WebSocket driver ends a
   connection on which nothing arrived for one heartbeat interval: it derives the bounds from the
   heartbeat with `hivevm_opamp_connect::client::ws::silence_of` and reads its socket through
   `hivevm_transport::client::ws::Liveness`, which tells it when to ping and when to end
@@ -125,41 +125,42 @@ Twelve crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
-  `hivevm-tls` ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §29](adr/DEV-ten-crates-drivers-apart.md)). In every build it holds
-  `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and `::1` alone:
-  `hivevm_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and `ws://` and
-  `http://` only to those literals, and a host name is never loopback. A build without a feature is
-  this rule and has no dependency. The Server's configuration, the Client's configuration and every
-  endpoint offered to it, the crate's own listener and the connection description of
-  `hivevm-opamp-connect` all check through it. Behind `server`, `server::listen` is the listener
-  every OpAMP surface is served on, the Server's two planes, the Gateway's downstream endpoint and
-  the Supervisor Endpoint ([DEV-ten-crates-drivers-apart §6](adr/DEV-ten-crates-drivers-apart.md)),
-  with its TLS from `hivevm-tls` and its bounds — among them a cap on the connections it holds and
-  the new ones it takes a second, a deadline on the TLS handshake, one timeout on the time to a
+  `hivevm-tls` ([DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md),
+  [DEV-communication-in-shared-libraries §11](adr/DEV-communication-in-shared-libraries.md)). In
+  every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
+  `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
+  `https://` anywhere and `ws://` and `http://` only to those literals, and a host name is never
+  loopback. A build without a feature is this rule and has no dependency. The Server's
+  configuration, the Client's configuration and every endpoint offered to it, the crate's own
+  listener and the connection description of `hivevm-opamp-connect` all check through it. Behind
+  `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's two
+  planes, the Gateway's downstream endpoint and the Supervisor Endpoint
+  ([DEV-communication-in-shared-libraries §5](adr/DEV-communication-in-shared-libraries.md)), with
+  its TLS from `hivevm-tls` and its bounds — among them a cap on the connections it holds and the
+  new ones it takes a second, a deadline on the TLS handshake, one timeout on the time to a
   connection's first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and
   pings — and `server::pace`, the floor every body and WebSocket message it serves is held to. The
   same floor holds what it writes: the stream wrapper of each connection times its waiting bytes and
   ends a connection below the floor
-  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A connection past the
-  rate, or past the cap where the listener answers, gets one `503` with a spread `Retry-After` over
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A connection past the rate,
+  or past the cap where the listener answers, gets one `503` with a spread `Retry-After` over
   HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is closed on accept
-  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The
-  listener draws that spread, and the closing instants of a spread drain, from `random`, as the
-  backoff of `client` draws its jitter. It puts the peer address, the peer certificate, its floor
-  and the set of upgraded sessions into every request. `server::upgrade` is the paced WebSocket
-  upgrade a route of any protocol upgrades through: it checks the opening handshake as RFC 6455
-  asks, lets the application accept or refuse the connection, answers it and takes it over through
-  hyper. Its `Socket` reads the frames through the reader that follows their headers, holds every
-  data message to the listener's floor and asks to close with `1008` below it and with `1001` when
-  the listener's drain reaches the session, and holds the writes to the write floor. After its close
-  frame it reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer
-  sees the close rather than a reset. Every listener chooses the suite by its own order
-  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A listener holds a
-  second, ML-DSA identity and presents it to a peer that names its CA
-  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)) where
-  `ServerTls::rustls_config` is passed `hivevm-tls`'s answer that it loads ML-DSA-65; without it the
-  identity is refused, naming the feature. The crate has no `post-quantum` feature
+  ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The listener draws that
+  spread, and the closing instants of a spread drain, from `random`, as the backoff of `client`
+  draws its jitter. It puts the peer address, the peer certificate, its floor and the set of
+  upgraded sessions into every request. `server::upgrade` is the paced WebSocket upgrade a route of
+  any protocol upgrades through: it checks the opening handshake as RFC 6455 asks, lets the
+  application accept or refuse the connection, answers it and takes it over through hyper. Its
+  `Socket` reads the frames through the reader that follows their headers, holds every data message
+  to the listener's floor and asks to close with `1008` below it and with `1001` when the listener's
+  drain reaches the session, and holds the writes to the write floor. After its close frame it reads
+  and discards what the peer still sends, for up to a second and 4 MiB, so the peer sees the close
+  rather than a reset. Every listener chooses the suite by its own order
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). A listener holds a second,
+  ML-DSA identity and presents it to a peer that names its CA
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)) where `ServerTls::rustls_config` is
+  passed `hivevm-tls`'s answer that it loads ML-DSA-65; without it the identity is refused, naming
+  the feature. The crate has no `post-quantum` feature
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). Behind `client` or `server`,
   `websocket` is the one configuration of every WebSocket either side opens: the receive limit and a
   read buffer of 4 KiB, sized to an Agent's messages. It is private to the crate: the opening and
@@ -167,16 +168,15 @@ Twelve crates in one workspace
   every retry of the Client waits along: exponential from one second to a minute with equal jitter,
   the first wait after a lost connection drawn over 30 seconds, and a wait a server names floored at
   the next step and capped at 300 seconds
-  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). The
-  Supervisor's restarts of a Managed Process and the package downloads wait along it too.
-  `client::ws` opens a WebSocket within one bound on the name's resolution and one on each address
-  in turn, from a local address where the caller names one; it is the crate's one way to open a
-  WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message limit,
-  the bound and the local address. Behind `client` too, `proxy` holds `Proxy`, the one HTTP proxy
-  `supervisor.toml` names, with the grammar of its URL, its no-proxy list (`Proxy::bypassing`) and
-  its Basic `Proxy-Authorization` value (`Proxy::with_basic`), held wiped on drop, and
-  `Proxy::tunnels`, the one decision of which URLs go through it, where a loopback IP literal and a
-  host the list names never do
+  ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)). The Supervisor's restarts
+  of a Managed Process and the package downloads wait along it too. `client::ws` opens a WebSocket
+  within one bound on the name's resolution and one on each address in turn, from a local address
+  where the caller names one; it is the crate's one way to open a WebSocket. Its inputs are neutral:
+  the endpoint, the headers, the connector, the message limit, the bound and the local address.
+  Behind `client` too, `proxy` holds `Proxy`, the one HTTP proxy `supervisor.toml` names, with the
+  grammar of its URL, its no-proxy list (`Proxy::bypassing`) and its Basic `Proxy-Authorization`
+  value (`Proxy::with_basic`), held wiped on drop, and `Proxy::tunnels`, the one decision of which
+  URLs go through it, where a loopback IP literal and a host the list names never do
   ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
   `client::https` builds every HTTPS client of the Client from `hivevm-tls`'s builder, with a custom
   `reqwest` proxy whose function is `Proxy::tunnels` for `https://` URLs alone, or with no proxy;
@@ -202,8 +202,8 @@ Twelve crates in one workspace
 - **`hivevm-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
-  ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads PEM
+  ([DEV-communication-in-shared-libraries §10](adr/DEV-communication-in-shared-libraries.md),
+  [DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md)). Its root reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it:
   `client_builder`, and `server_builder`, which offers no P-384 for the key exchange
@@ -225,8 +225,8 @@ Twelve crates in one workspace
   anchor ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
+  ([DEV-crates-cut-by-concern §7](adr/DEV-crates-cut-by-concern.md),
+  [DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it, with the lengths of an
   ML-DSA-65 public key and signature in every build — read with
@@ -239,7 +239,7 @@ Twelve crates in one workspace
   skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
   CA's certificate and a key the program read: the crate opens no file. Every failure is the one
   error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
-  ([DEV-ten-crates-drivers-apart §31](adr/DEV-ten-crates-drivers-apart.md)). As in every
+  ([DEV-crates-cut-by-concern §11](adr/DEV-crates-cut-by-concern.md)). As in every
   library, a variant carries its cause as its `source()` and leaves it out of its message; a
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
@@ -266,7 +266,7 @@ Twelve crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
   named by nothing of this project, naming no workspace crate
-  ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
+  ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
   [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)): a directory held
   by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
   rename, the reads of an administrator's file (`read_privileged` with `Named`), and
@@ -278,7 +278,7 @@ Twelve crates in one workspace
   each of the Client's `*at` calls is in one of the two.
 - **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
   nothing of this project, naming no workspace crate
-  ([DEV-ten-crates-drivers-apart §17](adr/DEV-ten-crates-drivers-apart.md),
+  ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
   [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)): a `.tar.gz`, a
   `.7z`, encrypted with a key or not, and a `.zip`, one member or a whole tree, within bounds, and
   the 7z Unix-mode convention, in its root; the links a tree keeps, which `opamp-fleetctl` packs
@@ -466,7 +466,8 @@ role nowhere and the test does not exempt it.
   in one transaction on its row, which raises the row's count of takes and announces the take where
   it replaced another holder, and an instance writes the presence of what it carries in batches. The
   contexts of `fleet` are ranked, and each names only those below it, while all share the one state
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  From the bottom:
   1. The module root of `fleet` keeps the state and the types of its parts (among them `Kept`, what
      an instance keeps of each Agent beside its record, which a forget drops and a re-key moves as
      one), the state's limits, the lease, the audit helpers, the capabilities the Server declares,
@@ -524,7 +525,8 @@ role nowhere and the test does not exempt it.
   `fleet`, refuses a glob import in its production code.
 - **Server groups** — the modules of `fleet-server` stand in groups by concern, each reached through
   the modules its root declares, and each naming only the groups ranked below it
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). From the bottom:
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  From the bottom:
   `domain`, the values and ports without a plane, among them the ports of time in `domain::time` and
   the lease's proof in `domain::lease`; `trust`, admission, certificates and revocation, with the
   signing ports in `trust::signing` and the libraries' errors printed with their causes in
@@ -543,14 +545,16 @@ role nowhere and the test does not exempt it.
   `listeners::sections`, `operator_plane::sections`), and `config` composes them; the instance's
   open planes are `domain::lease`'s. Only the crate root and `stores` itself name `stores`: every
   other group reaches the Server's storage through the core's ports, and the crate root chooses the
-  adapters behind them ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)).
+  adapters behind them
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
-  ([SRV-server-grouped-and-ranked](adr/SRV-server-grouped-and-ranked.md)). `transport`, the Agent
-  plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
-  methods are the plane's operations: admission, a report, a certificate request, an enrolment, a
-  download, and the Gateways' read of the revocation list. `api`, the REST API and the bundled UI,
-  calls `operator_plane::operator_cases::OperatorCases`, whose methods are every read and change of
-  the Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
+  `transport`, the Agent plane's endpoints, carries the protocol and calls
+  `agent_plane::agent_cases::AgentCases`, whose methods are the plane's operations: admission, a
+  report, a certificate request, an enrolment, a download, and the Gateways' read of the revocation
+  list. `api`, the REST API and the bundled UI, calls
+  `operator_plane::operator_cases::OperatorCases`, whose methods are every read and change of the
+  Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
   Neither endpoint module names the other plane's modules or a type of the core that holds state;
   the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
   are `answers`. `lib.rs` builds each module over one core, and `program` builds only those of the
@@ -617,18 +621,18 @@ role nowhere and the test does not exempt it.
   chains the entries by hash and `stores::fs::FsAuditStore` keeps them under `data_dir/audit/`
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
   `audit` are the core's, in its submodules, which `domain::audit` re-exports
-  ([SRV-stores-only-behind-ports](adr/SRV-stores-only-behind-ports.md)): `domain::audit::store` the
-  store's port `AuditStore` and the limits a store of files rotates by; `domain::audit::line` the
-  line an entry is written as, its hash, and how a line names the lease its decision was taken
-  under; `domain::audit::chains` which chain the next line goes into under a lease, where a chain
-  goes on from, which lines of a batch had landed, and the entries that open, close and resume a
-  chain; `domain::audit::refusals` the refusals counted rather than written and the share of the
-  channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a chain to hold;
-  `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its line and the port
-  `CheckpointSource`; `domain::audit::check` the check of a record against its checkpoints,
-  `Check`, with the port `CheckpointKey` its signatures are checked through. `audit_log` is the
-  writer that runs them: its thread, its channel and the signing thread, deciding none of the rules
-  itself. An act a restore repeats by its entry — a
+  ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)):
+  `domain::audit::store` the store's port `AuditStore` and the limits a store of files rotates by;
+  `domain::audit::line` the line an entry is written as, its hash, and how a line names the lease
+  its decision was taken under; `domain::audit::chains` which chain the next line goes into under a
+  lease, where a chain goes on from, which lines of a batch had landed, and the entries that open,
+  close and resume a chain; `domain::audit::refusals` the refusals counted rather than written and
+  the share of the channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a
+  chain to hold; `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its
+  line and the port `CheckpointSource`; `domain::audit::check` the check of a record against its
+  checkpoints, `Check`, with the port `CheckpointKey` its signatures are checked through.
+  `audit_log` is the writer that runs them: its thread, its channel and the signing thread, deciding
+  none of the rules itself. An act a restore repeats by its entry — a
   revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a place in the
   writer's channel first, an `domain::audit::Permit`, and writes the entry into it once it has run.
   On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take
@@ -805,7 +809,7 @@ role nowhere and the test does not exempt it.
   `packages::install`, the Gateway's package cache, and the second service's purge on Windows, which
   goes by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
+  ([DEV-programs-on-tokio-and-axum](adr/DEV-programs-on-tokio-and-axum.md));
   `config::file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
@@ -817,8 +821,8 @@ role nowhere and the test does not exempt it.
   (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
   (`supervisor::endpoint`) use the same `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`
   and `hivevm-tls` building blocks
-  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)). The Gateway's `revocations`
-  keeps the list it fetches from its Server and refuses what that list names
+  ([DEV-communication-in-shared-libraries](adr/DEV-communication-in-shared-libraries.md)). The
+  Gateway's `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)), and its `floors` fetches
   both floors routes and hands the hosts behind it, on each, what it last fetched from that route,
   behind the same verdict

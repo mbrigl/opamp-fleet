@@ -27,7 +27,7 @@
 //! Behind the feature `pack`, the module `pack` writes the archives these unpackers open.
 
 // PKG-signed-packages-and-delivery, its §55, §57 and §62; OPS-operator-program-fleetctl §27;
-// DEV-ten-crates-drivers-apart §17, §27 and §31.
+// DEV-crates-cut-by-concern §4, DEV-crates-cut-by-concern §9, DEV-crates-cut-by-concern §11.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

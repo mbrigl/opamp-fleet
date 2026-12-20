@@ -66,7 +66,7 @@ Three runs repeat work.
   dependencies of its program only, so a change to a development dependency, to `fleet-tools`, or to
   a document leaves it as it was.
 
-The CI of every pull request keeps running the whole workspace and both release builds on every
+The CI of every pull request keeps running the whole workspace and all release builds on every
 platform a program ships on.
 
 The human decided on 2026-12-09 to take these three, and recorded them as backlog entries before.
@@ -75,8 +75,8 @@ The human decided on 2026-12-09 to take these three, and recorded them as backlo
 
 We will scope the local run of `scripts/check-rust.sh` and of the release builds under
 `scripts/check-all.sh --changed` to the crates a branch affects, and run no check whose work
-another run of the same gate does, while CI runs the whole workspace, every test, and builds both
-programs.
+another run of the same gate does, while CI runs the whole workspace, every test, and builds the
+Client and both Server programs.
 
 1. **Two modes.**
    - `scripts/check-rust.sh` and `scripts/check-release-build.sh` must each take an option
@@ -144,7 +144,7 @@ programs.
 10. **Gates.**
     - A tree that `scripts/check-all.sh --changed` passes on stays recorded as green.
     - The `pre-push` hook does not run the checks again on a tree recorded as green.
-    - CI's run of the whole workspace and of both release builds on every pull request is the gate
+    - CI's run of the whole workspace and of all release builds on every pull request is the gate
       before `main`.
 
 11. **No `post-quantum` pass.** The script runs one pass, whose test build carries the feature
@@ -160,7 +160,8 @@ programs.
   decides;
 - the other checks of `scripts/check-all.sh` that run Cargo: the Client's platform check, the glibc
   floor, the stores, the interop and the G-20 checks;
-- what CI runs, which stays the whole workspace with every test, and both programs;
+- what CI runs, which stays the whole workspace with every test, the Client and both Server
+  programs;
 - the fuzzing itself, which the Fuzz workflow runs;
 - where the `post-quantum` code lives and how many crates carry the feature, which
   [SEC-post-quantum-hybrid](SEC-post-quantum-hybrid.md) decides.
@@ -184,7 +185,7 @@ None.
   the build, the lint and the tests of the feature.
 - **The runs as the scope of 2026-12-07 had them,** with the release builds on every run, outside
   the scope. Each repeats work that another run of the same gate does. On `main` the test without a
-  kind runs about 2000 tests a second time, and a push of documents builds both programs in their
+  kind runs about 2000 tests a second time, and a push of documents builds all programs in their
   release profile.
 - **The `post-quantum` pass and the lints per feature set in CI only.** It would halve the local
   test time of a changed crate. The human rejected it on 2026-12-09: the local gate stays full.
@@ -201,7 +202,7 @@ None.
   refuses.
 - **The release builds scoped by the affected crates of clause 5.** Development dependencies would
   count, and `fleet-server` and `fleet-agent` test against each other, so nearly every change to
-  one would build both programs. A development dependency never enters a release build.
+  one would build all programs. A development dependency never enters a release build.
 - **The release builds in CI only.** The human keeps the local gate full. A release build that
   fails only in CI, after a push, is what the local build is there to catch for a changed program.
 - **The local run of the whole workspace,** as the gate ran before 2026-12-07. It finds every
@@ -210,7 +211,7 @@ None.
 - **Separate repositories per crate.** Each repository would build only its own crate. A change
   across the crates, such as the ML-DSA work that touched every crate, would split into several
   pull requests in a fixed order, and the one lockfile and the one toolchain of
-  [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) would come apart.
+  [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) would come apart.
 - **Only the changed crates, without the crates that depend on them.** It runs least. A change to
   `fleet-core` that breaks `fleet-server` would pass locally and fail only in CI.
 - **A compiler cache such as sccache.** It spares a compile that ran before with the same inputs.
@@ -242,8 +243,8 @@ None.
 - Positive: a non-structural test that reads the tree runs once per run.
 - Positive: every test runs once, in the one test build, locally and in CI.
 - Positive: a push of documents, of scripts outside clause 3, or of `fleet-tools` alone builds
-  neither program in its release profile.
-- Positive: CI still runs the whole workspace and both release builds, so
+  no program in its release profile.
+- Positive: CI still runs the whole workspace and all release builds, so
   [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md) still holds.
 - Negative: `scripts/check-release-build.sh` needs the changed paths and the dependency graph, which
   only `scripts/check-rust.sh` read before. The two share a library for them, so a change to it
@@ -280,7 +281,7 @@ and outside every crate; the first line of clause 9; and that `ci.yml` runs it w
 `--changed`.
 
 `scripts/check-all.sh` and a job of the `checks.yml` workflow run both self-tests, as
-[NUC-checks-are-bash §5](NUC-checks-are-bash.md) asks. CI runs the whole workspace and both release
+[NUC-checks-are-bash §5](NUC-checks-are-bash.md) asks. CI runs the whole workspace and all release
 builds on every pull request.
 
 **Not mechanically decidable:** the review judges whether a test or a release build reads a file

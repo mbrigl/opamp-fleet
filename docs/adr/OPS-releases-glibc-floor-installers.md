@@ -1,9 +1,9 @@
-# OPS-releases-glibc-floor-installers: Releases with Linux binaries built against an old glibc, one-line installers, attested, and the Server's image
+# OPS-releases-glibc-floor-installers: Releases with Linux binaries built against an old glibc, one-line installers, attested, and the Server's two images
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the image `ghcr.io/mbrigl/opamp-fleet-server`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the floor job of `.github/workflows/ci.yml` and the `scripts/check-glibc-floor.sh` it runs, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or the Server's image (`README.md`, `docs/manual/`, `CHANGELOG.md`)
+- **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the images `ghcr.io/mbrigl/opamp-fleet-server` and `ghcr.io/mbrigl/opamp-fleet-server-ha`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the floor job of `.github/workflows/ci.yml` and the `scripts/check-glibc-floor.sh` it runs, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or an image of the Server (`README.md`, `docs/manual/`, `CHANGELOG.md`)
 
 ## Context
 
@@ -131,7 +131,9 @@ release nothing that does not verify. The run ships:
 - an install script for Linux and a winget manifest for Windows;
 - the operator tool's archives;
 - one CycloneDX SBOM per shipped program and target;
-- a multi-architecture image of the Server, built from its release binary.
+- two multi-architecture images, one for each program of the Server, `server` and `server-ha`
+  ([SRV-ha-server-own-crate](SRV-ha-server-own-crate.md)), each built from its release binary.
+  Below, "the image" is each of the two, and what is said of it holds for both.
 
 ### The release and its files
 
@@ -238,20 +240,21 @@ release nothing that does not verify. The run ships:
      SHA-256;
    - the four archives of the operator tool
      ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md));
-   - the eleven SBOMs (clause 7);
+   - the thirteen SBOMs (clause 7);
    - one `SHA256SUMS` covering every file of the release.
 
-   Beside it, `ghcr.io/mbrigl/opamp-fleet-server:<version>` holds the Server's image. Every file of
-   the release is a subject of the release's build-provenance attestation. The image has an
-   attestation of its own (clause 9). The notes say:
-   - which file is for which purpose, and the image's name and digest;
+   Beside it, `ghcr.io/mbrigl/opamp-fleet-server:<version>` holds the image of `server`, and
+   `ghcr.io/mbrigl/opamp-fleet-server-ha:<version>` that of `server-ha`. Every file of the release
+   is a subject of the release's build-provenance attestation. Each image has an attestation of its
+   own (clause 9). The notes say:
+   - which file is for which purpose, and each image's name and digest;
    - the per-platform install commands, the one-line install with `install.sh`, the winget command,
      and how to run the image;
    - how to verify a file:
      `gh attestation verify <file> --repo <repository> --signer-workflow
      <repository>/.github/workflows/release.yml`, then `sha256sum -c --ignore-missing SHA256SUMS`
      once `SHA256SUMS` has verified;
-   - how to verify the image:
+   - how to verify each image, here that of `server`:
      `gh attestation verify oci://ghcr.io/mbrigl/opamp-fleet-server@<digest>
      --repo <repository> --signer-workflow <repository>/.github/workflows/release.yml`;
    - the procedure that uploads the Client's archives, selected by their `supervisor_` stem, as one
@@ -274,20 +277,22 @@ release nothing that does not verify. The run ships:
 7. **One CycloneDX SBOM per shipped program and target.** The release holds:
    - `supervisor_<version>_<os>_<arch>.cdx.json` for each of the Client's five targets;
    - `opamp-fleetctl_<version>_<os>_<arch>.cdx.json` for each of the operator tool's four;
-   - `server_<version>_linux_<arch>.cdx.json` for each of the Server's two.
+   - `server_<version>_linux_<arch>.cdx.json` and `server-ha_<version>_linux_<arch>.cdx.json` for
+     each of the Server's two.
 
-   The stem of the first two is the stem of the archive the SBOM describes (clause 3). The
+   The stem of the first two is the stem of the archive the SBOM describes (clause 3). A
    Server's names the binary inside the image of that architecture. `.cdx.json` is the extension
    the CycloneDX specification recommends. Each SBOM is CycloneDX 1.5 JSON. `cargo cyclonedx`
    writes it with `--describe binaries` and `--target <triple>`, for:
-   - the one binary that ships: `supervisor`, `opamp-fleetctl` or `server`;
-   - the default features, which the release builds with;
+   - the one binary that ships: `supervisor`, `opamp-fleetctl`, `server` or `server-ha`;
+   - the default features and `post-quantum`, which the release builds with
+     ([SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md));
    - every transitive dependency on that target, resolved from the committed `Cargo.lock`.
 
    The lockfile must be unchanged afterwards. The `.deb`, `.rpm` and `.msi` of a target package the
    binary of its archive unchanged. So the archive's SBOM describes them, and they get none of their
    own. The image's base layers are Debian packages that `cargo cyclonedx` does not see. The image's
-   SBOM is the Server's, and the image names its base by digest (clause 18).
+   SBOM is its program's, and the image names its base by digest (clause 18).
 
 8. **A job of its own writes the SBOMs, with an exactly pinned tool.**
    - The job `sbom` of `release.yml` runs on `ubuntu-latest` after `version`.
@@ -301,7 +306,7 @@ release nothing that does not verify. The run ships:
    - It installs the tool with `cargo install --locked cargo-cyclonedx@X.Y.Z`. The version is
      exact and a reviewed commit raises it, as for the packaging tools. No action installs it.
 
-9. **One build-provenance attestation covers every file of the release, and one covers the image.**
+9. **One build-provenance attestation covers every file of the release, and one covers each image.**
    - After `SHA256SUMS` is assembled and before the release is created, the `publish` job runs
      `actions/attest@v4` in provenance mode, on its major tag
      ([OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)).
@@ -313,9 +318,10 @@ release nothing that does not verify. The run ships:
      each rendered file with a `.sha256`, as the `build` rows do. Its token may read and do nothing
      else. So `publish` runs no repository code, and both files are in `SHA256SUMS` and are
      subjects like the rest.
-   - A second `actions/attest@v4` step attests the image. Its `subject-name` is
-     `ghcr.io/mbrigl/opamp-fleet-server`, and its `subject-digest` is the index digest from `image`.
-     It sets `push-to-registry: true`, so the attestation travels with the image.
+   - A further `actions/attest@v4` step for each image attests it. Its `subject-name` is
+     `ghcr.io/mbrigl/opamp-fleet-server` or `ghcr.io/mbrigl/opamp-fleet-server-ha`, and its
+     `subject-digest` is that image's index digest from `image`. It sets `push-to-registry: true`,
+     so the attestation travels with the image.
    - The step computes the digests of the files from the files themselves, not from `SHA256SUMS`.
    - The per-file `.sha256` files are folded into `SHA256SUMS` and not released. So they are not
      subjects.
@@ -324,8 +330,8 @@ release nothing that does not verify. The run ships:
 
 10. **Only the `publish` job may attest.**
     - `publish` alone holds `id-token: write` and `attestations: write`. Beside them it holds
-      `contents: write` and `packages: write`. It needs `packages: write` to store the image's
-      attestation in the registry and to tag the image.
+      `contents: write` and `packages: write`. It needs `packages: write` to store the images'
+      attestations in the registry and to tag the images.
     - Neither of the two attesting permissions appears at the workflow's top level, which stays
       `contents: read`, nor on any other job. `image` holds `packages: write` without either.
     - `publish` checks out no code and runs no build.
@@ -347,21 +353,25 @@ release nothing that does not verify. The run ships:
 ### The Server's image
 
 13. **One Containerfile, with no compiler in it.**
-    - `packaging/container/Containerfile` copies a binary that already exists,
-      `server-linux-${TARGETARCH}`, to `/usr/local/bin/server`.
+    - `packaging/container/Containerfile` has one target for each image over one shared base. Each
+      copies a binary that already exists: `server-linux-${TARGETARCH}` to `/usr/local/bin/server`,
+      `server-ha-linux-${TARGETARCH}` to `/usr/local/bin/server-ha`. The images differ in the
+      program, its path and the title alone.
     - It runs no `RUN` step. So a multi-architecture build needs no emulation.
     - The image holds exactly the binary the release built, tested for its version and described by
       its SBOM.
     - A developer builds the image the same way after
-      `cargo build --release -p fleet-server --bin server`.
+      `cargo build --release -p fleet-server --bin server`, or `-p fleet-server-ha --bin server-ha`.
 
-14. **The release builds the Server for both Linux targets, without the floor.**
+14. **The release builds both Server programs for both Linux targets, without the floor.**
     - The two Linux `build` rows also run
-      `cargo build --release -p fleet-server --bin server --target <triple> --locked`.
+      `cargo build --release -p fleet-server --bin server --target <triple> --locked`, and the same
+      for `-p fleet-server-ha --bin server-ha`. Both pass `--features post-quantum`
+      ([SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md)).
     - The Server's host is its image, whose glibc the release chooses (clause 15). So the hosts'
       glibc does not bind it, and it needs no floor.
-    - They assert that `server --version` reports the release's version, and upload the binary to
-      the run.
+    - They assert that each program's `--version` reports the release's version, and upload the
+      binaries to the run.
     - The binary is not a file of the release on its own. The image is how it ships.
 
 15. **The runtime is `gcr.io/distroless/cc-debian13:nonroot`, pinned by digest.**
@@ -414,13 +424,14 @@ release nothing that does not verify. The run ships:
     - The image carries the OCI annotations `org.opencontainers.image.source`, `.version`,
       `.revision`, `.licenses`, `.base.name` and `.base.digest`.
 
-19. **A job of its own builds the image and uploads it untagged; `publish` tags it after it
+19. **A job of its own builds each image and uploads it untagged; `publish` tags it after it
     verifies.**
-    - A job `image` runs after `build`. It downloads the two Server binaries.
+    - A job `image` runs after `build`, with a row for each image. It downloads the program's two
+      binaries.
     - It builds the image for `linux/amd64` and `linux/arm64` with `docker buildx` from a shell
       step. The BuildKit builder's image is pinned by version and digest, and a reviewed commit
       raises it.
-    - It checks the `linux/amd64` image on its own runner. Its `server --version` reports the
+    - It checks the `linux/amd64` image on its own runner. Its program's `--version` reports the
       release's version, its user is `65532`, and it has no `/bin/sh`.
     - The `arm64` binary's version was asserted on its native runner in its `build` row. The image
       copies that binary unchanged.
@@ -754,7 +765,8 @@ None.
     - It installs `cargo-cyclonedx@<MAJOR.MINOR.PATCH>` with `cargo install --locked`.
     - It writes `supervisor_…_<os>_<arch>.cdx.json` for every matrix row.
     - It writes `opamp-fleetctl_…_<os>_<arch>.cdx.json` for every `operator_tool: true` row.
-    - It writes `server_…_linux_<arch>.cdx.json` for both Linux rows.
+    - It writes `server_…_linux_<arch>.cdx.json` and `server-ha_…_linux_<arch>.cdx.json` for
+      both Linux rows.
     - It writes each with `--describe binaries --target <triple> --spec-version 1.5`, beside a
       `.sha256`.
     - It fails when `Cargo.lock` changed.
@@ -764,12 +776,15 @@ None.
     by its digest.
   - `the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and_runs_nothing`
     (clauses 13, 15, 16, 17):
-    - `packaging/container/Containerfile` has exactly one `FROM`, naming
-      `gcr.io/distroless/cc-debian13:nonroot@sha256:`.
+    - The first `FROM` of `packaging/container/Containerfile` names
+      `gcr.io/distroless/cc-debian13:nonroot@sha256:`. The only others are the targets `server-ha`
+      and `server`, both from that base.
+    - Each target adds its program, its path and its title, and nothing else.
     - It has no `RUN`, `USER 65532:65532`, no `HEALTHCHECK`, and a last `WORKDIR` of `/`.
     - It sets no `FLEET_SERVER__` variable beyond `LISTEN` and `REST__LISTEN`.
   - `both_linux_rows_build_the_server_and_assert_its_version` (clause 14): both Linux rows build
-    `-p fleet-server --bin server` with `--locked` for the GNU target and assert its version.
+    `-p fleet-server --bin server` and `-p fleet-server-ha --bin server-ha` with `--locked` for the
+    GNU target and assert their versions.
   - `the_linux_rows_build_the_client_and_the_operator_tool_against_the_glibc_floor` (clause 1):
     - both Linux rows build the two with `cargo zigbuild --target <triple>.2.28`;
     - they install Zig with a stated SHA-256, and cargo-zigbuild at an exact version;

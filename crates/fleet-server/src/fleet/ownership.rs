@@ -3,7 +3,8 @@
 //! answer was lost, the restarts kept for retry, the take-up of what other instances announced, and
 //! the per-Agent locks. Its entry points are methods of `AppState`.
 //!
-//! It also holds three helpers of the contexts ranked above it (SRV-server-grouped-and-ranked):
+//! It also holds three helpers of the contexts ranked above it
+//! (SRV-groups-ranked-stores-behind-ports):
 //! - `take_labels`, which takes labels into a held record, called by `rollout` and by `ownership`'s
 //!   own take-up;
 //! - `end_session`, which notes the end of a forgotten Agent's session, called by `session` and
@@ -477,7 +478,7 @@ impl AppState {
     ///
     /// Here, not in `rollout`, which sets labels, because the take-up of what another instance
     /// wrote takes them too, and `ownership` ranks below `rollout`
-    /// (SRV-server-grouped-and-ranked).
+    /// (SRV-groups-ranked-stores-behind-ports).
     pub(super) fn take_labels(
         &self,
         fleet: &mut HashMap<InstanceUid, AgentRecord>,
@@ -1125,7 +1126,7 @@ impl AppState {
     ///
     /// Here, not in `session`, whose round it ends, because `approval` persists a report whose
     /// certificate it refused and ranks below `session`, and `ownership` ranks below both
-    /// (SRV-server-grouped-and-ranked).
+    /// (SRV-groups-ranked-stores-behind-ports).
     pub(super) fn persist_if_dirty(&self, uid: &InstanceUid, persisted: &PersistedAgent) -> bool {
         match self.persist(uid, persisted) {
             Ok(stored) => stored,
@@ -1188,7 +1189,7 @@ impl AppState {
     ///
     /// Here, not in `session`, which forgets, because dropping an Agent forgotten through another
     /// instance ends its session too, and `ownership` ranks below `session`
-    /// (SRV-server-grouped-and-ranked).
+    /// (SRV-groups-ranked-stores-behind-ports).
     pub(super) fn end_session(&self, uid: &InstanceUid, record: &AgentRecord) {
         if let (true, Some(conn)) = (record.connected, record.owner) {
             self.forgotten

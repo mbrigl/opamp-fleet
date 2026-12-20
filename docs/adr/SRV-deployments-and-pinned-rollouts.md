@@ -597,10 +597,11 @@ Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
   `nothing_an_assignment_pins_can_be_deleted`,
   `the_per_agent_act_refuses_without_exactly_one_claiming_deployment`,
   `editing_a_deployment_changes_no_offer_until_the_next_press`,
-  `a_record_without_assignments_loads_assigned_to_nothing`,
+  `a_record_without_assignments_loads_assigned_to_nothing`;
+  [`fleet_tests/rollout.rs`](../../crates/fleet-server-ha/src/fleet_tests/rollout.rs):
   `a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_taken_it_up`,
   `an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it`;
-  [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
+  [`fleet_tests/session.rs`](../../crates/fleet-server-ha/src/fleet_tests/session.rs):
   `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`.
 -
   [`crates/fleet-server-ha/src/stores/postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):

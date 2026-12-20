@@ -1,5 +1,5 @@
 //! The Server's own configuration — TOML, from `server.toml` and its environment
-//! (DEV-ten-crates-drivers-apart, SRV-configuration-toml-and-environment).
+//! (DEV-programs-on-tokio-and-axum, SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -21,7 +21,7 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
-// The sections each group reads live in that group (SRV-server-grouped-and-ranked §1); the
+// The sections each group reads live in that group (SRV-groups-ranked-stores-behind-ports §1); the
 // configuration composes them.
 pub use crate::domain::lease::OpenPlanes;
 pub use crate::listeners::sections::RestTlsConfig;
@@ -769,7 +769,7 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): no credential key, at least one offered
+    /// Loud validation (DEV-programs-on-tokio-and-axum): no credential key, at least one offered
     /// field, and an endpoint that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -835,9 +835,9 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): an empty section offers nothing and is never
-    /// what an operator meant, and an endpoint that is not an OTLP/HTTP URL would be refused by
-    /// every Agent.
+    /// Loud validation (DEV-programs-on-tokio-and-axum): an empty section offers nothing and is
+    /// never what an operator meant, and an endpoint that is not an OTLP/HTTP URL would be refused
+    /// by every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
     /// (CLT-client-measures), which is a thing to be said rather than a URL to be
@@ -2214,7 +2214,7 @@ mod tests {
         assert!(err.contains("at least one"), "{err}");
     }
 
-    /// Verifies: DEV-ten-crates-drivers-apart
+    /// Verifies: DEV-programs-on-tokio-and-axum
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("listne = \"0.0.0.0:1\"").is_err());
@@ -2332,7 +2332,7 @@ mod tests {
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
         // Bearer is not a scheme this plane has, and a typo fails loudly
-        // (DEV-ten-crates-drivers-apart, SEC-admission-bootstrap-ca-optional).
+        // (DEV-programs-on-tokio-and-axum, SEC-admission-bootstrap-ca-optional).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 

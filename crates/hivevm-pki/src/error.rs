@@ -4,7 +4,7 @@
 //! as its [`source`](std::error::Error::source) and leaves it out of its message, so that a chain
 //! of errors names it once.
 
-// DEV-ten-crates-drivers-apart §31.
+// DEV-crates-cut-by-concern §11.
 
 use crate::ml_dsa::SEED_LEN;
 use crate::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;

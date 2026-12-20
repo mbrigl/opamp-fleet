@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/stores/fs/`, `crates/fleet-server-ha/src/stores/postgres/` and `crates/fleet-server-ha/src/stores/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
+- **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/stores/fs/`, `crates/fleet-server-ha/src/stores/postgres/` and `crates/fleet-server-ha/src/stores/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs`, `crates/fleet-server/src/program.rs`, `crates/fleet-server/src/files.rs` and `crates/fleet-server-ha/src/shared.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, the `server migrate`, `server-ha migrate-to-postgres` and `server-ha blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/operator_plane/api/enrolment.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
 
 ## Context
 
@@ -113,11 +113,13 @@ approved certificate with its decision.
 
 1. **One key chooses the record store; `data_dir` holds what is kept on the Server's disk.**
    - `[database] store` is `"fs"`, the default, or `"postgres"`. Any other value fails startup,
-     naming the key. Both are supported in production.
+     naming the key. `server-ha` offers both, in production. `server` offers `"fs"` alone and
+     refuses the other, naming `server-ha`
+     ([SRV-ha-server-own-crate §5](SRV-ha-server-own-crate.md)).
    - `data_dir` (default `fleet-data`) is where the Server keeps what it keeps on its own disk.
      - With `"fs"` it holds every record, the audit record among them.
-     - With `"postgres"` and the filesystem blob store it holds the blobs alone. The audit record
-       is then in the database (clause 12).
+     - With `"postgres"` and the filesystem blob store it holds the blobs, beside them
+       `server.lock`, and no record. The audit record is then in the database (clause 12).
      - Its layout is fixed
        ([PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md)).
    - With `"postgres"` and `[blobs] store = "s3"` the Server keeps nothing on its own disk.
@@ -128,14 +130,15 @@ approved certificate with its decision.
        the image that keeps state on its disk
        ([OPS-releases-glibc-floor-installers §16](OPS-releases-glibc-floor-installers.md)).
    - `config_dir` and `packages_dir` do not exist. A `server.toml` that names either fails
-     startup, naming the key and `server migrate`.
+     startup, naming the key and the program's command `migrate`.
    - The Server creates every directory under `data_dir` with mode `0700`. It writes every file
      with mode `0600`. So only the Server's account reaches them.
      - These are Unix modes, as the Server ships on Linux only.
      - Built for Windows, the Server sets no ACL, so `data_dir` keeps the access its parent
        directory hands down. The operator restricts it to the Server's account there, as no
        installer exists for the Server on Windows.
-   - The Server writes every file through a temporary file and a rename.
+   - The Server writes every file through a temporary file and a rename. `server.lock` is
+     created in place ([SRV-one-server-per-data-dir §1](SRV-one-server-per-data-dir.md)).
    - Where a record answers a security decision, the Server syncs the rename to disk before it
      answers the decision. The register, the revocation list and the audit are such records.
 
@@ -491,7 +494,8 @@ approved certificate with its decision.
 
 14. **One blob store, chosen in `server.toml`.**
     - `[blobs] store` is `"fs"`, the default, or `"s3"`. Any other value fails startup, naming the
-      key. Both are supported in production.
+      key. `server-ha` offers both, in production. `server` offers `"fs"` alone and refuses the
+      other, naming `server-ha` ([SRV-ha-server-own-crate §5](SRV-ha-server-own-crate.md)).
     - One Server instance alone reads and writes the filesystem blob store.
     - With `"s3"` every instance on one database uses the same bucket and prefix.
     - On PostgreSQL every sweep of unreferenced blobs (clause 13) runs under an advisory lock. So
@@ -672,11 +676,11 @@ approved certificate with its decision.
         `store = "s3"` it does not create it. Removing it is the operator's.
     - With PostgreSQL and S3 the Server has no `data_dir` (clause 1). Two commands make the copy
       instead, never a start:
-      - `server migrate-to-postgres` copies from the old `data_dir`, as the records move
+      - `server-ha migrate-to-postgres` copies from the old `data_dir`, as the records move
         (clause 27).
-      - `server blobs-to-s3 --data-dir <data_dir>` serves a Server already on PostgreSQL with the
+      - `server-ha blobs-to-s3 --data-dir <data_dir>` serves a Server already on PostgreSQL with the
         filesystem blob store.
-    - `server blobs-to-s3` runs once, with the `server.toml` the Server will start with.
+    - `server-ha blobs-to-s3` runs once, with the `server.toml` the Server will start with.
       - That file names the database and the bucket and no `data_dir` (clause 1).
       - The command refuses to run while any instance holds a live lease.
       - It holds the lock of clause 14 alone for its whole run. An instance that starts meanwhile
@@ -879,7 +883,8 @@ approved certificate with its decision.
 26. **An old layout is moved by `server migrate`, offline, and the Server never reads it.**
     - `server migrate --config-dir <old> --packages-dir <old> --data-dir <new>` runs while the
       Server is stopped.
-      - It refuses a `data_dir` that is not empty.
+      - It refuses a `data_dir` that is not empty. One that holds `server.lock` alone counts as
+        empty ([SRV-one-server-per-data-dir §2](SRV-one-server-per-data-dir.md)).
       - It copies rather than moves, so the old directories stay as the backup.
     - What it does with each kind of data:
       - **Trust data:** the certificate register, the revocation list, the host register,
@@ -900,13 +905,13 @@ approved certificate with its decision.
     - The migration prints what it carried, dropped and listed. It exits non-zero when it failed to
       carry trust data.
     - A Server started on an empty `data_dir` while `server.toml` still names `config_dir` or
-      `packages_dir` fails startup, naming `server migrate` (clause 1).
+      `packages_dir` fails startup, naming the program's command `migrate` (clause 1).
 
 27. **An existing `data_dir` is copied into PostgreSQL offline.**
-    - `server migrate-to-postgres --from <data_dir> [--data-dir <new>]` runs while the Server is
+    - `server-ha migrate-to-postgres --from <data_dir> [--data-dir <new>]` runs while the Server is
       stopped, with the `server.toml` that names the database.
     - It refuses a database that holds any of the Server's tables, and a `--data-dir` that is not
-      empty.
+      empty. One that holds `server.lock` alone counts as empty.
     - It applies the schema. It copies every record of the old `data_dir` into the database in one
       transaction.
     - It reads the old `data_dir` in place and changes nothing there.
@@ -1123,7 +1128,7 @@ None.
   `DeploymentBackend`, `PackageBackend`, `BlobStore`, `BootstrapStore`, `EnrolmentStore`,
   `LedgerStore`), their adapters under `crates/fleet-server/src/stores/fs/` and
   `crates/fleet-server-ha/src/stores/postgres/`, the S3 adapter, `server migrate` in
-  `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/migrate.rs`, and the TLS 1.3
+  `crates/fleet-server/src/program.rs` and `crates/fleet-server/src/migrate.rs`, and the TLS 1.3
   provider in `crates/hivevm-tls/src/lib.rs`.
 
 ## Consequences
@@ -1198,10 +1203,10 @@ otherwise.
     `the_store_answers_what_its_assignments_pin`, `a_failed_release_removes_a_record_it_created`;
   - [`fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
     `a_rollout_that_fails_part_way_leaves_disk_and_memory_as_they_were`;
-  - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
+  - [`fleet_tests/session.rs`](../../crates/fleet-server-ha/src/fleet_tests/session.rs):
     `a_record_that_does_not_decode_can_be_forgotten`,
     `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`;
-  - [`fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs):
+  - [`fleet_tests/ownership.rs`](../../crates/fleet-server-ha/src/fleet_tests/ownership.rs):
     `an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds`;
   - [`tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs):
     `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it`;
@@ -1476,7 +1481,7 @@ otherwise.
     `a_copy_checks_the_database_before_it_touches_anything`,
     `a_copy_that_fails_leaves_the_database_without_the_servers_tables`,
     `migrate_to_postgres_with_s3_uploads_the_referenced_blobs_and_takes_no_data_dir`;
-  - [`tests/migrate_cli.rs`](../../crates/fleet-server/tests/migrate_cli.rs):
+  - [`tests/both_programs.rs`](../../crates/fleet-server-ha/tests/both_programs.rs):
     `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone`.
 - The commits the Agent adapter keeps (clause 28), in
   [`postgres/agents.rs`](../../crates/fleet-server-ha/src/stores/postgres/agents.rs):

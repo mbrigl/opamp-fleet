@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-16
 - **Deciders:** Markus Brigl
-- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate and every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/hivevm-tls/` and `crates/hivevm-pki/` with and without the feature, the key exchange groups, signature verification algorithms, key provider and certificate choice of `hivevm_tls` in `crates/hivevm-tls/src/lib.rs`, `crates/hivevm-tls/src/x25519_mlkem768.rs`, `crates/hivevm-tls/src/ml_dsa.rs` and `crates/hivevm-tls/src/client.rs`, every rustls server configuration of production code under `crates/`, the `rustls` version in `Cargo.lock` and `fuzz/Cargo.lock`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-server/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-opamp-connect/src/client/connection.rs`, the CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material and listeners in `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server-ha/src/stores/postgres/enrolment.rs` and `crates/fleet-server-ha/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, `pki status` and the certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and the floors in `crates/fleet-server/src/domain/floors.rs` with their stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api/packages.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[tls]`, `[client_ca]` and `[packages]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Packages and Enrolments tabs of `crates/fleet-server/static/index.html`, the Client's package and self-update checks and floors in `crates/fleet-agent/src/packages/`, the `[packages]` and `[gateway.tls]` sections of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs` and its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener, admission, fetches and floor routes in `crates/fleet-agent/src/gateway/`, the signing files, the `package keygen`, `package sign` and `package floor` commands and the `pki` commands and fleet files of `crates/fleet-tools/`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, the `LIBCRUX_DISABLE_SIMD128` setting of `.cargo/config.toml`, `deny.toml` and its `[graph] targets`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the workflows that build and release the binaries with the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, the structural test `crates/fleet-core/tests/dependency_direction.rs`, and every document that names the TLS key exchange, tells an operator how to make, distribute or check a package signing key, or how a host or a Gateway moves to ML-DSA certificates and the classical client CA is retired
+- **Applies to:** the `post-quantum` feature and the `ml-dsa`, `x509-cert` and `libcrux-ml-kem` dependencies in the `Cargo.toml` of every workspace crate and every `cfg`, `cfg!` and `cfg_attr` on that feature under `crates/`, the public API of `crates/hivevm-tls/` and `crates/hivevm-pki/` with and without the feature, the key exchange groups, signature verification algorithms, key provider and certificate choice of `hivevm_tls` in `crates/hivevm-tls/src/lib.rs`, `crates/hivevm-tls/src/x25519_mlkem768.rs`, `crates/hivevm-tls/src/ml_dsa.rs` and `crates/hivevm-tls/src/client.rs`, every rustls server configuration of production code under `crates/`, the `rustls` version in `Cargo.lock` and `fuzz/Cargo.lock`, the reading, issuing and verification of ML-DSA keys, certificates and CSRs in `crates/hivevm-pki/src/`, every check of a product that differs with the ML-DSA-65 or hybrid key exchange capability in `crates/fleet-core/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-server/`, `crates/fleet-server-ha/`, `crates/fleet-agent/` and `crates/fleet-tools/`, the listener's identities in `crates/hivevm-transport/src/server/listen.rs` and the Client's trust and identity in `crates/hivevm-opamp-connect/src/client/connection.rs`, the CSRs and proofs in `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material and listeners in `crates/fleet-server/src/listeners/tls.rs` and `crates/fleet-server/src/listeners/listen.rs`, its signing CAs in `crates/fleet-server/src/trust/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/trust/enrolment.rs` with its adapters in `crates/fleet-server/src/stores/fs/enrolment.rs`, `crates/fleet-server-ha/src/stores/postgres/enrolment.rs` and `crates/fleet-server-ha/src/stores/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_plane/agent_cases.rs`, `GET /api/v1/enrolments` in `crates/fleet-server/src/operator_plane/api/enrolment.rs`, the register of signed certificates in `crates/fleet-server/src/trust/revocation.rs`, `pki status` and the certificate watch in `crates/fleet-server/src/trust/pki.rs`, `crates/fleet-server/src/program.rs` and `crates/fleet-core/src/ending/read.rs`, the entry signatures and the offer in `crates/fleet-server/src/domain/packages.rs` and the floors in `crates/fleet-server/src/domain/floors.rs` with their stores, the signature and floor routes of `crates/fleet-server/src/operator_plane/api/packages.rs` and `crates/fleet-server/src/agent_plane/transport.rs`, the `[tls]`, `[client_ca]` and `[packages]` sections of `server.toml` and their parsing in `crates/fleet-server/src/trust/sections.rs` and `crates/fleet-server/src/config.rs`, the Packages and Enrolments tabs of `crates/fleet-server/static/index.html`, the Client's package and self-update checks and floors in `crates/fleet-agent/src/packages/`, the `[packages]` and `[gateway.tls]` sections of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs` and the fleet files read in `crates/fleet-agent/src/config/init.rs`, the Agent description a Client reports, the Client's key and CSR in `crates/fleet-agent/src/connection/csr.rs` and its trust in `crates/fleet-agent/src/connection/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/observability/telemetry.rs`, the Gateway's downstream listener, admission, fetches and floor routes in `crates/fleet-agent/src/gateway/`, the signing files, the `package keygen`, `package sign` and `package floor` commands and the `pki` commands and fleet files of `crates/fleet-tools/`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, the `LIBCRUX_DISABLE_SIMD128` setting of `.cargo/config.toml`, `deny.toml` and its `[graph] targets`, the passes, test runs, lints and graph checks of `scripts/check-rust.sh` and its self-test, the post-quantum builds of `scripts/check-client-platform.sh` and `scripts/check-interop.sh`, the workflows that build and release the binaries with the `PQ=` list of `.github/workflows/release.yml` and its test in `crates/fleet-tools/tests/release_workflow.rs`, the structural test `crates/fleet-core/tests/dependency_direction.rs`, and every document that names the TLS key exchange, tells an operator how to make, distribute or check a package signing key, or how a host or a Gateway moves to ML-DSA certificates and the classical client CA is retired
 
 ## Context
 
@@ -39,8 +39,8 @@ anything. A key pinned on every host before the computer exists cannot be talked
 afterwards.
 
 The binaries are built with the feature for a release. `.github/workflows/release.yml` passes
-`--features post-quantum` to `fleet-agent`, `fleet-tools` and `fleet-server`, and its SBOM runs
-name those three features in `PQ=`. `scripts/check-release-build.sh` and
+`--features post-quantum` to `fleet-agent`, `fleet-tools`, `fleet-server` and `fleet-server-ha`,
+and its SBOM runs name those four features in `PQ=`. `scripts/check-release-build.sh` and
 `scripts/check-glibc-floor.sh` build the same way.
 
 ### The libraries
@@ -162,7 +162,7 @@ holds the ML-DSA-65 key, verification, requests, `Authority` and `Leaf`. The hum
 2026-12-10 that the products ask `hivevm-tls` and `hivevm-pki` at run time, that the product
 tests run once in one build, that a default binary recognises no ML-DSA CA or CSR, and that
 `x509-cert` stays optional in `hivevm-pki`. On 2026-12-12 the human dropped a `cargo check` of
-the three binaries without the feature: the plain `cargo build` of `scripts/check-rust.sh` takes
+the binaries without the feature: the plain `cargo build` of `scripts/check-rust.sh` takes
 no development dependency and already compiles them without it. The human keeps the local gate
 full, and discarded moving the `post-quantum` pass or the feature matrix to CI on 2026-12-09.
 
@@ -181,9 +181,12 @@ group and the ML-DSA chains:
 - [SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md): TLS 1.3
   alone, rustls, the three suites, `ring` for everything but the hybrid group and ML-DSA, no
   OpenSSL and no `aws-lc-rs`;
-- [DEV-ten-crates-drivers-apart §3, §24, §25 and §29](DEV-ten-crates-drivers-apart.md): the
-  feature sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, the group behind the
-  feature of `hivevm-tls`, and the listener's second identity;
+- [DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md),
+  [DEV-crates-cut-by-concern §7](DEV-crates-cut-by-concern.md),
+  [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md),
+  [DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md): the feature
+  sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, the group behind the feature of
+  `hivevm-tls`, and the listener's second identity;
 - [DEV-local-pq-tests-what-differs §6, §10 and §11](DEV-local-pq-tests-what-differs.md): the one
   pass and the runs beside it;
 - [SEC-admission-bootstrap-ca-optional §5 and §8](SEC-admission-bootstrap-ca-optional.md) and
@@ -197,7 +200,7 @@ group and the ML-DSA chains:
 
 Checked and left as they stand: "`hivevm-tls` names no workspace crate but `hivevm-pki`. It names
 that one only behind `post-quantum`"
-([DEV-ten-crates-drivers-apart §26](DEV-ten-crates-drivers-apart.md)) stays true. The run-time
+([DEV-crates-cut-by-concern §8](DEV-crates-cut-by-concern.md)) stays true. The run-time
 answer of `hivevm-tls`, the issuer of a certificate and the choice of a chain take rustls and DER
 alone.
 
@@ -217,7 +220,7 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
    - `x509-cert` must stay an optional dependency of `hivevm-pki`.
 2. **The products carry no post-quantum code switch.** The products are `hivevm-opamp`,
    `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-nofollow`, `hivevm-archive`, `fleet-core`,
-   `fleet-server`, `fleet-agent` and `fleet-tools`.
+   `fleet-server`, `fleet-server-ha`, `fleet-agent` and `fleet-tools`.
    - No source, test, example or build script of a product may name `feature = "post-quantum"`,
      in `cfg`, `cfg!` or `cfg_attr`.
    - `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`, `hivevm-nofollow`,
@@ -226,11 +229,11 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
      dependency.
    - No test target of a product may carry `required-features` with `post-quantum`.
 3. **The binaries select the feature.**
-   - `fleet-agent`, `fleet-server` and `fleet-tools` must each declare exactly
+   - `fleet-agent`, `fleet-server`, `fleet-server-ha` and `fleet-tools` must each declare exactly
      `post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]`.
    - That feature forwards and gates no code of its own crate.
-   - Each release build of the three programs must pass `--features post-quantum`.
-   - The `PQ=` list of the SBOM runs must name the three binaries' features and no other crate's.
+   - Each release build of the four programs must pass `--features post-quantum`.
+   - The `PQ=` list of the SBOM runs must name the four binaries' features and no other crate's.
    - A default build carries no ML-KEM and no ML-DSA code.
 4. **`hivevm-tls` and `hivevm-pki` answer at run time.**
    - Every public item of each must stand in a build with and without `post-quantum`, with the
@@ -258,14 +261,14 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
    - A product must test a refusal of a default build by passing the capability as absent.
    - `scripts/check-rust.sh` must test `hivevm-tls` and `hivevm-pki` without `post-quantum`.
    - The plain build of `scripts/check-rust.sh` must take no development dependency, so it
-     compiles `fleet-agent`, `fleet-server` and `fleet-tools` without `post-quantum` where they are
-     in scope. In a whole run it unifies the normal features of every member, wider than a
-     program's own build; no member turns `post-quantum` on there. No `cargo check` of them runs
-     besides.
+     compiles `fleet-agent`, `fleet-server`, `fleet-server-ha` and `fleet-tools` without
+     `post-quantum` where they are in scope. In a whole run it unifies the normal features of every
+     member, wider than a program's own build; no member turns `post-quantum` on there. No
+     `cargo check` of them runs besides.
    - `scripts/check-rust.sh` must not build, test or lint the workspace a second time with the
      feature.
    - Its dependency graph checks stay. The default normal and build graph names no `ml-dsa` and
-     no `libcrux-ml-kem`. The graph with the three binaries' feature names both.
+     no `libcrux-ml-kem`. The graph with the four binaries' feature names both.
 
 ### The key exchange
 
@@ -330,8 +333,9 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
     - `hivevm-transport` and `hivevm-opamp-connect` have no such feature. They ask `hivevm-tls`
       at run time whether its provider offers the group
       ([SEC-post-quantum-hybrid §4](SEC-post-quantum-hybrid.md)).
-    - The `post-quantum` feature of `fleet-agent`, `fleet-server` and `fleet-tools` turns it on,
-      beside the ML-DSA of [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md).
+    - The `post-quantum` feature of `fleet-agent`, `fleet-server`, `fleet-server-ha` and
+      `fleet-tools` turns it on, beside the ML-DSA of
+      [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md).
     - A default build offers the classical groups of clause 11 and carries no ML-KEM code.
     - The published release artifacts must be built with the feature, as
       [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md) builds them.
@@ -440,10 +444,10 @@ Ed25519, and pure ML-DSA-65 chains on the Agent plane.
     - `package floor` signs a floor with both keys when given both.
     - The Packages tab imports v1 and v2 and shows both states.
 29. **The build decides whether the ML-DSA package check is in it.**
-    - `fleet-agent`, `fleet-server` and `fleet-tools` have a Cargo feature `post-quantum`, off by
-      default, which turns on the same feature of `hivevm-pki` and `hivevm-tls`
-      ([SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md)). Only with it does `ml-dsa` enter
-      the dependency graph; a default build is classical and carries no ML-DSA code.
+    - `fleet-agent`, `fleet-server`, `fleet-server-ha` and `fleet-tools` have a Cargo feature
+      `post-quantum`, off by default, which turns on the same feature of `hivevm-pki` and
+      `hivevm-tls` ([SEC-post-quantum-hybrid §3](SEC-post-quantum-hybrid.md)). Only with it does
+      `ml-dsa` enter the dependency graph; a default build is classical and carries no ML-DSA code.
     - A Client built without it must refuse `verification_key_ml_dsa` at the start, naming the
       feature. It never reports the attribute and fetches `GET /v1/package-floors` alone.
     - A Server built without it must refuse `verification_key_ml_dsa` at the start, naming the
@@ -912,9 +916,9 @@ None.
   few, and their clauses still hold for everything but the post-quantum parts. The human chose to
   narrow them and to consolidate at a normalization.
 - **An ignore of RUSTSEC-2026-0173 in `deny.toml`.** It keeps the gate on every target. The
-  advisory stands for a crate no build compiles. `deny.toml` denies an ignore that matches nothing,
-  and the second run on `fuzz/Cargo.lock`, which carries no `libcrux`, would then fail. The human
-  chose the targets.
+  advisory stands for a crate no build compiles. When it was weighed, an ignore that
+  matches nothing failed the second run too, the one on `fuzz/Cargo.lock`, which carries no
+  `libcrux`; `scripts/check-deny.sh` allows one there since. The human chose the targets.
 - **`fips204` (integritychain) for ML-DSA.** Also pure Rust and written against the final FIPS
   204, and also unaudited, with fewer users. RustCrypto's crate shares its maintainers and review
   with the hashes this project already uses. The human chose `ml-dsa`.
@@ -1036,7 +1040,7 @@ None.
   that something would compile the default binaries in the local gate, and dropped it on
   2026-12-12: the plain build of the workspace already compiles them without development
   dependencies, so the check compiled the same code a second time. The check unified the
-  features of the three programs alone, the plain build those of the whole selection; neither
+  features of the programs alone, the plain build those of the whole selection; neither
   turns on `post-quantum`.
 - **Keep the check and drop the plain build.** The plain build compiles every affected crate, not
   only the programs, and its absence would leave the default code of the other crates to the
@@ -1281,16 +1285,14 @@ None.
 
 ## Enforcement
 
-The tests below carry `Verifies: SEC-post-quantum-hybrid`,
-`Verifies: SEC-post-quantum-hybrid`, `Verifies: SEC-post-quantum-hybrid` or
-`Verifies: SEC-post-quantum-hybrid` today.
+The tests below carry `Verifies: SEC-post-quantum-hybrid`.
 
 Where the code lives:
 
 - A structural test in `crates/fleet-core/tests/dependency_direction.rs` fails when:
   - a source, test, example or build script of a product names `feature = "post-quantum"`
     (clause 2);
-  - a product other than the three binaries declares a `post-quantum` feature (clause 2);
+  - a product other than the four binaries declares a `post-quantum` feature (clause 2);
   - the `post-quantum` feature of a binary names anything but `hivevm-pki/post-quantum` and
     `hivevm-tls/post-quantum` (clause 3);
   - a product names `ml-dsa`, `x509-cert` or `libcrux-ml-kem` as a normal or build dependency
@@ -1306,8 +1308,8 @@ Where the code lives:
 - In `hivevm-tls` and `hivevm-pki`, tests run without the feature that their run-time answer is
   "absent" and each ML-DSA-65 operation fails as clause 4 says.
 - `crates/fleet-tools/tests/release_workflow.rs` holds:
-  - the release builds of the Client, the operator tool and the Server with `post-quantum`, and
-    the `PQ=` list of both SBOM runs (clauses 3, 13 and 29);
+  - the release builds of the Client, the operator tool and both Server programs with
+    `post-quantum`, and the `PQ=` list of both SBOM runs (clauses 3, 13 and 29);
   - that the `post-quantum` feature of each shipped crate turns on that of `hivevm-tls`
     (clause 13);
   - that `deny.toml` names the targets of the release matrix (clause 15);

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/hivevm-nofollow/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them the key of `hivevm_tls::Identity` in `crates/hivevm-tls/src/lib.rs`, the key of `hivevm_pki::ml_dsa::MlDsaKey` in `crates/hivevm-pki/src/ml_dsa.rs`, `BootstrapIdentity` in `crates/fleet-core/src/identity.rs`, `pem_block` in `crates/hivevm-pki/src/pkcs12.rs`, `open` in `crates/fleet-core/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-core/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/trust/ca.rs`, `Password` in `crates/fleet-server/src/trust/bootstrap.rs`, the Basic password in `crates/fleet-server/src/operator_plane/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/trust/sections.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server-ha/src/stores/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server-ha/src/stores/s3.rs`, the PIN of `[pkcs11] pin_file` in `crates/fleet-server/src/trust/pkcs11.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/platform/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`, the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/platform/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
+- **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/hivevm-nofollow/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-transport/`, `crates/hivevm-opamp-connect/`, `crates/fleet-agent/`, `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them the key of `hivevm_tls::Identity` in `crates/hivevm-tls/src/lib.rs`, the key of `hivevm_pki::ml_dsa::MlDsaKey` in `crates/hivevm-pki/src/ml_dsa.rs`, `BootstrapIdentity` in `crates/fleet-core/src/identity.rs`, `pem_block` in `crates/hivevm-pki/src/pkcs12.rs`, `open` in `crates/fleet-core/src/identity/pkcs12.rs`, `crates/fleet-agent/src/connection/tls.rs`, `crates/fleet-agent/src/connection/csr.rs`, `read_password_file` in `crates/fleet-core/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config/init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/trust/ca.rs`, `Password` in `crates/fleet-server/src/trust/bootstrap.rs`, the Basic password in `crates/fleet-server/src/operator_plane/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/trust/sections.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server-ha/src/stores/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server-ha/src/stores/s3.rs`, the PIN of `[pkcs11] pin_file` in `crates/fleet-server/src/trust/pkcs11.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config/mod.rs` and `crates/fleet-agent/src/config/file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config/init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/platform/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`, the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/platform/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
 
 ## Context
 
@@ -69,8 +69,8 @@ What the crates around the secrets do, read in the locked sources:
   a `String`. Neither names `zeroize`.
 
 `hivevm_tls::Identity` carries the key as PEM into every connection
-([DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md)). There the key is a
-`Zeroizing` buffer, wiped on drop but not locked.
+([DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)). There the
+key is a `Zeroizing` buffer, wiped on drop but not locked.
 
 The human chose to lock the buffers of the Client's long-lived secrets, and to warn when the lock
 fails. Two facts shape where the lock lives:
@@ -79,7 +79,7 @@ fails. Two facts shape where the lock lives:
   `hivevm_tls::Identity`, which keeps the long-lived copy. `hivevm-tls` is out of scope, so no
   buffer of the Client's own holds that key long enough to lock.
 - The locked buffer has no place in `fleet-core`.
-  [DEV-ten-crates-drivers-apart §16](DEV-ten-crates-drivers-apart.md) puts in `fleet-core` only
+  [DEV-crates-cut-by-concern §3](DEV-crates-cut-by-concern.md) puts in `fleet-core` only
   what two of the Server, the Client and the operator tool share, and the Server and the tool lock
   nothing (clause 7).
 
@@ -110,10 +110,11 @@ A secret here is any of these:
 
 1. **One dependency, default features.**
    - `[workspace.dependencies]` must pin `zeroize` once
-     ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)), with its default
+     ([DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md)), with its default
      `alloc` feature and no derive.
-   - `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` must name it where they hold a
-     secret.
+   - `fleet-core`, `fleet-agent`, `fleet-server`, `fleet-server-ha` and `fleet-tools` must name it
+     where they hold a secret. `fleet-server-ha` holds the database's password and the object
+     store's secret key.
    - The library crates `hivevm-tls`, `hivevm-pki`, `hivevm-transport`, `hivevm-opamp-connect` and
      `hivevm-nofollow` must name it too, for the keys, tokens and proxy credentials they hold and
      the files they read.
@@ -192,9 +193,9 @@ A secret here is any of these:
 
 **Out of scope:**
 
-- `hivevm-tls`. [DEV-ten-crates-drivers-apart §4](DEV-ten-crates-drivers-apart.md) wipes the key
-  `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface again and is
-  its own decision.
+- `hivevm-tls`. [DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)
+  wipes the key `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface
+  again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
 - The ciphertext the Server keeps of a bootstrap certificate, which lies at rest in the Server's
   store anyway: under `data_dir` with the filesystem store, in the database with PostgreSQL.

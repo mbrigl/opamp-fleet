@@ -344,9 +344,10 @@ highest floor the operator signed for that type.
     | `enrolment.json` | the window and its pending requests | Enrolment ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md), the enrolment window) |
     | `package-floors.json` | the floor of every Agent type | Package floors (clause 15) |
     | `audit/audit-<first seq>.jsonl` | audit file | Audit |
+    | `server.lock` | Server; empty, no record, the file the Server locks | Lock ([SRV-one-server-per-data-dir](SRV-one-server-per-data-dir.md)) |
 
-    - With `store = "postgres"`, `data_dir` holds `blobs/` with the filesystem blob store, and
-      nothing else.
+    - With `store = "postgres"`, `data_dir` holds `blobs/` with the filesystem blob store and
+      `server.lock`, and nothing else.
     - The Server accepts there an `audit/` an earlier Server on the filesystem store left, as the
       closed archive of its audit record
       ([SRV-state-stores-contract-pair §27](SRV-state-stores-contract-pair.md)). The Server writes
@@ -362,8 +363,8 @@ highest floor the operator signed for that type.
       - a file that does not parse;
       - a file whose name disagrees with its content.
     - A path of the filesystem layout found under a `data_dir` used with `"postgres"` fails
-      startup. The message names the path and `server migrate-to-postgres`. `blobs/` and `audit/`
-      are exempt, as the items above admit them.
+      startup. The message names the path and `server-ha migrate-to-postgres`. `blobs/`,
+      `audit/` and `server.lock` are exempt, as the items above admit them.
     - The one other exception is a temporary file the Server's own write left behind. It is a
       regular file whose name ends in `.tmp` and whose rename never happened. The Server removes
       it at startup, since the record beside it is the one before the write.
@@ -589,8 +590,8 @@ Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
   - `the_openapi_document_describes_the_contract` in
     [`tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs).
 - **Server layout** (clause 23): a `data_dir` holding `agents/`, or `package-floors.json`, used
-  with `store = "postgres"` fails startup naming `server migrate-to-postgres`. An old `audit/` is
-  kept as the archive, and the Server creates none
+  with `store = "postgres"` fails startup naming `server-ha migrate-to-postgres`. An old `audit/`
+  is kept as the archive, and the Server creates none
   (`a_data_dir_beside_the_database_holds_the_blobs_alone` in
   [`fs/mod.rs`](../../crates/fleet-server/src/stores/fs/mod.rs)).
 - **opamp-fleetctl** (clauses 4, 6, 14, 22):

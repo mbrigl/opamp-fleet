@@ -201,7 +201,7 @@ and run the Gateway as a bounded hop applying the Server's admission and rate.
    - It enforces the Baseline's message size limit, protobuf media type and gzip rules per hop.
      It does so through the shared `hivevm_opamp::endpoint` helpers, which the
      `hivevm_opamp_connect::server` router applies
-     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
+     ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
 
 6. **axum serves it, as an ordinary dependency of the Client crate behind no Cargo feature.**
    - The mode lives in `crates/fleet-agent/src/gateway/`, beside `supervisor/`: `mod.rs` the

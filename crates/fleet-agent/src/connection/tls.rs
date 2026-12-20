@@ -1,6 +1,6 @@
 //! Which TLS material the Client uses (SEC-tls13-transports-bounded,
 //! SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
-//! [`ClientTls`] (DEV-ten-crates-drivers-apart).
+//! [`ClientTls`] (DEV-communication-in-shared-libraries).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
 //! identity in force — the one the Server issued, else the one the operator configured. Building a

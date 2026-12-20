@@ -19,7 +19,7 @@
 //! close frame and then reads what the peer still sends, within [`CLOSE_DRAIN_TIME`] and
 //! [`CLOSE_DRAIN_BYTES`].
 
-// DEV-ten-crates-drivers-apart §5, §29.
+// DEV-communication-in-shared-libraries §4, DEV-communication-in-shared-libraries §11.
 
 // SEC-tls13-transports-bounded §24; SEC-tls13-transports-bounded §31.
 

@@ -1,7 +1,7 @@
 //! In-memory fleet state, keyed by Instance UID — never by the connection that carried a message
 //! (CLT-modes-and-gateway-bounds). Each context that changes it is a submodule, which imports by
 //! name what it takes from the root, the siblings ranked below it, and the crate; the root names no
-//! context but in its own `pub use` lines (SRV-server-grouped-and-ranked).
+//! context but in its own `pub use` lines (SRV-groups-ranked-stores-behind-ports).
 
 #![deny(clippy::wildcard_imports)]
 
@@ -96,7 +96,7 @@ pub struct Processed {
 }
 
 // What a report's end answers with, which `session` and `approval` share: the module root names
-// no context, and `approval` ranks below `session` (SRV-server-grouped-and-ranked).
+// no context, and `approval` ranks below `session` (SRV-groups-ranked-stores-behind-ports).
 
 /// What a report's end answers with, once its record is taken into memory.
 struct Ending {
@@ -406,8 +406,8 @@ impl ConnectionOffer {
 }
 
 // The types of the state the contexts keep in `AppState` and its records: the module root names
-// no context (SRV-server-grouped-and-ranked), so each stands here, and its methods stay with the
-// context that owns it.
+// no context (SRV-groups-ranked-stores-behind-ports), so each stands here, and its methods stay
+// with the context that owns it.
 
 /// The Agents one Client presents (SRV-fleet-record-agents-hosts §19), as far as the Server can tell them apart.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
