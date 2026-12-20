@@ -31,8 +31,7 @@ testing = []
 # The protocol, and its server endpoint (DEV-ten-crates-drivers-apart §30).
 hivevm-opamp.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["server"] }
-# The TLS of both planes, of the stores' connections and of the audit export
-# (DEV-ten-crates-drivers-apart §4).
+# The TLS of both planes and of the audit export (DEV-ten-crates-drivers-apart §4).
 hivevm-tls.workspace = true
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and the
 # audit export are checked, and the listener both planes serve on

@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use tracing::{info, warn};
 
-use crate::stores::s3;
 use fleet_server::config::{BlobsConfig, ServerConfig};
 use fleet_server::domain::packages::PackageStore;
 use fleet_server::fleet::AppState;
@@ -17,7 +16,7 @@ use fleet_server::program::{
 };
 use fleet_server::{FileRecords, RecordStores};
 
-use crate::stores::postgres;
+use crate::stores::{postgres, s3};
 
 /// Where the Server keeps its records (SRV-state-stores-contract-pair §1): files under `data_dir`, or one
 /// PostgreSQL database. The composition root asks it for each port's adapter, so the rest of the

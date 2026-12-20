@@ -24,9 +24,10 @@ use object_store::{
 use prost::bytes::Bytes;
 use sha2::{Digest, Sha256};
 
-use crate::stores::bridge::Bridge;
 use fleet_server::domain::blobs::{is_hash, BlobStore};
 use fleet_server::stores::sections::S3BlobsConfig;
+
+use crate::stores::bridge::Bridge;
 
 /// The bytes of one part of a multipart upload. S3 takes no part below 5 MiB but the last, so an
 /// upload holds this much in memory while it is streamed.

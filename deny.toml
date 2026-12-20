@@ -24,8 +24,8 @@ targets = [
 [advisories]
 # Every advisory fails, the unmaintained and unsound kinds included, except those reviewed in
 # `ignore`. A new advisory against an ignored crate carries a new id and fails again. An ignore that
-# matches nothing fails the run that does not see it: audit.yml checks Cargo.lock and
-# fuzz/Cargo.lock against this one file, so an ignore here must match in both lockfiles.
+# matches nothing in Cargo.lock fails. scripts/check-deny.sh checks fuzz/Cargo.lock against this
+# file too and allows it there, for the fuzz targets build on a part of the workspace.
 unmaintained = "all"
 yanked = "deny"
 unused-ignored-advisory = "deny"
