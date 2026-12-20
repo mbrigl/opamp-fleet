@@ -312,7 +312,7 @@ Only a normalization renumbers them
   behavioural oracle, the OpenTelemetry semantic conventions for what an Agent reports, and, where
   the operator names them, an S3-compatible object store and PostgreSQL, which the Server connects
   to and does not run.
-- **Hosting.** The code, its CI, its releases, and the Server's image live on GitHub.
+- **Hosting.** The code, its CI, its releases, and the Server's two images live on GitHub.
 - **Team.** One maintainer decides; coding agents do most of the work under the rules of
   [`AGENTS.md`](../AGENTS.md).
 
