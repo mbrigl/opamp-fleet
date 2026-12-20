@@ -959,8 +959,9 @@ jobs:
           mounted names what is missing and stops. Certificates, keys and every secret are mounted as
           files. There is no \`HEALTHCHECK\`: probe \`4320\` over TCP. \`<stem>.cdx.json\` for
           \`server_${{ needs.version.outputs.version }}_linux_<arch>\` is the SBOM of the binary in
-          the image of that architecture, and \`server-ha_${{ needs.version.outputs.version }}_linux_<arch>\` of
-          the one in the HA image; the base is named by its digest in the image's
+          the image of that architecture, and
+          \`server-ha_${{ needs.version.outputs.version }}_linux_<arch>\` of the one in the HA
+          image; the base is named by its digest in the image's
           \`org.opencontainers.image.base.digest\` annotation.
 
           ## Verifying a download

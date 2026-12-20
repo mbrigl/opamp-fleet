@@ -331,8 +331,8 @@ or transfer:
 - enable **private vulnerability reporting** (see [`SECURITY.md`](SECURITY.md)).
 - after the first release that pushes each Server image, set the packages
   **`opamp-fleet-server`** and **`opamp-fleet-server-ha`** on `ghcr.io` to **public** and linked to
-  this repository: a package a
-  workflow publishes for the first time is private, and operators pull the image without an account
+  this repository: a package a workflow publishes for the first time is private, and operators pull
+  the image without an account
   ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
 
 [`scripts/sensor-repo-settings.sh`](scripts/sensor-repo-settings.sh) reads these settings

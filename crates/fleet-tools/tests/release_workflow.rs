@@ -802,7 +802,7 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
 
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
-fn both_linux_rows_build_each_server_and_assert_its_version() {
+fn both_linux_rows_build_the_server_and_assert_its_version() {
     let workflow = workflow();
     let linux: Vec<_> = matrix_rows(&workflow)
         .into_iter()
@@ -866,7 +866,7 @@ fn both_linux_rows_build_each_server_and_assert_its_version() {
 
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
-fn the_sbom_job_describes_each_server_for_both_linux_targets() {
+fn the_sbom_job_describes_the_server_for_both_linux_targets() {
     let workflow = workflow();
     let write = step(job(&workflow, "sbom"), "Write the SBOMs");
     assert!(
@@ -1120,7 +1120,7 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
 
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
-fn the_publish_job_attests_and_verifies_each_image_before_it_tags_one() {
+fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
     let workflow = workflow();
     let publish = job(&workflow, "publish");
 
@@ -1191,7 +1191,7 @@ fn the_publish_job_attests_and_verifies_each_image_before_it_tags_one() {
 
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
-fn the_notes_name_each_image_by_its_digest_and_say_which_one_to_take() {
+fn the_notes_name_the_image_by_its_digest_and_say_how_to_verify_it() {
     let workflow = workflow();
     let notes = step(&workflow, "Publish the release");
     for line in [

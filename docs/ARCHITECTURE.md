@@ -1050,7 +1050,8 @@ waits, and the Supervisor retries with backoff
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **A release is built.** One run of `release.yml` builds the Linux archives against glibc 2.28,
-the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
+the `.deb`, `.rpm` and `.msi` from `packaging/`, and an image of each
+Server program, `server` and `server-ha`
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). Both scripts fetch

@@ -26,6 +26,9 @@ and how.
 - [ ] Given an operator on PostgreSQL or S3, when they read the changelog and the upgrade manual,
       then they find the new image, that data and configuration stay, and the error they see
       otherwise.
+- [ ] Given the section "In a container" of `docs/manual/server.md`, when an operator reads it, then
+      it names both images, each with its entrypoint and its SBOM, and which one PostgreSQL or S3
+      takes.
 
 ## Read first
 
