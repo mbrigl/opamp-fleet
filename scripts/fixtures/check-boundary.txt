@@ -1,0 +1,79 @@
+# Cases of scripts/check-boundary.sh, read by scripts/test-check-boundary.sh.
+#
+# One case per line, four fields separated by ' | ':
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names, such as a file and line or a ticket. A line of the output ends in
+# '[<key>]', the rule and a reason word, and holds each subject, in that order and with no ASCII
+# letter, digit, hyphen, or underscore beside it; the rest of its wording is free.
+#
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is no case stops the self-test and names the line. The subjects are looked for in the part of
+# the line before its key, so that none holds by the key alone. 'NUC:' before a letter stands for
+# 'NUC-', as in every table under scripts/fixtures/.
+#
+# The tree is a list of steps separated by '; ', applied in order to an empty directory. A code
+# line of a case therefore writes a ';' with no blank after it, and a '|' with no blank on one of
+# its sides:
+#
+#   line <path> <text>    the line <text> appended to the file <path>
+
+# --- the core: a script, its library, a hook, a skill's script ------------------------------------
+
+pass | boundary/check:passed | an empty tree | line README.md x
+pass | boundary/check:passed | a core script with neither the CLI nor the directory | line scripts/check-x.sh git log
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI at the start of a line | line scripts/check-x.sh gh pr list
+fail | boundary/core:cli @ scripts/check-x.sh:2 | a script calls the CLI on its second line, indented | line scripts/check-x.sh git log; line scripts/check-x.sh     gh api x
+fail | boundary/core:cli @ scripts/lib/x.sh:1 | the library calls the CLI after ';' | line scripts/lib/x.sh true;gh api x
+fail | boundary/core:cli @ .githooks/pre-push:1 | a hook calls the CLI after '&&' | line .githooks/pre-push true && gh api x
+fail | boundary/core:cli @ .agents/skills/s/run.sh:1 | a skill's script calls the CLI after '||' | line .agents/skills/s/run.sh true || gh api x
+fail | boundary/core:cli @ scripts/sensor-x.sh:1 | a sensor calls the CLI after '|' | line scripts/sensor-x.sh echo x |gh api x
+fail | boundary/core:cli @ scripts/sensor-x.sh:1 | a sensor calls the CLI in '$(' | line scripts/sensor-x.sh body="$(gh pr view 1)"
+fail | boundary/core:cli @ scripts/sensor-x.sh:1 | a sensor names the CLI as the default of the variable it calls | line scripts/sensor-x.sh GH="${GH:-gh}"
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'if' | line scripts/check-x.sh if gh pr view 1;then :;fi
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'then' | line scripts/check-x.sh if true;then gh api x;fi
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'else' | line scripts/check-x.sh if true;then :;else gh api x;fi
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'elif' | line scripts/check-x.sh if false;then :;elif gh api x;then :;fi
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'do' in a loop | line scripts/check-x.sh while read -r l;do gh api "$l";done
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'while' | line scripts/check-x.sh while gh api x;do :;done
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'until' | line scripts/check-x.sh until gh api x;do :;done
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI in backticks | line scripts/check-x.sh x=`gh api y`
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI in a subshell | line scripts/check-x.sh ( gh api x )
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI in a subshell with no blank | line scripts/check-x.sh (gh api x)
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI in a brace group | line scripts/check-x.sh { gh api x;}
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script negates a call of the CLI | line scripts/check-x.sh ! gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'exec' | line scripts/check-x.sh exec gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'command' | line scripts/check-x.sh command gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'env' | line scripts/check-x.sh env gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'time' | line scripts/check-x.sh time gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'xargs' | line scripts/check-x.sh echo x |xargs gh api
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after an assignment | line scripts/check-x.sh GH_PAGER= gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script calls the CLI after 'env' and two assignments | line scripts/check-x.sh env A=1 B=2 gh api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI as the default of the variable it calls | line scripts/check-x.sh : "${GH:=gh}"
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script names the CLI as a default without the colon | line scripts/check-x.sh GH="${GH-gh}"
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI to the variable it calls | line scripts/check-x.sh GH=gh;"$GH" api x
+fail | boundary/core:cli @ scripts/check-x.sh:1 | a script assigns the CLI, quoted, to a local variable | line scripts/check-x.sh local cli="gh"
+fail | boundary/core:adapter @ scripts/check-x.sh:1 | a script names the adapter's directory | line scripts/check-x.sh cat .github/CODEOWNERS
+fail | boundary/core:adapter @ scripts/check-x.sh:1 | a trailing comment does not hide the code before it | line scripts/check-x.sh cat .github/x # a comment
+
+# --- what is no call, and what is not read ----------------------------------------------------------
+
+pass | boundary/check:passed | a comment names the CLI and the directory | line scripts/check-x.sh # gh pr list reads .github/x; line scripts/check-x.sh   # gh api
+pass | boundary/check:passed | a trailing comment names them | line scripts/check-x.sh git log # then gh pr list on .github/x
+pass | boundary/check:passed | a pattern in a string matches the CLI | line scripts/check-docs.sh if (c ~ word("gh[[:space:]]+api")) return "api"
+pass | boundary/check:passed | a word that holds the letters is no call | line scripts/check-x.sh high=1;ghost=2
+pass | boundary/check:passed | a word that ends in the letters is no call | line scripts/check-x.sh sigh;echo sigh
+pass | boundary/check:passed | a word that starts with the letters is no assignment of the CLI | line scripts/check-x.sh NAME=ghost;branch=gh-pages
+pass | boundary/check:passed | gh-pages is another command and an argument, not the CLI | line scripts/check-x.sh gh-pages -d dist;git push origin gh-pages
+pass | boundary/check:passed | a pattern in a string matches the CLI after a separator | line scripts/check-x.sh grep -E '(^|;)gh ' x
+pass | boundary/check:passed | a keyword before a word that holds the letters is no call | line scripts/check-x.sh if ghost;then sigh;fi
+fail | boundary/core:adapter @ scripts/check-x.sh:1 | a code line that says it is not a gate names the directory all the same | line scripts/check-x.sh echo "Not a gate: .github/workflows/release.yml"
+pass | boundary/check:passed | the runner's comment names a workflow that is not a gate | line scripts/check-all.sh # Not a gate: .github/workflows/release.yml
+pass | boundary/check:passed | a self-test names the directory and calls the CLI | line scripts/test-check-x.sh mkdir -p .github/workflows; line scripts/test-check-x.sh gh api x
+pass | boundary/check:passed | a fixture table names the directory and the CLI | line scripts/fixtures/check-x.txt cat .github/x; line scripts/fixtures/check-x.txt gh api x
+pass | boundary/check:passed | a host subdirectory's script calls the CLI | line scripts/host/github/sensor-x.sh gh api repos/x; line scripts/host/github/sensor-x.sh cat .github/CODEOWNERS
+pass | boundary/check:passed | a skill's self-test calls the CLI | line .agents/skills/s/test-run.sh gh api x
+pass | boundary/check:passed | a file of a skill that is no script is not read | line .agents/skills/s/SKILL.md gh pr list
+

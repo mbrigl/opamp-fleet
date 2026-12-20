@@ -31,8 +31,9 @@ if ! command -v cargo-deny >/dev/null; then
 fi
 
 # A container created before a bump of the pin keeps its old binary, which reads the advisory
-# database other than CI; the pin is the one .github/workflows/audit.yml installs.
-pinned="$(grep -oE 'cargo-deny@[0-9][^[:space:],"'\'']*' .github/workflows/audit.yml 2>/dev/null | head -n 1)"
+# database other than CI; the pin is the one .devcontainer/devcontainer.json installs, which CI
+# installs too, as check-build-hardening.sh of the GitHub adapter holds.
+pinned="$(grep -oE 'cargo-deny@[0-9][^[:space:],"'\'']*' .devcontainer/devcontainer.json 2>/dev/null | head -n 1)"
 installed="$(cargo deny --version 2>/dev/null | awk '{ print $2 }')"
 if [[ -n "$pinned" && "${pinned#cargo-deny@}" != "$installed" ]]; then
   echo "WARNING: cargo-deny $installed is installed, CI installs ${pinned#cargo-deny@}: cargo install --locked $pinned" >&2

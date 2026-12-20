@@ -42,7 +42,8 @@
 
 ## Mode
 
-<!-- "unattended" only under the conditions of AGENTS.md [§4](../../../AGENTS.md#4-working-style),
+<!-- "unattended" only under the conditions of
+     [NUC-large-work-is-planned §10](../../../docs/adr/NUC-large-work-is-planned.md),
      each answered here, the stop included: the attempts, time, or criterion past which the
      session leaves its state here and hands off. Otherwise "with the human", and why. -->
 

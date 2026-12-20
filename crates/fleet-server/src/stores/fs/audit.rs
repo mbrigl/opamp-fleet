@@ -278,23 +278,38 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     Ok(placed)
 }
 
+/// How long [`verify_in`] waits before it reads a record again whose chain breaks: longer than a
+/// running Server takes for the one write that ends a line.
+const REREAD_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The audit record in `dir` as [`verify`](crate::domain::audit::verify) finds it: how many
 /// files it listed, a file a rotation deleted before its read among them, and the chain's [`Held`]
-/// or its first break.
+/// or its first break. It takes no lock, so a running Server may be writing the last line, or
+/// deleting old files, as they are read: a record that breaks is read once more, [`REREAD_AFTER`]
+/// later, and what the second read finds is returned.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
 pub fn verify_in(dir: &Path) -> Result<(usize, Result<Held, String>), String> {
-    let files = files_in(dir)?;
-    let lines = read_lines(&files)?;
-    Ok((
-        files.len(),
-        crate::domain::audit::verify(
-            lines
-                .iter()
-                .map(|(place, line)| (place.clone(), line.as_str())),
-        ),
-    ))
+    verify_after(dir, || std::thread::sleep(REREAD_AFTER))
+}
+
+/// [`verify_in`], with `pause` run between the first read and the second.
+fn verify_after(dir: &Path, pause: impl FnOnce()) -> Result<(usize, Result<Held, String>), String> {
+    let read = || {
+        let files = files_in(dir)?;
+        let lines = read_lines(&files)?;
+        let lines = lines
+            .iter()
+            .map(|(place, line)| (place.clone(), line.as_str()));
+        Ok((files.len(), crate::domain::audit::verify(lines)))
+    };
+    let first = read()?;
+    if first.1.is_ok() {
+        return Ok(first);
+    }
+    pause();
+    read()
 }
 
 /// What marks a checkpoint's line: its `event`, the closing quote included, so that
@@ -642,6 +657,53 @@ mod tests {
     fn tear(file: &Path, bytes: usize) {
         let text = std::fs::read(file).expect("read");
         std::fs::write(file, &text[..text.len() - 1 - bytes]).expect("tear");
+    }
+
+    /// A record read while a running Server writes its last line, starts a file or deletes old ones
+    /// is no break: it is read once more, its files listed again, and holds. A line still cut short
+    /// on the second read is reported, and a record that holds is read once.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_record_that_changes_while_it_is_read_is_read_again_before_a_break_is_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let a_file_per_entry = crate::domain::audit::Limits {
+            max_file_bytes: 1,
+            ..Default::default()
+        };
+        record_with(dir.path(), a_file_per_entry, &["a", "b", "c"]);
+        let root = dir.path().join("audit");
+        let entries = |held: Result<Held, String>| held.expect("the chain holds").entries;
+        let (files, held) =
+            verify_after(&root, || panic!("a whole record is read once")).expect("read");
+        assert_eq!((files, entries(held)), (3, 3));
+
+        // The second file's line half written, the third file not there yet.
+        let listed = files_in(&root).expect("files");
+        let whole: Vec<_> = listed
+            .iter()
+            .map(|file| std::fs::read(file).expect("read"))
+            .collect();
+        tear(&listed[1], 9);
+        std::fs::remove_file(&listed[2]).expect("not there yet");
+        let (files, held) = verify_after(&root, || {
+            std::fs::write(&listed[1], &whole[1]).expect("the rest of the line");
+            std::fs::write(&listed[2], &whole[2]).expect("the next file");
+        })
+        .expect("read");
+        assert_eq!((files, entries(held)), (3, 3));
+
+        // A rotation deletes the two oldest files, and the read met the first of them alone.
+        std::fs::remove_file(&listed[1]).expect("deleted");
+        let (files, held) = verify_after(&root, || {
+            std::fs::remove_file(&listed[0]).expect("deleted too");
+        })
+        .expect("read");
+        assert_eq!((files, entries(held)), (1, 1));
+
+        tear(&listed[2], 9);
+        let (_, held) = verify_after(&root, || {}).expect("read");
+        let broken = held.expect_err("a crash left the line torn");
+        assert!(broken.contains("audit-3.jsonl:1"), "{broken}");
     }
 
     /// A line that holds a byte which is not UTF-8 other than an incomplete character at its end

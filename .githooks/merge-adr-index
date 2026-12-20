@@ -1,38 +1,31 @@
-#!/usr/bin/env bash
+#!/bin/sh
 #
-# Git merge driver for the ADR index, docs/adr/README.md: the rows of its tables merge by keeping
-# the lines of both sides, its prose as any other text.
+# Git merge driver for the ADR index, docs/adr/README.md, the reference shim of nuc
+# (API-hook-contract-without-nuc): 'nuc hook merge-adr-index' merges the rows of its tables by
+# keeping the lines of both sides, and its prose as any other text.
 #
-# Two branches that each add an ADR append a row at the same end of a table, and a conflict
-# there carries no decision. A rule both sides reworded does carry one, and stops the merge
-# with the usual markers, around the rows as well. A row both sides changed comes out twice,
-# and the rule docs/adr-index of scripts/check-docs.sh fails on a file the index lists twice;
-# pre-merge-commit runs it on the merged tree. .gitattributes names the driver for the file;
-# enabled as the "Git hooks" of CONTRIBUTING.md says, and a clone without the setting merges
-# the index as text, a conflict on every row. scripts/test-git-hooks.sh exercises this driver.
+# Git calls the driver with the base, ours, and theirs, and the three labels of the markers, and
+# takes the merged file from ours. nuc writes the union of both sides into ours where its prose is
+# the prose merged on its own and exits 0; otherwise it writes the usual conflict markers and exits
+# 1, or 2 where it cannot decide. The shim passes the code on, and names a code it does not know, a
+# panic's 101 included; git takes every code but 0 as a conflict. Without nuc on the PATH it merges
+# the index as text, as a clone without the driver does, and warns: it exits 0 without a conflict and
+# 1 with one, and names where to install nuc.
 #
-# Git calls it with the base, ours, and theirs, the three labels of the markers, and takes the
-# merged file from ours.
+# .gitattributes names the driver 'adr-index' for the index, and the git configuration
+# 'merge.adr-index.driver' names this shim: shims/merge-adr-index %O %A %B %S %X %Y. POSIX sh, so
+# that git for Windows runs it with the sh it bundles.
 
-set -uo pipefail
-
-base="$1" ours="$2" theirs="$3"
-
-dir="$(mktemp -d)" || exit 2
-trap 'rm -rf "$dir"' EXIT
-
-# The prose of each side: every line but a table row.
-for side in base ours theirs; do
-  sed '/^|/d' "${!side}" > "$dir/$side"
-done
-
-# The union stands when its prose is the prose merged on its own: a rule changed next to a row the
-# other side appended falls into one hunk with it, and the union would keep both versions.
-if git merge-file -q -p "$dir/ours" "$dir/base" "$dir/theirs" > "$dir/prose" \
-  && git merge-file -q -p --union "$ours" "$base" "$theirs" > "$dir/union" \
-  && sed '/^|/d' "$dir/union" | cmp -s - "$dir/prose"; then
-  cat "$dir/union" > "$ours"
-else
-  git merge-file -q -L "${5:-ours}" -L "${4:-base}" -L "${6:-theirs}" "$ours" "$base" "$theirs"
-  exit 1
+if ! command -v nuc >/dev/null 2>&1; then
+  echo "merge-adr-index: warning — nuc is not on the PATH, so the ADR index merges as text, and CI runs the checks on the pull request. Install nuc from https://github.com/hivevm/nuc-tools/releases [shim/merge-adr-index:absent]" >&2
+  git merge-file -L "$5" -L "$4" -L "$6" "$2" "$1" "$3" || exit 1
+  exit 0
 fi
+
+nuc hook merge-adr-index "$@"
+answer=$?
+case "$answer" in
+  0 | 1 | 2) ;;
+  *) echo "merge-adr-index: refused — nuc hook merge-adr-index exited $answer, which this shim does not know [shim/merge-adr-index:unknown]" >&2 ;;
+esac
+exit "$answer"

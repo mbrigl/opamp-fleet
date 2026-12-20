@@ -18,7 +18,7 @@
 # cargo-nextest. A case reads that the jobs client-windows and client-macos of checks.yml install
 # the cargo-nextest the Dev Container pins.
 #
-# Inputs: scripts/check-client-platform.sh scripts/lib/
+# Inputs: scripts/check-client-platform.sh scripts/lib/ .github/workflows/checks.yml .devcontainer/devcontainer.json rust-toolchain.toml crates/
 #
 # Usage:
 #     scripts/test-check-client-platform.sh
@@ -28,6 +28,8 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# The copies here run outside any run of the gate, so none waits for its builds.
+unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
 
 CHECK="$ROOT/scripts/check-client-platform.sh"
 

@@ -31,20 +31,23 @@
 #      scripts/check-deny.sh skips before a push, or reads the advisory database other than CI. A
 #      tree without the Dev Container has only the workflows. Only the 'cargo-deny@<version>' form
 #      counts. A container created before a bump keeps its old binary; check-deny.sh warns of it.
+#   9. Plain values: no unquoted one-line value of a workflow holds a colon and a space, or ends in
+#      a colon. YAML reads a mapping there, so GitHub refuses the file and runs none of its jobs,
+#      and no check of that workflow can report it. A block scalar's text is not read.
 #
 # Full-line '#' comments are not read, nor full-line '//' comments in devcontainer.json; trailing
 # and block comments there are read as content.
 # Pure bash + coreutils/grep/awk. Usage:
-#     scripts/check-build-hardening.sh [--root <dir>]
-# The root defaults to this repository; scripts/test-check-build-hardening.sh passes fixtures.
-# Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or a
-# root that is no directory.
+#     scripts/host/github/check-build-hardening.sh [--root <dir>]
+# The root defaults to this repository; scripts/host/github/test-check-build-hardening.sh passes
+# fixtures. Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or
+# a root that is no directory.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/check-build-hardening.sh [--root <dir>]"
+# shellcheck source-path=SCRIPTDIR source=../../lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/root.sh"
+usage="scripts/host/github/check-build-hardening.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 WORKFLOWS=".github/workflows"
@@ -221,6 +224,29 @@ if ((${#deny_pins[@]})); then
     add_error "cargo-deny is pinned at more than one version ($(printf '%s, ' "${deny_pins[@]}" | sed 's/, $//')) — a local run reads the advisory database other than CI"
   fi
 fi
+
+# 9. Plain values. A block scalar runs from a line whose value is '|' or '>' to the next line
+# indented no further than its key.
+for wf in "${workflows[@]}"; do
+  while IFS= read -r line; do
+    add_error "${wf#"$ROOT"/}:$line: an unquoted value holds a colon and a space — YAML reads a mapping there and GitHub refuses the whole workflow; quote the value, or hand it over by 'env:'"
+  done < <(uncommented "$wf" | awk '
+    /^[[:space:]]*$/ { next }
+    {
+      match($0, /^ */); ind = RLENGTH
+      if (in_block && ind > block_ind) next
+      in_block = 0
+      value = $0
+      while (value ~ /^ *- /) sub(/- /, "  ", value)
+      match(value, /^ */); ind = RLENGTH
+      sub(/^ */, "", value)
+      if (!match(value, /^["\047]?[A-Za-z0-9_.-]+["\047]?:( +|$)/)) next
+      value = substr(value, RLENGTH + 1)
+      sub(/[ ]+#.*$/, "", value); sub(/[ ]+$/, "", value)
+      if (value ~ /^[|>][-+0-9]*$/) { in_block = 1; block_ind = ind; next }
+      if (value !~ /^["\047{[&*!]/ && value ~ /:( |$)/) print NR
+    }')
+done
 
 if ((${#errors[@]})); then
   echo "Build hardening check FAILED:" >&2

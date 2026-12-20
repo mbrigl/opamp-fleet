@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the git hooks under `.githooks/`, the git settings the Dev Container sets for them, every commit, merge, and push, the integration steps on `feat/` branches, the repository settings of the remote, the sections *Git hooks*, *Integration branches*, and *Repository settings* of `CONTRIBUTING.md`, `scripts/ready-for-main.sh`, `scripts/drop-merged-branch.sh`, `scripts/sensor-repo-settings.sh`, and `scripts/sensor-review-binding.sh`
+- **Applies to:** the git hooks under `.githooks/`, the git settings the Dev Container sets for them, every commit, merge, and push, the integration steps on `feat/` branches, the repository settings of the remote, the sections *Git hooks*, *Integration branches*, and *Repository settings* of `CONTRIBUTING.md`, `scripts/ready-for-main.sh`, `scripts/drop-merged-branch.sh`, `scripts/host/github/sensor-repo-settings.sh`, and `scripts/sensor-review-binding.sh`
 
 ## Context
 
@@ -42,12 +42,14 @@ through merged pull requests.
 1. **Branches.** An agent may commit on a branch without an instruction. Nobody may commit on
    `main`.
 2. **Instruction.** A human decides what leaves the machine.
-   - An agent must wait for a human's instruction before a push, a `gh` command, or anything that
-     rewrites or discards history, such as `reset`, `rebase`, `merge`, `restore`, or `clean`.
+   - An agent must wait for a human's instruction before a push, a command of the host's CLI, as
+     `gh`, or anything that rewrites or discards history. Among the latter are `reset`, `rebase`,
+     `merge`, `restore`, and `clean`.
    - An instruction covers the action it names and no next one.
    - A standing instruction may cover only the claim of a ticket, where the harness ADR grants it.
      The claim is the push that creates its branch across clones, or the assignment of its issue.
-3. **Credentials.** A human authenticates `gh` through its web flow and enters its one-time code.
+3. **Credentials.** A human authenticates the host's CLI, such as `gh`, through its sign-in flow
+   and enters its one-time code.
    An agent must not request, store, or hard-code a personal access token.
 4. **`main`.** A change must reach `main` through a pull request that merges as a merge commit.
    The local `main` must only move to a commit that the remote's `main` has. Nobody may rewrite
@@ -60,11 +62,14 @@ through merged pull requests.
    - Before its pull request into `main`, the `feat/` branch is rebuilt on `main` as one commit per
      topic. A topic that changes ADRs carries them in a commit of ADRs only, before its code. Each
      topic's message names the work it folds.
-   - The description of that pull request is the hand-off of the whole branch, with a review of
-     the whole branch at its head.
+   - The hand-off of the whole branch is the commit at its head (clause 8), so a fold keeps its
+     review.
    - Until the `feat/` branch merges into `main`, the human may rework and push all of it again.
 6. **Hooks.** The git hooks under `.githooks/` must enforce each rule of this ADR that a file
    decides.
+   - Where `nuc` is not installed, they must enforce only the rules on `main` that
+     [NUC-hooks-run-nuc §7](NUC-hooks-run-nuc.md) names. The checks and the review of the pull
+     request hold the rest.
    - An agent must not bypass a hook: no `--no-verify`, no git without the hooks, no hand-moved
      `origin/main`, and no hand-written record of a green tree.
    - Where the harness ADR grants the push of a claim, that push may skip the pre-push hook.
@@ -74,12 +79,23 @@ through merged pull requests.
    - The repository settings must enforce on the remote what no file enforces.
    - A tool's own configuration enforces no rule, and no rule may rest on it. It may close a path
      for its own agent as defence in depth.
+8. **Hand-off.** The hand-off of a branch is a commit with an empty diff at its head.
+   - Its trailers `Reviewed-tree:` and `Reviewed-base:` name the tree and the merge base the last
+     review saw.
+   - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
+     base needs a review of the whole branch.
+   - A change with green checks gets a light review when it touches only these paths:
+     - the host's issue templates;
+     - documents under `docs/`, except `docs/plan/` and the set of
+       [NUC-documents-are-fixed §1](NUC-documents-are-fixed.md).
+   - A light review reads the diff, the task, the doubts, and the check output. Every other change
+     gets the full review.
 
 **Out of scope:**
 
 - making and releasing a claim: [NUC-large-work-is-planned](NUC-large-work-is-planned.md) and the
   `work-tickets` skill;
-- the review and the checks before a push:
+- the review itself and the checks before a push:
   [`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done);
 - the commands, refusals, and settings, which `CONTRIBUTING.md` lists.
 
@@ -140,28 +156,34 @@ The catalogue has no entry for the last two choices, and neither needs an ADR.
 ## Consequences
 
 - Positive: nothing reaches `main` or the remote without a human and the required checks.
-- Positive: the history of `main` reads one commit per topic, and the merge of each pull request
-  carries the hand-off of its branch.
+- Positive: the history of `main` reads one commit per topic, and each merged branch ends in its
+  hand-off commit, which any host shows.
 - Positive: the binding sensor routes a change to the hooks or the integration steps here.
 - Negative: every push waits for a human, and an agent cannot finish an integration alone.
 - Negative: hooks are enabled per clone, so a clone without them relies on the remote alone.
 
 ## Enforcement
 
-Four self-tests cite this ADR:
+Five self-tests cite this ADR:
 
 - `scripts/test-git-hooks.sh`: no commit or merge on `main` (clause 1), no push to it or move of
   it past `origin/main` (clause 4). It also refuses a merge on a `feat/` branch (clause 5);
 - `scripts/test-ready-for-main.sh` and `scripts/test-drop-merged-branch.sh`: no fixup reaches
   `main`, and the local `main` only takes up the remote's (clause 4). The readiness script also
   refuses a branch that carries a merge (clause 5);
-- `scripts/test-sensor-repo-settings.sh`: the sensor reports each repository setting that differs
-  (clause 7).
+- `scripts/host/github/test-sensor-repo-settings.sh`: the sensor reports each repository setting
+  that differs (clause 7);
+- `scripts/test-check-fixups.sh`: a pull request into `main` carries no fixup commit (clause 4).
 
-The ruleset on `main` holds clause 4 on the remote. Given the pull request's description with
-`--hand-off`, `scripts/sensor-review-binding.sh` reports whether the review stands at the head.
-It also lists a merge on the branch (clause 5), and it never fails.
+The ruleset on `main` holds clause 4 on the remote. `scripts/sensor-review-binding.sh` reports
+whether the hand-off commit binds the head (clause 8) and lists a merge on the branch (clause 5).
+It never fails.
 
-**Not mechanically decidable:** the review holds clauses 2 and 3, and whether a `feat/` branch is
-folded by topic before its pull request (clause 5). It also holds a bypass under clause 6, and
-clause 7 beyond the repository settings.
+**Not mechanically decidable:** the review holds these:
+
+- clauses 2 and 3;
+- whether a `feat/` branch is folded by topic, beyond the fixups `scripts/check-fixups.sh` fails
+  (clause 5);
+- a bypass under clause 6;
+- clause 7 beyond the repository settings;
+- whether a change took the light review rightly (clause 8).

@@ -23,6 +23,8 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# The copies here run outside any run of the gate, so none waits for its builds.
+unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
 g() {
@@ -36,7 +38,8 @@ GRAPH_QUERY="tree --workspace --locked -e normal,build --target all --all-featur
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" \
+  "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -133,7 +136,8 @@ builds "without --changed" fleet-agent
 check "without --changed, the graph is not read" test "$(grep -c -- '--depth 1' <<< "$CALLS")" -eq 0
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml \
-  scripts/check-release-build.sh scripts/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh; do
+  scripts/check-release-build.sh scripts/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh \
+  scripts/lib/build.sh; do
   branch "$path"
   release --changed fleet-server
   check "a change to $path: the check passes" test "$RC" -eq 0
@@ -229,17 +233,6 @@ FROM="$work" release --root "$repo" --changed fleet-agent
 check "from another directory, a change to fleet-tools: the check passes" test "$RC" -eq 0
 skips "from another directory, a change to fleet-tools" fleet-agent
 
-# The macOS runner of the release-build job parses the script under bash 3.2, the branch of the
-# changed mode included, which it does not run: the script's own text holds no syntax of bash 4.
-# Its comments aside, it names no '-v' test, no associative array, and no mapfile or readarray.
-code="$(grep -v '^[[:space:]]*#' "$ROOT/scripts/check-release-build.sh")"
-check "the script's own text holds no '-v' test of bash 4.2" \
-  test "$(grep -cE '\[\[[^]]*[[:space:]]-v[[:space:]]' <<< "$code")" -eq 0
-check "the script's own text holds no associative array" \
-  test "$(grep -cE '(declare|local|typeset)[[:space:]]+-[A-Za-z]*A' <<< "$code")" -eq 0
-check "the script's own text holds no mapfile or readarray" \
-  test "$(grep -cwE 'mapfile|readarray' <<< "$code")" -eq 0
-
 # An argument the check does not read fails it with 2, in either mode.
 release --changed
 check "--changed without a program exits 2" test "$RC" -eq 2
@@ -250,19 +243,19 @@ check "--changed with another package exits 2" test "$RC" -eq 2
 
 # The ci.yml workflow runs the check without --changed, so CI builds every program.
 wf="$ROOT/.github/workflows/ci.yml"
-check "ci.yml runs scripts/check-release-build.sh" grep -qE 'run:[[:space:]]+bash scripts/check-release-build\.sh ' "$wf"
+check "ci.yml runs the release builds by their lines of the runner, and passes no argument" \
+  grep -qE 'run:[[:space:]]+bash scripts/check-all\.sh --only "\$\{\{ matrix\.check \}\}"[[:space:]]*$' "$wf"
 for program in fleet-agent fleet-server fleet-server-ha; do
-  check "ci.yml builds $program" grep -qF -- "package: $program, " "$wf"
+  label="$(sed -n "s/^run \"\([^\"]*\)\" scripts\/check-release-build\.sh --changed $program\$/\1/p" "$ROOT/scripts/check-all.sh")"
+  check "ci.yml builds $program" grep -qF -- "check: $label, " "$wf"
 done
-check "ci.yml never runs scripts/check-release-build.sh with --changed" \
-  test "$(grep -cE 'check-release-build\.sh.*--changed' "$wf")" -eq 0
 
 # The check runner passes --changed to the check in its own changed mode, and only then: a copy of
 # the runner whose scripts are stubs that print their arguments.
 runner="$work/runner"
 mkdir -p "$runner/scripts/lib"
 cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
-cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$runner/scripts/lib/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$ROOT/scripts/lib/host.sh" "$runner/scripts/lib/"
 while IFS= read -r line; do
   [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
   printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
@@ -271,12 +264,12 @@ git -C "$runner" init -q -b main
 g "$runner" add -A
 g "$runner" commit -q -m init
 g "$runner" switch -q -c feature
-out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" --changed 2>&1)"
+out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --changed 2>&1)"
 for program in fleet-agent fleet-server fleet-server-ha; do
   check "the runner in changed mode passes --changed for $program" \
     grep -qE "RAN scripts/check-release-build\.sh --changed $program\$" <<< "$out"
 done
-out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
+out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" 2>&1)"
 for program in fleet-agent fleet-server fleet-server-ha; do
   check "the runner without --changed builds $program without it" \
     grep -qE "RAN scripts/check-release-build\.sh $program\$" <<< "$out"

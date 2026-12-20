@@ -1,0 +1,51 @@
+# Cases of scripts/check-fixups.sh, read by scripts/test-check-fixups.sh.
+#
+# One case per line, five fields separated by ' | ':
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <arguments> | <history>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names, such as a word of a commit's subject. A line of the output ends in
+# '[<key>]', the rule and a reason word, and holds each subject, in that order and with no ASCII
+# letter, digit, hyphen, or underscore beside it; the rest of its wording is free.
+#
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is no case stops the self-test and names the line. The subjects are looked for in the part of
+# the line before its key, so that none holds by the key alone.
+#
+# The arguments are those of the check after its root, separated by spaces, or '-' for none:
+# '<into> <base> <head>', the branch the pull request goes into, its base, and its head. 'base'
+# and 'head' are the tags the steps of those names set, HEAD the commit checked out at the end, and
+# '""' an empty argument.
+#
+# The history is a list of steps separated by '; ', applied in order to a git repository on the
+# branch main with one commit, 'start':
+#
+#   commit <subject>       an empty commit with the subject, on the branch checked out
+#   body <subject>         an empty commit with the subject and the body 'folds fixup! in the body'
+#   base                   the tag 'base' at the commit checked out
+#   head                   the tag 'head' at the commit checked out
+#   branch <name>          a branch of the name at the commit checked out, checked out
+
+# --- no pull request into main: nothing to judge -------------------------------------------------
+# The git hooks and scripts/check-all.sh run the check without a pull request; a ticket branch on a
+# feat/ branch, and the feat/ branch until its rebuild, carry the fixups the review skill asks for.
+pass | history/check:none | without a pull request, a fixup is not judged | - | commit work; commit fixup! rework
+pass | history/check:none | a pull request into a feat/ branch carries a fixup | feat/topic base HEAD | base; branch ticket/s/01-x; commit work; commit fixup! rework
+pass | history/check:none | an empty branch to go into is no pull request | "" base HEAD | base; branch fix/x; commit fixup! rework
+
+# --- a pull request into main --------------------------------------------------------------------
+pass | history/check:passed | a pull request into main without a fixup | main base HEAD | base; branch fix/x; commit work; commit more work
+fail | history/fixups:fixup @ rework | a pull request into main that carries a fixup | main base HEAD | base; branch fix/x; commit work; commit fixup! rework
+fail | history/fixups:fixup @ rework | a pull request into main that carries a squash | main base HEAD | base; branch fix/x; commit work; commit squash! rework
+fail | history/fixups:fixup @ rework | a pull request into main that carries an amend | main base HEAD | base; branch fix/x; commit work; commit amend! rework
+fail | history/fixups:fixup @ second | each fixup is named, the second too | main base HEAD | base; branch fix/x; commit work; commit fixup! first; commit fixup! second
+fail | history/fixups:fixup @ first | each fixup is named, the first too | main base HEAD | base; branch fix/x; commit work; commit fixup! first; commit fixup! second
+fail | history/fixups:fixup @ rework | a feat/ branch's pull request into main before its rebuild | main base HEAD | base; branch feat/topic; commit work; commit fixup! rework
+pass | history/check:passed | a body that names fixup! is no fixup | main base HEAD | base; branch fix/x; body work
+pass | history/check:passed | a subject that names fixup! after its start is no fixup | main base HEAD | base; branch fix/x; commit work on fixup! subjects
+pass | history/check:passed | the fixups main held before the base are not judged | main base HEAD | commit fixup! old; base; branch fix/x; commit work
+pass | history/check:passed | a subject without a blank after fixup! is no fixup | main base HEAD | base; branch fix/x; commit fixup!rework
+pass | history/check:none | a branch whose name starts with main is not main | mainline base HEAD | base; branch fix/x; commit fixup! rework
+pass | history/check:passed | a fixup after the head is not judged | main base head | base; branch fix/x; commit work; head; commit fixup! later
+fail | history/fixups:fixup @ rework | the commits since the base are judged, not those since main | main base HEAD | base; commit fixup! rework; branch fix/x; commit work

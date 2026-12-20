@@ -9,9 +9,8 @@ The rule is
 [NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md),
 with
 [NUC-decisions-are-proposed-then-accepted §3](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)
-and [NUC-documents-are-fixed §2](../../../docs/adr/NUC-documents-are-fixed.md); the mechanics of a
-normalization are in [`docs/adr/README.md`](../../../docs/adr/README.md#mechanics). This skill is
-the order of work and states no rule of its own
+and [NUC-documents-are-fixed §2](../../../docs/adr/NUC-documents-are-fixed.md). This skill is the
+order of work and states no rule of its own
 ([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
 
 ## 1. Entry point and inputs
@@ -38,20 +37,22 @@ with its files:
   [Git hooks](../../../CONTRIBUTING.md#git-hooks) in the contributing guide says; a Dev Container
   rebuilt from the new configuration does it on every start.
 - **Before the take-up reaches `main`,** a maintainer walks
-  [Repository settings](../../../CONTRIBUTING.md#repository-settings) against the GitHub
+  [Repository settings](../../../CONTRIBUTING.md#repository-settings) against the host's
   repository. For an adoption, the maintainer walks all of it. For a release, the maintainer walks
   what changed in the template's section between the two tags, such as the merge method or a
   required check.
-  [`scripts/sensor-repo-settings.sh`](../../../scripts/sensor-repo-settings.sh), run on the
-  maintainer's instruction ([NUC-checks-are-bash §7](../../../docs/adr/NUC-checks-are-bash.md)),
-  reports what differs once the new contributing guide is in.
+  `scripts/host/github/sensor-repo-settings.sh`,
+  run on the maintainer's instruction
+  ([NUC-checks-are-bash §7](../../../docs/adr/NUC-checks-are-bash.md)), reports what differs once
+  the new contributing guide is in.
   A ruleset that still requires a check the workflow no longer runs blocks the merge; one that
   lacks a new check lets the merge through while that check fails.
 
-Confirm the preconditions of the mechanics before anything is written. When the last
-normalization is recent, say so before starting. Report the inventory to the human: the ADRs in
-force, the dead ones and their final successors, the criteria, and, for an adoption, each
-decision found outside a record with where it was found.
+Confirm the start condition of
+[NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)
+before anything is written. When the last normalization is recent, say so before starting.
+Report the inventory to the human: the ADRs in force, the dead ones and their final successors,
+the criteria, and, for an adoption, each decision found outside a record with where it was found.
 
 ## 2. The specification
 
@@ -81,7 +82,7 @@ has decided each: accepted, with the ADRs it supersedes flipped to superseded, o
 
 Propose the new record to the human before writing it, as a table: identifier, title, the old
 ADRs it restates, and the group it belongs to. An ADR restated alone keeps its identifier; a merged
-or split one takes a new identifier. Order it as the mechanics say. Point out
+or split one takes a new identifier. Group it by category, as the index does. Point out
 every merge and every split, and every old ADR that maps to none. For example:
 
 | Identifier | Title | Restates | Group |
@@ -100,7 +101,9 @@ human has agreed the cut.
    Every clause of every old ADR is carried into one new ADR, in today's words. Context,
    alternatives, sources, and consequences are rewritten to the state of today. What a
    superseded or rejected ADR chose, and why it did not stand, becomes an alternative of the new
-   ADR that governs its topic. The header follows the mechanics.
+   ADR that governs its topic. In the header, `Deciders` names all of theirs, `Date` is the latest
+   of theirs, and there is no `Supersedes` field; the status is theirs
+   ([NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
 2. Write the clause table for the hand-off: each clause of each old ADR, in its own words
    shortened to a line, with the new ADR and the section that carry it.
 3. Delete the old files, and rewrite both tables of the index.
@@ -108,6 +111,8 @@ human has agreed the cut.
    successor, or to `-` where it has none, and a split names each successor. A successor that is
    itself mapped is refused, so a map has no chain. Check it with `remap.sh --check`, apply it
    with `remap.sh`, and rewrite by hand what it lists as left; `--check` then reports nothing.
+   Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
+   [`propose-adr` section 5](../propose-adr/SKILL.md#5-the-acceptance-of-a-superseding-adr) say.
    Under `--check`, exit 1 means a move or a refusal:
    - A move prints its line on stdout.
    - A refusal prints nothing on stdout and its reason on stderr.
@@ -122,8 +127,11 @@ human has agreed the cut.
 Hand the change to the [`review`](../review/SKILL.md) skill with the old record at the base
 commit, the map, and the clause table. The reviewer walks the table and reads each clause against
 the new ADR that carries it. It reports any decision that moved and any clause the table misses.
-Commit with the map in the commit body, and hand the branch to the human with both maps, the
-cut, the clause table, and the review in its hand-off. One pull request lands the branch
+Commit with the map in the commit body, under a line that reads `ADR map:` alone. By that line a
+check of the record's history tells a normalization's commit from one that changes the text of an
+accepted ADR. A commit older than the normalization keeps the identifiers it cites. Hand the
+branch to the human with both maps, the cut, the clause table, and the review in its hand-off.
+One pull request lands the branch
 ([NUC-main-only-via-pr §4](../../../docs/adr/NUC-main-only-via-pr.md)).
 
 In the template, a release that merges, splits, or removes a `NUC-` ADR is a major, and its notes
@@ -142,16 +150,19 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
    ([NUC-releases-are-semver-tags §7](../../../docs/adr/NUC-releases-are-semver-tags.md)).
    A project on a release before `v0.9.0` still has numbered ADRs. It first takes up a `v0.9`
    release with the copy of this skill that release ships, which migrates the record once.
-2. **The base.** Replace the `NUC-` files under `docs/adr/`, `AGENTS.md`, and the blob list
+2. **The base.** Fetch the new tag into a namespace of its own, never into `refs/tags/`:
+   `git fetch --no-tags <template> refs/tags/<tag>:refs/template/<tag>`. A template tag under
+   `refs/tags/` collides with the project's own release of the same name. It also travels with
+   `git push --tags`, and a command that resolves a tag by name then reads the template's commit.
+   Replace the `NUC-` files under `docs/adr/`, `AGENTS.md`, and the blob list
    ([NUC-base-is-fixed §2](../../../docs/adr/NUC-base-is-fixed.md)) with those
    at the new tag, for example by
-   `git checkout <tag> -- 'docs/adr/NUC-*' AGENTS.md docs/adr/NUC.blobs` from a remote that
-   carries the template's tags. Delete a `NUC-` file the new tag no longer has. Change none of
-   them beyond the copy; a project narrows a rule in an ADR of its own
-   ([NUC-base-is-fixed §1](../../../docs/adr/NUC-base-is-fixed.md)).
-3. **The other files.** Take up each other file the notes name. Where the project changed the file
-   too, merge the two in the way the project chose. The git hooks and the repository settings
-   follow as [section 1](#1-entry-point-and-inputs) says.
+   `git checkout refs/template/<tag> -- 'docs/adr/NUC-*' AGENTS.md docs/adr/NUC.blobs`. Delete a
+   `NUC-` file the new tag no longer has. Change none of them beyond the copy; a project narrows a
+   rule in an ADR of its own ([NUC-base-is-fixed §1](../../../docs/adr/NUC-base-is-fixed.md)).
+3. **The other files.** Take up each other file the notes name from `refs/template/<tag>`. Where
+   the project changed the file too, merge the two in the way the project chose. The git hooks and
+   the repository settings follow as [section 1](#1-entry-point-and-inputs) says.
 4. **The release line.** Move the `Template release` line to the new tag in the same change
    ([NUC-releases-are-semver-tags §5](../../../docs/adr/NUC-releases-are-semver-tags.md)).
 5. **The checks.** Run [`scripts/check-all.sh`](../../../scripts/check-all.sh) and fix the
@@ -159,6 +170,10 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
    list the citations with `git grep -nwE '<old identifiers>'` and move each as the map says, in
    accepted ADRs too
    ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
+   Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
+   [`propose-adr` section 5](../propose-adr/SKILL.md#5-the-acceptance-of-a-superseding-adr) say.
+   The commit that moves them carries the map under a line that reads `ADR map:` alone, as in
+   [section 6](#6-review-and-hand-off).
    Where the cited clause changed its meaning, hand the ADR to the human for a supersession instead.
 6. **Hand-off.** Hand the branch to the human with the two tags and, for a re-cut, the citations
    that moved. One pull request lands it

@@ -20,6 +20,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-fuzz.sh [--root <dir>] [<target> <seconds>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
@@ -54,6 +56,7 @@ fi
 # for every 100 runs that find nothing new, some 6.5 million runs from a small seed to 64 KiB.
 max_len=$((128 * 1024))
 
+enter_build beside
 for target in "${targets[@]}"; do
   mkdir -p "fuzz/corpus/$target"
   cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$target" \

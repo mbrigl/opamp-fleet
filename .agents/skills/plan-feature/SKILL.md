@@ -14,11 +14,6 @@ the parts a spec and a ticket carry
 the order of work and states no rule of its own
 ([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
 
-A project that plans in its host's issues, as its harness ADR records
-([NUC-large-work-is-planned §9](../../../docs/adr/NUC-large-work-is-planned.md)), files the spec
-and each ticket as an issue with the sections of the templates. It names each blocker as an
-issue rather than a path. The steps below hold otherwise.
-
 ## 1. Decide the artifact
 
 - Fits one session: plan in the conversation, no file.
@@ -59,10 +54,15 @@ spec: chart it with the human in the conversation until the questions run out.
    catalogue of `propose-adr` has an entry for and no ADR in force decides, `propose-adr` runs
    before it.
 4. Set each ticket's *Mode*: "unattended" only under the conditions of
-   [`AGENTS.md` §4](../../../AGENTS.md#4-working-style), each answered on the ticket; the stop
-   is concrete, the attempts, time, or criterion past which the session hands off. Otherwise
+   [NUC-large-work-is-planned §10](../../../docs/adr/NUC-large-work-is-planned.md), each answered
+   on the ticket; the stop is concrete, the attempts, time, or criterion past which the session
+   hands off. Otherwise
    "with the human", and why.
-5. Commit the plan on a branch and hand it to the human; it is on `main` once merged.
+5. Commit the plan on a branch and hand it to the human; it is on `main` once merged. Its
+   tickets are claimable only from then on
+   ([NUC-large-work-is-planned §4](../../../docs/adr/NUC-large-work-is-planned.md)): the plan's
+   pull request lands before any ticket's work starts, and a `feat/` branch gathers tickets, not
+   the plan they come from.
 
 Unfinished work a session leaves behind is a single ticket in a directory of its own,
 `docs/plan/<slug>/01-<slug>.md`, without a spec.

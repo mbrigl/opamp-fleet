@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-14
 - **Deciders:** NUC maintainer
-- **Applies to:** the `design-revision` skill, `.github/ISSUE_TEMPLATE/template-finding.md`, `TEMPLATE-SETUP.md`, `scripts/test-template-setup.sh`, the rule `docs/template-identity` of `scripts/check-docs.sh`, and every file of the template, its skills, scripts, hooks, and workflows (clause 4)
+- **Applies to:** the `design-revision` skill, `.github/ISSUE_TEMPLATE/template-finding.md`, `TEMPLATE-SETUP.md`, `scripts/test-template-setup.sh`, the rule `docs/template-identity` of `scripts/check-docs.sh`, the rules `github/template-identity` and `github/opens-no-issue` of the check in `scripts/host/github/`, and every file of the template, its skills, scripts, hooks, and workflows (clause 4)
 
 ## Context
 
@@ -13,9 +13,10 @@ a path that costs a review round. Today that knowledge stays in the project. It 
 template only when its human remembers it and writes to the maintainer.
 
 The template measures its own work since v0.10.0. `scripts/check-all.sh` names the time of each
-check. The pull request template carries the line
-`Measures: tokens <n> | checks <n> s | review rounds <n>`.
-`scripts/sensor-work-measures.sh` reports the hours and rounds of review per merge, and
+check. The hand-off carries the line
+`Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`.
+`scripts/sensor-work-measures.sh` reports the hours, the rounds of review, their repeats, and the
+tokens per merge, and counts the merges without tokens, and
 `scripts/sensor-red-commits.sh` the commits that were red alone. A derived project has the same
 measures. Its design
 revision ([NUC-design-is-revised](NUC-design-is-revised.md)) is the moment it reads them.
@@ -79,7 +80,7 @@ revision as issues in one form, sent by a human.
 
 **Out of scope:**
 
-- the measures themselves, which the toolchain and the pull request template carry;
+- the measures themselves, which the toolchain and the hand-off carry;
 - a reader of the harness's tokens, which belongs to `hivevm/nuc-tools`;
 - findings a project's human sends outside a design revision, by any channel they choose;
 - the labels, milestones, and triage of `hivevm/nuc` beyond clause 5.
@@ -148,14 +149,15 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 
 ## Enforcement
 
-The rule `docs/template-identity` of `scripts/check-docs.sh` fails a derived project whose setup
-is done and which still carries `.github/ISSUE_TEMPLATE/template-finding.md` (clause 6). Its
-self-test, `scripts/test-check-docs.sh`, cites this ADR with a `Verifies:` marker. The case of
+The rule `github/template-identity` of the check in `scripts/host/github/` fails a derived
+project whose setup is done and which still carries `.github/ISSUE_TEMPLATE/template-finding.md`
+(clause 6). Its self-test cites this ADR with a `Verifies:` marker. The case of
 `scripts/test-template-setup.sh` that closes the setup asserts that the file is gone.
 
 The rule `docs/opens-no-issue` of `scripts/check-docs.sh` fails a file under `scripts/`,
-`.githooks/`, `.github/`, or `.agents/` that opens an issue on its own, while `TEMPLATE-SETUP.md`
-exists (clause 4). The same self-test holds its cases.
+`.githooks/`, or `.agents/` that opens an issue on its own, while `TEMPLATE-SETUP.md` exists
+(clause 4). Its self-test, `scripts/test-check-docs.sh`, holds its cases. The rule
+`github/opens-no-issue` of the check in `scripts/host/github/` does the same for `.github/`.
 
 **Not mechanically decidable:** the review and the human hold these judgements, each for its
 reason:
@@ -166,7 +168,7 @@ reason:
   a draft nor the human's decision (clause 1);
 - whether a draft carries nothing of the project: what is the project's is a judgement, not a
   pattern (clause 2);
-- whether a file sends anything the rule `docs/opens-no-issue` does not match: the rule finds
-  the plain forms only, and the review holds the rest (clause 4);
+- whether a file sends anything the rules `docs/opens-no-issue` and `github/opens-no-issue` do
+  not match: the rules find the plain forms only. The review holds the rest (clause 4);
 - whether the template's revision listed the open findings: they live on GitHub, outside the
   tree (clause 5).

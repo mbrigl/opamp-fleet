@@ -22,8 +22,11 @@
 # before a space or the end, also after what a link whose text is a code span leaves.
 #
 # Without '--require' it reports for the reviewer and never fails on what it counts. With
-# '--require' it fails on a soft modal verb or an avoided word in a project ADR; in a 'NUC-' ADR
-# and in AGENTS.md, which a take-up replaces as the release has them, it reports them only.
+# '--require' it fails on a soft modal verb or an avoided word in a project ADR, and on a long
+# sentence in a project ADR that is 🟡 proposed at the change, at its base, or at a commit of it,
+# since it can still be revised; an accepted one only a superseding ADR or a normalization
+# shortens. In a 'NUC-' ADR and in AGENTS.md, which a take-up replaces as the release has them,
+# it reports them only.
 #
 # Pure bash + git + awk. Usage:
 #     scripts/sensor-plain-rules.sh [--root <dir>] [--require] [base [head]]
@@ -82,11 +85,26 @@ change_file "$at" docs/adr/README.md > "$index_file" 2>/dev/null
 adr_categories "$index_file"
 rm -f "$index_file"
 ref_pattern="$(IFS="|"; echo "(${ADR_CATEGORIES[*]})-[a-z0-9]+(-[a-z0-9]+)+")"
+# The project ADRs the change touches that are proposed at the change, at its base, or at a commit
+# of it: a long sentence in one fails with --require, since it can still be revised. An ADR
+# accepted in a later commit of the same change was still proposed when its text landed. An
+# accepted ADR only a superseding ADR or a normalization shortens.
+proposed=""
+while IFS=$'\t' read -r _ file _; do
+  [[ "$file" =~ ^docs/adr/[^/]+$ && "$file" != docs/adr/NUC-* ]] || continue
+  for ref in "$at" "$base" $(git rev-list "$base..$head" -- "$file"); do
+    if [[ "$(adr_field_line <(change_file "$ref" "$file" 2>/dev/null) Status)" == *🟡* ]]; then
+      proposed+="$file"$'\n'
+      break
+    fi
+  done
+done < <(awk -F '\t' '$1 == "F"' <<< "$stream")
 # The rows of the glossary and the rules reach awk through the environment and stdin: an awk of
 # the BWK line refuses a newline in a '-v' value.
-out="$(AVOID="$avoid" awk -F '\t' -v max="$MAX_WORDS" -v refs="$ref_pattern" '
+out="$(AVOID="$avoid" PROPOSED="$proposed" awk -F '\t' -v max="$MAX_WORDS" -v refs="$ref_pattern" '
     # A row of avoid_terms: an item it reads (A), a term (T), or an item it cannot read (U).
     BEGIN {
+      n = split(ENVIRON["PROPOSED"], rows, "\n"); for (i = 1; i <= n; i++) if (rows[i] != "") proposed[rows[i]] = 1
       n = split(ENVIRON["AVOID"], rows, "\n"); na = 0; nt = 0
       for (i = 1; i <= n; i++) {
         split(rows[i], kv, "\t")
@@ -110,7 +128,7 @@ out="$(AVOID="$avoid" awk -F '\t' -v max="$MAX_WORDS" -v refs="$ref_pattern" '
       if (count > max) {
         any = 0
         for (i in seen) if (seen[i] == 1) any = 1
-        if (any) print file ":" start ": a sentence of " count " words [rules/long-sentence:words]"
+        if (any) print longfails file ":" start ": a sentence of " count " words [rules/long-sentence:words]"
       }
       count = 0; start = 0; split("", seen)
     }
@@ -151,8 +169,13 @@ out="$(AVOID="$avoid" awk -F '\t' -v max="$MAX_WORDS" -v refs="$ref_pattern" '
       print fails file ":" nr ": \"" word[i] "\" is listed under _Avoid:_ in docs/GLOSSARY.md — write \"" term[i] "\" [rules/avoided-term:listed]"
     }
     # A finding that fails with --require is marked "!": in a project ADR, not in a NUC- ADR or
-    # AGENTS.md.
-    $1 == "F" { flush(); file = $2; prev = ""; split("", told); fails = (file ~ /^docs\/adr\/[^\/]+$/ && file !~ /^docs\/adr\/NUC-/) ? "!" : ""; next }
+    # AGENTS.md; a long sentence only in a proposed project ADR.
+    $1 == "F" {
+      flush(); file = $2; prev = ""; split("", told)
+      fails = (file ~ /^docs\/adr\/[^\/]+$/ && file !~ /^docs\/adr\/NUC-/) ? "!" : ""
+      longfails = (file in proposed) ? "!" : ""
+      next
+    }
     $1 == "P" { flush(); prev = ""; next }
     {
       nr = $2; text = $4; prose = unref(text); low = squash(prose)
@@ -195,5 +218,5 @@ fi
 echo "Plain rules sensor ($range): ${#findings[@]} to read on the lines the change adds to the rules (AGENTS.md section 4):"
 printf '  - %s\n' "${findings[@]}"
 ((failing == 0)) && exit 0
-echo "Plain rules sensor: $failing of them fail: a soft modal verb or an avoided word in a project ADR (NUC-documents-are-fixed §5)."
+echo "Plain rules sensor: $failing of them fail: a soft modal verb or an avoided word in a project ADR, or a long sentence in a proposed one (NUC-documents-are-fixed §5)."
 exit 1

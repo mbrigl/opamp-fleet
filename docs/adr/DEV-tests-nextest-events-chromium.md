@@ -409,7 +409,8 @@ None.
   `max-threads`, and tests assigned to it by a `filter` in `[[profile.default.overrides]]`.
   <https://nexte.st/docs/configuration/test-groups/>
 - The golden path for a pinned Cargo tool: cargo-deny in `.devcontainer/devcontainer.json`, in the
-  workflows through `taiki-e/install-action`, and clause 8 of `scripts/check-build-hardening.sh`.
+  workflows through `taiki-e/install-action`, and clause 8 of
+  `scripts/host/github/check-build-hardening.sh`.
 - [NUC-checks-are-bash §4](NUC-checks-are-bash.md) and
   [NUC-checks-are-bash §5](NUC-checks-are-bash.md): sensors, checks, and the three lists.
 - [NUC-documents-are-fixed](NUC-documents-are-fixed.md), its *Enforcement*: the plain-rules sensor

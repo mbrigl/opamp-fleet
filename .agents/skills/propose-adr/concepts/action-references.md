@@ -31,18 +31,17 @@ workflows use first-party actions by major version tag, with Dependabot configur
 A check over every uncommented `uses:` line that fails on the form the ADR excludes, and on a
 missing `github-actions` entry in `.github/dependabot.yml` where Dependabot is part of the
 decision. Either way the check also covers `docker://` images, which carry an explicit tag,
-and exempts local actions (`./…`). `scripts/sensor-action-refs.sh --require major-tag` or
-`--require sha` is that check; the project runs it with the flag in `scripts/check-all.sh` and
-in the `sensors` job, beside a comment that cites the ADR with a `Verifies:` marker. zizmor's
+and exempts local actions (`./…`). `scripts/host/github/sensor-action-refs.sh --require
+major-tag` or `--require sha` is that check; the project runs it with the flag in a check
+`scripts/host/github/check-action-refs.sh` that cites the ADR with a `Verifies:` marker. zizmor's
 `unpinned-uses` audit decides the SHA variant by default; since v1.20.0 it flags tag references
 to `actions/*` too, so the tag variant needs a zizmor configuration that allows them.
 
 ## Sensors
 
-`scripts/sensor-action-refs.sh`, which ships with the template: without a flag it reports mixed
-forms, a branch or a missing ref, and an untagged image, and fails nothing. With `--require` it
-turns the decision into a gate; zizmor (`unpinned-uses` and the other workflow audits) goes
-further.
+That sensor ships with the template: without a flag it reports mixed forms, a branch or a
+missing ref, and an untagged image, and fails nothing. With `--require` it turns the decision into
+a gate; zizmor (`unpinned-uses` and the other workflow audits) goes further.
 
 ## Alternatives
 

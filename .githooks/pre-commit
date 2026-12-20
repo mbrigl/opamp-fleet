@@ -1,65 +1,65 @@
-#!/usr/bin/env bash
+#!/bin/sh
 #
-# Git pre-commit hook: no commit on main; on any other branch a commit only while the
-# documentation check and the comment width check pass, and the commit that concludes a conflicted
-# merge only off a feat/ branch and while all the checks pass on it.
+# Git pre-commit hook, the reference shim of nuc (API-hook-contract-without-nuc): 'nuc hook
+# pre-commit' decides from the git state, and this shim has 'nuc gate' run the project's checks or
+# its documentation check where nuc answers that one runs.
 #
-# An agent commits on a branch, never on main, and changes reach main through a pull request
-# (NUC-main-only-via-pr §1, §4). A permission prompt cannot decide this — it asks a human about a
-# command, not about the branch it lands on — so the repository's own hook does, for every agent and
-# every human alike. The hooks run the checks before a commit (NUC-checks-are-bash §6):
-# scripts/check-docs.sh takes about a second and runs on every commit, and so does
-# scripts/check-comment-width.sh, which takes less, so that a wide comment is wrapped in the commit
-# that writes it, and it reads what the commit adds to HEAD alone, not what the branch or the
-# tree held before, and not a first commit, which has no HEAD. Both read the working tree, so a
-# partial commit is judged on more than it holds.
-# A merge that stops on a conflict is concluded by 'git commit', which runs this hook and not
-# pre-merge-commit; its resolution is written by hand, so all of scripts/check-all.sh runs on it,
-# with --changed as before a push. A feat/ branch carries no merge commit
-# (NUC-main-only-via-pr §5), so its conclusion there is refused, as pre-merge-commit refuses the
-# merge.
-# Enabled as the "Git hooks" of CONTRIBUTING.md says.
+# nuc refuses a commit on main, and from template release v0.11.0 the commit that concludes a merge
+# on a feat/ branch. It answers 3 on the commit that concludes a conflicted merge on any other
+# branch: the shim then runs 'nuc gate --changed', the list of scripts/check-all.sh. It answers 4
+# on every other commit off main whose runner lists the documentation check: the shim then runs
+# 'nuc gate --only "Documentation consistency" --verbose', which shows all the check prints, as the
+# bash hook did. Either runs from the root of the work tree with the variables git hands a hook
+# unset, and the shim refuses while it is red or cannot run, a nuc that knows no 'nuc gate'
+# included. Every answer but 0, 3, and 4 refuses, a panic's 101 and a code a later nuc adds
+# included.
 #
-# Bypassable with 'git commit --no-verify'; NUC-main-only-via-pr §6 says who may.
-# scripts/test-git-hooks.sh exercises this hook.
+# Without nuc on the PATH it refuses a commit on main and passes every other one with a warning. It
+# runs no check then, and names where to install nuc. A detached HEAD is on no branch and passes.
+#
+# POSIX sh, so that git for Windows runs it with the sh it bundles. Bypassable with
+# 'git commit --no-verify'; NUC-main-only-via-pr §6 says who may.
 
-set -uo pipefail
+if ! command -v nuc >/dev/null 2>&1; then
+  if [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ]; then
+    echo "pre-commit: refused — the checkout is on 'main', and changes reach main through a pull request (NUC-main-only-via-pr §1, §4). Create a branch first: git switch -c <name>. nuc is not on the PATH, so this hook only guards main. Install nuc from https://github.com/hivevm/nuc-tools/releases [shim/pre-commit:absent-main]" >&2
+    exit 1
+  fi
+  echo "pre-commit: warning — nuc is not on the PATH, so no check ran; CI runs the checks on the pull request. Install nuc from https://github.com/hivevm/nuc-tools/releases [shim/pre-commit:absent]" >&2
+  exit 0
+fi
 
-branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
+nuc hook pre-commit "$@"
+answer=$?
+case "$answer" in
+  0) exit 0 ;;
+  3 | 4) ;;
+  1 | 2) exit 1 ;;
+  *)
+    echo "pre-commit: refused — nuc hook pre-commit exited $answer, which this shim does not know [shim/pre-commit:unknown]" >&2
+    exit 1
+    ;;
+esac
 
-if [[ "$branch" == "main" ]]; then
-  echo "pre-commit: refused — the checkout is on 'main', and changes reach main through a pull request (NUC-main-only-via-pr §1, §4). Create a branch first: git switch -c <name>" >&2
+if ! root="$(git rev-parse --show-toplevel)"; then
+  echo "pre-commit: refused — git names no work tree, so the checks cannot run [shim/pre-commit:outside]" >&2
   exit 1
 fi
 
-root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-merging="$(git rev-parse -q --verify MERGE_HEAD || true)"
-
 # The checks build fixture repositories of their own; the variables git hands a hook would bind
-# every git command in a fixture to this repository (see pre-push).
+# every git command in a fixture to this repository.
 # shellcheck disable=SC2046 # one variable name per word
 unset $(git rev-parse --local-env-vars)
 
-if [[ -n "$merging" && "$branch" == feat/* ]]; then
-  echo "pre-commit: refused — the checkout is on the feat/ branch '$branch', which carries no merge commit (NUC-main-only-via-pr §5). git merge --abort, then rebase the branch onto it and move it forward: git rebase $branch <branch>, then git switch $branch && git merge --ff-only <branch>" >&2
-  exit 1
-elif [[ -n "$merging" ]]; then
-  if [[ -n "$root" && -f "$root/scripts/check-all.sh" ]] \
-     && ! bash "$root/scripts/check-all.sh" --changed; then
+if [ "$answer" = 4 ]; then
+  if ! (cd "$root" && nuc gate --only "Documentation consistency" --verbose); then
     echo >&2
-    echo "pre-commit: refused — the checks are red on the resolved merge, and they pass before a branch takes up another (NUC-checks-are-bash §6). Fix them on the merged branch: git merge --abort, then merge again." >&2
+    echo "pre-commit: refused — the documentation check is red, and the checks pass before a commit (NUC-checks-are-bash §6). It reads the working tree, so fix what it names there, staged or not, then commit again. [hook/commit-docs:red]" >&2
     exit 1
   fi
-elif [[ -n "$root" && -f "$root/scripts/check-docs.sh" ]] \
-     && ! bash "$root/scripts/check-docs.sh"; then
+elif ! (cd "$root" && nuc gate --changed); then
   echo >&2
-  echo "pre-commit: refused — the documentation check is red, and the checks pass before a commit (NUC-checks-are-bash §6). It reads the working tree, so fix what it names there, staged or not, then commit again." >&2
-  exit 1
-elif [[ -n "$root" && -f "$root/scripts/check-comment-width.sh" ]] \
-     && git rev-parse -q --verify HEAD >/dev/null \
-     && ! bash "$root/scripts/check-comment-width.sh" --worktree HEAD; then
-  echo >&2
-  echo "pre-commit: refused — the comment width check is red, and the checks pass before a commit (NUC-checks-are-bash §6). It reads the working tree, so wrap what it names there, staged or not, then commit again." >&2
+  echo "pre-commit: refused — the checks are red on the resolved merge, and they pass before a branch takes up another (NUC-checks-are-bash §6). Fix them on the merged branch: git merge --abort, then merge again. [hook/merge-checks:red]" >&2
   exit 1
 fi
 

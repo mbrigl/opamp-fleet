@@ -41,7 +41,7 @@ usage_valued() {
 # option without its value and the directory after it as an argument the script might ignore.
 # shellcheck disable=SC2034 # ROOT and ARGS are the caller's
 enter_root() {
-  local script="$1" usage="$2" name="${1##*/}" root="" given=0 valued
+  local usage="$2" name="${1##*/}" root="" given=0 valued
   shift 2
   usage_valued "$usage"; valued="$USAGE_VALUED"
   ARGS=()
@@ -59,7 +59,9 @@ enter_root() {
       shift
     fi
   done
-  ((given)) || root="$(dirname "$script")/.."
+  # The repository it lives in is the one two levels above this library, scripts/lib/, wherever
+  # the script stands below scripts/, as a host's under scripts/host/<host>/ does.
+  ((given)) || root="$(dirname "${BASH_SOURCE[0]}")/../.."
   if [[ -z "$root" ]] || ! cd -- "$root" 2>/dev/null; then
     echo "$name: '$root' is not a directory — usage: $usage" >&2
     exit 2

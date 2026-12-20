@@ -55,7 +55,9 @@ by category.
    - A row changes in the same commit as its ADR.
 6. **Citations.** Every citation of an ADR must name a file in `docs/adr/`, and in Markdown it
    links that file. An anticipated follow-up is described by its topic. An identifier in a
-   Markdown code span is an example or a plan, not a citation.
+   Markdown code span is an example or a plan, not a citation. Outside `docs/adr/`, a citation of a
+   superseded or rejected ADR fails, unless its line also names the successor its status names. A
+   rejected ADR has none. A file marked `linguist-generated` in `.gitattributes` is exempt.
 
 **Out of scope:**
 

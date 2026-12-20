@@ -10,9 +10,10 @@
 # modules under the directory of its name, a Rust library root and a file of another kind do not.
 # Paths named with --path stand in for a change, and --sections prints the header, Decision, and
 # Enforcement of each ADR listed, and nothing else of it, under a banner that names the sections
-# ADR_RULE_SECTIONS lists, and the Applies to of each other ADR in force whose Applies to is
-# prose, read from the ADR files and never from the index, also where the prose comes before a
-# list longer than a pipe holds. A 'NUC-' ADR of the base binds like any other, read from its file.
+# ADR_RULE_SECTIONS lists, and of each other ADR in force the items of its Applies to that no
+# path in the tree decides, a glob kept, read from the ADR files and never from the index, also
+# where the prose comes before a list longer than a pipe holds. A 'NUC-' ADR of the base binds
+# like any other, read from its file.
 # A change inside one numbered check binds the ADRs that name that check, any other line every ADR
 # that names the file; the numbers the checks of scripts/check-docs.sh carry are its header items.
 #
@@ -248,14 +249,39 @@ d="$(repo sections)"
 } >> "$d/docs/adr/$(adr_id 1).md"
 # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
 adr "$d" 0005 "🟢 accepted" '`tools/`, `lib/x.sh`, and `Makefile`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0008 "🟢 accepted" 'the tests `t/*.sh`, the rule `x/y` of `README.md`, and every hook'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0009 "🟢 accepted" '`src/app.sh` and every hook that calls it'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0010 "🟢 accepted" '`src/`, *every hook*, and the CI'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0011 "🟢 accepted" '`gen/x.sh` or `gen/y.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0012 "🟢 accepted" 'every hook, and `nuc` or a binary in its place, and `Verifies:` and its marker'
 nuc=NUC
 printf '# %s: Base\n\n- **Status:** 🟡 proposed\n- **Applies to:** every ADR\n' "$nuc-base-rule" \
   > "$d/docs/adr/$nuc-base-rule.md"
 printf '# ADRs\n\n## Mechanics\n\nHow the record is kept.\n\n### Binding\n\n| [ZZZ-gone-row](ZZZ-gone-row.md) | Gone | a row only |\n' \
   > "$d/docs/adr/README.md"
 base "$d"
-expect_with 0 "--sections prints the Applies to of an ADR in force with prose" "$d" \
-  "- $(adr_id 3): the code under" --sections --path README.md
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+expect_with 0 "--sections prints the Applies to of an ADR in force with prose, whole" "$d" \
+  "- $(adr_id 3): "'the code under `src/`, and the `pull request` template' --sections --path README.md
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+expect_with 0 "--sections keeps the paths of an Applies to with prose" "$d" \
+  "- $(adr_id 8): "'the tests `t/*.sh`, the rule `x/y` of `README.md`, and every hook' --sections --path NOTES.txt
+expect_with 0 "--sections keeps the path the prose refers back to" "$d" \
+  "- $(adr_id 9): \`src/app.sh\` and every hook that calls it" --sections --path NOTES.txt
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+expect_with 0 "--sections keeps a path before an item in asterisks" "$d" \
+  "- $(adr_id 10): "'`src/`, *every hook*, and the CI' --sections --path NOTES.txt
+lacks_with "--sections leaves out paths alone joined by or" "$d" "- $(adr_id 11):" \
+  --sections --path NOTES.txt
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+expect_with 0 "--sections prints an Applies to without paths of the tree whole" "$d" \
+  "- $(adr_id 12): "'every hook, and `nuc` or a binary in its place, and `Verifies:` and its marker' \
+  --sections --path NOTES.txt
 lacks_with "--sections leaves out an ADR it lists" "$d" "- $(adr_id 1):" --sections --path README.md
 lacks_with "--sections leaves out an ADR whose Applies to is paths alone" "$d" "- $(adr_id 5):" \
   --sections --path README.md
@@ -279,8 +305,9 @@ mv "$d/docs/adr" "$d/adr.away"
 expect_with 0 "--sections says so when it finds no ADR in force" "$d" "No ADR in force found in docs/adr/" \
   --sections --path README.md
 mv "$d/adr.away" "$d/docs/adr"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
 expect_with 0 "--sections prints the ADRs with prose when nothing changed" "$d" \
-  "- $(adr_id 1): the plan under" --sections base
+  "- $(adr_id 3): "'the code under `src/`, and the `pull request` template' --sections base
 
 # An Applies to whose prose comes before a list longer than a pipe holds: a grep that exits at
 # the prose before the list is written cuts the writer off, and the ADR goes unlisted. Each pad
@@ -375,6 +402,117 @@ expect 0 "an old key binds the check of the item that carries it" "$d" "- $(adr_
 reject "a change in that check binds no ADR that names another rule" "$d" "- $(adr_id 5) ("
 olds "$d" true :
 reject "an old key binds no other check" "$d" "- $(adr_id 4) ("
+
+# --- the paths a successor drops -------------------------------------------------------------
+
+# successor <dir> <number> <status> <applies to> <predecessor>... — write an ADR header that
+# supersedes the predecessors, its Supersedes field wrapped after the first.
+successor() {
+  local dir="$1" n="$2" status="$3" applies="$4" first=1 p
+  shift 4
+  adr "$dir" "$n" "$status" "$applies"
+  for p in "$@"; do
+    if ((first)); then
+      printf -- '- **Supersedes:** [%s](%s.md)' "$(adr_id "$p")" "$(adr_id "$p")"
+      first=0
+    else
+      printf ',\n  [%s](%s.md)' "$(adr_id "$p")" "$(adr_id "$p")"
+    fi
+  done >> "$dir/docs/adr/$(adr_id "$n").md"
+  echo >> "$dir/docs/adr/$(adr_id "$n").md"
+}
+
+d="$(repo drops)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "🟢 accepted" '`a.sh` and `b.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+successor "$d" 0005 "🟡 proposed" '`a.sh`' 4
+commit "$d" "a successor"
+drop="b.sh — in the Applies to of $(adr_id 4), not of its successor $(adr_id 5)"
+expect_with 0 "a proposed successor's drop is reported for a named path" "$d" "  - $drop" --path src/app.sh
+expect 0 "a proposed successor's drop is reported for a change" "$d" "  - $drop"
+reject "a path the successor names is no drop" "$d" "a.sh — in the Applies to"
+
+d="$(repo drops-two)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "🟢 accepted" '`a.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0005 "🟢 accepted" '`lib/` and `c.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+successor "$d" 0006 "🟡 proposed" '`lib/x.sh` and `a.sh`' 4 5
+commit "$d" "a successor of two"
+expect 0 "a drop of the second predecessor, in a wrapped field, is reported" "$d" \
+  "  - c.sh — in the Applies to of $(adr_id 5), not of its successor $(adr_id 6)"
+expect 0 "a directory the successor names only a part of is a drop" "$d" \
+  "  - lib/ — in the Applies to of $(adr_id 5), not of its successor $(adr_id 6)"
+
+d="$(repo drops-bare)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "🟢 accepted" '`a.sh` and `b.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0005 "🟢 accepted" '`c.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0006 "🟡 proposed" '`a.sh`'
+printf -- '- **Supersedes:** %s and [the other](%s.md)\n' "$(adr_id 4)" "$(adr_id 5)" \
+  >> "$d/docs/adr/$(adr_id 6).md"
+commit "$d" "a successor that names its predecessors bare and by a link of other text"
+expect 0 "a predecessor named bare is read" "$d" \
+  "  - b.sh — in the Applies to of $(adr_id 4), not of its successor $(adr_id 6)"
+expect 0 "a predecessor named by a link of other text is read" "$d" \
+  "  - c.sh — in the Applies to of $(adr_id 5), not of its successor $(adr_id 6)"
+
+d="$(repo drops-wrapped)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "🟢 accepted" '`a.sh` and `b.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0005 "🟢 accepted" '`c.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0006 "🟡 proposed" '`a.sh`'
+printf -- '- **Supersedes:** %s and\n  [the other](%s.md)\n' "$(adr_id 4)" "$(adr_id 5)" \
+  >> "$d/docs/adr/$(adr_id 6).md"
+commit "$d" "a successor that names one predecessor bare, and one by a link of other text on a second line"
+expect 0 "a predecessor named bare on the field's first line is read" "$d" \
+  "  - b.sh — in the Applies to of $(adr_id 4), not of its successor $(adr_id 6)"
+expect 0 "a predecessor named by a link of other text on a continuation line is read" "$d" \
+  "  - c.sh — in the Applies to of $(adr_id 5), not of its successor $(adr_id 6)"
+
+# A category the index defines, not one of the fixed ones: the sensor reads the field by the
+# categories of the index as the change has it, in the working tree and at a head alike.
+d="$(repo drops-category)"
+cat > "$d/docs/adr/README.md" << 'EOF2'
+# Architecture Decision Records
+
+## Categories
+
+- **DOM** The domain.
+EOF2
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+printf '# DOM-old-one: Old\n\n- **Status:** 🟢 accepted\n- **Applies to:** `x.sh` and `y.sh`\n' \
+  > "$d/docs/adr/DOM-old-one.md"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+printf '# DOM-new-one: New\n\n- **Status:** 🟡 proposed\n- **Applies to:** `x.sh`\n- **Supersedes:** [DOM-old-one](DOM-old-one.md)\n' \
+  > "$d/docs/adr/DOM-new-one.md"
+commit "$d" "a successor of a category the index defines"
+expect 0 "a predecessor of a category the index defines is read" "$d" \
+  "  - y.sh — in the Applies to of DOM-old-one, not of its successor DOM-new-one"
+HEADREF=HEAD expect 0 "a predecessor of a category the index defines is read at a head" "$d" \
+  "  - y.sh — in the Applies to of DOM-old-one, not of its successor DOM-new-one"
+
+d="$(repo drops-none)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "🟢 accepted" '`a.sh` and `lib/x.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+successor "$d" 0005 "🟡 proposed" '`a.sh`, `lib/`, and `d.sh`' 4
+commit "$d" "a successor that names every path"
+reject "a successor that names every path, or a directory above it, drops none" "$d" "in the Applies to of"
+
+d="$(repo drops-accepted)"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+adr "$d" 0004 "⚪ superseded by $(adr_id 5)" '`a.sh` and `b.sh`'
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
+successor "$d" 0005 "🟢 accepted" '`a.sh`' 4
+commit "$d" "an accepted successor"
+reject "an accepted successor's drop was judged at its proposal" "$d" "in the Applies to of"
 
 # --- summary ---------------------------------------------------------------------------------
 

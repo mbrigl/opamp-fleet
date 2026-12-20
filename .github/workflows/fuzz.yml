@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         # Every [[bin]] of fuzz/Cargo.toml, each with seeds under fuzz/seeds/; one per line, as
-        # scripts/check-fuzz-targets.sh reads them.
+        # scripts/host/github/check-fuzz-targets.sh reads them.
         target:
           - frame_decode
           - body_decode
@@ -62,7 +62,7 @@ jobs:
           tool: cargo-fuzz
       # The script passes the longest input, past the largest read bound a target asserts.
       - name: Fuzz ${{ matrix.target }}
-        run: bash scripts/check-fuzz.sh "${{ matrix.target }}" "$SECONDS_PER_TARGET"
+        run: bash scripts/check-all.sh --only "Fuzzing" "${{ matrix.target }}" "$SECONDS_PER_TARGET"
       # A crash leaves its input under fuzz/artifacts/; keep it, so the failure can be replayed.
       - name: Keep the crashing input
         if: failure()

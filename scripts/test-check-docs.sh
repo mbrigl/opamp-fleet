@@ -11,11 +11,12 @@
 # scripts/fixtures/check-docs-record.txt, which says its format, so that a port of the check is
 # held to them. Every fixture has its setup done.
 #
-# Four cases stay here, since no row of the table can hold them: a reference in words to a
+# Five cases stay here, since no row of the table can hold them: a reference in words to a
 # section AGENTS.md lacks, twice, which the rule docs/section-refs would read in the table itself,
-# and a git on PATH that cannot read the history or warns on stderr, twice. Section references
-# and ADR identifiers inside these fixtures are assembled, never written literally, so that
-# check-docs.sh does not read this script's own fixtures as references into this repository.
+# an identifier that fails once a line, which a row cannot count, and a git on PATH that cannot
+# read the history or warns on stderr, twice. Section references and ADR identifiers inside these
+# fixtures are assembled, never written literally, so that check-docs.sh does not read this
+# script's own fixtures as references into this repository.
 #
 # Inputs: scripts/check-docs.sh scripts/lib/ scripts/fixtures/
 #
@@ -139,7 +140,7 @@ repo() {
     echo "jobs:"
     echo "  docs:"
     echo "    steps:"
-    echo "      - run: bash scripts/check-docs.sh"
+    echo "      - run: bash scripts/check-all.sh"
   } > "$dir/.github/workflows/checks.yml"
 
   echo 'run "Documentation consistency" scripts/check-docs.sh' > "$dir/scripts/check-all.sh"
@@ -202,12 +203,23 @@ d="$(repo section-json-words)"
 echo "{ \"note\": \"$(words 9)\" }" > "$d/settings.json"
 expect fail "a reference in words in a JSON file" "$d" "[docs/section-refs:unmatched] @ settings.json:1 @ 9"
 
+# --- cases: an identifier fails once a line (docs/adr-refs) ----------------------------------
+
+# A row of the table holds a key and its subjects, not how many lines carry them, so the count
+# stays here. A link to an ADR names its identifier twice, in its text and in its target.
+d="$(repo refs-once)"
+printf 'See [%s](docs/adr/%s.md).\n' "$(adr_id 9)" "$(adr_id 9)" >> "$d/README.md"
+git -C "${d:?}" add -A
+out="$(bash "$CHECK" --root "$d" 2>&1)"
+check "an identifier a line names twice and no ADR carries fails once" \
+  test "$(grep -c "'$(adr_id 9)'.*\[docs/adr-refs:unmatched\]" <<< "$out")" -eq 1
+
 # --- cases read from the fixture table ----------------------------------------------------------
 
 TABLE="$ROOT/scripts/fixtures/check-docs-record.txt"
 
 # Verifies: NUC-adrs-are-named-by-category NUC-base-is-fixed NUC-checks-are-bash
-# Verifies: NUC-releases-are-semver-tags NUC-template-learns-from-projects
+# Verifies: NUC-releases-are-semver-tags NUC-template-learns-from-projects NUC-host-is-an-adapter
 # adr_file <id> — the file of an identifier; status_of <status> — the status line it reads.
 adr_file() { echo "$1.md"; }
 status_of() {
@@ -301,7 +313,7 @@ g() { local dir="$1"; shift; fixture "$dir"; git -C "$dir" -c user.name=t -c use
 
 n=0
 while IFS= read -r line; do
-  [[ "$line" =~ ^(docs/[a-z0-9-]+|all)\ \| ]] || continue
+  table_row "$line" "^(docs/[a-z0-9-]+|all) \\| " || continue
   n=$((n + 1))
   line="$(table_hyphens "$line")"
   IFS=$'\x1f' read -r rule want needle name tree <<< "${line// | /$'\x1f'}"

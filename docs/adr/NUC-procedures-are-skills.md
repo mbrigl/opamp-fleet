@@ -42,18 +42,15 @@ We will keep the procedures of the rule file as Agent Skills, each carrying a ho
    for a step whose outcome depends on the order of its commands. These files must not hold a
    rule. A self-test under `scripts/` must run each script.
 6. **Pointer directory.** An agent that reads skills only from another directory reaches them
-   through a pointer directory. That directory must hold one symlink per skill, named like the
-   skill and resolving to it, and nothing else. A copy or one symlink for the whole directory
-   must not replace them. Claude Code reads only `.claude/skills/`, so that directory is a
-   pointer directory.
-7. **Front matter.** A skill's `SKILL.md` must open with YAML front matter between two `---`
-   lines. It must set `name`, on the line of its key, to the skill's directory. It must set a
-   `description`.
+   through a pointer directory of one symlink per skill, and nothing else. Claude Code reads only
+   `.claude/skills/`, so that directory is a pointer directory.
+7. **Front matter.** A skill's `SKILL.md` must open with YAML front matter that sets `name` to the
+   skill's directory and sets a `description`.
 
 **Out of scope:**
 
 - whether a skill may run unattended, which its ticket decides by
-  [`AGENTS.md` §4](../../AGENTS.md#4-working-style);
+  [NUC-large-work-is-planned §10](NUC-large-work-is-planned.md);
 - that only the rule file states rules, which [NUC-documents-are-fixed](NUC-documents-are-fixed.md)
   decides.
 
@@ -121,14 +118,9 @@ The catalogue has no entry for the first choice, and it needs no ADR.
 
 ## Enforcement
 
-- The rule `docs/skill-pointers` of `scripts/check-docs.sh` holds `.claude/skills/` (clause 6).
-  It fails on a skill without a symlink there, and on an entry that is no symlink, dangles, or
-  resolves to another skill. Its self-test cites this ADR.
-- The same rule also holds clause 7. It fails on a `SKILL.md` whose first line is not `---` or
-  that has no closing `---` line; a fence may carry trailing spaces. It fails on one without a
-  top-level `name` equal to its directory or a top-level `description`. It fails on a non-empty
-  unindented line between the fences that starts no key, no sequence item, and no comment.
-  Indented lines, such as nested keys and block scalars, pass unread.
+- The rule `docs/skill-pointers` of `scripts/check-docs.sh` holds `.claude/skills/` to clause 6
+  and every `SKILL.md` to clause 7. Its table `scripts/fixtures/check-docs-record.txt` holds the
+  cases, and its self-test cites this ADR.
 - The rules `docs/links` and `docs/section-refs` of `scripts/check-docs.sh` fail on a link or a
   section reference of a skill that does not resolve.
 

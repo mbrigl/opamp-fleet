@@ -14,10 +14,9 @@
 # that sensor. A move git sees as no rename carries its waits unread; a wait whose text changed is
 # read. Then the cases of '--require': a sleep without its reason fails and is named, a
 # Duration literal is listed and passes, and what no change adds passes. Last, base and head the
-# same commit, the two lines of scripts/check-all.sh that run the sensor, and the step of
-# .github/workflows/checks.yml that passes '--require'.
+# same commit, and the two lines of scripts/check-all.sh that run the sensor with '--require'.
 #
-# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
+# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ scripts/check-all.sh
 #
 # Usage:
 #     scripts/test-sensor-timed-waits.sh
@@ -433,13 +432,10 @@ expect 0 "--require: base and head the same commit" "$d" "base and head are the 
 flag=()
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
 
-check "check-all.sh runs the sensor with --require" \
-  grep -qx -- 'run "Timed waits check" scripts/sensor-timed-waits.sh --require' \
+# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
+check "check-all.sh runs the sensor with --require, and against the base CI hands it" \
+  grep -qxF -- 'run "Timed waits check" scripts/sensor-timed-waits.sh --require "${range_base[@]}"' \
   "$ROOT/scripts/check-all.sh"
-# shellcheck disable=SC2016 # the step's "$BASE" is the text the workflow holds, not expanded here
-check "checks.yml runs the sensor with --require against the base" \
-  grep -qx -- '        run: bash scripts/sensor-timed-waits.sh --require "$BASE"' \
-  "$ROOT/.github/workflows/checks.yml"
 check "check-all.sh runs the self-test" \
   grep -qx -- 'run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh' \
   "$ROOT/scripts/check-all.sh"

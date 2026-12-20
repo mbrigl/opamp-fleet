@@ -17,7 +17,7 @@
 # an option, and a script the rules hold is started only when a line asks for it.
 #
 # Verifies: NUC-checks-are-bash
-# Inputs: scripts/check-shell.sh scripts/lib/ scripts/fixtures/check-shell.txt scripts/check-devcontainer.sh scripts/check-docs.sh scripts/sensor-action-refs.sh scripts/sensor-binding-adrs.sh scripts/sensor-review-binding.sh
+# Inputs: scripts/check-shell.sh scripts/lib/ scripts/fixtures/check-shell.txt scripts/check-devcontainer.sh scripts/check-docs.sh scripts/sensor-binding-adrs.sh scripts/sensor-review-binding.sh
 #
 # Usage:
 #     scripts/test-check-shell.sh
@@ -214,16 +214,9 @@ fi
 # A '--root' that stands where an option of the script takes its value is refused with exit 2
 # and the option's name, not read as the root: the option would be left without its value and
 # the directory as an argument the script may ignore, so that it read its own tree and passed.
-for pair in sensor-binding-adrs.sh:--path sensor-review-binding.sh:--hand-off \
-  sensor-action-refs.sh:--require; do
-  s="${pair%%:*}" opt="${pair#*:}"
-  out="$(cd "$work" && bash "$ROOT/scripts/$s" "$opt" --root "$work" 2>&1)"; rc=$?
-  if ((rc == 2)) && [[ "$out" == "$s: '$opt' needs a value, not '--root'"* ]]; then
-    passed=$((passed + 1))
-  else
-    failed=$((failed + 1)); echo "FAIL: $s refuses '$opt --root <dir>' (exit $rc): $out" >&2
-  fi
-done
+out="$(cd "$work" && bash "$ROOT/scripts/sensor-binding-adrs.sh" --path --root "$work" 2>&1)"; rc=$?
+check "sensor-binding-adrs.sh refuses '--path --root <dir>'" \
+  test "$rc" = 2 -a "${out%% — *}" = "sensor-binding-adrs.sh: '--path' needs a value, not '--root'"
 out="$(cd "$work" && bash "$ROOT/scripts/check-docs.sh" "" --root "$work" 2>&1)"; rc=$?
 check "an empty argument before --root is no option that takes a value" \
   test "$rc" = 2 -a "${out%% — *}" = "check-docs.sh: unknown argument ''"
@@ -266,6 +259,19 @@ printf '#!/usr/bin/env bash\nsource "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
 out="$(bash "$CHECK" --root "$d" 2>&1)"
 check "a held script whose floor does not stop it, started by the rule, marks no file of its own tree" \
   test ! -e "$d/ran" -a -n "$(grep -F "[shell/bash-floor:silent]" <<< "$out")"
+
+# Without --root, a script reads the repository it lives in, also from a host's subdirectory,
+# scripts/host/<host>/ (NUC-checks-are-bash §9).
+# Verifies: NUC-host-is-an-adapter
+d="$(repo host-root)"
+mkdir -p "$d/scripts/host/acme" && cp -R "$ROOT/scripts/lib" "$d/scripts/"
+for s in scripts/own.sh scripts/host/acme/own.sh; do
+  # shellcheck disable=SC2016 # the fixture's lines are its own
+  printf '#!/usr/bin/env bash\nsource "$(dirname "${BASH_SOURCE[0]}")/%slib/root.sh"\nusage="%s [--root <dir>]"\nenter_root "${BASH_SOURCE[0]}" "$usage" "$@"\necho "$ROOT"\n' \
+    "$([[ "$s" == scripts/host/* ]] && echo ../../)" "$s" > "$d/$s"
+  check "$s without --root reads the repository it lives in" \
+    test "$(cd "$work" && bash "$d/$s")" = "$(cd "$d" && pwd)"
+done
 
 # The command a finding of shell/mode names fixes the mode, though the path holds a space.
 d="$(repo mode-command)"
@@ -341,7 +347,7 @@ kind() {
 
 n=0
 while IFS= read -r line; do
-  [[ "$line" =~ ^(pass|fail) ]] || continue
+  table_row "$line" "^(pass|fail) \\| " || continue
   n=$((n + 1))
   IFS=$'\x1f' read -r want needle name tree <<< "${line// | /$'\x1f'}"
   d="$(repo "table-$n")"

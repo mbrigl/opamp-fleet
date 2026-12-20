@@ -23,11 +23,11 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-# A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
-# unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-service-smoke.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
-rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
+rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
 if [[ "${CI:-}" != "true" && "${FLEET_SMOKE_THROWAWAY:-}" != "1" ]]; then
   echo "Skipped: it registers services and accounts; set FLEET_SMOKE_THROWAWAY=1 on a throwaway machine."
@@ -53,6 +53,7 @@ if [[ "${#as_root[@]}" -gt 0 ]]; then
   trap 'sudo chown -R "$owner" "$target_dir" || true' EXIT
 fi
 
+enter_build beside
 echo "Building the smoke test"
 cargo test -p fleet-agent --test service_smoke --locked --no-run
 echo "Install, start, kill, restart, update, roll back, stop, uninstall ($os)"

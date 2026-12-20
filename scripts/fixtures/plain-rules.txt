@@ -10,10 +10,12 @@
 # beside it; the rest of its wording is free. With '!', no such line stands. Where a case is about
 # the place of a finding, its subject '<file>:<line>' decides that place.
 #
-# A line that starts with '#' is a comment, not a case. The subjects are looked for in the part of
-# the line before its key, so that none holds by the key alone. A field may start with '!': it then
-# holds where no line that ends in '[<key>]' holds the subjects in their order, so a field
-# '!<key> @ <a> @ <b>' is not broken by a line that names <b> before <a>.
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is neither a case nor a glossary line '= <name> | <line>' stops the self-test and names the line.
+# The subjects are looked for in the part of the line before its key, so that none holds by the
+# key alone. A field may start with '!': it then holds where no line that ends in '[<key>]' holds
+# the subjects in their order, so a field '!<key> @ <a> @ <b>' is not broken by a line that names
+# <b> before <a>.
 #
 # The tree is a list of steps separated by '; ', applied in order to a git repository with the
 # branch main of one commit and the branch 'work' off it, checked out. The commit holds:
@@ -42,6 +44,10 @@
 #   takeup                        the NUC- files, the blob list, and AGENTS.md of this repository
 #                                 copied over the fixture's, committed, as a take-up does
 #   noflag                        the sensor run without '--require'
+#   status <id> <status>          the Status of docs/adr/<id>.md set to the status, such as
+#                                 '🟡 proposed', committed
+#   uncommitted <id> <status>     the same, left uncommitted in the working tree
+#   head                          the sensor run against the branch's head, not the working tree
 #
 # A sensor run passes with exit code 0 and fails with exit code 1. In a case, 'NUC:' reads as
 # 'NUC-', so that scripts/check-docs.sh reads no reference to an ADR here.
@@ -106,7 +112,16 @@ pass | !rules/soft-modal:verb | a soft modal verb on a line the change does not 
 fail | rules/avoided-term:listed @ docs/adr/FIX-rule-x.md:15 @ "hook script" @ "Git hook" | an avoided word in a project ADR's Enforcement | glossary hook; add docs/adr/FIX-rule-x.md Enforcement It runs a hook script.
 pass | rules/avoided-term:listed @ docs/adr/NUC:rule-y.md:11 @ "trigger" | an avoided word in a NUC- ADR: reported | glossary hook; add docs/adr/NUC:rule-y.md Decision Each trigger runs.
 pass | !rules/avoided-term:listed | an avoided word in a project ADR's Context | glossary hook; add docs/adr/FIX-rule-x.md Context It runs a hook script.
-pass | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a project ADR: reported | add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+pass | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in an accepted project ADR: reported | add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+fail | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a proposed project ADR's Decision | status FIX-rule-x 🟡 proposed; add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+fail | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:15 @ 28 | a long sentence in a proposed project ADR's Enforcement | status FIX-rule-x 🟡 proposed; add docs/adr/FIX-rule-x.md Enforcement The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+pass | !rules/long-sentence:words | a long sentence in a proposed project ADR's Context | status FIX-rule-x 🟡 proposed; add docs/adr/FIX-rule-x.md Context The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+pass | rules/long-sentence:words @ docs/adr/NUC:rule-y.md:11 @ 28 | a long sentence in a proposed NUC- ADR: reported | status NUC:rule-y 🟡 proposed; add docs/adr/NUC:rule-y.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+pass | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a proposed ADR without --require: reported | noflag; status FIX-rule-x 🟡 proposed; add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+fail | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a project ADR proposed when it landed, accepted by a later commit | status FIX-rule-x 🟡 proposed; add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.; status FIX-rule-x 🟢 accepted
+fail | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a project ADR proposed at the base, accepted in the change | status FIX-rule-x 🟡 proposed; base; status FIX-rule-x 🟢 accepted; add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.
+fail | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | a long sentence in a project ADR proposed in the working tree only, read there | add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.; uncommitted FIX-rule-x 🟡 proposed
+pass | rules/long-sentence:words @ docs/adr/FIX-rule-x.md:11 @ 28 | the same against the head, which has it accepted: reported | add docs/adr/FIX-rule-x.md Decision The session that reads this rule before it starts any work must find every single word of it in the glossary and must also know who acts here.; uncommitted FIX-rule-x 🟡 proposed; head
 fail | rules/avoided-term:listed @ docs/adr/FIX-rule-x.md:11 @ "shape" @ "Node shape" | an item '*shape* alone': the bare word | glossary shape; add docs/adr/FIX-rule-x.md Decision The shape is drawn.
 pass | !rules/avoided-term:listed | another entry lists the word bare: the word inside a longer term passes | glossary comb; add docs/adr/FIX-rule-x.md Decision The node shape is drawn.
 pass | !rules/avoided-term:listed | an item '*shape* alone': the word inside the longer term | glossary shape; add docs/adr/FIX-rule-x.md Decision The node shape is drawn.

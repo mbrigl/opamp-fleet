@@ -20,7 +20,7 @@
 # item a line break splits, a renamed ADR, an ADR identifier read as one token, and a take-up on
 # comb's glossary. Two cases read the glossary reader's rows directly.
 #
-# Inputs: scripts/sensor-plain-rules.sh scripts/lib/ scripts/fixtures/plain-rules.txt
+# Inputs: scripts/sensor-plain-rules.sh scripts/lib/ scripts/fixtures/plain-rules.txt docs/adr/ AGENTS.md
 #
 # Usage:
 #     scripts/test-sensor-plain-rules.sh
@@ -370,21 +370,31 @@ step() {
       git_in "$dir" add -A
       git_in "$dir" commit -q -m takeup ;;
     noflag) flag=() ;;
+    uncommitted)
+      from="${rest%% *}"; to="${rest#* }"
+      sed "s/^- \*\*Status:\*\* .*/- **Status:** $to/" "$dir/docs/adr/$from.md" > "$dir/new" \
+        && mv "$dir/new" "$dir/docs/adr/$from.md" ;;
+    head) at=(HEAD) ;;
+    status)
+      from="${rest%% *}"; to="${rest#* }"
+      sed "s/^- \*\*Status:\*\* .*/- **Status:** $to/" "$dir/docs/adr/$from.md" > "$dir/new" \
+        && mv "$dir/new" "$dir/docs/adr/$from.md"
+      git_in "$dir" commit -q -am "status of $from" ;;
     *) echo "unknown step '$2'" >&2; return 1 ;;
   esac
 }
 
 cases=0
 while IFS= read -r line; do
-  [[ "$line" =~ ^(pass|fail)\ \|\  ]] || continue
+  table_row "$line" "^(pass|fail) \\| " "^= [a-z]+ \\| " || continue
   line="${line//NUC:/NUC-}"
   IFS='|' read -r want text name tree <<< "${line// | /|}"
   cases=$((cases + 1))
   r="$(repo "table-$cases")"
-  flag=(--require)
+  flag=(--require) at=()
   ok=1
   while IFS= read -r s; do [[ -z "$s" ]] || step "$r" "$s" >/dev/null || ok=0; done <<< "${tree//; /$'\n'}"
-  out="$(bash "$SENSOR" --root "$r" "${flag[@]}" main 2>&1)"; rc=$?
+  out="$(bash "$SENSOR" --root "$r" "${flag[@]}" main "${at[@]}" 2>&1)"; rc=$?
   ((ok)) || rc="a step of the tree failed"
   table_case "$name" "$want" "$text" "$rc" "$out"
 done < "$TABLE"

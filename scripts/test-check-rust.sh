@@ -36,6 +36,8 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# The copies here run outside any run of the gate, so none waits for its builds.
+unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
 g() {
@@ -67,7 +69,7 @@ repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
-  "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
+  "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -343,7 +345,8 @@ check "the structural tests run first, by member, then the workspace's build" \
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh; do
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh \
+  scripts/lib/build.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
   check "a change to $path: the check passes" test "$RC" -eq 0
@@ -968,30 +971,33 @@ check ".config/nextest.toml configures no retry" \
 check ".config/nextest.toml declares the serial group with max-threads = 1" \
   grep -qxE 'serial[[:space:]]*=[[:space:]]*\{[[:space:]]*max-threads[[:space:]]*=[[:space:]]*1[[:space:]]*\}' "$nextest_toml"
 
-# One cargo-nextest version: the Dev Container's install, the rust job's, and the check's hint.
+# One cargo-nextest version: the Dev Container's install, the two jobs', and the check's hint.
 container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
-job_pin="$(sed -n '/^  rust:/,/^  [a-z-]*:$/p' "$ROOT/.github/workflows/checks.yml" | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
 hint_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]"]*' "$ROOT/scripts/check-rust.sh")"
 check "the Dev Container installs cargo-nextest with cargo install --locked" \
   grep -qF "cargo install --locked $container_pin" "$ROOT/.devcontainer/devcontainer.json"
 check "the Dev Container pins one cargo-nextest" test "$(grep -c . <<< "$container_pin")" -eq 1
-check "the rust job installs cargo-nextest at the Dev Container's version" test "$job_pin" = "$container_pin"
+for job in checks rust; do
+  job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/checks.yml" \
+    | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
+  check "the $job job installs cargo-nextest at the Dev Container's version" \
+    test "$job_pin" = "$container_pin"
+done
 check "the check names the Dev Container's version" test "$hint_pin" = "$container_pin"
 
 # --- the callers -----------------------------------------------------------------------------
 
 # The checks.yml workflow runs the check without --changed, so CI runs the whole workspace.
 wf="$ROOT/.github/workflows/checks.yml"
-check "checks.yml runs scripts/check-rust.sh" grep -qE 'run:[[:space:]]+bash scripts/check-rust\.sh[[:space:]]*$' "$wf"
-check "checks.yml never runs scripts/check-rust.sh with --changed" \
-  test "$(grep -cE 'check-rust\.sh.*--changed' "$wf")" -eq 0
+check "checks.yml runs scripts/check-rust.sh, by its line of the runner, and passes no argument" \
+  grep -qE 'run:[[:space:]]+bash scripts/check-all\.sh --only "Build, test and lint"[[:space:]]*$' "$wf"
 
 # The check runner passes --changed to the check in its own changed mode, and only then: a copy of
 # the runner whose scripts are stubs that print their arguments.
 runner="$work/runner"
 mkdir -p "$runner/scripts/lib"
 cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
-cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$runner/scripts/lib/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$ROOT/scripts/lib/host.sh" "$runner/scripts/lib/"
 while IFS= read -r line; do
   [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
   printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
@@ -1000,10 +1006,13 @@ git -C "$runner" init -q -b main
 g "$runner" add -A
 g "$runner" commit -q -m init
 g "$runner" switch -q -c feature
-out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" --changed 2>&1)"
+out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --changed 2>&1)"
 check "the runner in changed mode passes --changed to the check" \
   grep -qE 'RAN scripts/check-rust\.sh --changed$' <<< "$out"
-out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
+out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" 2>&1)"
+out+=$'\n'"$(env CI=true CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --only "Build, test and lint" 2>&1)"
+check "nor does the runner pass it where CI names the check" \
+  test "$(grep -cE 'RAN scripts/check-rust\.sh $' <<< "$out")" -eq 2
 check "the runner without --changed runs the check without it" \
   grep -qE 'RAN scripts/check-rust\.sh $' <<< "$out"
 
@@ -1045,6 +1054,7 @@ TOML
 mkdir -p "$real/scripts/lib" "$real/bin"
 cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+  "$ROOT/scripts/lib/build.sh" \
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
 cp "$ROOT/rust-toolchain.toml" "$real/"
 {

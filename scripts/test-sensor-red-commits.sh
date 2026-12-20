@@ -2,12 +2,12 @@
 #
 # Self-test of scripts/sensor-red-commits.sh.
 #
-# Each case builds a fixture repository whose main holds merges of pull requests, each commit
-# with a stub scripts/check-all.sh, and runs the sensor on it. A gh first on PATH leaves a mark
-# when it is called, so that each run shows the sensor calls none. The cases assert the commits
-# it finds red alone, the commits it runs, those whose checks decided nothing and those without
-# checks, the cap of ten merges read, the cleanup of its worktrees when a run is stopped, and
-# the exit codes.
+# Each case builds a fixture repository whose main holds merges, GitHub's of a pull request and
+# one with another subject, each commit with a stub scripts/check-all.sh, and runs the sensor on
+# it. A gh first on PATH leaves a mark when it is called, so that each run shows the sensor calls
+# none. The cases assert the commits it finds red alone, the commits it runs, the name of each
+# merge, those whose checks decided nothing and those without checks, the cap of ten merges read,
+# the cleanup of its worktrees when a run is stopped, and the exit codes.
 #
 # Verifies: NUC-checks-are-bash
 # Inputs: scripts/sensor-red-commits.sh scripts/lib/
@@ -126,6 +126,18 @@ at "2026-11-04T09:00:00Z" "$d4" merge -q --no-ff \
 expect "a commit without check-all.sh is counted as not run" "$d4" 0 \
   "    - not run, without scripts/check-all.sh or a worktree: 1 commit"
 
+# A merge with a subject other than GitHub's is read too, and named by its subject. Its branch
+# starts from ticket/red, whose stub fails on a red state.
+git -C "$d4" switch -q -c fix/other ticket/red
+echo red > "$d4/state.txt"
+at "2026-11-05T08:00:00Z" "$d4" commit -q -am "other red alone"
+git -C "$d4" switch -q main
+at "2026-11-05T09:00:00Z" "$d4" merge -q --no-ff -m "Merge branch 'fix/other' into 'main'" fix/other
+expect "a merge with another subject is named by its subject" "$d4" 0 \
+  "  - Merge branch 'fix/other' into 'main'"
+expect "a merge with another subject has its red commit named" "$d4" 0 \
+  "    - red alone: $(git -C "$d4" log -1 --format=%h fix/other) other red alone"
+
 # Only the ten newest merges are read; the eleventh, the oldest, is counted and not run.
 d3="$(repo many)"
 for n in 1 2 3 4 5 6 7 8 9 10 11; do
@@ -133,7 +145,7 @@ for n in 1 2 3 4 5 6 7 8 9 10 11; do
   merged "$d3" "$n" "fix/m$n" "${day}T08:00:00Z" "${day}T09:00:00Z"
 done
 expect "eleven merges: the newest ten are read" "$d3" 0 \
-  "Red commits sensor: 11 merges of a pull request on main, the newest 10 read."
+  "Red commits sensor: 11 merges on main, the newest 10 read."
 out="$(bash "$SENSOR" --root "$d3" 2>&1)"
 check "the oldest of eleven merges is not listed" \
   test "$(grep -c '^  - #' <<< "$out")" = 10 -a -z "$(grep -Fx '  - #1 fix/m1' <<< "$out")"
@@ -158,8 +170,8 @@ check "a stopped run leaves no worktree behind" \
 
 # Nothing merged, no repository, and an unknown argument.
 d2="$(repo empty)"
-expect "no merge of a pull request says so" "$d2" 0 \
-  "Red commits sensor: no merge of a pull request on main — nothing to report."
+expect "no merge on main says so" "$d2" 0 \
+  "Red commits sensor: no merge on main — nothing to report."
 expect "a root that does not exist exits 2" "$work/none" 2 \
   "sensor-red-commits.sh: '$work/none' is not a directory — usage: scripts/sensor-red-commits.sh [--root <dir>]"
 mkdir -p "$work/plain"

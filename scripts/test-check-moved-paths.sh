@@ -9,10 +9,9 @@
 # Rust string or a script fail, named by file and line; the new path, a comment, code outside a
 # string, a word or a cast that only spells the old module, a dot of the old path taken literally,
 # and an old path written anew pass.
-# Last, an argument the check does not read, and the lines of scripts/check-all.sh and
-# .github/workflows/checks.yml that run it.
+# Last, an argument the check does not read, and the lines of scripts/check-all.sh that run it.
 #
-# Inputs: scripts/check-moved-paths.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
+# Inputs: scripts/check-moved-paths.sh scripts/lib/ scripts/check-all.sh
 #
 # Usage:
 #     scripts/test-check-moved-paths.sh
@@ -128,15 +127,12 @@ d="$(repo extra-argument)"
 out="$(bash "$CHECK" --root "$d" base HEAD extra 2>&1)"; rc=$?
 check "an argument the check does not read exits 2" test "$rc" -eq 2
 
-check "check-all.sh runs the check" \
-  grep -qx -- 'run "Moved paths" scripts/check-moved-paths.sh' "$ROOT/scripts/check-all.sh"
+# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
+check "check-all.sh runs the check, with the base CI hands it" \
+  grep -qxF -- 'run "Moved paths" scripts/check-moved-paths.sh "${range_base[@]}"' "$ROOT/scripts/check-all.sh"
 check "check-all.sh runs the self-test" \
   grep -qx -- 'run "Moved paths self-test" scripts/test-check-moved-paths.sh' \
   "$ROOT/scripts/check-all.sh"
-# shellcheck disable=SC2016 # the step's "$BASE" is the text the workflow holds, not expanded here
-check "checks.yml runs the check against the base" \
-  grep -qx -- '        run: bash scripts/check-moved-paths.sh "$BASE"' \
-  "$ROOT/.github/workflows/checks.yml"
 
 # --- summary ---------------------------------------------------------------------------------
 

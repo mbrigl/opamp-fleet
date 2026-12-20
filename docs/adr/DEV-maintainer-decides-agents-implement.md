@@ -154,6 +154,6 @@ what runs unattended. The parts the harness relies on mechanically are checked e
 - The git hooks under [`.githooks/`](../../.githooks/) run the checks.
 - [Repository settings](../../CONTRIBUTING.md#repository-settings) lists the two rulesets of
   clause 4 with their required checks and the review that `.github/CODEOWNERS` drives.
-- [`scripts/sensor-repo-settings.sh`](../../scripts/sensor-repo-settings.sh) compares that list
-  with the repository on a human's instruction.
+- [`scripts/host/github/sensor-repo-settings.sh`](../../scripts/host/github/sensor-repo-settings.sh)
+  compares that list with the repository on a human's instruction.
 - The sensor does not read who may bypass a ruleset. That stands in the repository's settings.

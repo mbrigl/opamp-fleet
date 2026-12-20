@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-action-refs.sh.
+# Self-test of scripts/host/github/sensor-action-refs.sh.
 #
 # Each case writes a fixture repository with one workflow, runs the sensor against it, and asserts
 # the exit code and a line the reviewer would read. A workflow in one form reports nothing; every
@@ -8,17 +8,17 @@
 # --require hold it as a check: the decided form passes, and every other form fails.
 #
 # Verifies: NUC-checks-are-bash
-# Inputs: scripts/sensor-action-refs.sh scripts/lib/
+# Inputs: scripts/host/github/sensor-action-refs.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-sensor-action-refs.sh
+#     scripts/host/github/test-sensor-action-refs.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-action-refs.sh"
+# shellcheck source-path=SCRIPTDIR source=../../lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/selftest.sh"
+SENSOR="$ROOT/scripts/host/github/sensor-action-refs.sh"
 
 # repo <name> <uses line...> — a fixture whose one workflow runs the given steps, printed as its
 # path.
@@ -181,5 +181,11 @@ else
   failed=$((failed + 1))
   echo "FAIL: a missing root (expected exit 2, exit $rc)" >&2
 fi
+
+# A '--root' that stands where '--require' takes its value is refused with exit 2 and the
+# option's name, not read as the root (NUC-checks-are-bash §9).
+out="$(cd "$work" && bash "$SENSOR" --require --root "$work" 2>&1)"; rc=$?
+check "'--require --root <dir>' is refused" \
+  test "$rc" = 2 -a "${out%% — *}" = "sensor-action-refs.sh: '--require' needs a value, not '--root'"
 
 summary "Action references sensor self-test"

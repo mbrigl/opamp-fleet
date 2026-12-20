@@ -11,10 +11,10 @@
 # fix to Cargo.lock and to a crate's static/, a breaking change of another type by '!' and by its
 # footer, commits of the types refactor, test, docs and chore, a fix that touches only tests,
 # docs/ or scripts/, a merge that brings in a fix, nothing to compare, and a base or a head that
-# does not resolve. Last, the pull request template's 'CHANGELOG.md:' line and the two lines of
+# does not resolve. Last, the hand-off form's 'CHANGELOG.md:' line and the two lines of
 # scripts/check-all.sh that run the sensor.
 #
-# Inputs: scripts/sensor-changelog.sh scripts/lib/ scripts/check-all.sh .github/PULL_REQUEST_TEMPLATE.md
+# Inputs: scripts/sensor-changelog.sh scripts/lib/ scripts/check-all.sh .agents/skills/review/handoff.md
 #
 # Usage:
 #     scripts/test-sensor-changelog.sh
@@ -157,12 +157,13 @@ expect 2 "a base that does not resolve: exit 2" "$r" "'no-such-ref' does not res
 expect 2 "a head that does not resolve: exit 2" "$r" "'no-such-ref' does not resolve to a commit" \
   "" main no-such-ref
 
-# The sensor's answer and its wiring, in this repository: the pull request template asks for the
+# The sensor's answer and its wiring, in this repository: the hand-off form asks for the
 # line the sensor's report names, and the local gate runs the sensor beside its self-test.
-check "the pull request template has a 'CHANGELOG.md:' line under Documents and decisions" \
-  grep -qx -- '- CHANGELOG.md:' <(sed -n '/^## Documents and decisions/,/^## /p' \
-    "$ROOT/.github/PULL_REQUEST_TEMPLATE.md")
-check "check-all.sh runs the sensor" grep -qx -- 'run "Changelog sensor" scripts/sensor-changelog.sh' \
+check "the hand-off form has a 'CHANGELOG.md:' line under Documents and decisions" \
+  grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Documents and decisions/,/^## /p' \
+    "$ROOT/.agents/skills/review/handoff.md")
+# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
+check "check-all.sh runs the sensor" grep -qxF -- 'run "Changelog sensor" scripts/sensor-changelog.sh "${range_base[@]}"' \
   "$ROOT/scripts/check-all.sh"
 check "check-all.sh runs the self-test" \
   grep -qx -- 'run "Changelog sensor self-test" scripts/test-sensor-changelog.sh' \

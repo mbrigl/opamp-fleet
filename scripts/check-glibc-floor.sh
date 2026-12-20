@@ -20,6 +20,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-glibc-floor.sh [--root <dir>] [<binary>...]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- ${ARGS[@]+"${ARGS[@]}"}
@@ -42,6 +44,7 @@ if (($# == 0)); then
   command -v cargo-zigbuild >/dev/null || skip "cargo-zigbuild is not installed"
   command -v zig >/dev/null || skip "Zig is not installed"
   target=x86_64-unknown-linux-gnu
+  enter_build beside
   cargo zigbuild --release -p fleet-agent --bin supervisor --target "$target.2.28" --locked \
     --features post-quantum
   set -- "target/$target/release/supervisor"

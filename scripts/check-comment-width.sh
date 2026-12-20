@@ -4,10 +4,11 @@
 # line that a change adds to Rust or shell code fits 100 columns, as docs/prose-width of
 # scripts/check-docs.sh holds Markdown prose, so a diff shows the sentence that changed.
 #
-# Lists, between a base and a head, each added line of a file '*.rs', '*.sh' or under '.githooks/'
-# that is a comment line and is wider than 100 columns, and fails on one. A comment line starts,
-# after its indent, with '//' in a Rust file and with '#' in a shell file; a comment after code on
-# the same line is not read. Characters are counted, not bytes, so an em dash is one column. A
+# Lists, between a base and a head, each added line of a file '*.rs' or '*.sh' that is
+# a comment line and is wider than 100 columns, and fails on one. The git hooks are not read: they
+# are pinned as nuc ships them (NUC-hooks-run-nuc §2). A comment line starts, after its indent,
+# with '//' in a Rust file and with '#' in a shell file; a comment after code on the same line is
+# not read. Characters are counted, not bytes, so an em dash is one column. A
 # line that cannot break passes: one whose text after the comment marker holds no space outside a
 # link's text, such as a link or a path that stands on a line of its own. So do the two shell
 # comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
@@ -25,17 +26,13 @@
 #
 # Pure bash + git + awk. Usage:
 #     scripts/check-comment-width.sh [--root <dir>] [base [head]]
-#     scripts/check-comment-width.sh [--root <dir>] --worktree [base]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # Without a base, the merge base of head with origin/main (else main) is used; CI passes the
 # pull request's base. A base of zeros, which a push event reports for a new branch, counts as
-# none. With --worktree the change ends in the working tree, not at a head, and the base defaults
-# to the merge base of HEAD: the pre-commit hook passes HEAD as the base, and reads so what a
-# commit is about to add, as scripts/check-docs.sh reads the working tree. With nothing to
-# compare — on main without a remote, or base and head the same — it says so. Exit code 0, 1 on a
-# comment line it lists, and 2 on a base or head that does not resolve, an argument it does not
-# read, or a root that is no directory.
+# none. With nothing to compare — on main without a remote, or base and head the same — it says
+# so. Exit code 0, 1 on a comment line it lists, and 2 on a base or head that does not resolve, an
+# argument it does not read, or a root that is no directory.
 
 set -uo pipefail
 
@@ -47,23 +44,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/check-comment-width.sh [--root <dir>] [--worktree] [base [head]]"
+usage="scripts/check-comment-width.sh [--root <dir>] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
-worktree=0
-if [[ "${1:-}" == --worktree ]]; then
-  worktree=1
-  shift
-fi
-rest_args "${BASH_SOURCE[0]}" "$usage" $((2 - worktree)) "$@"
+rest_args "${BASH_SOURCE[0]}" "$usage" 2 "$@"
 
 resolve_change "Comment width check" "${1:-}" "${2:-HEAD}" || exit 0
 base="$CHANGE_BASE" head="$CHANGE_HEAD"
-# The diff runs to the head, or to the working tree when no head is passed.
-to=("$head")
-if ((worktree)); then
-  to=()
-elif [[ "$(git rev-parse "$base^{commit}")" == "$(git rev-parse "$head^{commit}")" ]]; then
+if [[ "$(git rev-parse "$base^{commit}")" == "$(git rev-parse "$head^{commit}")" ]]; then
   echo "Comment width check: nothing to compare — base and head are the same commit."
   exit 0
 fi
@@ -72,8 +60,8 @@ fi
 # removes, then for the comment lines it adds, each printed as 'path:line: <n> columns'.
 diffs="$(mktemp)"
 trap 'rm -f "$diffs"' EXIT
-git -c core.quotePath=false diff -M -U0 --no-color "$base" "${to[@]}" \
-  -- '*.rs' '*.sh' '.githooks/*' > "$diffs"
+git -c core.quotePath=false diff -M -U0 --no-color "$base" "$head" \
+  -- '*.rs' '*.sh' > "$diffs"
 wide=()
 while IFS= read -r hit; do
   wide+=("$hit")
@@ -120,7 +108,6 @@ done < <(LC_ALL=C awk '
 
 short_base="$(git rev-parse --short "$base")"
 short_head="$(git rev-parse --short "$head")"
-((worktree)) && short_head="working tree"
 if ((${#wide[@]} == 0)); then
   echo "Comment width check passed ($short_base..$short_head): no comment line added over 100 columns."
   exit 0

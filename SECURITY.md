@@ -72,12 +72,13 @@ the built-in patterns miss.
 
 ## Actions in the workflows
 
-A third-party action the workflows run is pinned to a full commit SHA, with the release it was
-taken from in a `# vX.Y.Z` comment on the same line, and CI resolves that release's tag to check it
-still points to the pinned commit. A first-party action (`actions/*`) stays on its major version
-tag, a mutable reference accepted with its risk in
+A third-party action the workflows run is pinned to a full commit SHA, with the release it was taken
+from in a `# vX.Y.Z` comment on the same line, and CI resolves that release's tag to check it still
+points to the pinned commit. A first-party action (`actions/*`) stays on its major version tag, a
+mutable reference accepted with its risk in
 [OPS-actions-pinned-by-sha](docs/adr/OPS-actions-pinned-by-sha.md). Both are held by
-[`scripts/check-action-refs.sh`](scripts/check-action-refs.sh), and Dependabot raises both.
+[`scripts/host/github/check-action-refs.sh`](scripts/host/github/check-action-refs.sh), and
+Dependabot raises both.
 
 ## Fleet trust model
 

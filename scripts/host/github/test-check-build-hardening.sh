@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-build-hardening.sh. Verifies: DEV-crates-cut-by-concern
+# Self-test of scripts/host/github/check-build-hardening.sh. Verifies: DEV-crates-cut-by-concern
 #
 # Each case builds a fixture under a temporary directory — a release workflow, a second workflow,
 # rust-toolchain.toml, Cargo.toml and the crate roots the check names — runs the check against
@@ -8,16 +8,16 @@
 # The baseline passes; every other case loosens one thing the check holds, or writes it in a form
 # the check has to read like the plain one.
 #
-# Inputs: scripts/check-build-hardening.sh scripts/lib/
+# Inputs: scripts/host/github/check-build-hardening.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-check-build-hardening.sh
+#     scripts/host/github/test-check-build-hardening.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHECK="$ROOT/scripts/check-build-hardening.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+CHECK="$ROOT/scripts/host/github/check-build-hardening.sh"
 
 # sed_in <file> <sed script> — edit a fixture file in place, the same way on GNU and BSD sed.
 sed_in() {
@@ -321,6 +321,27 @@ d="$(repo deny-in-a-tool-list)"
 sed_in "$d/.github/workflows/release.yml" 's/tool: cargo-deny@0.20.2/tool: cargo-nextest@0.9.1,cargo-deny@0.20.2/'
 devcontainer "$d" '"deny": "cargo install --locked cargo-deny@0.20.3"'
 expect fail "a pin inside a tool list" "$d" "release.yml:12:0.20.2"
+
+# --- 9. plain values --------------------------------------------------------------------------
+
+checkout=("- uses: actions/checkout@v7" "  with:" "    persist-credentials: false")
+
+d="$(repo plain-colon)"
+workflow "$d" "${checkout[@]}" "- name: Check" '  run: bash scripts/check-all.sh --only "github: check-action-refs.sh"'
+expect fail "an unquoted value with a colon and a space" "$d" "checks.yml:11: an unquoted value"
+
+d="$(repo plain-colon-item)"
+workflow "$d" "${checkout[@]}" "- run: echo done:"
+expect fail "an unquoted value of a list item that ends in a colon" "$d" "checks.yml:10: an unquoted value"
+
+d="$(repo plain-colon-after-block)"
+workflow "$d" "${checkout[@]}" "- run: |" "    echo a: b" "- name: one: two"
+expect fail "an unquoted value after a block scalar" "$d" "checks.yml:12: an unquoted value"
+
+d="$(repo plain-colon-allowed)"
+workflow "$d" "${checkout[@]}" '- name: "one: two"' "  env:" "    LABEL: 'github: x'" \
+  "    URL: https://example.invalid # a comment: not read" "  run: |" "    key: value: more" "" "    echo done:"
+expect pass "a quoted value, a URL, a comment, and a block scalar" "$d" "check passed"
 
 # --- summary ----------------------------------------------------------------------------------
 

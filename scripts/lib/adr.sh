@@ -26,7 +26,7 @@ ADR_WORD_CHARS='A-Za-z0-9_-'
 adr_categories() {
   local key
   ADR_CATEGORIES=("${ADR_FIXED_CATEGORIES[@]}")
-  if [[ -f "$1" ]]; then
+  if [[ -n "$1" && -r "$1" && ! -d "$1" ]]; then
     while IFS= read -r key; do ADR_CATEGORIES+=("$key"); done < <(awk '
       /^#+ / { p = ($0 ~ /^#+ Categories[[:space:]]*$/); next }
       p && match($0, /^- [*][*][A-Z]+[*][*]/) { print substr($0, 5, RLENGTH - 6) }' "$1")
@@ -51,6 +51,31 @@ ADR_FIELD_MARK_RE="[*][*]($ADR_FIELDS):[*][*]"
 adr_field_line() { grep -m1 -E "$ADR_ITEM_RE$2:[*][*]" "$1"; }
 # adr_field_value <line> <name> — sets ADR_VALUE to what follows the field's name on the line.
 adr_field_value() { ADR_VALUE="${1##*\*\*"$2":\*\*}"; }
+# A continuation line of a header field: indented text below the field's item, since a field wraps
+# at the line width (awk-safe).
+ADR_CONT_RE='^[[:space:]]+[^[:space:]]'
+# adr_field_block <file, or - for stdin> <name> — the first line of the header field and the
+# continuation lines below it, or nothing. The header ends at the first '## ' heading.
+adr_field_block() {
+  awk -v item="$ADR_ITEM_RE$2:[*][*]" -v cont="$ADR_CONT_RE" '
+    /^## / { exit }
+    s && $0 ~ cont { print; next }
+    { s = 0 }
+    !done && $0 ~ item { s = 1; done = 1; print }' "$1"
+}
+# adr_refs <text> — sets REFS to every ADR identifier the text cites as a word, in order: linked,
+# bare, or the target of a link of other text. It reads the categories adr_categories set. Every
+# script reads the identifiers of a Supersedes field with it: the binding ADRs sensor from
+# adr_field_block, the docs check from its one pass over the record, both by ADR_CONT_RE.
+REFS=()
+adr_refs() {
+  local rest="$1"
+  REFS=()
+  while [[ "$rest" =~ $ADR_REF_WORD_RE ]]; do
+    REFS+=("${BASH_REMATCH[2]}")
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+}
 
 # The names of ADR files: any name of letters before its first hyphen, so that the rule
 # docs/adr-identifiers of check-docs.sh sees a misnamed ADR, such as 'Sec-x.md'. ADR_FILE_RE

@@ -64,10 +64,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # check-all.sh needs bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
+      - name: Install bash
+        if: runner.os == 'macOS'
+        run: brew install bash
       # The test built first, so that a compile failure does not read as a smoke-test failure;
       # then, as root through sudo on Linux and macOS, the service run, and on Linux the two tests
       # of the links root places (CLT-accounts-network-and-sysusers §20 and §21), which the unprivileged run in CI
       # covers for every other account. Git Bash on Windows, whose runner shell is elevated.
       - name: Install, start, kill, restart, update, roll back, stop, uninstall; the account, the privileges, and the process account
         shell: bash
-        run: bash scripts/check-service-smoke.sh
+        run: bash scripts/check-all.sh --only "Service smoke test"

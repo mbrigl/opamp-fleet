@@ -68,27 +68,27 @@
 # file there that names "CARGO_MANIFEST_DIR" reads the tree, so it carries that mark or a line
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
-# With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against the
-# merge base with origin/main, else main, untracked files included, and every workspace crate that
-# depends on one of them by a normal, build or development dependency, transitively, read from
-# 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
-# its sources compiles in through include_str! or include_bytes!. The pass builds, tests and lints
-# the affected crates. The lints of hivevm-opamp-connect per feature, the lints of fleet-agent per
-# kind with its test without any, the lints of hivevm-pki, of hivevm-tls and of hivevm-transport per
-# feature, the tests of hivevm-pki and of hivevm-tls without `post-quantum`, the check of each
-# program without it, and the token tests of fleet-server and of fleet-tools run where that crate is
-# affected. The fuzz targets are checked where fuzz/ changed or an affected crate is one
-# fuzz/Cargo.toml depends on. The structural tests, the other tests that read the tree where their
-# crate is not affected (the workspace pass runs them where it is), the refusal of an unmarked one,
-# the dependency-graph checks of the post-quantum feature, the checks of the Client's link to
-# issuing code, of hivevm-opamp-connect's link to hivevm-pki and of hivevm-transport's dependencies,
-# and the format check run in every scope. A change to the root Cargo.toml, Cargo.lock,
-# rust-toolchain.toml, a file under .cargo/, this script or a library it sources runs the whole
-# workspace, as does a run on main or without a merge base. The first line names the affected
-# crates, or why the run is whole. CI runs the script without --changed, so the whole workspace, on
-# every pull request. scripts/lib/scope.sh reads the changed paths, the graph and the changed
-# crates, as scripts/check-release-build.sh reads them.
+# With --changed, which scripts/check-all.sh passes in its own changed mode and nuc gate always, the
+# run covers the affected crates only (DEV-local-pq-tests-what-differs): the crates the branch
+# changed, against the merge base with origin/main, else main, untracked files included, and every
+# workspace crate that depends on one of them by a normal, build or development dependency,
+# transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a file
+# outside it that one of its sources compiles in through include_str! or include_bytes!. The pass
+# builds, tests and lints the affected crates. The lints of hivevm-opamp-connect per feature, the
+# lints of fleet-agent per kind with its test without any, the lints of hivevm-pki, of hivevm-tls
+# and of hivevm-transport per feature, the tests of hivevm-pki and of hivevm-tls without
+# `post-quantum`, the check of each program without it, and the token tests of fleet-server and of
+# fleet-tools run where that crate is affected. The fuzz targets are checked where fuzz/ changed or
+# an affected crate is one fuzz/Cargo.toml depends on. The structural tests, the other tests that
+# read the tree where their crate is not affected (the workspace pass runs them where it is), the
+# refusal of an unmarked one, the dependency-graph checks of the post-quantum feature, the checks of
+# the Client's link to issuing code, of hivevm-opamp-connect's link to hivevm-pki and of
+# hivevm-transport's dependencies, and the format check run in every scope. A change to the root
+# Cargo.toml, Cargo.lock, rust-toolchain.toml, a file under .cargo/, this script or a library it
+# sources runs the whole workspace, as does a run on main or without a merge base. The first line
+# names the affected crates, or why the run is whole. CI runs the script without --changed, so the
+# whole workspace, on every pull request. scripts/lib/scope.sh reads the changed paths, the graph
+# and the changed crates, as scripts/check-release-build.sh reads them.
 #
 # The tests run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group
@@ -107,6 +107,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/scope.sh
@@ -180,6 +182,7 @@ scoped=0
 if ((changed_mode)) && [[ -z "$WHOLE" ]]; then scoped=1; fi
 # in_scope <crate> — whether the run covers the crate: the whole workspace, or an affected crate.
 in_scope() { ((!scoped)) || [[ " ${AFFECTED[*]-} " == *" $1 "* ]]; }
+enter_build beside
 
 # The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, each test
 # process with a token directory of its own in a temporary directory; a CI run without it fails,

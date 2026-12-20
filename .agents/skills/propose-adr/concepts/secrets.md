@@ -3,7 +3,7 @@
 Where a project keeps its credentials and how a leak is caught, beyond the baseline every project
 has: no secret in a tracked file, and rotation first after a leak
 ([`AGENTS.md` §7](../../../../AGENTS.md#7-secrets)). The baseline holds secrets in environment
-variables, gitignored `.env*` files, and GitHub Actions secrets; `SECURITY.md` says what the
+variables, gitignored `.env*` files, and the CI's secrets; `SECURITY.md` says what the
 repository's configuration does and where it stops.
 
 ## Signals
@@ -11,11 +11,11 @@ repository's configuration does and where it stops.
 - *Threats & Forbidden Actions* in the specification names credentials as an asset: API keys,
   database passwords, signing keys.
 - More than one environment needs the same secret, or more than one person.
-- A credential has a shape GitHub's secret scanning does not know.
+- A credential has a shape the host's secret scanning does not know.
 
 ## Fits when
 
-- **Baseline only**: one developer, few credentials, all of them in GitHub's scanning patterns.
+- **Baseline only**: one developer, few credentials, all of them in the host's scanning patterns.
 - **A scanner in CI** (gitleaks, TruffleHog): credentials of the project's own shape, or a
   repository where push protection cannot be enabled; the scanner fails the pull request.
 - **Encrypted files in the repository** (sops): configuration and its secrets travel together
@@ -33,12 +33,13 @@ repository's configuration does and where it stops.
 
 ## The rule a test decides
 
-With a scanner: its CI job fails on a finding, and its self-test plants a fake secret and expects
-the failure. Without one, the rule is review and push protection, and the ADR says so.
+With a scanner: the job of the adapter's CI file fails on a finding, and its self-test plants a
+fake secret and expects the failure. Without one, the rule is review and push protection, and the
+ADR says so.
 
 ## Sensors
 
-The scanner the ADR names; GitHub secret scanning with push protection as a repository setting.
+The scanner the ADR names; the host's secret scanning with push protection, a repository setting.
 
 ## Alternatives
 

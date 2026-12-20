@@ -31,8 +31,8 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-# A macOS runner runs this under its bash 3.2, where an empty "${ARGS[@]}" under 'set -u' is an
-# unbound variable: ${ARGS[@]+"${ARGS[@]}"} expands to nothing instead.
+# shellcheck source-path=SCRIPTDIR source=lib/build.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server|fleet-server-ha"
 # The script by its absolute path, read in changed mode after enter_root changes the directory.
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -40,10 +40,10 @@ enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 changed_mode=0
 if [[ "${ARGS[0]-}" == --changed ]]; then
   changed_mode=1
-  ARGS=(${ARGS[@]+"${ARGS[@]:1}"})
+  ARGS=("${ARGS[@]:1}")
 fi
-set -- ${ARGS[@]+"${ARGS[@]}"}
-rest_args "${BASH_SOURCE[0]}" "$usage" 1 ${ARGS[@]+"${ARGS[@]}"}
+set -- "${ARGS[@]}"
+rest_args "${BASH_SOURCE[0]}" "$usage" 1 "${ARGS[@]}"
 
 case "${1:-}" in
   fleet-agent | fleet-server | fleet-server-ha) ;;
@@ -51,9 +51,7 @@ case "${1:-}" in
 esac
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 
-# In changed mode, the scope. The libraries are sourced only here, and the scope is their
-# function: the text of this script holds bash 3.2 syntax only, as the macOS runner parses all of
-# it, the branch not taken included, and a test of the self-test holds that.
+# In changed mode, the scope. The libraries are sourced only here.
 if ((changed_mode)); then
   # shellcheck source-path=SCRIPTDIR source=lib/git.sh
   source "$(dirname "$script")/lib/git.sh"
@@ -61,4 +59,5 @@ if ((changed_mode)); then
   source "$(dirname "$script")/lib/scope.sh"
   scope_release "$script" "$1" || exit 0
 fi
+enter_build beside
 cargo build -p "$1" --release --locked --features post-quantum

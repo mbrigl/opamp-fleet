@@ -5,8 +5,9 @@
 #
 # The checks a self-test exercises build fixture repositories under $work. Git hands a hook, a
 # linked worktree, and 'git -c' variables that bind every git command to one repository;
-# inherited, a fixture's commands would act on this one and could push from it. They are unset
-# here, so a self-test run from anywhere is as safe as one run by hand (see .githooks/pre-push).
+# inherited, a fixture's commands would act on this one and could push from it. The bash floor
+# this library sources first unsets them, so a self-test run from anywhere is as safe as one run
+# by hand (see .githooks/pre-push).
 #
 # Usage, from scripts/test-<name>.sh:
 #     # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
@@ -19,9 +20,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/bash.sh"
 
 # shellcheck disable=SC2034 # ROOT is the sourcing self-test's
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-
-# shellcheck disable=SC2046 # one variable name per word
-unset $(git rev-parse --local-env-vars)
 
 # A fixture repository has no .gitattributes of its own. Git for Windows sets core.autocrlf=true,
 # which checks a fixture's files out with CRLF and prints a warning naming each file; a check
@@ -52,6 +50,18 @@ fixture() {
 # after two to five capital letters, not preceded by a letter, a digit, or '_', and before a letter
 # or a digit is a hyphen.
 table_hyphens() { sed -E 's/(^|[^A-Za-z0-9_])([A-Z]{2,5}):([A-Za-z0-9])/\1\2-\3/g' <<< "$1"; }
+
+# table_row <line> <row pattern> [<other pattern>] — whether a line of $TABLE is a row the reader
+# runs: 0 for a row, 1 for a blank line, a comment, or a line of the other pattern, which the
+# reader reads elsewhere. Any other line exits 2 and names it. A project's own row whose first
+# field a release changed would otherwise stop running unseen.
+table_row() {
+  [[ "$1" =~ $2 ]] && return 0
+  [[ "$1" =~ ^[[:space:]]*(#|$) ]] && return 1
+  [[ -n "${3:-}" && "$1" =~ $3 ]] && return 1
+  echo "fixture table${TABLE:+ ${TABLE#"$ROOT/"}}: a line that is no row, blank, or comment: $1" >&2
+  exit 2
+}
 
 # table_holds <output> <field> — whether the output meets the expected field of a case of a table:
 #
@@ -117,6 +127,27 @@ table_case() {
   failed=$((failed + 1))
   echo "FAIL: $1 (expected $2 with '$3', exit $4)" >&2
   while IFS= read -r line; do printf '    %s\n' "$line"; done <<< "$5" >&2
+}
+
+# path_without <command> — a PATH that finds every command of this one but <command>: each
+# directory that holds it is replaced by one under $work of links to its other commands. A core
+# script runs on it to show it needs no host CLI (NUC-host-is-an-adapter §1).
+path_without() {
+  local dir path="" i=0 f
+  local -a dirs
+  IFS=: read -r -a dirs <<< "$PATH"
+  for dir in "${dirs[@]}"; do
+    if [[ -n "$dir" && ( -e "$dir/$1" || -e "$dir/$1.exe" ) ]]; then
+      i=$((i + 1))
+      mkdir -p "$work/without-$1-$i"
+      for f in "$dir"/*; do
+        [[ "${f##*/}" == "$1" || "${f##*/}" == "$1.exe" ]] || ln -s "$f" "$work/without-$1-$i/" 2>/dev/null
+      done
+      dir="$work/without-$1-$i"
+    fi
+    path="${path:+$path:}$dir"
+  done
+  echo "$path"
 }
 
 # check <name> <condition...> — count one assertion.
