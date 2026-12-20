@@ -884,8 +884,8 @@ revocations and break the audit record.
   not wait for the lock; the service manager starts it again.
 - **Let the service manager keep trying.** A refused start ends at once, and systemd by its defaults
   gives up after five starts in ten seconds, so no Server runs once the old one has ended.
-  [The unit in the setup](setup.md#2-configure-and-start-the-server) does not give up; a unit of
-  your own needs its `StartLimitIntervalSec=0` under `[Unit]` and its `RestartSec=5` and
+  [The unit in the setup](setup.md#2-configure-and-start-the-server) does not give up. Give a
+  unit of your own the same `StartLimitIntervalSec=0` under `[Unit]`, and `RestartSec=5` and
   `Restart=on-failure` under `[Service]`.
 - **The lock ends with the process**, after a crash too. `server.lock` stays, and means nothing
   while no process holds it: there is nothing to clean up before a start. Never delete it while a
@@ -918,7 +918,8 @@ server-ha migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 
 - It refuses a database that holds any of the Server's tables, and a `--data-dir` that is not
   empty or lies inside the old `data_dir`, and checks the database before it creates anything. A
-  `--data-dir` that holds `server.lock` alone counts as empty.
+  `--data-dir` that holds `server.lock` alone counts as empty. Where the old `data_dir` is a whole
+  volume, as [in a container](#in-a-container), mount a second one for the new.
 - With an S3 bucket in [`[blobs]`](#blobs) it takes no `--data-dir`, as a Server on PostgreSQL and
   S3 keeps nothing on its disk, and refuses one, naming the flag:
 
@@ -1246,7 +1247,7 @@ chain, and the Agents reconnect to it.
 
 - **Let the service manager keep trying.** A refused start exits within a second.
   [The unit in the setup](setup.md#2-configure-and-start-the-server) tries again every five seconds
-  and does not give up; a unit of your own needs the settings
+  and does not give up; give a unit of your own the settings
   [One Server per data directory](#one-server-per-data-directory) names. An orchestrator that waits
   longer between restarts after each failed one delays the takeover as long.
 - **Bound how long the database takes to notice a host that is gone.** The database keeps the

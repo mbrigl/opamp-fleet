@@ -247,12 +247,19 @@ pub(crate) fn run_in(
     copied
 }
 
-/// Whether `to` is the directory `root` or lies in it, or creating it would create a directory
-/// there on the way. Symbolic links are followed as far as `to` exists; what does not exist yet is
-/// no link, so `..` behind it only drops a name.
+/// Whether `to` is the `data_dir` `root` or lies in it, or creating it would create a directory
+/// there on the way. A directory of the layout that is a symbolic link belongs to `root` where it
+/// leads. Links are followed as far as `to` exists, and one that leads nowhere is an error, as no
+/// directory can be created there. Behind a name that does not exist yet `..` only drops it.
 fn reaches_into(to: &Path, root: &Path) -> Result<bool, String> {
     let failed = |path: &Path, e| format!("cannot resolve {}: {e}", path.display());
-    let root = root.canonicalize().map_err(|e| failed(root, e))?;
+    let mut held = vec![root.canonicalize().map_err(|e| failed(root, e))?];
+    held.extend(
+        fs::DIRECTORIES
+            .iter()
+            .filter_map(|dir| root.join(dir).canonicalize().ok()),
+    );
+    let inside = |at: &Path| held.iter().any(|dir| at.starts_with(dir));
     let mut at = PathBuf::new();
     for part in std::path::absolute(to)
         .map_err(|e| failed(to, e))?
@@ -267,7 +274,10 @@ fn reaches_into(to: &Path, root: &Path) -> Result<bool, String> {
                 match at.canonicalize() {
                     Ok(real) => at = real,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        if at.starts_with(&root) {
+                        if at.is_symlink() {
+                            return Err(format!("{} is a link that leads nowhere", at.display()));
+                        }
+                        if inside(&at) {
                             return Ok(true);
                         }
                     }
@@ -277,7 +287,7 @@ fn reaches_into(to: &Path, root: &Path) -> Result<bool, String> {
             other => at.push(other),
         }
     }
-    Ok(at.starts_with(&root))
+    Ok(inside(&at))
 }
 
 /// The database `config` names, checked to hold none of the Server's tables.
@@ -1406,6 +1416,20 @@ mod tests {
             std::os::unix::fs::symlink(&old, &link).expect("link");
             inside(&link.join("pg"));
             inside(&link.join("blobs/../pg"));
+            // The artifacts on another disk, behind a link: their place is the old one's too.
+            let disk = dir.path().join("disk");
+            std::fs::rename(old.join("blobs"), &disk).expect("move");
+            std::os::unix::fs::symlink(&disk, old.join("blobs")).expect("link");
+            for new in [old.join("blobs/pg"), disk.join("pg")] {
+                let err = run(&old, Blobs::Files(&new), &config).expect_err("inside blobs/");
+                assert!(err.contains("has to lie outside"), "{err}");
+                assert!(!new.exists(), "{} is created", new.display());
+            }
+            let nowhere = dir.path().join("nowhere");
+            std::os::unix::fs::symlink(old.join("later"), &nowhere).expect("link");
+            let err = run(&old, Blobs::Files(&nowhere), &config).expect_err("leads nowhere");
+            assert!(err.contains("leads nowhere"), "{err}");
+            assert!(!old.join("later").exists(), "nothing is created");
         }
 
         for new in ["fleet-data-pg", "fleet-data/../new", "beside"] {

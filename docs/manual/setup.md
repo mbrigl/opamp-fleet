@@ -252,10 +252,9 @@ WantedBy=multi-user.target
 
 `RestartSec=5` and `StartLimitIntervalSec=0` keep systemd starting a Server that ends at once, as
 one does beside another on
-[the same `data_dir`](server.md#one-server-per-data-directory) or before its database answers.
-Without them systemd gives up after five starts in ten seconds, and the Server stays down until you
-start it by hand. A Server that refuses its configuration is tried every five
-seconds too, so read its message in `journalctl -u opamp-fleet-server`.
+[the same `data_dir`](server.md#one-server-per-data-directory), or a `server-ha` before its database
+answers. Without them systemd gives up after five starts in ten seconds, and the Server stays down
+until you start it by hand.
 
 `ProtectSystem=strict` leaves the whole file system read-only to the Server except its
 `StateDirectory`, `/var/lib/opamp-fleet-server`, which holds `data_dir` in the configuration above.
@@ -265,8 +264,9 @@ port below 1024 needs
 of the empty lines. `systemd-analyze security opamp-fleet-server` rates what the unit leaves open.
 
 The Server refuses an unsafe or incomplete configuration at startup and names the key, for
-example `[enrolment] needs [client_ca]: an approved request is signed by it`. Fix what it names and
-start it again.
+example `[enrolment] needs [client_ca]: an approved request is signed by it`. Read the message with
+`journalctl -u opamp-fleet-server` and fix what it names; the unit above tries again every five
+seconds.
 
 **Check it from your machine**, through the tunnel:
 

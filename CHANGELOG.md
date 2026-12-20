@@ -31,8 +31,9 @@ carries a date once its tag exists.
   - Before you go back to an earlier release, stop the Server and delete `data_dir/server.lock`:
     an earlier release refuses the file.
   - If your systemd unit comes from the manual, add `StartLimitIntervalSec=0` under `[Unit]` and
-    `RestartSec=5` under `[Service]`. A refused start ends at once, and without them systemd gives
-    up after five starts, so the Server stays down until you start it by hand
+    `RestartSec=5` under `[Service]`, then run `systemctl daemon-reload`. A refused
+    start ends at once, and without them systemd gives up after five starts, so the Server stays
+    down until you start it by hand
     ([the unit](docs/manual/setup.md#2-configure-and-start-the-server)).
   - A `data_dir` on a filesystem without locks no longer works; move it to one that has them
     ([One Server per data directory](docs/manual/server.md#one-server-per-data-directory)).
@@ -81,8 +82,11 @@ carries a date once its tag exists.
 
 - **`migrate-to-postgres` refuses a `--data-dir` inside the old `data_dir`**
   ([SRV-state-stores-contract-pair §27](docs/adr/SRV-state-stores-contract-pair.md)). It left a
-  directory in the old one, which then no Server opened. **What to do:** nothing. If an earlier copy
-  put its new `data_dir` there, move it out, and name its new place in `server.toml`.
+  directory in the old one, which then no Server opened. **What to do:** nothing, unless an earlier
+  copy put its new `data_dir` there. That Server runs on as before, but the old directory, your
+  backup, does not open. To mend it, stop the Server, move the new `data_dir` out, and name its new
+  place in `server.toml` or `FLEET_SERVER__DATA_DIR`. Where the old one is a whole volume, as in a
+  container, the new one needs a volume of its own.
 
 ## [0.8.14] - 2026-12-14
 
