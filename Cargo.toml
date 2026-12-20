@@ -21,7 +21,7 @@ resolver = "2"
 members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/fleet-core", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
-version = "0.8.15"
+version = "0.8.16"
 edition = "2021"
 rust-version = "1.99"
 license = "Apache-2.0"
