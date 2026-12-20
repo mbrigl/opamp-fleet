@@ -133,7 +133,7 @@ impl Envelope {
                  no other record format: an Agent record carries its labels and the Host it \
                  arrived over (SRV-fleet-record-agents-hosts), and an assignment is one release per Agent, its \
                  Package and Configurations together (SRV-deployments-and-pinned-rollouts). A data directory an older \
-                 Server wrote is moved by `server migrate` (SRV-state-stores-contract-pair)",
+                 Server wrote is moved by this program's command `migrate` (SRV-state-stores-contract-pair)",
                 self.version
             ));
         }

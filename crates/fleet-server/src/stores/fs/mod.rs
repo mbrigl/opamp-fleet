@@ -207,7 +207,7 @@ fn written_while_reading(path: &Path) -> String {
 pub fn unknown(path: &Path) -> String {
     format!(
         "{} is not part of the data directory's layout — this Server reads no other; move it \
-         aside, or run `server migrate` for a layout an older Server wrote",
+         aside, or run this program's command `migrate` for a layout an older Server wrote",
         path.display()
     )
 }
@@ -478,7 +478,7 @@ mod tests {
             }
             let error = open_data_dir(&root, true).expect_err("a stray entry is refused");
             assert!(error.contains(stray), "{error}");
-            assert!(error.contains("server migrate"), "{error}");
+            assert!(error.contains("command `migrate`"), "{error}");
             if path.is_dir() {
                 std::fs::remove_dir(&path).expect("clean");
             } else {

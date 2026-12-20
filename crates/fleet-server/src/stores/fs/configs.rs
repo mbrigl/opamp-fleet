@@ -65,7 +65,8 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Configuration, String> {
         return Err(format!(
             "{} carries a selector, and a Configuration has none any more (SRV-deployments-and-pinned-rollouts): put \
              it into a Deployment, whose Selector aims it, and remove the selector from \
-             the file; a data directory an older Server wrote is moved by `server migrate` \
+             the file; a data directory an older Server wrote is moved by this \
+             program's command `migrate` \
              (SRV-state-stores-contract-pair)",
             path.display()
         ));
