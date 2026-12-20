@@ -1119,9 +1119,9 @@ None.
   `hivevm-opamp-connect`, `hivevm-transport` and `hivevm-tls`, so they cannot drift on the wire
   types, the Baseline's fixed strings, the gzip rule, the TLS floor, the bounds of a connection,
   or the communication around them.
-- Positive: the Server is one binary embedding its UI. The operations that write to a host are
-  tested on all three platforms. `crates/fleet-agent` is what runs on a managed host, and its
-  manifest says so.
+- Positive: each program of the Server is one binary that embeds the UI. The operations that write
+  to a host are tested on all three platforms. `crates/fleet-agent` is what runs on a managed host,
+  and its manifest says so.
 - Positive: a test decides which crate may name which; review judges whether a library holds one
   concern.
 - Negative / trade-offs: the rename touched every import in the workspace once: `Cargo.toml`,

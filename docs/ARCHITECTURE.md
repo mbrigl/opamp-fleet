@@ -549,12 +549,12 @@ role nowhere and the test does not exempt it.
   ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
 - **Server use cases** — each plane reaches the core through one use-case module
   ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)).
-  `transport`, the Agent
-  plane's endpoints, carries the protocol and calls `agent_plane::agent_cases::AgentCases`, whose
-  methods are the plane's operations: admission, a report, a certificate request, an enrolment, a
-  download, and the Gateways' read of the revocation list. `api`, the REST API and the bundled UI,
-  calls `operator_plane::operator_cases::OperatorCases`, whose methods are every read and change of
-  the Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
+  `transport`, the Agent plane's endpoints, carries the protocol and calls
+  `agent_plane::agent_cases::AgentCases`, whose methods are the plane's operations: admission, a
+  report, a certificate request, an enrolment, a download, and the Gateways' read of the revocation
+  list. `api`, the REST API and the bundled UI, calls
+  `operator_plane::operator_cases::OperatorCases`, whose methods are every read and change of the
+  Operator plane, with the guard of `[rest.auth]` (`OperatorAuth`) and the record of each act.
   Neither endpoint module names the other plane's modules or a type of the core that holds state;
   the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
   are `answers`. `lib.rs` builds each module over one core, and `program` builds only those of the
@@ -622,18 +622,17 @@ role nowhere and the test does not exempt it.
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
   `audit` are the core's, in its submodules, which `domain::audit` re-exports
   ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)):
-  `domain::audit::store` the
-  store's port `AuditStore` and the limits a store of files rotates by; `domain::audit::line` the
-  line an entry is written as, its hash, and how a line names the lease its decision was taken
-  under; `domain::audit::chains` which chain the next line goes into under a lease, where a chain
-  goes on from, which lines of a batch had landed, and the entries that open, close and resume a
-  chain; `domain::audit::refusals` the refusals counted rather than written and the share of the
-  channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a chain to hold;
-  `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its line and the port
-  `CheckpointSource`; `domain::audit::check` the check of a record against its checkpoints,
-  `Check`, with the port `CheckpointKey` its signatures are checked through. `audit_log` is the
-  writer that runs them: its thread, its channel and the signing thread, deciding none of the rules
-  itself. An act a restore repeats by its entry — a
+  `domain::audit::store` the store's port `AuditStore` and the limits a store of files rotates by;
+  `domain::audit::line` the line an entry is written as, its hash, and how a line names the lease
+  its decision was taken under; `domain::audit::chains` which chain the next line goes into under a
+  lease, where a chain goes on from, which lines of a batch had landed, and the entries that open,
+  close and resume a chain; `domain::audit::refusals` the refusals counted rather than written and
+  the share of the channel they may take; `domain::audit::walk` what `verify` and `ChainWalk` find a
+  chain to hold; `domain::audit::checkpoint` a checkpoint's entry, its digest, the reading of its
+  line and the port `CheckpointSource`; `domain::audit::check` the check of a record against its
+  checkpoints, `Check`, with the port `CheckpointKey` its signatures are checked through.
+  `audit_log` is the writer that runs them: its thread, its channel and the signing thread, deciding
+  none of the rules itself. An act a restore repeats by its entry — a
   revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a place in the
   writer's channel first, an `domain::audit::Permit`, and writes the entry into it once it has run.
   On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take

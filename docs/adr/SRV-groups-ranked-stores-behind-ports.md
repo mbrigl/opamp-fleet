@@ -109,7 +109,7 @@ and its persist path in `ownership`.
 
 A separate crate for the Operator plane was weighed against
 [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md). No release, operation or build
-needs it apart: both planes ship in one binary and one image.
+needs it apart: each program of the Server, and its image, carries both planes.
 
 ### The storage behind the core's ports
 
@@ -143,7 +143,8 @@ instant it is handed.
 The human chose, on 2026-12-19:
 
 - the ports and the rules of the audit record move into the core, and the threads stay adapters;
-- every group but `stores` itself names no adapter, so that only the crate root chooses one.
+- every group but `stores` itself names no adapter, so that only the crate root chooses one;
+- both are one ADR, since both gaps are the same rule.
 
 ## Decision
 
@@ -177,7 +178,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
      of the table in clause 1, as the group's interface.
    - Code outside a group may name the root, those modules, and what they declare public.
    - Code outside a group must not name anything below them. A module that one of them declares in
-     turn, such as a file of the PostgreSQL or the filesystem adapter, is private to the group.
+     turn, such as a file of the filesystem adapter, is private to the group.
    - A group's modules may name each other.
 
 3. **A group must name only the groups ranked below it.**
@@ -317,6 +318,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
 - the configuration's file format and its keys
   ([SRV-configuration-toml-and-environment](SRV-configuration-toml-and-environment.md));
 - the structure of the other crates;
+- compiling an adapter out of a build by a Cargo feature;
 - the shape of `AuditStore`, among them its file-shaped `rotate` and `current_bytes`;
 - the Client's audit record in `fleet-agent`;
 - what [SEC-audit-records-chained](SEC-audit-records-chained.md) decides the record holds.
@@ -478,7 +480,9 @@ only lower ranks, with the storage adapters named by the crate root alone.
 - Positive: the planes and `listeners` work over every backend by a test, not by habit; a use case
   cannot bind to PostgreSQL by accident.
 - Positive: a new backend finds every port it implements in `domain`, the audit record's
-  included, and changes no group but `stores`.
+  included. A backend on a database or an object store goes into `fleet-server-ha` and changes no
+  group of `fleet-server`.
+- Positive: `stores` holds adapters alone.
 - Positive: the audit's rules are tested without a store, and the filesystem and the PostgreSQL
   store are held to the same functions.
 - Negative / trade-offs: `serde_json` and the formatting of `time` widen what the core may name.

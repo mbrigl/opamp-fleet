@@ -43,9 +43,6 @@ What was not:
 The specification spoke of one Server that offers both kinds of store. It wins over an ADR, so the
 human restated it first, on 2026-12-19 (*Strategy*, G-19).
 
-Every clause of an ADR that speaks of a Server or an instance on PostgreSQL or S3 binds `server-ha`,
-whichever ADR holds it.
-
 The human chose on 2026-12-19:
 
 - high availability stays in this project, in a crate of its own;
@@ -110,8 +107,8 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - `server` keeps its name, its image `opamp-fleet-server` and its SBOM.
    - `server-ha` is released for the same targets, in an image of its own,
      `ghcr.io/mbrigl/opamp-fleet-server-ha`. The program is `/usr/local/bin/server-ha` there.
-   - One Containerfile builds both images, a target for each. They differ in nothing but the
-     program.
+   - One Containerfile builds both images, a target for each. What they differ in is fixed
+     ([OPS-releases-glibc-floor-installers §13](OPS-releases-glibc-floor-installers.md)).
    - `server-ha` has an SBOM for each target, `server-ha_<version>_linux_<arch>.cdx.json`.
    - Its image has an attestation of its own, and is tagged only after it verifies.
    - `fleet-server-ha` declares the feature `post-quantum` as `fleet-server` does. Its release
@@ -130,6 +127,9 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - Where that would expose an invariant of `fleet`, a feature that only tests turn on exposes the
      item. No release build has that feature.
    - The scripts and CI jobs that run the suites of a shared store run them in the new crate.
+
+10. **A clause on a shared store binds `server-ha`.** Every accepted clause that speaks of a Server
+    or an instance on PostgreSQL or S3 binds `server-ha`, whichever ADR holds it.
 
 **Out of scope:**
 
@@ -165,9 +165,12 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - **Ownership behind a port, at once.** The core would know no shared store at all. It rebuilds
   `ownership`, `session`, `rollout`, `placement` and `views`, the code where a mistake loses an
   Agent. The human chose the smaller cut. This decision leaves the larger one open.
-- **A supersession of each ADR whose clauses change.** Eight successors would have restated well
-  over a hundred clauses to change about twenty. The human took a clause that narrowed and extended
-  them instead, until the normalization of 2026-12-20 wrote it into them.
+- **A supersession of each ADR whose clauses change.** It is the one way the rule gives for a
+  change
+  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+  Eight successors would have restated well over a hundred clauses to change about twenty. The human
+  accepted a departure from the rule: a clause here narrowed and extended them, until the
+  normalization of 2026-12-20 wrote it into them.
 - **Each crate parses its own part of `server.toml`.** The simple Server would not know the keys
   of the shared stores. It could then refuse them only as unknown keys, without the name of the
   program that takes them.

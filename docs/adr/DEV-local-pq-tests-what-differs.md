@@ -66,7 +66,7 @@ Three runs repeat work.
   dependencies of its program only, so a change to a development dependency, to `fleet-tools`, or to
   a document leaves it as it was.
 
-The CI of every pull request keeps running the whole workspace and both release builds on every
+The CI of every pull request keeps running the whole workspace and all release builds on every
 platform a program ships on.
 
 The human decided on 2026-12-09 to take these three, and recorded them as backlog entries before.
@@ -144,7 +144,7 @@ Client and both Server programs.
 10. **Gates.**
     - A tree that `scripts/check-all.sh --changed` passes on stays recorded as green.
     - The `pre-push` hook does not run the checks again on a tree recorded as green.
-    - CI's run of the whole workspace and of both release builds on every pull request is the gate
+    - CI's run of the whole workspace and of all release builds on every pull request is the gate
       before `main`.
 
 11. **No `post-quantum` pass.** The script runs one pass, whose test build carries the feature
@@ -185,7 +185,7 @@ None.
   the build, the lint and the tests of the feature.
 - **The runs as the scope of 2026-12-07 had them,** with the release builds on every run, outside
   the scope. Each repeats work that another run of the same gate does. On `main` the test without a
-  kind runs about 2000 tests a second time, and a push of documents builds both programs in their
+  kind runs about 2000 tests a second time, and a push of documents builds all programs in their
   release profile.
 - **The `post-quantum` pass and the lints per feature set in CI only.** It would halve the local
   test time of a changed crate. The human rejected it on 2026-12-09: the local gate stays full.
@@ -202,7 +202,7 @@ None.
   refuses.
 - **The release builds scoped by the affected crates of clause 5.** Development dependencies would
   count, and `fleet-server` and `fleet-agent` test against each other, so nearly every change to
-  one would build both programs. A development dependency never enters a release build.
+  one would build all programs. A development dependency never enters a release build.
 - **The release builds in CI only.** The human keeps the local gate full. A release build that
   fails only in CI, after a push, is what the local build is there to catch for a changed program.
 - **The local run of the whole workspace,** as the gate ran before 2026-12-07. It finds every
@@ -243,8 +243,8 @@ None.
 - Positive: a non-structural test that reads the tree runs once per run.
 - Positive: every test runs once, in the one test build, locally and in CI.
 - Positive: a push of documents, of scripts outside clause 3, or of `fleet-tools` alone builds
-  neither program in its release profile.
-- Positive: CI still runs the whole workspace and both release builds, so
+  no program in its release profile.
+- Positive: CI still runs the whole workspace and all release builds, so
   [SEC-post-quantum-hybrid §29](SEC-post-quantum-hybrid.md) still holds.
 - Negative: `scripts/check-release-build.sh` needs the changed paths and the dependency graph, which
   only `scripts/check-rust.sh` read before. The two share a library for them, so a change to it

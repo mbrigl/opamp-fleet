@@ -317,7 +317,7 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
        record they rewrite.
      - That entry can name any chain and any of its entries as the last removed. They can then
        delete that chain's entries up to it, younger ones included.
-     - `server audit-verify` accepts the link, because it cannot tell the age of what is gone.
+     - `server-ha audit-verify` accepts the link, because it cannot tell the age of what is gone.
      - It takes links and a carried predecessor only from an `audit.pruned` in a chain whose own
        walk holds. An `audit.pruned` in a chain that fails vouches for nothing.
      - The checkpoints of clauses 10 to 14 detect the cut. Without them, a record that holds shows
@@ -443,9 +443,9 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
     label, its public half as PEM, and the SHA-256 the checkpoints carry in `key`. The operator
     keeps the PEM where the Server cannot rewrite it. A verifier checks against it.
 
-13. **`server audit-verify` checks every chain against the checkpoints.** With `--audit-key <file
-    holding the public key as PEM>`, over the files and with `--config` alike, the command checks
-    the following besides the checks of clause 8:
+13. **`audit-verify` checks every chain against the checkpoints.** With `--audit-key <file holding
+    the public key as PEM>`, over the files and, in `server-ha`, with `--config` alike, the command
+    checks the following besides the checks of clause 8:
     - Only a signed removal counts.
       - The command honours an `audit.rotated` or `audit.pruned` entry only where a later
         checkpoint that verifies names a head of its chain at or after it. The store must still hold

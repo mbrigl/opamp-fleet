@@ -118,8 +118,8 @@ approved certificate with its decision.
      ([SRV-ha-server-own-crate §5](SRV-ha-server-own-crate.md)).
    - `data_dir` (default `fleet-data`) is where the Server keeps what it keeps on its own disk.
      - With `"fs"` it holds every record, the audit record among them.
-     - With `"postgres"` and the filesystem blob store it holds the blobs alone. The audit record
-       is then in the database (clause 12).
+     - With `"postgres"` and the filesystem blob store it holds the blobs, beside them
+       `server.lock`, and no record. The audit record is then in the database (clause 12).
      - Its layout is fixed
        ([PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md)).
    - With `"postgres"` and `[blobs] store = "s3"` the Server keeps nothing on its own disk.
@@ -137,7 +137,7 @@ approved certificate with its decision.
      - Built for Windows, the Server sets no ACL, so `data_dir` keeps the access its parent
        directory hands down. The operator restricts it to the Server's account there, as no
        installer exists for the Server on Windows.
-   - The Server writes every file through a temporary file and a rename. `server.lock` alone is
+   - The Server writes every file through a temporary file and a rename. `server.lock` is
      created in place ([SRV-one-server-per-data-dir §1](SRV-one-server-per-data-dir.md)).
    - Where a record answers a security decision, the Server syncs the rename to disk before it
      answers the decision. The register, the revocation list and the audit are such records.

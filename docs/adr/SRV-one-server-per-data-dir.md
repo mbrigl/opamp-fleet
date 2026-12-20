@@ -50,9 +50,9 @@ lock is refused.
      crash too.
    - The file stays. Its presence means nothing, only the lock does.
    - It has mode `0600`, as every file of `data_dir`, and holds nothing.
-   - It is created in place, the one exception of
-     [SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md). A temporary file and a
-     rename would lock a file that another process replaces.
+   - It is created in place
+     ([SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md)). A temporary file and
+     a rename would lock a file that another process replaces.
 
 2. **`server.lock` joins the layout of `data_dir`.**
    - The table of [PKG-versions-high-water-mark-floor §23](PKG-versions-high-water-mark-floor.md)
@@ -162,6 +162,8 @@ These tests carry `Verifies: SRV-one-server-per-data-dir`:
   `the_copies_into_a_shared_store_fail_beside_a_running_server`;
 - `crates/fleet-server-ha/tests/stateless_instance.rs`:
   `a_server_on_postgresql_locks_the_data_dir_of_its_blobs`;
+- `crates/fleet-server-ha/src/stores/postgres/import.rs`:
+  `a_copy_that_fails_leaves_the_database_without_the_servers_tables`;
 - `crates/fleet-server/src/stores/fs/lock.rs`: `a_writer_is_alone_and_readers_share`,
   `a_reader_creates_no_lock_file` and `the_lock_file_is_owner_only_and_empty`;
 - `crates/fleet-server/src/stores/fs/mod.rs`:
