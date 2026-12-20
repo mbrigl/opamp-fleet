@@ -592,13 +592,14 @@ an error naming the database, ends every session, refuses every write from then 
 Restart it once the database answers. With the blobs in S3 and no CA key in a file, any number of
 instances share one database.
 
-With `"postgres"` and the filesystem blob store, `data_dir` holds the artifacts (`blobs/`), and an
-`audit/` a Server wrote there before as the archive, and nothing else; the audit record is in the
-database. With `"postgres"` and [`[blobs] store = "s3"`](#blobs) the Server keeps nothing on its
-disk: it creates no data directory, and a `data_dir` in the file or the environment stops the start,
-naming the key. A record of the filesystem store found there —
-`agents/`, `configurations/`, `revocations.json` and the rest — stops the start, naming it and
-`server migrate-to-postgres`. A backup takes the database and `data_dir` together.
+With `"postgres"` and the filesystem blob store, `data_dir` holds the artifacts (`blobs/`), the file
+of [its lock](#one-server-per-data-directory) (`server.lock`), and an `audit/` a Server wrote there
+before as the archive, and nothing else; the audit record is in the database. With `"postgres"` and
+[`[blobs] store = "s3"`](#blobs) the Server keeps nothing on its disk: it creates no data directory,
+and a `data_dir` in the file or the environment stops the start, naming the key. A record of the
+filesystem store found there — `agents/`, `configurations/`, `revocations.json` and the rest — stops
+the start, naming it and `server migrate-to-postgres`. A backup takes the database and `data_dir`
+together.
 
 ### `[tls]`
 
@@ -805,8 +806,9 @@ endpoint = "wss://fleet.example:4320/v1/opamp"
 ## Where the Server keeps its state
 
 Everything the Server knows survives a restart under one directory, `data_dir`, in a fixed layout —
-or, with [`[database]`](#database) `store = "postgres"`, in the database, with only `blobs/`, and
-an archived `audit/`, left under `data_dir`. With the filesystem store the layout is:
+or, with [`[database]`](#database) `store = "postgres"`, in the database, with only `blobs/`,
+`server.lock`, and an archived `audit/`, left under `data_dir`. With the filesystem store the
+layout is:
 
 | Path | One file per | Holds |
 |---|---|---|
@@ -823,6 +825,7 @@ an archived `audit/`, left under `data_dir`. With the filesystem store the layou
 | `enrolment-tokens.json` | — | The enrolment tokens: each one's id, the SHA-256 of its secret and never the secret, its subject values, its end, `max_hosts` and the keys it filed |
 | `package-floors.json` | — | The floor the operator signed for each Agent type, with its signature |
 | `audit/audit-<first seq>.jsonl` | audit file | The audit record |
+| `server.lock` | — | Nothing: the file the running Server [locks](#one-server-per-data-directory), no record |
 
 `<issuer>` is the first 16 hex characters of the SHA-256 of the issuer's DER-encoded name, and
 `<serial>` the certificate's serial in lowercase hex. A Host whose name holds a character outside
@@ -844,6 +847,35 @@ letters, digits, `.`, `_` and `-` has it written as `%XX` in its file name.
   only listed — and an artifact no Package entry names is deleted then.
 - **Backup** is a copy of `data_dir` taken while the Server is stopped; restoring it is putting the
   copy back. A copy taken while it runs may hold an Agent record or an audit line mid-write.
+  `server.lock` may be in the copy or not; it makes no difference.
+
+### One Server per data directory
+
+A Server locks `data_dir` for as long as it runs. A second one on the same directory, with another
+configuration, in another container or on another host that mounts it, fails its start, naming the
+directory, and changes nothing there. Two Servers on one directory would undo each other's
+revocations and break the audit record.
+
+- **Stop the old Server before you start the new one**, in an update too: an orchestrator that
+  starts the new container first sees it fail until the old one has ended. The second Server does
+  not wait for the lock; the service manager starts it again.
+- **The lock ends with the process**, after a crash too. `server.lock` stays, and means nothing
+  while no process holds it: there is nothing to clean up before a start. Never delete it while a
+  Server runs: the next one would make and lock a new file, and both would run.
+- **The offline commands take it too.** `server migrate` and `server migrate-to-postgres` fail when
+  another process holds the directory they write into, and `server migrate-to-postgres --from` and
+  `server blobs-to-s3` fail while a Server runs on the one they read. `server audit-verify` takes no
+  lock and reads the record of a running Server.
+- **The filesystem has to support locks.** Where it answers with an error, the Server does not
+  start, and no key turns the lock off. The failed start may leave a `server.lock`, which the
+  commands that read the directory cannot lock either: with no Server running, delete the file,
+  then copy the directory to a filesystem with locks.
+- **On NFS**, Linux carries the lock to the server, so two hosts see each other's. Mounted with
+  `nolock`, `local_lock=flock` or `local_lock=all` they do not, and nothing stops a second Server on
+  another host.
+- **Going back to 0.8.14 or earlier**: stop the Server and delete `server.lock` first. Those
+  releases refuse it as a file outside the layout. They take no lock either, so during the first
+  update to this release make sure that the old Server has ended.
 
 ## Moving the records into PostgreSQL
 
@@ -856,7 +888,8 @@ server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
 ```
 
 - It refuses a database that holds any of the Server's tables, and a `--data-dir` that is not
-  empty, and checks the database before it creates anything.
+  empty, and checks the database before it creates anything. A `--data-dir` that holds
+  `server.lock` alone counts as empty.
 - With an S3 bucket in [`[blobs]`](#blobs) it takes no `--data-dir`, as a Server on PostgreSQL and
   S3 keeps nothing on its disk, and refuses one, naming the flag:
 
@@ -887,7 +920,7 @@ server migrate-to-postgres --from /var/lib/opamp-fleet/fleet-data \
   [the audit record](#the-audit-record)).
 - It copies rather than moves: the old `data_dir` stays as the backup. It prints what it copied,
   and exits non-zero when it could not copy all of it, leaving the database without the Server's
-  tables and the new `data_dir` empty.
+  tables and the new `data_dir` empty but for `server.lock`: run it again on the same directory.
 
 Then set `data_dir` to the new directory and `[database] store = "postgres"`, and start the
 Server. With S3 there is no new `data_dir`: the `server.toml` the copy reads names none, as a
@@ -1551,7 +1584,7 @@ a 0.5 fleet, Clients included, is [Upgrading from 0.5](upgrade.md#from-05).
 1. **Stop the Server.** The migration copies files; a Server still writing them would be copied
    half-way. The older Server takes no lock the migration could test, so this step is yours.
 2. **Run the migration**, naming the two old directories and a new, empty one — it refuses a
-   `data_dir` that is not empty:
+   `data_dir` that is not empty, or that another process [holds](#one-server-per-data-directory):
 
    ```text
    $ server migrate --config-dir /var/lib/opamp-fleet-server/configs \
@@ -1586,7 +1619,7 @@ a 0.5 fleet, Clients included, is [Upgrading from 0.5](upgrade.md#from-05).
 
    When it is done it opens the new directory as the Server will. It exits non-zero when it could
    not carry trust data or the new directory would not open — then empty the new directory, fix
-   what it named, and run it again.
+   what it named, and run it again. Its `server.lock` may stay.
 3. **Edit `server.toml`**: remove `config_dir` and `packages_dir`, and set
    `data_dir = "/var/lib/opamp-fleet-server/data"`.
 4. **Start the Server**, put each listed Configuration into its Deployment, sign any entry named

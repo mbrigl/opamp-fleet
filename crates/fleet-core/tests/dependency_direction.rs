@@ -342,6 +342,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("stores::fs::enrolment", Adapter),
             ("stores::fs::enrolment_token", Adapter),
             ("stores::fs::floors", Adapter),
+            ("stores::fs::lock", Adapter),
             ("stores::fs::packages", Adapter),
             ("stores::fs::revocation", Adapter),
             ("listeners::listen", Adapter),

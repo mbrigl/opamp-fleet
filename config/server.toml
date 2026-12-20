@@ -74,7 +74,11 @@ drain_secs = 20
 #   bootstrap/<issuer>-<serial>.json      a bootstrap certificate the Server issued, and its
 #                                         PKCS#12 file beside it as .p12
 #   enrolment.json                        the enrolment window and its pending requests
+#   enrolment-tokens.json                 the enrolment tokens, by the hashes of their secrets
+#   package-floors.json                   the floor the operator signed for each Agent type
 #   audit/audit-<first seq>.jsonl         the audit record
+#   server.lock                           empty: the running Server locks it, so that no second one
+#                                         uses the directory; never delete it while a Server runs
 #
 # Back it up as one directory, with the Server stopped. A Server before 0.5.5 kept its state under
 # config_dir and packages_dir instead; those keys stop this Server at startup, and
@@ -193,12 +197,12 @@ max_package_size_bytes = 1073741824
 # secret_access_key_file = "/run/secrets/s3-secret-access-key"
 
 # Where the records are kept. Optional; the default, "fs", keeps one file per record under data_dir
-# as listed above. "postgres" keeps them in one PostgreSQL database instead; data_dir then holds the
-# audit record and, with the filesystem blob store, the artifacts, and nothing else. The Server
-# creates no database and no role: the role needs the right to create tables, and the Server applies
-# its own schema at startup. Each instance holds a lease in it while it serves; several share one
-# database when their blobs are in S3 and no CA key is a file, and otherwise one is alone on it.
-# The connection is TLS 1.3 with the database's
+# as listed above. "postgres" keeps them in one PostgreSQL database instead; data_dir then holds,
+# with the filesystem blob store, the artifacts, server.lock and the archive of an audit record kept
+# in files before, and nothing else. The Server creates no database and no role: the role needs the
+# right to create tables, and the Server applies its own schema at startup. Each instance holds a
+# lease in it while it serves; several share one database when their blobs are in S3 and no CA key
+# is a file, and otherwise one is alone on it. The connection is TLS 1.3 with the database's
 # certificate and host name verified, against the public roots or ca_file; tls = false is accepted
 # for host = "127.0.0.1" or "::1" alone. The password comes from password_file, readable by its
 # owner and at most its group; no PG* variable changes the connection. An existing data_dir is copied
