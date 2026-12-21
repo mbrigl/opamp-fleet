@@ -876,10 +876,14 @@
         }
         for (const p of a.packages || []) {
           const cls = p.status === "Installed" ? "green"
-            : p.status === "InstallFailed" ? "red"
-            : "amber"; // Downloading / Installing / InstallPending
+            : p.status === "InstallFailed" || p.status === "UninstallFailed" ? "red"
+            : "amber"; // Downloading / Installing / InstallPending / Uninstalling
           let label = `pkg: ${esc(p.name)}${p.version ? " " + esc(p.version) : ""}`;
-          let title = p.status === "InstallFailed" && p.error ? esc(p.error) : esc(p.status);
+          // An uninstall reads apart from an install at a glance, not only on hover.
+          if (p.status === "Uninstalling") label += " ⌫ uninstalling";
+          if (p.status === "UninstallFailed") label += " ⌫ uninstall failed";
+          let title = (p.status === "InstallFailed" || p.status === "UninstallFailed") && p.error
+            ? `${esc(p.status)}: ${esc(p.error)}` : esc(p.status);
           // A download of a few hundred megabytes takes minutes: show it moving rather than
           // leaving the operator to guess whether it is progressing or wedged.
           if (p.status === "Downloading") {

@@ -909,6 +909,8 @@ pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64) -> ServerToA
         capabilities,
         command: Some(hivevm_opamp::proto::ServerToAgentCommand {
             r#type: hivevm_opamp::proto::CommandType::Restart as i32,
+            // No identifier yet: the Server asks for no command status (opamp-spec v0.21.0).
+            command_id: Vec::new(),
         }),
         ..Default::default()
     }

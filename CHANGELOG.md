@@ -17,6 +17,16 @@ carries a date once its tag exists.
 
 ## [0.8.16]
 
+### Changed
+
+- **The fleet speaks OpAMP `v0.21.0`**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)). The
+  Server and the Client move from `opamp-spec` `v0.20.0`; nothing on the wire changes for a fleet
+  of this release, since neither end declares the new bits yet. The Server now shows a package
+  another agent reports as `Uninstalling` or `UninstallFailed`, with the version it still has and
+  the reason, where it showed `Unknown`. **What to do:** nothing; upgrade the Server and the Clients
+  in any order.
+
 ### Fixed
 
 - **`server audit-verify` reads a record again before it reports a break**

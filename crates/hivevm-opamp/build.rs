@@ -8,7 +8,7 @@
 /// upstream's relocation of the files (`proto/` to `proto/opamp/v1/`, adopted with `v0.19.0`) a
 /// change to this file alone — docs/CONFORMANCE.md requires it stay that way. It is also what
 /// `hivevm_opamp::BASELINE` reports, and the crate's own version is checked against it.
-const BASELINE: &str = "v0.20.0";
+const BASELINE: &str = "v0.21.0";
 
 fn main() {
     println!("cargo:rustc-env=OPAMP_BASELINE={BASELINE}");

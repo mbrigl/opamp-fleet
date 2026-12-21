@@ -1629,6 +1629,7 @@ mod tests {
         let command_with_config = ServerToAgent {
             command: Some(hivevm_opamp::proto::ServerToAgentCommand {
                 r#type: hivevm_opamp::proto::CommandType::Restart as i32,
+                ..Default::default()
             }),
             remote_config: Some(remote_config(b"x: 1\n", b"sneaky")),
             ..Default::default()
@@ -1640,6 +1641,24 @@ mod tests {
             supervised.take_pending_apply().is_none(),
             "the piggybacked config is ignored"
         );
+
+        // opamp-spec v0.21.0: a command may carry an identifier. Until the Client reports command
+        // status, it neither declares that it does nor sends one, and restarts as before.
+        let identified = ServerToAgent {
+            command: Some(hivevm_opamp::proto::ServerToAgentCommand {
+                r#type: hivevm_opamp::proto::CommandType::Restart as i32,
+                command_id: b"an-identifier".to_vec(),
+            }),
+            ..Default::default()
+        };
+        supervised.handle(&identified);
+        assert!(supervised.take_pending_restart());
+        let report = supervised.next_report();
+        assert_eq!(
+            report.capabilities & AgentCapabilities::ReportsCommandStatus as u64,
+            0
+        );
+        assert!(report.command_status.is_none());
 
         // The self-Agent never declares the capability and ignores the command.
         let mut this = make_agent(&dir.path().join("self"));

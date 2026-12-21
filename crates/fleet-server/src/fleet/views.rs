@@ -564,9 +564,10 @@ pub struct PackageStatusView {
     pub name: String,
     /// The version the Agent has installed; empty if it has none.
     pub version: String,
-    /// `Downloading`, `Installing`, `Installed`, `InstallPending`, or `InstallFailed`.
+    /// `Downloading`, `Installing`, `Installed`, `InstallPending`, `InstallFailed`,
+    /// `Uninstalling`, or `UninstallFailed`.
     pub status: String,
-    /// The failure reason when `status` is `InstallFailed`.
+    /// The failure reason when `status` is `InstallFailed` or `UninstallFailed`.
     pub error: String,
     /// How far the artifact download has got, as a percentage. Present only while `Downloading`,
     /// and only when the download source stated a size.
