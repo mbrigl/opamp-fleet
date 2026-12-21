@@ -613,6 +613,13 @@ impl Engine {
         let Some(agent) = self.agents.get_mut(index) else {
             return;
         };
+        // An uninstall began while it downloaded: nothing is installed
+        // (PKG-uninstall-on-explicit-removal §12).
+        if !agent.state.awaits_package() {
+            self.self_update.discard(&staged);
+            info!(index, "a download an uninstall withdrew installs nothing");
+            return;
+        }
         // The bytes are in: the status moves from Downloading to Installing.
         agent.state.package_downloaded();
         let error = match &agent.commands {

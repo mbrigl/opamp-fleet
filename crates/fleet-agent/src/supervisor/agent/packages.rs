@@ -256,6 +256,12 @@ impl AgentState {
         self.protocol.package_status_changed();
     }
 
+    /// Whether this Agent still waits for a package it was offered: an uninstall that began
+    /// meanwhile withdrew it.
+    pub fn awaits_package(&self) -> bool {
+        self.local.installing.is_some()
+    }
+
     /// The artifact is downloaded and verified; what follows is the Supervisor applying it, which
     /// the Baseline reports as `Installing` rather than `Downloading`.
     pub fn package_downloaded(&mut self) {
@@ -352,6 +358,12 @@ impl AgentState {
     /// refusal is a report, not a loop.
     pub fn package_applied(&mut self, hash: Vec<u8>, result: Result<String, String>) {
         let local = &mut self.local;
+        // What the process adapter applied before an uninstall, or withdrew for it, is deleted by
+        // it: its outcome is the uninstall's (PKG-uninstall-on-explicit-removal §12).
+        if local.uninstalling {
+            info!(supervisor = %local.instance_name, "an install the uninstall overtakes ends with it");
+            return;
+        }
         // Keep the name the outcome is about: `installing` is cleared here, and a failure leaves
         // no installed record to fall back on, but the status still has to name its package.
         if let Some(name) = local.installing.as_ref().map(|d| d.name.clone()) {
@@ -410,6 +422,25 @@ impl AgentState {
             return;
         }
         local.uninstalling = false;
+        // A Package offered again while the uninstall ran ends it
+        // (PKG-put-back-ends-pinned-removal): its install reports, and installs over what is left.
+        if local.installing.is_some() {
+            local.uninstall_error.clear();
+            match result {
+                Ok(()) => {
+                    info!(supervisor = %local.instance_name, "package uninstalled; the package offered again installs");
+                    local.installed_package = None;
+                    if let Err(e) = self.storage.forget_package() {
+                        warn!(error = %e, "cannot drop the installed package record");
+                    }
+                }
+                Err(error) => {
+                    warn!(supervisor = %local.instance_name, error = %error, "package uninstall failed; the package offered again installs over it");
+                }
+            }
+            self.protocol.package_status_changed();
+            return;
+        }
         match result {
             Ok(()) => {
                 info!(supervisor = %local.instance_name, "package uninstalled");
@@ -506,7 +537,8 @@ impl Local {
             .filter(|_| self.installing.is_none() && self.package_error.is_empty());
         // An uninstall reports neither an offered version nor an offered hash
         // (PKG-uninstall-on-explicit-removal §11 and §13).
-        if self.uninstalling || !self.uninstall_error.is_empty() {
+        // A Package offered again while the uninstall runs is reported as its install is.
+        if self.installing.is_none() && (self.uninstalling || !self.uninstall_error.is_empty()) {
             let (status, error_message) = if self.uninstalling {
                 (PackageStatusEnum::Uninstalling, String::new())
             } else {
@@ -841,7 +873,9 @@ impl Local {
         {
             return true;
         }
-        if self.installed_package.is_none() {
+        // A package still on its way is uninstalled too: what the process adapter has of it by
+        // then goes, and a download that ends later installs nothing.
+        if self.installed_package.is_none() && self.installing.is_none() {
             return false;
         }
         info!(supervisor = %self.instance_name, "offered a set without its package; uninstalling it");

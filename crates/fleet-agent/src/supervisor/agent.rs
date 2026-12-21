@@ -4416,6 +4416,82 @@ mod tests {
         assert!(downloads, "the package installs again: {why}");
     }
 
+    /// A set without the package offered while its first install is on its way uninstalls it
+    /// too: the download installs nothing, an install the process adapter finished first ends
+    /// with the uninstall, and only the deletion echoes the aggregate
+    /// (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_removal_offered_during_the_first_install_uninstalls_it() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
+        let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"r1", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some());
+        let _ = agent.next_report();
+
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        assert!(!agent.awaits_package(), "the download installs nothing");
+        let (package, echoed) = package_reported(&mut agent);
+        assert_eq!(
+            package.expect("uninstalling").status,
+            PackageStatusEnum::Uninstalling as i32
+        );
+        assert_ne!(echoed, b"agg-2", "nothing is echoed before the deletion");
+
+        agent.package_applied(b"r1".to_vec(), Ok("0.111.0".to_string()));
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert!(package.is_none(), "the package is omitted: {package:?}");
+        assert_eq!(echoed, b"agg-2");
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert!(
+            package.is_none(),
+            "nothing is recorded installed: {package:?}"
+        );
+    }
+
+    /// A Package offered again while the uninstall runs ends it: the outcome of the deletion,
+    /// failed or not, reports nothing of its own, and the offer installs as it would
+    /// (PKG-put-back-ends-pinned-removal).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_package_offered_again_during_the_uninstall_installs_and_ends_it() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"r2", b"agg-3")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "the offer is fetched");
+        let (package, _) = package_reported(&mut agent);
+        let package = package.expect("the offered package");
+        assert_ne!(package.status, PackageStatusEnum::Uninstalling as i32);
+        assert_eq!(package.server_offered_version, "0.112.0");
+
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let (package, _) = package_reported(&mut agent);
+        let package = package.expect("the offered package");
+        assert_ne!(package.status, PackageStatusEnum::UninstallFailed as i32);
+        assert_eq!(package.server_offered_version, "0.112.0");
+
+        agent.package_downloaded();
+        agent.package_applied(b"r2".to_vec(), Ok("0.112.0".to_string()));
+        let (package, echoed) = package_reported(&mut agent);
+        let package = package.expect("the installed package");
+        assert_eq!(package.status, PackageStatusEnum::Installed as i32);
+        assert_eq!(package.agent_has_version, "0.112.0");
+        assert_eq!(echoed, b"agg-3");
+    }
+
     /// A failed uninstall a reap at the next start deletes after all ends: the package is
     /// omitted, and stays so across a further restart (PKG-uninstall-on-explicit-removal §13).
     /// Verifies: PKG-uninstall-on-explicit-removal

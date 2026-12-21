@@ -33,24 +33,17 @@ pub(crate) fn fill_tombstone(
     platform::fill(root, supervisor, items)
 }
 
-/// The name a tombstone is filled under, for its tombstone name `tomb`: the same nonce under
-/// [`crate::config::BURYING`].
-pub(crate) fn burying_name(tomb: &str) -> String {
-    format!(
-        "{}{}",
-        crate::config::BURYING,
-        &tomb[crate::config::TOMBSTONE.len()..]
-    )
-}
-
-/// The tombstone name of a tombstone filled under `burying`, which [`crate::config::burying_of`]
-/// holds for.
-pub(crate) fn tombstone_of_burying(burying: &str) -> String {
-    format!(
-        "{}{}",
-        crate::config::TOMBSTONE,
-        &burying[crate::config::BURYING.len()..]
-    )
+/// Whether the Supervisor directory `supervisor_dir` holds no program and no `data` root: what an
+/// uninstall that ended leaves. An entry that cannot be read counts as held.
+pub(crate) fn uninstalled(supervisor_dir: &Path) -> bool {
+    let data = supervisor_dir.join(crate::supervisor::host::DATA_DIR);
+    let data_gone =
+        matches!(std::fs::symlink_metadata(data), Err(e) if e.kind() == io::ErrorKind::NotFound);
+    let program_gone = match std::fs::read_dir(supervisor_dir.join("program")) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(e) => e.kind() == io::ErrorKind::NotFound,
+    };
+    data_gone && program_gone
 }
 
 #[cfg(unix)]
@@ -74,8 +67,8 @@ mod platform {
     ) -> io::Result<PathBuf> {
         let root_fd = handle::open_beneath(root, root, at::DIRECTORY, None, handle::own())?;
         let (tomb, burying) = loop {
-            let tomb = crate::config::tombstone_name(supervisor);
-            let burying = super::burying_name(&tomb);
+            let tomb = crate::reconfigure::tombstone_name(supervisor);
+            let burying = crate::reconfigure::burying_name(&tomb);
             let taken = |name: &str| -> io::Result<bool> {
                 match at::lstat(root_fd.as_raw_fd(), &CString::new(name)?) {
                     Ok(_) => Ok(true),
@@ -135,8 +128,8 @@ mod platform {
     use std::io;
     use std::path::{Path, PathBuf};
 
-    /// Fills the tombstone by plain paths; a Supervisor directory that is a link, or resolves
-    /// outside `root`, is refused.
+    /// Fills the tombstone by plain paths; a Supervisor directory that is a link, resolves
+    /// outside `root`, or cannot be resolved, is refused.
     pub(super) fn fill(
         root: &Path,
         supervisor: &str,
@@ -149,17 +142,15 @@ mod platform {
                 "the supervisor's directory is a link",
             ));
         }
-        if let (Ok(root), Ok(resolved)) = (root.canonicalize(), dir.canonicalize()) {
-            if !resolved.starts_with(root) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "the resolved path is outside the supervisors directory",
-                ));
-            }
+        if !dir.canonicalize()?.starts_with(root.canonicalize()?) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the resolved path is outside the supervisors directory",
+            ));
         }
         let (tomb, burying) = loop {
-            let tomb = crate::config::tombstone_name(supervisor);
-            let burying = super::burying_name(&tomb);
+            let tomb = crate::reconfigure::tombstone_name(supervisor);
+            let burying = crate::reconfigure::burying_name(&tomb);
             if std::fs::symlink_metadata(root.join(&tomb)).is_ok()
                 || std::fs::symlink_metadata(root.join(&burying)).is_ok()
             {
@@ -183,5 +174,108 @@ mod platform {
         });
         std::fs::rename(root.join(&burying), root.join(&tomb))?;
         moved.map(|()| root.join(tomb))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Supervisor directory beneath a fresh root, holding `program/agent` and `data/state`.
+    fn supervisor() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervisor = dir.path().join("supervisors").join("otel");
+        std::fs::create_dir_all(supervisor.join("program")).expect("program/");
+        std::fs::write(supervisor.join("program").join("agent"), b"agent").expect("agent");
+        std::fs::create_dir_all(supervisor.join("data").join("state")).expect("data/");
+        (dir, supervisor)
+    }
+
+    fn beside(supervisor: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(supervisor.parent().expect("root"))
+            .expect("root")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The fill ends under a tombstone name, holding what was moved, with no name it was
+    /// filled under left; what does not exist is passed over (PKG-uninstall-on-explicit-removal
+    /// §9).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_filled_tombstone_carries_its_tombstone_name_and_what_moved() {
+        let (_dir, supervisor) = supervisor();
+        let items = [
+            (supervisor.join("program").join("agent"), "program"),
+            (
+                supervisor.join("program").join("agent.rollback"),
+                "previous",
+            ),
+            (supervisor.join("data"), "data"),
+        ];
+        let tomb = fill_tombstone(&supervisor, &items).expect("filled");
+        let name = tomb.file_name().and_then(|n| n.to_str()).expect("name");
+        assert_eq!(crate::config::tombstone_of(name), Some("otel"));
+        assert!(tomb.join("program").is_file() && tomb.join("data").join("state").is_dir());
+        assert!(!tomb.join("previous").exists());
+        assert_eq!(
+            beside(&supervisor),
+            vec![name.to_string(), "otel".to_string()]
+        );
+        assert!(uninstalled(&supervisor), "nothing of the package is left");
+    }
+
+    /// A move that fails still names the tombstone, so it is deleted, and answers the failure;
+    /// what it did not move keeps the Supervisor from counting as uninstalled.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_failed_move_names_the_tombstone_and_leaves_the_supervisor_installed() {
+        let (_dir, supervisor) = supervisor();
+        let items = [
+            (supervisor.join("program").join("agent"), "program"),
+            // Two items under one name: the second cannot move onto the first.
+            (supervisor.join("data"), "program"),
+        ];
+        let error = fill_tombstone(&supervisor, &items).expect_err("the second move fails");
+        assert!(error.to_string().contains("cannot move"), "{error}");
+        let names = beside(&supervisor);
+        assert!(
+            names.iter().all(|n| crate::config::burying_of(n).is_none()),
+            "no name it was filled under is left: {names:?}"
+        );
+        assert!(
+            names
+                .iter()
+                .any(|n| crate::config::tombstone_of(n) == Some("otel")),
+            "the tombstone carries its name: {names:?}"
+        );
+        assert!(!uninstalled(&supervisor), "the data is still there");
+    }
+
+    /// The second service accepts the tombstone an uninstall fills, and removes what a process
+    /// account wrote in it (PKG-uninstall-on-explicit-removal §9): the same check of the
+    /// tombstone's name and owner as for a removed Supervisor's.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[cfg(unix)]
+    #[test]
+    fn the_second_service_accepts_an_uninstalls_tombstone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (_dir, supervisor) = supervisor();
+        let state = supervisor.join("data").join("state");
+        std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o2770)).expect("chmod");
+        std::fs::write(state.join("written"), b"x").expect("written");
+        let items = [
+            (supervisor.join("program").join("agent"), "program"),
+            (supervisor.join("data"), "data"),
+        ];
+        let tomb = fill_tombstone(&supervisor, &items).expect("filled");
+        let shared = crate::platform::storage::handle::shared_for_writing(&tomb).expect("shared");
+        assert_eq!(shared, vec![PathBuf::from("data/state")]);
+        // SAFETY: getuid(2) cannot fail and touches no memory.
+        let uid = unsafe { libc::getuid() };
+        crate::supervisor::channel::purge(uid, "otel", &tomb, &shared).expect("accepted");
+        assert!(!tomb.join("data").join("state").join("written").exists());
     }
 }

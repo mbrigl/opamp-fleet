@@ -145,17 +145,22 @@ pub fn build_engine(
     }
     let (event_tx, events) = mpsc::channel(64);
     // A tombstone an uninstall left ends with its reap: the Agent of its Supervisor hears how it
-    // went (PKG-uninstall-on-explicit-removal §9 and §13).
+    // went (PKG-uninstall-on-explicit-removal §9 and §13). A reap that deleted ends a failure only
+    // where the Supervisor holds no program and no data any more: a move that failed left them.
     let names: Vec<String> = config
         .supervisors
         .iter()
         .map(|block| block.name.clone())
         .collect();
     let reaped_tx = event_tx.clone();
+    let root = config.supervisors_root();
     crate::reconfigure::reap_tombstones(
         &config.supervisors_root(),
         Arc::clone(&plugins),
         move |supervisor, result| {
+            if result.is_ok() && !uninstall::uninstalled(&root.join(supervisor)) {
+                return;
+            }
             if let Some(position) = names.iter().position(|name| name == supervisor) {
                 let _ = reaped_tx.try_send((
                     position + SELF_AGENT_OFFSET,

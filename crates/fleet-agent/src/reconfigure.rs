@@ -21,6 +21,7 @@ use crate::config::file::redact_secrets;
 use crate::config::{ClientConfig, SupervisorBlock};
 use crate::engine::Engine;
 use crate::observability::logging::RemoteLevel;
+use crate::platform::storage::remove_tomb;
 use crate::shutdown::Shutdown;
 
 /// Applies an offered Supervisor set end to end and closes the self-Agent's `APPLYING` →
@@ -328,7 +329,40 @@ pub(crate) fn stored_set_holds(
     false
 }
 
-pub(crate) use crate::config::tombstone_name;
+/// A fresh tombstone name for the directory of the Supervisor `supervisor`:
+/// `.purge-<supervisor>-<nonce>`, the nonce in lowercase hexadecimal: the nanoseconds since the
+/// Unix epoch, 16 digits at least, then a counter ([`crate::config::TOMBSTONE_NONCE`]).
+pub(crate) fn tombstone_name(supervisor: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!(
+        "{}{supervisor}-{nanos:016x}{next:x}",
+        crate::config::TOMBSTONE
+    )
+}
+
+/// The name a tombstone is filled under, for its tombstone name `tomb`: the same nonce under
+/// [`crate::config::BURYING`].
+pub(crate) fn burying_name(tomb: &str) -> String {
+    format!(
+        "{}{}",
+        crate::config::BURYING,
+        &tomb[crate::config::TOMBSTONE.len()..]
+    )
+}
+
+/// The tombstone name of a tombstone filled under `burying`, which [`crate::config::burying_of`]
+/// holds for.
+pub(crate) fn tombstone_of_burying(burying: &str) -> String {
+    format!(
+        "{}{}",
+        crate::config::TOMBSTONE,
+        &burying[crate::config::BURYING.len()..]
+    )
+}
 
 /// A removed Supervisor's directory, moved aside to a tombstone beneath the Supervisors' root
 /// before it is purged ([`tombstone_name`]).
@@ -447,7 +481,7 @@ fn finish_burials(root: &Path) {
         {
             continue;
         }
-        let tomb = crate::supervisor::uninstall::tombstone_of_burying(&name);
+        let tomb = tombstone_of_burying(&name);
         if let Err(e) = std::fs::rename(entry.path(), root.join(&tomb)) {
             warn!(path = %entry.path().display(), error = %e, "cannot name the tombstone an uninstall left");
         }
@@ -591,8 +625,6 @@ fn bury(tombs: &[Tomb]) -> Vec<Result<(), String>> {
         })
         .collect()
 }
-
-use crate::platform::storage::remove_tomb;
 
 /// Brings the Supervisors a failed apply had stopped back up from the still-standing old
 /// configuration. A Supervisor that will not start again is a log line — the apply already
@@ -2205,7 +2237,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("supervisors");
         let tomb = tombstone_name("collector");
-        let burying = crate::supervisor::uninstall::burying_name(&tomb);
+        let burying = burying_name(&tomb);
         std::fs::create_dir_all(root.join(&burying).join("data")).expect("being filled");
         assert!(
             tombstones(&root).is_empty(),
@@ -2240,7 +2272,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("supervisors");
         let tomb = tombstone_name("collector");
-        let burying = crate::supervisor::uninstall::burying_name(&tomb);
+        let burying = burying_name(&tomb);
         std::fs::create_dir_all(root.join(&burying).join("data").join("state")).expect("left");
         std::fs::create_dir_all(root.join("collector")).expect("the supervisor's directory");
         let (heard_tx, mut heard) = tokio::sync::mpsc::unbounded_channel();
