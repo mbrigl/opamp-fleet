@@ -1061,6 +1061,21 @@ impl Engine {
             agent.state.restart_handed(handed);
             agent.owes_report = true;
         }
+        // An uninstall goes to the process adapter too; one that cannot be handed over has failed
+        // (PKG-uninstall-on-explicit-removal §13).
+        if handled.package_removal {
+            let handed = match &agent.commands {
+                Some(commands) => commands.try_send(ProcessCommand::RemovePackage).map_err(|e| {
+                    warn!(agent = %uid, error = %e, "cannot hand the uninstall to the supervisor");
+                    "the supervisor is not accepting commands".to_string()
+                }),
+                None => Err("no process adapter exists".to_string()),
+            };
+            if let Err(error) = handed {
+                agent.state.package_removed(Err(error));
+                agent.owes_report = true;
+            }
+        }
         if let Some(config) = self_config {
             self.pending_self_config = Some(config);
         }
@@ -1306,6 +1321,9 @@ impl Engine {
             ProcessEvent::PackageApplied { hash, result } => {
                 agent.state.package_applied(hash, result);
                 agent.installing = false;
+            }
+            ProcessEvent::PackageRemoved { result } => {
+                agent.state.package_removed(result);
             }
             ProcessEvent::Restarted { result } => {
                 if !agent.state.restart_answered(result) {

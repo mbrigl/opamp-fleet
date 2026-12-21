@@ -378,6 +378,7 @@ mod tests {
                 ProcessEvent::AvailableComponents(_) => "components",
                 ProcessEvent::ConfigApplied { .. } => "applied",
                 ProcessEvent::PackageApplied { .. } => "package",
+                ProcessEvent::PackageRemoved { .. } => "removed",
                 ProcessEvent::Uninstalled { .. } => "uninstalled",
                 ProcessEvent::Restarted { .. } => "restarted",
                 ProcessEvent::Measured(_) => "measured",

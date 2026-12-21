@@ -748,6 +748,10 @@ pub const STAGED: &str = "${staged}";
 /// does not know why — so a kind that does may add one on its way to the core (CLT-plugins-act-through-the-core).
 pub const AWAITING_CONFIGURATION: &str = "awaiting configuration";
 
+/// The health status of a Supervisor whose program is not installed: before its first package,
+/// and after an uninstall (PKG-uninstall-on-explicit-removal §10).
+pub const NO_PROCESS_INSTALLED: &str = "no process installed";
+
 /// A reading of a version out of what a program printed, shared by every probe of one Supervisor.
 pub type ReadsVersion = std::sync::Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -1085,6 +1089,21 @@ impl Runner {
                             s.waiting.due_now();
                         }
                         self.events.send(ProcessEvent::Restarted { result }).await;
+                    }
+                    Some(ProcessCommand::RemovePackage) => {
+                        // A package waiting for the second service is withdrawn with the rest.
+                        s.parked = None;
+                        stop(&mut s.child, self.stop_timeout, &self.name).await;
+                        let result = self.remove_package().await;
+                        if result.is_ok() {
+                            self.events
+                                .send(ProcessEvent::Health(unhealthy(
+                                    NO_PROCESS_INSTALLED.to_string(),
+                                    "the package was uninstalled".to_string(),
+                                )))
+                                .await;
+                        }
+                        self.events.send(ProcessEvent::PackageRemoved { result }).await;
                     }
                     // The host stops the Runner before the Plugin handles an uninstall, and answers
                     // the uninstall itself (CLT-plugins-act-through-the-core §9): to the Runner
@@ -1842,6 +1861,58 @@ impl Runner {
         }
     }
 
+    /// Deletes the installed package and the kind's data (PKG-uninstall-on-explicit-removal §8
+    /// and §9), the Managed Process stopped: the program, its kept previous version with the
+    /// marker of its deadline, and the `data` root move into a fresh tombstone beside the
+    /// Supervisor's directory. The second service removes what a process account wrote there, as
+    /// its purge does, and the Client deletes the rest. A tombstone left is deleted by the next
+    /// start.
+    async fn remove_package(&self) -> Result<(), String> {
+        let Some(install) = &self.install else {
+            return Err("this supervisor installs no package".to_string());
+        };
+        let items = [
+            (install.live(), "program"),
+            (install.backup(), "previous"),
+            (install.backup_marker(), "previous.until"),
+            (
+                self.supervisor_dir.join(crate::supervisor::host::DATA_DIR),
+                crate::supervisor::host::DATA_DIR,
+            ),
+        ];
+        let dir = self.supervisor_dir.clone();
+        let tomb = tokio::task::spawn_blocking(move || {
+            crate::supervisor::uninstall::fill_tombstone(&dir, &items)
+        })
+        .await
+        .map_err(|e| format!("the move aside did not end: {e}"))?
+        .map_err(|e| e.to_string())?;
+        let purged = self
+            .spawner
+            .purge(&[(self.name.clone(), tomb.clone())])
+            .await
+            .into_iter()
+            .next()
+            .unwrap_or(Ok(()));
+        let removed = tokio::task::spawn_blocking({
+            let tomb = tomb.clone();
+            move || crate::platform::storage::remove_tomb(&tomb)
+        })
+        .await
+        .map_err(|e| format!("the deletion did not end: {e}"))?;
+        match (removed, purged) {
+            (Ok(()), _) => {
+                info!(supervisor = %self.name, "package and the kind's data deleted");
+                Ok(())
+            }
+            (Err(e), Err(purge)) => Err(format!(
+                "cannot delete {}: {e}; the second service: {purge}",
+                tomb.display()
+            )),
+            (Err(e), Ok(())) => Err(format!("cannot delete {}: {e}", tomb.display())),
+        }
+    }
+
     /// Starts the Managed Process once. With `retried`, a start that fails as busy is retried by
     /// the caller, and reports no health.
     async fn spawn_once(&self, retried: bool) -> Result<ManagedChild, std::io::Error> {
@@ -1854,6 +1925,21 @@ impl Runner {
                 .await;
             return Err(std::io::Error::other("nothing to run"));
         };
+        // No program installed, before the first package or after an uninstall: nothing starts,
+        // and nothing of the kind's data is made again (PKG-uninstall-on-explicit-removal §10).
+        if let Some(live) = self.install.as_ref().map(InstallTarget::live) {
+            if matches!(std::fs::symlink_metadata(&live), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            {
+                let error = format!("no program is installed at {}", live.display());
+                self.events
+                    .send(ProcessEvent::Health(unhealthy(
+                        NO_PROCESS_INSTALLED.to_string(),
+                        error.clone(),
+                    )))
+                    .await;
+                return Err(std::io::Error::new(std::io::ErrorKind::NotFound, error));
+            }
+        }
         // What the agent writes into, guaranteed before it runs. A failure here is a spawn failure
         // like any other — reported in the health, and tried again with the next configuration,
         // package, or restart — rather than the process starting and exiting on a directory nobody
@@ -1937,7 +2023,7 @@ impl Runner {
                 let status = if is_unreachable(&e) {
                     why_unreached(&e)
                 } else if e.kind() == std::io::ErrorKind::NotFound {
-                    "no process installed"
+                    NO_PROCESS_INSTALLED
                 } else {
                     "spawn failed"
                 };

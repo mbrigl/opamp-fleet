@@ -4398,6 +4398,45 @@ mod tests {
         );
     }
 
+    /// An uninstalled Supervisor installs the package again when it is offered, and still
+    /// refuses a version below the type's high-water mark (PKG-uninstall-on-explicit-removal §14).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn an_uninstalled_supervisor_installs_again_above_its_high_water_mark() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Ok(()));
+        let _ = agent.next_report();
+
+        let (downloads, why) = offered(&mut agent, "0.110.0", b"r0");
+        assert!(!downloads, "a version below the mark is refused");
+        assert!(why.contains("0.110.0"), "{why}");
+        let (downloads, why) = offered(&mut agent, "0.111.0", b"r1");
+        assert!(downloads, "the package installs again: {why}");
+    }
+
+    /// A failed uninstall a reap at the next start deletes after all ends: the package is
+    /// omitted, and stays so across a further restart (PKG-uninstall-on-explicit-removal §13).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_reap_that_deletes_a_failed_uninstall_ends_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let _ = package_reported(&mut agent);
+
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert!(package.is_none(), "the package is omitted: {package:?}");
+        assert_eq!(echoed, b"agg-2");
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert!(package.is_none(), "and stays omitted: {package:?}");
+    }
+
     /// The Client's own Agent, and a Supervisor with nothing installed, take a set without the
     /// package as nothing to do: they echo its aggregate, and the Client's own Agent keeps
     /// reporting the version it runs.
