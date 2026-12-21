@@ -1,6 +1,6 @@
 # SRV-status-ends-put-back-restart: A status the Agent reports for a restart ends the restart put back for it
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-21
 - **Deciders:** Markus Brigl
 - **Applies to:** the take-up of a reported command status in `crates/fleet-server/src/fleet/session.rs`, `LastCommand::is_named_by` in `crates/fleet-server/src/domain/commands.rs`, `AgentStore::clear_restart_of` in `crates/fleet-server/src/domain/agent_store.rs` and its adapters in `crates/fleet-server/src/stores/fs/agents.rs` and `crates/fleet-server-ha/src/stores/postgres/agents.rs`, and the restart row of the operator manual in `docs/manual/server.md`
