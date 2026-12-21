@@ -466,9 +466,8 @@ uninstalls `promtail`, as the Deployments tab shows on its row. On the tab, the 
 button beside a Package does the same, after asking. Like every edit of a channel, it distributes
 nothing; the Agents tab shows each `promtail` Agent of the channel waiting for the uninstall.
 
-The press then offers each of them a package set without `promtail`. A Client of this release
-does not uninstall yet, and keeps the program; the rest of this section describes the Client
-that does. The host stops the Managed Process and deletes the program, the version it kept, and
+The press then offers each of them a package set without `promtail`. The host stops the
+Managed Process and deletes the program, the version it kept, and
 the kind's data. The Agent stays in the fleet, with its Configurations, and reports unhealthy
 because no program is installed. The audit record holds a `package.outcome` entry `uninstalled`
 once an Agent reports the package gone, or `uninstall_failed` with the reason.

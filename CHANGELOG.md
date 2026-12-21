@@ -47,17 +47,26 @@ carries a date once its tag exists.
   its program
   ([PKG-put-back-ends-pinned-removal](docs/adr/PKG-put-back-ends-pinned-removal.md)).
   Each uninstall that completes or fails is recorded in the audit record as `package.outcome`
-  `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the Client does not
-  uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and
-  the Agents' columns `removal_agent_type` and `removal_deployment` (migration 27, which names
-  0.8.10 as the oldest Server). An instance of an earlier release beside this one names none of
-  them; a Package it puts into a channel ends the channel's mark and the Agents' removals as this
-  release's does, and a press of it that changes an Agent's assignment ends the Agent's removal,
-  all in the database.
+  `uninstalled` or `uninstall_failed`. The Client's own type is refused. On PostgreSQL the Server
+  adds the table `deployment_removals` and the Agents' columns `removal_agent_type` and
+  `removal_deployment` (migration 27, which names 0.8.10 as the oldest Server). An instance of an
+  earlier release beside this one names none of them; a Package it puts into a channel ends the
+  channel's mark and the Agents' removals as this release's does, and a press of it that changes an
+  Agent's assignment ends the Agent's removal, all in the database.
 
   **What to do:** on the file stores, before you go back to an earlier release, put a Package back
   into every channel that uninstalls a type and press it: an earlier release refuses a Deployment
   with a mark and an assignment that pins a removal.
+
+- **The Client uninstalls a Package it is no longer offered**
+  ([PKG-uninstall-on-explicit-removal](docs/adr/PKG-uninstall-on-explicit-removal.md)). A
+  Supervisor offered a package set without its package reports `Uninstalling`, stops the Managed
+  Process, and deletes the program, the version it kept and the kind's `data` directory; the
+  second service deletes what a process account wrote. It then omits the package and reports
+  itself unhealthy, `no process installed`, and starts nothing until a package is installed
+  again. A deletion that fails reports `UninstallFailed` with the reason, kept across a restart,
+  and the next start deletes what was left. The Client's own Agent never uninstalls itself.
+  **What to do:** nothing; a Client uninstalls only where the operator marked a channel.
 
 ### Changed
 
