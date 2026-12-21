@@ -84,16 +84,6 @@ carries a date once its tag exists.
   ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). Beside a running Server
   it could, in rare cases, read the last line half written, or miss a file a rotation deleted as it
   read, and say that a whole chain breaks. **What to do:** nothing.
-- **A download an uninstall withdrew is deleted on every Client**
-  ([PKG-uninstall-on-explicit-removal §12](docs/adr/PKG-uninstall-on-explicit-removal.md)). A
-  Supervisor's package that finished downloading after its uninstall began installed nothing, but
-  on a Client with `[packages] self_update = false` its file stayed in the Supervisor's `packages`
-  directory. **What to do:** nothing.
-- **A start that deletes what a failed uninstall left ends its `UninstallFailed`**
-  ([PKG-uninstall-on-explicit-removal §13](docs/adr/PKG-uninstall-on-explicit-removal.md)). Where
-  an install the Client's stop cut short had left its staged program in the Supervisor's `program`
-  directory, the failure stayed reported until the next offer, though nothing of the package was
-  left. **What to do:** nothing.
 - **A restart the Agent received is not delivered twice**
   ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)). Where the
   Server saw the send of a restart fail and queued it again, an Agent that did receive it restarted
