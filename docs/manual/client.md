@@ -59,7 +59,7 @@ flowchart LR
 |---|---|
 | presents Agents | The Client Agent reports the version the host runs. Each Supervisor is one more Agent. All share one connection. |
 | supervises processes | It starts, watches and restarts them, and stops them gracefully on shutdown. |
-| restarts on command | Each restart command restarts the process once. The Server sends it again when its send failed, so one request may restart twice. |
+| restarts on command | Each restart command restarts the process once, and the Agent reports how it went: executing, then completed once the process runs again, or failed with the reason. A command sent again under the identifier it handled last restarts nothing and is answered with its status. |
 | applies Configurations | It writes each entry under its Configuration's name, points the process at it, and reports `APPLIED` or `FAILED` with the hash. |
 | reports | Health, effective configuration and version of each Managed Process. It relays the `service.*` attributes a Collector with the `opampextension` reports. |
 | installs packages | Signed, verified, health-gated, rolled back if the new version does not stay up. See [Package updates](client-packages.md). |

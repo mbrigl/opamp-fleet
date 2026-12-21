@@ -16,9 +16,9 @@ use std::time::Duration;
 
 use hivevm_opamp::proto::{
     AgentCapabilities, AgentDescription, AgentRemoteConfig, AgentToServer, AvailableComponents,
-    ComponentHealth, ConnectionSettingsOffers, ConnectionSettingsStatuses, EffectiveConfig,
-    PackageDownloadDetails, PackageStatuses, RemoteConfigStatuses, ServerCapabilities,
-    ServerToAgent,
+    CommandStatus, CommandStatuses, CommandType, ComponentHealth, ConnectionSettingsOffers,
+    ConnectionSettingsStatuses, EffectiveConfig, PackageDownloadDetails, PackageStatuses,
+    RemoteConfigStatuses, ServerCapabilities, ServerToAgent,
 };
 use hivevm_opamp::uid::InstanceUid;
 use tracing::{error, info, warn};
@@ -113,6 +113,9 @@ pub struct AgentState {
     applying: Option<AgentRemoteConfig>,
     /// A Server-commanded restart awaiting dispatch to the process adapter.
     pending_restart: bool,
+    /// The last restart the Server commanded and where it stands, as the Agent reports it
+    /// (opamp-spec v0.21.0). A repeat of its identifier restarts nothing.
+    last_command: Option<CommandStatus>,
     /// The SHA-256 of each remote configuration hash ignored since start, when the operator
     /// switched remote configuration off for this Agent (CLT-plugins-act-through-the-core); `None` when it takes
     /// them. A digest and not the hash itself, and at most [`IGNORED_CONFIGS_CAP`] of them,
@@ -354,6 +357,7 @@ impl AgentState {
             pending_apply: None,
             applying: None,
             pending_restart: false,
+            last_command: None,
             ignored_configs: (!remote_config).then(Default::default),
         })
     }
@@ -398,12 +402,50 @@ impl AgentState {
         state.local.service_name = service_name;
         state.local.managed = true;
         state.declare_capability(AgentCapabilities::AcceptsRestartCommand);
+        state.declare_capability(AgentCapabilities::ReportsCommandStatus);
         Ok(state)
     }
 
     /// A restart the Server commanded and the process adapter has not been handed yet.
     pub fn take_pending_restart(&mut self) -> bool {
         std::mem::take(&mut self.pending_restart)
+    }
+
+    /// The restart taken was handed to the process adapter, `EXECUTING`, or could not be,
+    /// `FAILED` with the reason.
+    pub fn restart_handed(&mut self, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.command_moved(CommandStatuses::Executing, String::new()),
+            Err(e) => self.command_moved(CommandStatuses::Failed, e),
+        };
+    }
+
+    /// The process adapter's answer to a restart: `COMPLETED` once the Managed Process runs
+    /// again, `FAILED` with the reason it could not be started. Only a restart in execution moves,
+    /// and only once; answers whether it moved.
+    pub fn restart_answered(&mut self, result: Result<(), String>) -> bool {
+        if self
+            .last_command
+            .as_ref()
+            .is_none_or(|last| last.status != CommandStatuses::Executing as i32)
+        {
+            return false;
+        }
+        match result {
+            Ok(()) => self.command_moved(CommandStatuses::Completed, String::new()),
+            Err(e) => self.command_moved(CommandStatuses::Failed, e),
+        }
+    }
+
+    /// Moves the last command to `status` and owes the Server its report.
+    fn command_moved(&mut self, status: CommandStatuses, error: String) -> bool {
+        let Some(last) = self.last_command.as_mut() else {
+            return false;
+        };
+        last.status = status as i32;
+        last.error_message = error;
+        self.protocol.set_command_status(last.clone());
+        true
     }
 
     /// Adds one capability to this Agent's declared set — heartbeats when enabled, and bits an
@@ -551,13 +593,33 @@ impl AgentState {
         };
 
         if let Some(command) = received.command {
-            if command == hivevm_opamp::proto::CommandType::Restart as i32 && self.local.managed {
-                info!("the server commanded a restart");
-                self.pending_restart = true;
+            if command.r#type == CommandType::Restart as i32 && self.local.managed {
+                let id = hex::encode(&command.command_id);
+                let repeated = self.last_command.as_ref().filter(|last| {
+                    !command.command_id.is_empty() && last.command_id == command.command_id
+                });
+                if let Some(last) = repeated {
+                    // The specification lets a repeated identifier be answered with its status
+                    // rather than acted on again.
+                    info!(command = %id, "the server repeated the last restart; nothing restarts");
+                    if last.status != CommandStatuses::Unset as i32 {
+                        self.protocol.set_command_status(last.clone());
+                        handled.send_report = true;
+                    }
+                } else {
+                    info!(command = %id, "the server commanded a restart");
+                    self.pending_restart = true;
+                    self.last_command = Some(CommandStatus {
+                        command_id: command.command_id.clone(),
+                        r#type: command.r#type,
+                        status: CommandStatuses::Unset as i32,
+                        error_message: String::new(),
+                    });
+                }
             } else {
                 // Restart is the only command the Baseline defines; and the self-Agent never
                 // declares AcceptsRestartCommand, so a command toward it is a Server error.
-                warn!(r#type = command, "ignoring an unsupported command");
+                warn!(r#type = command.r#type, "ignoring an unsupported command");
             }
             return handled;
         }
@@ -1642,24 +1704,6 @@ mod tests {
             "the piggybacked config is ignored"
         );
 
-        // opamp-spec v0.21.0: a command may carry an identifier. Until the Client reports command
-        // status, it neither declares that it does nor sends one, and restarts as before.
-        let identified = ServerToAgent {
-            command: Some(hivevm_opamp::proto::ServerToAgentCommand {
-                r#type: hivevm_opamp::proto::CommandType::Restart as i32,
-                command_id: b"an-identifier".to_vec(),
-            }),
-            ..Default::default()
-        };
-        supervised.handle(&identified);
-        assert!(supervised.take_pending_restart());
-        let report = supervised.next_report();
-        assert_eq!(
-            report.capabilities & AgentCapabilities::ReportsCommandStatus as u64,
-            0
-        );
-        assert!(report.command_status.is_none());
-
         // The self-Agent never declares the capability and ignores the command.
         let mut this = make_agent(&dir.path().join("self"));
         assert_eq!(
@@ -1668,6 +1712,124 @@ mod tests {
         );
         this.handle(&command_with_config);
         assert!(!this.take_pending_restart());
+    }
+
+    fn restart_with(id: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            command: Some(hivevm_opamp::proto::ServerToAgentCommand {
+                r#type: CommandType::Restart as i32,
+                command_id: id.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The status a report carries, as (identifier, status, error).
+    fn command_reported(report: &AgentToServer) -> Option<(Vec<u8>, CommandStatuses, String)> {
+        report.command_status.as_ref().map(|status| {
+            assert_eq!(status.r#type, CommandType::Restart as i32);
+            (
+                status.command_id.clone(),
+                CommandStatuses::try_from(status.status).expect("a status"),
+                status.error_message.clone(),
+            )
+        })
+    }
+
+    /// A Supervisor-backed Agent declares that it reports command status and reports a restart's:
+    /// `EXECUTING` once handed over, `COMPLETED` once, or `FAILED` with the reason. A repeat of the
+    /// identifier it handled last restarts nothing and is answered with its status; a restart
+    /// without an identifier restarts each time. The self-Agent declares and reports nothing.
+    /// Verifies: API-protocol-checked-by-two-oracles
+    #[test]
+    fn a_restart_is_reported_executing_then_completed_and_a_repeat_restarts_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().join("supervised")).expect("storage");
+        let mut agent = AgentState::supervised(
+            "s".to_string(),
+            "s".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        let first = agent.next_report();
+        assert_ne!(
+            first.capabilities & AgentCapabilities::ReportsCommandStatus as u64,
+            0
+        );
+        assert!(command_reported(&first).is_none(), "nothing commanded yet");
+
+        agent.handle(&restart_with(b"one"));
+        assert!(agent.take_pending_restart());
+        agent.restart_handed(Ok(()));
+        let executing = (b"one".to_vec(), CommandStatuses::Executing, String::new());
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some(executing.clone())
+        );
+
+        // The identifier again while it executes: its status, and no second restart.
+        let handled = agent.handle(&restart_with(b"one"));
+        assert!(handled.send_report);
+        assert!(!agent.take_pending_restart());
+        assert_eq!(command_reported(&agent.next_report()), Some(executing));
+
+        assert!(agent.restart_answered(Ok(())));
+        let completed = (b"one".to_vec(), CommandStatuses::Completed, String::new());
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some(completed.clone())
+        );
+        assert!(!agent.restart_answered(Ok(())), "completed once");
+        assert!(command_reported(&agent.next_report()).is_none());
+        agent.handle(&restart_with(b"one"));
+        assert!(!agent.take_pending_restart());
+        assert_eq!(command_reported(&agent.next_report()), Some(completed));
+
+        // A start that fails.
+        agent.handle(&restart_with(b"two"));
+        assert!(agent.take_pending_restart());
+        agent.restart_handed(Ok(()));
+        assert!(agent.restart_answered(Err("cannot start s: gone".to_string())));
+        agent.next_report();
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            None,
+            "reported once it changed"
+        );
+        agent.handle(&restart_with(b"two"));
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some((
+                b"two".to_vec(),
+                CommandStatuses::Failed,
+                "cannot start s: gone".to_string()
+            ))
+        );
+
+        // Without an identifier: each one restarts, and its statuses carry none.
+        for _ in 0..2 {
+            agent.handle(&restart_with(b""));
+            assert!(agent.take_pending_restart());
+            agent.restart_handed(Err("the supervisor is not accepting commands".to_string()));
+            assert_eq!(
+                command_reported(&agent.next_report()),
+                Some((
+                    Vec::new(),
+                    CommandStatuses::Failed,
+                    "the supervisor is not accepting commands".to_string()
+                ))
+            );
+        }
+
+        // The self-Agent: nothing declared, nothing restarted, nothing reported.
+        let mut this = make_agent(&dir.path().join("self"));
+        let declared = this.next_report().capabilities;
+        assert_eq!(declared & AgentCapabilities::ReportsCommandStatus as u64, 0);
+        this.handle(&restart_with(b"one"));
+        assert!(!this.take_pending_restart());
+        assert!(!this.restart_answered(Ok(())));
+        assert!(command_reported(&this.next_report()).is_none());
     }
 
     /// CLT-self-update-one-lifecycle: the Client's own Agent takes one named package and refuses everything else. A

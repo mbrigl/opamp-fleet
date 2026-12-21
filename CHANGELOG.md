@@ -27,8 +27,16 @@ carries a date once its tag exists.
   on the Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent
   again for want of a status. On PostgreSQL the Agents' table gains the column `last_command`
   (migration 26, which names 0.8.10 as the oldest Server). **What to do:** nothing; a client that
-  read the empty body of the `202` reads it as before. The Client reports a status from a later
-  change on; until then a restart stays `sent`.
+  read the empty body of the `202` reads it as before.
+- **The Client reports how a restart went**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  Supervisor-backed Agents declare `ReportsCommandStatus` (`opamp-spec` `v0.21.0`,
+  `[Development]`) and report a restart `EXECUTING` once it is handed over, then `COMPLETED` once
+  the Managed Process runs again, or `FAILED` with the reason it could not be started. A restart
+  repeated under the identifier handled last restarts nothing and is answered with its status.
+  **What to do:** nothing; a Server that does not read the status ignores it. A program built on
+  the crate `hivevm-opamp` reads `client::protocol::Received::command` as the whole
+  `ServerToAgentCommand` where it read its type, `command.r#type`.
 
 ### Changed
 

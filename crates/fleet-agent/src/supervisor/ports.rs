@@ -73,8 +73,8 @@ pub enum ProcessCommand {
         span: tracing::Span,
     },
     /// The Server commanded a restart (`AcceptsRestartCommand`): stop and respawn on the
-    /// *current* files. No configuration changed, so no [`ProcessEvent::ConfigApplied`] follows —
-    /// the health events of the stop/spawn cycle are the visible outcome.
+    /// *current* files. No configuration changed, so no [`ProcessEvent::ConfigApplied`] follows;
+    /// the start is answered with [`ProcessEvent::Restarted`].
     Restart,
     /// Stop the Managed Process gracefully.
     Shutdown,
@@ -116,6 +116,9 @@ pub enum ProcessEvent {
         hash: Vec<u8>,
         result: Result<String, String>,
     },
+    /// Outcome of a [`ProcessCommand::Restart`]: `Ok` once the Managed Process runs again, `Err`
+    /// with the reason it could not be started (opamp-spec v0.21.0, command status).
+    Restarted { result: Result<(), String> },
     /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-plugins-act-through-the-core), the adapter's last event. The
     /// Agent's goodbye carries no status, so the outcome is a log line — but an `Err` names what
     /// the retired kind could not undo, which the operator otherwise learns from nothing.

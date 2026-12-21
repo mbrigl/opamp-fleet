@@ -299,6 +299,19 @@ async fn next_health(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Comp
     }
 }
 
+/// The answer to the next restart.
+async fn next_restarted(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Result<(), String> {
+    loop {
+        let (_, event) = tokio::time::timeout(Duration::from_secs(10), events.recv())
+            .await
+            .expect("an event in time")
+            .expect("an open channel");
+        if let ProcessEvent::Restarted { result } = event {
+            return result;
+        }
+    }
+}
+
 async fn next_ack(
     events: &mut mpsc::Receiver<(usize, ProcessEvent)>,
 ) -> (Vec<u8>, Result<(), String>) {
@@ -1392,10 +1405,11 @@ async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
         .await
         .expect("send the restart");
 
-    // The respawned process reports healthy again — and nothing acknowledges a config, because
-    // none changed.
+    // The respawned process reports healthy again, the restart is answered as done — and
+    // nothing acknowledges a config, because none changed.
     let respawned = next_health(&mut harness.events).await;
     assert!(respawned.healthy);
+    assert_eq!(next_restarted(&mut harness.events).await, Ok(()));
     assert!(
         harness.events.try_recv().is_err(),
         "a restart must not emit a ConfigApplied"
@@ -1404,6 +1418,34 @@ async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
     let _ = harness.task.await;
 }
 both!(a_restart_command_cycles_the_process_without_a_config_ack);
+
+/// A restart whose start fails is answered with the reason (opamp-spec v0.21.0, command status).
+/// Verifies: CLT-plugins-act-through-the-core
+async fn a_restart_whose_start_fails_is_answered_with_the_reason(via: Via) {
+    let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = starts.clone();
+    let mut harness = start(via, move || {
+        let program = match counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => stub_agent(),
+            _ => PathBuf::from("/nonexistent/fleet-test-agent"),
+        };
+        Some(spec(&program))
+    });
+    assert!(next_health(&mut harness.events).await.healthy);
+
+    harness
+        .commands
+        .send(ProcessCommand::Restart)
+        .await
+        .expect("send the restart");
+    let Err(reason) = next_restarted(&mut harness.events).await else {
+        panic!("a start that fails is no restart done");
+    };
+    assert!(reason.contains("cannot start"), "{reason}");
+    harness.shutdown_tx.send(true).expect("signal shutdown");
+    let _ = harness.task.await;
+}
+both!(a_restart_whose_start_fails_is_answered_with_the_reason);
 
 async fn apply_config_restarts_and_acknowledges(via: Via) {
     let mut harness = start(via, || Some(spec(&stub_agent())));

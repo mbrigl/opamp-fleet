@@ -1045,17 +1045,21 @@ impl Engine {
                 }
             }
         }
-        // A Server-commanded restart goes the same way; its outcome is the health cycle the
-        // stop/spawn emits, so a dropped command only needs the warning.
+        // A Server-commanded restart goes the same way: handed over it is executing, and the
+        // adapter's answer ends it; one that cannot be handed over has failed.
         if agent.state.take_pending_restart() {
-            match &agent.commands {
-                Some(commands) => {
-                    if let Err(e) = commands.try_send(ProcessCommand::Restart) {
-                        warn!(agent = %uid, error = %e, "cannot hand the restart to the supervisor");
-                    }
+            let handed = match &agent.commands {
+                Some(commands) => commands.try_send(ProcessCommand::Restart).map_err(|e| {
+                    warn!(agent = %uid, error = %e, "cannot hand the restart to the supervisor");
+                    "the supervisor is not accepting commands".to_string()
+                }),
+                None => {
+                    warn!(agent = %uid, "a restart is pending but no process adapter exists");
+                    Err("no process adapter exists".to_string())
                 }
-                None => warn!(agent = %uid, "a restart is pending but no process adapter exists"),
-            }
+            };
+            agent.state.restart_handed(handed);
+            agent.owes_report = true;
         }
         if let Some(config) = self_config {
             self.pending_self_config = Some(config);
@@ -1302,6 +1306,11 @@ impl Engine {
             ProcessEvent::PackageApplied { hash, result } => {
                 agent.state.package_applied(hash, result);
                 agent.installing = false;
+            }
+            ProcessEvent::Restarted { result } => {
+                if !agent.state.restart_answered(result) {
+                    return;
+                }
             }
             // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The goodbye carries no
             // status, so the outcome is the operator's to read here — an `Err` names what the
@@ -3030,6 +3039,82 @@ mod tests {
                 "round {round}: the answer was left for after the retirement"
             );
         }
+    }
+
+    /// A restart handed to the process adapter is reported executing at once, completed with the
+    /// adapter's answer, and only once; one the adapter does not take has failed.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[test]
+    fn a_restart_is_reported_executing_when_handed_over_and_completed_by_the_answer() {
+        use hivevm_opamp::proto::{CommandStatuses, CommandType, ServerToAgentCommand};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervised = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.path().join("otelcol")).expect("storage"),
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        let uid = supervised.uid();
+        let (commands_tx, mut commands) = mpsc::channel(1);
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(
+            vec![EngineAgent {
+                state: supervised,
+                commands: Some(commands_tx),
+                stop: None,
+                block_name: Some("otelcol".to_string()),
+            }],
+            events,
+            event_tx,
+        );
+        engine.poll_reports();
+        let restart = |id: &[u8]| ServerToAgent {
+            instance_uid: uid.as_bytes().to_vec(),
+            command: Some(ServerToAgentCommand {
+                r#type: CommandType::Restart as i32,
+                command_id: id.to_vec(),
+            }),
+            ..Default::default()
+        };
+        let status = |engine: &mut Engine| {
+            let owed = engine.owed_reports();
+            owed.first()
+                .and_then(|report| report.command_status.clone())
+                .map(|status| (status.command_id, status.status, status.error_message))
+        };
+
+        engine.handle(&restart(b"one"));
+        assert!(matches!(commands.try_recv(), Ok(ProcessCommand::Restart)));
+        assert_eq!(
+            status(&mut engine),
+            Some((
+                b"one".to_vec(),
+                CommandStatuses::Executing as i32,
+                String::new()
+            ))
+        );
+        engine.absorb(0, ProcessEvent::Restarted { result: Ok(()) });
+        assert_eq!(
+            status(&mut engine),
+            Some((
+                b"one".to_vec(),
+                CommandStatuses::Completed as i32,
+                String::new()
+            ))
+        );
+        engine.absorb(0, ProcessEvent::Restarted { result: Ok(()) });
+        assert_eq!(status(&mut engine), None, "completed once");
+
+        // The adapter's queue is full: the restart is not taken, and has failed.
+        engine.handle(&restart(b"two"));
+        engine.handle(&restart(b"three"));
+        let (id, state, error) = status(&mut engine).expect("a status");
+        assert_eq!(
+            (id, state),
+            (b"three".to_vec(), CommandStatuses::Failed as i32)
+        );
+        assert!(!error.is_empty());
     }
 
     /// What an adapter measured is handed on with the names its Agent has, and owes the Server
