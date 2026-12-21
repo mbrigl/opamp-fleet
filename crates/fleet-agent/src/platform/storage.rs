@@ -415,8 +415,12 @@ impl AgentStorage for Storage {
     }
 
     /// Deletes a withdrawn download (PKG-uninstall-on-explicit-removal §12). The artifact lies in
-    /// the Agent's own `packages/`, where the transport staged it.
+    /// the Agent's own `packages/`, where the transport staged it; a path elsewhere is left.
     fn discard_download(&self, staged: &Path) {
+        if !staged.starts_with(self.dir.join(crate::config::PACKAGES_DIR)) {
+            warn!(path = %staged.display(), "a withdrawn download outside packages/ is left");
+            return;
+        }
         match std::fs::remove_file(staged) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
                 warn!(path = %staged.display(), error = %e, "cannot delete a withdrawn download");

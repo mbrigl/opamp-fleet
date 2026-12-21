@@ -238,7 +238,7 @@ pub const STAGED_EXTENSION: &str = "staged";
 pub const STAGING_DIR: &str = ".staging";
 
 /// The subdirectory a downloaded artifact is staged in, per Supervisor.
-const PACKAGES_DIR: &str = "packages";
+pub(crate) const PACKAGES_DIR: &str = "packages";
 
 /// The default Supervisors' root in the state directory, where `supervisor_dir` names none.
 const SUPERVISORS_DIR: &str = "supervisors";

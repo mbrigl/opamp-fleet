@@ -767,7 +767,8 @@ impl AppState {
         });
         // Any status of the last command tells the Agent received it, so a restart put back after
         // a send seen to fail is not delivered again: its pending mark is cleared, here and in the
-        // store once the fleet lock is let go, and a put-back kept for retry is dropped.
+        // store once the fleet lock is let go, and a put-back kept for retry is dropped
+        // (SRV-status-ends-put-back-restart).
         if received.is_some() {
             let kept = self
                 .kept

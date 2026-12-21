@@ -593,6 +593,9 @@ impl AgentStore for Hooked {
         self.inner.queue_restart(uid, command)
     }
     fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        if self.failing_restarts.load(Ordering::SeqCst) {
+            return Err("the clear is held back".to_string());
+        }
         self.inner.clear_restart_of(uid, command_id)
     }
     fn update_command(
@@ -1315,7 +1318,8 @@ pub fn a_restart_request_the_store_refuses_queues_nothing(
 /// report clears the pending restart, in the store and in memory, and the restart is not sent
 /// again. A put-back the store refused and kept for retry is dropped by such a report, so no
 /// retry queues it again. A status of another identifier changes nothing: the put-back restart
-/// is sent next. Run on each store.
+/// is sent next, and so is one after `UNSET`. A status that moves nothing ends it too, and a
+/// clear the store refuses is answered all the same. Run on each store.
 pub fn a_status_of_a_put_back_restart_clears_it(
     state: &AppState,
     failing: &std::sync::atomic::AtomicBool,
@@ -1392,6 +1396,53 @@ pub fn a_status_of_a_put_back_restart_clears_it(
     assert!(
         reply.command.is_some(),
         "another identifier's status leaves the put-back restart to be sent"
+    );
+
+    let put_back = |uid: &InstanceUid| {
+        state.process(restartable(uid, 1), Transport::WebSocket, Some(1));
+        let Ok(id) = state.request_restart(uid) else {
+            panic!("queued")
+        };
+        let command = state.restart_command_for(uid, 1).expect("sent");
+        state.unsent(&command);
+        id
+    };
+
+    // `UNSET` names no state, so it tells nothing: the put-back restart is sent.
+    let unset = InstanceUid([0x46; 16]);
+    let id = put_back(&unset);
+    let reply = reporting(&unset, 2, status(&id, CommandStatuses::Unset));
+    assert!(reply.command.is_some(), "UNSET leaves the restart to be sent");
+
+    // A status that does not move the command, as a repeat does, ends the put-back all the same.
+    let repeated = InstanceUid([0x47; 16]);
+    let id = put_back(&repeated);
+    if let Some(command) = state
+        .fleet
+        .lock()
+        .expect("fleet lock")
+        .get_mut(&repeated)
+        .and_then(|record| record.last_command.as_mut())
+    {
+        command.state = crate::domain::commands::CommandState::Executing;
+    }
+    let reply = reporting(&repeated, 2, status(&id, CommandStatuses::Executing));
+    assert!(reply.command.is_none(), "a repeat: not sent again");
+    assert_eq!(pending(&repeated), (Some(false), Some(false)), "a repeat");
+
+    // A clear the store does not take is logged: the instance holds the restart as ended, and
+    // the report is answered. What the store keeps differs by store: the file store writes the
+    // record from memory on the report's own write, the database keeps the column.
+    let refused = InstanceUid([0x48; 16]);
+    let id = put_back(&refused);
+    failing.store(true, Ordering::SeqCst);
+    let reply = reporting(&refused, 2, status(&id, CommandStatuses::Completed));
+    failing.store(false, Ordering::SeqCst);
+    assert!(reply.command.is_none(), "not sent again");
+    assert_eq!(
+        in_memory(state, &refused, |record| record.restart_pending),
+        Some(false),
+        "held as ended"
     );
 }
 
