@@ -280,6 +280,86 @@ async fn the_packages_tab_creates_a_package_and_uploads_an_entry_from_the_file_i
     ui.finish().await;
 }
 
+/// The operator uninstalls a Package from a Deployment on the Deployments tab: the button asks
+/// first, then marks the Deployment, which lists no Package for the type and shows that it
+/// uninstalls it (PKG-uninstall-on-explicit-removal §1 and §3). Declining the question changes
+/// nothing.
+/// Verifies: DEV-tests-nextest-events-chromium, PKG-uninstall-on-explicit-removal
+#[tokio::test]
+async fn the_deployments_tab_uninstalls_a_package_after_asking() {
+    let server = support::spawn().await;
+    store_package(&server, "1.2.3", &[("linux/amd64", b"bytes")]).await;
+    let client = reqwest::Client::new();
+    let deployment = format!("http://{}/api/v1/deployments/stable", server.rest_addr);
+    let put = client
+        .put(&deployment)
+        .json(&serde_json::json!({ "selector": { "channel": "stable" } }))
+        .send()
+        .await
+        .expect("put the deployment");
+    assert_eq!(put.status(), 200);
+    let held = client
+        .put(format!("{deployment}/packages/{AGENT_TYPE}/1.2.3"))
+        .send()
+        .await
+        .expect("put the package");
+    assert_eq!(held.status(), 200);
+
+    let ui = Ui::open(&format!("http://{}/#deployments", server.rest_addr)).await;
+    ui.wait_for(
+        "the row of the deployment",
+        "!!document.querySelector('#deps tr[data-name=\"stable\"]')",
+    )
+    .await;
+    ui.click("#deps tr[data-name=\"stable\"] a.name").await;
+    ui.wait_for(
+        "the uninstall button of the package",
+        "!!document.querySelector('#dep-packages .dep-pkg-uninstall')",
+    )
+    .await;
+    let _: bool = ui.eval("(window.confirm = () => false, true)").await;
+    ui.click("#dep-packages .dep-pkg-uninstall").await;
+    let kept: serde_json::Value = client
+        .get(&deployment)
+        .send()
+        .await
+        .expect("get")
+        .json()
+        .await
+        .expect("json");
+    assert_eq!(
+        kept["removals"],
+        serde_json::json!([]),
+        "declined: nothing changed"
+    );
+
+    let _: bool = ui.eval("(window.confirm = () => true, true)").await;
+    ui.click("#dep-packages .dep-pkg-uninstall").await;
+    ui.wait_for(
+        "the mark on the deployment's row",
+        &format!(
+            "(document.querySelector('#deps tr[data-name=\"stable\"]') || {{}}).innerText \
+             .includes('uninstalls {AGENT_TYPE}')"
+        ),
+    )
+    .await;
+    let marked: serde_json::Value = client
+        .get(&deployment)
+        .send()
+        .await
+        .expect("get")
+        .json()
+        .await
+        .expect("json");
+    assert_eq!(marked["packages"], serde_json::json!([]));
+    assert_eq!(marked["removals"], serde_json::json!([AGENT_TYPE]));
+    let error: String = ui
+        .eval("document.getElementById('dep-error').textContent")
+        .await;
+    assert_eq!(error, "");
+    ui.finish().await;
+}
+
 /// The page writes the signing file `opamp-fleet-signing-v1` from what it read, and imports it
 /// signed with Ed25519 alone: the entry whose SHA-256 the file names gets its signature, valid,
 /// and an entry of another SHA-256 is skipped and named. No entry carries ML-DSA-65, so no

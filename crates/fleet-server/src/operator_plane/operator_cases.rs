@@ -508,6 +508,16 @@ impl OperatorCases {
 
     /// # Errors
     /// See [`DeploymentError`].
+    pub fn uninstall_deployment_package(
+        &self,
+        name: &str,
+        agent_type: &str,
+    ) -> Result<Deployment, DeploymentError> {
+        self.state.uninstall_deployment_package(name, agent_type)
+    }
+
+    /// # Errors
+    /// See [`DeploymentError`].
     pub fn put_deployment_configuration(
         &self,
         name: &str,

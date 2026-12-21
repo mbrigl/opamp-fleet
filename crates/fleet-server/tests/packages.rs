@@ -1737,6 +1737,63 @@ async fn a_deployment_without_a_selector_is_refused() {
     assert_eq!(listed.as_array().expect("array").len(), 0, "nothing stored");
 }
 
+/// The uninstall act over REST (PKG-uninstall-on-explicit-removal §1 to §3): it answers the
+/// Deployment without the Package and with the mark, and arriving twice changes nothing more. A
+/// type the Deployment holds nothing for, and the Client's own type, are refused and change
+/// nothing.
+/// Verifies: PKG-uninstall-on-explicit-removal
+#[tokio::test]
+async fn a_package_is_uninstalled_from_a_deployment_by_its_agent_type() {
+    let (server, _scratch) = spawn_with_packages().await;
+    put_deployment(&server, "stable", &[("channel", "stable")]).await;
+    upload(&server, support::AGENT_TYPE, "1.0.0", b"v1").await;
+    let client = reqwest::Client::new();
+    let added = client
+        .put(format!(
+            "{}/packages/{}/1.0.0",
+            deployment_url(&server, "stable"),
+            support::AGENT_TYPE
+        ))
+        .send()
+        .await
+        .expect("put package");
+    assert_eq!(added.status(), 200);
+    let uninstall = |agent_type: &str| {
+        client
+            .put(format!(
+                "{}/removals/{agent_type}",
+                deployment_url(&server, "stable")
+            ))
+            .send()
+    };
+
+    for (agent_type, status) in [("supervisor", 400), ("nginx", 404), ("no%20token", 400)] {
+        assert_eq!(
+            uninstall(agent_type).await.expect("refused").status(),
+            status,
+            "{agent_type}"
+        );
+    }
+    let held: serde_json::Value = client
+        .get(deployment_url(&server, "stable"))
+        .send()
+        .await
+        .expect("get")
+        .json()
+        .await
+        .expect("json");
+    assert_eq!(held["packages"].as_array().expect("packages").len(), 1);
+    assert_eq!(held["removals"], serde_json::json!([]));
+
+    for _ in 0..2 {
+        let marked = uninstall(support::AGENT_TYPE).await.expect("uninstall");
+        assert_eq!(marked.status(), 200);
+        let body: serde_json::Value = marked.json().await.expect("json");
+        assert_eq!(body["packages"], serde_json::json!([]));
+        assert_eq!(body["removals"], serde_json::json!([support::AGENT_TYPE]));
+    }
+}
+
 /// A channel cannot offer what the store does not hold, and it holds one Package per Agent type.
 /// Both refusals happen at the write, where the mistake is, rather than at resolution.
 /// Verifies: PKG-signed-packages-and-delivery

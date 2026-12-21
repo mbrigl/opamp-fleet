@@ -81,9 +81,8 @@ pub struct Handled {
     pub dropped_self_update: Option<Vec<u8>>,
 }
 
-/// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures, CLT-installed-service-and-layout): the role
-/// it plays on the host, the Agent that supervises the others. A constant, not the configured
-/// instance name — every Client in a fleet is the same kind of thing, and that is what a type says.
+/// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures,
+/// CLT-installed-service-and-layout), kept in `fleet-core` so the Server reads the same string.
 ///
 /// It is also the shipped program's name and its configuration file's (CLT-installed-service-and-layout) — see
 /// [`layout::COMPONENT`](crate::service::layout::COMPONENT), which holds the same string as a
@@ -95,7 +94,7 @@ pub struct Handled {
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
 /// name (CLT-self-update-one-lifecycle).
-pub const CLIENT_AGENT_TYPE: &str = "supervisor";
+pub use fleet_core::attributes::CLIENT_AGENT_TYPE;
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,

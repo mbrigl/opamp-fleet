@@ -1702,6 +1702,7 @@ fn released(configuration: &str, hash: &str) -> fleet_server::domain::agent_stor
                 configuration.to_string(),
                 hash.to_string(),
             )]),
+            removal: None,
         }),
         labels: std::collections::BTreeMap::new(),
         host: None,
@@ -5786,6 +5787,219 @@ fn refused_with<T: std::fmt::Debug>(
     refused.refusal == refusal.refusal && refused.message.ends_with(&refusal.message)
 }
 
+/// The removal mark set through one instance, and the removal a press through it pins, are what a
+/// second instance reads; a Package assigned again through the second ends the mark for the first,
+/// and the removal pinned through the Deployment (PKG-uninstall-on-explicit-removal §3, §4 and §7).
+/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
+/// Verifies: PKG-put-back-ends-pinned-removal
+#[test]
+fn an_uninstall_through_one_instance_is_read_by_another() {
+    use fleet_server::domain::deployments::Change;
+    use fleet_server::domain::packages::PackageId;
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    store_stable(&schema);
+    schema.query("INSERT INTO packages (agent_type, version) VALUES ('otelcol', '1.2.3')");
+    let id = PackageId::new("otelcol", "1.2.3").expect("id");
+    let a = records(&schema);
+    let a_deployments = a.deployments().expect("deployments");
+    a_deployments
+        .save(
+            "stable",
+            &std::collections::BTreeMap::from([("channel".to_string(), "stable".to_string())]),
+        )
+        .expect("a Selector");
+    a_deployments
+        .amend(
+            "stable",
+            &Change::PutPackage {
+                id: id.clone(),
+                replace: false,
+            },
+        )
+        .expect("a package");
+    a_deployments
+        .amend("stable", &Change::UninstallPackage("otelcol".to_string()))
+        .expect("uninstall through A");
+    let a_agents = a.agents().expect("agents");
+    a_agents.load().expect("load");
+    let uid = InstanceUid([0x1a; 16]);
+    a_agents
+        .put(
+            &uid,
+            &fleet_server::domain::agent_store::PersistedAgent {
+                assignment: None,
+                ..released("base", "")
+            },
+        )
+        .expect("report");
+    let mut record = released("base", "");
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
+        deployment: "stable".to_string(),
+        package: None,
+        configurations: std::collections::BTreeMap::new(),
+        removal: Some("otelcol".to_string()),
+    });
+    a_agents
+        .release(&[], &[(uid, record.clone())])
+        .expect("press through A");
+
+    let b = records(&schema);
+    let b_deployments = b.deployments().expect("deployments");
+    let [stable] = b_deployments.load().expect("load").try_into().expect("one");
+    assert!(stable.packages.is_empty());
+    assert_eq!(
+        stable.removals,
+        std::collections::BTreeSet::from(["otelcol".to_string()])
+    );
+    let b_agents = b.agents().expect("agents");
+    assert_eq!(
+        b_agents.load().expect("load")[&uid].assignment,
+        record.assignment,
+        "the pinned removal"
+    );
+
+    b_deployments
+        .amend(
+            "stable",
+            &Change::PutPackage {
+                id: id.clone(),
+                replace: false,
+            },
+        )
+        .expect("assign again through B");
+    let [stable] = a_deployments.load().expect("load").try_into().expect("one");
+    assert!(stable.removals.is_empty(), "the mark ends for A too");
+    assert_eq!(stable.packages.get("otelcol"), Some(&id));
+    let mut ended = record.assignment.clone().expect("an assignment");
+    ended.removal = None;
+    assert_eq!(
+        records(&schema)
+            .agents()
+            .expect("agents")
+            .load()
+            .expect("load")[&uid]
+            .assignment,
+        Some(ended),
+        "the Package ends the removal pinned through the Deployment, the rest kept"
+    );
+}
+
+/// An instance of the release before names neither the removal columns nor the marks. Its press
+/// that changes an Agent's Deployment or Package ends the removal the assignment pinned, and its
+/// Package put into a Deployment ends the mark and the removals pinned through it for the type,
+/// so neither comes back when the Package goes again
+/// (PKG-uninstall-on-explicit-removal §4, §6 and §7, SRV-peer-is-host-or-certificate §16).
+/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
+/// Verifies: PKG-put-back-ends-pinned-removal
+#[test]
+fn a_removal_the_release_before_writes_past_ends() {
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    store_stable(&schema);
+    schema.query(
+        "UPDATE deployments SET selector = '{\"channel\": \"stable\"}' WHERE name = 'stable'; \
+         INSERT INTO deployments (name, selector) VALUES ('canary', '{\"channel\": \"canary\"}'); \
+         INSERT INTO packages (agent_type, version) VALUES ('otelcol', '1.2.3')",
+    );
+    let stores = records(&schema);
+    schema.query(
+        "INSERT INTO deployment_removals (deployment, agent_type) VALUES ('stable', 'otelcol')",
+    );
+    let agents = stores.agents().expect("agents");
+    agents.load().expect("load");
+    let uid = InstanceUid([0x1b; 16]);
+    agents
+        .put(
+            &uid,
+            &fleet_server::domain::agent_store::PersistedAgent {
+                assignment: None,
+                ..released("base", "")
+            },
+        )
+        .expect("report");
+    let mut record = released("base", "");
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
+        deployment: "stable".to_string(),
+        package: None,
+        configurations: std::collections::BTreeMap::new(),
+        removal: Some("otelcol".to_string()),
+    });
+    agents.release(&[], &[(uid, record)]).expect("press");
+    let removal = |stores: &Records| {
+        stores.agents().expect("agents").load().expect("load")[&uid]
+            .assignment
+            .as_ref()
+            .and_then(|assignment| assignment.removal.clone())
+    };
+    assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
+
+    // The release before presses the Agent with a Package, then without one again: the removal
+    // ended with the first press, and the second does not bring it back.
+    for (package_agent_type, package_version) in [("'otelcol'", "'1.2.3'"), ("NULL", "NULL")] {
+        schema.query(&format!(
+            "UPDATE agents SET deployment = 'stable', package_agent_type = {package_agent_type}, \
+             package_version = {package_version} WHERE instance_uid = '{uid}'"
+        ));
+        assert_eq!(removal(&records(&schema)), None, "{package_agent_type}");
+    }
+    // A press of this release pins it again, and one of the release before through another
+    // Deployment ends it.
+    agents.load().expect("load");
+    let mut record = released("base", "");
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
+        deployment: "stable".to_string(),
+        package: None,
+        configurations: std::collections::BTreeMap::new(),
+        removal: Some("otelcol".to_string()),
+    });
+    agents.release(&[], &[(uid, record)]).expect("press again");
+    assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
+    schema.query(&format!(
+        "UPDATE agents SET deployment = 'canary' WHERE instance_uid = '{uid}'"
+    ));
+    assert_eq!(
+        removal(&records(&schema)),
+        None,
+        "through another Deployment"
+    );
+
+    // The release before puts a Package of the type into the marked Deployment, and later takes it
+    // out again: the mark ended with the Package, and stays ended.
+    let marks = || {
+        records(&schema)
+            .deployments()
+            .expect("deployments")
+            .load()
+            .expect("load")
+            .into_iter()
+            .find(|d| d.name == "stable")
+            .expect("stable")
+            .removals
+    };
+    // Pinned again through `stable`, the removal ends with the Package the release before puts
+    // in, whose press would leave it standing where it moves no column.
+    schema.query(&format!(
+        "UPDATE agents SET deployment = 'stable', removal_agent_type = 'otelcol', \
+         removal_deployment = 'stable' WHERE instance_uid = '{uid}'"
+    ));
+    assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
+    schema.query(
+        "INSERT INTO deployment_packages (deployment, agent_type, version) \
+         VALUES ('stable', 'otelcol', '1.2.3')",
+    );
+    assert!(marks().is_empty(), "the Package ends the mark");
+    assert_eq!(
+        removal(&records(&schema)),
+        None,
+        "and the removal pinned through it"
+    );
+    schema.query("DELETE FROM deployment_packages WHERE deployment = 'stable'");
+    assert!(marks().is_empty(), "taken out again, it uninstalls nothing");
+}
+
 /// A Package pinned through one instance is not changed or deleted through another that holds no
 /// such pin: each write to it counts the stored assignments in its own transaction, under the
 /// Package's row lock, and is refused, leaving the Package as stored.
@@ -5834,6 +6048,7 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
         deployment: "stable".to_string(),
         package: Some(id.clone()),
         configurations: std::collections::BTreeMap::new(),
+        removal: None,
     });
     a_agents
         .release(&[], &[(uid, record)])
@@ -6614,14 +6829,16 @@ fn two_releases_on() -> &'static [Migration] {
 /// names 0.8.0 too: the lease's planes, which it writes with every lease
 /// (SRV-peer-is-host-or-certificate §26), as step 19, an entry's ML-DSA-65 signature, which
 /// its package store reads (SEC-post-quantum-hybrid §25), as step 20, and a floor's, which its
-/// floor store reads (SEC-post-quantum-hybrid §27), as step 21. The steps 19 to 21 of the
-/// real schema name 0.8.4 and 0.8.5, so 0.8.1 does not apply them.
+/// floor store reads (SEC-post-quantum-hybrid §27), as step 21, and the removals its Deployment and
+/// Agent stores read (PKG-uninstall-on-explicit-removal §3 and §4), as step 22. The steps 19 to 22
+/// of the real schema name 0.8.4, 0.8.5 and 0.8.10, so 0.8.1 does not apply them.
 fn as_0_8_1() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..18].to_vec();
     for (version, added) in [
         (19, "ADD COLUMN planes"),
         (20, "package_entries ADD COLUMN signature_ml_dsa"),
         (21, "package_floors ADD COLUMN signature_ml_dsa"),
+        (22, "CREATE TABLE deployment_removals"),
     ] {
         let column = MIGRATIONS
             .iter()
@@ -6639,7 +6856,8 @@ fn as_0_8_1() -> &'static [Migration] {
 /// The schema an instance of 0.8.10 runs on in a test of this build: the migrations up to 0.8.10,
 /// whose newest names 0.8.5, and the columns of the ML-DSA-65 signatures of an entry and of a
 /// floor, which this build's package and floor stores read (SEC-post-quantum-hybrid §25 and
-/// §27), as steps 22 and 23 that name 0.8.5 too. The real steps 22 and 23 name 0.8.10.
+/// §27), as steps 22 and 23 that name 0.8.5 too. The real steps 22 and 23 name 0.8.10. The real
+/// steps after them, which name 0.8.10, follow as they are.
 fn as_0_8_10() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..UP_TO_0_8_10].to_vec();
     for table in ["package_entries", "package_floors"] {
@@ -6657,6 +6875,9 @@ fn as_0_8_10() -> &'static [Migration] {
             sql: column.sql,
         });
     }
+    // The steps after them name 0.8.10 and add what this build reads, the removals of migration
+    // 27 among them (PKG-uninstall-on-explicit-removal §3 and §4).
+    migrations.extend_from_slice(&MIGRATIONS[migrations.len()..]);
     Box::leak(migrations.into_boxed_slice())
 }
 

@@ -1264,7 +1264,10 @@ pub(super) async fn read(
     let mut records = HashMap::new();
     for row in client
         .query(
-            &format!("SELECT {COLUMNS}, {CONFIGURATIONS}, last_command FROM agents{filter}"),
+            &format!(
+                "SELECT {COLUMNS}, {CONFIGURATIONS}, last_command, removal_agent_type \
+                 FROM agents{filter}"
+            ),
             &params,
         )
         .await
@@ -1281,6 +1284,7 @@ pub(super) async fn read(
             row.get(16),
             row.get(17),
             configurations_of(row.get(18)).map_err(named)?,
+            row.get(20),
         )
         .map_err(named)?;
         let record = PersistedAgent {
@@ -1333,6 +1337,7 @@ fn assignment_of(
     agent_type: Option<String>,
     version: Option<String>,
     configurations: BTreeMap<String, String>,
+    removal: Option<String>,
 ) -> Result<Option<Assignment>, String> {
     let package = match (agent_type, version) {
         (Some(agent_type), Some(version)) => Some(
@@ -1348,13 +1353,24 @@ fn assignment_of(
                 deployment,
                 package,
                 configurations,
+                removal,
             };
             assignment.check()?;
             Ok(Some(assignment))
         }
-        None if package.is_none() && configurations.is_empty() => Ok(None),
+        None if package.is_none() && configurations.is_empty() && removal.is_none() => Ok(None),
         None => Err("an assignment without its Deployment".to_string()),
     }
+}
+
+/// The Deployment a removal is pinned through, written beside it: the assignment's own. The
+/// trigger of migration 27 ends a removal an update leaves behind a changed Deployment or Package,
+/// and this column tells a press that moves the removal to another Deployment from one that leaves
+/// it standing.
+fn removal_deployment(assignment: Option<&Assignment>) -> Option<&str> {
+    assignment
+        .filter(|assignment| assignment.removal.is_some())
+        .map(|assignment| assignment.deployment.as_str())
 }
 
 /// Every stored assignment, read alone: the assignment's columns of each row and their
@@ -1367,7 +1383,7 @@ async fn read_assignments(
         .query(
             &format!(
                 "SELECT instance_uid, deployment, package_agent_type, package_version, \
-                 {CONFIGURATIONS} FROM agents"
+                 {CONFIGURATIONS}, removal_agent_type FROM agents"
             ),
             &[],
         )
@@ -1383,6 +1399,7 @@ async fn read_assignments(
             row.get(2),
             row.get(3),
             configurations_of(row.get(4)).map_err(named)?,
+            row.get(5),
         )
         .map_err(named)?;
         if let Some(assignment) = assignment {
@@ -1580,13 +1597,15 @@ async fn write_assignment(
     let package = assignment.and_then(|assignment| assignment.package.as_ref());
     let updated = client
         .execute(
-            "UPDATE agents SET deployment = $2, package_agent_type = $3, package_version = $4 \
-             WHERE instance_uid = $1",
+            "UPDATE agents SET deployment = $2, package_agent_type = $3, package_version = $4, \
+             removal_agent_type = $5, removal_deployment = $6 WHERE instance_uid = $1",
             &[
                 &key,
                 &assignment.map(|assignment| assignment.deployment.as_str()),
                 &package.map(|id| id.agent_type.as_str()),
                 &package.map(|id| id.version.as_str()),
+                &assignment.and_then(|assignment| assignment.removal.as_deref()),
+                &removal_deployment(assignment),
             ],
         )
         .await
@@ -1768,6 +1787,19 @@ async fn insert_as(
     if written && (within.is_none() || configurations) {
         write_configurations(client, &key, assignment).await?;
     }
+    // The removal the assignment pins (PKG-uninstall-on-explicit-removal §4), outside the columns
+    // a row is inserted with; a record created anew without one has none to clear.
+    let removal = assignment.and_then(|assignment| assignment.removal.as_deref());
+    if written && (within.is_none() || removal.is_some()) {
+        client
+            .execute(
+                "UPDATE agents SET removal_agent_type = $2, removal_deployment = $3 \
+                 WHERE instance_uid = $1",
+                &[&key, &removal, &removal_deployment(assignment)],
+            )
+            .await
+            .map_err(sql)?;
+    }
     Ok(written)
 }
 
@@ -1851,6 +1883,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         configs.save("base", &pinned).expect("save");
         store
@@ -1992,6 +2025,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("other".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         });
         a.release(&[], &[(uid, re_released)])
             .expect("re-released through A");
@@ -2174,6 +2208,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("edge".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         };
         let stale = PersistedAgent {
             sequence_num: 1,
@@ -2338,6 +2373,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::from([("base".to_string(), hash.clone())]),
+                removal: None,
             });
             store.put(&uid, &held).expect("put");
             assert!(reads().iter().all(Result::is_ok), "a well-formed one loads");
@@ -2346,6 +2382,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::from([(configuration.to_string(), revision.to_string())]),
+                removal: None,
             }
             .check()
             .expect_err("the core refuses it");
@@ -2720,6 +2757,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare.clone()
         };
@@ -2824,6 +2862,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare
         };
@@ -3271,6 +3310,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         configs.save("base", &base.saved).expect("save");
         refuse(&two);
@@ -3387,6 +3427,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             });
             let database = database.clone();
             std::thread::spawn(move || {
@@ -4327,6 +4368,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             });
             let database = releasing.clone();
             std::thread::spawn(move || {
@@ -4458,6 +4500,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare
         };

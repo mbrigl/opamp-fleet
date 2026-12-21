@@ -744,6 +744,7 @@ async fn the_openapi_document_describes_the_contract() {
         "/api/v1/deployments/{name}",
         "/api/v1/deployments/{name}/selector",
         "/api/v1/deployments/{name}/packages/{agent_type}/{version}",
+        "/api/v1/deployments/{name}/removals/{agent_type}",
         "/api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature",
         "/api/v1/package-floors",
         "/api/v1/package-floors/{agent_type}",

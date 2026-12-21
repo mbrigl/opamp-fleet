@@ -839,6 +839,9 @@ impl AppState {
                 Some("installed")
             } else if status.status == P::InstallFailed as i32 {
                 Some("failed")
+            } else if status.status == P::UninstallFailed as i32 {
+                // An uninstall that failed (PKG-uninstall-on-explicit-removal §15).
+                Some("uninstall_failed")
             } else {
                 None
             };
@@ -859,6 +862,31 @@ impl AppState {
                         ),
                 );
             }
+        }
+        // A package that was uninstalling and is no longer reported is gone: the uninstall
+        // completed (PKG-uninstall-on-explicit-removal §12 and §15).
+        let uninstalled: Vec<(String, String)> = record
+            .package_statuses
+            .as_ref()
+            .map(|previous| {
+                previous
+                    .packages
+                    .iter()
+                    .filter(|(name, before)| {
+                        before.status == P::Uninstalling as i32
+                            && !statuses.packages.contains_key(*name)
+                    })
+                    .map(|(name, before)| (name.clone(), before.agent_has_version.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (name, version) in uninstalled {
+            self.audit_refusal(
+                Entry::new("package.outcome", "uninstalled")
+                    .with("instance_uid", uid.to_string())
+                    .with("package", name)
+                    .with("version", version),
+            );
         }
         for status in statuses.packages.values() {
             if status.status == P::InstallFailed as i32 {
@@ -1362,6 +1390,130 @@ mod tests {
     use hivevm_opamp::proto::ServerErrorResponseType;
     use std::sync::{Arc, Mutex, OnceLock};
     use std::time::Duration;
+
+    /// What the audit record was handed, every entry kept.
+    #[derive(Default)]
+    struct KeptAudit(Mutex<Vec<crate::domain::audit::Entry>>);
+
+    impl crate::domain::audit::Audit for KeptAudit {
+        fn record(
+            &self,
+            entry: crate::domain::audit::Entry,
+        ) -> Result<(), crate::domain::audit::Unavailable> {
+            self.0.lock().expect("kept lock").push(entry);
+            Ok(())
+        }
+
+        fn reserve(
+            &self,
+        ) -> Result<crate::domain::audit::Permit, crate::domain::audit::Unavailable> {
+            Err(crate::domain::audit::Unavailable)
+        }
+    }
+
+    /// A report of `uid` holding `statuses` of its packages, by name.
+    fn reporting(
+        state: &AppState,
+        uid: InstanceUid,
+        sequence: u64,
+        statuses: &[(hivevm_opamp::proto::PackageStatusEnum, &str)],
+    ) {
+        use hivevm_opamp::proto::{
+            AgentCapabilities as C, AgentToServer, PackageStatus, PackageStatuses,
+        };
+        state.process_presented(
+            AgentToServer {
+                instance_uid: uid.as_bytes().to_vec(),
+                sequence_num: sequence,
+                capabilities: C::ReportsStatus as u64
+                    | C::AcceptsPackages as u64
+                    | C::ReportsPackageStatuses as u64,
+                package_statuses: Some(PackageStatuses {
+                    packages: statuses
+                        .iter()
+                        .map(|(status, error)| {
+                            (
+                                "otelcol".to_string(),
+                                PackageStatus {
+                                    name: "otelcol".to_string(),
+                                    agent_has_version: "1.2.3".to_string(),
+                                    status: *status as i32,
+                                    error_message: (*error).to_string(),
+                                    ..Default::default()
+                                },
+                            )
+                        })
+                        .collect(),
+                    server_provided_all_packages_hash: vec![7; 32],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Transport::Http,
+            None,
+            Some(&crate::trust::revocation::Presented {
+                id: CertId::new(b"CA", "h1"),
+                host: Some("h1".to_string()),
+                subject_values: crate::trust::revocation::SubjectValues::default(),
+                not_after_ms: u64::MAX,
+                key_fingerprint: String::new(),
+            }),
+        );
+    }
+
+    /// An uninstall that fails writes one audit entry with its reason, however often the Agent
+    /// repeats it; one that completes, the package omitted after `Uninstalling`, writes one too.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn an_uninstall_that_completes_or_fails_is_audited_once() {
+        use hivevm_opamp::proto::PackageStatusEnum as P;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let audit = Arc::new(KeptAudit::default());
+        let state = AppState::new(dir.path().join("configs"))
+            .expect("state")
+            .with_audit(Some(audit.clone()));
+        let uid = InstanceUid([3; 16]);
+        reporting(&state, uid, 0, &[(P::Uninstalling, "")]);
+        reporting(
+            &state,
+            uid,
+            1,
+            &[(P::UninstallFailed, "the files are busy")],
+        );
+        reporting(
+            &state,
+            uid,
+            2,
+            &[(P::UninstallFailed, "the files are busy")],
+        );
+        reporting(&state, uid, 3, &[(P::Uninstalling, "")]);
+        reporting(&state, uid, 4, &[]);
+        reporting(&state, uid, 5, &[]);
+
+        let kept = audit.0.lock().expect("kept lock");
+        let outcomes: Vec<_> = kept
+            .iter()
+            .filter(|entry| entry.event == "package.outcome")
+            .collect();
+        let text = |value: &str| Some(crate::domain::audit::Field::Text(value.to_string()));
+        let [failed, uninstalled] = outcomes.as_slice() else {
+            panic!("two entries: {outcomes:?}")
+        };
+        assert_eq!(failed.outcome, "uninstall_failed");
+        assert_eq!(
+            failed.fields.get("error").cloned(),
+            text("the files are busy")
+        );
+        assert_eq!(uninstalled.outcome, "uninstalled");
+        for entry in [failed, uninstalled] {
+            assert_eq!(entry.fields.get("package").cloned(), text("otelcol"));
+            assert_eq!(entry.fields.get("version").cloned(), text("1.2.3"));
+            assert_eq!(
+                entry.fields.get("instance_uid").cloned(),
+                text(&uid.to_string())
+            );
+        }
+    }
 
     /// SRV-fleet-record-agents-hosts. The tidy-up case: a host that was decommissioned, its Agent gone with it.
     /// Verifies: SRV-fleet-record-agents-hosts

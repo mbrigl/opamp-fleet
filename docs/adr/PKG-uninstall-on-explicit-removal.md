@@ -1,6 +1,6 @@
 # PKG-uninstall-on-explicit-removal: A Package is uninstalled only by an explicit act, and then with its data
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-20
 - **Deciders:** Markus Brigl
 - **Applies to:** the uninstall act of `crates/fleet-server/src/operator_plane/api/deployments.rs` and its case in `crates/fleet-server/src/fleet/delivery.rs`, the removal mark of `crates/fleet-server/src/domain/deployments.rs` and its stores, the removal an assignment pins in `crates/fleet-server/src/domain/agent_store.rs`, `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/fleet/rollout.rs` and their stores, the package offer and its hash in `crates/fleet-server/src/domain/packages.rs` and `crates/fleet-server/src/fleet/delivery.rs`, the uninstall statuses in `crates/fleet-server/src/fleet/session.rs` and their audit entry, the Deployments tab of `crates/fleet-server/static/index.html`, the Gateway's handling of an offer in `crates/fleet-agent/src/gateway/`, the package handling of `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update in `crates/fleet-agent/src/packages/update/`, the uninstall of a Package in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/reconfigure.rs`, `crates/fleet-agent/src/supervisor/host.rs` and `crates/fleet-agent/src/supervisor/ports.rs`, and every document that tells an operator how to remove an agent's software
