@@ -125,7 +125,7 @@ fn a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_t
 /// no announcement of its own, and in what an instance holds once a release before put it back
 /// and announced the Deployment: no host deletes what the operator put back, whichever release
 /// presses next.
-/// Verifies: PKG-uninstall-on-explicit-removal
+/// Verifies: PKG-uninstall-on-explicit-removal, PKG-put-back-ends-pinned-removal
 #[test]
 fn a_package_put_back_ends_the_pinned_removal_on_the_instance_that_holds_the_agent() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {

@@ -1376,7 +1376,7 @@ mod tests {
     /// its own, not that of no offer, until it echoes it. An Agent claimed after the press waits
     /// for the next one. A Package of the type assigned again ends the mark and the removals pinned
     /// before, at once, and the next press offers it like a first install.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-on-explicit-removal, PKG-put-back-ends-pinned-removal
     #[test]
     fn an_uninstall_reaches_the_agents_a_press_moves_until_a_package_is_assigned_again() {
         let dir = tempfile::tempdir().expect("tempdir");

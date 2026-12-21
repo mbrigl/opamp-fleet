@@ -44,17 +44,20 @@ carries a date once its tag exists.
   each Agent of that type it moves a package set without the package. Taking a Package out of a
   channel still uninstalls nothing. Putting a Package of the type in again ends the mark, and at
   once the removal of each Agent a press offered it to, so a host that has not deleted yet keeps
-  its program. Each uninstall that completes or fails is recorded in the audit record as
-  `package.outcome` `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the
-  Client does not uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and
+  its program
+  ([PKG-put-back-ends-pinned-removal](docs/adr/PKG-put-back-ends-pinned-removal.md)).
+  Each uninstall that completes or fails is recorded in the audit record as `package.outcome`
+  `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the Client does not
+  uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and
   the Agents' columns `removal_agent_type` and `removal_deployment` (migration 27, which names
   0.8.10 as the oldest Server). An instance of an earlier release beside this one names none of
   them; a Package it puts into a channel ends the channel's mark and the Agents' removals as this
   release's does, and a press of it that changes an Agent's assignment ends the Agent's removal,
-  all in the database. **What to do:** on the file stores,
-  before you go back to an earlier release, put a Package back into every channel that uninstalls
-  a type and press it: an earlier release refuses a Deployment with a mark and an assignment that
-  pins a removal.
+  all in the database.
+
+  **What to do:** on the file stores, before you go back to an earlier release, put a Package back
+  into every channel that uninstalls a type and press it: an earlier release refuses a Deployment
+  with a mark and an assignment that pins a removal.
 
 ### Changed
 
