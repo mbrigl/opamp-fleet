@@ -1326,6 +1326,7 @@ pub fn a_status_of_a_put_back_restart_clears_it(
     stored: &dyn AgentStore,
 ) {
     use hivevm_opamp::proto::{CommandStatus, CommandStatuses, CommandType};
+    crate::test_support::logged();
     let status = |id: &str, state: CommandStatuses| CommandStatus {
         command_id: uuid::Uuid::parse_str(id).expect("uuid").as_bytes().to_vec(),
         r#type: CommandType::Restart as i32,
@@ -1412,7 +1413,10 @@ pub fn a_status_of_a_put_back_restart_clears_it(
     let unset = InstanceUid([0x46; 16]);
     let id = put_back(&unset);
     let reply = reporting(&unset, 2, status(&id, CommandStatuses::Unset));
-    assert!(reply.command.is_some(), "UNSET leaves the restart to be sent");
+    assert!(
+        reply.command.is_some(),
+        "UNSET leaves the restart to be sent"
+    );
 
     // A status that does not move the command, as a repeat does, ends the put-back all the same.
     let repeated = InstanceUid([0x47; 16]);
@@ -1443,6 +1447,11 @@ pub fn a_status_of_a_put_back_restart_clears_it(
         in_memory(state, &refused, |record| record.restart_pending),
         Some(false),
         "held as ended"
+    );
+    assert_eq!(
+        crate::test_support::lines_with(&["cannot clear a restart the agent received", &id]).len(),
+        1,
+        "a warning names the command"
     );
 }
 

@@ -1692,6 +1692,25 @@ mod tests {
         assert_eq!(first, second);
     }
 
+    /// A withdrawn download is deleted from the Agent's own `packages/`; a file outside it stays.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_only_beneath_packages() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let packages = dir.path().join(crate::config::PACKAGES_DIR);
+        std::fs::create_dir_all(&packages).expect("packages/");
+        let (staged, beside) = (packages.join("staged"), dir.path().join("beside"));
+        std::fs::write(&staged, b"x").expect("staged");
+        std::fs::write(&beside, b"x").expect("beside");
+
+        storage.discard_download(&staged);
+        storage.discard_download(&beside);
+
+        assert!(!staged.exists(), "deleted");
+        assert!(beside.is_file(), "left");
+    }
+
     /// An identity file that holds no instance uid fails the start too, and keeps its bytes: a
     /// fresh identity would make the host a new Agent. Removing the file is the operator's choice.
     #[test]
