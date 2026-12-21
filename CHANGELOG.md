@@ -65,7 +65,7 @@ carries a date once its tag exists.
   second service deletes what a process account wrote. It then omits the package and reports
   itself unhealthy, `no process installed`, and starts nothing until a package is installed
   again. A deletion that fails reports `UninstallFailed` with the reason, kept across a restart,
-  and the next start deletes what was left. The Client's own Agent never uninstalls itself.
+  and the next start deletes what was moved aside. The Client's own Agent never uninstalls itself.
   **What to do:** nothing; a Client uninstalls only where the operator marked a channel.
 
 ### Changed
