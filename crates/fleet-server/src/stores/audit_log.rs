@@ -2209,7 +2209,7 @@ mod tests {
                 }),
                 source: Box::new(crate::stores::checkpoint::OneChain::new(None)),
                 interval: Duration::from_secs(60),
-                // timed: the close gives the last checkpoint up after it, while the token is at work
+                // timed: the close gives the last checkpoint up after it
                 sign_wait: Duration::from_millis(500),
             };
             let memory = Memory::default();
