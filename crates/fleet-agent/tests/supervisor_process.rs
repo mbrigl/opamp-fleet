@@ -1420,6 +1420,7 @@ async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
 both!(a_restart_command_cycles_the_process_without_a_config_ack);
 
 /// A restart whose start fails is answered with the reason (opamp-spec v0.21.0, command status).
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_restart_whose_start_fails_is_answered_with_the_reason(via: Via) {
     let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = starts.clone();

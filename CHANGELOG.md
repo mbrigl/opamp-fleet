@@ -34,7 +34,9 @@ carries a date once its tag exists.
   `[Development]`) and report a restart `EXECUTING` once it is handed over, then `COMPLETED` once
   the Managed Process runs again, or `FAILED` with the reason it could not be started. A restart
   repeated under the identifier handled last restarts nothing and is answered with its status.
-  **What to do:** nothing; a Server that does not read the status ignores it.
+  **What to do:** nothing; a Server that does not read the status ignores it. A program built on
+  the crate `hivevm-opamp` reads `client::protocol::Received::command` as the whole
+  `ServerToAgentCommand` where it read its type, `command.r#type`.
 
 ### Changed
 

@@ -3043,7 +3043,7 @@ mod tests {
 
     /// A restart handed to the process adapter is reported executing at once, completed with the
     /// adapter's answer, and only once; one the adapter does not take has failed.
-    /// Verifies: CLT-client-measures
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_restart_is_reported_executing_when_handed_over_and_completed_by_the_answer() {
         use hivevm_opamp::proto::{CommandStatuses, CommandType, ServerToAgentCommand};
