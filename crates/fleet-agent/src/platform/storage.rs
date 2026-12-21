@@ -414,6 +414,17 @@ impl AgentStorage for Storage {
         }
     }
 
+    /// Deletes a withdrawn download (PKG-uninstall-on-explicit-removal §12). The artifact lies in
+    /// the Agent's own `packages/`, where the transport staged it.
+    fn discard_download(&self, staged: &Path) {
+        match std::fs::remove_file(staged) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                warn!(path = %staged.display(), error = %e, "cannot delete a withdrawn download");
+            }
+            _ => {}
+        }
+    }
+
     /// The echo of a failed or refused offer, if one survived a previous run
     /// (CLT-supervisor-set-and-log-level §42). A record that does not parse, or whose hashes
     /// are not hex, is ignored with a warning (CLT-supervisor-set-and-log-level §44).

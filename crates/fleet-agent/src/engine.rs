@@ -616,7 +616,7 @@ impl Engine {
         // An uninstall began while it downloaded: nothing is installed
         // (PKG-uninstall-on-explicit-removal §12).
         if !agent.state.awaits_package() {
-            self.self_update.discard(&staged);
+            agent.state.discard_download(&staged);
             info!(index, "a download an uninstall withdrew installs nothing");
             return;
         }
@@ -1783,6 +1783,66 @@ mod tests {
             "the held artifact is deleted with the run"
         );
         assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// The Supervisor of `updating` at index 1 is offered a set without its package while its
+    /// download runs, and the download then ends. Returns the artifact, staged where the transport
+    /// stages it, once the Engine has taken it.
+    fn withdrawn_download(updating: &mut super::updating::Updating) -> std::path::PathBuf {
+        let uid = updating.engine.agents[1].state.uid().as_bytes().to_vec();
+        let handled = updating.engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: b"agg-removed".to_vec(),
+            }),
+            ..Default::default()
+        });
+        assert!(handled.package_removal, "the uninstall began");
+        assert!(
+            matches!(
+                updating.commands[0].try_recv(),
+                Ok(ProcessCommand::RemovePackage)
+            ),
+            "the uninstall was handed to the Supervisor"
+        );
+        let packages = updating.dir.path().join("otelcol-0").join("packages");
+        std::fs::create_dir_all(&packages).expect("packages");
+        let staged = packages.join("otelcol.staged");
+        std::fs::write(&staged, b"bytes").expect("staged");
+        updating.engine.apply_package(
+            1,
+            staged.clone(),
+            "2.0.0".to_string(),
+            b"pkg-1".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert!(
+            updating.commands[0].try_recv().is_err(),
+            "nothing is installed"
+        );
+        staged
+    }
+
+    /// A download an uninstall withdrew installs nothing and leaves no artifact on a Client
+    /// whose self-update is not armed (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_where_no_self_update_is_armed() {
+        let mut updating = super::updating::updating_armed(1, |_| {});
+        let staged = withdrawn_download(&mut updating);
+        assert!(!staged.exists(), "the withdrawn artifact is deleted");
+    }
+
+    /// The same withdrawal on a Client whose self-update is armed deletes the artifact too
+    /// (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_where_self_update_is_armed() {
+        let mut updating = updating(1);
+        let staged = withdrawn_download(&mut updating);
+        assert!(!staged.exists(), "the withdrawn artifact is deleted");
+        assert_eq!(updating.installs(), 0, "no self-update installed it");
     }
 
     /// A self-update verified while a Supervisor applies a configuration is not installed, and the

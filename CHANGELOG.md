@@ -84,6 +84,11 @@ carries a date once its tag exists.
   ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). Beside a running Server
   it could, in rare cases, read the last line half written, or miss a file a rotation deleted as it
   read, and say that a whole chain breaks. **What to do:** nothing.
+- **A download an uninstall withdrew is deleted on every Client**
+  ([PKG-uninstall-on-explicit-removal §12](docs/adr/PKG-uninstall-on-explicit-removal.md)). A
+  Supervisor's package that finished downloading after its uninstall began installed nothing, but
+  on a Client with `[packages] self_update = false` its file stayed in the Supervisor's `packages`
+  directory. **What to do:** nothing.
 
 ## [0.8.15] - 2026-12-20
 

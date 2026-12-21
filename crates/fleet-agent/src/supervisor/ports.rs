@@ -407,6 +407,12 @@ pub trait AgentStorage: Send + Sync {
     /// Returns an error when the record cannot be removed.
     fn forget_package(&self) -> std::io::Result<()>;
 
+    /// Deletes `staged`, a verified artifact downloaded into this Agent's directory that the core
+    /// will not install, as one an uninstall withdrew while it downloaded
+    /// (PKG-uninstall-on-explicit-removal §12). An artifact already gone is the state asked for;
+    /// one that cannot be deleted is logged.
+    fn discard_download(&self, staged: &std::path::Path);
+
     /// The echo of a failed or refused offer, if one was recorded
     /// (CLT-supervisor-set-and-log-level). An unreadable record is none, with a warning.
     fn load_package_echo(&self) -> Option<PackageEcho>;
