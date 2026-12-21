@@ -220,9 +220,11 @@ impl OperatorCases {
         self.state.reported_values()
     }
 
+    /// Answers the identifier of the restart command.
+    ///
     /// # Errors
     /// See [`RestartError`].
-    pub fn request_restart(&self, uid: &InstanceUid) -> Result<(), RestartError> {
+    pub fn request_restart(&self, uid: &InstanceUid) -> Result<String, RestartError> {
         self.state.request_restart(uid)
     }
 
@@ -502,6 +504,16 @@ impl OperatorCases {
         id: &PackageId,
     ) -> Result<Deployment, DeploymentError> {
         self.state.remove_deployment_package(name, id)
+    }
+
+    /// # Errors
+    /// See [`DeploymentError`].
+    pub fn uninstall_deployment_package(
+        &self,
+        name: &str,
+        agent_type: &str,
+    ) -> Result<Deployment, DeploymentError> {
+        self.state.uninstall_deployment_package(name, agent_type)
     }
 
     /// # Errors

@@ -299,6 +299,19 @@ async fn next_health(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Comp
     }
 }
 
+/// The answer to the next restart.
+async fn next_restarted(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Result<(), String> {
+    loop {
+        let (_, event) = tokio::time::timeout(Duration::from_secs(10), events.recv())
+            .await
+            .expect("an event in time")
+            .expect("an open channel");
+        if let ProcessEvent::Restarted { result } = event {
+            return result;
+        }
+    }
+}
+
 async fn next_ack(
     events: &mut mpsc::Receiver<(usize, ProcessEvent)>,
 ) -> (Vec<u8>, Result<(), String>) {
@@ -1392,10 +1405,11 @@ async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
         .await
         .expect("send the restart");
 
-    // The respawned process reports healthy again — and nothing acknowledges a config, because
-    // none changed.
+    // The respawned process reports healthy again, the restart is answered as done — and
+    // nothing acknowledges a config, because none changed.
     let respawned = next_health(&mut harness.events).await;
     assert!(respawned.healthy);
+    assert_eq!(next_restarted(&mut harness.events).await, Ok(()));
     assert!(
         harness.events.try_recv().is_err(),
         "a restart must not emit a ConfigApplied"
@@ -1404,6 +1418,34 @@ async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
     let _ = harness.task.await;
 }
 both!(a_restart_command_cycles_the_process_without_a_config_ack);
+
+/// A restart whose start fails is answered with the reason (opamp-spec v0.21.0, command status).
+/// Verifies: CLT-plugins-act-through-the-core
+async fn a_restart_whose_start_fails_is_answered_with_the_reason(via: Via) {
+    let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = starts.clone();
+    let mut harness = start(via, move || {
+        let program = match counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => stub_agent(),
+            _ => PathBuf::from("/nonexistent/fleet-test-agent"),
+        };
+        Some(spec(&program))
+    });
+    assert!(next_health(&mut harness.events).await.healthy);
+
+    harness
+        .commands
+        .send(ProcessCommand::Restart)
+        .await
+        .expect("send the restart");
+    let Err(reason) = next_restarted(&mut harness.events).await else {
+        panic!("a start that fails is no restart done");
+    };
+    assert!(reason.contains("cannot start"), "{reason}");
+    harness.shutdown_tx.send(true).expect("signal shutdown");
+    let _ = harness.task.await;
+}
+both!(a_restart_whose_start_fails_is_answered_with_the_reason);
 
 async fn apply_config_restarts_and_acknowledges(via: Via) {
     let mut harness = start(via, || Some(spec(&stub_agent())));
@@ -3159,3 +3201,186 @@ mod an_apply_while_the_second_service_is_away {
         shut_down(away).await;
     }
 }
+
+// ── The uninstall of a package (PKG-uninstall-on-explicit-removal) ──────────────
+
+/// The answer to the next removal of the package.
+async fn next_removed(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Result<(), String> {
+    loop {
+        let (_, event) = tokio::time::timeout(Duration::from_secs(10), events.recv())
+            .await
+            .expect("an event in time")
+            .expect("an open channel");
+        if let ProcessEvent::PackageRemoved { result } = event {
+            return result;
+        }
+    }
+}
+
+/// A Supervisor beneath `root/supervisors/test` running the stub agent from `program/`, which
+/// touches a file in the kind's `data` root as it starts: what the program wrote there. Without
+/// `writes`, the program touches its file elsewhere and nothing is made in `data`.
+fn installed_supervisor(via: Via, root: &Path, writes: bool) -> (Harness, PathBuf, PathBuf) {
+    let supervisor_dir = root.join("supervisors").join("test");
+    let binary = supervisor_dir.join("program").join(program_name("agent"));
+    std::fs::create_dir_all(binary.parent().expect("program/")).expect("program/");
+    std::fs::write(&binary, bytes_of(&stub_agent())).expect("write");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let data = supervisor_dir.join("data");
+    let state = data.join("state");
+    let marker = if writes {
+        state.join("running")
+    } else {
+        root.join("running")
+    };
+    let ensure_dirs = if writes { vec![state] } else { Vec::new() };
+    let program = binary.clone();
+    let harness = runner_at(
+        supervisor_dir.clone(),
+        via,
+        Some(InstallTarget::binary(binary.clone())),
+        Duration::ZERO,
+        Duration::ZERO,
+        None,
+        None,
+        None,
+        move || {
+            Some(ProcessSpec {
+                program: program.clone(),
+                args: vec!["--touch".to_string(), marker.display().to_string()],
+                env: Vec::new(),
+                working_dir: None,
+                own_process_group: false,
+                ensure_dirs: ensure_dirs.clone(),
+            })
+        },
+    );
+    (harness, supervisor_dir, binary)
+}
+
+/// The names beside the Supervisor's directory: no tombstone may be left there.
+fn beside(supervisor_dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(supervisor_dir.parent().expect("root"))
+        .expect("read the root")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// An uninstall stops the Managed Process and deletes the program, the kept previous version
+/// with its deadline, and the kind's data, whoever wrote it; nothing starts again, and nothing is
+/// left beside the Supervisor's directory.
+/// Verifies: PKG-uninstall-on-explicit-removal
+async fn an_uninstall_deletes_program_previous_version_and_data(via: Via) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut harness, supervisor_dir, binary) = installed_supervisor(via, dir.path(), true);
+    let _ = next_health(&mut harness.events).await;
+    let data = supervisor_dir.join("data");
+    wait_until_started(&data.join("state").join("running")).await;
+    let previous = binary.with_extension("rollback");
+    std::fs::write(&previous, b"previous").expect("previous");
+    let mut until = previous.clone().into_os_string();
+    until.push(".until");
+    std::fs::write(&until, b"0").expect("until");
+
+    harness
+        .commands
+        .send(ProcessCommand::RemovePackage)
+        .await
+        .expect("send");
+    let health = next_health(&mut harness.events).await;
+    assert_eq!(health.status, "no process installed");
+    assert_eq!(next_removed(&mut harness.events).await, Ok(()));
+
+    assert!(!binary.exists(), "the program is deleted");
+    assert!(!previous.exists(), "the previous version is deleted");
+    assert!(!PathBuf::from(until).exists(), "its deadline is deleted");
+    assert!(!data.exists(), "the kind's data is deleted");
+    assert_eq!(
+        beside(&supervisor_dir),
+        vec!["test".to_string()],
+        "no tombstone is left"
+    );
+
+    // An apply after it starts nothing, and makes no data again.
+    apply(&harness, b"after").await;
+    let health = next_health(&mut harness.events).await;
+    assert_eq!(health.status, "no process installed");
+    assert!(!data.exists(), "nothing of the kind's data is made again");
+
+    harness.shutdown_tx.send(true).expect("shutdown");
+    let _ = harness.task.await;
+}
+both!(an_uninstall_deletes_program_previous_version_and_data);
+
+/// A package offered again after an uninstall installs as a first one does, and runs.
+/// Verifies: PKG-uninstall-on-explicit-removal
+async fn a_package_installs_again_after_an_uninstall(via: Via) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut harness, supervisor_dir, binary) = installed_supervisor(via, dir.path(), true);
+    let _ = next_health(&mut harness.events).await;
+    let running = supervisor_dir.join("data").join("state").join("running");
+    wait_until_started(&running).await;
+    harness
+        .commands
+        .send(ProcessCommand::RemovePackage)
+        .await
+        .expect("send");
+    assert_eq!(next_removed(&mut harness.events).await, Ok(()));
+
+    let staged = dir.path().join("downloaded.staged");
+    std::fs::write(&staged, bytes_of(&stub_agent())).expect("stage");
+    let (_, result) = apply_package(&mut harness, &staged, "2.0.0").await;
+    assert_eq!(result, Ok("2.0.0".to_string()));
+    assert!(binary.exists(), "the program is installed again");
+    wait_until_started(&running).await;
+
+    harness.shutdown_tx.send(true).expect("shutdown");
+    let _ = harness.task.await;
+}
+both!(a_package_installs_again_after_an_uninstall);
+
+/// A `data` root that is a link is deleted as a link: what it points to stays.
+/// Verifies: PKG-uninstall-on-explicit-removal
+#[cfg(unix)]
+async fn a_data_root_that_is_a_link_goes_without_its_target(via: Via) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("state")).expect("elsewhere");
+    std::fs::write(elsewhere.join("keep"), b"keep").expect("keep");
+    let supervisor_dir = dir.path().join("supervisors").join("test");
+    std::fs::create_dir_all(&supervisor_dir).expect("supervisor dir");
+    std::os::unix::fs::symlink(&elsewhere, supervisor_dir.join("data")).expect("link");
+    let (mut harness, supervisor_dir, _) = installed_supervisor(via, dir.path(), false);
+    let _ = next_health(&mut harness.events).await;
+    harness
+        .commands
+        .send(ProcessCommand::RemovePackage)
+        .await
+        .expect("send");
+    assert_eq!(next_removed(&mut harness.events).await, Ok(()));
+    assert!(
+        std::fs::symlink_metadata(supervisor_dir.join("data")).is_err(),
+        "the link is gone"
+    );
+    assert_eq!(
+        std::fs::read(elsewhere.join("keep")).expect("what the link points to stays"),
+        b"keep"
+    );
+
+    harness.shutdown_tx.send(true).expect("shutdown");
+    let _ = harness.task.await;
+}
+#[cfg(unix)]
+both!(a_data_root_that_is_a_link_goes_without_its_target);

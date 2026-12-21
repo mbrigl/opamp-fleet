@@ -317,6 +317,7 @@ pub(super) fn record_with(capabilities: u64) -> AgentRecord {
         connected: false,
         last_seen_ms: now_ms(),
         restart_pending: false,
+        last_command: None,
         available_components: None,
         components_demanded: None,
         connection_settings_status: None,
@@ -409,8 +410,8 @@ pub struct Hooked {
     pub takes_reads: Arc<AtomicU64>,
     pub before_takes: Arc<Mutex<Option<Act>>>,
     pub after_takes: Arc<Mutex<Option<Act>>>,
-    /// Restarts set queued that fail, as a database that does not answer, and how many were
-    /// asked for.
+    /// Restarts set queued, by a request or a put-back, that fail, as a database that does not
+    /// answer, and how many were asked for.
     pub failing_restarts: Arc<std::sync::atomic::AtomicBool>,
     pub restarts_set: Arc<AtomicU64>,
     /// What runs before every call to the store, given the call and the Agent it names.
@@ -578,6 +579,31 @@ impl AgentStore for Hooked {
             }
         }
         set
+    }
+    fn queue_restart(
+        &self,
+        uid: &InstanceUid,
+        command: &crate::domain::commands::LastCommand,
+    ) -> Result<bool, String> {
+        probed(&self.probe, "queue_restart", Some(uid));
+        self.restarts_set.fetch_add(1, Ordering::SeqCst);
+        if self.failing_restarts.load(Ordering::SeqCst) {
+            return Err("the restart is held back".to_string());
+        }
+        self.inner.queue_restart(uid, command)
+    }
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        if self.failing_restarts.load(Ordering::SeqCst) {
+            return Err("the clear is held back".to_string());
+        }
+        self.inner.clear_restart_of(uid, command_id)
+    }
+    fn update_command(
+        &self,
+        uid: &InstanceUid,
+        command: &crate::domain::commands::LastCommand,
+    ) -> Result<bool, String> {
+        self.inner.update_command(uid, command)
     }
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
         self.inner.remove(uid)
@@ -1144,8 +1170,20 @@ pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dy
         msg
     };
     state.process(restartable(1), Transport::WebSocket, Some(1));
-    assert!(state.request_restart(&uid).is_ok(), "queued");
+    let Ok(id) = state.request_restart(&uid) else {
+        panic!("queued")
+    };
     let command = state.restart_command_for(&uid, 1).expect("sent");
+    // Where the last command stands, as the store holds it (opamp-spec v0.21.0).
+    let stands = || {
+        stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .last_command
+            .map(|command| (command.id, command.state.as_str()))
+    };
+    assert_eq!(stands(), Some((id.clone(), "sent")));
     assert!(
         !stored
             .get(&uid)
@@ -1185,15 +1223,23 @@ pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dy
             .restart_pending,
         "queued again"
     );
+    assert_eq!(stands(), Some((id.clone(), "queued")), "and shown so");
 
     let reply = state
         .process(restartable(2), Transport::WebSocket, Some(2))
         .reply;
     assert_eq!(
-        reply.command.map(|c| c.r#type),
-        Some(hivevm_opamp::proto::CommandType::Restart as i32),
-        "the next connection is sent it"
+        reply.command.map(|c| (c.r#type, c.command_id)),
+        Some((
+            hivevm_opamp::proto::CommandType::Restart as i32,
+            uuid::Uuid::parse_str(&id)
+                .expect("uuid")
+                .as_bytes()
+                .to_vec()
+        )),
+        "the next connection is sent it, under its identifier"
     );
+    assert_eq!(stands(), Some((id.clone(), "sent")));
     let reply = state
         .process(restartable(3), Transport::WebSocket, Some(2))
         .reply;
@@ -1228,6 +1274,185 @@ pub fn with_failing_restarts(
     .expect("state");
     let stored = crate::stores::fs::FsAgentStore::open(dir).expect("open");
     (state, failing, stored)
+}
+
+/// A restart request the store refuses answers an error and leaves the record without the
+/// command and without the pending restart, in the store and in memory; one asked again once the
+/// store answers writes both. Run on each store.
+pub fn a_restart_request_the_store_refuses_queues_nothing(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    let uid = InstanceUid([0x3e; 16]);
+    state.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
+    failing.store(true, Ordering::SeqCst);
+    let refused = state.request_restart(&uid);
+    failing.store(false, Ordering::SeqCst);
+    assert!(
+        matches!(refused, Err(crate::fleet::RestartError::Storage(_))),
+        "the request answers the store's error"
+    );
+    let record = stored.get(&uid).expect("get").expect("stored");
+    assert_eq!(record.last_command, None, "no command is left queued");
+    assert!(!record.restart_pending, "no restart is left queued");
+    let held = in_memory(state, &uid, |record| {
+        (record.restart_pending, record.last_command.clone())
+    });
+    assert_eq!(held, Some((false, None)), "nor in memory");
+    assert!(
+        state.restart_command_for(&uid, 1).is_none(),
+        "nothing is sent"
+    );
+
+    let Ok(id) = state.request_restart(&uid) else {
+        panic!("queued")
+    };
+    let record = stored.get(&uid).expect("get").expect("stored");
+    assert!(record.restart_pending, "queued");
+    assert_eq!(record.last_command.map(|command| command.id), Some(id));
+}
+
+/// A restart whose send was seen to fail, put back, then reported on by the Agent under its
+/// identifier with each status in turn, a fresh Agent for each: the Agent did receive it, so the
+/// report clears the pending restart, in the store and in memory, and the restart is not sent
+/// again. A put-back the store refused and kept for retry is dropped by such a report, so no
+/// retry queues it again. A status of another identifier changes nothing: the put-back restart
+/// is sent next, and so is one after `UNSET`. A status that moves nothing ends it too, and a
+/// clear the store refuses is answered all the same. Run on each store.
+pub fn a_status_of_a_put_back_restart_clears_it(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    use hivevm_opamp::proto::{CommandStatus, CommandStatuses, CommandType};
+    crate::test_support::logged();
+    let status = |id: &str, state: CommandStatuses| CommandStatus {
+        command_id: uuid::Uuid::parse_str(id).expect("uuid").as_bytes().to_vec(),
+        r#type: CommandType::Restart as i32,
+        status: state as i32,
+        error_message: String::new(),
+    };
+    let reporting = |uid: &InstanceUid, sequence_num, status: CommandStatus| {
+        let mut msg = restartable(uid, sequence_num);
+        msg.command_status = Some(status);
+        state.process(msg, Transport::WebSocket, Some(1)).reply
+    };
+    let pending = |uid: &InstanceUid| {
+        (
+            queued(stored, uid),
+            in_memory(state, uid, |record| record.restart_pending),
+        )
+    };
+    for (byte, reported) in [
+        (0x40, CommandStatuses::Executing),
+        (0x41, CommandStatuses::Completed),
+        (0x42, CommandStatuses::Failed),
+        (0x43, CommandStatuses::Unsupported),
+    ] {
+        let uid = InstanceUid([byte; 16]);
+        state.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
+        let Ok(id) = state.request_restart(&uid) else {
+            panic!("queued")
+        };
+        let command = state.restart_command_for(&uid, 1).expect("sent");
+        state.unsent(&command);
+        assert_eq!(pending(&uid), (Some(true), Some(true)), "put back");
+
+        let reply = reporting(&uid, 2, status(&id, reported));
+        assert!(reply.command.is_none(), "{reported:?}: not sent again");
+        assert_eq!(pending(&uid), (Some(false), Some(false)), "{reported:?}");
+        assert!(
+            state.restart_command_for(&uid, 1).is_none(),
+            "{reported:?}: not sent again"
+        );
+    }
+
+    let kept = InstanceUid([0x44; 16]);
+    kept_put_back(state, failing, &kept);
+    let id = in_memory(state, &kept, |record| record.last_command.clone())
+        .flatten()
+        .expect("a command")
+        .id;
+    assert!(kept_restarts(state).contains(&kept), "kept for retry");
+    reporting(&kept, 2, status(&id, CommandStatuses::Executing));
+    assert!(!kept_restarts(state).contains(&kept), "dropped");
+    assert_eq!(state.retry_restarts(), 0, "nothing is kept");
+    assert_eq!(
+        pending(&kept),
+        (Some(false), Some(false)),
+        "not queued again"
+    );
+
+    let other = InstanceUid([0x45; 16]);
+    state.process(restartable(&other, 1), Transport::WebSocket, Some(1));
+    assert!(state.request_restart(&other).is_ok(), "queued");
+    let command = state.restart_command_for(&other, 1).expect("sent");
+    state.unsent(&command);
+    let elsewhere = crate::domain::commands::LastCommand::queued(
+        crate::domain::commands::CommandKind::Restart,
+        1,
+    );
+    let reply = reporting(&other, 2, status(&elsewhere.id, CommandStatuses::Completed));
+    assert!(
+        reply.command.is_some(),
+        "another identifier's status leaves the put-back restart to be sent"
+    );
+
+    let put_back = |uid: &InstanceUid| {
+        state.process(restartable(uid, 1), Transport::WebSocket, Some(1));
+        let Ok(id) = state.request_restart(uid) else {
+            panic!("queued")
+        };
+        let command = state.restart_command_for(uid, 1).expect("sent");
+        state.unsent(&command);
+        id
+    };
+
+    // `UNSET` names no state, so it tells nothing: the put-back restart is sent.
+    let unset = InstanceUid([0x46; 16]);
+    let id = put_back(&unset);
+    let reply = reporting(&unset, 2, status(&id, CommandStatuses::Unset));
+    assert!(
+        reply.command.is_some(),
+        "UNSET leaves the restart to be sent"
+    );
+
+    // A status that does not move the command, as a repeat does, ends the put-back all the same.
+    let repeated = InstanceUid([0x47; 16]);
+    let id = put_back(&repeated);
+    if let Some(command) = state
+        .fleet
+        .lock()
+        .expect("fleet lock")
+        .get_mut(&repeated)
+        .and_then(|record| record.last_command.as_mut())
+    {
+        command.state = crate::domain::commands::CommandState::Executing;
+    }
+    let reply = reporting(&repeated, 2, status(&id, CommandStatuses::Executing));
+    assert!(reply.command.is_none(), "a repeat: not sent again");
+    assert_eq!(pending(&repeated), (Some(false), Some(false)), "a repeat");
+
+    // A clear the store does not take is logged: the instance holds the restart as ended, and
+    // the report is answered. What the store keeps differs by store: the file store writes the
+    // record from memory on the report's own write, the database keeps the column.
+    let refused = InstanceUid([0x48; 16]);
+    let id = put_back(&refused);
+    failing.store(true, Ordering::SeqCst);
+    let reply = reporting(&refused, 2, status(&id, CommandStatuses::Completed));
+    failing.store(false, Ordering::SeqCst);
+    assert!(reply.command.is_none(), "not sent again");
+    assert_eq!(
+        in_memory(state, &refused, |record| record.restart_pending),
+        Some(false),
+        "held as ended"
+    );
+    assert_eq!(
+        crate::test_support::lines_with(&["cannot clear a restart the agent received", &id]).len(),
+        1,
+        "a warning names the command"
+    );
 }
 
 /// A restart taken whose send failed and whose put-back the store refused: kept for retry.

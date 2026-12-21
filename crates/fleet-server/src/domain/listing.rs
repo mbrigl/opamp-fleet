@@ -421,6 +421,8 @@ pub(crate) fn package_status_name(status: i32) -> &'static str {
         s if s == S::InstallPending as i32 => "InstallPending",
         s if s == S::InstallFailed as i32 => "InstallFailed",
         s if s == S::Downloading as i32 => "Downloading",
+        s if s == S::Uninstalling as i32 => "Uninstalling",
+        s if s == S::UninstallFailed as i32 => "UninstallFailed",
         _ => "Unknown",
     }
 }

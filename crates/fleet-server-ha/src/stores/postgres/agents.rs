@@ -21,6 +21,7 @@ use fleet_server::domain::agent_store::{
 };
 use fleet_server::domain::agent_store::{Assignment, Transport};
 use fleet_server::domain::changed::Changed;
+use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
 use fleet_server::domain::configs::Pinned;
 use fleet_server::domain::packages::PackageId;
 
@@ -676,6 +677,71 @@ impl AgentStore for PgAgentStore {
         })
     }
 
+    /// One transaction: the columns of the last command and of the queued restart in one
+    /// statement, and the request announced, so another instance reads both or neither.
+    fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let key = uid.to_string();
+        let value = command_value(command);
+        self.database.run(move |pool| async move {
+            let mut client = client(&pool).await?;
+            let transaction = client.transaction().await.map_err(sql)?;
+            let queued = transaction
+                .execute(
+                    "UPDATE agents SET last_command = $2, restart_pending = TRUE \
+                     WHERE instance_uid = $1",
+                    &[&key, &value],
+                )
+                .await
+                .map_err(sql)?
+                > 0;
+            if queued {
+                notify(&transaction, Changed::Restart, &key).await?;
+            }
+            transaction.commit().await.map_err(sql)?;
+            Ok(queued)
+        })
+    }
+
+    /// Clears the column of the queued restart in one statement, only where the stored command has
+    /// the identifier.
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        let key = uid.to_string();
+        let id = command_id.to_string();
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            Ok(client
+                .execute(
+                    "UPDATE agents SET restart_pending = FALSE \
+                     WHERE instance_uid = $1 AND restart_pending AND last_command->>'id' = $2",
+                    &[&key, &id],
+                )
+                .await
+                .map_err(sql)?
+                > 0)
+        })
+    }
+
+    /// Writes the column of the last command in one statement, only where the stored command has
+    /// the same identifier.
+    fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let key = uid.to_string();
+        let id = command.id.clone();
+        let value = command_value(command);
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            Ok(client
+                .execute(
+                    "UPDATE agents SET last_command = $2 \
+                     WHERE instance_uid = $1 AND last_command->>'id' = $3 \
+                     AND last_command->>'state' NOT IN ('completed', 'failed', 'unsupported')",
+                    &[&key, &value, &id],
+                )
+                .await
+                .map_err(sql)?
+                > 0)
+        })
+    }
+
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
         let uid = *uid;
         self.transaction(move |mut client| async move {
@@ -1156,6 +1222,37 @@ const COLUMNS: &str = "instance_uid, sequence_num, capabilities, transport, last
 const CONFIGURATIONS: &str = "(SELECT json_object_agg(c.configuration, c.revision) \
      FROM agent_assignment_configurations AS c WHERE c.instance_uid = agents.instance_uid)";
 
+/// The last command as its column holds it, one JSON object (SRV-state-stores-contract-pair §4).
+fn command_value(command: &LastCommand) -> serde_json::Value {
+    serde_json::json!({
+        "id": command.id,
+        "kind": command.kind.as_str(),
+        "state": command.state.as_str(),
+        "error": command.error,
+        "at_ms": command.at_ms,
+    })
+}
+
+/// The last command its column holds.
+fn command_of(value: serde_json::Value) -> Result<LastCommand, String> {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("no text {key}"))
+    };
+    Ok(LastCommand {
+        id: text("id")?.to_string(),
+        kind: CommandKind::parse(text("kind")?).ok_or("an unknown kind")?,
+        state: CommandState::parse(text("state")?).ok_or("an unknown state")?,
+        error: text("error")?.to_string(),
+        at_ms: value
+            .get("at_ms")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("no at_ms")?,
+    })
+}
+
 /// A wire-typed field as its protobuf bytes, the encoding whose compatibility rules the Baseline
 /// already governs (SRV-state-stores-contract-pair §4).
 fn encode<M: Message>(message: Option<&M>) -> Option<Vec<u8>> {
@@ -1193,7 +1290,10 @@ pub(super) async fn read(
     let mut records = HashMap::new();
     for row in client
         .query(
-            &format!("SELECT {COLUMNS}, {CONFIGURATIONS} FROM agents{filter}"),
+            &format!(
+                "SELECT {COLUMNS}, {CONFIGURATIONS}, last_command, removal_agent_type \
+                 FROM agents{filter}"
+            ),
             &params,
         )
         .await
@@ -1210,6 +1310,7 @@ pub(super) async fn read(
             row.get(16),
             row.get(17),
             configurations_of(row.get(18)).map_err(named)?,
+            row.get(20),
         )
         .map_err(named)?;
         let record = PersistedAgent {
@@ -1218,6 +1319,11 @@ pub(super) async fn read(
             transport: Transport::parse(row.get(3)),
             last_seen_ms: unsigned(row.get(4)),
             restart_pending: row.get(5),
+            last_command: row
+                .get::<_, Option<serde_json::Value>>(19)
+                .map(command_of)
+                .transpose()
+                .map_err(|e| named(format!("last_command: {e}")))?,
             effective_config: row
                 .get::<_, Option<Vec<u8>>>(6)
                 .map(String::from_utf8)
@@ -1257,6 +1363,7 @@ fn assignment_of(
     agent_type: Option<String>,
     version: Option<String>,
     configurations: BTreeMap<String, String>,
+    removal: Option<String>,
 ) -> Result<Option<Assignment>, String> {
     let package = match (agent_type, version) {
         (Some(agent_type), Some(version)) => Some(
@@ -1272,13 +1379,24 @@ fn assignment_of(
                 deployment,
                 package,
                 configurations,
+                removal,
             };
             assignment.check()?;
             Ok(Some(assignment))
         }
-        None if package.is_none() && configurations.is_empty() => Ok(None),
+        None if package.is_none() && configurations.is_empty() && removal.is_none() => Ok(None),
         None => Err("an assignment without its Deployment".to_string()),
     }
+}
+
+/// The Deployment a removal is pinned through, written beside it: the assignment's own. The
+/// trigger of migration 27 ends a removal an update leaves behind a changed Deployment or Package,
+/// and this column tells a press that moves the removal to another Deployment from one that leaves
+/// it standing.
+fn removal_deployment(assignment: Option<&Assignment>) -> Option<&str> {
+    assignment
+        .filter(|assignment| assignment.removal.is_some())
+        .map(|assignment| assignment.deployment.as_str())
 }
 
 /// Every stored assignment, read alone: the assignment's columns of each row and their
@@ -1291,7 +1409,7 @@ async fn read_assignments(
         .query(
             &format!(
                 "SELECT instance_uid, deployment, package_agent_type, package_version, \
-                 {CONFIGURATIONS} FROM agents"
+                 {CONFIGURATIONS}, removal_agent_type FROM agents"
             ),
             &[],
         )
@@ -1307,6 +1425,7 @@ async fn read_assignments(
             row.get(2),
             row.get(3),
             configurations_of(row.get(4)).map_err(named)?,
+            row.get(5),
         )
         .map_err(named)?;
         if let Some(assignment) = assignment {
@@ -1317,7 +1436,7 @@ async fn read_assignments(
 }
 
 /// The columns a report decides (SRV-fleet-record-agents-hosts §2): every
-/// column but the key, the labels, `restart_pending` and the assignment's.
+/// column but the key, the labels, `restart_pending`, `last_command` and the assignment's.
 const REPORTED: [&str; 12] = [
     "sequence_num",
     "capabilities",
@@ -1504,13 +1623,15 @@ async fn write_assignment(
     let package = assignment.and_then(|assignment| assignment.package.as_ref());
     let updated = client
         .execute(
-            "UPDATE agents SET deployment = $2, package_agent_type = $3, package_version = $4 \
-             WHERE instance_uid = $1",
+            "UPDATE agents SET deployment = $2, package_agent_type = $3, package_version = $4, \
+             removal_agent_type = $5, removal_deployment = $6 WHERE instance_uid = $1",
             &[
                 &key,
                 &assignment.map(|assignment| assignment.deployment.as_str()),
                 &package.map(|id| id.agent_type.as_str()),
                 &package.map(|id| id.version.as_str()),
+                &assignment.and_then(|assignment| assignment.removal.as_deref()),
+                &removal_deployment(assignment),
             ],
         )
         .await
@@ -1692,6 +1813,19 @@ async fn insert_as(
     if written && (within.is_none() || configurations) {
         write_configurations(client, &key, assignment).await?;
     }
+    // The removal the assignment pins (PKG-uninstall-on-explicit-removal §4), outside the columns
+    // a row is inserted with; a record created anew without one has none to clear.
+    let removal = assignment.and_then(|assignment| assignment.removal.as_deref());
+    if written && (within.is_none() || removal.is_some()) {
+        client
+            .execute(
+                "UPDATE agents SET removal_agent_type = $2, removal_deployment = $3 \
+                 WHERE instance_uid = $1",
+                &[&key, &removal, &removal_deployment(assignment)],
+            )
+            .await
+            .map_err(sql)?;
+    }
     Ok(written)
 }
 
@@ -1775,6 +1909,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         configs.save("base", &pinned).expect("save");
         store
@@ -1916,6 +2051,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("other".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         });
         a.release(&[], &[(uid, re_released)])
             .expect("re-released through A");
@@ -2098,6 +2234,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("edge".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         };
         let stale = PersistedAgent {
             sequence_num: 1,
@@ -2121,8 +2258,113 @@ mod tests {
         );
     }
 
+    /// The last command on either store (opamp-spec v0.21.0): a record stored before it had one
+    /// reads with none; a request makes it the last command whatever held the place, and queues
+    /// the restart with it, in the one call; a status writes only while the stored command is the
+    /// one of its identifier; a clear of the restart only while the stored command is the one it
+    /// names; and none touches what else the record holds. None writes a record that is not
+    /// there.
+    fn command_contract(store: &dyn AgentStore) {
+        use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
+        let uid = InstanceUid::default();
+        let mut before = record();
+        before.last_command = None;
+        before.restart_pending = false;
+        store.put(&uid, &before).expect("put");
+        assert_eq!(
+            store.get(&uid).expect("get").expect("record").last_command,
+            None
+        );
+
+        let first = LastCommand::queued(CommandKind::Restart, 1_000);
+        assert_eq!(store.queue_restart(&uid, &first), Ok(true));
+        let queued = store.get(&uid).expect("get").expect("record");
+        assert_eq!(
+            (queued.last_command, queued.restart_pending),
+            (Some(first.clone()), true),
+            "the command and the pending restart are written together"
+        );
+        let second = LastCommand::queued(CommandKind::Restart, 2_000);
+        assert_eq!(
+            store.queue_restart(&uid, &second),
+            Ok(true),
+            "replaces the first"
+        );
+
+        let stale = LastCommand {
+            state: CommandState::Completed,
+            at_ms: 3_000,
+            ..first.clone()
+        };
+        assert_eq!(
+            store.update_command(&uid, &stale),
+            Ok(false),
+            "another identifier"
+        );
+        let failed = LastCommand {
+            state: CommandState::Failed,
+            error: "it did not start".to_string(),
+            at_ms: 4_000,
+            ..second.clone()
+        };
+        assert_eq!(store.update_command(&uid, &failed), Ok(true));
+        let again = LastCommand {
+            state: CommandState::Completed,
+            error: String::new(),
+            at_ms: 5_000,
+            ..second.clone()
+        };
+        assert_eq!(
+            store.update_command(&uid, &again),
+            Ok(false),
+            "an ended command is not moved"
+        );
+        let stored = store.get(&uid).expect("get").expect("record");
+        assert_eq!(stored.last_command, Some(failed));
+        assert!(stored.restart_pending, "a status leaves the restart queued");
+        assert!(
+            PersistedAgent {
+                last_command: None,
+                restart_pending: false,
+                ..stored
+            } == before,
+            "nothing else moved"
+        );
+
+        assert_eq!(
+            store.clear_restart_of(&uid, &first.id),
+            Ok(false),
+            "another identifier's clear leaves the restart queued"
+        );
+        assert!(
+            store
+                .get(&uid)
+                .expect("get")
+                .expect("record")
+                .restart_pending
+        );
+        assert_eq!(store.clear_restart_of(&uid, &second.id), Ok(true));
+        let cleared = store.get(&uid).expect("get").expect("record");
+        assert!(!cleared.restart_pending, "cleared");
+        assert!(
+            PersistedAgent {
+                last_command: None,
+                ..cleared
+            } == before,
+            "nothing else moved"
+        );
+        assert_eq!(store.clear_restart_of(&uid, &second.id), Ok(false), "once");
+
+        let absent = InstanceUid::default();
+        assert_eq!(store.clear_restart_of(&absent, &second.id), Ok(false));
+        assert_eq!(store.queue_restart(&absent, &second), Ok(false));
+        assert_eq!(store.update_command(&absent, &second), Ok(false));
+        assert_eq!(store.get(&absent).expect("get"), None);
+    }
+
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
     /// Verifies: SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-status-ends-put-back-restart
     #[test]
     fn the_agent_port_contract_holds_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2135,10 +2377,12 @@ mod tests {
             },
             &|store| store.load().expect("load"),
         );
+        command_contract(&FsAgentStore::open(dir.path()).expect("open"));
     }
 
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
     /// Verifies: SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-status-ends-put-back-restart
     #[test]
     fn the_agent_port_contract_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -2167,6 +2411,7 @@ mod tests {
                     .collect()
             },
         );
+        command_contract(&PgAgentStore::open(database.clone()).expect("open"));
     }
 
     /// A stored assignment is loaded by the rules its write met, on either store. `plant` stores
@@ -2192,6 +2437,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::from([("base".to_string(), hash.clone())]),
+                removal: None,
             });
             store.put(&uid, &held).expect("put");
             assert!(reads().iter().all(Result::is_ok), "a well-formed one loads");
@@ -2200,6 +2446,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::from([(configuration.to_string(), revision.to_string())]),
+                removal: None,
             }
             .check()
             .expect_err("the core refuses it");
@@ -2574,6 +2821,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare.clone()
         };
@@ -2678,6 +2926,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare
         };
@@ -3125,6 +3374,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         configs.save("base", &base.saved).expect("save");
         refuse(&two);
@@ -3241,6 +3491,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             });
             let database = database.clone();
             std::thread::spawn(move || {
@@ -4181,6 +4432,7 @@ mod tests {
                 deployment: deployment.to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             });
             let database = releasing.clone();
             std::thread::spawn(move || {
@@ -4312,6 +4564,7 @@ mod tests {
                 deployment: "stable".to_string(),
                 package: None,
                 configurations: BTreeMap::new(),
+                removal: None,
             }),
             ..bare
         };

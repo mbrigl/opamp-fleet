@@ -1038,6 +1038,7 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "utoipa-axum",
+ "uuid",
  "webpki-roots 1.0.12",
  "x509-parser",
  "zeroize",
@@ -1343,7 +1344,7 @@ dependencies = [
 
 [[package]]
 name = "hivevm-opamp"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "flate2",
  "prost",

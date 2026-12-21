@@ -49,7 +49,7 @@ pub use delivery::{StoreFull, UploadReservation};
 pub use placement::place_on_host;
 pub use rollout::{DeploymentReach, PendingConfigurationView, PendingPackageView};
 pub use views::{
-    AgentListing, AgentQuery, AgentView, HostAgentView, HostAgents, PackageStatusView,
+    AgentListing, AgentQuery, AgentView, CommandView, HostAgentView, HostAgents, PackageStatusView,
 };
 
 /// The package upload limit in force when nothing configures one — roomy, because a real agent
@@ -112,6 +112,11 @@ struct Ending {
     superseded: bool,
     identification: Option<AgentIdentification>,
     reply_flags: u64,
+    /// The last command a status in the report moved, to write and, once it ended, to audit.
+    command: Option<crate::domain::commands::LastCommand>,
+    /// The identifier of the last command a status in the report named, where it cleared a
+    /// restart put back or kept for retry here, to clear in the store too.
+    received: Option<String>,
 }
 
 /// One `ConnectionSettingsOffers` message, with one hash over everything it carries: the Agent
@@ -145,6 +150,9 @@ pub struct AgentRecord {
     /// An operator-requested restart not yet delivered. Lives on the record, not a connection,
     /// so it reaches the Agent on its next exchange whichever transport carries it.
     pub restart_pending: bool,
+    /// The last command an operator gave this Agent and where it stands (opamp-spec v0.21.0),
+    /// persisted by its own acts, never by a report's write.
+    pub last_command: Option<crate::domain::commands::LastCommand>,
     /// The Agent's available components — hash-only until the full map was demanded and arrived.
     pub available_components: Option<AvailableComponents>,
     /// The component hash the full map was last demanded for on the Agent's current connection —
@@ -224,6 +232,12 @@ impl AgentRecord {
         self.assignment.as_ref().and_then(|a| a.package.as_ref())
     }
 
+    /// The Agent type whose Package this Agent's assignment removes
+    /// (PKG-uninstall-on-explicit-removal §4).
+    fn assigned_removal(&self) -> Option<&str> {
+        self.assignment.as_ref().and_then(|a| a.removal.as_deref())
+    }
+
     /// The Configurations rolled out to this Agent, name → pinned revision hash; empty when
     /// nothing was.
     fn assigned_configurations(&self) -> &BTreeMap<String, String> {
@@ -283,6 +297,7 @@ impl AgentRecord {
             transport: self.transport,
             last_seen_ms: self.last_seen_ms,
             restart_pending: self.restart_pending,
+            last_command: self.last_command.clone(),
             assignment: self.assignment.clone(),
             labels: self.labels.clone(),
             host: self.host.clone(),
@@ -304,6 +319,7 @@ impl AgentRecord {
             connected: false,
             last_seen_ms: persisted.last_seen_ms,
             restart_pending: persisted.restart_pending,
+            last_command: persisted.last_command,
             available_components: persisted.available_components,
             components_demanded: None,
             connection_settings_status: persisted.connection_settings_status,

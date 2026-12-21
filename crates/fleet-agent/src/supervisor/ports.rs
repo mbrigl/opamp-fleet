@@ -73,9 +73,15 @@ pub enum ProcessCommand {
         span: tracing::Span,
     },
     /// The Server commanded a restart (`AcceptsRestartCommand`): stop and respawn on the
-    /// *current* files. No configuration changed, so no [`ProcessEvent::ConfigApplied`] follows —
-    /// the health events of the stop/spawn cycle are the visible outcome.
+    /// *current* files. No configuration changed, so no [`ProcessEvent::ConfigApplied`] follows;
+    /// the start is answered with [`ProcessEvent::Restarted`].
     Restart,
+    /// The Agent is offered a set without its package (PKG-uninstall-on-explicit-removal §8 and
+    /// §9): stop the Managed Process, move the installed program, its kept previous version and
+    /// the kind's `data` root into a fresh tombstone beside the Supervisor's directory, and purge
+    /// it. The Plugin is not told and keeps running, and no Managed Process starts until a package
+    /// is installed again. Answered with [`ProcessEvent::PackageRemoved`].
+    RemovePackage,
     /// Stop the Managed Process gracefully.
     Shutdown,
     /// The Supervisor is retired for good (CLT-plugins-act-through-the-core §9): the adapter
@@ -116,6 +122,13 @@ pub enum ProcessEvent {
         hash: Vec<u8>,
         result: Result<String, String>,
     },
+    /// Outcome of a [`ProcessCommand::RemovePackage`], or of the reap at the start of a tombstone
+    /// an earlier uninstall left: `Ok` once the package and the kind's data are deleted, `Err` with
+    /// the reason they are not (PKG-uninstall-on-explicit-removal §12 and §13).
+    PackageRemoved { result: Result<(), String> },
+    /// Outcome of a [`ProcessCommand::Restart`]: `Ok` once the Managed Process runs again, `Err`
+    /// with the reason it could not be started (opamp-spec v0.21.0, command status).
+    Restarted { result: Result<(), String> },
     /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-plugins-act-through-the-core), the adapter's last event. The
     /// Agent's goodbye carries no status, so the outcome is a log line — but an `Err` names what
     /// the retired kind could not undo, which the operator otherwise learns from nothing.
@@ -293,6 +306,11 @@ pub struct PackageEcho {
     pub offered_hash_hex: String,
     /// Why the install failed or the offer was refused.
     pub error: String,
+    /// The failure is an uninstall's (PKG-uninstall-on-explicit-removal §13): the status is
+    /// `UninstallFailed`, beside the package the Supervisor still has. Absent from the record of an
+    /// install's failure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uninstall: bool,
 }
 
 /// The highest package version this Client has installed for each Agent type — its **high-water
@@ -388,6 +406,12 @@ pub trait AgentStorage: Send + Sync {
     /// # Errors
     /// Returns an error when the record cannot be removed.
     fn forget_package(&self) -> std::io::Result<()>;
+
+    /// Deletes `staged`, a verified artifact downloaded into this Agent's directory that the core
+    /// will not install, as one an uninstall withdrew while it downloaded
+    /// (PKG-uninstall-on-explicit-removal §12). An artifact already gone is the state asked for;
+    /// one that cannot be deleted is logged.
+    fn discard_download(&self, staged: &std::path::Path);
 
     /// The echo of a failed or refused offer, if one was recorded
     /// (CLT-supervisor-set-and-log-level). An unreadable record is none, with a warning.
