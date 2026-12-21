@@ -79,6 +79,10 @@ pub struct Handled {
     /// longer installs the other version it took before, and the Engine drops what it holds of
     /// it: the package hash of that version (CLT-self-update-one-lifecycle §31).
     pub dropped_self_update: Option<Vec<u8>>,
+    /// The Supervisor is offered a set without its package: its process adapter stops the
+    /// Managed Process and deletes the package and the kind's data
+    /// (PKG-uninstall-on-explicit-removal §8). The state machine reports `Uninstalling`.
+    pub package_removal: bool,
 }
 
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures,
@@ -245,6 +249,12 @@ struct Local {
     /// The aggregate of an offer of the version on probation, which the commit echoes
     /// (CLT-self-update-one-lifecycle §32). An offer of anything else drops it.
     probation_echo: Option<Vec<u8>>,
+    /// The Supervisor deletes its package, offered a set without it
+    /// (PKG-uninstall-on-explicit-removal §11): the package reports `Uninstalling`.
+    uninstalling: bool,
+    /// Why the last uninstall failed (PKG-uninstall-on-explicit-removal §13), reported as
+    /// `UninstallFailed` until another uninstall begins or a Package is offered; empty otherwise.
+    uninstall_error: String,
 }
 
 impl AgentState {
@@ -351,6 +361,8 @@ impl AgentState {
                 panicked: String::new(),
                 probation: None,
                 probation_echo: None,
+                uninstalling: false,
+                uninstall_error: String::new(),
             },
             storage: Box::new(storage),
             pending_apply: None,
@@ -4257,5 +4269,166 @@ mod tests {
             Vec::<String>::new(),
             "a stored configuration"
         );
+    }
+
+    /// An empty set of packages, sent by the Server to say "uninstall" (an offer whose
+    /// aggregate is `aggregate`).
+    fn without_packages(aggregate: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: aggregate.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A Supervisor of `dir` that installed `0.111.0` under the package hash `r1`.
+    fn supervisor_with_a_package(dir: &std::path::Path) -> AgentState {
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir));
+        let mut agent = supervisor_with_marks(&dir.join("otelcol"), &marks);
+        assert!(offered(&mut agent, "0.111.0", b"r1").0);
+        agent.package_applied(b"r1".to_vec(), Ok("0.111.0".to_string()));
+        let _ = agent.next_report();
+        agent
+    }
+
+    /// The one package status of `agent`'s next report, and the aggregate it echoes.
+    fn package_reported(
+        agent: &mut AgentState,
+    ) -> (Option<hivevm_opamp::proto::PackageStatus>, Vec<u8>) {
+        let statuses = agent.next_report().package_statuses.expect("statuses");
+        (
+            statuses.packages.into_values().next(),
+            statuses.server_provided_all_packages_hash,
+        )
+    }
+
+    /// A Supervisor offered a set without its package asks its process adapter to delete it, and
+    /// reports `Uninstalling` with the version and hash it had and nothing offered; once deleted,
+    /// it omits the package, echoes the offered aggregate, and a restart finds nothing installed.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_set_without_its_package_uninstalls_it_and_omits_it_once_deleted() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+
+        let handled = agent.handle(&without_packages(b"agg-2"));
+        assert!(handled.package_removal, "the adapter is asked to delete it");
+        assert!(handled.send_report);
+        let (package, echoed) = package_reported(&mut agent);
+        let package = package.expect("the package it deletes");
+        assert_eq!(package.status, PackageStatusEnum::Uninstalling as i32);
+        assert_eq!(package.agent_has_version, "0.111.0");
+        assert_eq!(package.agent_has_hash, b"r1");
+        assert!(package.server_offered_version.is_empty());
+        assert!(package.server_offered_hash.is_empty());
+        assert!(package.error_message.is_empty());
+        assert_ne!(echoed, b"agg-2", "echoed once the uninstall ends");
+        assert!(
+            !agent.handle(&without_packages(b"agg-2")).package_removal,
+            "the same offer again begins no second uninstall"
+        );
+
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert_eq!(package, None, "the package is omitted");
+        assert_eq!(echoed, b"agg-2");
+        let (package, _) = package_reported(&mut restarted_supervisor(&dir.path().join("otelcol")));
+        assert_eq!(package, None, "nothing installed after a restart");
+    }
+
+    /// A deletion that fails reports `UninstallFailed` with the reason and nothing offered, and
+    /// echoes the aggregate. The failure stands across a restart of the Client, and the same
+    /// offer begins no second uninstall; another uninstall, or a Package offered, ends it.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_failed_uninstall_is_reported_across_a_restart_until_a_package_is_offered() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let failed = |agent: &mut AgentState| {
+            let (package, echoed) = package_reported(agent);
+            let package = package.expect("the package it still has");
+            assert_eq!(package.status, PackageStatusEnum::UninstallFailed as i32);
+            assert_eq!(package.error_message, "data/x: permission denied");
+            assert_eq!(package.agent_has_version, "0.111.0");
+            assert!(package.server_offered_version.is_empty());
+            assert!(package.server_offered_hash.is_empty());
+            assert_eq!(echoed, b"agg-2");
+        };
+        failed(&mut agent);
+
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        failed(&mut agent);
+        assert!(
+            !agent.handle(&without_packages(b"agg-2")).package_removal,
+            "the offer it failed begins no second uninstall"
+        );
+        assert!(
+            agent.handle(&without_packages(b"agg-3")).package_removal,
+            "another uninstall begins"
+        );
+        let (package, _) = package_reported(&mut agent);
+        assert_eq!(
+            package.expect("deleting").status,
+            PackageStatusEnum::Uninstalling as i32
+        );
+        agent.package_removed(Err("still busy".to_string()));
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"r2", b"agg-4")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "a Package is offered");
+        let (package, _) = package_reported(&mut agent);
+        assert_ne!(
+            package.expect("the offered package").status,
+            PackageStatusEnum::UninstallFailed as i32
+        );
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert_ne!(
+            package.expect("the installed package").status,
+            PackageStatusEnum::UninstallFailed as i32,
+            "the record of the failure is gone"
+        );
+    }
+
+    /// The Client's own Agent, and a Supervisor with nothing installed, take a set without the
+    /// package as nothing to do: they echo its aggregate, and the Client's own Agent keeps
+    /// reporting the version it runs.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn the_client_agent_and_a_supervisor_with_nothing_installed_only_echo_an_empty_set() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut client = AgentState::new(
+            "opamp-fleet-client".to_string(),
+            Storage::new(dir.path().join("client")).expect("storage"),
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        client.accept_packages_named(CLIENT_AGENT_TYPE.to_string());
+        let _ = client.next_report();
+        assert!(!client.handle(&without_packages(b"agg-2")).package_removal);
+        let (package, echoed) = package_reported(&mut client);
+        let package = package.expect("its own package");
+        assert_eq!(package.status, PackageStatusEnum::Installed as i32);
+        assert!(!package.agent_has_version.is_empty(), "the version it runs");
+        assert_eq!(echoed, b"agg-2");
+
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
+        let mut supervisor = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
+        assert!(
+            !supervisor
+                .handle(&without_packages(b"agg-2"))
+                .package_removal
+        );
+        assert_eq!(package_reported(&mut supervisor), (None, b"agg-2".to_vec()));
     }
 }

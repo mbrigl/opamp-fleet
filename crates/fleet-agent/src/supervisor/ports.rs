@@ -296,6 +296,11 @@ pub struct PackageEcho {
     pub offered_hash_hex: String,
     /// Why the install failed or the offer was refused.
     pub error: String,
+    /// The failure is an uninstall's (PKG-uninstall-on-explicit-removal §13): the status is
+    /// `UninstallFailed`, beside the package the Supervisor still has. Absent from the record of an
+    /// install's failure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uninstall: bool,
 }
 
 /// The highest package version this Client has installed for each Agent type — its **high-water

@@ -1734,6 +1734,7 @@ mod tests {
             offered_version: "0.111.0".to_string(),
             offered_hash_hex: hex::encode(b"bad"),
             error: "would not stay up".to_string(),
+            uninstall: false,
         };
         storage.store_package_echo(&readable).expect("store");
         assert_eq!(storage.load_package_echo(), Some(readable.clone()));
