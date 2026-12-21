@@ -889,8 +889,9 @@ pub(super) fn waiting(
         (Some(pinned), None) => Some((pinned, dropped)),
         (None, None) => None,
     };
-    // A removal the press would pin, and the assignment does not yet (PKG-uninstall-on-explicit-removal
-    // §4): it names the Package the assignment pins where there is one, and the type alone where not.
+    // A removal the press would pin, and the assignment does not yet
+    // (PKG-uninstall-on-explicit-removal §4): it names the Package the assignment pins where there
+    // is one, and the type alone where not.
     let pinned_removal = assigned.and_then(|a| a.removal.as_deref());
     let uninstall = release
         .and_then(|a| a.removal.as_deref())

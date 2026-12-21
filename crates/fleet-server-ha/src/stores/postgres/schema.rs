@@ -1125,16 +1125,19 @@ mod tests {
         assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
         // So does the column of the last command, which an older Server leaves alone.
         assert_eq!(MIGRATIONS[25].oldest_server, "0.8.10", "migration 26");
+        // The removals name 0.8.16, this release: a press of an earlier one would keep a removal
+        // the Deployment no longer marks (PKG-uninstall-on-explicit-removal §4).
+        assert_eq!(MIGRATIONS[26].oldest_server, "0.8.16", "migration 27");
         assert_eq!(
             MIGRATIONS.len(),
-            26,
+            27,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-audit-records-chained, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
              ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
              certificates' Host and issuer, migration 25, the enrolment tokens, and migration 26, \
-             the last command, name 0.8.10"
+             the last command, name 0.8.10, and migration 27, the removals, names 0.8.16"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),

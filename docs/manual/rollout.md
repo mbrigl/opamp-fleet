@@ -454,8 +454,7 @@ only moves forward.
 ## 10. Uninstall it
 
 Taking a Package out of a channel uninstalls nothing: the hosts keep running what they installed.
-Uninstalling is an act of its own, by the Agent type
-([PKG-uninstall-on-explicit-removal](../adr/PKG-uninstall-on-explicit-removal.md)):
+Uninstalling is an act of its own, by the Agent type:
 
 ```console
 $ curl --cacert ca.pem -X PUT https://127.0.0.1:4321/api/v1/deployments/canary/removals/promtail

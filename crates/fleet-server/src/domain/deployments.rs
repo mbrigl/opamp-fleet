@@ -219,7 +219,8 @@ impl Change {
                 deployment
                     .packages
                     .insert(id.agent_type.clone(), id.clone());
-                // A Package for the type again ends its removal (PKG-uninstall-on-explicit-removal §7).
+                // A Package for the type again ends its removal
+                // (PKG-uninstall-on-explicit-removal §7).
                 deployment.removals.remove(&id.agent_type);
             }
             Change::RemovePackage(id) => {
@@ -453,9 +454,10 @@ impl DeploymentStore {
         )
     }
 
-    /// Uninstalls the Package a Deployment holds for `agent_type` (PKG-uninstall-on-explicit-removal
-    /// §1 to §3): the Deployment names none for the type, and marks it for removal. Refused for
-    /// the Client's own type (§2), whose program the Client never takes out.
+    /// Uninstalls the Package a Deployment holds for `agent_type`
+    /// (PKG-uninstall-on-explicit-removal §1 to §3): the Deployment names none for the type, and
+    /// marks it for removal. Refused for the Client's own type (§2), whose program the Client never
+    /// takes out.
     ///
     /// # Errors
     /// `Invalid` for the Client's own type, `NotFound` or `Missing` as [`Change::apply`] says.

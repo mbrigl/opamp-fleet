@@ -68,8 +68,8 @@ impl AppState {
             .as_ref()
             .map(|s| s.server_provided_all_packages_hash.as_slice())
             .unwrap_or_default();
-        // A removal the press pinned is a set without the package (PKG-uninstall-on-explicit-removal
-        // §5), offered until the Agent echoes its hash.
+        // A removal the press pinned is a set without the package
+        // (PKG-uninstall-on-explicit-removal §5), offered until the Agent echoes its hash.
         if let Some(agent_type) = record.assigned_removal() {
             let offer = crate::domain::packages::removal_offer(agent_type);
             return (reported != offer.all_packages_hash.as_slice()).then_some(offer);
