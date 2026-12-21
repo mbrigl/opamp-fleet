@@ -89,6 +89,11 @@ carries a date once its tag exists.
   Supervisor's package that finished downloading after its uninstall began installed nothing, but
   on a Client with `[packages] self_update = false` its file stayed in the Supervisor's `packages`
   directory. **What to do:** nothing.
+- **A start that deletes what a failed uninstall left ends its `UninstallFailed`**
+  ([PKG-uninstall-on-explicit-removal §13](docs/adr/PKG-uninstall-on-explicit-removal.md)). Where
+  an install the Client's stop cut short had left its staged program in the Supervisor's `program`
+  directory, the failure stayed reported until the next offer, though nothing of the package was
+  left. **What to do:** nothing.
 
 ## [0.8.15] - 2026-12-20
 

@@ -227,6 +227,16 @@ pub const PROGRAM_DIR: &str = "program";
 /// in there is reported by the Agent, not spelled on disk.
 pub const TREE_DIR: &str = "tree";
 
+/// The extension a single program is staged under in `program/`, beside the live one, until its
+/// swap renames it to the live name (PKG-signed-packages-and-delivery). What an install the
+/// Client's stop cut short leaves under it is no installed program.
+pub const STAGED_EXTENSION: &str = "staged";
+
+/// The directory in `program/` a tree is unpacked in before one rename makes it the live
+/// [`TREE_DIR`] (PKG-signed-packages-and-delivery). What an install the Client's stop cut short
+/// leaves there is no installed program.
+pub const STAGING_DIR: &str = ".staging";
+
 /// The subdirectory a downloaded artifact is staged in, per Supervisor.
 const PACKAGES_DIR: &str = "packages";
 

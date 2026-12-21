@@ -2347,7 +2347,7 @@ fn stage_executable(
     member: Option<&str>,
     archive_key: Option<&str>,
 ) -> Result<PathBuf, String> {
-    let temp = path.with_extension("staged");
+    let temp = path.with_extension(crate::config::STAGED_EXTENSION);
     // A raw artifact is already the program, and it was downloaded into this Supervisor's own
     // directory — so it can be renamed into place instead of copied, which the staging path below
     // cannot assume and the Client's own update (whose artifact is not next to its destination)
@@ -2396,7 +2396,7 @@ fn stage_tree(
     archive_key: Option<&str>,
     group: Option<crate::supervisor::ports::ProcessAccountGroup>,
 ) -> Result<PathBuf, String> {
-    let staging = root.join(".staging");
+    let staging = root.join(crate::config::STAGING_DIR);
     // A previous attempt that died between unpacking and the rename would leave this behind.
     let _ = std::fs::remove_dir_all(&staging);
     let created = match group {
