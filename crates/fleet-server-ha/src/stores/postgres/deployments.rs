@@ -291,6 +291,14 @@ async fn change_rows(
                 )
                 .await
                 .map_err(sql)?;
+            // A Package of the type ends its removal mark (PKG-uninstall-on-explicit-removal §7).
+            client
+                .execute(
+                    "DELETE FROM deployment_removals WHERE deployment = $1 AND agent_type = $2",
+                    &[&name, &id.agent_type],
+                )
+                .await
+                .map_err(sql)?;
         }
         Change::RemovePackage(id) => {
             let removed = client
@@ -304,6 +312,38 @@ async fn change_rows(
             if removed == 0 {
                 return Ok(Err(DeploymentError::NotFound));
             }
+        }
+        Change::UninstallPackage(agent_type) => {
+            // Neither a Package of the type nor a mark already: the domain's refusal, decided
+            // before anything is written (PKG-uninstall-on-explicit-removal §3).
+            let held = client
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM deployment_packages WHERE deployment = $1 \
+                     AND agent_type = $2) OR EXISTS (SELECT 1 FROM deployment_removals \
+                     WHERE deployment = $1 AND agent_type = $2)",
+                    &[&name, agent_type],
+                )
+                .await
+                .map_err(sql)?
+                .get::<_, bool>(0);
+            if !held {
+                return Ok(change.apply(&mut one(client, name).await?));
+            }
+            client
+                .execute(
+                    "DELETE FROM deployment_packages WHERE deployment = $1 AND agent_type = $2",
+                    &[&name, agent_type],
+                )
+                .await
+                .map_err(sql)?;
+            client
+                .execute(
+                    "INSERT INTO deployment_removals (deployment, agent_type) VALUES ($1, $2) \
+                     ON CONFLICT DO NOTHING",
+                    &[&name, agent_type],
+                )
+                .await
+                .map_err(sql)?;
         }
         Change::PutConfiguration(configuration) => {
             if client
@@ -380,6 +420,7 @@ pub(crate) async fn read(
                 selector,
                 packages: BTreeMap::new(),
                 configurations: BTreeSet::new(),
+                removals: BTreeSet::new(),
             },
         );
     }
@@ -421,6 +462,26 @@ pub(crate) async fn read(
             .configurations
             .insert(configuration);
     }
+    for row in client
+        .query(
+            "SELECT deployment, agent_type FROM deployment_removals \
+             WHERE $1::text IS NULL OR deployment = $1",
+            &[&name],
+        )
+        .await
+        .map_err(sql)?
+    {
+        let deployment: String = row.get(0);
+        let named = |e: String| format!("deployment {deployment:?} in the database: {e}");
+        let agent_type: String = row.get(1);
+        fleet_server::domain::packages::validate_identity_token(&agent_type, "agent type")
+            .map_err(|e| named(format!("removal {agent_type:?}: {e}")))?;
+        deployments
+            .get_mut(&deployment)
+            .ok_or_else(|| named("a removal of a Deployment that is not there".to_string()))?
+            .removals
+            .insert(agent_type);
+    }
     Ok(deployments.into_values().collect())
 }
 
@@ -439,7 +500,11 @@ pub(crate) async fn write(
         )
         .await
         .map_err(sql)?;
-    for table in ["deployment_packages", "deployment_configurations"] {
+    for table in [
+        "deployment_packages",
+        "deployment_configurations",
+        "deployment_removals",
+    ] {
         client
             .execute(
                 &format!("DELETE FROM {table} WHERE deployment = $1"),
@@ -464,6 +529,15 @@ pub(crate) async fn write(
                 "INSERT INTO deployment_configurations (deployment, configuration) \
                  VALUES ($1, $2)",
                 &[&deployment.name, configuration],
+            )
+            .await
+            .map_err(sql)?;
+    }
+    for agent_type in &deployment.removals {
+        client
+            .execute(
+                "INSERT INTO deployment_removals (deployment, agent_type) VALUES ($1, $2)",
+                &[&deployment.name, agent_type],
             )
             .await
             .map_err(sql)?;
@@ -493,6 +567,7 @@ mod tests {
                 .map(|version| BTreeMap::from([("otelcol".to_string(), id(version))]))
                 .unwrap_or_default(),
             configurations: configurations.iter().map(ToString::to_string).collect(),
+            removals: BTreeSet::new(),
         }
     }
 
@@ -649,6 +724,74 @@ mod tests {
         let database = test.open();
         store_members(&test);
         contract(&|| Box::new(PgDeploymentBackend::new(database.clone())));
+    }
+
+    /// The removal mark on either store (PKG-uninstall-on-explicit-removal §3 and §7): uninstalling
+    /// a type takes its Package out and marks the type, read back by a store opened anew; marking
+    /// it again is the request arriving twice; a type with neither a Package nor a mark is refused
+    /// and nothing is written; a save keeps the mark; and a Package of the type ends it.
+    fn removal_contract(open: &dyn Fn() -> Box<dyn DeploymentBackend>) {
+        let store = open();
+        put(&*store, &deployment("canary", Some("1.2.3"), &["base"]));
+        let marked = store
+            .amend("canary", &Change::UninstallPackage("otelcol".to_string()))
+            .expect("uninstall");
+        let mut expected = deployment("canary", None, &["base"]);
+        expected.removals.insert("otelcol".to_string());
+        assert_eq!(marked, expected);
+        assert_eq!(open().load().expect("load"), [expected.clone()]);
+        assert_eq!(
+            store.amend("canary", &Change::UninstallPackage("otelcol".to_string())),
+            Ok(expected.clone()),
+            "the request arriving twice"
+        );
+        assert!(matches!(
+            store.amend("canary", &Change::UninstallPackage("nginx".to_string())),
+            Err(DeploymentError::Missing(_))
+        ));
+        assert_eq!(
+            store.amend("gone", &Change::UninstallPackage("otelcol".to_string())),
+            Err(DeploymentError::NotFound)
+        );
+        assert_eq!(
+            open().load().expect("load"),
+            [expected.clone()],
+            "nothing written"
+        );
+        assert_eq!(
+            store.save("canary", &expected.selector).expect("save"),
+            expected,
+            "a save keeps the mark"
+        );
+        let again = store
+            .amend(
+                "canary",
+                &Change::PutPackage {
+                    id: id("2.0.0"),
+                    replace: false,
+                },
+            )
+            .expect("assign again");
+        assert_eq!(again, deployment("canary", Some("2.0.0"), &["base"]));
+        assert_eq!(open().load().expect("load"), [again]);
+    }
+
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn the_removal_mark_holds_on_the_filesystem() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        removal_contract(&|| Box::new(FsDeploymentBackend::open(dir.path()).expect("open")));
+    }
+
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn the_removal_mark_holds_on_postgres() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        store_members(&test);
+        removal_contract(&|| Box::new(PgDeploymentBackend::new(database.clone())));
     }
 
     /// A stored Deployment is loaded by the rules it was written by (SRV-state-stores-contract-pair §6). A

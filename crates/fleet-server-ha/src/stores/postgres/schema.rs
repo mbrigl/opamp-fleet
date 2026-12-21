@@ -37,7 +37,7 @@ pub const SCHEMA_TABLE: &str = "fleet_schema";
 
 /// Every table the migrations create, so that a database holding any of them is recognised as one
 /// the Server already wrote ([`super::Database::server_tables`]).
-pub const TABLES: [&str; 28] = [
+pub const TABLES: [&str; 29] = [
     "configurations",
     "configuration_revisions",
     "deployments",
@@ -65,6 +65,7 @@ pub const TABLES: [&str; 28] = [
     "agent_count",
     "enrolment_rejected",
     "enrolment_tokens",
+    "deployment_removals",
     // Not tables of the records, but the Server's all the same.
     SCHEMA_TABLE,
 ];
@@ -273,7 +274,28 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: AGENT_LAST_COMMAND,
     },
+    // A table and a column only added, naming this release: a Server of 0.8.15 pressing a rollout
+    // would leave an Agent's removal standing beside the Package it pins, or offer a removal the
+    // Deployment no longer marks, and a removal deletes software on hosts
+    // (PKG-uninstall-on-explicit-removal §4 and §6, SRV-peer-is-host-or-certificate §16).
+    Migration {
+        version: 27,
+        oldest_server: "0.8.16",
+        sql: REMOVALS,
+    },
 ];
+
+/// The removal marks of each Deployment, one row per Agent type
+/// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins (§4). A row
+/// of before has neither.
+const REMOVALS: &str = "
+CREATE TABLE deployment_removals (
+    deployment text NOT NULL REFERENCES deployments (name) ON DELETE CASCADE,
+    agent_type text NOT NULL,
+    PRIMARY KEY (deployment, agent_type)
+);
+ALTER TABLE agents ADD COLUMN removal_agent_type text;
+";
 
 /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of
 /// its secret and never the secret, its subject values, its end, `max_hosts`, and the fingerprints

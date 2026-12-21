@@ -451,6 +451,33 @@ automatically — step 8's health gate. If the new version is bad in a way the h
 see, publish the old content as a **new, greater version** (`3.1.1`) and roll that out; the fleet
 only moves forward.
 
+## 10. Uninstall it
+
+Taking a Package out of a channel uninstalls nothing: the hosts keep running what they installed.
+Uninstalling is an act of its own, by the Agent type
+([PKG-uninstall-on-explicit-removal](../adr/PKG-uninstall-on-explicit-removal.md)):
+
+```console
+$ curl --cacert ca.pem -X PUT https://127.0.0.1:4321/api/v1/deployments/canary/removals/promtail
+$ curl --cacert ca.pem -X POST https://127.0.0.1:4321/api/v1/deployments/canary/rollout
+```
+
+The first line takes the `promtail` Package out of `canary` and marks the channel: it now
+uninstalls `promtail`, as the Deployments tab shows on its row. On the tab, the **Uninstall**
+button beside a Package does the same, after asking. Like every edit of a channel, it distributes
+nothing; the Agents tab shows each `promtail` Agent of the channel waiting for the uninstall.
+
+The press then offers each of them a package set without `promtail`. The host stops the Managed
+Process and deletes the program, the version it kept, and the kind's data. The Agent stays in the
+fleet, with its Configurations, and reports unhealthy because no program is installed. The audit
+record holds a `package.outcome` entry `uninstalled` once an Agent reports the package gone, or
+`uninstall_failed` with the reason.
+
+An Agent the channel claims later is uninstalled by its first press, as long as the mark stands.
+Putting a `promtail` Package in the channel again ends the mark, and the next press installs it
+like a first install. The Client's own type, `supervisor`, is never uninstalled: the act is
+answered `400`.
+
 ## Troubleshooting
 
 | Symptom | Cause |

@@ -1702,6 +1702,7 @@ fn released(configuration: &str, hash: &str) -> fleet_server::domain::agent_stor
                 configuration.to_string(),
                 hash.to_string(),
             )]),
+            removal: None,
         }),
         labels: std::collections::BTreeMap::new(),
         host: None,
@@ -5786,6 +5787,92 @@ fn refused_with<T: std::fmt::Debug>(
     refused.refusal == refusal.refusal && refused.message.ends_with(&refusal.message)
 }
 
+/// The removal mark set through one instance, and the removal a press through it pins, are what a
+/// second instance reads; a Package assigned again through the second ends the mark for the first
+/// (PKG-uninstall-on-explicit-removal §3, §4 and §7).
+/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
+#[test]
+fn an_uninstall_through_one_instance_is_read_by_another() {
+    use fleet_server::domain::deployments::Change;
+    use fleet_server::domain::packages::PackageId;
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    store_stable(&schema);
+    schema.query("INSERT INTO packages (agent_type, version) VALUES ('otelcol', '1.2.3')");
+    let id = PackageId::new("otelcol", "1.2.3").expect("id");
+    let a = records(&schema);
+    let a_deployments = a.deployments().expect("deployments");
+    a_deployments
+        .save(
+            "stable",
+            &std::collections::BTreeMap::from([("channel".to_string(), "stable".to_string())]),
+        )
+        .expect("a Selector");
+    a_deployments
+        .amend(
+            "stable",
+            &Change::PutPackage {
+                id: id.clone(),
+                replace: false,
+            },
+        )
+        .expect("a package");
+    a_deployments
+        .amend("stable", &Change::UninstallPackage("otelcol".to_string()))
+        .expect("uninstall through A");
+    let a_agents = a.agents().expect("agents");
+    a_agents.load().expect("load");
+    let uid = InstanceUid([0x1a; 16]);
+    a_agents
+        .put(
+            &uid,
+            &fleet_server::domain::agent_store::PersistedAgent {
+                assignment: None,
+                ..released("base", "")
+            },
+        )
+        .expect("report");
+    let mut record = released("base", "");
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
+        deployment: "stable".to_string(),
+        package: None,
+        configurations: std::collections::BTreeMap::new(),
+        removal: Some("otelcol".to_string()),
+    });
+    a_agents
+        .release(&[], &[(uid, record.clone())])
+        .expect("press through A");
+
+    let b = records(&schema);
+    let b_deployments = b.deployments().expect("deployments");
+    let [stable] = b_deployments.load().expect("load").try_into().expect("one");
+    assert!(stable.packages.is_empty());
+    assert_eq!(
+        stable.removals,
+        std::collections::BTreeSet::from(["otelcol".to_string()])
+    );
+    let b_agents = b.agents().expect("agents");
+    assert_eq!(
+        b_agents.load().expect("load")[&uid].assignment,
+        record.assignment,
+        "the pinned removal"
+    );
+
+    b_deployments
+        .amend(
+            "stable",
+            &Change::PutPackage {
+                id: id.clone(),
+                replace: false,
+            },
+        )
+        .expect("assign again through B");
+    let [stable] = a_deployments.load().expect("load").try_into().expect("one");
+    assert!(stable.removals.is_empty(), "the mark ends for A too");
+    assert_eq!(stable.packages.get("otelcol"), Some(&id));
+}
+
 /// A Package pinned through one instance is not changed or deleted through another that holds no
 /// such pin: each write to it counts the stored assignments in its own transaction, under the
 /// Package's row lock, and is refused, leaving the Package as stored.
@@ -5834,6 +5921,7 @@ fn a_package_pinned_through_one_instance_is_not_changed_through_another() {
         deployment: "stable".to_string(),
         package: Some(id.clone()),
         configurations: std::collections::BTreeMap::new(),
+        removal: None,
     });
     a_agents
         .release(&[], &[(uid, record)])

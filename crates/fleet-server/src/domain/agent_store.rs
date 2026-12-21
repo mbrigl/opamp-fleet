@@ -818,6 +818,7 @@ pub mod tests {
                 deployment: "stable".to_string(),
                 package: Some(PackageId::new("otelcol", "1.2.3").expect("package id")),
                 configurations: BTreeMap::from([("base".to_string(), "0123abcd".repeat(8))]),
+                removal: None,
             }),
             labels: BTreeMap::from([("rollout".to_string(), "canary".to_string())]),
             host: Some("0192f0c4-host".to_string()),
@@ -938,6 +939,10 @@ pub struct Assignment {
     /// Every Configuration released: its name → the content hash of the revision released, one
     /// of the `ConfigStore`'s retained revisions.
     pub configurations: BTreeMap<String, String>,
+    /// The Agent type whose Package the press removes, where the Deployment marked it for removal
+    /// and holds no Package for it (PKG-uninstall-on-explicit-removal §4): the Agent is offered a
+    /// set without the package (§5). Never beside a [`package`](Self::package).
+    pub removal: Option<String>,
 }
 impl Assignment {
     /// Whether a stored assignment keeps the rules its write met, which both stores ask on load
@@ -950,6 +955,15 @@ impl Assignment {
     /// # Errors
     /// Returns the rule the assignment breaks.
     pub fn check(&self) -> Result<(), String> {
+        if let Some(agent_type) = &self.removal {
+            crate::domain::packages::validate_identity_token(agent_type, "agent type")
+                .map_err(|e| format!("the assignment's removal {agent_type:?}: {e}"))?;
+            if self.package.is_some() {
+                return Err(format!(
+                    "the assignment removes {agent_type:?} beside the package it pins"
+                ));
+            }
+        }
         let deployment = &self.deployment;
         crate::domain::configs::validate_name(deployment)
             .map_err(|e| format!("the assignment's deployment {deployment:?}: {e}"))?;

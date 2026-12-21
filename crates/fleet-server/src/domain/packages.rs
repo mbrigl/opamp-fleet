@@ -1966,6 +1966,26 @@ pub fn reported_agent_type(description: Option<&AgentDescription>) -> Option<&st
 /// The aggregate over what one Agent is offered — its name and its content. One Package per
 /// Agent now, so there is nothing to sort; the shape is kept because it is what the Baseline's
 /// `all_packages_hash` is and what the Agent echoes back.
+/// The offer that removes the package of `agent_type` (PKG-uninstall-on-explicit-removal §5): a
+/// set without it, under a hash of its own. The hash is never empty, so it differs from that of no
+/// offer, and an Agent that echoes it is not offered the removal again.
+pub fn removal_offer(agent_type: &str) -> PackagesAvailable {
+    PackagesAvailable {
+        packages: Default::default(),
+        all_packages_hash: removal_hash(agent_type),
+    }
+}
+
+/// The hash of [`removal_offer`]: over a domain tag and the Agent type, so no package set's
+/// aggregate, which hashes a package hash after the type, can take it.
+pub fn removal_hash(agent_type: &str) -> Vec<u8> {
+    let mut hasher = Sha256::new();
+    hasher.update(b"fleet removal\0");
+    hasher.update((agent_type.len() as u64).to_le_bytes());
+    hasher.update(agent_type.as_bytes());
+    hasher.finalize().to_vec()
+}
+
 fn aggregate_hash(set: &Package, entry: &Entry) -> Vec<u8> {
     let mut hasher = Sha256::new();
     hasher.update((set.id.agent_type.len() as u64).to_le_bytes());
@@ -2066,6 +2086,7 @@ mod tests {
             selector: BTreeMap::from([("channel".to_string(), "stable".to_string())]),
             packages: BTreeMap::from([(id.agent_type.clone(), id.clone())]),
             configurations: Default::default(),
+            removals: Default::default(),
         }
     }
 

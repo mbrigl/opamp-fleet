@@ -37,6 +37,22 @@ carries a date once its tag exists.
   **What to do:** nothing; a Server that does not read the status ignores it. A program built on
   the crate `hivevm-opamp` reads `client::protocol::Received::command` as the whole
   `ServerToAgentCommand` where it read its type, `command.r#type`.
+- **The operator uninstalls a Package from a Deployment**
+  ([PKG-uninstall-on-explicit-removal](docs/adr/PKG-uninstall-on-explicit-removal.md)).
+  `PUT /api/v1/deployments/{name}/removals/{agent_type}`, or the **Uninstall** button on the
+  Deployments tab, takes the type's Package out of the channel and marks it; the next press offers
+  each Agent of that type it moves a package set without the package. Taking a Package out of a
+  channel still uninstalls nothing. Putting a Package of the type in again ends the mark. Each
+  uninstall that completes or fails is recorded in the audit record as `package.outcome`
+  `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the Client does not
+  uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and the Agents'
+  column `removal_agent_type` (migration 27, which names 0.8.16 as the oldest Server).
+  **What to do:**
+  - On PostgreSQL, stop every instance of an earlier release before the first one of this release
+    starts: an earlier one refuses the schema, since its press would not keep a removal apart.
+  - Before you go back to an earlier release, put a Package back into every channel that uninstalls
+    a type and press it: an earlier release refuses a Deployment with a mark and an assignment
+    that pins a removal.
 
 ### Changed
 

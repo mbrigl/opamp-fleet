@@ -337,6 +337,7 @@ fn read_deployments(
                     selector: old.selector,
                     packages,
                     configurations: BTreeSet::new(),
+                    removals: BTreeSet::new(),
                 },
                 held,
             ))

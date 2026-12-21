@@ -229,6 +229,12 @@ impl AgentRecord {
         self.assignment.as_ref().and_then(|a| a.package.as_ref())
     }
 
+    /// The Agent type whose Package this Agent's assignment removes
+    /// (PKG-uninstall-on-explicit-removal §4).
+    fn assigned_removal(&self) -> Option<&str> {
+        self.assignment.as_ref().and_then(|a| a.removal.as_deref())
+    }
+
     /// The Configurations rolled out to this Agent, name → pinned revision hash; empty when
     /// nothing was.
     fn assigned_configurations(&self) -> &BTreeMap<String, String> {

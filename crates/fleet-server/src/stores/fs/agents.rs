@@ -115,6 +115,9 @@ struct AssignmentMeta {
     package: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     configurations: BTreeMap<String, String>,
+    /// The Agent type whose Package the assignment removes (PKG-uninstall-on-explicit-removal §4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    removal: Option<String>,
 }
 
 /// Version 4 carries the Agent's labels and the Host it last arrived over (SRV-fleet-record-agents-hosts §16 and §21) beside SRV-deployments-and-pinned-rollouts's assignment shape, and there is **no reader for an earlier version**: an
@@ -159,6 +162,7 @@ impl Envelope {
                 deployment: assignment.deployment.clone(),
                 package: assignment.package.as_ref().map(PackageId::to_string),
                 configurations: assignment.configurations.clone(),
+                removal: assignment.removal.clone(),
             }),
             labels: record.labels.clone(),
             host: record.host.clone(),
@@ -208,6 +212,7 @@ impl Envelope {
                         deployment: assignment.deployment,
                         package,
                         configurations: assignment.configurations,
+                        removal: assignment.removal,
                     };
                     assignment.check()?;
                     Ok::<_, String>(assignment)
@@ -613,6 +618,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         });
         store.put(&two, &other).expect("put");
         let otelcol = PackageId::new("otelcol", "1.2.3").expect("id");
@@ -636,6 +642,45 @@ mod tests {
         );
     }
 
+    /// The removal an assignment pins survives a restart, and one beside a Package it pins is
+    /// refused at the load, naming the record (PKG-uninstall-on-explicit-removal §4).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_pinned_removal_survives_a_restart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let uid = InstanceUid::default();
+        let mut agent = record();
+        agent.assignment = Some(Assignment {
+            deployment: "stable".to_string(),
+            package: None,
+            configurations: BTreeMap::new(),
+            removal: Some("otelcol".to_string()),
+        });
+        FsAgentStore::open(dir.path())
+            .expect("open")
+            .put(&uid, &agent)
+            .expect("put");
+        let loaded = FsAgentStore::open(dir.path())
+            .expect("reopen")
+            .load()
+            .expect("load");
+        assert_eq!(loaded[&uid].assignment, agent.assignment);
+
+        let mut both = record();
+        if let Some(assignment) = both.assignment.as_mut() {
+            assignment.removal = Some("otelcol".to_string());
+        }
+        FsAgentStore::open(dir.path())
+            .expect("open")
+            .put(&uid, &both)
+            .expect("put");
+        let refused = FsAgentStore::open(dir.path())
+            .expect("reopen")
+            .load()
+            .expect_err("a removal beside its package");
+        assert!(refused.contains("beside the package"), "{refused}");
+    }
+
     /// An assignment an older Server wrote, pinning a Package whose version is not SemVer, loads
     /// as it was: the assignment stays in force (PKG-versions-high-water-mark-floor §3), and it still pins the Package.
     /// Verifies: PKG-versions-high-water-mark-floor
@@ -649,6 +694,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: Some(legacy.clone()),
             configurations: BTreeMap::new(),
+            removal: None,
         });
         FsAgentStore::open(dir.path())
             .expect("open")
@@ -682,6 +728,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         {
             let store = FsAgentStore::open(dir.path()).expect("open");

@@ -1420,6 +1420,40 @@ mod tests {
         assert!(matches!(reply, Reply::Send(_)), "the exchange was answered");
     }
 
+    /// A removal the Server offers, a package set without the package under a hash of its own,
+    /// reaches the Agent as the Server sent it, and leaves no artifact offered to its host
+    /// (PKG-uninstall-on-explicit-removal §5).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[tokio::test]
+    async fn a_removal_offer_passes_the_gateway_unchanged() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let forwarding = forwarding(dir.path()).await;
+        let peer = downstream(Transport::Http, None, certificate_naming("h1"));
+        let uid = InstanceUid::default();
+        let path = "/api/v1/packages/otelcol/1.0.0/file";
+        let removal = ServerToAgent {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: vec![9; 32],
+            }),
+            ..reply_for(uid)
+        };
+        for sent in [offer_for(uid, path), removal.clone()] {
+            let answer = async {
+                while !forwarding.registry.routes(&uid) {
+                    tokio::task::yield_now().await;
+                }
+                forwarding.registry.deliver(uid, sent.clone());
+            };
+            let (reply, ()) = tokio::join!(forwarding.forward_exchange(&peer, report(uid)), answer);
+            let Reply::Send(relayed) = reply else {
+                panic!("the exchange was answered");
+            };
+            assert_eq!(relayed, sent, "relayed as sent");
+        }
+        assert!(forwarding.registry.cache().offered_to("h1", path).is_none());
+    }
+
     /// A plain-HTTP peer that polls under ever new `instance_uid`s holds no more places on the
     /// upstream connections than its host holds bindings: the place of an Agent whose binding made
     /// room goes with it, and the Agents still bound keep theirs, on the same connection.

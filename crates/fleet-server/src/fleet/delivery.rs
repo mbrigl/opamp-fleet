@@ -68,6 +68,12 @@ impl AppState {
             .as_ref()
             .map(|s| s.server_provided_all_packages_hash.as_slice())
             .unwrap_or_default();
+        // A removal the press pinned is a set without the package (PKG-uninstall-on-explicit-removal
+        // §5), offered until the Agent echoes its hash.
+        if let Some(agent_type) = record.assigned_removal() {
+            let offer = crate::domain::packages::removal_offer(agent_type);
+            return (reported != offer.all_packages_hash.as_slice()).then_some(offer);
+        }
         if reported
             == offering
                 .store
@@ -228,6 +234,19 @@ impl AppState {
         self.deployment_store()
             .ok_or(DeploymentError::NotFound)?
             .remove_package(name, id)
+    }
+
+    /// Uninstalls a Package from a channel by its agent type (PKG-uninstall-on-explicit-removal §1
+    /// to §3). Not gated, like every edit of a Deployment: the removal reaches an Agent only by the
+    /// next press, which pins it.
+    pub fn uninstall_deployment_package(
+        &self,
+        name: &str,
+        agent_type: &str,
+    ) -> Result<Deployment, DeploymentError> {
+        self.deployment_store()
+            .ok_or(DeploymentError::NotFound)?
+            .uninstall_package(name, agent_type)
     }
 
     /// The package store for a route of the Package REST API, or a `404` where package delivery is
