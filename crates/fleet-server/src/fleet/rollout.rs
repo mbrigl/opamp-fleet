@@ -1374,8 +1374,8 @@ mod tests {
     /// The uninstall act marks the type, and nothing reaches an Agent until the press: then each
     /// Agent it moves pins the removal and is offered a set without the package under a hash of
     /// its own, not that of no offer, until it echoes it. An Agent claimed after the press waits
-    /// for the next one. A Package of the type assigned again ends the mark, and the next press
-    /// offers it like a first install.
+    /// for the next one. A Package of the type assigned again ends the mark and the removals pinned
+    /// before, at once, and the next press offers it like a first install.
     /// Verifies: PKG-uninstall-on-explicit-removal
     #[test]
     fn an_uninstall_reaches_the_agents_a_press_moves_until_a_package_is_assigned_again() {
@@ -1453,6 +1453,21 @@ mod tests {
             .put_deployment_package("stable", &id, false)
             .expect("assign again");
         assert!(again.removals.is_empty(), "the mark ends");
+        assert!(
+            report_holding(&state, later, &[], &[])
+                .reply
+                .packages_available
+                .is_none(),
+            "the put-back ends the removal pinned before, without a press"
+        );
+        assert!(state
+            .snapshot()
+            .iter()
+            .all(|agent| agent.assigned_package.is_empty()
+                && agent
+                    .pending_packages
+                    .iter()
+                    .all(|pending| pending.change != "uninstall")));
         assert_eq!(state.rollout_deployment("stable").expect("press"), 2);
         for uid in [first, later] {
             let offer = report_holding(&state, uid, &[], &removal.all_packages_hash)

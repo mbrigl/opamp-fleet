@@ -286,20 +286,14 @@ pub const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// What a transaction of this release that puts a Package into a Deployment sets, local to it: the
-/// trigger of migration 27 then leaves the removals pinned through that Deployment to the next
-/// press (PKG-uninstall-on-explicit-removal §4).
-pub const REMOVALS_KEPT: &str = "SELECT set_config('fleet.removals_kept', 'on', true)";
-
 /// The removal marks of each Deployment, one row per Agent type
 /// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins with the
 /// Deployment it was pinned through (§4). A row of before has neither.
 ///
 /// Two triggers keep them to what holds, whichever release writes:
-/// - a Package of the type put into a Deployment ends its mark (§7). Put in by a release before,
-///   which sets no [`REMOVALS_KEPT`], it also ends the removals pinned through that Deployment for
-///   the type: that release's press would leave them standing where it moves no column (§6).
-///   This release's press ends them itself (§4);
+/// - a Package of the type put into a Deployment ends its mark and the removals pinned through
+///   that Deployment for the type (§7): a press, of this release or one before, may move no column
+///   of an Agent whose removal ended, and would leave it standing (§6);
 /// - an update that changes an Agent's Deployment or Package and leaves its removal as it was ends
 ///   the removal. A press of this release that pins a removal writes the columns, and one of a
 ///   release before does not (§6).
@@ -311,14 +305,13 @@ CREATE TABLE deployment_removals (
 );
 ALTER TABLE agents ADD COLUMN removal_agent_type text;
 ALTER TABLE agents ADD COLUMN removal_deployment text;
+CREATE INDEX agents_removal ON agents (removal_deployment, removal_agent_type);
 CREATE FUNCTION deployment_package_ends_removal() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     DELETE FROM deployment_removals
         WHERE deployment = NEW.deployment AND agent_type = NEW.agent_type;
-    IF current_setting('fleet.removals_kept', true) IS DISTINCT FROM 'on' THEN
-        UPDATE agents SET removal_agent_type = NULL, removal_deployment = NULL
-            WHERE removal_deployment = NEW.deployment AND removal_agent_type = NEW.agent_type;
-    END IF;
+    UPDATE agents SET removal_agent_type = NULL, removal_deployment = NULL
+        WHERE removal_deployment = NEW.deployment AND removal_agent_type = NEW.agent_type;
     RETURN NULL;
 END
 $$;

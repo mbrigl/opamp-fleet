@@ -282,13 +282,35 @@ async fn change_rows(
                     held,
                 }));
             }
-            // The Package ends the type's removal mark by the trigger of migration 27, and leaves
-            // the removals pinned through it to the next press (PKG-uninstall-on-explicit-removal
-            // §4 and §7).
-            client
-                .execute(super::schema::REMOVALS_KEPT, &[])
+            // The Package ends the type's removal mark, and the removals pinned through the
+            // Deployment for it (PKG-uninstall-on-explicit-removal §7). Ended here, their rows
+            // locked in the order every batch of presence locks them, and each announced to the
+            // instance that holds the Agent; the trigger of migration 27 then finds none.
+            let ended: Vec<String> = client
+                .query(
+                    "SELECT instance_uid FROM agents \
+                     WHERE removal_deployment = $1 AND removal_agent_type = $2 \
+                     ORDER BY instance_uid COLLATE \"C\" FOR UPDATE",
+                    &[&name, &id.agent_type],
+                )
                 .await
-                .map_err(sql)?;
+                .map_err(sql)?
+                .iter()
+                .map(|row| row.get(0))
+                .collect();
+            if !ended.is_empty() {
+                client
+                    .execute(
+                        "UPDATE agents SET removal_agent_type = NULL, removal_deployment = NULL \
+                         WHERE instance_uid = ANY($1)",
+                        &[&ended],
+                    )
+                    .await
+                    .map_err(sql)?;
+            }
+            for uid in &ended {
+                super::notify::notify(client, Changed::Assignment, uid).await?;
+            }
             client
                 .execute(
                     "INSERT INTO deployment_packages (deployment, agent_type, version) \
@@ -512,11 +534,6 @@ pub(crate) async fn write(
             .await
             .map_err(sql)?;
     }
-    // The Agents' pinned removals are the import's to write, not the trigger's to end.
-    client
-        .execute(super::schema::REMOVALS_KEPT, &[])
-        .await
-        .map_err(sql)?;
     for id in deployment.packages.values() {
         client
             .execute(

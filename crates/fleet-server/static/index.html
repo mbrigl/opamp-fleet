@@ -1957,7 +1957,7 @@
       // the next press has its hosts delete the program and its data.
       function depRemovalChips(d) {
         return (d && d.removals || []).map((t) =>
-          `<span class="pill red dep-removal" title="this channel uninstalls ${esc(t)} — the next rollout act has each of its agents of that type stop it and delete its program and its data. Putting a ${esc(t)} package in again ends it.">🗑 uninstalls ${esc(t)}</span>`
+          `<span class="pill red dep-removal" title="this channel uninstalls ${esc(t)} — the next rollout act has each of its agents of that type stop it and delete its program and its data. Putting a ${esc(t)} package in again ends it, and at once the uninstall of each agent a rollout act reached.">🗑 uninstalls ${esc(t)}</span>`
         ).join("");
       }
 

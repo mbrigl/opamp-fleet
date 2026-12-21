@@ -4,20 +4,28 @@
 //! `AppState`. `PackageOffering`, a part of the state, stands in the module root, which names no
 //! context (SRV-groups-ranked-stores-behind-ports).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
 use hivevm_opamp::proto::PackagesAvailable;
 use hivevm_opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
-use crate::domain::agent_store::Pin;
-use crate::domain::deployments::{Deployment, DeploymentError};
+use crate::domain::agent_store::{PersistedAgent, Pin};
+use crate::domain::deployments::{Change, Deployment, DeploymentError};
 use crate::domain::packages::{
     PackageError, PackageId, PackageStore, Platform, Refusal, SignatureState,
 };
 use crate::trust::revocation::SpeaksFor;
 
 use super::{parse_hex_uid, AgentRecord, AppState, PackageOffering};
+
+/// Whether `record`'s assignment pins the removal of `agent_type` through the channel `name`.
+fn pins_removal(record: &AgentRecord, name: &str, agent_type: &str) -> bool {
+    record.assignment.as_ref().is_some_and(|assignment| {
+        assignment.deployment == name && assignment.removal.as_deref() == Some(agent_type)
+    })
+}
 
 impl AppState {
     /// The total bytes of stored package artifacts right now, or `0` when package delivery is not
@@ -212,15 +220,88 @@ impl AppState {
     /// one it holds is how a rollout proceeds — an Agent already rolled out to keeps the Package
     /// its assignment pins until the next act. A store that other Servers write too reads the
     /// Package in the act that adds it, so one deleted through another instance is `Missing`.
+    ///
+    /// A Package for an Agent type the channel marked for removal ends the mark, and the removals
+    /// pinned through the channel for that type with it (PKG-uninstall-on-explicit-removal §7):
+    /// whichever release presses next, no host deletes what the operator put back.
+    ///
+    /// A shared store ends them in the act's own transaction and announces each to the instance
+    /// that holds its Agent; this instance, which never hears its own announcement, reads those it
+    /// holds again. Elsewhere they end first, under the fleet lock a press takes, and only once the
+    /// channel takes the change: a put that fails after them leaves the mark, which the next press
+    /// pins again, and never a removal without its mark.
     pub fn put_deployment_package(
         &self,
         name: &str,
         id: &PackageId,
         replace: bool,
     ) -> Result<Deployment, DeploymentError> {
-        self.deployment_store()
-            .ok_or(DeploymentError::NotFound)?
-            .put_package(name, id, replace)
+        let store = self.deployment_store().ok_or(DeploymentError::NotFound)?;
+        if self.agent_store.is_shared() {
+            let held: HashSet<InstanceUid> = self
+                .fleet
+                .lock()
+                .expect("fleet lock")
+                .iter()
+                .filter(|(_, record)| pins_removal(record, name, &id.agent_type))
+                .map(|(uid, _)| *uid)
+                .collect();
+            let deployment = store.put_package(name, id, replace)?;
+            if let Err(e) = self.take_up_agents(&held) {
+                warn!(deployment = %name, error = %e,
+                    "the removals the Package ended are read again at the next notice");
+            }
+            return Ok(deployment);
+        }
+        let mut fleet = self.fleet.lock().expect("fleet lock");
+        let mut deployment = store
+            .snapshot()
+            .remove(name)
+            .ok_or(DeploymentError::NotFound)?;
+        Change::PutPackage {
+            id: id.clone(),
+            replace,
+        }
+        .apply(&mut deployment)?;
+        self.end_pinned_removals(&mut fleet, name, &id.agent_type)
+            .map_err(DeploymentError::Storage)?;
+        store.put_package(name, id, replace)
+    }
+
+    /// Ends the removals of `agent_type` the assignments pin through the channel `name`, and leaves
+    /// the rest of each assignment as it is, as a shared store does.
+    fn end_pinned_removals(
+        &self,
+        fleet: &mut HashMap<InstanceUid, AgentRecord>,
+        name: &str,
+        agent_type: &str,
+    ) -> Result<(), String> {
+        let mut agents: Vec<(InstanceUid, PersistedAgent)> = fleet
+            .iter()
+            .filter(|(_, record)| pins_removal(record, name, agent_type))
+            .map(|(uid, record)| {
+                let mut persisted = record.to_persisted();
+                if let Some(assignment) = persisted.assignment.as_mut() {
+                    assignment.removal = None;
+                }
+                (*uid, persisted)
+            })
+            .collect();
+        if agents.is_empty() {
+            return Ok(());
+        }
+        agents.sort_by_key(|(uid, _)| uid.0);
+        let wrote = self.agent_store.release(&[], &agents)?;
+        let mut digests = self.kept.written.lock().expect("written lock");
+        for (uid, persisted) in agents {
+            if let (true, Some(record)) = (wrote.contains(&uid), fleet.get_mut(&uid)) {
+                record.assignment.clone_from(&persisted.assignment);
+                digests.insert(uid, persisted.durable_digest());
+            }
+        }
+        drop(digests);
+        self.push.send_modify(|rev| *rev += 1);
+        Ok(())
     }
 
     /// Takes a Package out of a channel. Not gated: nothing a Deployment holds is frozen

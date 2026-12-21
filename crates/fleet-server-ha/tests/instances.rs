@@ -5788,8 +5788,8 @@ fn refused_with<T: std::fmt::Debug>(
 }
 
 /// The removal mark set through one instance, and the removal a press through it pins, are what a
-/// second instance reads; a Package assigned again through the second ends the mark for the first
-/// (PKG-uninstall-on-explicit-removal §3, §4 and §7).
+/// second instance reads; a Package assigned again through the second ends the mark for the first,
+/// and the removal pinned through the Deployment (PKG-uninstall-on-explicit-removal §3, §4 and §7).
 /// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
 #[test]
 fn an_uninstall_through_one_instance_is_read_by_another() {
@@ -5871,10 +5871,17 @@ fn an_uninstall_through_one_instance_is_read_by_another() {
     let [stable] = a_deployments.load().expect("load").try_into().expect("one");
     assert!(stable.removals.is_empty(), "the mark ends for A too");
     assert_eq!(stable.packages.get("otelcol"), Some(&id));
+    let mut ended = record.assignment.clone().expect("an assignment");
+    ended.removal = None;
     assert_eq!(
-        b.agents().expect("agents").load().expect("load")[&uid].assignment,
-        record.assignment,
-        "the pinned removal waits for the next press"
+        records(&schema)
+            .agents()
+            .expect("agents")
+            .load()
+            .expect("load")[&uid]
+            .assignment,
+        Some(ended),
+        "the Package ends the removal pinned through the Deployment, the rest kept"
     );
 }
 

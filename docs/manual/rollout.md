@@ -469,15 +469,15 @@ nothing; the Agents tab shows each `promtail` Agent of the channel waiting for t
 The press then offers each of them a package set without `promtail`. A Client of this release
 does not uninstall yet, and keeps the program; the rest of this section describes the Client
 that does. The host stops the Managed Process and deletes the program, the version it kept, and
-the kind's data. The Agent stays in the
-fleet, with its Configurations, and reports unhealthy because no program is installed. The audit
-record holds a `package.outcome` entry `uninstalled` once an Agent reports the package gone, or
-`uninstall_failed` with the reason.
+the kind's data. The Agent stays in the fleet, with its Configurations, and reports unhealthy
+because no program is installed. The audit record holds a `package.outcome` entry `uninstalled`
+once an Agent reports the package gone, or `uninstall_failed` with the reason.
 
 An Agent the channel claims later is uninstalled by its first press, as long as the mark stands.
-Putting a `promtail` Package in the channel again ends the mark, and the next press installs it
-like a first install. The Client's own type, `supervisor`, is never uninstalled: the act is
-answered `400`.
+Putting a `promtail` Package in the channel again ends the mark, and at once the uninstall of
+each Agent the press reached: a host that has not deleted yet keeps its program. The next press
+installs the Package like a first install. The Client's own type, `supervisor`, is never
+uninstalled: the act is answered `400`.
 
 ## Troubleshooting
 
