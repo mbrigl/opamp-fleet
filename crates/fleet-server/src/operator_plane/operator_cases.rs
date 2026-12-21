@@ -220,9 +220,11 @@ impl OperatorCases {
         self.state.reported_values()
     }
 
+    /// Answers the identifier of the restart command.
+    ///
     /// # Errors
     /// See [`RestartError`].
-    pub fn request_restart(&self, uid: &InstanceUid) -> Result<(), RestartError> {
+    pub fn request_restart(&self, uid: &InstanceUid) -> Result<String, RestartError> {
         self.state.request_restart(uid)
     }
 

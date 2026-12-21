@@ -826,6 +826,17 @@
         if (caps.includes("AcceptsRestartCommand")) {
           chips.push(`<span class="chip clickable restart-btn" data-uid="${esc(a.instance_uid)}" title="Restart the managed process">⟳ restart</span>`);
         }
+        // The last command and where it stands (opamp-spec v0.21.0): the Server's own `queued` and
+        // `sent`, then what the Agent reported, with its reason and time on hover.
+        const c = a.last_command;
+        if (c) {
+          const cls = c.state === "completed" ? "green"
+            : c.state === "failed" || c.state === "unsupported" ? "red"
+            : "amber"; // queued / sent / executing
+          const when = new Date(c.at_ms).toLocaleString();
+          const title = `${esc(c.kind)} ${esc(c.id)} — ${esc(c.state)} at ${esc(when)}${c.error ? ": " + esc(c.error) : ""}`;
+          chips.push(`<span class="pill ${cls} last-command" title="${title}">⟳ ${esc(c.kind)}: ${esc(c.state)}</span>`);
+        }
         // Offered on every row rather than pre-filtered (SRV-fleet-record-agents-hosts): whether an Agent may be
         // forgotten is a question about silence, which this view does not carry. The Server holds
         // the rule and says no with a reason — one place to be right instead of two to drift.

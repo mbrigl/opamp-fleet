@@ -25,6 +25,7 @@ use hivevm_opamp::uid::InstanceUid;
 use tracing::{debug, info, warn};
 
 use crate::domain::agent_store::{PersistedAgent, Presence};
+use crate::domain::commands::CommandState;
 use crate::trust::revocation::CertId;
 
 use super::placement::Elsewhere;
@@ -416,6 +417,7 @@ impl AppState {
                     stored.get(uid).is_none_or(|persisted| {
                         record.assignment != persisted.assignment
                             || record.restart_pending != persisted.restart_pending
+                            || record.last_command != persisted.last_command
                             || record.labels != persisted.labels
                     })
                 })
@@ -446,6 +448,10 @@ impl AppState {
             }
             if record.restart_pending != persisted.restart_pending {
                 record.restart_pending = persisted.restart_pending;
+                changed = true;
+            }
+            if record.last_command != persisted.last_command {
+                record.last_command = persisted.last_command;
                 changed = true;
             }
             if changed {
@@ -630,6 +636,10 @@ impl AppState {
             }
             if record.restart_pending != persisted.restart_pending {
                 record.restart_pending = persisted.restart_pending;
+                changed = true;
+            }
+            if record.last_command != persisted.last_command {
+                record.last_command = persisted.last_command;
                 changed = true;
             }
             if record.labels != persisted.labels {
@@ -942,11 +952,20 @@ impl AppState {
                     warn!(agent = %uid, "the restart is no longer tried, the Agent's row is gone");
                     return;
                 }
-                if let Some(record) = fleet.get_mut(uid) {
+                // A command that was not sent stands queued again.
+                let unsent = fleet.get_mut(uid).and_then(|record| {
                     record.restart_pending = true;
                     self.kept.written.lock().expect("written lock").remove(uid);
-                }
+                    let command = record
+                        .last_command
+                        .as_mut()
+                        .filter(|command| command.state == CommandState::Sent)?;
+                    command.state = CommandState::Queued;
+                    command.at_ms = self.clock.now_ms();
+                    Some(command.clone())
+                });
                 drop(fleet);
+                self.write_command(uid, unsent.as_ref());
                 self.push.send_modify(|rev| *rev += 1);
                 info!(agent = %uid, "the restart command was not sent; it stays queued");
             }
@@ -981,20 +1000,23 @@ impl AppState {
         };
         if !held.is_empty() {
             let _agents = self.agent_locks_of(&held);
-            let queued: Vec<InstanceUid> = self
+            let queued: Vec<(InstanceUid, PersistedAgent)> = self
                 .agent_store
                 .get_many(&held.into_iter().collect::<Vec<_>>())?
                 .into_iter()
                 .filter(|(_, stored)| stored.restart_pending)
-                .map(|(uid, _)| uid)
                 .collect();
             let mut fleet = self.fleet.lock().expect("fleet lock");
             let mut moved = false;
-            for uid in queued {
-                if let Some(record) = fleet.get_mut(&uid).filter(|record| !record.restart_pending) {
-                    record.restart_pending = true;
-                    self.kept.written.lock().expect("written lock").remove(&uid);
-                    moved = true;
+            for (uid, stored) in queued {
+                if let Some(record) = fleet.get_mut(&uid) {
+                    // The request's command, with the identifier the restart is sent with.
+                    record.last_command = stored.last_command;
+                    if !record.restart_pending {
+                        record.restart_pending = true;
+                        self.kept.written.lock().expect("written lock").remove(&uid);
+                        moved = true;
+                    }
                 }
             }
             drop(fleet);
@@ -2018,6 +2040,20 @@ mod tests {
             pending: bool,
         ) -> Result<Option<bool>, String> {
             self.inner.set_restart_pending(uid, pending)
+        }
+        fn queue_command(
+            &self,
+            uid: &InstanceUid,
+            command: &crate::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.queue_command(uid, command)
+        }
+        fn update_command(
+            &self,
+            uid: &InstanceUid,
+            command: &crate::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.update_command(uid, command)
         }
         fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
             self.inner.remove(uid)

@@ -317,6 +317,7 @@ pub(super) fn record_with(capabilities: u64) -> AgentRecord {
         connected: false,
         last_seen_ms: now_ms(),
         restart_pending: false,
+        last_command: None,
         available_components: None,
         components_demanded: None,
         connection_settings_status: None,
@@ -578,6 +579,20 @@ impl AgentStore for Hooked {
             }
         }
         set
+    }
+    fn queue_command(
+        &self,
+        uid: &InstanceUid,
+        command: &crate::domain::commands::LastCommand,
+    ) -> Result<bool, String> {
+        self.inner.queue_command(uid, command)
+    }
+    fn update_command(
+        &self,
+        uid: &InstanceUid,
+        command: &crate::domain::commands::LastCommand,
+    ) -> Result<bool, String> {
+        self.inner.update_command(uid, command)
     }
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
         self.inner.remove(uid)
@@ -1144,8 +1159,20 @@ pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dy
         msg
     };
     state.process(restartable(1), Transport::WebSocket, Some(1));
-    assert!(state.request_restart(&uid).is_ok(), "queued");
+    let Ok(id) = state.request_restart(&uid) else {
+        panic!("queued")
+    };
     let command = state.restart_command_for(&uid, 1).expect("sent");
+    // Where the last command stands, as the store holds it (opamp-spec v0.21.0).
+    let stands = || {
+        stored
+            .get(&uid)
+            .expect("get")
+            .expect("stored")
+            .last_command
+            .map(|command| (command.id, command.state.as_str()))
+    };
+    assert_eq!(stands(), Some((id.clone(), "sent")));
     assert!(
         !stored
             .get(&uid)
@@ -1185,15 +1212,23 @@ pub fn a_restart_whose_send_failed_is_queued_again(state: &AppState, stored: &dy
             .restart_pending,
         "queued again"
     );
+    assert_eq!(stands(), Some((id.clone(), "queued")), "and shown so");
 
     let reply = state
         .process(restartable(2), Transport::WebSocket, Some(2))
         .reply;
     assert_eq!(
-        reply.command.map(|c| c.r#type),
-        Some(hivevm_opamp::proto::CommandType::Restart as i32),
-        "the next connection is sent it"
+        reply.command.map(|c| (c.r#type, c.command_id)),
+        Some((
+            hivevm_opamp::proto::CommandType::Restart as i32,
+            uuid::Uuid::parse_str(&id)
+                .expect("uuid")
+                .as_bytes()
+                .to_vec()
+        )),
+        "the next connection is sent it, under its identifier"
     );
+    assert_eq!(stands(), Some((id.clone(), "sent")));
     let reply = state
         .process(restartable(3), Transport::WebSocket, Some(2))
         .reply;

@@ -1038,6 +1038,7 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "utoipa-axum",
+ "uuid",
  "webpki-roots 1.0.12",
  "x509-parser",
  "zeroize",

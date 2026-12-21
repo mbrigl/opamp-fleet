@@ -267,6 +267,12 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: ENROLMENT_TOKENS,
     },
+    // A column an older Server neither reads nor writes: it still understands the schema.
+    Migration {
+        version: 26,
+        oldest_server: "0.8.10",
+        sql: AGENT_LAST_COMMAND,
+    },
 ];
 
 /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of
@@ -437,6 +443,13 @@ CREATE TABLE blob_deletions (
     marked_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX blob_deletions_sweep ON blob_deletions (sweep);
+";
+
+/// The last command an operator gave each Agent and where it stands (opamp-spec v0.21.0): one
+/// JSON object, written by its own two acts and never by a report's write. A row of before has
+/// none.
+const AGENT_LAST_COMMAND: &str = "
+ALTER TABLE agents ADD COLUMN last_command json;
 ";
 
 /// The release of the instance that holds each lease
@@ -1088,15 +1101,18 @@ mod tests {
         assert_eq!(MIGRATIONS[23].oldest_server, "0.8.10", "migration 24");
         // So does the table of the enrolment tokens (SEC-enrolment-bootstrap-or-token §13).
         assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
+        // So does the column of the last command, which an older Server leaves alone.
+        assert_eq!(MIGRATIONS[25].oldest_server, "0.8.10", "migration 26");
         assert_eq!(
             MIGRATIONS.len(),
-            25,
+            26,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-audit-records-chained, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
              ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
-             certificates' Host and issuer, and migration 25, the enrolment tokens, name 0.8.10"
+             certificates' Host and issuer, migration 25, the enrolment tokens, and migration 26, \
+             the last command, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),

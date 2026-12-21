@@ -6,6 +6,7 @@ pub mod agent_store;
 pub mod audit;
 pub mod blobs;
 pub mod changed;
+pub mod commands;
 pub mod configs;
 pub mod deployments;
 pub mod floors;

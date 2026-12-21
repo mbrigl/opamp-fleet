@@ -1143,6 +1143,20 @@ mod tests {
         ) -> Result<Option<bool>, String> {
             self.inner.set_restart_pending(uid, pending)
         }
+        fn queue_command(
+            &self,
+            uid: &InstanceUid,
+            command: &fleet_server::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.queue_command(uid, command)
+        }
+        fn update_command(
+            &self,
+            uid: &InstanceUid,
+            command: &fleet_server::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.update_command(uid, command)
+        }
         fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
             self.inner.remove(uid)
         }

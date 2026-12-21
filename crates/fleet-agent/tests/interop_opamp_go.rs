@@ -264,6 +264,7 @@ async fn go_client_against_our_server(scheme: &str) {
         "ReportsRemoteConfig",
         "ReportsEffectiveConfig",
         "ReportsHeartbeat",
+        "AcceptsRestartCommand",
     ] {
         assert!(
             view.capabilities.iter().any(|c| c == capability),
@@ -325,6 +326,28 @@ async fn go_client_against_our_server(scheme: &str) {
         .filter(|e| e.get("remote_config_hash").is_some())
         .count();
     assert_eq!(offers, 1, "the hash gate let an applied offer repeat");
+
+    // A restart reaches the Go Client with its identifier, and the Agent's view shows it sent.
+    // opamp-go v0.26.0 reports no command status, so `sent` is the last state it reaches.
+    let instance = hivevm_opamp::uid::InstanceUid::parse(&uid).expect("the Go Client's uid");
+    let Ok(id) = server.state.request_restart(&instance) else {
+        panic!("the restart is queued")
+    };
+    let command = go.wait_for("the restart command", "command", |_| true);
+    assert_eq!(command["type"], "CommandType_Restart");
+    assert_eq!(
+        command["command_id"],
+        uid_hex(&id),
+        "the command carries the identifier the request answered"
+    );
+    common::wait_until("the Agent's view to show the restart sent", || {
+        server.agent(&uid).filter(|a| {
+            a.last_command
+                .as_ref()
+                .is_some_and(|c| c.id == id && c.state == "sent")
+        })
+    })
+    .await;
 
     // Until now nothing was lost, so our Server never asked for the full state.
     if scheme == "http" {

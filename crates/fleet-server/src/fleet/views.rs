@@ -475,6 +475,9 @@ pub struct AgentView {
     pub available_components: Vec<String>,
     /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty until reported.
     pub packages: Vec<PackageStatusView>,
+    /// The last command an operator gave the Agent and where it stands (opamp-spec v0.21.0);
+    /// `None` when there was none.
+    pub last_command: Option<CommandView>,
     /// Why this Agent is proposed nothing — more than one Deployment claims it, and an Agent
     /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every Deployment in the way.
     /// Absent when at most one claims it.
@@ -556,6 +559,33 @@ pub struct AgentView {
     /// (SRV-fleet-record-agents-hosts §20).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored_attributes: Vec<String>,
+}
+
+/// The last command of an Agent as the REST API and UI see it (opamp-spec v0.21.0).
+#[derive(Serialize)]
+pub struct CommandView {
+    /// Its identifier, a UUID v7.
+    pub id: String,
+    /// `restart`.
+    pub kind: String,
+    /// `queued`, `sent`, `executing`, `completed`, `failed`, or `unsupported`.
+    pub state: String,
+    /// The Agent's reason with `failed` or `unsupported`; empty otherwise.
+    pub error: String,
+    /// When it reached its state, in milliseconds since the Unix epoch.
+    pub at_ms: u64,
+}
+
+impl CommandView {
+    fn of(command: &crate::domain::commands::LastCommand) -> Self {
+        CommandView {
+            id: command.id.clone(),
+            kind: command.kind.as_str().to_string(),
+            state: command.state.as_str().to_string(),
+            error: command.error.clone(),
+            at_ms: command.at_ms,
+        }
+    }
 }
 
 /// One package's installation state as the REST API and UI see it (PKG-signed-packages-and-delivery).
@@ -666,6 +696,7 @@ impl AgentView {
                 .as_ref()
                 .map(|s| s.error_message.clone())
                 .unwrap_or_default(),
+            last_command: record.last_command.as_ref().map(CommandView::of),
             packages: record
                 .package_statuses
                 .as_ref()

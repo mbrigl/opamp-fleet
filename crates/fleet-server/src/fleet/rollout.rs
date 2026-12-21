@@ -15,6 +15,7 @@ use serde::Serialize;
 use tracing::{info, warn};
 
 use crate::domain::agent_store::{PersistedAgent, Pin};
+use crate::domain::commands::{CommandKind, CommandState, LastCommand};
 use crate::domain::configs::{ConfigStore, Configuration, DesiredConfig, Removal, Revision};
 use crate::domain::deployments::{self, deployment_for, Deployment, DeploymentError};
 use crate::domain::labels::LabelError;
@@ -352,7 +353,12 @@ impl AppState {
     /// The request is written to its own column of the record before this answers, and on a shared
     /// store announced to the instance that carries the Agent, which decides from what is stored
     /// (SRV-fleet-record-agents-hosts §2).
-    pub fn request_restart(&self, uid: &InstanceUid) -> Result<(), RestartError> {
+    ///
+    /// It becomes the Agent's last command, `queued`, with a fresh identifier, which this answers;
+    /// it replaces the command before it, whatever became of that one (opamp-spec v0.21.0). The
+    /// command is written before the request, so the instance that delivers it reads its
+    /// identifier with it.
+    pub fn request_restart(&self, uid: &InstanceUid) -> Result<String, RestartError> {
         // A request, a delivery, a try and a forget of one Agent each hold its own lock.
         let _agent = self.agent_lock(uid);
         let mut fleet = self.fleet.lock().expect("fleet lock");
@@ -372,6 +378,14 @@ impl AppState {
         {
             return Err(RestartError::NoCapability);
         }
+        let command = LastCommand::queued(CommandKind::Restart, self.clock.now_ms());
+        if !self
+            .agent_store
+            .queue_command(uid, &command)
+            .map_err(RestartError::Storage)?
+        {
+            return Err(RestartError::UnknownAgent);
+        }
         // Operator intent survives a Server restart like any other durable state (SRV-fleet-record-agents-hosts).
         self.agent_store
             .set_restart_pending(uid, true)
@@ -379,14 +393,56 @@ impl AppState {
             .ok_or(RestartError::UnknownAgent)?;
         if let Some(record) = fleet.get_mut(uid) {
             record.restart_pending = true;
+            record.last_command = Some(command.clone());
             self.kept.written.lock().expect("written lock").remove(uid);
         }
         // A put-back still kept is this restart now: two requests before a delivery are one.
         self.drop_kept_restart(uid);
         drop(fleet);
         self.push.send_modify(|rev| *rev += 1);
-        info!(agent = %uid, "restart requested");
-        Ok(())
+        info!(agent = %uid, command = %command.id, "restart requested");
+        Ok(command.id)
+    }
+
+    /// The restart command of `record`, whose queued restart was just taken for delivery: its last
+    /// command, marked `sent` now, travels with its identifier. Answers the message and the command
+    /// to write once the fleet lock is let go ([`write_command`](Self::write_command)); a record
+    /// that holds no restart command, one queued before commands were kept, sends one without an
+    /// identifier.
+    pub(super) fn sent_restart(
+        &self,
+        uid: &InstanceUid,
+        record: &mut AgentRecord,
+    ) -> (ServerToAgent, Option<LastCommand>) {
+        let sent = record
+            .last_command
+            .as_mut()
+            .filter(|command| command.kind == CommandKind::Restart && !command.state.is_terminal())
+            .map(|command| {
+                command.state = CommandState::Sent;
+                command.at_ms = self.clock.now_ms();
+                command.clone()
+            });
+        let id = sent.as_ref().map(LastCommand::wire_id).unwrap_or_default();
+        (restart_command(uid, self.capabilities(), id), sent)
+    }
+
+    /// Writes where the last command of `uid` stands, as [`AgentStore::update_command`] does: not
+    /// over a command another Server queued meanwhile. A write that fails is logged; the command
+    /// stands in memory as it is.
+    ///
+    /// [`AgentStore::update_command`]: crate::domain::agent_store::AgentStore::update_command
+    pub(super) fn write_command(&self, uid: &InstanceUid, command: Option<&LastCommand>) -> bool {
+        let Some(command) = command else {
+            return false;
+        };
+        match self.agent_store.update_command(uid, command) {
+            Ok(wrote) => wrote,
+            Err(e) => {
+                warn!(agent = %uid, command = %command.id, error = %e, "cannot write where the command stands");
+                false
+            }
+        }
     }
 
     /// Replaces an Agent's labels (SRV-fleet-record-agents-hosts), which changes what Selectors match it.
@@ -566,8 +622,13 @@ impl AppState {
         let cleared = self.clear_restart(uid);
         let mut fleet = self.fleet.lock().expect("fleet lock");
         let record = fleet.get_mut(uid)?;
-        self.take_restart(uid, record, cleared)
-            .then(|| restart_command(uid, self.capabilities()))
+        if !self.take_restart(uid, record, cleared) {
+            return None;
+        }
+        let (message, sent) = self.sent_restart(uid, record);
+        drop(fleet);
+        self.write_command(uid, sent.as_ref());
+        Some(message)
     }
 
     /// Clears the queued restart of `record` in the store first, and answers whether it was still
@@ -902,15 +963,15 @@ pub(super) fn offer(
     })
 }
 
-/// The Baseline's command-only message: identity, capabilities, and the restart — nothing else.
-pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64) -> ServerToAgent {
+/// The Baseline's command-only message: identity, capabilities, and the restart — nothing else —
+/// with the identifier the Agent reports its status by (opamp-spec v0.21.0); empty for none.
+pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64, id: Vec<u8>) -> ServerToAgent {
     ServerToAgent {
         instance_uid: uid.as_bytes().to_vec(),
         capabilities,
         command: Some(hivevm_opamp::proto::ServerToAgentCommand {
             r#type: hivevm_opamp::proto::CommandType::Restart as i32,
-            // No identifier yet: the Server asks for no command status (opamp-spec v0.21.0).
-            command_id: Vec::new(),
+            command_id: id,
         }),
         ..Default::default()
     }
