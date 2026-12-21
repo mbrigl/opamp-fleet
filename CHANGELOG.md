@@ -47,11 +47,12 @@ carries a date once its tag exists.
   `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the Client does not
   uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and the Agents'
   columns `removal_agent_type` and `removal_deployment` (migration 27, which names 0.8.10 as the
-  oldest Server). An instance of an earlier release beside this one names none of them, and an
-  uninstall it would not keep apart is not offered. **What to do:** on the file stores, before you
-  go back to an earlier release, put a Package back into every channel that uninstalls a type and
-  press it: an earlier release refuses a Deployment with a mark and an assignment that pins a
-  removal.
+  oldest Server). An instance of an earlier release beside this one names none of them; a Package
+  it puts into a channel ends the channel's mark, and a press of it that changes an Agent's
+  assignment ends the Agent's removal, both in the database. **What to do:** on the file stores,
+  before you go back to an earlier release, put a Package back into every channel that uninstalls
+  a type and press it: an earlier release refuses a Deployment with a mark and an assignment that
+  pins a removal.
 
 ### Changed
 
