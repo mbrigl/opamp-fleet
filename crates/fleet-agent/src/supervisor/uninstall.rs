@@ -234,9 +234,10 @@ mod tests {
     fn a_failed_move_names_the_tombstone_and_leaves_the_supervisor_installed() {
         let (_dir, supervisor) = supervisor();
         let items = [
-            (supervisor.join("program").join("agent"), "program"),
-            // Two items under one name: the second cannot move onto the first.
-            (supervisor.join("data"), "program"),
+            (supervisor.join("data"), "slot"),
+            // Two directories under one name: the second cannot move onto the first, which is
+            // not empty, on any platform; a Windows rename replaces a file with a directory.
+            (supervisor.join("program"), "slot"),
         ];
         let error = fill_tombstone(&supervisor, &items).expect_err("the second move fails");
         assert!(error.to_string().contains("cannot move"), "{error}");
@@ -251,7 +252,11 @@ mod tests {
                 .any(|n| crate::config::tombstone_of(n) == Some("otel")),
             "the tombstone carries its name: {names:?}"
         );
-        assert!(!uninstalled(&supervisor), "the data is still there");
+        assert!(
+            supervisor.join("program").join("agent").is_file(),
+            "the program did not move"
+        );
+        assert!(!uninstalled(&supervisor), "the program is still there");
     }
 
     /// The second service accepts the tombstone an uninstall fills, and removes what a process
