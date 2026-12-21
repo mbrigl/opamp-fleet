@@ -28,7 +28,9 @@ Doubts ("one port call for both would be atomic").
 - Touches: `crates/fleet-server/src/fleet/rollout.rs`,
   `crates/fleet-server/src/domain/agent_store.rs`, `crates/fleet-server/src/stores/fs/agents.rs`,
   `crates/fleet-server-ha/src/stores/postgres/agents.rs`,
-  `crates/fleet-server/src/fleet/ownership.rs` (its test double of the port)
+  `crates/fleet-server/src/fleet/ownership.rs` and `crates/fleet-server/src/fleet/fixtures.rs`
+  (the wrappers of the port in tests); `operator_plane/operator_cases.rs` only passes
+  `request_restart` on
 - SRV-state-stores-contract-pair, for how a port method changes in both adapters;
   SRV-fleet-record-agents-hosts.
 - `docs/CONVENTIONS.md`: "A migration is judged against the release that runs beside it", where

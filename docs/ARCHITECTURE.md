@@ -1016,13 +1016,13 @@ operator uninstalls it by its own act, `PUT /api/v1/deployments/{name}/removals/
 which `fleet::delivery` turns into a removal mark on the Deployment; the next press pins the
 removal into the assignment of each Agent it moves, and `packages` offers such an Agent a package
 set without the package, under a hash of its own. On the Client, the Agent's decisions in
-`supervisor::agent` report `Uninstalling` and hand the Supervisor's runner a `RemovePackage`; the
-runner stops the Managed Process and moves what the package left into a tombstone, which the
-second service and the Client delete. The Agent then omits the package, or reports
-`UninstallFailed` with the reason, recorded in `package-echo.json` across a restart. The Plugin is
-not told and keeps running; the Client's own Agent only echoes the offer. The Server audits each
-outcome, and putting a Package of that type into the Deployment again ends the mark and the
-removals it pinned
+`supervisor::agent` report `Uninstalling`, and the Engine hands the Supervisor's runner a
+`RemovePackage`; the runner stops the Managed Process and moves what the package left into a
+tombstone, which the second service and the Client delete. The Agent then omits the package, or
+reports `UninstallFailed` with the reason, recorded in `package-echo.json` across a restart. The
+Plugin is not told and keeps running; the Client's own Agent only echoes the offer. The Server
+audits each outcome, and putting a Package of that type into the Deployment again ends the mark and
+the removals it pinned
 ([PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md),
 [PKG-put-back-ends-pinned-removal](adr/PKG-put-back-ends-pinned-removal.md)).
 

@@ -33,8 +33,10 @@ PKG-uninstall-on-explicit-removal and of the command status would add `G-10` and
 ## Read first
 
 - Touches: `docs/SPECIFICATION.md`, the `Verifies:` lines of
-  `crates/fleet-server/tests/command_status.rs`, `crates/fleet-server/tests/packages.rs` and
-  `crates/fleet-agent/tests/supervisor_process.rs`
+  `crates/fleet-server/tests/command_status.rs`, `crates/fleet-server/tests/packages.rs`,
+  `crates/fleet-server/tests/ui_packages.rs`, `crates/fleet-server-ha/tests/instances.rs` and
+  `crates/fleet-agent/tests/supervisor_process.rs`: each test that cites
+  PKG-uninstall-on-explicit-removal or the command status (`git grep -l` finds them)
 - NUC-documents-are-fixed §2: the specification is the human's.
 
 ## Blocked by
