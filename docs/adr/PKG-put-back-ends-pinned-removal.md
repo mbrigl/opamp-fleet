@@ -1,6 +1,6 @@
 # PKG-put-back-ends-pinned-removal: A Package put back into a Deployment ends the removals pinned through it at once
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-21
 - **Deciders:** Markus Brigl
 - **Applies to:** `put_deployment_package` and `take_up_ended_removals` in `crates/fleet-server/src/fleet/delivery.rs`, the Package a Deployment takes in `crates/fleet-server-ha/src/stores/postgres/deployments.rs`, the triggers of migration 27 in `crates/fleet-server-ha/src/stores/postgres/schema.rs`, the take-up of a Deployment notice in `crates/fleet-server-ha/src/instance.rs`, and every document that tells an operator what putting a Package back does to an uninstall
