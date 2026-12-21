@@ -33,8 +33,9 @@ operator put back once it connects.
 In a rolling upgrade an instance of an earlier release serves beside this one on PostgreSQL
 ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)). It names neither the
 marks nor the pinned removals. Its press compares the assignment it computes with the one it
-reads, and writes no column where they agree. An Agent whose removal ended with its mark and that
-pins no Package looks unchanged to it. So that press leaves the removal standing, and only a press
+reads, and writes no column where they agree, as `rollout_deployment` at the tag
+`version/0.8.15` shows. An Agent whose removal ended with its mark and that pins no Package looks
+unchanged to it. So that press leaves the removal standing, and only a press
 of this release would end it. Which instance presses next is not the operator's to choose.
 
 The review of the Server's half of the uninstall found this in two orders:
@@ -60,21 +61,21 @@ narrows them. It does not supersede them:
 
 ## Decision
 
-We will end, in the act that puts a Package of an Agent type into a Deployment, every removal of
-that type an assignment pins through that Deployment, whichever release puts it, and change
-nothing else an Agent is offered.
+We will end every removal of an Agent type that an assignment pins through a Deployment, in the
+act that puts a Package of that type into it.
 
-1. **What ends.** The removal alone. The assignment keeps its Deployment and its
-   Configurations, and pins no Package; the next press pins the Package, and the Agents install
+1. **What ends.** The removal alone ends. The assignment keeps its Deployment and its
+   Configurations, and pins no Package. The next press pins the Package, and the Agents install
    it like any first install (PKG-uninstall-on-explicit-removal §7).
 2. **In the act.** A put that is refused ends nothing. On the file stores the removals end before
-   the Deployment is written, and only once it takes the change: a put that fails after them
-   leaves the mark, which the next press pins again, and never a removal without its mark.
-3. **On a shared store.** The removals end in the transaction that puts the Package in, through
-   this release by the act itself, which announces each Agent, and through any release by a
-   trigger of the database. An instance that holds such an Agent reads it again after its own
-   put-back has committed, and after each Deployment notice of another instance.
-4. **Nothing else moves.** No other edit of a Deployment changes what an Agent is offered, and a
+   the Deployment is written, and only once it takes the change. A put that fails after them
+   leaves the mark, and the next press pins it again. It never leaves a removal without its mark.
+3. **On a shared store.** The removals end in the transaction that puts the Package in. Through
+   this release the act ends them and announces each Agent. Through any release a trigger of the
+   database ends them. An instance that holds such an Agent reads it again after its own put-back
+   has committed, and after each Deployment notice of another instance.
+4. **Nothing else moves.** Whichever release puts the Package in, nothing else an Agent is
+   offered changes. No other edit of a Deployment changes what an Agent is offered, and a
    put-back offers no Package before the press
    ([SRV-deployments-and-pinned-rollouts §1](SRV-deployments-and-pinned-rollouts.md),
    [SRV-deployments-and-pinned-rollouts §6](SRV-deployments-and-pinned-rollouts.md)).
