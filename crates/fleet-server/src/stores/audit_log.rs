@@ -260,8 +260,9 @@ impl AuditLog {
     /// token's module can crash a process that exits while a thread is still in it.
     /// `false` when something queued was not written, a place was still held when `timeout` ran
     /// out, or the chain could not be closed: its lease is then left to lapse, so the instance that
-    /// takes it over closes the chain. A signer that does not end in time is logged, and changes
-    /// nothing of the answer.
+    /// takes it over closes the chain. A signer that does not end in time is logged, unless a
+    /// place was still held then, and changes nothing of the answer. The signing ends whatever the
+    /// answer is, so a second close writes no last checkpoint.
     #[must_use]
     pub fn close(&self, timeout: Duration) -> bool {
         let deadline = std::time::Instant::now() + timeout;
@@ -2163,6 +2164,8 @@ mod tests {
     /// A signer whose end takes a moment, as the last session of a token closed does.
     struct Leaving {
         gone: Arc<AtomicBool>,
+        /// Set once the token was asked for a signature.
+        asked: Arc<AtomicBool>,
         /// Held by the test while the token is to stay at work.
         at_work: Arc<Mutex<()>>,
     }
@@ -2175,6 +2178,7 @@ mod tests {
             vec![1, 2, 3]
         }
         fn sign_digest(&self, _: &[u8]) -> Result<Vec<u8>, String> {
+            self.asked.store(true, Ordering::SeqCst);
             drop(self.at_work.lock());
             Ok(vec![0x30, 0x00])
         }
@@ -2182,6 +2186,7 @@ mod tests {
 
     impl Drop for Leaving {
         fn drop(&mut self) {
+            // timed: the signer's end must outlast a close that does not wait for it
             std::thread::sleep(Duration::from_millis(200));
             self.gone.store(true, Ordering::SeqCst);
         }
@@ -2195,14 +2200,17 @@ mod tests {
     fn the_shutdowns_close_waits_for_the_signer_to_end() {
         let start = |at_work: &Arc<Mutex<()>>| {
             let gone = Arc::new(AtomicBool::new(false));
+            let asked = Arc::new(AtomicBool::new(false));
             let signing = Signing {
                 signer: Arc::new(Leaving {
                     gone: gone.clone(),
+                    asked: asked.clone(),
                     at_work: at_work.clone(),
                 }),
                 source: Box::new(crate::stores::checkpoint::OneChain::new(None)),
                 interval: Duration::from_secs(60),
-                sign_wait: Duration::from_millis(100),
+                // timed: the close gives the last checkpoint up after it, while the token is at work
+                sign_wait: Duration::from_millis(500),
             };
             let memory = Memory::default();
             let audit = AuditLog::start_signing(
@@ -2217,6 +2225,9 @@ mod tests {
             audit
                 .record(Entry::new("host.admitted", "admitted"))
                 .expect("record");
+            until("a signature asked of the token", || {
+                asked.load(Ordering::SeqCst)
+            });
             (audit, gone)
         };
         let at_work = Arc::new(Mutex::new(()));
@@ -2226,7 +2237,7 @@ mod tests {
 
         let held = at_work.lock().expect("at work");
         let (audit, gone) = start(&at_work);
-        assert!(audit.close(Duration::from_secs(1)), "the record is closed");
+        assert!(audit.close(Duration::from_secs(2)), "the record is closed");
         assert!(!gone.load(Ordering::SeqCst), "the token is still at work");
         drop(held);
     }
