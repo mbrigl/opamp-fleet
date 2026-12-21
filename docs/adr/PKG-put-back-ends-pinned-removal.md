@@ -61,8 +61,8 @@ narrows them. It does not supersede them:
 
 ## Decision
 
-We will end every removal of an Agent type that an assignment pins through a Deployment, in the
-act that puts a Package of that type into it.
+We will end each removal an assignment pins through a Deployment in the act that puts a Package
+of its type into that Deployment.
 
 1. **What ends.** The removal alone ends. The assignment keeps its Deployment and its
    Configurations, and pins no Package. The next press pins the Package, and the Agents install
