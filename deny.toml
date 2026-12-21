@@ -30,10 +30,10 @@ unmaintained = "all"
 yanked = "deny"
 unused-ignored-advisory = "deny"
 ignore = [
-    # chrono and humantime come only through object_store 0.14.2, the S3 adapter of SRV-state-stores-contract-pair, and
-    # object_store has no release without them. Neither advisory names a flaw, only that the crate
-    # is no longer maintained. Drop both ids once object_store moves off them.
-    { id = "RUSTSEC-2026-0542", reason = "humantime, unmaintained, transitive through object_store only, no release without it" },
+    # chrono comes only through object_store 0.14.3, the S3 adapter of
+    # SRV-state-stores-contract-pair, and object_store has no release without it. The advisory
+    # names no flaw, only that the crate is no longer maintained. Drop the id once object_store
+    # moves off it.
     { id = "RUSTSEC-2026-0543", reason = "chrono, unmaintained, transitive through object_store only, no release without it" },
 ]
 
