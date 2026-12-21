@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::domain::audit::{
     aggregate_entry, chain_broken_entry, line_hash, mark, refusal_key, render, rotated_entry,
@@ -89,6 +89,8 @@ pub struct AuditLog {
     places: Arc<AtomicUsize>,
     /// Set once the shutdown's close began: no place is given after it.
     closing: Arc<AtomicBool>,
+    /// The thread `audit-sign`, where this process signs, until the shutdown's close joins it.
+    signer: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl AuditLog {
@@ -186,6 +188,7 @@ impl AuditLog {
         let refusals = Arc::new(Mutex::new(Refusals::default()));
         let queued_refusals = Arc::new(AtomicUsize::new(0));
         let closed = Arc::new(AtomicBool::new(false));
+        let (signing, signer) = signing.map(Signing::start).transpose()?.unzip();
         let mut writer = Writer {
             store,
             limits,
@@ -207,7 +210,7 @@ impl AuditLog {
                 Chain::Lease(id) => Some(id),
                 Chain::One | Chain::Unleased => None,
             },
-            signing: signing.map(Signing::start).transpose()?,
+            signing,
         };
         if let Some(last_whole) = torn {
             // The torn piece holds no `prev` of its own; `last_whole` binds what follows to the
@@ -233,6 +236,7 @@ impl AuditLog {
             pending,
             places: Arc::new(AtomicUsize::new(0)),
             closing: Arc::new(AtomicBool::new(false)),
+            signer: Mutex::new(signer),
         })
     }
 
@@ -252,9 +256,12 @@ impl AuditLog {
     /// ([`unrecorded_count`](Self::unrecorded_count)).
     /// From its start no place is given ([`Audit::reserve`]), and it waits within `timeout` for
     /// the places held to be written or given back.
+    /// The signing ends with it, and what is left of `timeout` waits for the thread that signs: a
+    /// token's module can crash a process that exits while a thread is still in it.
     /// `false` when something queued was not written, a place was still held when `timeout` ran
     /// out, or the chain could not be closed: its lease is then left to lapse, so the instance that
-    /// takes it over closes the chain.
+    /// takes it over closes the chain. A signer that does not end in time is logged, and changes
+    /// nothing of the answer.
     #[must_use]
     pub fn close(&self, timeout: Duration) -> bool {
         let deadline = std::time::Instant::now() + timeout;
@@ -265,10 +272,28 @@ impl AuditLog {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        self.ask(
+        let closed = self.ask(
             deadline.saturating_duration_since(std::time::Instant::now()),
             Message::Close,
-        )
+        );
+        self.join_signer(deadline);
+        closed
+    }
+
+    /// Waits until `deadline` for the thread `audit-sign` to end, which the writer's
+    /// [`Close`](Message::Close) asked it to.
+    fn join_signer(&self, deadline: std::time::Instant) {
+        let mut signer = self.signer.lock().expect("signer lock");
+        while signer.as_ref().is_some_and(|thread| !thread.is_finished()) {
+            if std::time::Instant::now() >= deadline {
+                warn!("the audit signer is still at work at the shutdown's close");
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if signer.take().is_some_and(|thread| thread.join().is_err()) {
+            error!("the audit signer panicked");
+        }
     }
 
     /// Sends the writer the request `message` makes of an answer channel, and waits for its answer
@@ -618,6 +643,8 @@ impl Writer {
                 if closed && self.per_lease {
                     self.closed.store(true, Ordering::SeqCst);
                 }
+                // The thread that signs ends once nobody can ask it any more.
+                self.signing = None;
                 let _ = done.send(closed);
             }
         }
@@ -909,8 +936,8 @@ impl Signing {
     }
 
     /// Starts the thread `audit-sign`, which reads the heads and asks the token, beside the
-    /// writer.
-    fn start(self) -> Result<Signer, String> {
+    /// writer. It ends, and lets go of the signer and the source, once the [`Signer`] is dropped.
+    fn start(self) -> Result<(Signer, std::thread::JoinHandle<()>), String> {
         let Signing {
             signer,
             mut source,
@@ -919,7 +946,7 @@ impl Signing {
         } = self;
         let (jobs, rx) = std::sync::mpsc::sync_channel::<Job>(1);
         let worker = signer.clone();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("audit-sign".to_string())
             .spawn(move || {
                 for job in rx {
@@ -935,7 +962,7 @@ impl Signing {
             })
             .map_err(|e| format!("cannot start the audit signer: {e}"))?;
         let spki = signer.public_key_der();
-        Ok(Signer {
+        let signer = Signer {
             jobs,
             asked: None,
             next: std::time::Instant::now(),
@@ -944,7 +971,8 @@ impl Signing {
             label: signer.label().to_string(),
             key_sha256: crate::trust::signing::key_sha256(&spki),
             tip: None,
-        })
+        };
+        Ok((signer, thread))
     }
 }
 
@@ -2130,6 +2158,77 @@ mod tests {
             assert!(events(&memory, crate::domain::audit::CHECKPOINT).is_empty());
             assert_eq!(chain_of(&memory).map(|_| ()), Ok(()));
         }
+    }
+
+    /// A signer whose end takes a moment, as the last session of a token closed does.
+    struct Leaving {
+        gone: Arc<AtomicBool>,
+        /// Held by the test while the token is to stay at work.
+        at_work: Arc<Mutex<()>>,
+    }
+
+    impl crate::trust::signing::CheckpointSigner for Leaving {
+        fn label(&self) -> &str {
+            "audit"
+        }
+        fn public_key_der(&self) -> Vec<u8> {
+            vec![1, 2, 3]
+        }
+        fn sign_digest(&self, _: &[u8]) -> Result<Vec<u8>, String> {
+            drop(self.at_work.lock());
+            Ok(vec![0x30, 0x00])
+        }
+    }
+
+    impl Drop for Leaving {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(200));
+            self.gone.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// The shutdown's close returns once the thread that signs has let go of the signer, so no
+    /// thread is in the token's module when the process exits. One the token holds past the
+    /// timeout does not hold the close, and what the close answers is the record's alone.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn the_shutdowns_close_waits_for_the_signer_to_end() {
+        let start = |at_work: &Arc<Mutex<()>>| {
+            let gone = Arc::new(AtomicBool::new(false));
+            let signing = Signing {
+                signer: Arc::new(Leaving {
+                    gone: gone.clone(),
+                    at_work: at_work.clone(),
+                }),
+                source: Box::new(crate::stores::checkpoint::OneChain::new(None)),
+                interval: Duration::from_secs(60),
+                sign_wait: Duration::from_millis(100),
+            };
+            let memory = Memory::default();
+            let audit = AuditLog::start_signing(
+                Box::new(memory),
+                Limits::default(),
+                clock(),
+                None,
+                None,
+                Some(signing),
+            )
+            .expect("start");
+            audit
+                .record(Entry::new("host.admitted", "admitted"))
+                .expect("record");
+            (audit, gone)
+        };
+        let at_work = Arc::new(Mutex::new(()));
+        let (audit, gone) = start(&at_work);
+        assert!(audit.close(Duration::from_secs(30)));
+        assert!(gone.load(Ordering::SeqCst), "the signer is let go of");
+
+        let held = at_work.lock().expect("at work");
+        let (audit, gone) = start(&at_work);
+        assert!(audit.close(Duration::from_secs(1)), "the record is closed");
+        assert!(!gone.load(Ordering::SeqCst), "the token is still at work");
+        drop(held);
     }
 
     /// A rotation that deletes a file holding checkpoints names the last of them, and the writer
