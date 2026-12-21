@@ -274,20 +274,22 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: AGENT_LAST_COMMAND,
     },
-    // A table and a column only added, naming this release: a Server of 0.8.15 pressing a rollout
-    // would leave an Agent's removal standing beside the Package it pins, or offer a removal the
-    // Deployment no longer marks, and a removal deletes software on hosts
-    // (PKG-uninstall-on-explicit-removal §4 and §6, SRV-peer-is-host-or-certificate §16).
+    // A table and two columns only added, naming 0.8.10, as migration 26 does. A Server of 0.8.10
+    // to 0.8.15 names none of them: its press leaves an Agent's removal as it was, and its Package put
+    // into a Deployment leaves the mark. This release reads a removal only beside no Package and
+    // through the Deployment that pinned it, and a mark only beside no Package of its type, so
+    // neither offers a removal the press did not mean (PKG-uninstall-on-explicit-removal §4 and §7,
+    // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 27,
-        oldest_server: "0.8.16",
+        oldest_server: "0.8.10",
         sql: REMOVALS,
     },
 ];
 
 /// The removal marks of each Deployment, one row per Agent type
-/// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins (§4). A row
-/// of before has neither.
+/// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins with the
+/// Deployment it was pinned through (§4). A row of before has neither.
 const REMOVALS: &str = "
 CREATE TABLE deployment_removals (
     deployment text NOT NULL REFERENCES deployments (name) ON DELETE CASCADE,
@@ -295,6 +297,7 @@ CREATE TABLE deployment_removals (
     PRIMARY KEY (deployment, agent_type)
 );
 ALTER TABLE agents ADD COLUMN removal_agent_type text;
+ALTER TABLE agents ADD COLUMN removal_deployment text;
 ";
 
 /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of
@@ -1125,9 +1128,9 @@ mod tests {
         assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
         // So does the column of the last command, which an older Server leaves alone.
         assert_eq!(MIGRATIONS[25].oldest_server, "0.8.10", "migration 26");
-        // The removals name 0.8.16, this release: a press of an earlier one would keep a removal
-        // the Deployment no longer marks (PKG-uninstall-on-explicit-removal §4).
-        assert_eq!(MIGRATIONS[26].oldest_server, "0.8.16", "migration 27");
+        // So do the removals, which an older Server leaves alone and this one reads only where
+        // they still hold (PKG-uninstall-on-explicit-removal §4).
+        assert_eq!(MIGRATIONS[26].oldest_server, "0.8.10", "migration 27");
         assert_eq!(
             MIGRATIONS.len(),
             27,
@@ -1137,7 +1140,7 @@ mod tests {
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
              ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
              certificates' Host and issuer, migration 25, the enrolment tokens, and migration 26, \
-             the last command, name 0.8.10, and migration 27, the removals, names 0.8.16"
+             the last command, name 0.8.10, and migration 27, the removals, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),

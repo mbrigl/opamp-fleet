@@ -482,6 +482,15 @@ pub(crate) async fn read(
             .removals
             .insert(agent_type);
     }
+    // A Package of the type ends the mark (PKG-uninstall-on-explicit-removal §7): one a Server of
+    // the release before put in, which names no mark, ends it too (SRV-peer-is-host-or-certificate
+    // §16).
+    for deployment in deployments.values_mut() {
+        let packages = &deployment.packages;
+        deployment
+            .removals
+            .retain(|agent_type| !packages.contains_key(agent_type));
+    }
     Ok(deployments.into_values().collect())
 }
 

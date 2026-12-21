@@ -46,13 +46,12 @@ carries a date once its tag exists.
   uninstall that completes or fails is recorded in the audit record as `package.outcome`
   `uninstalled` or `uninstall_failed`. The Client's own type is refused, and the Client does not
   uninstall yet. On PostgreSQL the Server adds the table `deployment_removals` and the Agents'
-  column `removal_agent_type` (migration 27, which names 0.8.16 as the oldest Server).
-  **What to do:**
-  - On PostgreSQL, stop every instance of an earlier release before the first one of this release
-    starts: an earlier one refuses the schema, since its press would not keep a removal apart.
-  - Before you go back to an earlier release, put a Package back into every channel that uninstalls
-    a type and press it: an earlier release refuses a Deployment with a mark and an assignment
-    that pins a removal.
+  columns `removal_agent_type` and `removal_deployment` (migration 27, which names 0.8.10 as the
+  oldest Server). An instance of an earlier release beside this one names none of them, and an
+  uninstall it would not keep apart is not offered. **What to do:** on the file stores, before you
+  go back to an earlier release, put a Package back into every channel that uninstalls a type and
+  press it: an earlier release refuses a Deployment with a mark and an assignment that pins a
+  removal.
 
 ### Changed
 
