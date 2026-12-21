@@ -239,7 +239,8 @@ const agentCapabilities = protobufs.AgentCapabilities_AgentCapabilities_ReportsS
 	protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsRemoteConfig |
 	protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig |
-	protobufs.AgentCapabilities_AgentCapabilities_ReportsHeartbeat
+	protobufs.AgentCapabilities_AgentCapabilities_ReportsHeartbeat |
+	protobufs.AgentCapabilities_AgentCapabilities_AcceptsRestartCommand
 
 func runClient(url string, requestUid bool, tlsConfig *tls.Config) error {
 	var uid clienttypes.InstanceUid
@@ -318,6 +319,15 @@ func runClient(url string, requestUid bool, tlsConfig *tls.Config) error {
 				emit("message", fields)
 			},
 			SaveRemoteConfigStatus: func(ctx context.Context, status *protobufs.RemoteConfigStatus) {},
+			// opamp-go v0.26.0 hands a command to this callback and has no way to report its
+			// status, so the harness reports only what it received.
+			OnCommand: func(ctx context.Context, command *protobufs.ServerToAgentCommand) error {
+				emit("command", map[string]any{
+					"type":       command.Type.String(),
+					"command_id": hex.EncodeToString(command.CommandId),
+				})
+				return nil
+			},
 		},
 	}
 	if err := opamp.Start(ctx, settings); err != nil {

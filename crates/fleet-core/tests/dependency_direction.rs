@@ -296,6 +296,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("domain::blobs", Core),
             ("trust::bootstrap", Core),
             ("domain::changed", Core),
+            ("domain::commands", Core),
             ("domain::configs", Core),
             ("domain::deployments", Core),
             ("trust::enrolment", Core),

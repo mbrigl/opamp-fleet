@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::agent_store::{AgentStore, PersistedAgent, Pin};
 use crate::domain::agent_store::{Assignment, Transport};
+use crate::domain::commands::{CommandKind, CommandState, LastCommand};
 use crate::domain::configs::Pinned;
 use crate::domain::packages::PackageId;
 
@@ -62,6 +63,46 @@ struct Envelope {
     /// The Host the Agent last arrived over (SRV-fleet-record-agents-hosts §16). Absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     host: Option<String>,
+    /// The last command an operator gave the Agent (opamp-spec v0.21.0). Absent means none, as in
+    /// a record written before commands were kept, which this reads as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_command: Option<CommandMeta>,
+}
+
+/// The last command as persisted: its identifier, kind, state, reason and time.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommandMeta {
+    id: String,
+    kind: String,
+    state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    error: String,
+    at_ms: u64,
+}
+
+impl CommandMeta {
+    fn of(command: &LastCommand) -> Self {
+        CommandMeta {
+            id: command.id.clone(),
+            kind: command.kind.as_str().to_string(),
+            state: command.state.as_str().to_string(),
+            error: command.error.clone(),
+            at_ms: command.at_ms,
+        }
+    }
+
+    fn into_command(self) -> Result<LastCommand, String> {
+        Ok(LastCommand {
+            kind: CommandKind::parse(&self.kind)
+                .ok_or_else(|| format!("the last command's kind {:?} is unknown", self.kind))?,
+            state: CommandState::parse(&self.state)
+                .ok_or_else(|| format!("the last command's state {:?} is unknown", self.state))?,
+            id: self.id,
+            error: self.error,
+            at_ms: self.at_ms,
+        })
+    }
 }
 
 /// One Agent's assignment as persisted: the Deployment, the Package as `<agent type>@<version>`,
@@ -121,6 +162,7 @@ impl Envelope {
             }),
             labels: record.labels.clone(),
             host: record.host.clone(),
+            last_command: record.last_command.as_ref().map(CommandMeta::of),
         }
     }
 
@@ -173,6 +215,10 @@ impl Envelope {
                 .transpose()?,
             labels: self.labels,
             host: self.host,
+            last_command: self
+                .last_command
+                .map(CommandMeta::into_command)
+                .transpose()?,
         })
     }
 }
@@ -305,6 +351,31 @@ impl AgentStore for FsAgentStore {
             self.put(uid, &record)?;
         }
         Ok(Some(was))
+    }
+
+    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        record.last_command = Some(command.clone());
+        self.put(uid, &record)?;
+        Ok(true)
+    }
+
+    fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        if !record
+            .last_command
+            .as_ref()
+            .is_some_and(|stored| stored.id == command.id && !stored.state.is_terminal())
+        {
+            return Ok(false);
+        }
+        record.last_command = Some(command.clone());
+        self.put(uid, &record)?;
+        Ok(true)
     }
 
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {

@@ -2,8 +2,9 @@
 //!
 //! The fleet is loaded whole at startup and held in memory; at runtime the store receives writes
 //! and deletions for single Agents — `load`, `get`, `put`, `set_labels`, `set_restart_pending`,
-//! `remove`, `rekey` — and one operation for a rollout, which writes the revisions it pins and the
-//! assignments that pin them together (SRV-state-stores-contract-pair §2). A report, a label change, a restart
+//! `queue_command`, `update_command`, `remove`, `rekey` — and one operation for a rollout, which
+//! writes the revisions it pins and the assignments that pin them together
+//! (SRV-state-stores-contract-pair §2). A report, a label change, a restart
 //! request and a rollout each write their own part of a record, so on a store other Servers share
 //! the write of one never undoes another's
 //! (SRV-fleet-record-agents-hosts §2). The integrity questions a deletion
@@ -30,6 +31,7 @@ use hivevm_opamp::uid::InstanceUid;
 use prost::Message;
 use sha2::{Digest, Sha256};
 
+use crate::domain::commands::LastCommand;
 use crate::domain::configs::Pinned;
 use crate::domain::listing::{AgentFilter, AgentSort, Candidate, Position};
 use crate::domain::packages::PackageId;
@@ -81,6 +83,10 @@ pub struct PersistedAgent {
     /// The Host the Agent last arrived over (SRV-fleet-record-agents-hosts §16) — its own on a direct connection,
     /// the Gateway's behind one; `None` without `[client_ca]`. It grants nothing.
     pub host: Option<String>,
+    /// The last command an operator gave this Agent and where it stands (opamp-spec v0.21.0).
+    /// Written by [`AgentStore::queue_command`] and [`AgentStore::update_command`]; on a store
+    /// other Servers share, never by `put`. `None` — no command since it was recorded.
+    pub last_command: Option<crate::domain::commands::LastCommand>,
 }
 
 impl PersistedAgent {
@@ -120,6 +126,8 @@ impl PersistedAgent {
             assignment,
             labels,
             host,
+            // Written by its own two acts, never by a report's write, so no report moves it.
+            last_command: _,
         } = self;
         let mut digest = Sha256::new();
         field(&mut digest, &capabilities.to_le_bytes());
@@ -590,6 +598,22 @@ pub trait AgentStore: Send + Sync {
     fn set_restart_pending(&self, uid: &InstanceUid, pending: bool)
         -> Result<Option<bool>, String>;
 
+    /// Makes `command` the last command of one record, whatever command it held: an operator's
+    /// request replaces the one before. It writes nothing else. Answers whether there was a record.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written.
+    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
+
+    /// Writes where `command` stands, only while the record's last command is the one of its
+    /// identifier and has not ended: a status taken up of a command that another Server replaced
+    /// meanwhile, or ended, writes nothing, so its end is written, and audited, once. It writes
+    /// nothing else. Answers whether it wrote.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written.
+    fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
+
     /// Forgets one record (SRV-fleet-record-agents-hosts); removing what is already absent is not an error.
     fn remove(&self, uid: &InstanceUid) -> Result<(), String>;
 
@@ -789,6 +813,7 @@ pub mod tests {
             transport: Transport::WebSocket,
             last_seen_ms: 123,
             restart_pending: true,
+            last_command: None,
             assignment: Some(crate::domain::agent_store::Assignment {
                 deployment: "stable".to_string(),
                 package: Some(PackageId::new("otelcol", "1.2.3").expect("package id")),

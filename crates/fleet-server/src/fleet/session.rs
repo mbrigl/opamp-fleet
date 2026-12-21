@@ -22,12 +22,13 @@ use tracing::{info, warn};
 
 use crate::domain::agent_store::{Creation, PersistedAgent};
 use crate::domain::audit::Entry;
+use crate::domain::commands::LastCommand;
 use crate::trust::revocation::Presented;
 
 use super::approval::{bad_request, unavailable};
 use super::ownership::{Carried, Settled, Taking, Took, UnsureRekey};
 use super::placement::Elsewhere;
-use super::rollout::{offer, restart_command};
+use super::rollout::offer;
 use super::{
     compose_settings_offer, is_silent, AgentRecord, AppState, ConnId, Ending, ForgetError, Group,
     PendingRekey, Placement, Processed, TelemetryOffer,
@@ -753,6 +754,13 @@ impl AppState {
         if let Some(statuses) = msg.package_statuses {
             self.take_up_package_statuses(&uid, record, statuses);
         }
+        // The status of the last command, by its identifier (opamp-spec v0.21.0): one of another
+        // command, or of one that ended, moves nothing.
+        let now_ms = self.clock.now_ms();
+        let command = msg.command_status.and_then(|status| {
+            let command = record.last_command.as_mut()?;
+            command.take_up(&status, now_ms).then(|| command.clone())
+        });
         if let Some(incoming) = msg.available_components {
             server_protocol::merge_available_components(&mut record.available_components, incoming);
         }
@@ -777,6 +785,7 @@ impl AppState {
             superseded,
             identification,
             reply_flags,
+            command,
         };
         let pending = match request {
             None => Pending::Settled(self.settle(record, &mut ending, None)),
@@ -785,6 +794,30 @@ impl AppState {
         drop(fleet);
         self.place_again(elsewhere);
         Ok(self.finish(pending, &sender, presented, ending))
+    }
+
+    /// Writes where the last command a report moved stands, with the fleet lock let go, and audits
+    /// one that ended: one entry per command, naming the Agent, the command, its identifier and the
+    /// outcome (opamp-spec v0.21.0). Another Server's command queued meanwhile is not written over,
+    /// and the end of a command it replaced is not audited.
+    fn record_command(&self, uid: &InstanceUid, command: Option<&LastCommand>) {
+        let Some(command) = command else {
+            return;
+        };
+        if !self.write_command(uid, Some(command)) || !command.state.is_terminal() {
+            return;
+        }
+        info!(agent = %uid, command = %command.id, outcome = command.state.as_str(), "command ended");
+        self.audit_refusal(
+            Entry::new("command.outcome", command.state.as_str())
+                .with("instance_uid", uid.to_string())
+                .with("command", command.kind.as_str().to_string())
+                .with("command_id", command.id.clone())
+                .with(
+                    "error",
+                    (!command.error.is_empty()).then(|| command.error.clone()),
+                ),
+        );
     }
 
     /// Takes a report's package statuses into `record`: an outcome that moved is audited, and a
@@ -1000,11 +1033,14 @@ impl AppState {
                     return self.forgotten_elsewhere(&ending.uid, &ending.reported);
                 };
                 if self.take_restart(&ending.uid, record, cleared) {
+                    let (reply, sent) = self.sent_restart(&ending.uid, record);
                     let processed = Processed {
-                        reply: restart_command(&ending.uid, self.capabilities()),
+                        reply,
                         uid: Some(ending.uid),
                         disconnected: false,
                     };
+                    // The command reported on in this report is the one sent now, or an older one.
+                    ending.command = sent.or(ending.command.take());
                     (processed, record.to_persisted())
                 } else {
                     (
@@ -1014,6 +1050,10 @@ impl AppState {
                 }
             }
         };
+        // The command first: on a store whose `put` writes the whole record, the report would
+        // write its end ahead of it, and the end's own write, which decides its audit, find it
+        // ended.
+        self.record_command(&ending.uid, ending.command.as_ref());
         if !self.persist_if_dirty(&ending.uid, &persisted) {
             return self.forgotten_elsewhere(&ending.uid, &ending.reported);
         }
@@ -1043,6 +1083,7 @@ impl AppState {
             connected: true,
             last_seen_ms: self.clock.now_ms(),
             restart_pending: false,
+            last_command: None,
             available_components: None,
             components_demanded: None,
             connection_settings_status: None,

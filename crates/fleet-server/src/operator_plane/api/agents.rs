@@ -93,6 +93,10 @@ pub(super) struct AgentResponse {
     available_components: Vec<String>,
     /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty until reported.
     packages: Vec<PackageStatusResponse>,
+    /// The last command an operator gave the Agent and where it stands (opamp-spec v0.21.0).
+    /// Absent when there was none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_command: Option<CommandResponse>,
     /// Why this Agent is proposed nothing — more than one Deployment claims it, and an Agent
     /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every Deployment in the way.
     /// Absent when at most one claims it.
@@ -204,6 +208,7 @@ impl From<fleet::AgentView> for AgentResponse {
             capabilities: view.capabilities,
             available_components: view.available_components,
             packages: view.packages.into_iter().map(Into::into).collect(),
+            last_command: view.last_command.map(Into::into),
             package_conflict: view.package_conflict,
             package_signature_missing: view.package_signature_missing,
             package_error: view.package_error,
@@ -280,6 +285,35 @@ impl From<fleet::PendingPackageView> for PendingPackageResponse {
             version: view.version,
             display_name: view.display_name,
             change: view.change,
+        }
+    }
+}
+
+/// The last command of an Agent and where it stands (opamp-spec v0.21.0).
+#[derive(Serialize, ToSchema)]
+#[schema(as = CommandView)]
+struct CommandResponse {
+    /// Its identifier, a UUID v7: the `command_id` the restart call answered.
+    id: String,
+    /// `restart`.
+    kind: String,
+    /// `queued` until a connection of the Agent took it, then `sent`; then what the Agent
+    /// reported: `executing`, `completed`, `failed`, or `unsupported`.
+    state: String,
+    /// The Agent's reason with `failed` or `unsupported`; empty otherwise.
+    error: String,
+    /// When it reached its state, in milliseconds since the Unix epoch.
+    at_ms: u64,
+}
+
+impl From<fleet::CommandView> for CommandResponse {
+    fn from(view: fleet::CommandView) -> Self {
+        CommandResponse {
+            id: view.id,
+            kind: view.kind,
+            state: view.state,
+            error: view.error,
+            at_ms: view.at_ms,
         }
     }
 }
@@ -499,15 +533,23 @@ pub(super) async fn reported_attributes(State(state): State<Arc<OperatorCases>>)
     }
 }
 
+/// The restart command queued: its identifier, by which the Agent's view shows where it stands.
+#[derive(Serialize, ToSchema)]
+struct RestartQueued {
+    /// A UUID v7, the `command_id` the Agent reports the command's status by (opamp-spec v0.21.0).
+    command_id: String,
+}
+
 /// Queues a restart of the Agent's Managed Process, delivered as the protocol's restart command
 /// on the Agent's next exchange — immediately over WebSocket, on the next poll over plain HTTP.
+/// It becomes the Agent's last command, replacing the one before.
 #[utoipa::path(
     post,
     path = "/api/v1/agents/{instance_uid}/restart",
     tag = "fleet",
     params(("instance_uid" = String, Path, description = "The Agent's Instance UID")),
     responses(
-        (status = 202, description = "Restart queued"),
+        (status = 202, description = "Restart queued", body = RestartQueued),
         (status = 400, description = "Malformed Instance UID", body = ErrorBody),
         (status = 403, description = "Refused as a cross-site request (Sec-Fetch-Site)", body = ErrorBody),
         (status = 404, description = "No such Agent", body = ErrorBody),
@@ -525,7 +567,9 @@ pub(super) async fn restart_agent(
         Err((status, why)) => return error(status, why),
     };
     match state.request_restart(&uid) {
-        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        Ok(command_id) => {
+            (StatusCode::ACCEPTED, Json(RestartQueued { command_id })).into_response()
+        }
         Err(RestartError::UnknownAgent) => error(StatusCode::NOT_FOUND, format!("no agent {uid}")),
         Err(RestartError::NoCapability) => error(
             StatusCode::CONFLICT,

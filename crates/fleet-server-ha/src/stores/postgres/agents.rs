@@ -21,6 +21,7 @@ use fleet_server::domain::agent_store::{
 };
 use fleet_server::domain::agent_store::{Assignment, Transport};
 use fleet_server::domain::changed::Changed;
+use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
 use fleet_server::domain::configs::Pinned;
 use fleet_server::domain::packages::PackageId;
 
@@ -676,6 +677,45 @@ impl AgentStore for PgAgentStore {
         })
     }
 
+    /// Writes the column of the last command alone; the restart request that follows it announces
+    /// the request.
+    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let key = uid.to_string();
+        let value = command_value(command);
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            Ok(client
+                .execute(
+                    "UPDATE agents SET last_command = $2 WHERE instance_uid = $1",
+                    &[&key, &value],
+                )
+                .await
+                .map_err(sql)?
+                > 0)
+        })
+    }
+
+    /// Writes the column of the last command in one statement, only where the stored command has
+    /// the same identifier.
+    fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let key = uid.to_string();
+        let id = command.id.clone();
+        let value = command_value(command);
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            Ok(client
+                .execute(
+                    "UPDATE agents SET last_command = $2 \
+                     WHERE instance_uid = $1 AND last_command->>'id' = $3 \
+                     AND last_command->>'state' NOT IN ('completed', 'failed', 'unsupported')",
+                    &[&key, &value, &id],
+                )
+                .await
+                .map_err(sql)?
+                > 0)
+        })
+    }
+
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
         let uid = *uid;
         self.transaction(move |mut client| async move {
@@ -1156,6 +1196,37 @@ const COLUMNS: &str = "instance_uid, sequence_num, capabilities, transport, last
 const CONFIGURATIONS: &str = "(SELECT json_object_agg(c.configuration, c.revision) \
      FROM agent_assignment_configurations AS c WHERE c.instance_uid = agents.instance_uid)";
 
+/// The last command as its column holds it, one JSON object (SRV-state-stores-contract-pair §4).
+fn command_value(command: &LastCommand) -> serde_json::Value {
+    serde_json::json!({
+        "id": command.id,
+        "kind": command.kind.as_str(),
+        "state": command.state.as_str(),
+        "error": command.error,
+        "at_ms": command.at_ms,
+    })
+}
+
+/// The last command its column holds.
+fn command_of(value: serde_json::Value) -> Result<LastCommand, String> {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("no text {key}"))
+    };
+    Ok(LastCommand {
+        id: text("id")?.to_string(),
+        kind: CommandKind::parse(text("kind")?).ok_or("an unknown kind")?,
+        state: CommandState::parse(text("state")?).ok_or("an unknown state")?,
+        error: text("error")?.to_string(),
+        at_ms: value
+            .get("at_ms")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("no at_ms")?,
+    })
+}
+
 /// A wire-typed field as its protobuf bytes, the encoding whose compatibility rules the Baseline
 /// already governs (SRV-state-stores-contract-pair §4).
 fn encode<M: Message>(message: Option<&M>) -> Option<Vec<u8>> {
@@ -1193,7 +1264,7 @@ pub(super) async fn read(
     let mut records = HashMap::new();
     for row in client
         .query(
-            &format!("SELECT {COLUMNS}, {CONFIGURATIONS} FROM agents{filter}"),
+            &format!("SELECT {COLUMNS}, {CONFIGURATIONS}, last_command FROM agents{filter}"),
             &params,
         )
         .await
@@ -1218,6 +1289,11 @@ pub(super) async fn read(
             transport: Transport::parse(row.get(3)),
             last_seen_ms: unsigned(row.get(4)),
             restart_pending: row.get(5),
+            last_command: row
+                .get::<_, Option<serde_json::Value>>(19)
+                .map(command_of)
+                .transpose()
+                .map_err(|e| named(format!("last_command: {e}")))?,
             effective_config: row
                 .get::<_, Option<Vec<u8>>>(6)
                 .map(String::from_utf8)
@@ -1317,7 +1393,7 @@ async fn read_assignments(
 }
 
 /// The columns a report decides (SRV-fleet-record-agents-hosts §2): every
-/// column but the key, the labels, `restart_pending` and the assignment's.
+/// column but the key, the labels, `restart_pending`, `last_command` and the assignment's.
 const REPORTED: [&str; 12] = [
     "sequence_num",
     "capabilities",
@@ -2121,6 +2197,74 @@ mod tests {
         );
     }
 
+    /// The last command on either store (opamp-spec v0.21.0): a record stored before it had one
+    /// reads with none; a request makes it the last command whatever held the place; a status
+    /// writes only while the stored command is the one of its identifier; and neither touches
+    /// what else the record holds. Neither writes a record that is not there.
+    fn command_contract(store: &dyn AgentStore) {
+        use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
+        let uid = InstanceUid::default();
+        let mut before = record();
+        before.last_command = None;
+        store.put(&uid, &before).expect("put");
+        assert_eq!(
+            store.get(&uid).expect("get").expect("record").last_command,
+            None
+        );
+
+        let first = LastCommand::queued(CommandKind::Restart, 1_000);
+        assert_eq!(store.queue_command(&uid, &first), Ok(true));
+        let second = LastCommand::queued(CommandKind::Restart, 2_000);
+        assert_eq!(
+            store.queue_command(&uid, &second),
+            Ok(true),
+            "replaces the first"
+        );
+
+        let stale = LastCommand {
+            state: CommandState::Completed,
+            at_ms: 3_000,
+            ..first
+        };
+        assert_eq!(
+            store.update_command(&uid, &stale),
+            Ok(false),
+            "another identifier"
+        );
+        let failed = LastCommand {
+            state: CommandState::Failed,
+            error: "it did not start".to_string(),
+            at_ms: 4_000,
+            ..second.clone()
+        };
+        assert_eq!(store.update_command(&uid, &failed), Ok(true));
+        let again = LastCommand {
+            state: CommandState::Completed,
+            error: String::new(),
+            at_ms: 5_000,
+            ..second.clone()
+        };
+        assert_eq!(
+            store.update_command(&uid, &again),
+            Ok(false),
+            "an ended command is not moved"
+        );
+        let stored = store.get(&uid).expect("get").expect("record");
+        assert_eq!(stored.last_command, Some(failed));
+        assert!(
+            PersistedAgent {
+                last_command: None,
+                ..stored
+            } == before,
+            "nothing else moved"
+        );
+
+        let absent = InstanceUid::default();
+        assert_eq!(store.queue_command(&absent, &second), Ok(false));
+        assert_eq!(store.update_command(&absent, &second), Ok(false));
+        assert_eq!(store.get(&absent).expect("get"), None);
+    }
+
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
@@ -2135,6 +2279,7 @@ mod tests {
             },
             &|store| store.load().expect("load"),
         );
+        command_contract(&FsAgentStore::open(dir.path()).expect("open"));
     }
 
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
@@ -2167,6 +2312,7 @@ mod tests {
                     .collect()
             },
         );
+        command_contract(&PgAgentStore::open(database.clone()).expect("open"));
     }
 
     /// A stored assignment is loaded by the rules its write met, on either store. `plant` stores

@@ -281,6 +281,8 @@ async fn a_restart_is_pushed_to_a_connected_agent_as_its_own_frame() {
         .await
         .expect("post");
     assert_eq!(response.status(), 202);
+    let answered: serde_json::Value = response.json().await.expect("json");
+    let id = answered["command_id"].as_str().expect("an identifier");
 
     let pushed = recv(&mut socket).await;
     let command = pushed.command.expect("the pushed restart command");
@@ -289,9 +291,13 @@ async fn a_restart_is_pushed_to_a_connected_agent_as_its_own_frame() {
         hivevm_opamp::proto::CommandType::Restart as i32
     );
     assert!(pushed.remote_config.is_none(), "command-only frame");
-    // opamp-spec v0.21.0 gives a command an identifier, by which the Agent reports its status.
-    // Until the Server records that status, it sets none and so asks for none.
-    assert!(command.command_id.is_empty(), "no command identifier yet");
+    // opamp-spec v0.21.0 gives a command an identifier, by which the Agent reports its status:
+    // the one the restart call answered.
+    assert_eq!(
+        command.command_id,
+        uuid::Uuid::parse_str(id).expect("uuid").as_bytes().to_vec(),
+        "the identifier the call answered"
+    );
 }
 
 #[tokio::test]

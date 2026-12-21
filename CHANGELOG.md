@@ -17,6 +17,19 @@ carries a date once its tag exists.
 
 ## [0.8.16]
 
+### Added
+
+- **A restart is followed to its end**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the
+  command carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`:
+  `queued`, `sent`, then the status the Agent reports, with its reason and time, in the REST API and
+  on the Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent
+  again for want of a status. On PostgreSQL the Agents' table gains the column `last_command`
+  (migration 26, which names 0.8.10 as the oldest Server). **What to do:** nothing; a client that
+  read the empty body of the `202` reads it as before. The Client reports a status from a later
+  change on; until then a restart stays `sent`.
+
 ### Changed
 
 - **The fleet speaks OpAMP `v0.21.0`**

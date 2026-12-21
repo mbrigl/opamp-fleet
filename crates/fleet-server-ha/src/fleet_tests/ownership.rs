@@ -2284,3 +2284,111 @@ fn a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent() {
     assert!(a.take_forgotten(7).is_empty(), "its session goes on");
     assert_eq!(view(&a, &new).labels["tier"], "edge", "its labels with it");
 }
+
+/// Two instances on one database (opamp-spec v0.21.0): a restart requested through B travels to
+/// A, which holds the Agent, with B's identifier; what A sends and what the Agent reports of it
+/// shows on both, and a status A takes up of a command B replaced meanwhile writes nothing.
+/// Verifies: SRV-fleet-record-agents-hosts
+#[test]
+fn a_command_requested_on_one_instance_is_sent_and_followed_on_the_other() {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
+        return;
+    };
+    let database = test.shared();
+    let a = Arc::new(on_postgres(
+        &database,
+        Box::new(crate::stores::postgres::PgAgentStore::new(database.clone())),
+    ));
+    a.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
+    // B on a connection of its own: an instance takes up no notice of its own.
+    let other = test.shared();
+    let b = on_postgres(
+        &other,
+        Box::new(crate::stores::postgres::PgAgentStore::new(other.clone())),
+    );
+    b.serve_under(tokio::sync::watch::channel(Some(LEASE_B.to_string())).1);
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let following = {
+        let _entered = runtime.enter();
+        crate::instance::follow(&database, a.clone(), None)
+    };
+    until("the first read once listening", || following.reads() > 0);
+    let uid = InstanceUid([0x3c; 16]);
+    let mut first = restartable(&uid, 1);
+    first.capabilities |= hivevm_opamp::proto::AgentCapabilities::ReportsCommandStatus as u64;
+    a.process(first.clone(), Transport::WebSocket, Some(1));
+    let state_on = |state: &AppState| {
+        state
+            .agent_view(&uid)
+            .expect("view")
+            .and_then(|view| view.last_command)
+            .map(|command| (command.id, command.state, command.error))
+    };
+
+    let Ok(id) = b.request_restart(&uid) else {
+        panic!("requested on B")
+    };
+    until("A took up the request", || {
+        in_memory(&a, &uid, |record| record.restart_pending).unwrap_or(false)
+    });
+    let sent = a.restart_command_for(&uid, 1).expect("sent by A");
+    let wire = uuid::Uuid::parse_str(&id)
+        .expect("uuid")
+        .as_bytes()
+        .to_vec();
+    assert_eq!(
+        sent.command.expect("command").command_id,
+        wire,
+        "B's identifier"
+    );
+    for state in [&*a, &b] {
+        assert_eq!(
+            state_on(state),
+            Some((id.clone(), "sent".to_string(), String::new()))
+        );
+    }
+
+    let status = |sequence_num, state: hivevm_opamp::proto::CommandStatuses, error: &str| {
+        let mut msg = first.clone();
+        msg.sequence_num = sequence_num;
+        msg.agent_description = None;
+        msg.command_status = Some(hivevm_opamp::proto::CommandStatus {
+            command_id: wire.clone(),
+            r#type: hivevm_opamp::proto::CommandType::Restart as i32,
+            status: state as i32,
+            error_message: error.to_string(),
+        });
+        msg
+    };
+    a.process(
+        status(2, hivevm_opamp::proto::CommandStatuses::Executing, ""),
+        Transport::WebSocket,
+        Some(1),
+    );
+    for state in [&*a, &b] {
+        assert_eq!(
+            state_on(state),
+            Some((id.clone(), "executing".to_string(), String::new()))
+        );
+    }
+
+    // B replaces the command; the end of the old one, reported late on A, writes nothing over it.
+    let Ok(newer) = b.request_restart(&uid) else {
+        panic!("requested again")
+    };
+    a.process(
+        status(
+            3,
+            hivevm_opamp::proto::CommandStatuses::Failed,
+            "no process",
+        ),
+        Transport::WebSocket,
+        Some(1),
+    );
+    for state in [&*a, &b] {
+        assert_eq!(
+            state_on(state).map(|(id, state, _)| (id, state)),
+            Some((newer.clone(), "queued".to_string()))
+        );
+    }
+}

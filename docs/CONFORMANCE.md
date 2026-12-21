@@ -47,11 +47,11 @@ deliberately not implemented yet; it is what a move past `v0.21.0` would have to
 ### What `v0.21.0` brought
 
 The Baseline moved from `v0.20.0` to `v0.21.0` on 2026-12-20; upstream released it on 2026-12-10.
-Command status and the uninstall of a Package follow in changes of their own.
+The Client's half of command status and the uninstall of a Package follow in changes of their own.
 
 | Upstream change | Taken up as |
 |---|---|
-| **Command status reporting** ([#404](https://github.com/open-telemetry/opamp-spec/pull/404)) | Planned: `ServerToAgentCommand.command_id`, `AgentToServer.command_status` and `ReportsCommandStatus`, all `[Development]`. Until then the Server sets no identifier and the Client declares no such capability, so neither asks the other for a status. |
+| **Command status reporting** ([#404](https://github.com/open-telemetry/opamp-spec/pull/404)) | `ServerToAgentCommand.command_id`, `AgentToServer.command_status` and `ReportsCommandStatus`, all `[Development]`. The Server gives each restart a UUID v7 as its identifier, never reused, and takes up the status an Agent reports of it, whether or not it declared `ReportsCommandStatus`. Planned: the Client declares no such capability yet, so it reports no status. |
 | **`Uninstalling` and `UninstallFailed`** ([#408](https://github.com/open-telemetry/opamp-spec/pull/408)), `[Development]` | The Server shows both from any Agent, with the version it still has and the reason it failed. The Client's uninstall and its audit entry wait for [PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md), proposed. |
 | **Message Attestation** ([#333](https://github.com/open-telemetry/opamp-spec/pull/333)) | Not planned yet: a signing authority of its own is a decision for an ADR. Neither end declares its bits, so neither sends nor expects `SignedServerToAgent`. |
 | **Operations sequence description** ([#387](https://github.com/open-telemetry/opamp-spec/pull/387)) | Already the behaviour: the Server takes what a report carries and rejects none for data it asked for and did not get; it asks for full state again. |

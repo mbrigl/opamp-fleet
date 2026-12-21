@@ -25,6 +25,7 @@ use hivevm_opamp::uid::InstanceUid;
 use tracing::{debug, info, warn};
 
 use crate::domain::agent_store::{PersistedAgent, Presence};
+use crate::domain::commands::{CommandState, LastCommand};
 use crate::trust::revocation::CertId;
 
 use super::placement::Elsewhere;
@@ -372,6 +373,24 @@ impl Kept {
 }
 
 impl AppState {
+    /// Writes where the last command of `uid` stands, as [`AgentStore::update_command`] does: not
+    /// over a command another Server queued meanwhile. A write that fails is logged; the command
+    /// stands in memory as it is.
+    ///
+    /// [`AgentStore::update_command`]: crate::domain::agent_store::AgentStore::update_command
+    pub(super) fn write_command(&self, uid: &InstanceUid, command: Option<&LastCommand>) -> bool {
+        let Some(command) = command else {
+            return false;
+        };
+        match self.agent_store.update_command(uid, command) {
+            Ok(wrote) => wrote,
+            Err(e) => {
+                warn!(agent = %uid, command = %command.id, error = %e, "cannot write where the command stands");
+                false
+            }
+        }
+    }
+
     /// Takes up what another instance wrote to the records of Agents this one holds
     /// (SRV-peer-is-host-or-certificate §8 and §9):
     /// the record of each Agent of `uids` this instance holds is read again from
@@ -416,6 +435,10 @@ impl AppState {
                     stored.get(uid).is_none_or(|persisted| {
                         record.assignment != persisted.assignment
                             || record.restart_pending != persisted.restart_pending
+                            || another_command(
+                                record.last_command.as_ref(),
+                                persisted.last_command.as_ref(),
+                            )
                             || record.labels != persisted.labels
                     })
                 })
@@ -446,6 +469,13 @@ impl AppState {
             }
             if record.restart_pending != persisted.restart_pending {
                 record.restart_pending = persisted.restart_pending;
+                changed = true;
+            }
+            if another_command(
+                record.last_command.as_ref(),
+                persisted.last_command.as_ref(),
+            ) {
+                record.last_command = persisted.last_command;
                 changed = true;
             }
             if changed {
@@ -630,6 +660,10 @@ impl AppState {
             }
             if record.restart_pending != persisted.restart_pending {
                 record.restart_pending = persisted.restart_pending;
+                changed = true;
+            }
+            if record.last_command != persisted.last_command {
+                record.last_command = persisted.last_command;
                 changed = true;
             }
             if record.labels != persisted.labels {
@@ -942,11 +976,20 @@ impl AppState {
                     warn!(agent = %uid, "the restart is no longer tried, the Agent's row is gone");
                     return;
                 }
-                if let Some(record) = fleet.get_mut(uid) {
+                // A command that was not sent stands queued again.
+                let unsent = fleet.get_mut(uid).and_then(|record| {
                     record.restart_pending = true;
                     self.kept.written.lock().expect("written lock").remove(uid);
-                }
+                    let command = record
+                        .last_command
+                        .as_mut()
+                        .filter(|command| command.state == CommandState::Sent)?;
+                    command.state = CommandState::Queued;
+                    command.at_ms = self.clock.now_ms();
+                    Some(command.clone())
+                });
                 drop(fleet);
+                self.write_command(uid, unsent.as_ref());
                 self.push.send_modify(|rev| *rev += 1);
                 info!(agent = %uid, "the restart command was not sent; it stays queued");
             }
@@ -981,20 +1024,23 @@ impl AppState {
         };
         if !held.is_empty() {
             let _agents = self.agent_locks_of(&held);
-            let queued: Vec<InstanceUid> = self
+            let queued: Vec<(InstanceUid, PersistedAgent)> = self
                 .agent_store
                 .get_many(&held.into_iter().collect::<Vec<_>>())?
                 .into_iter()
                 .filter(|(_, stored)| stored.restart_pending)
-                .map(|(uid, _)| uid)
                 .collect();
             let mut fleet = self.fleet.lock().expect("fleet lock");
             let mut moved = false;
-            for uid in queued {
-                if let Some(record) = fleet.get_mut(&uid).filter(|record| !record.restart_pending) {
-                    record.restart_pending = true;
-                    self.kept.written.lock().expect("written lock").remove(&uid);
-                    moved = true;
+            for (uid, stored) in queued {
+                if let Some(record) = fleet.get_mut(&uid) {
+                    // The request's command, with the identifier the restart is sent with.
+                    record.last_command = stored.last_command;
+                    if !record.restart_pending {
+                        record.restart_pending = true;
+                        self.kept.written.lock().expect("written lock").remove(&uid);
+                        moved = true;
+                    }
                 }
             }
             drop(fleet);
@@ -1519,6 +1565,13 @@ impl AppState {
     }
 }
 
+/// Whether `stored` holds another command than `held`, one given through another instance. Where
+/// the store holds the one held, this instance moved it last: it writes the store after it lets
+/// the fleet lock go, so a take-up without the Agent's lock may read the store from before.
+fn another_command(held: Option<&LastCommand>, stored: Option<&LastCommand>) -> bool {
+    held.map(|command| &command.id) != stored.map(|command| &command.id)
+}
+
 impl Backoff {
     /// The longest wait between two tries: a minute, at one call a second.
     const MAX_WAIT: u32 = 60;
@@ -2018,6 +2071,20 @@ mod tests {
             pending: bool,
         ) -> Result<Option<bool>, String> {
             self.inner.set_restart_pending(uid, pending)
+        }
+        fn queue_command(
+            &self,
+            uid: &InstanceUid,
+            command: &crate::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.queue_command(uid, command)
+        }
+        fn update_command(
+            &self,
+            uid: &InstanceUid,
+            command: &crate::domain::commands::LastCommand,
+        ) -> Result<bool, String> {
+            self.inner.update_command(uid, command)
         }
         fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
             self.inner.remove(uid)
@@ -2811,6 +2878,53 @@ mod tests {
             backoff.failed();
         }
         assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60]);
+    }
+
+    /// A take-up without the Agent's lock leaves the command held where this instance moved it
+    /// when the store still reads it from before, and takes up another command given elsewhere.
+    /// Verifies: SRV-peer-is-host-or-certificate
+    #[test]
+    fn a_take_up_moves_no_command_back_and_takes_up_another() {
+        use crate::domain::commands::{CommandKind, LastCommand};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let uid = InstanceUid::default();
+        let state = hosted_fleet(dir.path());
+        report_over(&state, "h1", organization("Kunde GmbH"), uid, &[]);
+        let other =
+            crate::stores::fs::FsAgentStore::open(&dir.path().join("configs")).expect("open");
+        let first = LastCommand::queued(CommandKind::Restart, 1_000);
+        assert_eq!(other.queue_command(&uid, &first), Ok(true));
+        let ended = LastCommand {
+            state: CommandState::Completed,
+            ..first.clone()
+        };
+        state
+            .fleet
+            .lock()
+            .expect("fleet")
+            .get_mut(&uid)
+            .expect("held")
+            .last_command = Some(ended.clone());
+        let labels = BTreeMap::from([("site".to_string(), "wien".to_string())]);
+        assert!(other.set_labels(&uid, &labels).expect("labels"));
+
+        state
+            .take_up_agents(&HashSet::from([uid]))
+            .expect("take up");
+        let held = |state: &AppState| {
+            state.fleet.lock().expect("fleet")[&uid]
+                .last_command
+                .clone()
+        };
+        assert_eq!(view(&state, &uid).labels, labels);
+        assert_eq!(held(&state), Some(ended), "not moved back to queued");
+
+        let second = LastCommand::queued(CommandKind::Restart, 2_000);
+        assert_eq!(other.queue_command(&uid, &second), Ok(true));
+        state
+            .take_up_agents(&HashSet::from([uid]))
+            .expect("take up");
+        assert_eq!(held(&state), Some(second));
     }
 
     /// What another Server wrote to a held record is taken up from the store: a Client Agent's

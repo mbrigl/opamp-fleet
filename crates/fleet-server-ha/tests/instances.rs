@@ -1694,6 +1694,7 @@ fn released(configuration: &str, hash: &str) -> fleet_server::domain::agent_stor
         transport: fleet_server::domain::agent_store::Transport::WebSocket,
         last_seen_ms: 0,
         restart_pending: false,
+        last_command: None,
         assignment: Some(fleet_server::domain::agent_store::Assignment {
             deployment: "stable".to_string(),
             package: None,
