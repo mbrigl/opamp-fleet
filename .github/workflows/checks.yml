@@ -101,7 +101,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       # The self-test of the Rust check runs it, at the version the Dev Container installs.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.152
       # The checkout of a pull request is the merge of its head into the target, which the
@@ -141,7 +141,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
       # The runner of the workspace's tests, at the version the Dev Container installs
       # (DEV-tests-nextest-events-chromium); scripts/test-check-rust.sh fails where they differ.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.152
       # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
@@ -173,7 +173,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
       # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.152
       # Git Bash: the runner's default shell is PowerShell, where 'bash' may name WSL's.
@@ -476,7 +476,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
       # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.152
       # check-all.sh needs bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
