@@ -120,10 +120,17 @@ impl AppState {
                     .filter(|pinned| Some(pinned.agent_type.as_str()) == agent_type)
                     .cloned()
             });
-        (package.is_some() || !configurations.is_empty()).then(|| Assignment {
+        // The Deployment marked the Agent's type for removal and holds no Package for it: the
+        // press pins the removal (PKG-uninstall-on-explicit-removal §4). A Package of another
+        // type than the Agent's is never removed.
+        let removal = agent_type
+            .filter(|agent_type| package.is_none() && deployment.removals.contains(*agent_type))
+            .map(str::to_string);
+        (package.is_some() || !configurations.is_empty() || removal.is_some()).then(|| Assignment {
             deployment: deployment.name.clone(),
             package,
             configurations,
+            removal,
         })
     }
 
@@ -356,8 +363,8 @@ impl AppState {
     ///
     /// It becomes the Agent's last command, `queued`, with a fresh identifier, which this answers;
     /// it replaces the command before it, whatever became of that one (opamp-spec v0.21.0). The
-    /// command is written before the request, so the instance that delivers it reads its
-    /// identifier with it.
+    /// command and the request are written in one call of the store, so the instance that
+    /// delivers it reads its identifier with it, and a write that fails leaves neither.
     pub fn request_restart(&self, uid: &InstanceUid) -> Result<String, RestartError> {
         // A request, a delivery, a try and a forget of one Agent each hold its own lock.
         let _agent = self.agent_lock(uid);
@@ -379,18 +386,16 @@ impl AppState {
             return Err(RestartError::NoCapability);
         }
         let command = LastCommand::queued(CommandKind::Restart, self.clock.now_ms());
+        // Operator intent survives a Server restart like any other durable state
+        // (SRV-fleet-record-agents-hosts): the command and the request in one call, so a failure
+        // leaves neither (SRV-state-stores-contract-pair §2).
         if !self
             .agent_store
-            .queue_command(uid, &command)
+            .queue_restart(uid, &command)
             .map_err(RestartError::Storage)?
         {
             return Err(RestartError::UnknownAgent);
         }
-        // Operator intent survives a Server restart like any other durable state (SRV-fleet-record-agents-hosts).
-        self.agent_store
-            .set_restart_pending(uid, true)
-            .map_err(RestartError::Storage)?
-            .ok_or(RestartError::UnknownAgent)?;
         if let Some(record) = fleet.get_mut(uid) {
             record.restart_pending = true;
             record.last_command = Some(command.clone());
@@ -814,7 +819,9 @@ pub struct PendingPackageView {
     pub display_name: String,
     /// `new` — nothing is assigned for this Agent type; `update` — another version is; `remove` —
     /// the assigned one, which the next press drops; `kept` — the assigned one, while the next
-    /// press leaves the Agent with no assignment.
+    /// press leaves the Agent with no assignment; `uninstall` — the next press pins its removal,
+    /// and the host deletes it (PKG-uninstall-on-explicit-removal §4), `version` empty where the
+    /// assignment pins none.
     pub change: String,
 }
 
@@ -880,16 +887,39 @@ pub(super) fn waiting(
         (Some(pinned), None) => Some((pinned, dropped)),
         (None, None) => None,
     };
-    let packages = package
-        .map(|(id, change)| PendingPackageView {
-            deployment: deployment.name.clone(),
-            agent_type: id.agent_type.clone(),
-            version: id.version.clone(),
-            display_name: id.display_name(),
-            change: change.to_string(),
-        })
-        .into_iter()
-        .collect();
+    // A removal the press would pin, and the assignment does not yet
+    // (PKG-uninstall-on-explicit-removal §4): it names the Package the assignment pins where there
+    // is one, and the type alone where not.
+    let pinned_removal = assigned.and_then(|a| a.removal.as_deref());
+    let uninstall = release
+        .and_then(|a| a.removal.as_deref())
+        .filter(|removal| pinned_removal != Some(*removal))
+        .map(|agent_type| {
+            let pinned = pinned_package.filter(|id| id.agent_type == agent_type);
+            PendingPackageView {
+                deployment: deployment.name.clone(),
+                agent_type: agent_type.to_string(),
+                version: pinned.map(|id| id.version.clone()).unwrap_or_default(),
+                display_name: pinned.map_or_else(
+                    || agent_type.to_string(),
+                    crate::domain::packages::PackageId::display_name,
+                ),
+                change: "uninstall".to_string(),
+            }
+        });
+    let packages = match uninstall {
+        Some(uninstall) => vec![uninstall],
+        None => package
+            .map(|(id, change)| PendingPackageView {
+                deployment: deployment.name.clone(),
+                agent_type: id.agent_type.clone(),
+                version: id.version.clone(),
+                display_name: id.display_name(),
+                change: change.to_string(),
+            })
+            .into_iter()
+            .collect(),
+    };
     let through = release
         .map(|r| r.deployment.as_str())
         .filter(|through| assigned.map(|a| a.deployment.as_str()) != Some(*through))
@@ -1337,6 +1367,166 @@ mod tests {
                 .expect("hold it");
         }
         (state, id)
+    }
+
+    /// The uninstall act marks the type, and nothing reaches an Agent until the press: then each
+    /// Agent it moves pins the removal and is offered a set without the package under a hash of
+    /// its own, not that of no offer, until it echoes it. An Agent claimed after the press waits
+    /// for the next one. A Package of the type assigned again ends the mark and the removals pinned
+    /// before, at once, and the next press offers it like a first install.
+    /// Verifies: PKG-uninstall-on-explicit-removal, PKG-put-back-ends-pinned-removal
+    #[test]
+    fn an_uninstall_reaches_the_agents_a_press_moves_until_a_package_is_assigned_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, id) = delivering_fleet(dir.path());
+        let first = InstanceUid([1; 16]);
+        report_holding(&state, first, &[], &[]);
+        assert_eq!(state.rollout_deployment("stable").expect("rollout"), 1);
+        let installed = report_holding(&state, first, &[], &[])
+            .reply
+            .packages_available
+            .expect("the package offer")
+            .all_packages_hash;
+
+        let marked = state
+            .uninstall_deployment_package("stable", &id.agent_type)
+            .expect("uninstall");
+        assert!(
+            marked.packages.is_empty(),
+            "the Deployment names no Package for the type"
+        );
+        assert_eq!(marked.removals, BTreeSet::from([id.agent_type.clone()]));
+        assert!(
+            report_holding(&state, first, &[], &installed)
+                .reply
+                .packages_available
+                .is_none(),
+            "the act distributes nothing"
+        );
+        let pending = &state.snapshot()[0].pending_packages;
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].change, "uninstall");
+
+        assert_eq!(state.rollout_deployment("stable").expect("press"), 1);
+        let removal = report_holding(&state, first, &[], &installed)
+            .reply
+            .packages_available
+            .expect("the removal offer");
+        assert!(removal.packages.is_empty(), "a set without the package");
+        assert!(
+            !removal.all_packages_hash.is_empty(),
+            "not the hash of no offer"
+        );
+        assert_ne!(removal.all_packages_hash, installed);
+        assert!(
+            report_holding(&state, first, &[], &removal.all_packages_hash)
+                .reply
+                .packages_available
+                .is_none(),
+            "an echoed removal is not offered again"
+        );
+        let view = &state.snapshot()[0];
+        assert_eq!(view.assigned_package, "");
+        assert!(view.pending_packages.is_empty());
+
+        let later = InstanceUid([2; 16]);
+        assert!(
+            report_holding(&state, later, &[], &[])
+                .reply
+                .packages_available
+                .is_none(),
+            "an Agent claimed after the press is offered no removal"
+        );
+        assert_eq!(state.rollout_deployment("stable").expect("press"), 1);
+        assert_eq!(
+            report_holding(&state, later, &[], &[])
+                .reply
+                .packages_available
+                .expect("the removal, after its own press")
+                .all_packages_hash,
+            removal.all_packages_hash
+        );
+
+        let again = state
+            .put_deployment_package("stable", &id, false)
+            .expect("assign again");
+        assert!(again.removals.is_empty(), "the mark ends");
+        assert!(
+            report_holding(&state, later, &[], &[])
+                .reply
+                .packages_available
+                .is_none(),
+            "the put-back ends the removal pinned before, without a press"
+        );
+        assert!(state
+            .snapshot()
+            .iter()
+            .all(|agent| agent.assigned_package.is_empty()
+                && agent
+                    .pending_packages
+                    .iter()
+                    .all(|pending| pending.change != "uninstall")));
+        assert_eq!(state.rollout_deployment("stable").expect("press"), 2);
+        for uid in [first, later] {
+            let offer = report_holding(&state, uid, &[], &removal.all_packages_hash)
+                .reply
+                .packages_available
+                .expect("the package again");
+            assert_eq!(offer.packages.keys().collect::<Vec<_>>(), [&id.agent_type]);
+        }
+    }
+
+    /// Taking a Package out without the act, or pressing a Deployment that never named one,
+    /// offers no Agent a set without the package: the hosts keep their program.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn only_the_uninstall_act_offers_a_set_without_the_package() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, id) = mixed_fleet(dir.path());
+        let uid = InstanceUid([1; 16]);
+        report_holding(&state, uid, &[], &[]);
+        assert_eq!(state.rollout_deployment("stable").expect("rollout"), 1);
+        let reply = report_holding(&state, uid, &[], &[]).reply;
+        let installed = reply.packages_available.expect("offer").all_packages_hash;
+        let config = reply.remote_config.expect("config").config_hash;
+
+        state
+            .remove_deployment_package("stable", &id)
+            .expect("take it out");
+        assert_eq!(state.rollout_deployment("stable").expect("press"), 1);
+        let reply = report_holding(&state, uid, &config, &installed).reply;
+        assert!(
+            reply.packages_available.is_none(),
+            "the hosts keep their program"
+        );
+
+        // A Deployment that never named a Package: its press offers no package set at all.
+        let other = tempfile::tempdir().expect("tempdir");
+        let state = configuring_fleet(other.path());
+        report_holding(&state, uid, &[], &[]);
+        assert_eq!(state.rollout_deployment("stable").expect("press"), 1);
+        assert!(report_holding(&state, uid, &[], &[])
+            .reply
+            .packages_available
+            .is_none());
+    }
+
+    /// The Client's own agent type is never uninstalled: the act is refused, and the Deployment
+    /// keeps its Package.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn the_clients_own_type_is_never_uninstalled() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, _) = delivering_fleet(dir.path());
+        let before = state.deployment_store().expect("deployments").snapshot();
+        assert!(matches!(
+            state.uninstall_deployment_package("stable", fleet_core::attributes::CLIENT_AGENT_TYPE),
+            Err(DeploymentError::Invalid(_))
+        ));
+        assert_eq!(
+            state.deployment_store().expect("deployments").snapshot(),
+            before
+        );
     }
 
     /// A Deployment holding a Package and two Configurations, one typed for another Agent type,

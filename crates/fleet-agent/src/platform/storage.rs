@@ -414,6 +414,21 @@ impl AgentStorage for Storage {
         }
     }
 
+    /// Deletes a withdrawn download (PKG-uninstall-on-explicit-removal §12). The artifact lies in
+    /// the Agent's own `packages/`, where the transport staged it; a path elsewhere is left.
+    fn discard_download(&self, staged: &Path) {
+        if !staged.starts_with(self.dir.join(crate::config::PACKAGES_DIR)) {
+            warn!(path = %staged.display(), "a withdrawn download outside packages/ is left");
+            return;
+        }
+        match std::fs::remove_file(staged) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                warn!(path = %staged.display(), error = %e, "cannot delete a withdrawn download");
+            }
+            _ => {}
+        }
+    }
+
     /// The echo of a failed or refused offer, if one survived a previous run
     /// (CLT-supervisor-set-and-log-level §42). A record that does not parse, or whose hashes
     /// are not hex, is ignored with a warning (CLT-supervisor-set-and-log-level §44).
@@ -1638,6 +1653,30 @@ mod windows_grants {
     }
 }
 
+/// Removes the tomb at `path` with everything beneath it, through its parent's handle — the
+/// Supervisors' root — and never through a link.
+#[cfg(unix)]
+pub(crate) fn remove_tomb(path: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let (Some(root), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    let at = handle::open_beneath(
+        root,
+        root,
+        hivevm_nofollow::at::DIRECTORY,
+        None,
+        handle::own(),
+    )?;
+    handle::remove_tree_at(&at, &std::ffi::CString::new(name.as_bytes())?, path)
+}
+
+/// Removes the tomb at `path` with everything beneath it.
+#[cfg(not(unix))]
+pub(crate) fn remove_tomb(path: &Path) -> io::Result<()> {
+    std::fs::remove_dir_all(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1651,6 +1690,25 @@ mod tests {
         let first = storage.load_or_create_uid().expect("uid");
         let second = storage.load_or_create_uid().expect("uid");
         assert_eq!(first, second);
+    }
+
+    /// A withdrawn download is deleted from the Agent's own `packages/`; a file outside it stays.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_only_beneath_packages() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let packages = dir.path().join(crate::config::PACKAGES_DIR);
+        std::fs::create_dir_all(&packages).expect("packages/");
+        let (staged, beside) = (packages.join("staged"), dir.path().join("beside"));
+        std::fs::write(&staged, b"x").expect("staged");
+        std::fs::write(&beside, b"x").expect("beside");
+
+        storage.discard_download(&staged);
+        storage.discard_download(&beside);
+
+        assert!(!staged.exists(), "deleted");
+        assert!(beside.is_file(), "left");
     }
 
     /// An identity file that holds no instance uid fails the start too, and keeps its bytes: a
@@ -1734,6 +1792,7 @@ mod tests {
             offered_version: "0.111.0".to_string(),
             offered_hash_hex: hex::encode(b"bad"),
             error: "would not stay up".to_string(),
+            uninstall: false,
         };
         storage.store_package_echo(&readable).expect("store");
         assert_eq!(storage.load_package_echo(), Some(readable.clone()));

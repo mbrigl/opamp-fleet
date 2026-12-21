@@ -637,6 +637,12 @@ fn take_up_held(state: &AppState, due: &Due) -> Result<(), String> {
     if let Some(uids) = due.agents.named() {
         state.take_up_agents(uids)?;
     }
+    // A Package put back through another instance ended the removals pinned through its
+    // Deployment in the store, and a release before this one announces no Agent of them
+    // (PKG-uninstall-on-explicit-removal §7).
+    if due.deployments {
+        state.take_up_ended_removals()?;
+    }
     state.place_hosts_again(&due.hosts);
     if let Some(uids) = due.holders.named() {
         state.release_taken(uids)?;
@@ -1143,12 +1149,15 @@ mod tests {
         ) -> Result<Option<bool>, String> {
             self.inner.set_restart_pending(uid, pending)
         }
-        fn queue_command(
+        fn queue_restart(
             &self,
             uid: &InstanceUid,
             command: &fleet_server::domain::commands::LastCommand,
         ) -> Result<bool, String> {
-            self.inner.queue_command(uid, command)
+            self.inner.queue_restart(uid, command)
+        }
+        fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+            self.inner.clear_restart_of(uid, command_id)
         }
         fn update_command(
             &self,

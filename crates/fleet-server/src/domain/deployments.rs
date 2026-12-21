@@ -63,6 +63,10 @@ pub struct Deployment {
     /// The Configurations it holds, by name, in any number (SRV-deployments-and-pinned-rollouts §5). A Configuration
     /// may sit in several Deployments, as a Package may; each fits the Agents of its type.
     pub configurations: BTreeSet<String>,
+    /// The Agent types an operator uninstalled the Package of (PKG-uninstall-on-explicit-removal
+    /// §3): the next press pins the removal into the assignment of each Agent of such a type it
+    /// moves. A Package assigned to the type again takes its mark away (§7).
+    pub removals: BTreeSet<String>,
 }
 
 impl Deployment {
@@ -71,10 +75,11 @@ impl Deployment {
         self.packages.get(agent_type)
     }
 
-    /// Whether it holds nothing to release — no Package and no Configuration — which a rollout
-    /// act refuses (SRV-deployments-and-pinned-rollouts §9).
+    /// Whether it holds nothing to release — no Package, no Configuration and no removal mark —
+    /// which a rollout act refuses (SRV-deployments-and-pinned-rollouts §9,
+    /// PKG-uninstall-on-explicit-removal §4).
     pub fn holds_nothing(&self) -> bool {
-        self.packages.is_empty() && self.configurations.is_empty()
+        self.packages.is_empty() && self.configurations.is_empty() && self.removals.is_empty()
     }
 }
 
@@ -177,6 +182,10 @@ pub enum Change {
     PutPackage { id: PackageId, replace: bool },
     /// Removes a Package the Deployment holds; one it does not hold is `NotFound`.
     RemovePackage(PackageId),
+    /// Uninstalls the Package held for an Agent type (PKG-uninstall-on-explicit-removal §3): the
+    /// Deployment names none for the type any more, and marks it for removal. A type it holds no
+    /// Package for is `Missing`, unless it is marked already: the request arriving twice.
+    UninstallPackage(String),
     /// Puts a Configuration in; holding it already is the request arriving twice.
     PutConfiguration(String),
     /// Takes a Configuration out; one it does not hold is `Missing`.
@@ -205,12 +214,26 @@ impl Change {
                 deployment
                     .packages
                     .insert(id.agent_type.clone(), id.clone());
+                // A Package for the type again ends its removal
+                // (PKG-uninstall-on-explicit-removal §7).
+                deployment.removals.remove(&id.agent_type);
             }
             Change::RemovePackage(id) => {
                 if deployment.packages.get(&id.agent_type) != Some(id) {
                     return Err(DeploymentError::NotFound);
                 }
                 deployment.packages.remove(&id.agent_type);
+            }
+            Change::UninstallPackage(agent_type) => {
+                if deployment.packages.remove(agent_type).is_none()
+                    && !deployment.removals.contains(agent_type)
+                {
+                    return Err(DeploymentError::Missing(format!(
+                        "deployment {:?} holds no package for agent type {agent_type:?}",
+                        deployment.name
+                    )));
+                }
+                deployment.removals.insert(agent_type.clone());
             }
             Change::PutConfiguration(configuration) => {
                 deployment.configurations.insert(configuration.clone());
@@ -426,6 +449,28 @@ impl DeploymentStore {
         )
     }
 
+    /// Uninstalls the Package a Deployment holds for `agent_type`
+    /// (PKG-uninstall-on-explicit-removal §1 to §3): the Deployment names none for the type, and
+    /// marks it for removal. Refused for the Client's own type (§2), whose program the Client never
+    /// takes out.
+    ///
+    /// # Errors
+    /// `Invalid` for the Client's own type, `NotFound` or `Missing` as [`Change::apply`] says.
+    pub fn uninstall_package(
+        &self,
+        name: &str,
+        agent_type: &str,
+    ) -> Result<Deployment, DeploymentError> {
+        crate::domain::packages::validate_identity_token(agent_type, "agent type")
+            .map_err(DeploymentError::Invalid)?;
+        if agent_type == fleet_core::attributes::CLIENT_AGENT_TYPE {
+            return Err(DeploymentError::Invalid(format!(
+                "the Client's own agent type {agent_type:?} is never uninstalled"
+            )));
+        }
+        self.amend(name, &Change::UninstallPackage(agent_type.to_string()))
+    }
+
     /// Removes a Package from a Deployment.
     pub fn remove_package(
         &self,
@@ -548,6 +593,7 @@ pub(crate) mod tests {
                     selector: selector.clone(),
                     packages: BTreeMap::new(),
                     configurations: BTreeSet::new(),
+                    removals: BTreeSet::new(),
                 })
                 .clone())
         }

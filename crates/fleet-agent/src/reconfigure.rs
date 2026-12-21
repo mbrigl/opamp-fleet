@@ -21,6 +21,7 @@ use crate::config::file::redact_secrets;
 use crate::config::{ClientConfig, SupervisorBlock};
 use crate::engine::Engine;
 use crate::observability::logging::RemoteLevel;
+use crate::platform::storage::remove_tomb;
 use crate::shutdown::Shutdown;
 
 /// Applies an offered Supervisor set end to end and closes the self-Agent's `APPLYING` →
@@ -343,6 +344,26 @@ pub(crate) fn tombstone_name(supervisor: &str) -> String {
     )
 }
 
+/// The name a tombstone is filled under, for its tombstone name `tomb`: the same nonce under
+/// [`crate::config::BURYING`].
+pub(crate) fn burying_name(tomb: &str) -> String {
+    format!(
+        "{}{}",
+        crate::config::BURYING,
+        &tomb[crate::config::TOMBSTONE.len()..]
+    )
+}
+
+/// The tombstone name of a tombstone filled under `burying`, which [`crate::config::burying_of`]
+/// holds for.
+pub(crate) fn tombstone_of_burying(burying: &str) -> String {
+    format!(
+        "{}{}",
+        crate::config::TOMBSTONE,
+        &burying[crate::config::BURYING.len()..]
+    )
+}
+
 /// A removed Supervisor's directory, moved aside to a tombstone beneath the Supervisors' root
 /// before it is purged ([`tombstone_name`]).
 #[derive(Debug)]
@@ -419,18 +440,50 @@ fn tombstones(root: &Path) -> Vec<Tomb> {
 /// spawned, and tried once. A tombstone that is still not gone — the second service was not
 /// reached, or a file will not delete — is a warning, and the next start or purge tries it once
 /// more. No other orphan is touched (CLT-accounts-network-and-sysusers §25).
+///
+/// A tombstone an uninstall was still filling when the Client stopped takes its tombstone name
+/// first, and goes with them (PKG-uninstall-on-explicit-removal §9). `reaped` hears the outcome
+/// of each, by the name of its Supervisor, on the blocking thread that deleted it: it may read
+/// the disk.
 pub(crate) fn reap_tombstones(
     root: &Path,
     plugins: std::sync::Arc<dyn crate::supervisor::ports::PluginRegistry>,
+    reaped: impl Fn(&str, Result<(), String>) + Send + 'static,
 ) {
+    finish_burials(root);
     let tombs = tombstones(root);
     if tombs.is_empty() {
         return;
     }
     tokio::spawn(async move {
         release_removed(Some(&*plugins), &tombs).await;
-        let _ = tokio::task::spawn_blocking(move || bury(&tombs)).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            let outcomes = bury(&tombs);
+            for (tomb, outcome) in tombs.iter().zip(outcomes) {
+                reaped(&tomb.supervisor, outcome);
+            }
+        })
+        .await;
     });
+}
+
+/// Gives each tombstone an uninstall was filling beneath `root` its tombstone name
+/// ([`crate::config::BURYING`]): a start runs no uninstall yet, so none is still being filled.
+fn finish_burials(root: &Path) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if crate::config::burying_of(&name).is_none()
+            || !entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            continue;
+        }
+        let tomb = tombstone_of_burying(&name);
+        if let Err(e) = std::fs::rename(entry.path(), root.join(&tomb)) {
+            warn!(path = %entry.path().display(), error = %e, "cannot name the tombstone an uninstall left");
+        }
+    }
 }
 
 /// Moves the directory `name` beneath `root` aside to a fresh tombstone name, through the root's
@@ -546,47 +599,29 @@ async fn release_removed(
 /// warning, never a `FAILED` apply — the set the Server asked for is running; the tombstone left
 /// is reported and removed again at the next start and with the next purge (CLT-supervisor-set-and-log-level §14,
 /// CLT-accounts-network-and-sysusers §25).
-fn bury(tombs: &[Tomb]) {
-    for tomb in tombs {
-        match remove_tomb(&tomb.path) {
+///
+/// Answers the outcome of each tomb, in the order of `tombs`: one already gone is deleted.
+fn bury(tombs: &[Tomb]) -> Vec<Result<(), String>> {
+    tombs
+        .iter()
+        .map(|tomb| match remove_tomb(&tomb.path) {
             Ok(()) => {
                 info!(supervisor = %tomb.supervisor, path = %tomb.path.display(), "removed supervisor purged");
+                Ok(())
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => warn!(
-                supervisor = %tomb.supervisor,
-                path = %tomb.path.display(),
-                error = %e,
-                "cannot purge the removed supervisor's directory; the next start or purge \
-                 removes it again"
-            ),
-        }
-    }
-}
-
-/// Removes the tomb at `path` with everything beneath it, through its parent's handle — the
-/// Supervisors' root — and never through a link.
-#[cfg(unix)]
-fn remove_tomb(path: &Path) -> std::io::Result<()> {
-    use crate::platform::storage::handle;
-    use std::os::unix::ffi::OsStrExt as _;
-    let (Some(root), Some(name)) = (path.parent(), path.file_name()) else {
-        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
-    };
-    let at = handle::open_beneath(
-        root,
-        root,
-        hivevm_nofollow::at::DIRECTORY,
-        None,
-        handle::own(),
-    )?;
-    handle::remove_tree_at(&at, &std::ffi::CString::new(name.as_bytes())?, path)
-}
-
-/// Removes the tomb at `path` with everything beneath it.
-#[cfg(not(unix))]
-fn remove_tomb(path: &Path) -> std::io::Result<()> {
-    std::fs::remove_dir_all(path)
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => {
+                warn!(
+                    supervisor = %tomb.supervisor,
+                    path = %tomb.path.display(),
+                    error = %e,
+                    "cannot purge the removed supervisor's directory; the next start or purge \
+                     removes it again"
+                );
+                Err(format!("cannot delete {}: {e}", tomb.path.display()))
+            }
+        })
+        .collect()
 }
 
 /// Brings the Supervisors a failed apply had stopped back up from the still-standing old
@@ -2192,6 +2227,78 @@ mod tests {
         );
     }
 
+    /// A tombstone an uninstall is still filling is no tombstone to a gathering: an apply of the
+    /// Supervisor set meanwhile purges none half filled (PKG-uninstall-on-explicit-removal §9).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_tombstone_being_filled_is_not_gathered() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("supervisors");
+        let tomb = tombstone_name("collector");
+        let burying = burying_name(&tomb);
+        std::fs::create_dir_all(root.join(&burying).join("data")).expect("being filled");
+        assert!(
+            tombstones(&root).is_empty(),
+            "a tombstone being filled is not gathered"
+        );
+    }
+
+    /// A start finishes what an uninstall stopped by the Client's end left: its tombstone takes
+    /// its name and goes, and the Agent of its Supervisor hears it went
+    /// (PKG-uninstall-on-explicit-removal §9 and §13).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[tokio::test]
+    async fn a_start_finishes_an_uninstall_the_clients_end_cut_short() {
+        use crate::supervisor::ports::{Plugin, PluginRegistry, Purged};
+        struct Service;
+        impl PluginRegistry for Service {
+            fn plugins(&self) -> Vec<Box<dyn Plugin>> {
+                Vec::new()
+            }
+            fn start(
+                &self,
+                _plugin: &dyn Plugin,
+                _ctx: crate::supervisor::ports::SupervisorContext,
+            ) -> Result<tokio::sync::mpsc::Sender<crate::supervisor::ports::ProcessCommand>, String>
+            {
+                Err("this registry starts nothing".to_string())
+            }
+            fn purge<'a>(&'a self, removed: &'a [(String, std::path::PathBuf)]) -> Purged<'a> {
+                Box::pin(async move { removed.iter().map(|_| Ok(())).collect() })
+            }
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("supervisors");
+        let tomb = tombstone_name("collector");
+        let burying = burying_name(&tomb);
+        std::fs::create_dir_all(root.join(&burying).join("data").join("state")).expect("left");
+        std::fs::create_dir_all(root.join("collector")).expect("the supervisor's directory");
+        let (heard_tx, mut heard) = tokio::sync::mpsc::unbounded_channel();
+
+        reap_tombstones(
+            &root,
+            std::sync::Arc::new(Service),
+            move |supervisor, result| {
+                let _ = heard_tx.send((supervisor.to_string(), result));
+            },
+        );
+        let (supervisor, result) =
+            tokio::time::timeout(std::time::Duration::from_secs(10), heard.recv())
+                .await
+                .expect("heard in time")
+                .expect("heard");
+        assert_eq!((supervisor.as_str(), result), ("collector", Ok(())));
+        let left: Vec<_> = std::fs::read_dir(&root)
+            .expect("root")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(
+            left,
+            vec![std::ffi::OsString::from("collector")],
+            "nothing else is left"
+        );
+    }
+
     /// What a start removes again: the tombstones alone, each named to the second service by its
     /// Supervisor and asked once, the Client's part only after the service answered — beside the
     /// start, which does not wait for the answer (CLT-accounts-network-and-sysusers §17, §20 and §25).
@@ -2240,7 +2347,7 @@ mod tests {
             asked: std::sync::Mutex::new(Vec::new()),
         });
 
-        reap_tombstones(&root, service.clone());
+        reap_tombstones(&root, service.clone(), |_, _| {});
         let asked = async {
             while service.asked.lock().expect("lock").is_empty() {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;

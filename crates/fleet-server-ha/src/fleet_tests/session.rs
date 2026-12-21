@@ -149,6 +149,7 @@ fn forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned() {
         deployment: "stable".to_string(),
         package: None,
         configurations: BTreeMap::from([("base".to_string(), hash.clone())]),
+        removal: None,
     });
     let agents = crate::stores::postgres::PgAgentStore::new(database.clone());
     agents.put(&uid, &stored).expect("put");

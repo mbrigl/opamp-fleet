@@ -17,6 +17,10 @@ struct DeploymentView {
     /// The Configurations it holds, by name, in name order (SRV-deployments-and-pinned-rollouts). Each reaches the Agents of
     /// this channel whose type it fits.
     configurations: Vec<String>,
+    /// The Agent types this channel uninstalls, in name order (PKG-uninstall-on-explicit-removal
+    /// §3): the next press offers its Agents of such a type a package set without the package. A
+    /// type leaves the list when a Package is assigned to it again.
+    removals: Vec<String>,
     /// Agents this channel claims, and no other does.
     ///
     /// **Zero is the value worth looking at**: a channel aims at nobody when its Selector names an
@@ -62,6 +66,7 @@ impl DeploymentView {
             selector: deployment.selector,
             packages,
             configurations: deployment.configurations.into_iter().collect(),
+            removals: deployment.removals.into_iter().collect(),
             claiming_agents: reach.claiming,
             targeted_agents: reach.targeted,
             conflicting_agents: reach.conflicting,
@@ -329,6 +334,37 @@ pub(super) async fn delete_deployment_package(
         Err(e) => return error(StatusCode::BAD_REQUEST, e),
     };
     match state.remove_deployment_package(&name, &id) {
+        Ok(deployment) => deployment_response(&state, deployment),
+        Err(e) => deployment_error(e),
+    }
+}
+
+/// Uninstalls a Package from a Deployment by its agent type (PKG-uninstall-on-explicit-removal §1
+/// to §3): the Deployment names no Package for the type any more and carries a removal mark. **This
+/// distributes nothing**: the next press offers each Agent it moves a package set without the
+/// package, and the hosts delete its program and its data. Marking a type marked already is the
+/// same request arriving twice. Refused for the Client's own agent type.
+#[utoipa::path(
+    put,
+    path = "/api/v1/deployments/{name}/removals/{agent_type}",
+    tag = "deployments",
+    params(
+        ("name" = String, Path, description = "the Deployment's name"),
+        ("agent_type" = String, Path, description = "the Agent type whose Package the hosts uninstall")
+    ),
+    responses(
+        (status = 200, description = "The Deployment, with the removal mark", body = DeploymentView),
+        (status = 400, description = "Invalid Agent type, or the Client's own", body = ErrorBody),
+        (status = 404, description = "No such Deployment, no Package for the type in it, or package delivery is not configured", body = ErrorBody),
+        (status = 500, description = "The change could not be written, or it was written and whom the Deployment reaches cannot be read from the store; the answer says which", body = ErrorBody),
+        (status = 503, description = "The audit record cannot be written; nothing was changed — retry after Retry-After", content_type = "text/plain", body = String, headers(("Retry-After" = u64, description = "Seconds to wait before asking again")))
+    )
+)]
+pub(super) async fn uninstall_deployment_package(
+    State(state): State<Arc<OperatorCases>>,
+    Path((name, agent_type)): Path<(String, String)>,
+) -> Response {
+    match state.uninstall_deployment_package(&name, &agent_type) {
         Ok(deployment) => deployment_response(&state, deployment),
         Err(e) => deployment_error(e),
     }

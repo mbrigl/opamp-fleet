@@ -37,7 +37,7 @@ pub const SCHEMA_TABLE: &str = "fleet_schema";
 
 /// Every table the migrations create, so that a database holding any of them is recognised as one
 /// the Server already wrote ([`super::Database::server_tables`]).
-pub const TABLES: [&str; 28] = [
+pub const TABLES: [&str; 29] = [
     "configurations",
     "configuration_revisions",
     "deployments",
@@ -65,6 +65,7 @@ pub const TABLES: [&str; 28] = [
     "agent_count",
     "enrolment_rejected",
     "enrolment_tokens",
+    "deployment_removals",
     // Not tables of the records, but the Server's all the same.
     SCHEMA_TABLE,
 ];
@@ -273,7 +274,72 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: AGENT_LAST_COMMAND,
     },
+    // A table, two columns and two triggers only added, naming 0.8.10, as migration 26 does. A
+    // Server of 0.8.10 to 0.8.15 names none of them, and the triggers end what its writes go past:
+    // its Package put into a Deployment ends the mark, and its press that changes an assignment
+    // ends the removal the assignment pinned (PKG-uninstall-on-explicit-removal §4, §6 and §7,
+    // SRV-peer-is-host-or-certificate §16).
+    Migration {
+        version: 27,
+        oldest_server: "0.8.10",
+        sql: REMOVALS,
+    },
 ];
+
+/// The removal marks of each Deployment, one row per Agent type
+/// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins with the
+/// Deployment it was pinned through (§4). A row of before has neither.
+///
+/// Two triggers keep them to what holds, whichever release writes:
+/// - a Package of the type put into a Deployment ends its mark and the removals pinned through
+///   that Deployment for the type (§7): a press, of this release or one before, may move no column
+///   of an Agent whose removal ended, and would leave it standing (§6);
+/// - an update that changes an Agent's Deployment or Package and leaves its removal as it was ends
+///   the removal. A press of this release that pins a removal writes the columns, and one of a
+///   release before does not (§6).
+const REMOVALS: &str = r"
+CREATE TABLE deployment_removals (
+    deployment text NOT NULL REFERENCES deployments (name) ON DELETE CASCADE,
+    agent_type text NOT NULL,
+    PRIMARY KEY (deployment, agent_type)
+);
+ALTER TABLE agents ADD COLUMN removal_agent_type text;
+ALTER TABLE agents ADD COLUMN removal_deployment text;
+CREATE INDEX agents_removal ON agents (removal_deployment, removal_agent_type);
+CREATE FUNCTION deployment_package_ends_removal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM deployment_removals
+        WHERE deployment = NEW.deployment AND agent_type = NEW.agent_type;
+    UPDATE agents SET removal_agent_type = NULL, removal_deployment = NULL
+        WHERE removal_deployment = NEW.deployment AND removal_agent_type = NEW.agent_type;
+    RETURN NULL;
+END
+$$;
+CREATE FUNCTION assignment_change_ends_removal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (NEW.deployment, NEW.package_agent_type, NEW.package_version)
+            IS DISTINCT FROM (OLD.deployment, OLD.package_agent_type, OLD.package_version)
+        AND (NEW.removal_agent_type, NEW.removal_deployment)
+            IS NOT DISTINCT FROM (OLD.removal_agent_type, OLD.removal_deployment) THEN
+        NEW.removal_agent_type := NULL;
+        NEW.removal_deployment := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+DO $$
+BEGIN
+    EXECUTE format('ALTER FUNCTION deployment_package_ends_removal() SET search_path = %I',
+        current_schema());
+    EXECUTE format('ALTER FUNCTION assignment_change_ends_removal() SET search_path = %I',
+        current_schema());
+END
+$$;
+CREATE TRIGGER deployment_package_ends_removal AFTER INSERT OR UPDATE ON deployment_packages
+    FOR EACH ROW EXECUTE FUNCTION deployment_package_ends_removal();
+CREATE TRIGGER assignment_change_ends_removal BEFORE UPDATE ON agents
+    FOR EACH ROW EXECUTE FUNCTION assignment_change_ends_removal();
+";
 
 /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of
 /// its secret and never the secret, its subject values, its end, `max_hosts`, and the fingerprints
@@ -1103,16 +1169,19 @@ mod tests {
         assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
         // So does the column of the last command, which an older Server leaves alone.
         assert_eq!(MIGRATIONS[25].oldest_server, "0.8.10", "migration 26");
+        // So do the removals, which an older Server leaves alone and this one reads only where
+        // they still hold (PKG-uninstall-on-explicit-removal §4).
+        assert_eq!(MIGRATIONS[26].oldest_server, "0.8.10", "migration 27");
         assert_eq!(
             MIGRATIONS.len(),
-            26,
+            27,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-audit-records-chained, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
              ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
              certificates' Host and issuer, migration 25, the enrolment tokens, and migration 26, \
-             the last command, name 0.8.10"
+             the last command, name 0.8.10, and migration 27, the removals, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),
@@ -1131,6 +1200,23 @@ mod tests {
         assert_eq!(MIGRATIONS[UP_TO_0_8_10].oldest_server, "0.8.10");
     }
 
+    /// `sql` without the bodies of the functions it creates: a trigger's body runs when a row is
+    /// written, not when the migration is applied, so what it removes is no removal of the schema.
+    fn without_function_bodies(sql: &str) -> String {
+        let mut kept = String::new();
+        let mut rest = sql;
+        while let Some(at) = rest.find("CREATE FUNCTION") {
+            let Some(open) = rest[at..].find("$$").map(|n| at + n + 2) else {
+                break;
+            };
+            let close = rest[open..].find("$$").map_or(rest.len(), |n| open + n);
+            kept.push_str(&rest[..open]);
+            rest = &rest[close..];
+        }
+        kept.push_str(rest);
+        kept
+    }
+
     /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema drops, renames or
     /// alters a column away, an `ALTER COLUMN` only gives a column a default (`SET DEFAULT`), and
     /// every table it creates is one [`TABLES`] knows. The one removal is migration 20, which
@@ -1139,6 +1225,15 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_migration_only_adds() {
+        assert_eq!(
+            without_function_bodies(
+                "CREATE FUNCTION F() RETURNS TRIGGER LANGUAGE PLPGSQL AS $$ DELETE FROM T; $$; \
+                 DO $$ BEGIN DELETE FROM T; END $$;"
+            ),
+            "CREATE FUNCTION F() RETURNS TRIGGER LANGUAGE PLPGSQL AS $$$$; \
+             DO $$ BEGIN DELETE FROM T; END $$;",
+            "a DO block runs as the migration does, and is read"
+        );
         assert_eq!(
             CONTRACT_PAIR_DROPPED.split_whitespace().collect::<Vec<_>>(),
             [
@@ -1161,7 +1256,7 @@ mod tests {
             "migration 20 drops the contract pair and nothing else"
         );
         for migration in MIGRATIONS.iter().filter(|m| m.sql != CONTRACT_PAIR_DROPPED) {
-            let sql = migration.sql.to_ascii_uppercase();
+            let sql = without_function_bodies(&migration.sql.to_ascii_uppercase());
             for removing in ["DROP ", "RENAME ", "TRUNCATE ", "DELETE FROM"] {
                 assert!(
                     !sql.contains(removing),

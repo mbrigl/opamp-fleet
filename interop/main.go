@@ -428,6 +428,9 @@ type pending struct {
 	reportFullState bool
 	newUid          []byte
 	capabilities    uint64
+	// A restart for the Agent restartUid names, under restartId.
+	restartUid []byte
+	restartId  []byte
 }
 
 func runServer(tlsConfig *tls.Config) error {
@@ -501,6 +504,20 @@ func runServer(tlsConfig *tls.Config) error {
 			uid[8] = (uid[8] & 0x3f) | 0x80
 			next.newUid = uid
 			emit("queued", map[string]any{"cmd": c.Cmd, "uid": hex.EncodeToString(uid)})
+		case "restart":
+			uid, err := hex.DecodeString(c.Name)
+			if err != nil {
+				next.Unlock()
+				return err
+			}
+			id := make([]byte, 16)
+			if _, err := rand.Read(id); err != nil {
+				next.Unlock()
+				return err
+			}
+			next.restartUid = uid
+			next.restartId = id
+			emit("queued", map[string]any{"cmd": c.Cmd, "command_id": hex.EncodeToString(id)})
 		case "stop":
 			next.Unlock()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -537,6 +554,12 @@ func onAgentMessage(next *pending, msg *protobufs.AgentToServer) *protobufs.Serv
 		fields["remote_config_status"] = s.Status.String()
 		fields["remote_config_hash"] = hex.EncodeToString(s.LastRemoteConfigHash)
 	}
+	if s := msg.CommandStatus; s != nil {
+		fields["command_type"] = s.Type.String()
+		fields["command_id"] = hex.EncodeToString(s.CommandId)
+		fields["command_status"] = s.Status.String()
+		fields["command_error"] = s.ErrorMessage
+	}
 	emit("agent_message", fields)
 
 	next.Lock()
@@ -544,6 +567,16 @@ func onAgentMessage(next *pending, msg *protobufs.AgentToServer) *protobufs.Serv
 	reply := &protobufs.ServerToAgent{
 		InstanceUid:  msg.InstanceUid,
 		Capabilities: next.capabilities,
+	}
+	// A command message carries the command alone.
+	if next.restartId != nil && bytes.Equal(msg.InstanceUid, next.restartUid) {
+		reply.Command = &protobufs.ServerToAgentCommand{
+			Type:      protobufs.CommandType_CommandType_Restart,
+			CommandId: next.restartId,
+		}
+		next.restartUid, next.restartId = nil, nil
+		emit("sent", map[string]any{"what": "command"})
+		return reply
 	}
 	if next.remoteConfig != nil {
 		reply.RemoteConfig = next.remoteConfig

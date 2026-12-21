@@ -180,6 +180,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         .routes(routes!(get_deployment, put_deployment, delete_deployment))
         .routes(routes!(put_deployment_selector))
         .routes(routes!(put_deployment_package, delete_deployment_package))
+        .routes(routes!(uninstall_deployment_package))
         .routes(routes!(
             put_deployment_configuration,
             delete_deployment_configuration
