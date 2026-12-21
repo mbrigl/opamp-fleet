@@ -68,8 +68,9 @@ pub trait SelfUpdater: Send {
     fn roll_back_probation(&mut self);
 
     /// Deletes a verified artifact the Engine will not install: a self-update held when the run
-    /// ends, or a Supervisor's package that arrived after a self-update was staged
-    /// (CLT-self-update-one-lifecycle §15, §16).
+    /// ends, a Supervisor's package that arrived after a self-update was staged
+    /// (CLT-self-update-one-lifecycle §15, §16), or one an uninstall withdrew while it downloaded
+    /// (PKG-uninstall-on-explicit-removal §12).
     fn discard(&self, staged: &Path);
 
     /// Marks the recorded retry of a rolled-back offer spent and drops the recorded echo, in one

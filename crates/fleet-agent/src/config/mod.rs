@@ -385,11 +385,28 @@ pub(crate) const TOMBSTONE: &str = ".purge-";
 /// ([`crate::reconfigure::tombstone_name`]).
 pub(crate) const TOMBSTONE_NONCE: usize = 17;
 
+/// How a tombstone an uninstall fills is named until it is full
+/// (PKG-uninstall-on-explicit-removal §9): no gathering of tombstones takes it, so none purges
+/// it half filled. It is renamed to its tombstone name, with the same nonce, once full, and a start
+/// renames one a crash left.
+pub(crate) const BURYING: &str = ".burying-";
+
 /// The Supervisor whose tombstone `name` is ([`crate::reconfigure::tombstone_name`]), or `None`
 /// where it is none: its nonce is [`TOMBSTONE_NONCE`] lowercase hexadecimal digits at least, so a
 /// directory an operator named alike — `.purge-backup-20241001` — is never taken for one.
 pub(crate) fn tombstone_of(name: &str) -> Option<&str> {
-    let (supervisor, nonce) = name.strip_prefix(TOMBSTONE)?.rsplit_once('-')?;
+    nonced(name.strip_prefix(TOMBSTONE)?)
+}
+
+/// The Supervisor whose tombstone `name` is while an uninstall fills it ([`BURYING`]), as
+/// [`tombstone_of`] reads a tombstone's name.
+pub(crate) fn burying_of(name: &str) -> Option<&str> {
+    nonced(name.strip_prefix(BURYING)?)
+}
+
+/// The Supervisor of `<supervisor>-<nonce>`, the rest of a tombstone's name after its prefix.
+fn nonced(rest: &str) -> Option<&str> {
+    let (supervisor, nonce) = rest.rsplit_once('-')?;
     let nonce_ok = nonce.len() >= TOMBSTONE_NONCE
         && nonce
             .bytes()

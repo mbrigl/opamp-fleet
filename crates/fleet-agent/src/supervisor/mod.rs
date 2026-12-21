@@ -17,6 +17,7 @@ pub mod port;
 pub mod ports;
 pub mod process;
 pub mod restart;
+pub(crate) mod uninstall;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -139,11 +140,35 @@ pub fn build_engine(
 ) -> Result<Engine, String> {
     let plugins: Arc<dyn PluginRegistry> = Arc::new(Registry::new(spawner));
     report_orphaned_supervisor_dirs(config);
-    crate::reconfigure::reap_tombstones(&config.supervisors_root(), Arc::clone(&plugins));
     for notice in remote_config_disabled_notices(config) {
         warn!("{notice}");
     }
     let (event_tx, events) = mpsc::channel(64);
+    // A tombstone an uninstall left ends with its reap: the Agent of its Supervisor hears how it
+    // went (PKG-uninstall-on-explicit-removal §9 and §13). A reap that deleted ends a failure only
+    // where the Supervisor holds no program and no data any more: a move that failed left them.
+    let names: Vec<String> = config
+        .supervisors
+        .iter()
+        .map(|block| block.name.clone())
+        .collect();
+    let reaped_tx = event_tx.clone();
+    let root = config.supervisors_root();
+    crate::reconfigure::reap_tombstones(
+        &config.supervisors_root(),
+        Arc::clone(&plugins),
+        move |supervisor, result| {
+            if result.is_ok() && !uninstall::uninstalled(&root.join(supervisor)) {
+                return;
+            }
+            if let Some(position) = names.iter().position(|name| name == supervisor) {
+                let _ = reaped_tx.try_send((
+                    position + SELF_AGENT_OFFSET,
+                    ProcessEvent::PackageRemoved { result },
+                ));
+            }
+        },
+    );
     let mut agents = Vec::with_capacity(config.supervisors.len() + 1);
 
     // The Client is always its own Agent (CLT-self-update-one-lifecycle), whether or not it supervises anything:
@@ -256,11 +281,9 @@ fn report_orphaned_supervisor_dirs(config: &ClientConfig) {
         {
             continue;
         }
-        if name
-            .to_str()
-            .and_then(crate::config::tombstone_of)
-            .is_some()
-        {
+        if name.to_str().is_some_and(|name| {
+            crate::config::tombstone_of(name).is_some() || crate::config::burying_of(name).is_some()
+        }) {
             warn!(
                 path = %entry.path().display(),
                 "this is the tombstone of a removed supervisor's directory, which its purge could \

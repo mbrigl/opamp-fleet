@@ -748,6 +748,10 @@ pub const STAGED: &str = "${staged}";
 /// does not know why — so a kind that does may add one on its way to the core (CLT-plugins-act-through-the-core).
 pub const AWAITING_CONFIGURATION: &str = "awaiting configuration";
 
+/// The health status of a Supervisor whose program is not installed: before its first package,
+/// and after an uninstall (PKG-uninstall-on-explicit-removal §10).
+pub const NO_PROCESS_INSTALLED: &str = "no process installed";
+
 /// A reading of a version out of what a program printed, shared by every probe of one Supervisor.
 pub type ReadsVersion = std::sync::Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -1085,6 +1089,31 @@ impl Runner {
                             s.waiting.due_now();
                         }
                         self.events.send(ProcessEvent::Restarted { result }).await;
+                    }
+                    Some(ProcessCommand::RemovePackage) => {
+                        // A package waiting for the second service is withdrawn with the rest:
+                        // what was staged for it goes, and its install is answered, so nothing
+                        // waits for it (PKG-uninstall-on-explicit-removal §9).
+                        if let Some(withdrawn) = s.parked.take() {
+                            self.discard(&withdrawn);
+                            self.events
+                                .send(ProcessEvent::PackageApplied {
+                                    hash: withdrawn.hash,
+                                    result: Err("withdrawn by the uninstall".to_string()),
+                                })
+                                .await;
+                        }
+                        stop(&mut s.child, self.stop_timeout, &self.name).await;
+                        let result = self.remove_package().await;
+                        let health = match &result {
+                            Ok(()) => unhealthy(
+                                NO_PROCESS_INSTALLED.to_string(),
+                                "the package was uninstalled".to_string(),
+                            ),
+                            Err(e) => unhealthy("uninstall failed".to_string(), e.clone()),
+                        };
+                        self.events.send(ProcessEvent::Health(health)).await;
+                        self.events.send(ProcessEvent::PackageRemoved { result }).await;
                     }
                     // The host stops the Runner before the Plugin handles an uninstall, and answers
                     // the uninstall itself (CLT-plugins-act-through-the-core §9): to the Runner
@@ -1842,6 +1871,64 @@ impl Runner {
         }
     }
 
+    /// Deletes the installed package and the kind's data (PKG-uninstall-on-explicit-removal §8
+    /// and §9), the Managed Process stopped: the program, its kept previous version with the
+    /// marker of its deadline, and the `data` root move into a fresh tombstone beside the
+    /// Supervisor's directory. The second service removes what a process account wrote there, as
+    /// its purge does, and the Client deletes the rest. A tombstone left is deleted by the next
+    /// start.
+    async fn remove_package(&self) -> Result<(), String> {
+        let Some(install) = &self.install else {
+            return Err("this supervisor installs no package".to_string());
+        };
+        let items = [
+            (install.live(), "program"),
+            (install.backup(), "previous"),
+            (install.backup_marker(), "previous.until"),
+            (
+                self.supervisor_dir.join(crate::supervisor::host::DATA_DIR),
+                crate::supervisor::host::DATA_DIR,
+            ),
+        ];
+        let dir = self.supervisor_dir.clone();
+        let tomb = tokio::task::spawn_blocking(move || {
+            crate::supervisor::uninstall::fill_tombstone(&dir, &items)
+        })
+        .await
+        .map_err(|e| format!("the move aside did not end: {e}"))?
+        .map_err(|e| e.to_string())?;
+        let purged = self
+            .spawner
+            .purge(&[(self.name.clone(), tomb.clone())])
+            .await
+            .into_iter()
+            .next()
+            .unwrap_or(Ok(()));
+        let removed = tokio::task::spawn_blocking({
+            let tomb = tomb.clone();
+            move || crate::platform::storage::remove_tomb(&tomb)
+        })
+        .await
+        .map_err(|e| format!("the deletion did not end: {e}"))?;
+        // Gone already: an apply of the Supervisor set gathered the tombstone and deleted it
+        // first, as a start does.
+        let removed = removed.or_else(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => Ok(()),
+            _ => Err(e),
+        });
+        match (removed, purged) {
+            (Ok(()), _) => {
+                info!(supervisor = %self.name, "package and the kind's data deleted");
+                Ok(())
+            }
+            (Err(e), Err(purge)) => Err(format!(
+                "cannot delete {}: {e}; the second service: {purge}",
+                tomb.display()
+            )),
+            (Err(e), Ok(())) => Err(format!("cannot delete {}: {e}", tomb.display())),
+        }
+    }
+
     /// Starts the Managed Process once. With `retried`, a start that fails as busy is retried by
     /// the caller, and reports no health.
     async fn spawn_once(&self, retried: bool) -> Result<ManagedChild, std::io::Error> {
@@ -1854,12 +1941,18 @@ impl Runner {
                 .await;
             return Err(std::io::Error::other("nothing to run"));
         };
+        // No program installed, before the first package or after an uninstall: nothing of the
+        // kind's data is made again, and the start fails as one of a missing program does
+        // (PKG-uninstall-on-explicit-removal §10).
+        let uninstalled = self.install.as_ref().map(InstallTarget::live).is_some_and(|live| {
+            matches!(std::fs::symlink_metadata(live), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        });
         // What the agent writes into, guaranteed before it runs. A failure here is a spawn failure
         // like any other — reported in the health, and tried again with the next configuration,
         // package, or restart — rather than the process starting and exiting on a directory nobody
         // made.
         let data = self.supervisor_dir.join(crate::supervisor::host::DATA_DIR);
-        for dir in &spec.ensure_dirs {
+        for dir in spec.ensure_dirs.iter().filter(|_| !uninstalled) {
             // Written by the Managed Process, so made as every directory in `data` is, whoever
             // asks for it (CLT-accounts-network-and-sysusers §21).
             if let Err(e) = crate::platform::storage::create_data_dir(
@@ -1937,7 +2030,7 @@ impl Runner {
                 let status = if is_unreachable(&e) {
                     why_unreached(&e)
                 } else if e.kind() == std::io::ErrorKind::NotFound {
-                    "no process installed"
+                    NO_PROCESS_INSTALLED
                 } else {
                     "spawn failed"
                 };
