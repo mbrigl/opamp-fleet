@@ -2,7 +2,7 @@
 //!
 //! The fleet is loaded whole at startup and held in memory; at runtime the store receives writes
 //! and deletions for single Agents — `load`, `get`, `put`, `set_labels`, `set_restart_pending`,
-//! `queue_command`, `update_command`, `remove`, `rekey` — and one operation for a rollout, which
+//! `queue_restart`, `update_command`, `remove`, `rekey` — and one operation for a rollout, which
 //! writes the revisions it pins and the assignments that pin them together
 //! (SRV-state-stores-contract-pair §2). A report, a label change, a restart
 //! request and a rollout each write their own part of a record, so on a store other Servers share
@@ -84,7 +84,7 @@ pub struct PersistedAgent {
     /// the Gateway's behind one; `None` without `[client_ca]`. It grants nothing.
     pub host: Option<String>,
     /// The last command an operator gave this Agent and where it stands (opamp-spec v0.21.0).
-    /// Written by [`AgentStore::queue_command`] and [`AgentStore::update_command`]; on a store
+    /// Written by [`AgentStore::queue_restart`] and [`AgentStore::update_command`]; on a store
     /// other Servers share, never by `put`. `None` — no command since it was recorded.
     pub last_command: Option<crate::domain::commands::LastCommand>,
 }
@@ -598,12 +598,26 @@ pub trait AgentStore: Send + Sync {
     fn set_restart_pending(&self, uid: &InstanceUid, pending: bool)
         -> Result<Option<bool>, String>;
 
-    /// Makes `command` the last command of one record, whatever command it held: an operator's
-    /// request replaces the one before. It writes nothing else. Answers whether there was a record.
+    /// Queues a restart of one record in one step: makes `command` its last command, whatever
+    /// command it held, since an operator's request replaces the one before, and sets
+    /// `restart_pending`, and announces the request to the other Servers on the store. It writes
+    /// nothing else. Answers whether there was a record. Both are written or neither, so no
+    /// command is left queued whose restart is never delivered, and no other Server reads one
+    /// without the other (SRV-state-stores-contract-pair §2).
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written; nothing is then written.
+    fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
+
+    /// Clears the queued restart of one record only while its last command is the one of
+    /// `command_id`: what a status the Agent reported of that command does, since it tells the
+    /// Agent received it, so a restart put back after a send seen to fail is not delivered twice.
+    /// A request made meanwhile, through this Server or another, carries another identifier and
+    /// stays queued. It writes nothing else and announces nothing. Answers whether it cleared one.
     ///
     /// # Errors
     /// Returns an error when the record cannot be written.
-    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String>;
 
     /// Writes where `command` stands, only while the record's last command is the one of its
     /// identifier and has not ended: a status taken up of a command that another Server replaced

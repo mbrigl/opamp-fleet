@@ -262,6 +262,12 @@ impl AgentState {
         self.local.installing.is_some()
     }
 
+    /// Deletes a verified artifact this Agent will not install, through its storage: the core
+    /// touches no file itself (PKG-uninstall-on-explicit-removal §12).
+    pub fn discard_download(&self, staged: &std::path::Path) {
+        self.storage.discard_download(staged);
+    }
+
     /// The artifact is downloaded and verified; what follows is the Supervisor applying it, which
     /// the Baseline reports as `Installing` rather than `Downloading`.
     pub fn package_downloaded(&mut self) {

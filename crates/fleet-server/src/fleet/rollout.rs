@@ -363,8 +363,8 @@ impl AppState {
     ///
     /// It becomes the Agent's last command, `queued`, with a fresh identifier, which this answers;
     /// it replaces the command before it, whatever became of that one (opamp-spec v0.21.0). The
-    /// command is written before the request, so the instance that delivers it reads its
-    /// identifier with it.
+    /// command and the request are written in one call of the store, so the instance that
+    /// delivers it reads its identifier with it, and a write that fails leaves neither.
     pub fn request_restart(&self, uid: &InstanceUid) -> Result<String, RestartError> {
         // A request, a delivery, a try and a forget of one Agent each hold its own lock.
         let _agent = self.agent_lock(uid);
@@ -386,18 +386,16 @@ impl AppState {
             return Err(RestartError::NoCapability);
         }
         let command = LastCommand::queued(CommandKind::Restart, self.clock.now_ms());
+        // Operator intent survives a Server restart like any other durable state
+        // (SRV-fleet-record-agents-hosts): the command and the request in one call, so a failure
+        // leaves neither (SRV-state-stores-contract-pair §2).
         if !self
             .agent_store
-            .queue_command(uid, &command)
+            .queue_restart(uid, &command)
             .map_err(RestartError::Storage)?
         {
             return Err(RestartError::UnknownAgent);
         }
-        // Operator intent survives a Server restart like any other durable state (SRV-fleet-record-agents-hosts).
-        self.agent_store
-            .set_restart_pending(uid, true)
-            .map_err(RestartError::Storage)?
-            .ok_or(RestartError::UnknownAgent)?;
         if let Some(record) = fleet.get_mut(uid) {
             record.restart_pending = true;
             record.last_command = Some(command.clone());

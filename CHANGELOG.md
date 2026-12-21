@@ -21,13 +21,16 @@ carries a date once its tag exists.
 
 - **A restart is followed to its end**
   ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
-  `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the
-  command carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`:
-  `queued`, `sent`, then the status the Agent reports, with its reason and time, in the REST API and
-  on the Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent
-  again for want of a status. On PostgreSQL the Agents' table gains the column `last_command`
-  (migration 26, which names 0.8.10 as the oldest Server). **What to do:** nothing; a client that
-  read the empty body of the `202` reads it as before.
+  `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the command
+  carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`: `queued`,
+  `sent`, then the status the Agent reports, with its reason and time, in the REST API and on the
+  Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent again
+  for want of a status, and a restart the Server queued again after a send it saw fail is not sent
+  again once the Agent reports a status under its identifier
+  ([SRV-status-ends-put-back-restart](docs/adr/SRV-status-ends-put-back-restart.md)). On PostgreSQL
+  the Agents' table gains the column `last_command` (migration 26, which names 0.8.10 as the oldest
+  Server). **What to do:** nothing; a client that read the empty body of the `202` reads it as
+  before.
 - **The Client reports how a restart went**
   ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
   Supervisor-backed Agents declare `ReportsCommandStatus` (`opamp-spec` `v0.21.0`,

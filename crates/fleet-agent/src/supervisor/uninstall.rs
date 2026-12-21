@@ -34,16 +34,30 @@ pub(crate) fn fill_tombstone(
 }
 
 /// Whether the Supervisor directory `supervisor_dir` holds no program and no `data` root: what an
-/// uninstall that ended leaves. An entry that cannot be read counts as held.
+/// uninstall that ended leaves. Any entry of `program/` counts as a program, except what a staging
+/// leaves there, which no uninstall moves: a single program under the staged extension, and a
+/// tree's staging directory. An entry that cannot be read counts as held. It reads the disk, so
+/// it runs off the asynchronous threads.
 pub(crate) fn uninstalled(supervisor_dir: &Path) -> bool {
     let data = supervisor_dir.join(crate::supervisor::host::DATA_DIR);
     let data_gone =
         matches!(std::fs::symlink_metadata(data), Err(e) if e.kind() == io::ErrorKind::NotFound);
-    let program_gone = match std::fs::read_dir(supervisor_dir.join("program")) {
-        Ok(mut entries) => entries.next().is_none(),
+    let program_gone = match std::fs::read_dir(supervisor_dir.join(crate::config::PROGRAM_DIR)) {
+        Ok(mut entries) => {
+            entries.all(|entry| entry.is_ok_and(|entry| staged(Path::new(&entry.file_name()))))
+        }
         Err(e) => e.kind() == io::ErrorKind::NotFound,
     };
     data_gone && program_gone
+}
+
+/// Whether `name`, an entry of `program/`, is what a staging leaves there
+/// (PKG-signed-packages-and-delivery).
+fn staged(name: &Path) -> bool {
+    name == Path::new(crate::config::STAGING_DIR)
+        || name
+            .extension()
+            .is_some_and(|extension| extension == crate::config::STAGED_EXTENSION)
 }
 
 #[cfg(unix)]
@@ -257,6 +271,47 @@ mod tests {
             "the program did not move"
         );
         assert!(!uninstalled(&supervisor), "the program is still there");
+    }
+
+    /// What a staging left in `program/` when the Client stopped mid-install, a single program
+    /// or a tree, is no installed program: the uninstall does not move it, and it holds no
+    /// failure after a reap that deleted the rest (PKG-uninstall-on-explicit-removal §13).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn what_a_staging_left_in_program_holds_no_failure() {
+        let (_dir, supervisor) = supervisor();
+        let program = supervisor.join(crate::config::PROGRAM_DIR);
+        let items = [
+            (program.join("agent"), "program"),
+            (supervisor.join("data"), "data"),
+        ];
+        fill_tombstone(&supervisor, &items).expect("filled");
+        std::fs::write(program.join("agent.staged"), b"staged").expect("a staged program");
+        std::fs::create_dir_all(program.join(".staging").join("bin")).expect("a staged tree");
+        assert!(
+            uninstalled(&supervisor),
+            "only a staging's leftovers are left"
+        );
+
+        // What an installed package consists of still holds: a kept previous version.
+        std::fs::write(program.join("agent.rollback"), b"previous").expect("previous");
+        assert!(
+            !uninstalled(&supervisor),
+            "the previous version is still there"
+        );
+    }
+
+    /// The shipped code names the program directory by its constant, `config::PROGRAM_DIR`, so
+    /// the place it reads is the one the program is installed in.
+    #[test]
+    fn the_program_directory_is_named_by_its_constant() {
+        let source = include_str!("uninstall.rs");
+        let shipped = source
+            .split("#[cfg(test)]\nmod tests")
+            .next()
+            .expect("shipped");
+        assert!(!shipped.contains("\"program\""), "a literal names it");
+        assert!(shipped.contains("PROGRAM_DIR"));
     }
 
     /// The second service accepts the tombstone an uninstall fills, and removes what a process

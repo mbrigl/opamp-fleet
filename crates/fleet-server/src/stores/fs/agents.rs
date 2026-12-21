@@ -358,11 +358,30 @@ impl AgentStore for FsAgentStore {
         Ok(Some(was))
     }
 
-    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+    /// One write of the whole file, through a temporary file and a rename: the command and the
+    /// pending restart land together or not at all.
+    fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
         let Some(mut record) = self.read(uid)? else {
             return Ok(false);
         };
         record.last_command = Some(command.clone());
+        record.restart_pending = true;
+        self.put(uid, &record)?;
+        Ok(true)
+    }
+
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        let named = record
+            .last_command
+            .as_ref()
+            .is_some_and(|stored| stored.id == command_id);
+        if !named || !record.restart_pending {
+            return Ok(false);
+        }
+        record.restart_pending = false;
         self.put(uid, &record)?;
         Ok(true)
     }

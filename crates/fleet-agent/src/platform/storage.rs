@@ -414,6 +414,21 @@ impl AgentStorage for Storage {
         }
     }
 
+    /// Deletes a withdrawn download (PKG-uninstall-on-explicit-removal §12). The artifact lies in
+    /// the Agent's own `packages/`, where the transport staged it; a path elsewhere is left.
+    fn discard_download(&self, staged: &Path) {
+        if !staged.starts_with(self.dir.join(crate::config::PACKAGES_DIR)) {
+            warn!(path = %staged.display(), "a withdrawn download outside packages/ is left");
+            return;
+        }
+        match std::fs::remove_file(staged) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                warn!(path = %staged.display(), error = %e, "cannot delete a withdrawn download");
+            }
+            _ => {}
+        }
+    }
+
     /// The echo of a failed or refused offer, if one survived a previous run
     /// (CLT-supervisor-set-and-log-level §42). A record that does not parse, or whose hashes
     /// are not hex, is ignored with a warning (CLT-supervisor-set-and-log-level §44).
@@ -1675,6 +1690,25 @@ mod tests {
         let first = storage.load_or_create_uid().expect("uid");
         let second = storage.load_or_create_uid().expect("uid");
         assert_eq!(first, second);
+    }
+
+    /// A withdrawn download is deleted from the Agent's own `packages/`; a file outside it stays.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_only_beneath_packages() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let packages = dir.path().join(crate::config::PACKAGES_DIR);
+        std::fs::create_dir_all(&packages).expect("packages/");
+        let (staged, beside) = (packages.join("staged"), dir.path().join("beside"));
+        std::fs::write(&staged, b"x").expect("staged");
+        std::fs::write(&beside, b"x").expect("beside");
+
+        storage.discard_download(&staged);
+        storage.discard_download(&beside);
+
+        assert!(!staged.exists(), "deleted");
+        assert!(beside.is_file(), "left");
     }
 
     /// An identity file that holds no instance uid fails the start too, and keeps its bytes: a

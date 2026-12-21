@@ -443,7 +443,8 @@ fn tombstones(root: &Path) -> Vec<Tomb> {
 ///
 /// A tombstone an uninstall was still filling when the Client stopped takes its tombstone name
 /// first, and goes with them (PKG-uninstall-on-explicit-removal §9). `reaped` hears the outcome
-/// of each, by the name of its Supervisor.
+/// of each, by the name of its Supervisor, on the blocking thread that deleted it: it may read
+/// the disk.
 pub(crate) fn reap_tombstones(
     root: &Path,
     plugins: std::sync::Arc<dyn crate::supervisor::ports::PluginRegistry>,
@@ -456,16 +457,13 @@ pub(crate) fn reap_tombstones(
     }
     tokio::spawn(async move {
         release_removed(Some(&*plugins), &tombs).await;
-        if let Ok(outcomes) = tokio::task::spawn_blocking(move || {
+        let _ = tokio::task::spawn_blocking(move || {
             let outcomes = bury(&tombs);
-            tombs.into_iter().zip(outcomes).collect::<Vec<_>>()
-        })
-        .await
-        {
-            for (tomb, outcome) in outcomes {
+            for (tomb, outcome) in tombs.iter().zip(outcomes) {
                 reaped(&tomb.supervisor, outcome);
             }
-        }
+        })
+        .await;
     });
 }
 

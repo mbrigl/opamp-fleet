@@ -757,10 +757,34 @@ impl AppState {
         // The status of the last command, by its identifier (opamp-spec v0.21.0): one of another
         // command, or of one that ended, moves nothing.
         let now_ms = self.clock.now_ms();
+        let mut received = None;
         let command = msg.command_status.and_then(|status| {
             let command = record.last_command.as_mut()?;
+            if command.is_named_by(&status) {
+                received = Some(command.id.clone());
+            }
             command.take_up(&status, now_ms).then(|| command.clone())
         });
+        // Any status of the last command tells the Agent received it, so a restart put back after
+        // a send seen to fail is not delivered again: its pending mark is cleared, here and in the
+        // store once the fleet lock is let go, and a put-back kept for retry is dropped
+        // (SRV-status-ends-put-back-restart).
+        if received.is_some() {
+            let kept = self
+                .kept
+                .unput_restarts
+                .lock()
+                .expect("restarts lock")
+                .remove(&uid)
+                .is_some();
+            let pending = std::mem::take(&mut record.restart_pending);
+            if pending {
+                self.kept.written.lock().expect("written lock").remove(&uid);
+            } else if !kept {
+                // Nothing was put back: the store holds nothing of it to clear.
+                received = None;
+            }
+        }
         if let Some(incoming) = msg.available_components {
             server_protocol::merge_available_components(&mut record.available_components, incoming);
         }
@@ -786,6 +810,7 @@ impl AppState {
             identification,
             reply_flags,
             command,
+            received,
         };
         let pending = match request {
             None => Pending::Settled(self.settle(record, &mut ending, None)),
@@ -794,6 +819,19 @@ impl AppState {
         drop(fleet);
         self.place_again(elsewhere);
         Ok(self.finish(pending, &sender, presented, ending))
+    }
+
+    /// Clears in the store the restart of `uid` whose command `received` names, a status of which
+    /// the report carried, with the fleet lock let go; a request made meanwhile names another
+    /// command and stays queued. A clear that fails is logged: the restart stays queued in the
+    /// store, cleared in memory, and a catch-up may hold it again.
+    fn clear_received_restart(&self, uid: &InstanceUid, received: Option<&str>) {
+        let Some(id) = received else {
+            return;
+        };
+        if let Err(e) = self.agent_store.clear_restart_of(uid, id) {
+            warn!(agent = %uid, command = %id, error = %e, "cannot clear a restart the agent received");
+        }
     }
 
     /// Writes where the last command a report moved stands, with the fleet lock let go, and audits
@@ -1035,6 +1073,7 @@ impl AppState {
         presented: Option<&Presented>,
         mut ending: Ending,
     ) -> Processed {
+        self.clear_received_restart(&ending.uid, ending.received.as_deref());
         let settled = match pending {
             Pending::Issue(persisted, csr) => {
                 match self.issue(csr, sender, presented, &ending, &persisted) {

@@ -114,6 +114,9 @@ struct Ending {
     reply_flags: u64,
     /// The last command a status in the report moved, to write and, once it ended, to audit.
     command: Option<crate::domain::commands::LastCommand>,
+    /// The identifier of the last command a status in the report named, where it cleared a
+    /// restart put back or kept for retry here, to clear in the store too.
+    received: Option<String>,
 }
 
 /// One `ConnectionSettingsOffers` message, with one hash over everything it carries: the Agent

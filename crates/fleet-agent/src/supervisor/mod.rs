@@ -147,6 +147,7 @@ pub fn build_engine(
     // A tombstone an uninstall left ends with its reap: the Agent of its Supervisor hears how it
     // went (PKG-uninstall-on-explicit-removal §9 and §13). A reap that deleted ends a failure only
     // where the Supervisor holds no program and no data any more: a move that failed left them.
+    // What a staging left in `program/` is no program. The reap hears it on a blocking thread.
     let names: Vec<String> = config
         .supervisors
         .iter()
