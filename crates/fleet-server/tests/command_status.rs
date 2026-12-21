@@ -267,6 +267,36 @@ async fn a_restart_is_identified_followed_and_audited_once_over_http() {
     }
 }
 
+/// An end that comes in a report which changes more of the record, here the Agent's health once
+/// its process runs again, is audited once like any other: the store writing the report does not
+/// take the end ahead of the command's own write.
+/// Verifies: SRV-fleet-record-agents-hosts
+#[tokio::test]
+async fn an_end_reported_with_a_health_change_is_audited_once() {
+    let (server, entries) = spawn_recording().await;
+    let uid = InstanceUid::default();
+    exchange(&server, &report(&uid, 1, None)).await;
+    let id = restart(&server, &uid).await;
+    let wire = uuid::Uuid::parse_str(&id)
+        .expect("a UUID")
+        .as_bytes()
+        .to_vec();
+    exchange(&server, &report(&uid, 2, None)).await;
+    assert_eq!(shown(&server).await["state"], "sent");
+
+    let mut ended = report(&uid, 3, Some(status(&wire, CommandStatuses::Completed, "")));
+    ended.health = Some(hivevm_opamp::proto::ComponentHealth {
+        healthy: false,
+        status: "starting again".to_string(),
+        ..Default::default()
+    });
+    exchange(&server, &ended).await;
+    assert_eq!(shown(&server).await["state"], "completed");
+    let audited = outcomes(&entries);
+    assert_eq!(audited.len(), 1, "{audited:?}");
+    assert!(audited[0].contains(id.as_str()), "{}", audited[0]);
+}
+
 /// Over WebSocket the command is pushed with its identifier and shown sent; a connection lost
 /// before the outcome sends nothing again on the next, and the view keeps what it learned.
 /// Verifies: SRV-fleet-record-agents-hosts

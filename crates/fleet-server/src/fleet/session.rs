@@ -1050,10 +1050,13 @@ impl AppState {
                 }
             }
         };
+        // The command first: on a store whose `put` writes the whole record, the report would
+        // write its end ahead of it, and the end's own write, which decides its audit, find it
+        // ended.
+        self.record_command(&ending.uid, ending.command.as_ref());
         if !self.persist_if_dirty(&ending.uid, &persisted) {
             return self.forgotten_elsewhere(&ending.uid, &ending.reported);
         }
-        self.record_command(&ending.uid, ending.command.as_ref());
         processed
     }
 
