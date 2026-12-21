@@ -500,8 +500,8 @@ impl Host for CoreHost {
         Box::pin(async move {
             self.set(Some(self.resolve_named(&spec).await?))?;
             if self.running.load(Ordering::SeqCst) {
-                self.restart_asked.store(true, Ordering::SeqCst);
                 self.send(ProcessCommand::Restart).await?;
+                self.restart_asked.store(true, Ordering::SeqCst);
             }
             Ok(())
         })
@@ -529,8 +529,11 @@ impl Host for CoreHost {
     }
 
     fn restart(&self) -> Call<'_, ()> {
-        self.restart_asked.store(true, Ordering::SeqCst);
-        Box::pin(self.send(ProcessCommand::Restart))
+        Box::pin(async move {
+            self.send(ProcessCommand::Restart).await?;
+            self.restart_asked.store(true, Ordering::SeqCst);
+            Ok(())
+        })
     }
 
     /// The core stopped the Managed Process before the uninstall reached the instance, and
@@ -675,6 +678,9 @@ impl Settles for CoreHost {
                 Err(e) => e.reason.clone(),
                 Ok(()) => "the Plugin left it unanswered".to_string(),
             };
+            // Asked for by this input's handler, whatever the input: a restart is answered by the
+            // Runner only where the handler of the restart asked for it.
+            let restart_asked = self.restart_asked.swap(false, Ordering::SeqCst);
             match input {
                 Input::ApplyConfig { hash, .. } => {
                     if Self::take(&self.configs, hash, "configuration").is_ok() {
@@ -697,7 +703,7 @@ impl Settles for CoreHost {
                     }
                 }
                 Input::Restart => {
-                    if !self.restart_asked.swap(false, Ordering::SeqCst) {
+                    if !restart_asked {
                         self.events
                             .send(ProcessEvent::Restarted {
                                 result: Err(reason()),
@@ -1249,6 +1255,19 @@ mod tests {
             matches!(commands.try_recv(), Ok(ProcessCommand::Restart)),
             "the restart handed on reaches the Runner"
         );
+
+        // A restart asked of a Runner that is gone is the handler's failure, and answered so.
+        drop(commands);
+        let gone = host.restart().await;
+        let Err(failure) = &gone else {
+            panic!("a Runner that is gone takes no restart");
+        };
+        assert_eq!(failure.reason, "the process runner is gone");
+        host.settle(&Input::Restart, &gone).await.expect("settled");
+        assert!(matches!(
+            reported.try_recv(),
+            Ok((_, ProcessEvent::Restarted { result: Err(reason) })) if reason == "the process runner is gone"
+        ));
     }
 
     /// The core stops the process on an uninstall before the instance receives it, whatever the
