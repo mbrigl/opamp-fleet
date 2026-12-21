@@ -227,9 +227,10 @@ impl AppState {
     ///
     /// A shared store ends them in the act's own transaction and announces each to the instance
     /// that holds its Agent; this instance, which never hears its own announcement, reads those it
-    /// holds again once the put committed, when no press can pin them any more. Elsewhere they end first, under the fleet lock a press takes, and only once the
-    /// channel takes the change: a put that fails after them leaves the mark, which the next press
-    /// pins again, and never a removal without its mark.
+    /// holds again once the put committed, when no press can pin them any more. Elsewhere they end
+    /// first, under the fleet lock a press takes, and only once the channel takes the change: a put
+    /// that fails after them leaves the mark, which the next press pins again, and never a removal
+    /// without its mark.
     pub fn put_deployment_package(
         &self,
         name: &str,

@@ -5790,7 +5790,8 @@ fn refused_with<T: std::fmt::Debug>(
 /// The removal mark set through one instance, and the removal a press through it pins, are what a
 /// second instance reads; a Package assigned again through the second ends the mark for the first,
 /// and the removal pinned through the Deployment (PKG-uninstall-on-explicit-removal §3, §4 and §7).
-/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate, PKG-put-back-ends-pinned-removal
+/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
+/// Verifies: PKG-put-back-ends-pinned-removal
 #[test]
 fn an_uninstall_through_one_instance_is_read_by_another() {
     use fleet_server::domain::deployments::Change;
@@ -5890,7 +5891,8 @@ fn an_uninstall_through_one_instance_is_read_by_another() {
 /// Package put into a Deployment ends the mark and the removals pinned through it for the type,
 /// so neither comes back when the Package goes again
 /// (PKG-uninstall-on-explicit-removal §4, §6 and §7, SRV-peer-is-host-or-certificate §16).
-/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate, PKG-put-back-ends-pinned-removal
+/// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
+/// Verifies: PKG-put-back-ends-pinned-removal
 #[test]
 fn a_removal_the_release_before_writes_past_ends() {
     let Some(schema) = Schema::named() else {
