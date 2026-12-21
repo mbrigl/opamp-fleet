@@ -87,6 +87,13 @@ carries a date once its tag exists.
   ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). Beside a running Server
   it could, in rare cases, read the last line half written, or miss a file a rotation deleted as it
   read, and say that a whole chain breaks. **What to do:** nothing.
+- **A Server that signs its audit record on a token lets go of the token before it exits**
+  ([SEC-audit-records-chained §11](docs/adr/SEC-audit-records-chained.md)). At an orderly shutdown
+  the thread that signs the checkpoints could still be in the PKCS#11 module as the process exited.
+  SoftHSM2 can crash the process then, after the record is closed, and a service manager reports a
+  failed service. The shutdown's close now waits for that thread, within its five seconds. A token
+  that does not answer by then is logged, and the process exits all the same. **What to do:**
+  nothing.
 
 ## [0.8.15] - 2026-12-20
 
