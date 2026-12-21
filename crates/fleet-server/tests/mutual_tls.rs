@@ -7423,12 +7423,12 @@ impl fleet_server::domain::agent_store::AgentStore for HeldWrite {
     ) -> Result<Option<bool>, String> {
         self.inner.set_restart_pending(uid, pending)
     }
-    fn queue_command(
+    fn queue_restart(
         &self,
         uid: &InstanceUid,
         command: &fleet_server::domain::commands::LastCommand,
     ) -> Result<bool, String> {
-        self.inner.queue_command(uid, command)
+        self.inner.queue_restart(uid, command)
     }
     fn update_command(
         &self,

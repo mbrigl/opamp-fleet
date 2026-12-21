@@ -410,8 +410,8 @@ pub struct Hooked {
     pub takes_reads: Arc<AtomicU64>,
     pub before_takes: Arc<Mutex<Option<Act>>>,
     pub after_takes: Arc<Mutex<Option<Act>>>,
-    /// Restarts set queued that fail, as a database that does not answer, and how many were
-    /// asked for.
+    /// Restarts set queued, by a request or a put-back, that fail, as a database that does not
+    /// answer, and how many were asked for.
     pub failing_restarts: Arc<std::sync::atomic::AtomicBool>,
     pub restarts_set: Arc<AtomicU64>,
     /// What runs before every call to the store, given the call and the Agent it names.
@@ -580,12 +580,17 @@ impl AgentStore for Hooked {
         }
         set
     }
-    fn queue_command(
+    fn queue_restart(
         &self,
         uid: &InstanceUid,
         command: &crate::domain::commands::LastCommand,
     ) -> Result<bool, String> {
-        self.inner.queue_command(uid, command)
+        probed(&self.probe, "queue_restart", Some(uid));
+        self.restarts_set.fetch_add(1, Ordering::SeqCst);
+        if self.failing_restarts.load(Ordering::SeqCst) {
+            return Err("the restart is held back".to_string());
+        }
+        self.inner.queue_restart(uid, command)
     }
     fn update_command(
         &self,
@@ -1263,6 +1268,43 @@ pub fn with_failing_restarts(
     .expect("state");
     let stored = crate::stores::fs::FsAgentStore::open(dir).expect("open");
     (state, failing, stored)
+}
+
+/// A restart request the store refuses answers an error and leaves the record without the
+/// command and without the pending restart, in the store and in memory; one asked again once the
+/// store answers writes both. Run on each store.
+pub fn a_restart_request_the_store_refuses_queues_nothing(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    let uid = InstanceUid([0x3e; 16]);
+    state.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
+    failing.store(true, Ordering::SeqCst);
+    let refused = state.request_restart(&uid);
+    failing.store(false, Ordering::SeqCst);
+    assert!(
+        matches!(refused, Err(crate::fleet::RestartError::Storage(_))),
+        "the request answers the store's error"
+    );
+    let record = stored.get(&uid).expect("get").expect("stored");
+    assert_eq!(record.last_command, None, "no command is left queued");
+    assert!(!record.restart_pending, "no restart is left queued");
+    let held = in_memory(state, &uid, |record| {
+        (record.restart_pending, record.last_command.clone())
+    });
+    assert_eq!(held, Some((false, None)), "nor in memory");
+    assert!(
+        state.restart_command_for(&uid, 1).is_none(),
+        "nothing is sent"
+    );
+
+    let Ok(id) = state.request_restart(&uid) else {
+        panic!("queued")
+    };
+    let record = stored.get(&uid).expect("get").expect("stored");
+    assert!(record.restart_pending, "queued");
+    assert_eq!(record.last_command.map(|command| command.id), Some(id));
 }
 
 /// A restart taken whose send failed and whose put-back the store refused: kept for retry.

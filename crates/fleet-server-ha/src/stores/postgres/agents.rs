@@ -677,21 +677,28 @@ impl AgentStore for PgAgentStore {
         })
     }
 
-    /// Writes the column of the last command alone; the restart request that follows it announces
-    /// the request.
-    fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+    /// One transaction: the columns of the last command and of the queued restart in one
+    /// statement, and the request announced, so another instance reads both or neither.
+    fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
         let key = uid.to_string();
         let value = command_value(command);
         self.database.run(move |pool| async move {
-            let client = client(&pool).await?;
-            Ok(client
+            let mut client = client(&pool).await?;
+            let transaction = client.transaction().await.map_err(sql)?;
+            let queued = transaction
                 .execute(
-                    "UPDATE agents SET last_command = $2 WHERE instance_uid = $1",
+                    "UPDATE agents SET last_command = $2, restart_pending = TRUE \
+                     WHERE instance_uid = $1",
                     &[&key, &value],
                 )
                 .await
                 .map_err(sql)?
-                > 0)
+                > 0;
+            if queued {
+                notify(&transaction, Changed::Restart, &key).await?;
+            }
+            transaction.commit().await.map_err(sql)?;
+            Ok(queued)
         })
     }
 
@@ -2233,14 +2240,16 @@ mod tests {
     }
 
     /// The last command on either store (opamp-spec v0.21.0): a record stored before it had one
-    /// reads with none; a request makes it the last command whatever held the place; a status
-    /// writes only while the stored command is the one of its identifier; and neither touches
-    /// what else the record holds. Neither writes a record that is not there.
+    /// reads with none; a request makes it the last command whatever held the place, and queues
+    /// the restart with it, in the one call; a status writes only while the stored command is the
+    /// one of its identifier; and neither touches what else the record holds. Neither writes a
+    /// record that is not there.
     fn command_contract(store: &dyn AgentStore) {
         use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
         let uid = InstanceUid::default();
         let mut before = record();
         before.last_command = None;
+        before.restart_pending = false;
         store.put(&uid, &before).expect("put");
         assert_eq!(
             store.get(&uid).expect("get").expect("record").last_command,
@@ -2248,10 +2257,16 @@ mod tests {
         );
 
         let first = LastCommand::queued(CommandKind::Restart, 1_000);
-        assert_eq!(store.queue_command(&uid, &first), Ok(true));
+        assert_eq!(store.queue_restart(&uid, &first), Ok(true));
+        let queued = store.get(&uid).expect("get").expect("record");
+        assert_eq!(
+            (queued.last_command, queued.restart_pending),
+            (Some(first.clone()), true),
+            "the command and the pending restart are written together"
+        );
         let second = LastCommand::queued(CommandKind::Restart, 2_000);
         assert_eq!(
-            store.queue_command(&uid, &second),
+            store.queue_restart(&uid, &second),
             Ok(true),
             "replaces the first"
         );
@@ -2286,16 +2301,18 @@ mod tests {
         );
         let stored = store.get(&uid).expect("get").expect("record");
         assert_eq!(stored.last_command, Some(failed));
+        assert!(stored.restart_pending, "a status leaves the restart queued");
         assert!(
             PersistedAgent {
                 last_command: None,
+                restart_pending: false,
                 ..stored
             } == before,
             "nothing else moved"
         );
 
         let absent = InstanceUid::default();
-        assert_eq!(store.queue_command(&absent, &second), Ok(false));
+        assert_eq!(store.queue_restart(&absent, &second), Ok(false));
         assert_eq!(store.update_command(&absent, &second), Ok(false));
         assert_eq!(store.get(&absent).expect("get"), None);
     }

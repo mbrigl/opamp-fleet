@@ -1616,6 +1616,14 @@ mod tests {
         a_restart_whose_send_failed_is_queued_again(&state, &stored);
     }
 
+    /// Verifies: SRV-state-stores-contract-pair, SRV-fleet-record-agents-hosts
+    #[test]
+    fn a_restart_request_the_store_refuses_queues_nothing_on_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
+        a_restart_request_the_store_refuses_queues_nothing(&state, &failing, &stored);
+    }
+
     /// A kept put-back is one restart with a request made meanwhile, and with a delivery of a
     /// restart another instance queued meanwhile: once that one is delivered, retrying queues no
     /// second.
@@ -2072,12 +2080,12 @@ mod tests {
         ) -> Result<Option<bool>, String> {
             self.inner.set_restart_pending(uid, pending)
         }
-        fn queue_command(
+        fn queue_restart(
             &self,
             uid: &InstanceUid,
             command: &crate::domain::commands::LastCommand,
         ) -> Result<bool, String> {
-            self.inner.queue_command(uid, command)
+            self.inner.queue_restart(uid, command)
         }
         fn update_command(
             &self,
@@ -2893,7 +2901,7 @@ mod tests {
         let other =
             crate::stores::fs::FsAgentStore::open(&dir.path().join("configs")).expect("open");
         let first = LastCommand::queued(CommandKind::Restart, 1_000);
-        assert_eq!(other.queue_command(&uid, &first), Ok(true));
+        assert_eq!(other.queue_restart(&uid, &first), Ok(true));
         let ended = LastCommand {
             state: CommandState::Completed,
             ..first.clone()
@@ -2920,7 +2928,7 @@ mod tests {
         assert_eq!(held(&state), Some(ended), "not moved back to queued");
 
         let second = LastCommand::queued(CommandKind::Restart, 2_000);
-        assert_eq!(other.queue_command(&uid, &second), Ok(true));
+        assert_eq!(other.queue_restart(&uid, &second), Ok(true));
         state
             .take_up_agents(&HashSet::from([uid]))
             .expect("take up");
