@@ -497,8 +497,12 @@ role nowhere and the test does not exempt it.
      record when its durable content changed, which `approval` and `session` call.
   4. Packages in the fleet — the Package Sets, their entries and signatures, the upload limit, the
      offer of a Package to an Agent and of an artifact to a Host, and the Packages a Deployment
-     holds ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)) — are the
-     core module `fleet::delivery`, behind the same `AppState` entry points.
+     holds ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)), and the
+     act that uninstalls a Package from a Deployment by its agent type, with the end of the removals
+     a press pinned once a Package of that type is put back
+     ([PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md),
+     [PKG-put-back-ends-pinned-removal](adr/PKG-put-back-ends-pinned-removal.md)) — are the core
+     module `fleet::delivery`, behind the same `AppState` entry points.
   5. Configurations, Deployments and rollouts — the catalogue of Configurations, what a Deployment
      releases, the rollout acts that assign it, what waits for an Agent's next press and the types
      the views show of it and of a Deployment's reach, labels, and the restart an operator requests
@@ -744,10 +748,13 @@ role nowhere and the test does not exempt it.
   `supervisor::ports`, so a Supervisor a Supervisor-set apply starts later starts its program
   the same way, and a Supervisor it purges has the same `Spawner` remove first what its
   programs wrote under their own account, in the directory the purge first moved aside to a name
-  no Supervisor carries. What the Client changes where the process account writes, it reaches
-  through `platform::storage::handle`, on top of `hivevm_nofollow::at`, one directory handle at
-  a time from a root of its own — the state directory, the Supervisors' root, a Supervisor's
-  directory — beneath which no link is followed. On Windows that is `platform::win32::files`, which
+  no Supervisor carries. An uninstall that keeps the Supervisor moves its program, its kept
+  previous version and its kind's `data` root into such a tombstone too, filled under a name of its
+  own and renamed last, in `supervisor::uninstall`; a start reaps what an uninstall left. What
+  the Client changes where the process account writes, it reaches through
+  `platform::storage::handle`, on top of `hivevm_nofollow::at`, one directory handle at a time
+  from a root of its own — the state directory, the Supervisors' root, a Supervisor's directory —
+  beneath which no link is followed. On Windows that is `platform::win32::files`, which
   sets a DACL on one handle at a time and walks a tree itself, never into a link, with the ACE
   inheritance rules in `platform::win32::acl`; the install's hand-over and its take-over of the data
   root walk the same way. `supervisor::agent`, an Agent's decisions, names five more ports there:
@@ -1003,6 +1010,30 @@ when both signatures verify. The Client's own
 package goes through `packages::update` instead: a version
 directory beside the running one, a self-check, the `current` pointer moved, and a restart on
 probation that commits or rolls back.
+
+**A Package leaves the hosts.** Taking a Package out of a Deployment never uninstalls it. An
+operator uninstalls it by its own act, `PUT /api/v1/deployments/{name}/removals/{agent_type}`,
+which `fleet::delivery` turns into a removal mark on the Deployment; the next press pins the
+removal into the assignment of each Agent it moves, and `packages` offers such an Agent a package
+set without the package, under a hash of its own. On the Client, the Agent's decisions in
+`supervisor::agent` report `Uninstalling` and hand the Supervisor's runner a `RemovePackage`; the
+runner stops the Managed Process and moves what the package left into a tombstone, which the
+second service and the Client delete. The Agent then omits the package, or reports
+`UninstallFailed` with the reason, recorded in `package-echo.json` across a restart. The Plugin is
+not told and keeps running; the Client's own Agent only echoes the offer. The Server audits each
+outcome, and putting a Package of that type into the Deployment again ends the mark and the
+removals it pinned
+([PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md),
+[PKG-put-back-ends-pinned-removal](adr/PKG-put-back-ends-pinned-removal.md)).
+
+**A restart reports how it went.** `POST /api/v1/agents/{instance_uid}/restart` queues a restart
+command with a fresh identifier, the Agent's last command in the core module `commands`, and
+answers `202` with it. The command is marked sent when a connection takes it, and the status the
+Agent reports under that identifier replaces it; a terminal one writes one audit entry,
+`command.outcome`. Nothing whose status did not arrive is sent again. On the Client, a
+Supervisor-backed Agent reports executing when it hands the restart to its runner, and completed or
+failed by the runner's answer; a repeat of the identifier it handled last reports that status again
+without a second restart.
 
 **A host joins and stays.** The Server issues bootstrap certificates on an operator's request:
 `bootstrap` checks the subject and the life, records what was issued, and asks its

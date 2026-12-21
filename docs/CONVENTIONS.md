@@ -59,7 +59,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   it** — a review round that moves code under such a test revises the test in that commit or an
   earlier one, and puts its fixups in that order before the hand-off. The checks before a push see
   only the tip, so a commit between would be red alone, and a bisect stops on it: 6c6ccc987 was,
-  until 932481ae1 revised the ranks.
+  until 932481ae1 revised the ranks. A new source file of a library crate takes its role in
+  `ROLES` of `crates/fleet-core/tests/dependency_direction.rs` in the commit that adds it:
+  9efac0df3 and 6e713bd6d each added a module without one, and only the gate found it (cf33eadeb,
+  222c128a2).
 - **A structural test reads the syntax, never words** — a test that decides a rule over source or
   configuration parses it and asserts on items and keys. A word moves into a comment: the
   release-workflow test failed on one (a0dc7cd17), and a hand lexer missed test code that a syntax
@@ -76,7 +79,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   the `client-macos` job of `checks.yml` aliases to `lo0`. It waits for an event that cannot
   reverse, never for a first `Pending`, and states the platforms on which a full buffer holds.
   Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21, f9ca7ac9a,
-  e7293c985), or raced under load (97b3f88db, f28bee294).
+  e7293c985), or raced under load (97b3f88db, f28bee294). A test that provokes a failed move
+  renames a directory onto a directory that is not empty: a Windows rename replaces a file with a
+  directory, so a move meant to fail passed on Linux and failed only in the `client-windows` job
+  (5952319ba, #350).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive
   the same value from it, call one function. Two routes, a Gateway and the Server, or a list and
   a view of the same Agent are such paths. A second copy drifts: the path it misses admits what
@@ -140,6 +146,11 @@ none. Few entries that hold beat many that are skimmed; which go is
   reads at open extends the "older release" schemas of `crates/fleet-server-ha/tests/instances.rs`,
   such as `as_0_8_1` and `as_0_8_10`, with that column. Their instances run this build, which
   reads the column at open: CI's PostgreSQL job was red at 85a9e86f1, fixed only in ebc7877c4.
+  Where the release before writes rows that carry new state, the ticket says before its first
+  review what each of that release's writes does to that state, and the test of the older schema
+  makes that write: migration 27 first named its own release, then hid stale rows behind read
+  guards, then needed triggers and an ADR of its own, over five rounds of review (36f25e087,
+  72e848f4d, ab4ff349c, #349).
 - **A test that asserts a secret is absent searches for the whole secret** — it searches for a
   value that nothing else in the file carries by chance, never for a prefix. The Basic test of
   `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
