@@ -1072,13 +1072,19 @@ impl Runner {
                         stop(&mut s.child, self.stop_timeout, &self.name).await;
                         s.policy.fresh_chance(); // an operator restart (PKG-signed-packages-and-delivery)
                         s.backoff.reset();
-                        s.child = self.spawn_if_due(&mut s.waiting).await;
+                        let started = self.spawn_or_why(&mut s.waiting).await;
+                        let result = match &started {
+                            Ok(_) => Ok(()),
+                            Err(e) => Err(format!("cannot start {}: {e}", self.name)),
+                        };
+                        s.child = started.ok();
                         if s.child.is_some() {
                             s.policy.started(Instant::now());
                         }
                         if !s.waiting.armed() && (s.owed.is_some() || s.parked.is_some()) {
                             s.waiting.due_now();
                         }
+                        self.events.send(ProcessEvent::Restarted { result }).await;
                     }
                     // The host stops the Runner before the Plugin handles an uninstall, and answers
                     // the uninstall itself (CLT-plugins-act-through-the-core §9): to the Runner
@@ -1799,20 +1805,17 @@ impl Runner {
     /// Spawns when the plugin says something should run, reporting health either way. A start
     /// that does not reach the second service arms `waiting`; any other outcome clears it.
     async fn spawn_if_due(&self, waiting: &mut Waiting) -> Option<ManagedChild> {
-        match self.try_spawn().await {
-            Ok(child) => {
-                waiting.clear();
-                Some(child)
-            }
-            Err(e) if is_unreachable(&e) => {
-                waiting.arm();
-                None
-            }
-            Err(_) => {
-                waiting.clear();
-                None
-            }
+        self.spawn_or_why(waiting).await.ok()
+    }
+
+    /// [`Self::spawn_if_due`], keeping why a start failed.
+    async fn spawn_or_why(&self, waiting: &mut Waiting) -> std::io::Result<ManagedChild> {
+        let started = self.try_spawn().await;
+        match &started {
+            Err(e) if is_unreachable(e) => waiting.arm(),
+            _ => waiting.clear(),
         }
+        started
     }
 
     /// Spawns the Managed Process, keeping the reason when it fails.

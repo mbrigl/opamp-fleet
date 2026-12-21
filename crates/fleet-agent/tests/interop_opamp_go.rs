@@ -43,6 +43,8 @@ mod bits {
     pub const AGENT_ACCEPTS_REMOTE_CONFIG: u64 = 0x2;
     pub const AGENT_REPORTS_EFFECTIVE_CONFIG: u64 = 0x4;
     pub const AGENT_REPORTS_REMOTE_CONFIG: u64 = 0x1000;
+    pub const AGENT_ACCEPTS_RESTART_COMMAND: u64 = 0x400;
+    pub const AGENT_REPORTS_COMMAND_STATUS: u64 = 0x10000;
     pub const SERVER_ACCEPTS_STATUS: u64 = 0x1;
     pub const SERVER_OFFERS_REMOTE_CONFIG: u64 = 0x2;
     pub const REPORT_FULL_STATE: u64 = 0x1;
@@ -677,6 +679,101 @@ fn our_client_against_opamp_go_server_over_websocket() {
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_over_plain_http() {
     our_client_against_go_server("http");
+}
+
+/// opamp-go's Server sends a restart with an identifier to the Agent of one of our Client's
+/// Supervisors; the Client reports `EXECUTING` and then `COMPLETED` under that identifier
+/// (opamp-spec v0.21.0, command status).
+fn our_client_reports_a_restart_to_go_server(scheme: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut go = Harness::spawn(&["server"]);
+    let port = go.wait_for("the Go Server to listen", "listening", |_| true)["port"]
+        .as_u64()
+        .unwrap();
+    let state_dir = dir.path().join("client-state");
+    let stub = Path::new(env!("CARGO_BIN_EXE_stub_agent"));
+    let program = stub
+        .file_name()
+        .expect("a file name")
+        .to_string_lossy()
+        .into_owned();
+    let program_dir = state_dir.join("supervisors").join("stub").join("program");
+    std::fs::create_dir_all(&program_dir).expect("create the program directory");
+    std::fs::copy(stub, program_dir.join(&program)).expect("stage the stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            program_dir.join(&program),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("chmod");
+    }
+    let tls = common::client_identity(dir.path());
+    let member = (
+        dir.path().join("test-client.pem"),
+        dir.path().join("test-client-key.pem"),
+    );
+    // A command Supervisor runs its program without a configuration.
+    let supervised = format!(
+        "{tls}\n[[supervisor]]\ntype = \"command\"\nname = \"stub\"\ncommand = {program:?}\n"
+    );
+    let (_client, _) = our_client_with(
+        dir.path(),
+        &format!("{scheme}://127.0.0.1:{port}/v1/opamp"),
+        &supervised,
+        (&member.0, &member.1),
+    );
+
+    let restartable = |e: &Value| {
+        e["capabilities"]
+            .as_u64()
+            .is_some_and(|caps| caps & bits::AGENT_ACCEPTS_RESTART_COMMAND != 0)
+    };
+    let supervisor = go.wait_for("the Supervisor's Agent", "agent_message", restartable);
+    let capabilities = supervisor["capabilities"].as_u64().unwrap();
+    assert_ne!(capabilities & bits::AGENT_REPORTS_COMMAND_STATUS, 0);
+    let uid = supervisor["instance_uid"].as_str().unwrap().to_string();
+    assert!(
+        go.events("agent_message").iter().all(|e| restartable(e)
+            || e["capabilities"].as_u64().unwrap() & bits::AGENT_REPORTS_COMMAND_STATUS == 0),
+        "the Client's own Agent declares no command status"
+    );
+
+    go.send(json!({"cmd": "restart", "name": uid}));
+    let id = go.wait_for("the restart to be queued", "queued", |e| {
+        e["cmd"] == "restart"
+    })["command_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    go.wait_for("the restart to go out", "sent", |e| e["what"] == "command");
+    let reported = |status: &'static str| {
+        let (uid, id) = (uid.clone(), id.clone());
+        move |e: &Value| {
+            e["instance_uid"] == uid.as_str()
+                && e["command_id"] == id.as_str()
+                && e["command_status"] == status
+        }
+    };
+    let executing = go.wait_for(
+        "EXECUTING",
+        "agent_message",
+        reported("CommandStatuses_EXECUTING"),
+    );
+    assert_eq!(executing["command_type"], "CommandType_Restart");
+    go.wait_for(
+        "COMPLETED",
+        "agent_message",
+        reported("CommandStatuses_COMPLETED"),
+    );
+}
+
+// Verifies: API-protocol-checked-by-two-oracles
+#[test]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+fn our_client_reports_a_restart_to_opamp_go_server() {
+    our_client_reports_a_restart_to_go_server("ws");
 }
 
 /// A PKI of the test's own, written to files: a CA and the certificates it issues. Nothing in it
