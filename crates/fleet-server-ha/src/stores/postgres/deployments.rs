@@ -282,6 +282,13 @@ async fn change_rows(
                     held,
                 }));
             }
+            // The Package ends the type's removal mark by the trigger of migration 27, and leaves
+            // the removals pinned through it to the next press (PKG-uninstall-on-explicit-removal
+            // §4 and §7).
+            client
+                .execute(super::schema::REMOVALS_KEPT, &[])
+                .await
+                .map_err(sql)?;
             client
                 .execute(
                     "INSERT INTO deployment_packages (deployment, agent_type, version) \
@@ -291,8 +298,6 @@ async fn change_rows(
                 )
                 .await
                 .map_err(sql)?;
-            // The Package ends the type's removal mark by the trigger of migration 27
-            // (PKG-uninstall-on-explicit-removal §7).
         }
         Change::RemovePackage(id) => {
             let removed = client
@@ -507,6 +512,11 @@ pub(crate) async fn write(
             .await
             .map_err(sql)?;
     }
+    // The Agents' pinned removals are the import's to write, not the trigger's to end.
+    client
+        .execute(super::schema::REMOVALS_KEPT, &[])
+        .await
+        .map_err(sql)?;
     for id in deployment.packages.values() {
         client
             .execute(

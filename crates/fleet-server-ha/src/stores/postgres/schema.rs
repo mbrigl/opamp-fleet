@@ -286,12 +286,20 @@ pub const MIGRATIONS: &[Migration] = &[
     },
 ];
 
+/// What a transaction of this release that puts a Package into a Deployment sets, local to it: the
+/// trigger of migration 27 then leaves the removals pinned through that Deployment to the next
+/// press (PKG-uninstall-on-explicit-removal §4).
+pub const REMOVALS_KEPT: &str = "SELECT set_config('fleet.removals_kept', 'on', true)";
+
 /// The removal marks of each Deployment, one row per Agent type
 /// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins with the
 /// Deployment it was pinned through (§4). A row of before has neither.
 ///
 /// Two triggers keep them to what holds, whichever release writes:
-/// - a Package of the type put into a Deployment ends its mark (§7);
+/// - a Package of the type put into a Deployment ends its mark (§7). Put in by a release before,
+///   which sets no [`REMOVALS_KEPT`], it also ends the removals pinned through that Deployment for
+///   the type: that release's press would leave them standing where it moves no column (§6).
+///   This release's press ends them itself (§4);
 /// - an update that changes an Agent's Deployment or Package and leaves its removal as it was ends
 ///   the removal. A press of this release that pins a removal writes the columns, and one of a
 ///   release before does not (§6).
@@ -307,6 +315,10 @@ CREATE FUNCTION deployment_package_ends_removal() RETURNS trigger LANGUAGE plpgs
 BEGIN
     DELETE FROM deployment_removals
         WHERE deployment = NEW.deployment AND agent_type = NEW.agent_type;
+    IF current_setting('fleet.removals_kept', true) IS DISTINCT FROM 'on' THEN
+        UPDATE agents SET removal_agent_type = NULL, removal_deployment = NULL
+            WHERE removal_deployment = NEW.deployment AND removal_agent_type = NEW.agent_type;
+    END IF;
     RETURN NULL;
 END
 $$;
@@ -1195,6 +1207,23 @@ mod tests {
         assert_eq!(MIGRATIONS[UP_TO_0_8_10].oldest_server, "0.8.10");
     }
 
+    /// `sql` without the bodies of the functions it creates: a trigger's body runs when a row is
+    /// written, not when the migration is applied, so what it removes is no removal of the schema.
+    fn without_function_bodies(sql: &str) -> String {
+        let mut kept = String::new();
+        let mut rest = sql;
+        while let Some(at) = rest.find("CREATE FUNCTION") {
+            let Some(open) = rest[at..].find("$$").map(|n| at + n + 2) else {
+                break;
+            };
+            let close = rest[open..].find("$$").map_or(rest.len(), |n| open + n);
+            kept.push_str(&rest[..open]);
+            rest = &rest[close..];
+        }
+        kept.push_str(rest);
+        kept
+    }
+
     /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema drops, renames or
     /// alters a column away, an `ALTER COLUMN` only gives a column a default (`SET DEFAULT`), and
     /// every table it creates is one [`TABLES`] knows. The one removal is migration 20, which
@@ -1203,6 +1232,15 @@ mod tests {
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_migration_only_adds() {
+        assert_eq!(
+            without_function_bodies(
+                "CREATE FUNCTION F() RETURNS TRIGGER LANGUAGE PLPGSQL AS $$ DELETE FROM T; $$; \
+                 DO $$ BEGIN DELETE FROM T; END $$;"
+            ),
+            "CREATE FUNCTION F() RETURNS TRIGGER LANGUAGE PLPGSQL AS $$$$; \
+             DO $$ BEGIN DELETE FROM T; END $$;",
+            "a DO block runs as the migration does, and is read"
+        );
         assert_eq!(
             CONTRACT_PAIR_DROPPED.split_whitespace().collect::<Vec<_>>(),
             [
@@ -1225,7 +1263,7 @@ mod tests {
             "migration 20 drops the contract pair and nothing else"
         );
         for migration in MIGRATIONS.iter().filter(|m| m.sql != CONTRACT_PAIR_DROPPED) {
-            let sql = migration.sql.to_ascii_uppercase();
+            let sql = without_function_bodies(&migration.sql.to_ascii_uppercase());
             for removing in ["DROP ", "RENAME ", "TRUNCATE ", "DELETE FROM"] {
                 assert!(
                     !sql.contains(removing),

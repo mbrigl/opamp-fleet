@@ -5871,11 +5871,17 @@ fn an_uninstall_through_one_instance_is_read_by_another() {
     let [stable] = a_deployments.load().expect("load").try_into().expect("one");
     assert!(stable.removals.is_empty(), "the mark ends for A too");
     assert_eq!(stable.packages.get("otelcol"), Some(&id));
+    assert_eq!(
+        b.agents().expect("agents").load().expect("load")[&uid].assignment,
+        record.assignment,
+        "the pinned removal waits for the next press"
+    );
 }
 
 /// An instance of the release before names neither the removal columns nor the marks. Its press
 /// that changes an Agent's Deployment or Package ends the removal the assignment pinned, and its
-/// Package put into a Deployment ends the mark, so neither comes back when the Package goes again
+/// Package put into a Deployment ends the mark and the removals pinned through it for the type,
+/// so neither comes back when the Package goes again
 /// (PKG-uninstall-on-explicit-removal §4, §6 and §7, SRV-peer-is-host-or-certificate §16).
 /// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
 #[test]
@@ -5964,11 +5970,23 @@ fn a_removal_the_release_before_writes_past_ends() {
             .expect("stable")
             .removals
     };
+    // Pinned again through `stable`, the removal ends with the Package the release before puts
+    // in, whose press would leave it standing where it moves no column.
+    schema.query(&format!(
+        "UPDATE agents SET deployment = 'stable', removal_agent_type = 'otelcol', \
+         removal_deployment = 'stable' WHERE instance_uid = '{uid}'"
+    ));
+    assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
     schema.query(
         "INSERT INTO deployment_packages (deployment, agent_type, version) \
          VALUES ('stable', 'otelcol', '1.2.3')",
     );
     assert!(marks().is_empty(), "the Package ends the mark");
+    assert_eq!(
+        removal(&records(&schema)),
+        None,
+        "and the removal pinned through it"
+    );
     schema.query("DELETE FROM deployment_packages WHERE deployment = 'stable'");
     assert!(marks().is_empty(), "taken out again, it uninstalls nothing");
 }
