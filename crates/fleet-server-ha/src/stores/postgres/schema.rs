@@ -274,11 +274,10 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: AGENT_LAST_COMMAND,
     },
-    // A table and two columns only added, naming 0.8.10, as migration 26 does. A Server of 0.8.10
-    // to 0.8.15 names none of them: its press leaves an Agent's removal as it was, and its Package put
-    // into a Deployment leaves the mark. This release reads a removal only beside no Package and
-    // through the Deployment that pinned it, and a mark only beside no Package of its type, so
-    // neither offers a removal the press did not mean (PKG-uninstall-on-explicit-removal §4 and §7,
+    // A table, two columns and two triggers only added, naming 0.8.10, as migration 26 does. A
+    // Server of 0.8.10 to 0.8.15 names none of them, and the triggers end what its writes go past:
+    // its Package put into a Deployment ends the mark, and its press that changes an assignment
+    // ends the removal the assignment pinned (PKG-uninstall-on-explicit-removal §4, §6 and §7,
     // SRV-peer-is-host-or-certificate §16).
     Migration {
         version: 27,
@@ -290,7 +289,13 @@ pub const MIGRATIONS: &[Migration] = &[
 /// The removal marks of each Deployment, one row per Agent type
 /// (PKG-uninstall-on-explicit-removal §3), and the removal an Agent's assignment pins with the
 /// Deployment it was pinned through (§4). A row of before has neither.
-const REMOVALS: &str = "
+///
+/// Two triggers keep them to what holds, whichever release writes:
+/// - a Package of the type put into a Deployment ends its mark (§7);
+/// - an update that changes an Agent's Deployment or Package and leaves its removal as it was ends
+///   the removal. A press of this release that pins a removal writes the columns, and one of a
+///   release before does not (§6).
+const REMOVALS: &str = r"
 CREATE TABLE deployment_removals (
     deployment text NOT NULL REFERENCES deployments (name) ON DELETE CASCADE,
     agent_type text NOT NULL,
@@ -298,6 +303,37 @@ CREATE TABLE deployment_removals (
 );
 ALTER TABLE agents ADD COLUMN removal_agent_type text;
 ALTER TABLE agents ADD COLUMN removal_deployment text;
+CREATE FUNCTION deployment_package_ends_removal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM deployment_removals
+        WHERE deployment = NEW.deployment AND agent_type = NEW.agent_type;
+    RETURN NULL;
+END
+$$;
+CREATE FUNCTION assignment_change_ends_removal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (NEW.deployment, NEW.package_agent_type, NEW.package_version)
+            IS DISTINCT FROM (OLD.deployment, OLD.package_agent_type, OLD.package_version)
+        AND (NEW.removal_agent_type, NEW.removal_deployment)
+            IS NOT DISTINCT FROM (OLD.removal_agent_type, OLD.removal_deployment) THEN
+        NEW.removal_agent_type := NULL;
+        NEW.removal_deployment := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+DO $$
+BEGIN
+    EXECUTE format('ALTER FUNCTION deployment_package_ends_removal() SET search_path = %I',
+        current_schema());
+    EXECUTE format('ALTER FUNCTION assignment_change_ends_removal() SET search_path = %I',
+        current_schema());
+END
+$$;
+CREATE TRIGGER deployment_package_ends_removal AFTER INSERT OR UPDATE ON deployment_packages
+    FOR EACH ROW EXECUTE FUNCTION deployment_package_ends_removal();
+CREATE TRIGGER assignment_change_ends_removal BEFORE UPDATE ON agents
+    FOR EACH ROW EXECUTE FUNCTION assignment_change_ends_removal();
 ";
 
 /// The enrolment tokens (SEC-enrolment-bootstrap-or-token §13): one row per token, the SHA-256 of

@@ -291,14 +291,8 @@ async fn change_rows(
                 )
                 .await
                 .map_err(sql)?;
-            // A Package of the type ends its removal mark (PKG-uninstall-on-explicit-removal §7).
-            client
-                .execute(
-                    "DELETE FROM deployment_removals WHERE deployment = $1 AND agent_type = $2",
-                    &[&name, &id.agent_type],
-                )
-                .await
-                .map_err(sql)?;
+            // The Package ends the type's removal mark by the trigger of migration 27
+            // (PKG-uninstall-on-explicit-removal §7).
         }
         Change::RemovePackage(id) => {
             let removed = client
@@ -481,15 +475,6 @@ pub(crate) async fn read(
             .ok_or_else(|| named("a removal of a Deployment that is not there".to_string()))?
             .removals
             .insert(agent_type);
-    }
-    // A Package of the type ends the mark (PKG-uninstall-on-explicit-removal §7): one a Server of
-    // the release before put in, which names no mark, ends it too (SRV-peer-is-host-or-certificate
-    // §16).
-    for deployment in deployments.values_mut() {
-        let packages = &deployment.packages;
-        deployment
-            .removals
-            .retain(|agent_type| !packages.contains_key(agent_type));
     }
     Ok(deployments.into_values().collect())
 }

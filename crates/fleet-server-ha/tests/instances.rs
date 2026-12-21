@@ -5873,14 +5873,13 @@ fn an_uninstall_through_one_instance_is_read_by_another() {
     assert_eq!(stable.packages.get("otelcol"), Some(&id));
 }
 
-/// An instance of the release before names neither the removal columns nor the marks: its press
-/// leaves an Agent's removal standing, and its Package put into a Deployment leaves the mark. This
-/// release reads a removal only beside no Package and through the Deployment that pinned it, and a
-/// mark only beside no Package of its type, so neither is offered where it no longer holds
-/// (PKG-uninstall-on-explicit-removal §4 and §7, SRV-peer-is-host-or-certificate §16).
+/// An instance of the release before names neither the removal columns nor the marks. Its press
+/// that changes an Agent's Deployment or Package ends the removal the assignment pinned, and its
+/// Package put into a Deployment ends the mark, so neither comes back when the Package goes again
+/// (PKG-uninstall-on-explicit-removal §4, §6 and §7, SRV-peer-is-host-or-certificate §16).
 /// Verifies: PKG-uninstall-on-explicit-removal, SRV-peer-is-host-or-certificate
 #[test]
-fn a_removal_the_release_before_wrote_past_is_not_read() {
+fn a_removal_the_release_before_writes_past_ends() {
     let Some(schema) = Schema::named() else {
         return;
     };
@@ -5922,7 +5921,27 @@ fn a_removal_the_release_before_wrote_past_is_not_read() {
     };
     assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
 
-    // The release before presses the Agent through another Deployment.
+    // The release before presses the Agent with a Package, then without one again: the removal
+    // ended with the first press, and the second does not bring it back.
+    for (package_agent_type, package_version) in [("'otelcol'", "'1.2.3'"), ("NULL", "NULL")] {
+        schema.query(&format!(
+            "UPDATE agents SET deployment = 'stable', package_agent_type = {package_agent_type}, \
+             package_version = {package_version} WHERE instance_uid = '{uid}'"
+        ));
+        assert_eq!(removal(&records(&schema)), None, "{package_agent_type}");
+    }
+    // A press of this release pins it again, and one of the release before through another
+    // Deployment ends it.
+    agents.load().expect("load");
+    let mut record = released("base", "");
+    record.assignment = Some(fleet_server::domain::agent_store::Assignment {
+        deployment: "stable".to_string(),
+        package: None,
+        configurations: std::collections::BTreeMap::new(),
+        removal: Some("otelcol".to_string()),
+    });
+    agents.release(&[], &[(uid, record)]).expect("press again");
+    assert_eq!(removal(&records(&schema)), Some("otelcol".to_string()));
     schema.query(&format!(
         "UPDATE agents SET deployment = 'canary' WHERE instance_uid = '{uid}'"
     ));
@@ -5931,25 +5950,27 @@ fn a_removal_the_release_before_wrote_past_is_not_read() {
         None,
         "through another Deployment"
     );
-    // It presses the Agent back, now with a Package.
-    schema.query(&format!(
-        "UPDATE agents SET deployment = 'stable', package_agent_type = 'otelcol', \
-         package_version = '1.2.3' WHERE instance_uid = '{uid}'"
-    ));
-    assert_eq!(removal(&records(&schema)), None, "beside a Package");
 
-    // It puts a Package of the type into the marked Deployment.
+    // The release before puts a Package of the type into the marked Deployment, and later takes it
+    // out again: the mark ended with the Package, and stays ended.
+    let marks = || {
+        records(&schema)
+            .deployments()
+            .expect("deployments")
+            .load()
+            .expect("load")
+            .into_iter()
+            .find(|d| d.name == "stable")
+            .expect("stable")
+            .removals
+    };
     schema.query(
         "INSERT INTO deployment_packages (deployment, agent_type, version) \
          VALUES ('stable', 'otelcol', '1.2.3')",
     );
-    let loaded = records(&schema)
-        .deployments()
-        .expect("deployments")
-        .load()
-        .expect("load");
-    let stable = loaded.iter().find(|d| d.name == "stable").expect("stable");
-    assert!(stable.removals.is_empty(), "the Package ends the mark");
+    assert!(marks().is_empty(), "the Package ends the mark");
+    schema.query("DELETE FROM deployment_packages WHERE deployment = 'stable'");
+    assert!(marks().is_empty(), "taken out again, it uninstalls nothing");
 }
 
 /// A Package pinned through one instance is not changed or deleted through another that holds no

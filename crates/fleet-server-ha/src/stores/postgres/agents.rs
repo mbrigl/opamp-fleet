@@ -1265,8 +1265,8 @@ pub(super) async fn read(
     for row in client
         .query(
             &format!(
-                "SELECT {COLUMNS}, {CONFIGURATIONS}, last_command, removal_agent_type, \
-                 removal_deployment FROM agents{filter}"
+                "SELECT {COLUMNS}, {CONFIGURATIONS}, last_command, removal_agent_type \
+                 FROM agents{filter}"
             ),
             &params,
         )
@@ -1285,7 +1285,6 @@ pub(super) async fn read(
             row.get(17),
             configurations_of(row.get(18)).map_err(named)?,
             row.get(20),
-            row.get(21),
         )
         .map_err(named)?;
         let record = PersistedAgent {
@@ -1339,7 +1338,6 @@ fn assignment_of(
     version: Option<String>,
     configurations: BTreeMap<String, String>,
     removal: Option<String>,
-    removal_deployment: Option<String>,
 ) -> Result<Option<Assignment>, String> {
     let package = match (agent_type, version) {
         (Some(agent_type), Some(version)) => Some(
@@ -1349,11 +1347,6 @@ fn assignment_of(
         (None, None) => None,
         _ => return Err("half a package in the assignment".to_string()),
     };
-    // A removal holds only beside no Package and through the Deployment it was pinned through: a
-    // press of the release before, which names neither column, leaves it standing where it no
-    // longer holds (PKG-uninstall-on-explicit-removal §4, SRV-peer-is-host-or-certificate §16).
-    let removal = removal
-        .filter(|_| package.is_none() && deployment.is_some() && removal_deployment == deployment);
     match deployment {
         Some(deployment) => {
             let assignment = Assignment {
@@ -1370,7 +1363,10 @@ fn assignment_of(
     }
 }
 
-/// The Deployment a removal is pinned through, written beside it: the assignment's own.
+/// The Deployment a removal is pinned through, written beside it: the assignment's own. The
+/// trigger of migration 27 ends a removal an update leaves behind a changed Deployment or Package,
+/// and this column tells a press that moves the removal to another Deployment from one that leaves
+/// it standing.
 fn removal_deployment(assignment: Option<&Assignment>) -> Option<&str> {
     assignment
         .filter(|assignment| assignment.removal.is_some())
@@ -1387,7 +1383,7 @@ async fn read_assignments(
         .query(
             &format!(
                 "SELECT instance_uid, deployment, package_agent_type, package_version, \
-                 {CONFIGURATIONS}, removal_agent_type, removal_deployment FROM agents"
+                 {CONFIGURATIONS}, removal_agent_type FROM agents"
             ),
             &[],
         )
@@ -1404,7 +1400,6 @@ async fn read_assignments(
             row.get(3),
             configurations_of(row.get(4)).map_err(named)?,
             row.get(5),
-            row.get(6),
         )
         .map_err(named)?;
         if let Some(assignment) = assignment {
