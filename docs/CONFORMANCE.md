@@ -47,7 +47,8 @@ deliberately not implemented yet; it is what a move past `v0.21.0` would have to
 ### What `v0.21.0` brought
 
 The Baseline moved from `v0.20.0` to `v0.21.0` on 2026-12-20; upstream released it on 2026-12-10.
-The uninstall of a Package follows in a change of its own.
+The Server's half of the uninstall of a Package has landed; the Client's follows in a change of
+its own.
 
 | Upstream change | Taken up as |
 |---|---|

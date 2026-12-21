@@ -75,16 +75,11 @@ impl Deployment {
         self.packages.get(agent_type)
     }
 
-    /// Whether it holds nothing to release — no Package and no Configuration — which a rollout
-    /// act refuses (SRV-deployments-and-pinned-rollouts §9).
+    /// Whether it holds nothing to release — no Package, no Configuration and no removal mark —
+    /// which a rollout act refuses (SRV-deployments-and-pinned-rollouts §9,
+    /// PKG-uninstall-on-explicit-removal §4).
     pub fn holds_nothing(&self) -> bool {
         self.packages.is_empty() && self.configurations.is_empty() && self.removals.is_empty()
-    }
-
-    /// Whether an operator uninstalled the Package of `agent_type` here, and no Package was
-    /// assigned to the type since (PKG-uninstall-on-explicit-removal §3).
-    pub fn removes(&self, agent_type: &str) -> bool {
-        self.removals.contains(agent_type)
     }
 }
 

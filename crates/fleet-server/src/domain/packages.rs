@@ -1963,9 +1963,6 @@ pub fn reported_agent_type(description: Option<&AgentDescription>) -> Option<&st
     hivevm_opamp::attributes::agent_type(description?)
 }
 
-/// The aggregate over what one Agent is offered — its name and its content. One Package per
-/// Agent now, so there is nothing to sort; the shape is kept because it is what the Baseline's
-/// `all_packages_hash` is and what the Agent echoes back.
 /// The offer that removes the package of `agent_type` (PKG-uninstall-on-explicit-removal §5): a
 /// set without it, under a hash of its own. The hash is never empty, so it differs from that of no
 /// offer, and an Agent that echoes it is not offered the removal again.
@@ -1986,6 +1983,9 @@ pub fn removal_hash(agent_type: &str) -> Vec<u8> {
     hasher.finalize().to_vec()
 }
 
+/// The aggregate over what one Agent is offered — its name and its content. One Package per
+/// Agent now, so there is nothing to sort; the shape is kept because it is what the Baseline's
+/// `all_packages_hash` is and what the Agent echoes back.
 fn aggregate_hash(set: &Package, entry: &Entry) -> Vec<u8> {
     let mut hasher = Sha256::new();
     hasher.update((set.id.agent_type.len() as u64).to_le_bytes());

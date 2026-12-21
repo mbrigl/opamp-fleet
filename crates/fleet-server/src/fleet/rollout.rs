@@ -124,7 +124,7 @@ impl AppState {
         // press pins the removal (PKG-uninstall-on-explicit-removal §4). A Package of another
         // type than the Agent's is never removed.
         let removal = agent_type
-            .filter(|agent_type| package.is_none() && deployment.removes(agent_type))
+            .filter(|agent_type| package.is_none() && deployment.removals.contains(*agent_type))
             .map(str::to_string);
         (package.is_some() || !configurations.is_empty() || removal.is_some()).then(|| Assignment {
             deployment: deployment.name.clone(),
