@@ -2,8 +2,9 @@
 //!
 //! The fleet is loaded whole at startup and held in memory; at runtime the store receives writes
 //! and deletions for single Agents — `load`, `get`, `put`, `set_labels`, `set_restart_pending`,
-//! `queue_command`, `update_command`, `remove`, `rekey` — and one operation for a rollout, which writes the revisions it pins and the
-//! assignments that pin them together (SRV-state-stores-contract-pair §2). A report, a label change, a restart
+//! `queue_command`, `update_command`, `remove`, `rekey` — and one operation for a rollout, which
+//! writes the revisions it pins and the assignments that pin them together
+//! (SRV-state-stores-contract-pair §2). A report, a label change, a restart
 //! request and a rollout each write their own part of a record, so on a store other Servers share
 //! the write of one never undoes another's
 //! (SRV-fleet-record-agents-hosts §2). The integrity questions a deletion

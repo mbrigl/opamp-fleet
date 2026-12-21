@@ -384,7 +384,9 @@ role nowhere and the test does not exempt it.
   assignments as one operation, answers what an assignment pins, and answers a page of the list of
   Agents (`query_page`) and the values the fleet reports (`reported_values`), with the filter, the
   order and what is derived from each record defined in the core module `listing`
-  ([API-lists-paged-by-cursor](adr/API-lists-paged-by-cursor.md)); `ConfigBackend` under the
+  ([API-lists-paged-by-cursor](adr/API-lists-paged-by-cursor.md)), and holds the last command
+  an operator gave each Agent, and where it stands, as the core module `commands` defines it;
+  `ConfigBackend` under the
   `ConfigStore` in `configs`; `DeploymentBackend` under the `DeploymentStore` in `deployments`;
   `PackageBackend` and `BlobStore` (`blobs`, artifact bytes by SHA-256) under the `PackageStore` in
   `packages`, the bytes in `data_dir` or, with `[blobs] store = "s3"`, in one bucket of an

@@ -25,7 +25,7 @@ use hivevm_opamp::uid::InstanceUid;
 use tracing::{debug, info, warn};
 
 use crate::domain::agent_store::{PersistedAgent, Presence};
-use crate::domain::commands::CommandState;
+use crate::domain::commands::{CommandState, LastCommand};
 use crate::trust::revocation::CertId;
 
 use super::placement::Elsewhere;
@@ -373,6 +373,24 @@ impl Kept {
 }
 
 impl AppState {
+    /// Writes where the last command of `uid` stands, as [`AgentStore::update_command`] does: not
+    /// over a command another Server queued meanwhile. A write that fails is logged; the command
+    /// stands in memory as it is.
+    ///
+    /// [`AgentStore::update_command`]: crate::domain::agent_store::AgentStore::update_command
+    pub(super) fn write_command(&self, uid: &InstanceUid, command: Option<&LastCommand>) -> bool {
+        let Some(command) = command else {
+            return false;
+        };
+        match self.agent_store.update_command(uid, command) {
+            Ok(wrote) => wrote,
+            Err(e) => {
+                warn!(agent = %uid, command = %command.id, error = %e, "cannot write where the command stands");
+                false
+            }
+        }
+    }
+
     /// Takes up what another instance wrote to the records of Agents this one holds
     /// (SRV-peer-is-host-or-certificate §8 and §9):
     /// the record of each Agent of `uids` this instance holds is read again from

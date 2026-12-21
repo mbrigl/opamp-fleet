@@ -427,24 +427,6 @@ impl AppState {
         (restart_command(uid, self.capabilities(), id), sent)
     }
 
-    /// Writes where the last command of `uid` stands, as [`AgentStore::update_command`] does: not
-    /// over a command another Server queued meanwhile. A write that fails is logged; the command
-    /// stands in memory as it is.
-    ///
-    /// [`AgentStore::update_command`]: crate::domain::agent_store::AgentStore::update_command
-    pub(super) fn write_command(&self, uid: &InstanceUid, command: Option<&LastCommand>) -> bool {
-        let Some(command) = command else {
-            return false;
-        };
-        match self.agent_store.update_command(uid, command) {
-            Ok(wrote) => wrote,
-            Err(e) => {
-                warn!(agent = %uid, command = %command.id, error = %e, "cannot write where the command stands");
-                false
-            }
-        }
-    }
-
     /// Replaces an Agent's labels (SRV-fleet-record-agents-hosts), which changes what Selectors match it.
     ///
     /// A key the Agent already reports is **refused**, not applied: `os.type` and `host.arch`
