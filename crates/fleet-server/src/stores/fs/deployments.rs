@@ -86,6 +86,7 @@ impl DeploymentBackend for FsDeploymentBackend {
                 selector: selector.clone(),
                 packages: BTreeMap::new(),
                 configurations: BTreeSet::new(),
+                removals: BTreeSet::new(),
             },
         };
         self.put(&deployment)?;
@@ -132,6 +133,10 @@ struct DeploymentMeta {
     /// The Configurations it holds, by name (SRV-deployments-and-pinned-rollouts). Absent in a file that holds none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     configurations: Vec<String>,
+    /// The Agent types marked for removal (PKG-uninstall-on-explicit-removal §3). Absent in a file
+    /// that marks none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    removals: Vec<String>,
 }
 
 /// One Package a Deployment holds. Unknown fields are refused, as they are in the file around it.
@@ -156,6 +161,7 @@ impl DeploymentMeta {
                 })
                 .collect(),
             configurations: deployment.configurations.iter().cloned().collect(),
+            removals: deployment.removals.iter().cloned().collect(),
         }
     }
 
@@ -168,6 +174,7 @@ impl DeploymentMeta {
             selector: self.selector,
             packages: BTreeMap::new(),
             configurations: BTreeSet::new(),
+            removals: BTreeSet::new(),
         };
         for reference in self.packages {
             let id = PackageId::load(&reference.agent_type, &reference.version).map_err(named)?;
@@ -181,6 +188,11 @@ impl DeploymentMeta {
             validate_name(&configuration)
                 .map_err(|e| named(format!("configuration {configuration:?}: {e}")))?;
             deployment.configurations.insert(configuration);
+        }
+        for agent_type in self.removals {
+            crate::domain::packages::validate_identity_token(&agent_type, "agent type")
+                .map_err(|e| named(format!("removal {agent_type:?}: {e}")))?;
+            deployment.removals.insert(agent_type);
         }
         Ok(deployment)
     }

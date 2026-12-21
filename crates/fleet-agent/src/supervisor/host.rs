@@ -120,6 +120,7 @@ pub fn start(
         spec,
         runner: to_runner,
         running: AtomicBool::new(false),
+        restart_asked: AtomicBool::new(false),
         configs: Mutex::new(HashMap::new()),
         packages: Mutex::new(HashMap::new()),
         spawner: spawner.clone(),
@@ -328,6 +329,9 @@ struct CoreHost {
     runner: mpsc::Sender<ProcessCommand>,
     /// Whether the `Runner` runs, so that a later start restarts the process on its new spec.
     running: AtomicBool,
+    /// The Runner was asked to restart since the last restart input was settled: it answers that
+    /// restart itself.
+    restart_asked: AtomicBool,
     /// The commands an input stands for, by hash, until the instance asks for them: the
     /// configuration and the span of an apply, and the staged file of a package stay in the core
     /// (CLT-plugins-act-through-the-core §2).
@@ -497,6 +501,7 @@ impl Host for CoreHost {
             self.set(Some(self.resolve_named(&spec).await?))?;
             if self.running.load(Ordering::SeqCst) {
                 self.send(ProcessCommand::Restart).await?;
+                self.restart_asked.store(true, Ordering::SeqCst);
             }
             Ok(())
         })
@@ -524,7 +529,11 @@ impl Host for CoreHost {
     }
 
     fn restart(&self) -> Call<'_, ()> {
-        Box::pin(self.send(ProcessCommand::Restart))
+        Box::pin(async move {
+            self.send(ProcessCommand::Restart).await?;
+            self.restart_asked.store(true, Ordering::SeqCst);
+            Ok(())
+        })
     }
 
     /// The core stopped the Managed Process before the uninstall reached the instance, and
@@ -660,7 +669,8 @@ trait Settles: Host {
 
 impl Settles for CoreHost {
     /// An apply or an install the instance did not hand on is answered as failed, with the
-    /// handler's reason, so the Agent leaves `APPLYING`. An uninstall is answered with the
+    /// handler's reason, so the Agent leaves `APPLYING`; so is a restart the instance did not ask
+    /// the Runner for, so its command leaves `EXECUTING`. An uninstall is answered with the
     /// handler's outcome: an `Err` names what the Plugin left undone (§9).
     fn settle<'a>(&'a self, input: &'a Input, outcome: &'a Result<(), Failure>) -> Call<'a, ()> {
         Box::pin(async move {
@@ -668,6 +678,9 @@ impl Settles for CoreHost {
                 Err(e) => e.reason.clone(),
                 Ok(()) => "the Plugin left it unanswered".to_string(),
             };
+            // Asked for by this input's handler, whatever the input: a restart is answered by the
+            // Runner only where the handler of the restart asked for it.
+            let restart_asked = self.restart_asked.swap(false, Ordering::SeqCst);
             match input {
                 Input::ApplyConfig { hash, .. } => {
                     if Self::take(&self.configs, hash, "configuration").is_ok() {
@@ -684,6 +697,15 @@ impl Settles for CoreHost {
                         self.events
                             .send(ProcessEvent::PackageApplied {
                                 hash: hash.clone(),
+                                result: Err(reason()),
+                            })
+                            .await;
+                    }
+                }
+                Input::Restart => {
+                    if !restart_asked {
+                        self.events
+                            .send(ProcessEvent::Restarted {
                                 result: Err(reason()),
                             })
                             .await;
@@ -756,6 +778,19 @@ async fn front(
                 Input::ApplyPackage { version, hash }
             }
             ProcessCommand::Restart => Input::Restart,
+            // The core deletes the package; the Plugin is not told, and keeps running
+            // (PKG-uninstall-on-explicit-removal §9).
+            ProcessCommand::RemovePackage => {
+                if host
+                    .runner
+                    .send(ProcessCommand::RemovePackage)
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                continue;
+            }
             ProcessCommand::Uninstall => {
                 let _ = host.runner.send(ProcessCommand::Shutdown).await;
                 host.runner.closed().await;
@@ -1112,6 +1147,7 @@ mod tests {
             spec: Arc::new(Mutex::new(None)),
             runner,
             running: AtomicBool::new(false),
+            restart_asked: AtomicBool::new(false),
             configs: Mutex::new(HashMap::new()),
             packages: Mutex::new(HashMap::new()),
             spawner,
@@ -1197,6 +1233,54 @@ mod tests {
             matches!(commands.try_recv(), Ok(ProcessCommand::ApplyConfig { .. })),
             "the apply handed on reaches the Runner"
         );
+    }
+
+    /// A restart the instance did not ask the Runner for is answered as failed, with the
+    /// handler's reason; one it asked for is the Runner's to answer.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[tokio::test]
+    async fn a_restart_the_plugin_did_not_hand_on_is_answered_as_failed() {
+        let (host, mut commands, mut reported) = wired(unmade(), Spawner::Local);
+        host.settle(&Input::Restart, &Err("no restart here".into()))
+            .await
+            .expect("settled");
+        host.settle(&Input::Restart, &Ok(()))
+            .await
+            .expect("settled");
+        host.restart().await.expect("handed on");
+        host.settle(&Input::Restart, &Ok(()))
+            .await
+            .expect("settled");
+        let mut answers = Vec::new();
+        while let Ok((_, event)) = reported.try_recv() {
+            if let ProcessEvent::Restarted { result } = event {
+                answers.push(result);
+            }
+        }
+        assert_eq!(
+            answers,
+            vec![
+                Err("no restart here".to_string()),
+                Err("the Plugin left it unanswered".to_string())
+            ]
+        );
+        assert!(
+            matches!(commands.try_recv(), Ok(ProcessCommand::Restart)),
+            "the restart handed on reaches the Runner"
+        );
+
+        // A restart asked of a Runner that is gone is the handler's failure, and answered so.
+        drop(commands);
+        let gone = host.restart().await;
+        let Err(failure) = &gone else {
+            panic!("a Runner that is gone takes no restart");
+        };
+        assert_eq!(failure.reason, "the process runner is gone");
+        host.settle(&Input::Restart, &gone).await.expect("settled");
+        assert!(matches!(
+            reported.try_recv(),
+            Ok((_, ProcessEvent::Restarted { result: Err(reason) })) if reason == "the process runner is gone"
+        ));
     }
 
     /// The core stops the process on an uninstall before the instance receives it, whatever the

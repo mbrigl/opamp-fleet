@@ -17,9 +17,10 @@ use std::time::Duration;
 
 use crate::proto::{
     AgentCapabilities, AgentDescription, AgentDisconnect, AgentRemoteConfig, AgentToServer,
-    AvailableComponents, ComponentHealth, ConnectionSettingsOffers, ConnectionSettingsStatus,
-    EffectiveConfig, PackageStatuses, PackagesAvailable, RemoteConfigStatus, ServerCapabilities,
-    ServerErrorResponseType, ServerToAgent, ServerToAgentFlags,
+    AvailableComponents, CommandStatus, ComponentHealth, ConnectionSettingsOffers,
+    ConnectionSettingsStatus, EffectiveConfig, PackageStatuses, PackagesAvailable,
+    RemoteConfigStatus, ServerCapabilities, ServerErrorResponseType, ServerToAgent,
+    ServerToAgentCommand, ServerToAgentFlags,
 };
 use crate::uid::InstanceUid;
 
@@ -45,7 +46,7 @@ pub struct Received<'a> {
     pub retry_after: Option<Duration>,
     /// A command, which the specification says to act on alone: every other field of the message
     /// is to be ignored, and is.
-    pub command: Option<i32>,
+    pub command: Option<&'a ServerToAgentCommand>,
     /// The server assigned a new identity, already adopted; the application persists it.
     pub new_uid: Option<InstanceUid>,
     /// The identity given up for [`new_uid`](Self::new_uid), for the caller's log.
@@ -78,6 +79,8 @@ pub struct AgentProtocol {
     settings_offered: bool,
     remote_config_status: Option<RemoteConfigStatus>,
     connection_settings_status: Option<ConnectionSettingsStatus>,
+    /// The status of the last command, reported while this Agent declares `ReportsCommandStatus`.
+    command_status: Option<CommandStatus>,
     /// A certificate signing request to send once.
     // SEC-admission-bootstrap-ca-optional.
     pending_csr: Option<Vec<u8>>,
@@ -88,6 +91,7 @@ pub struct AgentProtocol {
     send_components_full: bool,
     send_settings_status: bool,
     send_package_status: bool,
+    send_command_status: bool,
 }
 
 impl AgentProtocol {
@@ -103,6 +107,7 @@ impl AgentProtocol {
             settings_offered: false,
             remote_config_status: None,
             connection_settings_status: None,
+            command_status: None,
             pending_csr: None,
             send_full: true,
             send_config_status: false,
@@ -110,6 +115,7 @@ impl AgentProtocol {
             send_components_full: false,
             send_settings_status: false,
             send_package_status: false,
+            send_command_status: false,
         }
     }
 
@@ -177,6 +183,13 @@ impl AgentProtocol {
     #[must_use]
     pub fn connection_settings_status(&self) -> Option<&ConnectionSettingsStatus> {
         self.connection_settings_status.as_ref()
+    }
+
+    /// Where the last command stands: the next report carries it, and so does each full report
+    /// after it, while this Agent declares `ReportsCommandStatus`.
+    pub fn set_command_status(&mut self, status: CommandStatus) {
+        self.command_status = Some(status);
+        self.send_command_status = true;
     }
 
     /// The full components map goes out with the next report.
@@ -250,6 +263,11 @@ impl AgentProtocol {
         {
             msg.package_statuses = content.package_statuses();
         }
+        if self.declares(AgentCapabilities::ReportsCommandStatus)
+            && (self.send_full || self.send_command_status)
+        {
+            msg.command_status = self.command_status.clone();
+        }
         // Available components ride the specification's two-step shape: the hash in every full
         // snapshot, the full map only when the Server demanded it via ReportAvailableComponents.
         if let Some(components) = content.available_components() {
@@ -268,6 +286,7 @@ impl AgentProtocol {
         self.send_components_full = false;
         self.send_settings_status = false;
         self.send_package_status = false;
+        self.send_command_status = false;
         msg
     }
 
@@ -313,7 +332,7 @@ impl AgentProtocol {
         // A command message carries only identity, capabilities, and the command — every other
         // field is to be ignored, so this returns before touching them.
         if let Some(command) = &reply.command {
-            received.command = Some(command.r#type);
+            received.command = Some(command);
             return received;
         }
 
@@ -492,6 +511,7 @@ mod tests {
         let reply = ServerToAgent {
             command: Some(crate::proto::ServerToAgentCommand {
                 r#type: crate::proto::CommandType::Restart as i32,
+                ..Default::default()
             }),
             flags: ServerToAgentFlags::ReportFullState as u64,
             remote_config: Some(AgentRemoteConfig::default()),
@@ -499,10 +519,42 @@ mod tests {
         };
         let received = agent.receive(&reply);
         assert_eq!(
-            received.command,
+            received.command.map(|command| command.r#type),
             Some(crate::proto::CommandType::Restart as i32)
         );
         assert!(!received.report_now && received.remote_config.is_none());
+    }
+
+    /// A command's status goes out with the next report and with each full report after it, and
+    /// only while the Agent declares `ReportsCommandStatus`.
+    #[test]
+    fn a_command_status_is_reported_once_changed_and_in_each_full_report() {
+        let content = Content::default();
+        let status = CommandStatus {
+            command_id: b"id".to_vec(),
+            r#type: crate::proto::CommandType::Restart as i32,
+            status: crate::proto::CommandStatuses::Executing as i32,
+            error_message: String::new(),
+        };
+        let mut silent = protocol();
+        silent.next_report(&content);
+        silent.set_command_status(status.clone());
+        assert!(silent.next_report(&content).command_status.is_none());
+
+        let mut agent = protocol();
+        agent.declare(AgentCapabilities::ReportsCommandStatus);
+        assert!(agent.next_report(&content).command_status.is_none());
+        agent.set_command_status(status.clone());
+        assert_eq!(
+            agent.next_report(&content).command_status,
+            Some(status.clone())
+        );
+        assert!(
+            agent.next_report(&content).command_status.is_none(),
+            "unchanged"
+        );
+        agent.force_full();
+        assert_eq!(agent.next_report(&content).command_status, Some(status));
     }
 
     #[test]

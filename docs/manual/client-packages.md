@@ -209,6 +209,26 @@ retain_previous_secs = 86400   # the default: one day; 0 deletes on success
 
 A block of an unwrapped kind may set its own `retain_previous_secs`.
 
+## Uninstall
+
+A Supervisor with a package installed that is offered a package set without it uninstalls it.
+The Server offers such a set only where the operator asked for the uninstall
+([rollout, section 10](rollout.md#10-uninstall-it)).
+
+| Step | What happens |
+|---|---|
+| 1. Report | The Agent reports `Uninstalling`, with the version and hash it has. |
+| 2. Stop | The Managed Process stops. The Plugin keeps running. |
+| 3. Delete | The program, the version kept for `retain_previous_secs` and the kind's `data` directory move aside, beside the Supervisor's directory, and are deleted. Files a process account wrote are deleted by the second service. A `data` that is a link goes as a link; what it points to stays. |
+| 4. Report again | The Agent omits the package and echoes the offered hash. Its health is unhealthy, `no process installed`. Its identity, state and Configurations stay. |
+
+A deletion that fails reports `UninstallFailed` with the reason, kept in `package-echo.json` across
+a restart. What was moved aside is deleted again at the next start; where that leaves the Supervisor
+with no program and no data, the Agent reports the package gone. Until a package is installed again,
+the Supervisor starts nothing. An offer installs it like a first install, and a version below the
+type's high-water mark is still refused. The Client's own Agent never uninstalls itself: it echoes
+the set and keeps its version.
+
 ## Agents that are more than one file
 
 An executable with the shared objects it loads, such as Fluent Bit, names where the program sits

@@ -37,6 +37,8 @@ hivevm-tls.workspace = true
 # audit export are checked, and the listener both planes serve on
 # (DEV-communication-in-shared-libraries §5, DEV-communication-in-shared-libraries §11).
 hivevm-transport = { workspace = true, features = ["server"] }
+# The identifier of a command the Server gives an Agent, a UUID v7 (opamp-spec v0.21.0).
+uuid.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-crates-cut-by-concern §7).

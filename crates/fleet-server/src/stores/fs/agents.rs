@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::agent_store::{AgentStore, PersistedAgent, Pin};
 use crate::domain::agent_store::{Assignment, Transport};
+use crate::domain::commands::{CommandKind, CommandState, LastCommand};
 use crate::domain::configs::Pinned;
 use crate::domain::packages::PackageId;
 
@@ -62,6 +63,46 @@ struct Envelope {
     /// The Host the Agent last arrived over (SRV-fleet-record-agents-hosts §16). Absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     host: Option<String>,
+    /// The last command an operator gave the Agent (opamp-spec v0.21.0). Absent means none, as in
+    /// a record written before commands were kept, which this reads as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_command: Option<CommandMeta>,
+}
+
+/// The last command as persisted: its identifier, kind, state, reason and time.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommandMeta {
+    id: String,
+    kind: String,
+    state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    error: String,
+    at_ms: u64,
+}
+
+impl CommandMeta {
+    fn of(command: &LastCommand) -> Self {
+        CommandMeta {
+            id: command.id.clone(),
+            kind: command.kind.as_str().to_string(),
+            state: command.state.as_str().to_string(),
+            error: command.error.clone(),
+            at_ms: command.at_ms,
+        }
+    }
+
+    fn into_command(self) -> Result<LastCommand, String> {
+        Ok(LastCommand {
+            kind: CommandKind::parse(&self.kind)
+                .ok_or_else(|| format!("the last command's kind {:?} is unknown", self.kind))?,
+            state: CommandState::parse(&self.state)
+                .ok_or_else(|| format!("the last command's state {:?} is unknown", self.state))?,
+            id: self.id,
+            error: self.error,
+            at_ms: self.at_ms,
+        })
+    }
 }
 
 /// One Agent's assignment as persisted: the Deployment, the Package as `<agent type>@<version>`,
@@ -74,6 +115,9 @@ struct AssignmentMeta {
     package: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     configurations: BTreeMap<String, String>,
+    /// The Agent type whose Package the assignment removes (PKG-uninstall-on-explicit-removal §4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    removal: Option<String>,
 }
 
 /// Version 4 carries the Agent's labels and the Host it last arrived over (SRV-fleet-record-agents-hosts §16 and §21) beside SRV-deployments-and-pinned-rollouts's assignment shape, and there is **no reader for an earlier version**: an
@@ -118,9 +162,11 @@ impl Envelope {
                 deployment: assignment.deployment.clone(),
                 package: assignment.package.as_ref().map(PackageId::to_string),
                 configurations: assignment.configurations.clone(),
+                removal: assignment.removal.clone(),
             }),
             labels: record.labels.clone(),
             host: record.host.clone(),
+            last_command: record.last_command.as_ref().map(CommandMeta::of),
         }
     }
 
@@ -166,6 +212,7 @@ impl Envelope {
                         deployment: assignment.deployment,
                         package,
                         configurations: assignment.configurations,
+                        removal: assignment.removal,
                     };
                     assignment.check()?;
                     Ok::<_, String>(assignment)
@@ -173,6 +220,10 @@ impl Envelope {
                 .transpose()?,
             labels: self.labels,
             host: self.host,
+            last_command: self
+                .last_command
+                .map(CommandMeta::into_command)
+                .transpose()?,
         })
     }
 }
@@ -305,6 +356,50 @@ impl AgentStore for FsAgentStore {
             self.put(uid, &record)?;
         }
         Ok(Some(was))
+    }
+
+    /// One write of the whole file, through a temporary file and a rename: the command and the
+    /// pending restart land together or not at all.
+    fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        record.last_command = Some(command.clone());
+        record.restart_pending = true;
+        self.put(uid, &record)?;
+        Ok(true)
+    }
+
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        let named = record
+            .last_command
+            .as_ref()
+            .is_some_and(|stored| stored.id == command_id);
+        if !named || !record.restart_pending {
+            return Ok(false);
+        }
+        record.restart_pending = false;
+        self.put(uid, &record)?;
+        Ok(true)
+    }
+
+    fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        if !record
+            .last_command
+            .as_ref()
+            .is_some_and(|stored| stored.id == command.id && !stored.state.is_terminal())
+        {
+            return Ok(false);
+        }
+        record.last_command = Some(command.clone());
+        self.put(uid, &record)?;
+        Ok(true)
     }
 
     fn remove(&self, uid: &InstanceUid) -> Result<(), String> {
@@ -542,6 +637,7 @@ mod tests {
             deployment: "canary".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), "4567cdef".repeat(8))]),
+            removal: None,
         });
         store.put(&two, &other).expect("put");
         let otelcol = PackageId::new("otelcol", "1.2.3").expect("id");
@@ -565,6 +661,45 @@ mod tests {
         );
     }
 
+    /// The removal an assignment pins survives a restart, and one beside a Package it pins is
+    /// refused at the load, naming the record (PKG-uninstall-on-explicit-removal §4).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_pinned_removal_survives_a_restart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let uid = InstanceUid::default();
+        let mut agent = record();
+        agent.assignment = Some(Assignment {
+            deployment: "stable".to_string(),
+            package: None,
+            configurations: BTreeMap::new(),
+            removal: Some("otelcol".to_string()),
+        });
+        FsAgentStore::open(dir.path())
+            .expect("open")
+            .put(&uid, &agent)
+            .expect("put");
+        let loaded = FsAgentStore::open(dir.path())
+            .expect("reopen")
+            .load()
+            .expect("load");
+        assert_eq!(loaded[&uid].assignment, agent.assignment);
+
+        let mut both = record();
+        if let Some(assignment) = both.assignment.as_mut() {
+            assignment.removal = Some("otelcol".to_string());
+        }
+        FsAgentStore::open(dir.path())
+            .expect("open")
+            .put(&uid, &both)
+            .expect("put");
+        let refused = FsAgentStore::open(dir.path())
+            .expect("reopen")
+            .load()
+            .expect_err("a removal beside its package");
+        assert!(refused.contains("beside the package"), "{refused}");
+    }
+
     /// An assignment an older Server wrote, pinning a Package whose version is not SemVer, loads
     /// as it was: the assignment stays in force (PKG-versions-high-water-mark-floor §3), and it still pins the Package.
     /// Verifies: PKG-versions-high-water-mark-floor
@@ -578,6 +713,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: Some(legacy.clone()),
             configurations: BTreeMap::new(),
+            removal: None,
         });
         FsAgentStore::open(dir.path())
             .expect("open")
@@ -611,6 +747,7 @@ mod tests {
             deployment: "stable".to_string(),
             package: None,
             configurations: BTreeMap::from([("base".to_string(), revision_hash(&pinned))]),
+            removal: None,
         });
         {
             let store = FsAgentStore::open(dir.path()).expect("open");

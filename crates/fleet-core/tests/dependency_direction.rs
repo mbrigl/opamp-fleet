@@ -296,6 +296,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("domain::blobs", Core),
             ("trust::bootstrap", Core),
             ("domain::changed", Core),
+            ("domain::commands", Core),
             ("domain::configs", Core),
             ("domain::deployments", Core),
             ("trust::enrolment", Core),
@@ -457,6 +458,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The timers a Plugin sets.
             ("supervisor::host::timers", Adapter),
             ("supervisor::process", Adapter),
+            // The tombstone an uninstall fills, through the no-follow adapter.
+            ("supervisor::uninstall", Adapter),
             ("observability::telemetry", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),

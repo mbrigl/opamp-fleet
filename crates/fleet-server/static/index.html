@@ -826,6 +826,17 @@
         if (caps.includes("AcceptsRestartCommand")) {
           chips.push(`<span class="chip clickable restart-btn" data-uid="${esc(a.instance_uid)}" title="Restart the managed process">⟳ restart</span>`);
         }
+        // The last command and where it stands (opamp-spec v0.21.0): the Server's own `queued` and
+        // `sent`, then what the Agent reported, with its reason and time on hover.
+        const c = a.last_command;
+        if (c) {
+          const cls = c.state === "completed" ? "green"
+            : c.state === "failed" || c.state === "unsupported" ? "red"
+            : "amber"; // queued / sent / executing
+          const when = new Date(c.at_ms).toLocaleString();
+          const title = `${esc(c.kind)} ${esc(c.id)} — ${esc(c.state)} at ${esc(when)}${c.error ? ": " + esc(c.error) : ""}`;
+          chips.push(`<span class="pill ${cls} last-command" title="${title}">⟳ ${esc(c.kind)}: ${esc(c.state)}</span>`);
+        }
         // Offered on every row rather than pre-filtered (SRV-fleet-record-agents-hosts): whether an Agent may be
         // forgotten is a question about silence, which this view does not carry. The Server holds
         // the rule and says no with a reason — one place to be right instead of two to drift.
@@ -876,10 +887,14 @@
         }
         for (const p of a.packages || []) {
           const cls = p.status === "Installed" ? "green"
-            : p.status === "InstallFailed" ? "red"
-            : "amber"; // Downloading / Installing / InstallPending
+            : p.status === "InstallFailed" || p.status === "UninstallFailed" ? "red"
+            : "amber"; // Downloading / Installing / InstallPending / Uninstalling
           let label = `pkg: ${esc(p.name)}${p.version ? " " + esc(p.version) : ""}`;
-          let title = p.status === "InstallFailed" && p.error ? esc(p.error) : esc(p.status);
+          // An uninstall reads apart from an install at a glance, not only on hover.
+          if (p.status === "Uninstalling") label += " ⌫ uninstalling";
+          if (p.status === "UninstallFailed") label += " ⌫ uninstall failed";
+          let title = (p.status === "InstallFailed" || p.status === "UninstallFailed") && p.error
+            ? `${esc(p.status)}: ${esc(p.error)}` : esc(p.status);
           // A download of a few hundred megabytes takes minutes: show it moving rather than
           // leaving the operator to guess whether it is progressing or wedged.
           if (p.status === "Downloading") {
@@ -925,8 +940,9 @@
           update: "a newer save or version waits for a rollout act",
           remove: "the deployment no longer releases it to this agent — the next rollout act drops it, and the smaller set is applied",
           kept: "the deployment releases nothing to this agent any more — the next rollout act leaves it with no assignment, and it keeps running what it runs",
+          uninstall: "the deployment uninstalls this agent type — the next rollout act has the host stop it and delete its program and its data",
         };
-        const mark = { new: "", update: " ✎", remove: " ✕", kept: " ⏸" };
+        const mark = { new: "", update: " ✎", remove: " ✕", kept: " ⏸", uninstall: " 🗑" };
         if (a.pending_deployment) {
           chips.push(`<span class="pill amber" title="deployment ${esc(a.pending_deployment)} claims this agent — the next rollout act releases through it rather than through the deployment named in this agent's assignment, even where the content stays the same">⏳ ⤷ ${esc(a.pending_deployment)}</span>`);
         }
@@ -1892,6 +1908,9 @@
       let depFormDirty = false;   // an edit in flight — the periodic refresh must not overwrite it
 
       const depPath = (name) => `/api/v1/deployments/${encodeURIComponent(name)}`;
+      // The Client's own agent type, which the Server never uninstalls (PKG-uninstall-on-explicit-removal
+      // §2): fleet_core::attributes::CLIENT_AGENT_TYPE. The button is left off; the Server refuses too.
+      const CLIENT_AGENT_TYPE = "supervisor";
       const currentDepView = () => deployments.find((d) => d.name === currentDep) || null;
 
       // Three counts, because zero has three meanings and only the first is a mistake to hunt:
@@ -1922,7 +1941,7 @@
             const p = packages.find((x) => x.agent_type === h.agent_type && x.version === h.version);
             const unsigned = !p || (p.entries || []).some((e) => e.signature_state === "missing");
             return `<span class="chip" title="${unsigned ? "an entry of this package is unsigned — sign it on the Packages tab before rolling the channel out" : "every entry of this package is signed"}">${esc(h.display_name)}${unsigned ? " ⚠" : " 🔏"}</span>`;
-          }).join("");
+          }).join("") + depRemovalChips(d);
           return `
           <tr class="agent${d.name === currentDep ? " current" : ""}" data-name="${esc(d.name)}">
             <td><a class="name" href="#">${esc(d.name)}</a></td>
@@ -1932,6 +1951,14 @@
             <td>${depReachCell(d)}</td>
           </tr>`;
         }).join("");
+      }
+
+      // The agent types the channel uninstalls (PKG-uninstall-on-explicit-removal §3), one chip each:
+      // the next press has its hosts delete the program and its data.
+      function depRemovalChips(d) {
+        return (d && d.removals || []).map((t) =>
+          `<span class="pill red dep-removal" title="this channel uninstalls ${esc(t)} — the next rollout act has each of its agents of that type stop it and delete its program and its data. Putting a ${esc(t)} package in again ends it, and at once the uninstall of each agent a rollout act reached.">🗑 uninstalls ${esc(t)}</span>`
+        ).join("");
       }
 
       // The packages a new deployment takes with OK, as agent_type@version, and its configurations
@@ -1966,9 +1993,14 @@
           const complete = entries.length && signedCount === entries.length;
           return `<div class="dep-pkg-head"><b>${esc(h.display_name)}</b>`
             + `<span class="pill ${complete ? "green" : "amber"}" title="${complete ? "every entry is signed" : "an unsigned entry is offered to nobody, and the channel is not rolled out while one is left — sign it on the Packages tab"}">${signedCount} of ${entries.length} signed</span>`
-            + `<span class="dep-pkg-del" data-type="${esc(h.type)}" data-version="${esc(h.version)}" style="cursor: pointer; font-weight: 700;" title="Take this package out of the channel. Nothing is uninstalled.">✕</span></div>`
-            + `<div class="chips entry-list">${rows}</div>`;
-        }).join("") || `<span class="chip">no packages</span>`;
+            + `<span class="dep-pkg-del" data-type="${esc(h.type)}" data-version="${esc(h.version)}" style="cursor: pointer; font-weight: 700;" title="Take this package out of the channel. Nothing is uninstalled.">✕</span>`
+            // Uninstalling is an act of its own (PKG-uninstall-on-explicit-removal §1), offered on a
+            // saved channel and never for the Client's own type (§2).
+            + (d && h.type !== CLIENT_AGENT_TYPE
+              ? `<button class="btn btn-ghost btn-sm dep-pkg-uninstall" data-type="${esc(h.type)}" title="Uninstall ${esc(h.type)} from the hosts of this channel: the next rollout act has each of them stop it and delete its program and its data.">Uninstall</button>`
+              : "")
+            + `</div><div class="chips entry-list">${rows}</div>`;
+        }).join("") + depRemovalChips(d) || `<span class="chip">no packages</span>`;
       }
 
       // The configurations the saved deployment holds, or those a new one will take with OK — each
@@ -2137,6 +2169,18 @@
 
       // The package list: its ✕, one request.
       $("dep-packages").addEventListener("click", async (e) => {
+        const uninstall = e.target.closest(".dep-pkg-uninstall");
+        if (uninstall) {
+          const d = currentDepView();
+          if (!d) return;
+          const type = uninstall.dataset.type;
+          if (!confirm(`Uninstall ${type} from the hosts of deployment ${d.name}?\n\nAt the next rollout act each of its agents of that type stops it and deletes its program and its data.`)) return;
+          const res = await fetch(`${depPath(d.name)}/removals/${encodeURIComponent(type)}`, { method: "PUT" });
+          $("dep-error").textContent = res.ok ? "" : ((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+          await refreshDeployments();
+          showDepDetail();
+          return;
+        }
         const del = e.target.closest(".dep-pkg-del");
         if (!del) return;
         if (creatingDep) {

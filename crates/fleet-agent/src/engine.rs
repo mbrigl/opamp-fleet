@@ -613,6 +613,13 @@ impl Engine {
         let Some(agent) = self.agents.get_mut(index) else {
             return;
         };
+        // An uninstall began while it downloaded: nothing is installed
+        // (PKG-uninstall-on-explicit-removal §12).
+        if !agent.state.awaits_package() {
+            agent.state.discard_download(&staged);
+            info!(index, "a download an uninstall withdrew installs nothing");
+            return;
+        }
         // The bytes are in: the status moves from Downloading to Installing.
         agent.state.package_downloaded();
         let error = match &agent.commands {
@@ -1045,16 +1052,35 @@ impl Engine {
                 }
             }
         }
-        // A Server-commanded restart goes the same way; its outcome is the health cycle the
-        // stop/spawn emits, so a dropped command only needs the warning.
+        // A Server-commanded restart goes the same way: handed over it is executing, and the
+        // adapter's answer ends it; one that cannot be handed over has failed.
         if agent.state.take_pending_restart() {
-            match &agent.commands {
-                Some(commands) => {
-                    if let Err(e) = commands.try_send(ProcessCommand::Restart) {
-                        warn!(agent = %uid, error = %e, "cannot hand the restart to the supervisor");
-                    }
+            let handed = match &agent.commands {
+                Some(commands) => commands.try_send(ProcessCommand::Restart).map_err(|e| {
+                    warn!(agent = %uid, error = %e, "cannot hand the restart to the supervisor");
+                    "the supervisor is not accepting commands".to_string()
+                }),
+                None => {
+                    warn!(agent = %uid, "a restart is pending but no process adapter exists");
+                    Err("no process adapter exists".to_string())
                 }
-                None => warn!(agent = %uid, "a restart is pending but no process adapter exists"),
+            };
+            agent.state.restart_handed(handed);
+            agent.owes_report = true;
+        }
+        // An uninstall goes to the process adapter too; one that cannot be handed over has failed
+        // (PKG-uninstall-on-explicit-removal §13).
+        if handled.package_removal {
+            let handed = match &agent.commands {
+                Some(commands) => commands.try_send(ProcessCommand::RemovePackage).map_err(|e| {
+                    warn!(agent = %uid, error = %e, "cannot hand the uninstall to the supervisor");
+                    "the supervisor is not accepting commands".to_string()
+                }),
+                None => Err("no process adapter exists".to_string()),
+            };
+            if let Err(error) = handed {
+                agent.state.package_removed(Err(error));
+                agent.owes_report = true;
             }
         }
         if let Some(config) = self_config {
@@ -1302,6 +1328,14 @@ impl Engine {
             ProcessEvent::PackageApplied { hash, result } => {
                 agent.state.package_applied(hash, result);
                 agent.installing = false;
+            }
+            ProcessEvent::PackageRemoved { result } => {
+                agent.state.package_removed(result);
+            }
+            ProcessEvent::Restarted { result } => {
+                if !agent.state.restart_answered(result) {
+                    return;
+                }
             }
             // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The goodbye carries no
             // status, so the outcome is the operator's to read here — an `Err` names what the
@@ -1749,6 +1783,66 @@ mod tests {
             "the held artifact is deleted with the run"
         );
         assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// The Supervisor of `updating` at index 1 is offered a set without its package while its
+    /// download runs, and the download then ends. Returns the artifact, staged where the transport
+    /// stages it, once the Engine has taken it.
+    fn withdrawn_download(updating: &mut super::updating::Updating) -> std::path::PathBuf {
+        let uid = updating.engine.agents[1].state.uid().as_bytes().to_vec();
+        let handled = updating.engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: b"agg-removed".to_vec(),
+            }),
+            ..Default::default()
+        });
+        assert!(handled.package_removal, "the uninstall began");
+        assert!(
+            matches!(
+                updating.commands[0].try_recv(),
+                Ok(ProcessCommand::RemovePackage)
+            ),
+            "the uninstall was handed to the Supervisor"
+        );
+        let packages = updating.dir.path().join("otelcol-0").join("packages");
+        std::fs::create_dir_all(&packages).expect("packages");
+        let staged = packages.join("otelcol.staged");
+        std::fs::write(&staged, b"bytes").expect("staged");
+        updating.engine.apply_package(
+            1,
+            staged.clone(),
+            "2.0.0".to_string(),
+            b"pkg-1".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert!(
+            updating.commands[0].try_recv().is_err(),
+            "nothing is installed"
+        );
+        staged
+    }
+
+    /// A download an uninstall withdrew installs nothing and leaves no artifact on a Client
+    /// whose self-update is not armed (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_where_no_self_update_is_armed() {
+        let mut updating = super::updating::updating_armed(1, |_| {});
+        let staged = withdrawn_download(&mut updating);
+        assert!(!staged.exists(), "the withdrawn artifact is deleted");
+    }
+
+    /// The same withdrawal on a Client whose self-update is armed deletes the artifact too
+    /// (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_withdrawn_download_is_deleted_where_self_update_is_armed() {
+        let mut updating = updating(1);
+        let staged = withdrawn_download(&mut updating);
+        assert!(!staged.exists(), "the withdrawn artifact is deleted");
+        assert_eq!(updating.installs(), 0, "no self-update installed it");
     }
 
     /// A self-update verified while a Supervisor applies a configuration is not installed, and the
@@ -3030,6 +3124,82 @@ mod tests {
                 "round {round}: the answer was left for after the retirement"
             );
         }
+    }
+
+    /// A restart handed to the process adapter is reported executing at once, completed with the
+    /// adapter's answer, and only once; one the adapter does not take has failed.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[test]
+    fn a_restart_is_reported_executing_when_handed_over_and_completed_by_the_answer() {
+        use hivevm_opamp::proto::{CommandStatuses, CommandType, ServerToAgentCommand};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervised = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.path().join("otelcol")).expect("storage"),
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        let uid = supervised.uid();
+        let (commands_tx, mut commands) = mpsc::channel(1);
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(
+            vec![EngineAgent {
+                state: supervised,
+                commands: Some(commands_tx),
+                stop: None,
+                block_name: Some("otelcol".to_string()),
+            }],
+            events,
+            event_tx,
+        );
+        engine.poll_reports();
+        let restart = |id: &[u8]| ServerToAgent {
+            instance_uid: uid.as_bytes().to_vec(),
+            command: Some(ServerToAgentCommand {
+                r#type: CommandType::Restart as i32,
+                command_id: id.to_vec(),
+            }),
+            ..Default::default()
+        };
+        let status = |engine: &mut Engine| {
+            let owed = engine.owed_reports();
+            owed.first()
+                .and_then(|report| report.command_status.clone())
+                .map(|status| (status.command_id, status.status, status.error_message))
+        };
+
+        engine.handle(&restart(b"one"));
+        assert!(matches!(commands.try_recv(), Ok(ProcessCommand::Restart)));
+        assert_eq!(
+            status(&mut engine),
+            Some((
+                b"one".to_vec(),
+                CommandStatuses::Executing as i32,
+                String::new()
+            ))
+        );
+        engine.absorb(0, ProcessEvent::Restarted { result: Ok(()) });
+        assert_eq!(
+            status(&mut engine),
+            Some((
+                b"one".to_vec(),
+                CommandStatuses::Completed as i32,
+                String::new()
+            ))
+        );
+        engine.absorb(0, ProcessEvent::Restarted { result: Ok(()) });
+        assert_eq!(status(&mut engine), None, "completed once");
+
+        // The adapter's queue is full: the restart is not taken, and has failed.
+        engine.handle(&restart(b"two"));
+        engine.handle(&restart(b"three"));
+        let (id, state, error) = status(&mut engine).expect("a status");
+        assert_eq!(
+            (id, state),
+            (b"three".to_vec(), CommandStatuses::Failed as i32)
+        );
+        assert!(!error.is_empty());
     }
 
     /// What an adapter measured is handed on with the names its Agent has, and owes the Server

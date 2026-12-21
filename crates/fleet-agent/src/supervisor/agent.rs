@@ -16,9 +16,9 @@ use std::time::Duration;
 
 use hivevm_opamp::proto::{
     AgentCapabilities, AgentDescription, AgentRemoteConfig, AgentToServer, AvailableComponents,
-    ComponentHealth, ConnectionSettingsOffers, ConnectionSettingsStatuses, EffectiveConfig,
-    PackageDownloadDetails, PackageStatuses, RemoteConfigStatuses, ServerCapabilities,
-    ServerToAgent,
+    CommandStatus, CommandStatuses, CommandType, ComponentHealth, ConnectionSettingsOffers,
+    ConnectionSettingsStatuses, EffectiveConfig, PackageDownloadDetails, PackageStatuses,
+    RemoteConfigStatuses, ServerCapabilities, ServerToAgent,
 };
 use hivevm_opamp::uid::InstanceUid;
 use tracing::{error, info, warn};
@@ -79,11 +79,14 @@ pub struct Handled {
     /// longer installs the other version it took before, and the Engine drops what it holds of
     /// it: the package hash of that version (CLT-self-update-one-lifecycle §31).
     pub dropped_self_update: Option<Vec<u8>>,
+    /// The Supervisor is offered a set without its package: its process adapter stops the
+    /// Managed Process and deletes the package and the kind's data
+    /// (PKG-uninstall-on-explicit-removal §8). The state machine reports `Uninstalling`.
+    pub package_removal: bool,
 }
 
-/// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures, CLT-installed-service-and-layout): the role
-/// it plays on the host, the Agent that supervises the others. A constant, not the configured
-/// instance name — every Client in a fleet is the same kind of thing, and that is what a type says.
+/// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures,
+/// CLT-installed-service-and-layout), kept in `fleet-core` so the Server reads the same string.
 ///
 /// It is also the shipped program's name and its configuration file's (CLT-installed-service-and-layout) — see
 /// [`layout::COMPONENT`](crate::service::layout::COMPONENT), which holds the same string as a
@@ -95,7 +98,7 @@ pub struct Handled {
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
 /// name (CLT-self-update-one-lifecycle).
-pub const CLIENT_AGENT_TYPE: &str = "supervisor";
+pub use fleet_core::attributes::CLIENT_AGENT_TYPE;
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
@@ -113,6 +116,9 @@ pub struct AgentState {
     applying: Option<AgentRemoteConfig>,
     /// A Server-commanded restart awaiting dispatch to the process adapter.
     pending_restart: bool,
+    /// The last restart the Server commanded and where it stands, as the Agent reports it
+    /// (opamp-spec v0.21.0). A repeat of its identifier restarts nothing.
+    last_command: Option<CommandStatus>,
     /// The SHA-256 of each remote configuration hash ignored since start, when the operator
     /// switched remote configuration off for this Agent (CLT-plugins-act-through-the-core); `None` when it takes
     /// them. A digest and not the hash itself, and at most [`IGNORED_CONFIGS_CAP`] of them,
@@ -243,6 +249,12 @@ struct Local {
     /// The aggregate of an offer of the version on probation, which the commit echoes
     /// (CLT-self-update-one-lifecycle §32). An offer of anything else drops it.
     probation_echo: Option<Vec<u8>>,
+    /// The Supervisor deletes its package, offered a set without it
+    /// (PKG-uninstall-on-explicit-removal §11): the package reports `Uninstalling`.
+    uninstalling: bool,
+    /// Why the last uninstall failed (PKG-uninstall-on-explicit-removal §13), reported as
+    /// `UninstallFailed` until another uninstall begins or a Package is offered; empty otherwise.
+    uninstall_error: String,
 }
 
 impl AgentState {
@@ -349,11 +361,14 @@ impl AgentState {
                 panicked: String::new(),
                 probation: None,
                 probation_echo: None,
+                uninstalling: false,
+                uninstall_error: String::new(),
             },
             storage: Box::new(storage),
             pending_apply: None,
             applying: None,
             pending_restart: false,
+            last_command: None,
             ignored_configs: (!remote_config).then(Default::default),
         })
     }
@@ -398,12 +413,50 @@ impl AgentState {
         state.local.service_name = service_name;
         state.local.managed = true;
         state.declare_capability(AgentCapabilities::AcceptsRestartCommand);
+        state.declare_capability(AgentCapabilities::ReportsCommandStatus);
         Ok(state)
     }
 
     /// A restart the Server commanded and the process adapter has not been handed yet.
     pub fn take_pending_restart(&mut self) -> bool {
         std::mem::take(&mut self.pending_restart)
+    }
+
+    /// The restart taken was handed to the process adapter, `EXECUTING`, or could not be,
+    /// `FAILED` with the reason.
+    pub fn restart_handed(&mut self, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.command_moved(CommandStatuses::Executing, String::new()),
+            Err(e) => self.command_moved(CommandStatuses::Failed, e),
+        };
+    }
+
+    /// The process adapter's answer to a restart: `COMPLETED` once the Managed Process runs
+    /// again, `FAILED` with the reason it could not be started. Only a restart in execution moves,
+    /// and only once; answers whether it moved.
+    pub fn restart_answered(&mut self, result: Result<(), String>) -> bool {
+        if self
+            .last_command
+            .as_ref()
+            .is_none_or(|last| last.status != CommandStatuses::Executing as i32)
+        {
+            return false;
+        }
+        match result {
+            Ok(()) => self.command_moved(CommandStatuses::Completed, String::new()),
+            Err(e) => self.command_moved(CommandStatuses::Failed, e),
+        }
+    }
+
+    /// Moves the last command to `status` and owes the Server its report.
+    fn command_moved(&mut self, status: CommandStatuses, error: String) -> bool {
+        let Some(last) = self.last_command.as_mut() else {
+            return false;
+        };
+        last.status = status as i32;
+        last.error_message = error;
+        self.protocol.set_command_status(last.clone());
+        true
     }
 
     /// Adds one capability to this Agent's declared set — heartbeats when enabled, and bits an
@@ -551,13 +604,33 @@ impl AgentState {
         };
 
         if let Some(command) = received.command {
-            if command == hivevm_opamp::proto::CommandType::Restart as i32 && self.local.managed {
-                info!("the server commanded a restart");
-                self.pending_restart = true;
+            if command.r#type == CommandType::Restart as i32 && self.local.managed {
+                let id = hex::encode(&command.command_id);
+                let repeated = self.last_command.as_ref().filter(|last| {
+                    !command.command_id.is_empty() && last.command_id == command.command_id
+                });
+                if let Some(last) = repeated {
+                    // The specification lets a repeated identifier be answered with its status
+                    // rather than acted on again.
+                    info!(command = %id, "the server repeated the last restart; nothing restarts");
+                    if last.status != CommandStatuses::Unset as i32 {
+                        self.protocol.set_command_status(last.clone());
+                        handled.send_report = true;
+                    }
+                } else {
+                    info!(command = %id, "the server commanded a restart");
+                    self.pending_restart = true;
+                    self.last_command = Some(CommandStatus {
+                        command_id: command.command_id.clone(),
+                        r#type: command.r#type,
+                        status: CommandStatuses::Unset as i32,
+                        error_message: String::new(),
+                    });
+                }
             } else {
                 // Restart is the only command the Baseline defines; and the self-Agent never
                 // declares AcceptsRestartCommand, so a command toward it is a Server error.
-                warn!(r#type = command, "ignoring an unsupported command");
+                warn!(r#type = command.r#type, "ignoring an unsupported command");
             }
             return handled;
         }
@@ -1629,6 +1702,7 @@ mod tests {
         let command_with_config = ServerToAgent {
             command: Some(hivevm_opamp::proto::ServerToAgentCommand {
                 r#type: hivevm_opamp::proto::CommandType::Restart as i32,
+                ..Default::default()
             }),
             remote_config: Some(remote_config(b"x: 1\n", b"sneaky")),
             ..Default::default()
@@ -1649,6 +1723,124 @@ mod tests {
         );
         this.handle(&command_with_config);
         assert!(!this.take_pending_restart());
+    }
+
+    fn restart_with(id: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            command: Some(hivevm_opamp::proto::ServerToAgentCommand {
+                r#type: CommandType::Restart as i32,
+                command_id: id.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The status a report carries, as (identifier, status, error).
+    fn command_reported(report: &AgentToServer) -> Option<(Vec<u8>, CommandStatuses, String)> {
+        report.command_status.as_ref().map(|status| {
+            assert_eq!(status.r#type, CommandType::Restart as i32);
+            (
+                status.command_id.clone(),
+                CommandStatuses::try_from(status.status).expect("a status"),
+                status.error_message.clone(),
+            )
+        })
+    }
+
+    /// A Supervisor-backed Agent declares that it reports command status and reports a restart's:
+    /// `EXECUTING` once handed over, `COMPLETED` once, or `FAILED` with the reason. A repeat of the
+    /// identifier it handled last restarts nothing and is answered with its status; a restart
+    /// without an identifier restarts each time. The self-Agent declares and reports nothing.
+    /// Verifies: API-protocol-checked-by-two-oracles
+    #[test]
+    fn a_restart_is_reported_executing_then_completed_and_a_repeat_restarts_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().join("supervised")).expect("storage");
+        let mut agent = AgentState::supervised(
+            "s".to_string(),
+            "s".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        let first = agent.next_report();
+        assert_ne!(
+            first.capabilities & AgentCapabilities::ReportsCommandStatus as u64,
+            0
+        );
+        assert!(command_reported(&first).is_none(), "nothing commanded yet");
+
+        agent.handle(&restart_with(b"one"));
+        assert!(agent.take_pending_restart());
+        agent.restart_handed(Ok(()));
+        let executing = (b"one".to_vec(), CommandStatuses::Executing, String::new());
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some(executing.clone())
+        );
+
+        // The identifier again while it executes: its status, and no second restart.
+        let handled = agent.handle(&restart_with(b"one"));
+        assert!(handled.send_report);
+        assert!(!agent.take_pending_restart());
+        assert_eq!(command_reported(&agent.next_report()), Some(executing));
+
+        assert!(agent.restart_answered(Ok(())));
+        let completed = (b"one".to_vec(), CommandStatuses::Completed, String::new());
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some(completed.clone())
+        );
+        assert!(!agent.restart_answered(Ok(())), "completed once");
+        assert!(command_reported(&agent.next_report()).is_none());
+        agent.handle(&restart_with(b"one"));
+        assert!(!agent.take_pending_restart());
+        assert_eq!(command_reported(&agent.next_report()), Some(completed));
+
+        // A start that fails.
+        agent.handle(&restart_with(b"two"));
+        assert!(agent.take_pending_restart());
+        agent.restart_handed(Ok(()));
+        assert!(agent.restart_answered(Err("cannot start s: gone".to_string())));
+        agent.next_report();
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            None,
+            "reported once it changed"
+        );
+        agent.handle(&restart_with(b"two"));
+        assert_eq!(
+            command_reported(&agent.next_report()),
+            Some((
+                b"two".to_vec(),
+                CommandStatuses::Failed,
+                "cannot start s: gone".to_string()
+            ))
+        );
+
+        // Without an identifier: each one restarts, and its statuses carry none.
+        for _ in 0..2 {
+            agent.handle(&restart_with(b""));
+            assert!(agent.take_pending_restart());
+            agent.restart_handed(Err("the supervisor is not accepting commands".to_string()));
+            assert_eq!(
+                command_reported(&agent.next_report()),
+                Some((
+                    Vec::new(),
+                    CommandStatuses::Failed,
+                    "the supervisor is not accepting commands".to_string()
+                ))
+            );
+        }
+
+        // The self-Agent: nothing declared, nothing restarted, nothing reported.
+        let mut this = make_agent(&dir.path().join("self"));
+        let declared = this.next_report().capabilities;
+        assert_eq!(declared & AgentCapabilities::ReportsCommandStatus as u64, 0);
+        this.handle(&restart_with(b"one"));
+        assert!(!this.take_pending_restart());
+        assert!(!this.restart_answered(Ok(())));
+        assert!(command_reported(&this.next_report()).is_none());
     }
 
     /// CLT-self-update-one-lifecycle: the Client's own Agent takes one named package and refuses everything else. A
@@ -4077,5 +4269,281 @@ mod tests {
             Vec::<String>::new(),
             "a stored configuration"
         );
+    }
+
+    /// An empty set of packages, sent by the Server to say "uninstall" (an offer whose
+    /// aggregate is `aggregate`).
+    fn without_packages(aggregate: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: aggregate.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A Supervisor of `dir` that installed `0.111.0` under the package hash `r1`.
+    fn supervisor_with_a_package(dir: &std::path::Path) -> AgentState {
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir));
+        let mut agent = supervisor_with_marks(&dir.join("otelcol"), &marks);
+        assert!(offered(&mut agent, "0.111.0", b"r1").0);
+        agent.package_applied(b"r1".to_vec(), Ok("0.111.0".to_string()));
+        let _ = agent.next_report();
+        agent
+    }
+
+    /// The one package status of `agent`'s next report, and the aggregate it echoes.
+    fn package_reported(
+        agent: &mut AgentState,
+    ) -> (Option<hivevm_opamp::proto::PackageStatus>, Vec<u8>) {
+        let statuses = agent.next_report().package_statuses.expect("statuses");
+        (
+            statuses.packages.into_values().next(),
+            statuses.server_provided_all_packages_hash,
+        )
+    }
+
+    /// A Supervisor offered a set without its package asks its process adapter to delete it, and
+    /// reports `Uninstalling` with the version and hash it had and nothing offered; once deleted,
+    /// it omits the package, echoes the offered aggregate, and a restart finds nothing installed.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_set_without_its_package_uninstalls_it_and_omits_it_once_deleted() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+
+        let handled = agent.handle(&without_packages(b"agg-2"));
+        assert!(handled.package_removal, "the adapter is asked to delete it");
+        assert!(handled.send_report);
+        let (package, echoed) = package_reported(&mut agent);
+        let package = package.expect("the package it deletes");
+        assert_eq!(package.status, PackageStatusEnum::Uninstalling as i32);
+        assert_eq!(package.agent_has_version, "0.111.0");
+        assert_eq!(package.agent_has_hash, b"r1");
+        assert!(package.server_offered_version.is_empty());
+        assert!(package.server_offered_hash.is_empty());
+        assert!(package.error_message.is_empty());
+        assert_ne!(echoed, b"agg-2", "echoed once the uninstall ends");
+        assert!(
+            !agent.handle(&without_packages(b"agg-2")).package_removal,
+            "the same offer again begins no second uninstall"
+        );
+
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert_eq!(package, None, "the package is omitted");
+        assert_eq!(echoed, b"agg-2");
+        let (package, _) = package_reported(&mut restarted_supervisor(&dir.path().join("otelcol")));
+        assert_eq!(package, None, "nothing installed after a restart");
+    }
+
+    /// A deletion that fails reports `UninstallFailed` with the reason and nothing offered, and
+    /// echoes the aggregate. The failure stands across a restart of the Client, and the same
+    /// offer begins no second uninstall; another uninstall, or a Package offered, ends it.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_failed_uninstall_is_reported_across_a_restart_until_a_package_is_offered() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let failed = |agent: &mut AgentState| {
+            let (package, echoed) = package_reported(agent);
+            let package = package.expect("the package it still has");
+            assert_eq!(package.status, PackageStatusEnum::UninstallFailed as i32);
+            assert_eq!(package.error_message, "data/x: permission denied");
+            assert_eq!(package.agent_has_version, "0.111.0");
+            assert!(package.server_offered_version.is_empty());
+            assert!(package.server_offered_hash.is_empty());
+            assert_eq!(echoed, b"agg-2");
+        };
+        failed(&mut agent);
+
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        failed(&mut agent);
+        assert!(
+            !agent.handle(&without_packages(b"agg-2")).package_removal,
+            "the offer it failed begins no second uninstall"
+        );
+        assert!(
+            agent.handle(&without_packages(b"agg-3")).package_removal,
+            "another uninstall begins"
+        );
+        let (package, _) = package_reported(&mut agent);
+        assert_eq!(
+            package.expect("deleting").status,
+            PackageStatusEnum::Uninstalling as i32
+        );
+        agent.package_removed(Err("still busy".to_string()));
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"r2", b"agg-4")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "a Package is offered");
+        let (package, _) = package_reported(&mut agent);
+        assert_ne!(
+            package.expect("the offered package").status,
+            PackageStatusEnum::UninstallFailed as i32
+        );
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert_ne!(
+            package.expect("the installed package").status,
+            PackageStatusEnum::UninstallFailed as i32,
+            "the record of the failure is gone"
+        );
+    }
+
+    /// An uninstalled Supervisor installs the package again when it is offered, and still
+    /// refuses a version below the type's high-water mark (PKG-uninstall-on-explicit-removal §14).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn an_uninstalled_supervisor_installs_again_above_its_high_water_mark() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Ok(()));
+        let _ = agent.next_report();
+
+        let (downloads, why) = offered(&mut agent, "0.110.0", b"r0");
+        assert!(!downloads, "a version below the mark is refused");
+        assert!(why.contains("0.110.0"), "{why}");
+        let (downloads, why) = offered(&mut agent, "0.111.0", b"r1");
+        assert!(downloads, "the package installs again: {why}");
+    }
+
+    /// A set without the package offered while its first install is on its way uninstalls it
+    /// too: the download installs nothing, an install the process adapter finished first ends
+    /// with the uninstall, and only the deletion echoes the aggregate
+    /// (PKG-uninstall-on-explicit-removal §12).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_removal_offered_during_the_first_install_uninstalls_it() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
+        let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"r1", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some());
+        let _ = agent.next_report();
+
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        assert!(!agent.awaits_package(), "the download installs nothing");
+        let (package, echoed) = package_reported(&mut agent);
+        assert_eq!(
+            package.expect("uninstalling").status,
+            PackageStatusEnum::Uninstalling as i32
+        );
+        assert_ne!(echoed, b"agg-2", "nothing is echoed before the deletion");
+
+        agent.package_applied(b"r1".to_vec(), Ok("0.111.0".to_string()));
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert!(package.is_none(), "the package is omitted: {package:?}");
+        assert_eq!(echoed, b"agg-2");
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert!(
+            package.is_none(),
+            "nothing is recorded installed: {package:?}"
+        );
+    }
+
+    /// A Package offered again while the uninstall runs ends it: the outcome of the deletion,
+    /// failed or not, reports nothing of its own, and the offer installs as it would
+    /// (PKG-put-back-ends-pinned-removal).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_package_offered_again_during_the_uninstall_installs_and_ends_it() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"r2", b"agg-3")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "the offer is fetched");
+        let (package, _) = package_reported(&mut agent);
+        let package = package.expect("the offered package");
+        assert_ne!(package.status, PackageStatusEnum::Uninstalling as i32);
+        assert_eq!(package.server_offered_version, "0.112.0");
+
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let (package, _) = package_reported(&mut agent);
+        let package = package.expect("the offered package");
+        assert_ne!(package.status, PackageStatusEnum::UninstallFailed as i32);
+        assert_eq!(package.server_offered_version, "0.112.0");
+
+        agent.package_downloaded();
+        agent.package_applied(b"r2".to_vec(), Ok("0.112.0".to_string()));
+        let (package, echoed) = package_reported(&mut agent);
+        let package = package.expect("the installed package");
+        assert_eq!(package.status, PackageStatusEnum::Installed as i32);
+        assert_eq!(package.agent_has_version, "0.112.0");
+        assert_eq!(echoed, b"agg-3");
+    }
+
+    /// A failed uninstall a reap at the next start deletes after all ends: the package is
+    /// omitted, and stays so across a further restart (PKG-uninstall-on-explicit-removal §13).
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn a_reap_that_deletes_a_failed_uninstall_ends_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_package(dir.path());
+        assert!(agent.handle(&without_packages(b"agg-2")).package_removal);
+        agent.package_removed(Err("data/x: permission denied".to_string()));
+        let _ = package_reported(&mut agent);
+
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        agent.package_removed(Ok(()));
+        let (package, echoed) = package_reported(&mut agent);
+        assert!(package.is_none(), "the package is omitted: {package:?}");
+        assert_eq!(echoed, b"agg-2");
+        let mut agent = restarted_supervisor(&dir.path().join("otelcol"));
+        let (package, _) = package_reported(&mut agent);
+        assert!(package.is_none(), "and stays omitted: {package:?}");
+    }
+
+    /// The Client's own Agent, and a Supervisor with nothing installed, take a set without the
+    /// package as nothing to do: they echo its aggregate, and the Client's own Agent keeps
+    /// reporting the version it runs.
+    /// Verifies: PKG-uninstall-on-explicit-removal
+    #[test]
+    fn the_client_agent_and_a_supervisor_with_nothing_installed_only_echo_an_empty_set() {
+        use hivevm_opamp::proto::PackageStatusEnum;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut client = AgentState::new(
+            "opamp-fleet-client".to_string(),
+            Storage::new(dir.path().join("client")).expect("storage"),
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
+        client.accept_packages_named(CLIENT_AGENT_TYPE.to_string());
+        let _ = client.next_report();
+        assert!(!client.handle(&without_packages(b"agg-2")).package_removal);
+        let (package, echoed) = package_reported(&mut client);
+        let package = package.expect("its own package");
+        assert_eq!(package.status, PackageStatusEnum::Installed as i32);
+        assert!(!package.agent_has_version.is_empty(), "the version it runs");
+        assert_eq!(echoed, b"agg-2");
+
+        let marks: std::sync::Arc<dyn HighWaterMarks> =
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
+        let mut supervisor = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
+        assert!(
+            !supervisor
+                .handle(&without_packages(b"agg-2"))
+                .package_removal
+        );
+        assert_eq!(package_reported(&mut supervisor), (None, b"agg-2".to_vec()));
     }
 }
