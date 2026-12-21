@@ -6,7 +6,7 @@
 //! identifier is not that one's changes nothing. `Queued` and `Sent` are the Server's own; the
 //! rest are what the Agent reported. Nothing is sent again whose status did not arrive.
 
-use hivevm_opamp::proto::{CommandStatus, CommandStatuses, CommandType};
+use hivevm_opamp::proto::{CommandStatus, CommandStatuses};
 
 /// What the command asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,14 +28,6 @@ impl CommandKind {
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         (name == "restart").then_some(CommandKind::Restart)
-    }
-
-    /// The protocol's type of this kind.
-    #[must_use]
-    pub fn wire(self) -> CommandType {
-        match self {
-            CommandKind::Restart => CommandType::Restart,
-        }
     }
 }
 
@@ -165,6 +157,7 @@ impl LastCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hivevm_opamp::proto::CommandType;
 
     fn status(command: &LastCommand, state: CommandStatuses, error: &str) -> CommandStatus {
         CommandStatus {
@@ -200,6 +193,16 @@ mod tests {
             "an ended command stays as it ended"
         );
         assert!(!command.take_up(&status(&command, CommandStatuses::Unset, ""), 6));
+
+        let mut refused = LastCommand::queued(CommandKind::Restart, 1);
+        assert!(refused.take_up(
+            &status(&refused, CommandStatuses::Unsupported, "no restart here"),
+            7
+        ));
+        assert_eq!(
+            (refused.state, refused.error.as_str(), refused.at_ms),
+            (CommandState::Unsupported, "no restart here", 7)
+        );
     }
 
     #[test]
