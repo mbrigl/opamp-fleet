@@ -122,7 +122,8 @@ fn a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_t
 
 /// On PostgreSQL a Package put back into a channel ends the removal a press pinned through it at
 /// once, in the store and in what the instance that put it back holds of its Agents, which hears
-/// no announcement of its own: no host deletes what the operator put back, whichever release
+/// no announcement of its own, and in what an instance holds once a release before put it back
+/// and announced the Deployment: no host deletes what the operator put back, whichever release
 /// presses next.
 /// Verifies: PKG-uninstall-on-explicit-removal
 #[test]
@@ -196,4 +197,28 @@ fn a_package_put_back_ends_the_pinned_removal_on_the_instance_that_holds_the_age
         stored.deployment, "early",
         "the rest of the assignment kept"
     );
+
+    // Pinned again, and put back by a release before, which names no removal and announces only
+    // the Deployment: the trigger ends it in the store, and the notice has the instance that holds
+    // the Agent read it again.
+    a.uninstall_deployment_package("early", "otelcol")
+        .expect("uninstall again");
+    assert_eq!(a.rollout_deployment("early").expect("press"), 1);
+    assert_eq!(removal(), Some("otelcol".to_string()), "pinned again");
+    test.sql(
+        "INSERT INTO deployment_packages (deployment, agent_type, version) \
+         VALUES ('early', 'otelcol', '1.0.0')",
+    );
+    a.reload_catalogue(false, true, false).expect("read again");
+    crate::instance::take_up_held_for(
+        &a,
+        &[crate::stores::postgres::Heard::Notified(
+            crate::stores::postgres::Notice::new(
+                fleet_server::domain::changed::Changed::Deployment,
+                "early",
+            ),
+        )],
+    )
+    .expect("taken up");
+    assert_eq!(removal(), None, "held, after a release before put it back");
 }

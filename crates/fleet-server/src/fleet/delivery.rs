@@ -227,7 +227,7 @@ impl AppState {
     ///
     /// A shared store ends them in the act's own transaction and announces each to the instance
     /// that holds its Agent; this instance, which never hears its own announcement, reads those it
-    /// holds again. Elsewhere they end first, under the fleet lock a press takes, and only once the
+    /// holds again once the put committed, when no press can pin them any more. Elsewhere they end first, under the fleet lock a press takes, and only once the
     /// channel takes the change: a put that fails after them leaves the mark, which the next press
     /// pins again, and never a removal without its mark.
     pub fn put_deployment_package(
@@ -238,18 +238,10 @@ impl AppState {
     ) -> Result<Deployment, DeploymentError> {
         let store = self.deployment_store().ok_or(DeploymentError::NotFound)?;
         if self.agent_store.is_shared() {
-            let held: HashSet<InstanceUid> = self
-                .fleet
-                .lock()
-                .expect("fleet lock")
-                .iter()
-                .filter(|(_, record)| pins_removal(record, name, &id.agent_type))
-                .map(|(uid, _)| *uid)
-                .collect();
             let deployment = store.put_package(name, id, replace)?;
-            if let Err(e) = self.take_up_agents(&held) {
+            if let Err(e) = self.take_up_ended_removals() {
                 warn!(deployment = %name, error = %e,
-                    "the removals the Package ended are read again at the next notice");
+                    "the removals the Package ended stay offered until the Agents are read again");
             }
             return Ok(deployment);
         }
@@ -266,6 +258,41 @@ impl AppState {
         self.end_pinned_removals(&mut fleet, name, &id.agent_type)
             .map_err(DeploymentError::Storage)?;
         store.put_package(name, id, replace)
+    }
+
+    /// Reads again each Agent this instance holds whose assignment pins a removal its channel no
+    /// longer marks (PKG-uninstall-on-explicit-removal §7): on a shared store a Package put back,
+    /// through this instance or another of any release, ended it in the store, and what is held
+    /// follows. Called after this instance's own put-back and after the Deployments are read
+    /// again on another instance's notice.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read; what is held is then kept.
+    pub fn take_up_ended_removals(&self) -> Result<(), String> {
+        let Some(store) = self.deployment_store() else {
+            return Ok(());
+        };
+        let deployments = store.snapshot();
+        let ended: HashSet<InstanceUid> = self
+            .fleet
+            .lock()
+            .expect("fleet lock")
+            .iter()
+            .filter(|(_, record)| {
+                record.assignment.as_ref().is_some_and(|assignment| {
+                    assignment.removal.as_ref().is_some_and(|agent_type| {
+                        !deployments
+                            .get(&assignment.deployment)
+                            .is_some_and(|deployment| deployment.removals.contains(agent_type))
+                    })
+                })
+            })
+            .map(|(uid, _)| *uid)
+            .collect();
+        if ended.is_empty() {
+            return Ok(());
+        }
+        self.take_up_agents(&ended)
     }
 
     /// Ends the removals of `agent_type` the assignments pin through the channel `name`, and leaves

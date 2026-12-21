@@ -637,6 +637,12 @@ fn take_up_held(state: &AppState, due: &Due) -> Result<(), String> {
     if let Some(uids) = due.agents.named() {
         state.take_up_agents(uids)?;
     }
+    // A Package put back through another instance ended the removals pinned through its
+    // Deployment in the store, and a release before this one announces no Agent of them
+    // (PKG-uninstall-on-explicit-removal §7).
+    if due.deployments {
+        state.take_up_ended_removals()?;
+    }
     state.place_hosts_again(&due.hosts);
     if let Some(uids) = due.holders.named() {
         state.release_taken(uids)?;
