@@ -2364,6 +2364,7 @@ mod tests {
 
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
     /// Verifies: SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-status-ends-put-back-restart
     #[test]
     fn the_agent_port_contract_holds_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2381,6 +2382,7 @@ mod tests {
 
     /// Verifies: SRV-state-stores-contract-pair, API-lists-paged-by-cursor
     /// Verifies: SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-status-ends-put-back-restart
     #[test]
     fn the_agent_port_contract_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {

@@ -84,12 +84,13 @@ carries a date once its tag exists.
   ([SEC-audit-records-chained §8](docs/adr/SEC-audit-records-chained.md)). Beside a running Server
   it could, in rare cases, read the last line half written, or miss a file a rotation deleted as it
   read, and say that a whole chain breaks. **What to do:** nothing.
-- **A restart the Agent received is not delivered twice**
-  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)). Where the
-  Server saw the send of a restart fail and queued it again, an Agent that did receive it restarted
-  a second time on its next exchange. A status the Agent reports under the restart's identifier,
-  `EXECUTING`, `COMPLETED`, `FAILED` or `UNSUPPORTED`, now clears the restart queued again, in the
-  store too, and a retry kept for it; a request made since stays queued. **What to do:** nothing.
+- **A restart the Agent reported is not sent again**
+  ([SRV-status-ends-put-back-restart](docs/adr/SRV-status-ends-put-back-restart.md)). Where the
+  Server saw the send of a restart fail and queued it again, it sent the restart once more even
+  after the Agent had reported it `EXECUTING` or `COMPLETED`, and showed it queued; a Client
+  restarted in between restarted the process a second time. A status the Agent reports under the
+  restart's identifier now ends the restart queued again, in the store too, and a retry kept for
+  it; a request made since stays queued. **What to do:** nothing.
 
 ## [0.8.15] - 2026-12-20
 

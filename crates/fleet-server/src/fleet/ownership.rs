@@ -1625,6 +1625,7 @@ mod tests {
     }
 
     /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-status-ends-put-back-restart
     #[test]
     fn a_status_of_a_put_back_restart_clears_it_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -51,6 +51,7 @@ fn a_restart_request_the_store_refuses_queues_nothing_on_postgres() {
 }
 
 /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-status-ends-put-back-restart
 #[test]
 fn a_status_of_a_put_back_restart_clears_it_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
