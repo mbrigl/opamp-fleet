@@ -7430,6 +7430,9 @@ impl fleet_server::domain::agent_store::AgentStore for HeldWrite {
     ) -> Result<bool, String> {
         self.inner.queue_restart(uid, command)
     }
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        self.inner.clear_restart_of(uid, command_id)
+    }
     fn update_command(
         &self,
         uid: &InstanceUid,

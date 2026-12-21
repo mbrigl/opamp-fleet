@@ -133,6 +133,15 @@ impl LastCommand {
             .unwrap_or_default()
     }
 
+    /// Whether `status` is one the Agent reported of this command, by its identifier: whatever it
+    /// moves, it tells that the Agent received the command. `UNSET` names no state, and tells
+    /// nothing.
+    #[must_use]
+    pub fn is_named_by(&self, status: &CommandStatus) -> bool {
+        let id = self.wire_id();
+        !id.is_empty() && status.command_id == id && CommandState::reported(status.status).is_some()
+    }
+
     /// Takes up a status the Agent reported at `now_ms`. Answers whether it moved the command: a
     /// status of another command, one that names no state, or one of a command that has ended
     /// moves nothing.

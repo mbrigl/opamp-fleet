@@ -609,6 +609,16 @@ pub trait AgentStore: Send + Sync {
     /// Returns an error when the record cannot be written; nothing is then written.
     fn queue_restart(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
 
+    /// Clears the queued restart of one record only while its last command is the one of
+    /// `command_id`: what a status the Agent reported of that command does, since it tells the
+    /// Agent received it, so a restart put back after a send seen to fail is not delivered twice.
+    /// A request made meanwhile, through this Server or another, carries another identifier and
+    /// stays queued. It writes nothing else and announces nothing. Answers whether it cleared one.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written.
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String>;
+
     /// Writes where `command` stands, only while the record's last command is the one of its
     /// identifier and has not ended: a status taken up of a command that another Server replaced
     /// meanwhile, or ended, writes nothing, so its end is written, and audited, once. It writes

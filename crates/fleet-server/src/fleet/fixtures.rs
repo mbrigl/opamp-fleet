@@ -592,6 +592,9 @@ impl AgentStore for Hooked {
         }
         self.inner.queue_restart(uid, command)
     }
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        self.inner.clear_restart_of(uid, command_id)
+    }
     fn update_command(
         &self,
         uid: &InstanceUid,
@@ -1305,6 +1308,91 @@ pub fn a_restart_request_the_store_refuses_queues_nothing(
     let record = stored.get(&uid).expect("get").expect("stored");
     assert!(record.restart_pending, "queued");
     assert_eq!(record.last_command.map(|command| command.id), Some(id));
+}
+
+/// A restart whose send was seen to fail, put back, then reported on by the Agent under its
+/// identifier with each status in turn, a fresh Agent for each: the Agent did receive it, so the
+/// report clears the pending restart, in the store and in memory, and the restart is not sent
+/// again. A put-back the store refused and kept for retry is dropped by such a report, so no
+/// retry queues it again. A status of another identifier changes nothing: the put-back restart
+/// is sent next. Run on each store.
+pub fn a_status_of_a_put_back_restart_clears_it(
+    state: &AppState,
+    failing: &std::sync::atomic::AtomicBool,
+    stored: &dyn AgentStore,
+) {
+    use hivevm_opamp::proto::{CommandStatus, CommandStatuses, CommandType};
+    let status = |id: &str, state: CommandStatuses| CommandStatus {
+        command_id: uuid::Uuid::parse_str(id).expect("uuid").as_bytes().to_vec(),
+        r#type: CommandType::Restart as i32,
+        status: state as i32,
+        error_message: String::new(),
+    };
+    let reporting = |uid: &InstanceUid, sequence_num, status: CommandStatus| {
+        let mut msg = restartable(uid, sequence_num);
+        msg.command_status = Some(status);
+        state.process(msg, Transport::WebSocket, Some(1)).reply
+    };
+    let pending = |uid: &InstanceUid| {
+        (
+            queued(stored, uid),
+            in_memory(state, uid, |record| record.restart_pending),
+        )
+    };
+    for (byte, reported) in [
+        (0x40, CommandStatuses::Executing),
+        (0x41, CommandStatuses::Completed),
+        (0x42, CommandStatuses::Failed),
+        (0x43, CommandStatuses::Unsupported),
+    ] {
+        let uid = InstanceUid([byte; 16]);
+        state.process(restartable(&uid, 1), Transport::WebSocket, Some(1));
+        let Ok(id) = state.request_restart(&uid) else {
+            panic!("queued")
+        };
+        let command = state.restart_command_for(&uid, 1).expect("sent");
+        state.unsent(&command);
+        assert_eq!(pending(&uid), (Some(true), Some(true)), "put back");
+
+        let reply = reporting(&uid, 2, status(&id, reported));
+        assert!(reply.command.is_none(), "{reported:?}: not sent again");
+        assert_eq!(pending(&uid), (Some(false), Some(false)), "{reported:?}");
+        assert!(
+            state.restart_command_for(&uid, 1).is_none(),
+            "{reported:?}: not sent again"
+        );
+    }
+
+    let kept = InstanceUid([0x44; 16]);
+    kept_put_back(state, failing, &kept);
+    let id = in_memory(state, &kept, |record| record.last_command.clone())
+        .flatten()
+        .expect("a command")
+        .id;
+    assert!(kept_restarts(state).contains(&kept), "kept for retry");
+    reporting(&kept, 2, status(&id, CommandStatuses::Executing));
+    assert!(!kept_restarts(state).contains(&kept), "dropped");
+    assert_eq!(state.retry_restarts(), 0, "nothing is kept");
+    assert_eq!(
+        pending(&kept),
+        (Some(false), Some(false)),
+        "not queued again"
+    );
+
+    let other = InstanceUid([0x45; 16]);
+    state.process(restartable(&other, 1), Transport::WebSocket, Some(1));
+    assert!(state.request_restart(&other).is_ok(), "queued");
+    let command = state.restart_command_for(&other, 1).expect("sent");
+    state.unsent(&command);
+    let elsewhere = crate::domain::commands::LastCommand::queued(
+        crate::domain::commands::CommandKind::Restart,
+        1,
+    );
+    let reply = reporting(&other, 2, status(&elsewhere.id, CommandStatuses::Completed));
+    assert!(
+        reply.command.is_some(),
+        "another identifier's status leaves the put-back restart to be sent"
+    );
 }
 
 /// A restart taken whose send failed and whose put-back the store refused: kept for retry.

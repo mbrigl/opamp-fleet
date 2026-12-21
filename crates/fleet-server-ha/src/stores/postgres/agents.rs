@@ -702,6 +702,25 @@ impl AgentStore for PgAgentStore {
         })
     }
 
+    /// Clears the column of the queued restart in one statement, only where the stored command has
+    /// the identifier.
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        let key = uid.to_string();
+        let id = command_id.to_string();
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            Ok(client
+                .execute(
+                    "UPDATE agents SET restart_pending = FALSE \
+                     WHERE instance_uid = $1 AND restart_pending AND last_command->>'id' = $2",
+                    &[&key, &id],
+                )
+                .await
+                .map_err(sql)?
+                > 0)
+        })
+    }
+
     /// Writes the column of the last command in one statement, only where the stored command has
     /// the same identifier.
     fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
@@ -2242,8 +2261,9 @@ mod tests {
     /// The last command on either store (opamp-spec v0.21.0): a record stored before it had one
     /// reads with none; a request makes it the last command whatever held the place, and queues
     /// the restart with it, in the one call; a status writes only while the stored command is the
-    /// one of its identifier; and neither touches what else the record holds. Neither writes a
-    /// record that is not there.
+    /// one of its identifier; a clear of the restart only while the stored command is the one it
+    /// names; and none touches what else the record holds. None writes a record that is not
+    /// there.
     fn command_contract(store: &dyn AgentStore) {
         use fleet_server::domain::commands::{CommandKind, CommandState, LastCommand};
         let uid = InstanceUid::default();
@@ -2274,7 +2294,7 @@ mod tests {
         let stale = LastCommand {
             state: CommandState::Completed,
             at_ms: 3_000,
-            ..first
+            ..first.clone()
         };
         assert_eq!(
             store.update_command(&uid, &stale),
@@ -2311,7 +2331,32 @@ mod tests {
             "nothing else moved"
         );
 
+        assert_eq!(
+            store.clear_restart_of(&uid, &first.id),
+            Ok(false),
+            "another identifier's clear leaves the restart queued"
+        );
+        assert!(
+            store
+                .get(&uid)
+                .expect("get")
+                .expect("record")
+                .restart_pending
+        );
+        assert_eq!(store.clear_restart_of(&uid, &second.id), Ok(true));
+        let cleared = store.get(&uid).expect("get").expect("record");
+        assert!(!cleared.restart_pending, "cleared");
+        assert!(
+            PersistedAgent {
+                last_command: None,
+                ..cleared
+            } == before,
+            "nothing else moved"
+        );
+        assert_eq!(store.clear_restart_of(&uid, &second.id), Ok(false), "once");
+
         let absent = InstanceUid::default();
+        assert_eq!(store.clear_restart_of(&absent, &second.id), Ok(false));
         assert_eq!(store.queue_restart(&absent, &second), Ok(false));
         assert_eq!(store.update_command(&absent, &second), Ok(false));
         assert_eq!(store.get(&absent).expect("get"), None);

@@ -370,6 +370,22 @@ impl AgentStore for FsAgentStore {
         Ok(true)
     }
 
+    fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+        let Some(mut record) = self.read(uid)? else {
+            return Ok(false);
+        };
+        let named = record
+            .last_command
+            .as_ref()
+            .is_some_and(|stored| stored.id == command_id);
+        if !named || !record.restart_pending {
+            return Ok(false);
+        }
+        record.restart_pending = false;
+        self.put(uid, &record)?;
+        Ok(true)
+    }
+
     fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String> {
         let Some(mut record) = self.read(uid)? else {
             return Ok(false);

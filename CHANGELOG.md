@@ -94,6 +94,12 @@ carries a date once its tag exists.
   an install the Client's stop cut short had left its staged program in the Supervisor's `program`
   directory, the failure stayed reported until the next offer, though nothing of the package was
   left. **What to do:** nothing.
+- **A restart the Agent received is not delivered twice**
+  ([SRV-peer-is-host-or-certificate §8](docs/adr/SRV-peer-is-host-or-certificate.md)). Where the
+  Server saw the send of a restart fail and queued it again, an Agent that did receive it restarted
+  a second time on its next exchange. A status the Agent reports under the restart's identifier,
+  `EXECUTING`, `COMPLETED`, `FAILED` or `UNSUPPORTED`, now clears the restart queued again, in the
+  store too, and a retry kept for it; a request made since stays queued. **What to do:** nothing.
 
 ## [0.8.15] - 2026-12-20
 

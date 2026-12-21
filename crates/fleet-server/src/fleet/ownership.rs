@@ -1624,6 +1624,14 @@ mod tests {
         a_restart_request_the_store_refuses_queues_nothing(&state, &failing, &stored);
     }
 
+    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+    #[test]
+    fn a_status_of_a_put_back_restart_clears_it_on_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, failing, stored) = with_failing_restarts(dir.path());
+        a_status_of_a_put_back_restart_clears_it(&state, &failing, &stored);
+    }
+
     /// A kept put-back is one restart with a request made meanwhile, and with a delivery of a
     /// restart another instance queued meanwhile: once that one is delivered, retrying queues no
     /// second.
@@ -2086,6 +2094,9 @@ mod tests {
             command: &crate::domain::commands::LastCommand,
         ) -> Result<bool, String> {
             self.inner.queue_restart(uid, command)
+        }
+        fn clear_restart_of(&self, uid: &InstanceUid, command_id: &str) -> Result<bool, String> {
+            self.inner.clear_restart_of(uid, command_id)
         }
         fn update_command(
             &self,

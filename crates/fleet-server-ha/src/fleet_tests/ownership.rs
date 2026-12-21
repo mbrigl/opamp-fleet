@@ -50,6 +50,23 @@ fn a_restart_request_the_store_refuses_queues_nothing_on_postgres() {
     a_restart_request_the_store_refuses_queues_nothing(&state, &failing, &stored);
 }
 
+/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+#[test]
+fn a_status_of_a_put_back_restart_clears_it_on_postgres() {
+    let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
+        return;
+    };
+    let database = test.open();
+    let hooked = Hooked::new(Box::new(crate::stores::postgres::PgAgentStore::new(
+        database.clone(),
+    )));
+    let failing = hooked.failing_restarts.clone();
+    let state = on_postgres(&database, Box::new(hooked));
+    state.serve_under(tokio::sync::watch::channel(Some(LEASE_A.to_string())).1);
+    let stored = crate::stores::postgres::PgAgentStore::new(database.clone());
+    a_status_of_a_put_back_restart_clears_it(&state, &failing, &stored);
+}
+
 /// On PostgreSQL the announcement of a request through another instance is what drops a
 /// put-back kept here: once it is taken up, the request's delivery there leaves nothing for a
 /// retry here to restart again.
