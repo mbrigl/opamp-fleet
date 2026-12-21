@@ -706,7 +706,8 @@ impl AgentStore for PgAgentStore {
             Ok(client
                 .execute(
                     "UPDATE agents SET last_command = $2 \
-                     WHERE instance_uid = $1 AND last_command->>'id' = $3",
+                     WHERE instance_uid = $1 AND last_command->>'id' = $3 \
+                     AND last_command->>'state' NOT IN ('completed', 'failed', 'unsupported')",
                     &[&key, &value, &id],
                 )
                 .await
@@ -1392,7 +1393,7 @@ async fn read_assignments(
 }
 
 /// The columns a report decides (SRV-fleet-record-agents-hosts §2): every
-/// column but the key, the labels, `restart_pending` and the assignment's.
+/// column but the key, the labels, `restart_pending`, `last_command` and the assignment's.
 const REPORTED: [&str; 12] = [
     "sequence_num",
     "capabilities",
@@ -2237,6 +2238,17 @@ mod tests {
             ..second.clone()
         };
         assert_eq!(store.update_command(&uid, &failed), Ok(true));
+        let again = LastCommand {
+            state: CommandState::Completed,
+            error: String::new(),
+            at_ms: 5_000,
+            ..second.clone()
+        };
+        assert_eq!(
+            store.update_command(&uid, &again),
+            Ok(false),
+            "an ended command is not moved"
+        );
         let stored = store.get(&uid).expect("get").expect("record");
         assert_eq!(stored.last_command, Some(failed));
         assert!(

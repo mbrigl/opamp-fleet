@@ -366,11 +366,10 @@ impl AgentStore for FsAgentStore {
         let Some(mut record) = self.read(uid)? else {
             return Ok(false);
         };
-        if record
+        if !record
             .last_command
             .as_ref()
-            .map(|stored| stored.id.as_str())
-            != Some(&command.id)
+            .is_some_and(|stored| stored.id == command.id && !stored.state.is_terminal())
         {
             return Ok(false);
         }

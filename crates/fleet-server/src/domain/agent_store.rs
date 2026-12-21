@@ -84,8 +84,8 @@ pub struct PersistedAgent {
     /// the Gateway's behind one; `None` without `[client_ca]`. It grants nothing.
     pub host: Option<String>,
     /// The last command an operator gave this Agent and where it stands (opamp-spec v0.21.0).
-    /// Written only by [`AgentStore::queue_command`] and [`AgentStore::update_command`], like
-    /// `restart_pending` by its own act; `None` — no command since it was recorded.
+    /// Written by [`AgentStore::queue_command`] and [`AgentStore::update_command`]; on a store
+    /// other Servers share, never by `put`. `None` — no command since it was recorded.
     pub last_command: Option<crate::domain::commands::LastCommand>,
 }
 
@@ -606,8 +606,9 @@ pub trait AgentStore: Send + Sync {
     fn queue_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
 
     /// Writes where `command` stands, only while the record's last command is the one of its
-    /// identifier: a status taken up of a command that another Server replaced meanwhile writes
-    /// nothing. It writes nothing else. Answers whether it wrote.
+    /// identifier and has not ended: a status taken up of a command that another Server replaced
+    /// meanwhile, or ended, writes nothing, so its end is written, and audited, once. It writes
+    /// nothing else. Answers whether it wrote.
     ///
     /// # Errors
     /// Returns an error when the record cannot be written.
