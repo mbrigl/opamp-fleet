@@ -79,11 +79,11 @@ Client cannot tell such a value from a deliberate one, and a host that stays awa
 fleet. Clause 4 therefore caps a named wait, so a Client comes back within a bounded time.
 
 A Server instance opens the Agent plane, the Operator plane or both, as its `planes` key names
-([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). The listeners
+([SRV-instances-share-one-database](SRV-instances-share-one-database.md)). The listeners
 (clause 20), the one place that builds them (clause 21), the drain (clause 23), the two planes of
 clause 13 and the handshake deadline of clause 22 therefore concern the planes the instance opens.
 Every instance still reads and checks the whole configuration, `[tls]` and `[rest.tls]` included
-([SRV-peer-is-host-or-certificate §25](SRV-peer-is-host-or-certificate.md)), so the clauses on
+([SRV-instances-share-one-database §25](SRV-instances-share-one-database.md)), so the clauses on
 them hold on every instance.
 
 **Two transports.** The Baseline defines two transports: *"Server implementations SHOULD accept
@@ -564,10 +564,10 @@ signs two kinds of certificate: as the local client CA it signs every host certi
   a member certificate for any host until the CA is replaced. Nothing in the fleet would tell that
   certificate from a real one.
 - Several Server instances on one PostgreSQL database
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)) each need the CA
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)) each need the CA
   keys. Copying a key file to every instance multiplies the places it can be read from, so an
   instance whose CA key is a file runs alone
-  ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)).
 - A key on a token is made there by `opamp-fleetctl pki token-init` on the Server host and never
   leaves it ([OPS-operator-program-fleetctl §8](OPS-operator-program-fleetctl.md),
   [OPS-operator-program-fleetctl §12](OPS-operator-program-fleetctl.md)).
@@ -831,7 +831,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 20. **The listeners of the planes an instance opens; colliding addresses and a failed bind fail
     at startup.** There is no single-port mode.
     - An instance opens one listener for each plane it opens, and no other
-      ([SRV-peer-is-host-or-certificate §22](SRV-peer-is-host-or-certificate.md)). An instance
+      ([SRV-instances-share-one-database §22](SRV-instances-share-one-database.md)). An instance
       that opens both planes opens two listeners.
     - The Server refuses at load the same port on the same address, or on an address that covers
       every interface (`0.0.0.0:4320` and `127.0.0.1:4320`). Its message names both keys.
@@ -864,7 +864,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 23. **Shutdown is one bounded drain for the planes an instance opens.** Their listeners share one
     `Handle`. A stop closes every listener the instance opens at once. It tells each WebSocket
     session to close at an instant drawn uniformly over `drain_secs`
-    ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). Whatever has
+    ([SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)). Whatever has
     not ended 2 seconds after that window is cut. The Agent-record flush of
     [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md) runs afterwards.
 
@@ -893,7 +893,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - A fleet larger than the default raises the key together with the process's file-descriptor
       limit.
     - Where several instances serve one fleet
-      ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), each
+      ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), each
       connection cap counts the connections of one instance. `max_agents` counts the Agent records
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
@@ -1031,7 +1031,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       are public, so that the Gateway's pool derives the same bounds.
     - `hivevm_opamp_connect::client::ws::run_from` is public. It is `run` with every connection
       opened from a local address the caller names
-      ([SRV-peer-is-host-or-certificate §20](SRV-peer-is-host-or-certificate.md)).
+      ([SRV-instances-share-one-database §20](SRV-instances-share-one-database.md)).
     - Both are additions, not breaks under
       [DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md).
     - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 36
@@ -1474,9 +1474,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - On the filesystem store the one Server holds every session. A revocation reaches them in
       process as it is committed, through the revocation list's subscription.
     - On PostgreSQL a revocation committed on any instance reaches every instance by its
-      notification ([SRV-peer-is-host-or-certificate §9](SRV-peer-is-host-or-certificate.md)).
+      notification ([SRV-instances-share-one-database §9](SRV-instances-share-one-database.md)).
       After a missed notification it arrives by the re-read of
-      [SRV-peer-is-host-or-certificate §10](SRV-peer-is-host-or-certificate.md).
+      [SRV-instances-share-one-database §10](SRV-instances-share-one-database.md).
     - Either way the instance checks it against every open session there at once. A session checks
       itself once more as it starts, so a revocation landing during its admission is not missed.
     - The instance closes a session the revocation concerns with WebSocket close code `1008`
@@ -1596,7 +1596,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       [OPS-operator-program-fleetctl §12](OPS-operator-program-fleetctl.md) makes it.
 89. **Instances that share the keys reach the same ones.** A key on the token is no file, so an
     instance whose CA keys are named by their labels need not be alone
-    ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)). Instances
+    ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)). Instances
     that sign with shared keys name the same labels on a token every one of them reaches. That
     token is a network HSM all of them reach, or one that the HSM's own replication keeps
     identical on each host.
@@ -1778,8 +1778,8 @@ are decided with them:
 - how each run is audited, since it holds no lease
   ([SEC-audit-records-chained](SEC-audit-records-chained.md));
 - that a run which writes to the database sends the notification of
-  [SRV-peer-is-host-or-certificate §9](SRV-peer-is-host-or-certificate.md), so that every instance
-  ends the sessions a revocation concerns.
+  [SRV-instances-share-one-database §9](SRV-instances-share-one-database.md), so that every
+  instance ends the sessions a revocation concerns.
 
 End-to-end tests against a real Keycloak are not decided here either. Component tests keep the
 in-process test issuer with its own JWKS. Keycloak would run beside PostgreSQL and the object store
@@ -1916,7 +1916,7 @@ The two planes and their certificates:
   both on `listen::plane` and drain them together. An instance could then not serve one audience
   alone, and the Operator plane could not stay usable while the Agents of a lost Agent-plane
   instance reconnect (G-20). The planes an instance opens are its own
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)).
 - **One certificate for both planes, with no per-listener certificates.** Every browser has to
   trust the fleet's server CA, and the UI cannot present the organization's own certificate.
 - **`[rest.tls]` required whenever `[rest] listen` is beyond the loopback.** It would enforce the
@@ -2234,7 +2234,7 @@ An admitted peer's rate:
 - **A revocation that reaches the sessions of one Server process alone, and a revocation list
   whose `ETag` is that process's own.** It holds while one Server instance holds every session.
   Where several instances serve one fleet
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), a session another
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), a session another
   instance holds would outlive the revocation, and a Gateway that fetches the list from another
   instance would download it again for an unchanged list. Rejected; clauses 80 and 82 reach every
   instance and give the list one version in the database.
@@ -2250,7 +2250,7 @@ An admitted peer's rate:
 - **PKCS#11 required with the PostgreSQL store.** One Server on PostgreSQL keeps its key on one
   host as a Server on files does; the database does not make a key file more exposed. What needs
   shared keys is several instances, and
-  [SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md) makes an instance
+  [SRV-instances-share-one-database §2](SRV-instances-share-one-database.md) makes an instance
   with a CA key file the only one. Rejected.
 - **Encrypted key files with a passphrase from a file.** It protects a backup, but the passphrase
   sits on the same host as the file, and every instance holds both. Rejected.
@@ -2464,7 +2464,7 @@ An admitted peer's rate:
   - `ServerErrorResponse.retry_info`;
   - *Retrying Messages*.
 - The vendored Baseline schema,
-  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto):
+  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto):
   `ServerErrorResponse`, `ServerErrorResponseType`, `RetryInfo`.
 - [RFC 6585 section 4](https://datatracker.ietf.org/doc/html/rfc6585#section-4) (`429`).
 - The code the rate limit builds on:
@@ -3506,7 +3506,7 @@ On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
   `bootstrap_serial` that `GET /api/v1/bootstrap-certificates` lists for it.
   `PendingEnrolment` in the OpenAPI document carries the field (the pending list,
   [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
-- The tests that [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) names
+- The tests that [SRV-instances-share-one-database](SRV-instances-share-one-database.md) names
   verify clauses 80 and 82 across instances.
 
 Tests that carry `Verifies: SEC-admission-bootstrap-ca-optional` verify the CA keys on a token
