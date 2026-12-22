@@ -40,7 +40,7 @@ jobs:
       # The version the advisories job of release.yml gates a tag with and the Dev Container
       # installs, so all read the advisory database alike. scripts/host/github/check-build-hardening.sh fails
       # where they differ.
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-deny@0.20.2
       # The workspace and the fuzz targets, which have a lockfile of their own (fuzz/Cargo.lock).
