@@ -10,11 +10,6 @@ its evidence and the date of the revision that found it.
 
 The deep revision of 2026-12-13 took up each line before it. Open since:
 
-- 2026-12-20, check: `scripts/check-traceability.sh` reads the file of a test only in "`name` in
-  `path`", not in a list that stands under its path. So `SRV-state-stores-contract-pair` still
-  places `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone` in
-  `tests/migrate_cli.rs` of `fleet-server`, which lost it, and the check passes. The hand-offs of
-  tickets 03 to 05 of `ha-server-apart` found others by hand; #333 lists the ADRs.
 - 2026-12-20, checks: a test that needs S3 returns early without a bucket, and nextest counts it as
   passed. A log target in `stateless_instance.rs` that the move had changed was still wrong after
   the last review (fixed in 20c32fa3d), and criteria 3 and 5 of ticket 07 of `ha-server-apart`
