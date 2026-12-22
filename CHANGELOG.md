@@ -15,6 +15,24 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
+## [0.8.17]
+
+### Fixed
+
+- **A Server that fails to start closes its audit record before it exits**
+  ([SEC-audit-records-chained §11](docs/adr/SEC-audit-records-chained.md)). A start that failed
+  after the record began, on a taken port for instance, exited at once. What was queued for the
+  record was lost, and a thread signing on a token could crash the process as it exited. The start
+  now closes the record as a shutdown does, within five seconds, and then exits with code 1 and its
+  reason. **What to do:** nothing.
+- **`supervisor audit verify` beside a running Client no longer reports a break that is none**
+  ([SEC-audit-records-chained §22](docs/adr/SEC-audit-records-chained.md)). The command reads the
+  Client's record without a lock, so a read could meet the last line half written, or a file the
+  Client dropped meanwhile, and report a torn line or "not found" in a record that is whole. A
+  record that breaks, or that lists a file it then cannot read, is now read once more a tenth of a
+  second later, as `server audit-verify` does, and what that read finds is reported. **What to
+  do:** nothing.
+
 ## [0.8.16] - 2026-12-21
 
 ### Added

@@ -13,9 +13,9 @@
 # bucket named too, for a Server on both stores, and runs the whole of fleet-server-ha, where every
 # test that opens the database stands (SRV-ha-server-own-crate §9). FLEET_TEST_SERVER_IMAGE
 # names the Server's image for the test that runs it read-only on both stores; it skips without one,
-# except in a CI run. Skipped is not passed: once a store is named, a test that reports it skipped
-# fails the run. The G-20 tests are the exception: scripts/check-g20.sh runs them, and they skip
-# here even where the stack is named.
+# except in a CI run. Skipped is not passed: once a store is named, a test that records it skipped
+# (scripts/lib/store-skips.sh) fails the run, named. The G-20 tests are the exception:
+# scripts/check-g20.sh runs them, and they skip here even where the stack is named.
 #
 # Usage:
 #     scripts/check-store.sh [--root <dir>] s3|postgres
@@ -34,8 +34,8 @@ set -- "${ARGS[@]}"
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 "$@"
 
 case "${1:-}" in
-  s3) skipped="skipped: no S3 store" named="${FLEET_TEST_S3_ENDPOINT:-}" ;;
-  postgres) skipped="skipped: no PostgreSQL" named="${FLEET_TEST_POSTGRES_HOST:-}" ;;
+  s3) named="${FLEET_TEST_S3_ENDPOINT:-}" ;;
+  postgres) named="${FLEET_TEST_POSTGRES_HOST:-}" ;;
   *) echo "check-store.sh: name s3 or postgres — usage: $usage" >&2; exit 2 ;;
 esac
 if [[ -z "$named" ]]; then
@@ -103,8 +103,11 @@ SOFTHSM_DIR=""
 if [[ "$1" == "postgres" ]]; then
   softhsm_env
 fi
+# shellcheck source-path=SCRIPTDIR source=lib/store-skips.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/store-skips.sh"
+store_skips_file
 log="$(mktemp)"
-trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
+trap 'rm -rf "$log" "$FLEET_TEST_SKIPPED" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 enter_build alone
 if [[ "$1" == "s3" ]]; then
   cargo test -p fleet-server-ha --lib --locked s3:: -- --nocapture 2>&1 | tee "$log"
@@ -114,7 +117,7 @@ else
   # FLEET_TEST_S3_* variables name too, from its image among them. The whole crate, as its tests
   # start `server`, which Cargo builds for them as an example, and a run of one target builds none.
   env -u FLEET_G20_STACK cargo test -p fleet-server-ha --locked -- --nocapture 2>&1 | tee "$log"
-  if grep -q "skipped: no S3 store" "$log"; then
+  if store_skipped "$FLEET_TEST_SKIPPED" s3; then
     echo "the test of a Server on PostgreSQL and S3 was skipped: name a bucket too" >&2
     exit 1
   fi
@@ -127,7 +130,6 @@ fi
 if softhsm_skipped "$log"; then
   exit 1
 fi
-if grep -q "$skipped" "$log"; then
-  echo "a $1 test was skipped although a store is named" >&2
+if store_skipped "$FLEET_TEST_SKIPPED" "$1"; then
   exit 1
 fi

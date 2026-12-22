@@ -242,6 +242,54 @@ adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
 echo "fn five_six_seven_eight() {}" > "$d/tests/c.rs"
 expect pass "a name the text does not join to 'in \`<path>\`' is read in any file" "$d"
 
+# A path, or a run of paths joined by ',' and 'and', then a colon places the names after it in
+# the same list item in one of them; a path linked to its file is read by its link, and a directory
+# holds what lies below it. A name followed by "(`<path>`)" is placed as by "in `<path>`".
+d="$(repo named-test-listed)"
+spec "$d" "**G-1** — it works."
+mkdir -p "$d/src/deep"
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "- [\`c.rs\`](../../tests/c.rs#L1):" \
+  "  \`one_two_three_four\`," \
+  "  \`five_six_seven_eight\`." \
+  "-" \
+  "  \`a_test_in_no_list\` decides it." \
+  "- In \`src/\` and [\`tests/t.rs\`](../../tests/t.rs):" \
+  "  \`a_test_below_the_directory\` and \`a_test_in_the_second_file\`;" \
+  "  \`nine_ten_eleven_twelve\` (\`tests/c.rs\`)." \
+  "- \`tests/t.rs\`: \`a_test_in_the_second_file\`. Beside \`tests/c.rs\` stands" \
+  "  \`a_test_after_another_path\`.")"
+{
+  mark "$(adr_id 1)"; mark G-1
+  printf 'fn %s() {}\n' a_test_in_the_second_file a_test_in_no_list
+} > "$d/tests/t.rs"
+printf 'fn %s() {}\n' one_two_three_four five_six_seven_eight nine_ten_eleven_twelve \
+  a_test_after_another_path > "$d/tests/c.rs"
+echo "fn a_test_below_the_directory() {}" > "$d/src/deep/m.rs"
+expect pass "names listed under the files that define them" "$d"
+
+d="$(repo named-test-listed-elsewhere)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "Review holds the rest." \
+  "- [\`c.rs\`](../../tests/c.rs):" \
+  "  \`one_two_three_four\` and" \
+  "  \`a_test_that_moved_away\`.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn a_test_that_moved_away() {}"; } > "$d/tests/t.rs"
+echo "fn one_two_three_four() {}" > "$d/tests/c.rs"
+expect fail "a name listed under a file that does not define it" "$d" \
+  "docs/adr/$(adr_id 1).md:14: its Enforcement names 'a_test_that_moved_away' in 'tests/c.rs', which does not define it; tests/t.rs does"
+
+d="$(repo named-test-parenthesised-elsewhere)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "Review holds the rest." \
+  "- \`one_two_three_four\` and \`five_six_seven_eight\` (\`tests/c.rs\`) decide it.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn one_two_three_four() {}"; } > "$d/tests/t.rs"
+echo "fn five_six_seven_eight() {}" > "$d/tests/c.rs"
+expect fail "a name placed by (\`<path>\`) in a file that does not define it" "$d" \
+  "[traceability/named-tests:elsewhere] @ one_two_three_four @ tests/c.rs"
+
 d="$(repo named-test-proposed)"
 spec "$d" "**G-1** — it works."
 adr "$d" 0001 "🟡 proposed" "\`a_test_still_to_come\` will decide it."

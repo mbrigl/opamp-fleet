@@ -557,13 +557,69 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
 /// Bound up front, before either plane starts serving, so a busy port is reported as the message
 /// above rather than as a failure out of a running server — and the TLS case gets that too, which
 /// it did not while it bound lazily inside `serve`.
-fn bind(address: SocketAddr, plane: &str) -> std::net::TcpListener {
-    match std::net::TcpListener::bind(address) {
-        Ok(listener) => listener,
-        Err(e) => {
-            eprintln!("cannot bind {plane} on {address}: {e}");
-            std::process::exit(1);
+fn bind(address: SocketAddr, plane: &str) -> Result<std::net::TcpListener, String> {
+    std::net::TcpListener::bind(address)
+        .map_err(|e| format!("cannot bind {plane} on {address}: {e}"))
+}
+
+/// Ends a start that failed after the audit record began, as the shutdown ends the record
+/// ([`close_record`]), and exits with code 1 and `message`. The thread that signs is off the token
+/// before the process exits: a token's module can crash a process that exits while a thread is
+/// still in it (SEC-audit-records-chained).
+async fn fail_started(
+    stores: &mut dyn Stores,
+    leased: bool,
+    audit_log: &crate::stores::audit_log::AuditLog,
+    export: Option<&crate::stores::audit_export::AuditExport>,
+    message: &str,
+) -> ! {
+    eprintln!("{message}");
+    close_record(stores, leased, audit_log, export).await;
+    std::process::exit(1);
+}
+
+/// Ends the audit record, at a shutdown and at a start that failed after it began: what is still
+/// queued is written before the process, and the writer thread with it, ends
+/// (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease released
+/// only once it is, so that a chain left open is closed by the instance that takes over the
+/// lapsed lease (SEC-audit-records-chained §7). The export's count of what it dropped is written
+/// once more before the record closes, and what the record holds then is given its five seconds
+/// to reach the receiver.
+async fn close_record(
+    stores: &mut dyn Stores,
+    leased: bool,
+    audit_log: &crate::stores::audit_log::AuditLog,
+    export: Option<&crate::stores::audit_export::AuditExport>,
+) {
+    if let Some(export) = export {
+        export.report_dropped(audit_log);
+    }
+    let closed = audit_log.close(std::time::Duration::from_secs(5));
+    // What is dropped after the last count, or still waiting when the five seconds run out,
+    // reaches neither the receiver nor a count in the record, which is closed by now; it is logged.
+    if let Some(export) = export {
+        let left = export.finish(std::time::Duration::from_secs(5));
+        if left.dropped > 0 || left.waiting > 0 {
+            error!(
+                dropped = left.dropped,
+                waiting = left.waiting,
+                "audit entries did not reach the export's receiver before shutdown"
+            );
         }
+    }
+    if leased {
+        if closed {
+            stores.release().await;
+        } else {
+            error!(
+                "the audit chain could not be written out and closed before shutdown; the lease \
+                 is left to lapse, so the instance that takes it over closes the chain"
+            );
+        }
+    } else if !closed {
+        error!(
+            "the audit record could not be written out before shutdown; its last entries are lost"
+        );
     }
 }
 
@@ -1000,6 +1056,7 @@ async fn serve(program: &Program) {
         config.max_agents,
         clock.clone(),
     ));
+    let leased = lease.is_some();
     let state = match AppState::on(stores.records()) {
         Ok(state) => Arc::new(
             state
@@ -1021,10 +1078,7 @@ async fn serve(program: &Program) {
                 .with_max_agents(config.max_agents)
                 .with_presence_interval(config.database.presence_interval().unwrap_or_default()),
         ),
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, export.as_deref(), &e).await,
     };
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
@@ -1040,8 +1094,14 @@ async fn serve(program: &Program) {
             "approved enrolment requests whose certificate the register does not hold wait again"
         ),
         Err(e) => {
-            eprintln!("cannot take back an approval whose certificate is not registered: {e}");
-            std::process::exit(1);
+            fail_started(
+                stores.as_mut(),
+                leased,
+                &audit_log,
+                export.as_deref(),
+                &format!("cannot take back an approval whose certificate is not registered: {e}"),
+            )
+            .await
         }
     }
     // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and the package
@@ -1093,8 +1153,14 @@ async fn serve(program: &Program) {
             ))
         }),
         Err(e) => {
-            eprintln!("{origin}: {e}");
-            std::process::exit(1);
+            fail_started(
+                stores.as_mut(),
+                leased,
+                &audit_log,
+                export.as_deref(),
+                &format!("{origin}: {e}"),
+            )
+            .await
         }
     };
     // `[rest.auth]` is read and checked on every instance, the Operator plane open or not
@@ -1118,15 +1184,26 @@ async fn serve(program: &Program) {
     let shutdown = shutdown_signal();
     // Every listener the instance opens is bound before any serves, and none other
     // (SEC-tls13-transports-bounded §20).
-    let agent_listener = agents
-        .as_ref()
-        .map(|_| bind(config.listen, "the Agent plane"));
-    let operator_listener = operators
-        .as_ref()
-        .map(|_| bind(config.rest.listen, "the Operator plane"));
-    let enrolment_listener = enrolling
-        .as_ref()
-        .map(|(address, _)| bind(*address, "the enrolment listener"));
+    let bound = (|| {
+        Ok::<_, String>((
+            agents
+                .as_ref()
+                .map(|_| bind(config.listen, "the Agent plane"))
+                .transpose()?,
+            operators
+                .as_ref()
+                .map(|_| bind(config.rest.listen, "the Operator plane"))
+                .transpose()?,
+            enrolling
+                .as_ref()
+                .map(|(address, _)| bind(*address, "the enrolment listener"))
+                .transpose()?,
+        ))
+    })();
+    let (agent_listener, operator_listener, enrolment_listener) = match bound {
+        Ok(bound) => bound,
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, export.as_deref(), &e).await,
+    };
     if let Some((address, _)) = enrolling.as_ref() {
         info!(listen = %address, "serving enrolment by token over TLS");
     }
@@ -1191,42 +1268,7 @@ async fn serve(program: &Program) {
     // And the presence of every Agent, its sessions ended by the drain, before the lease goes
     // (SRV-instances-share-one-database §3).
     stores.served(&state).await;
-    // What is still queued for the audit record is written before the process, and the writer
-    // thread with it, ends (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease
-    // released only once it is, so that a chain left open is closed by the instance that takes
-    // over the lapsed lease (SEC-audit-records-chained §7).
-    // The export's count of what it dropped is written once more before the record closes, and
-    // what the record holds then is given its five seconds to reach the receiver.
-    if let Some(export) = &export {
-        export.report_dropped(audit_log.as_ref());
-    }
-    let closed = audit_log.close(std::time::Duration::from_secs(5));
-    // What is dropped after the last count, or still waiting when the five seconds run out,
-    // reaches neither the receiver nor a count in the record, which is closed by now; it is logged.
-    if let Some(export) = &export {
-        let left = export.finish(std::time::Duration::from_secs(5));
-        if left.dropped > 0 || left.waiting > 0 {
-            error!(
-                dropped = left.dropped,
-                waiting = left.waiting,
-                "audit entries did not reach the export's receiver before shutdown"
-            );
-        }
-    }
-    if lease.is_some() {
-        if closed {
-            stores.release().await;
-        } else {
-            error!(
-                "the audit chain could not be written out and closed before shutdown; the lease \
-                 is left to lapse, so the instance that takes it over closes the chain"
-            );
-        }
-    } else if !closed {
-        error!(
-            "the audit record could not be written out before shutdown; its last entries are lost"
-        );
-    }
+    close_record(stores.as_mut(), leased, &audit_log, export.as_deref()).await;
     // Nothing is recorded after the close: a decision taken since is refused, and counted here
     // (SEC-audit-records-chained §5).
     let unrecorded = audit_log.unrecorded_count();

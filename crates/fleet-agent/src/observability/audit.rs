@@ -497,12 +497,34 @@ pub struct Verified {
     pub entries: u64,
 }
 
+/// How long [`verify`] waits before it reads a record again that broke or missed a file: longer
+/// than a running Client takes for the one write that ends a line.
+const REREAD_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Walks the record of the state directory `state_dir` from the first file kept
-/// (SEC-audit-records-chained §22). A record not yet written holds, with no entry.
+/// (SEC-audit-records-chained §22). A record not yet written holds, with no entry. It takes no
+/// lock, so a running Client may be writing the last line, or dropping old files, as they are
+/// read: a record that breaks, or that lists a file it then cannot read, is read once more,
+/// [`REREAD_AFTER`] later, and what the second read finds is returned.
 ///
 /// # Errors
 /// Names the first file and line that break the chain, or the file that cannot be read.
 pub fn verify(state_dir: &Path) -> Result<Verified, String> {
+    verify_after(state_dir, || std::thread::sleep(REREAD_AFTER))
+}
+
+/// [`verify`], with `pause` run between the first read and the second.
+fn verify_after(state_dir: &Path, pause: impl FnOnce()) -> Result<Verified, String> {
+    let first = read_and_walk(state_dir);
+    if first.is_ok() {
+        return first;
+    }
+    pause();
+    read_and_walk(state_dir)
+}
+
+/// One read of the record of `state_dir`, walked.
+fn read_and_walk(state_dir: &Path) -> Result<Verified, String> {
     let held = HeldDir::open(state_dir).map_err(|e| format!("{}: {e}", state_dir.display()))?;
     let dir = match held.open_dir(DIR) {
         Ok(dir) => dir,
@@ -865,6 +887,73 @@ mod tests {
 
         open(state.path());
         assert_eq!(lines(&file).len(), 4, "a whole end is left as it is");
+    }
+
+    /// A record read while a running Client writes its last line, or drops a file the read has
+    /// listed, is no break: it is read once more, and what that read finds is reported. A line
+    /// still cut short on the second read is reported, and a record that holds is read once.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_record_that_changes_while_it_is_read_is_read_again_before_a_break_is_reported() {
+        let state = tempfile::tempdir().expect("tempdir");
+        let a_file_per_entry = Limits {
+            max_file_bytes: 1,
+            keep_files: KEEP_FILES,
+        };
+        for event in ["a", "b", "c"] {
+            write_or_warn(
+                state.path(),
+                a_file_per_entry,
+                Some(Entry::new(event, "ok")),
+            );
+        }
+        let dir = state.path().join(DIR);
+        let file = |n: u64| dir.join(file_name(n));
+        let held = |verified: Result<Verified, String>| verified.expect("the chain holds");
+        let read_once = verify_after(state.path(), || panic!("a whole record is read once"));
+        assert_eq!(
+            held(read_once),
+            Verified {
+                files: 3,
+                entries: 3
+            }
+        );
+
+        // The last file's line half written.
+        let whole = std::fs::read(file(3)).expect("read");
+        std::fs::write(file(3), &whole[..whole.len() - 10]).expect("tear");
+        let again = verify_after(state.path(), || {
+            std::fs::write(file(3), &whole).expect("the rest of the line");
+        });
+        assert_eq!(
+            held(again),
+            Verified {
+                files: 3,
+                entries: 3
+            }
+        );
+
+        // The oldest file, listed by the first read, gone before it is read: the Client drops it.
+        let oldest = std::fs::read(file(1)).expect("read");
+        std::fs::remove_file(file(1)).expect("gone");
+        std::fs::create_dir(file(1)).expect("a name the read lists and cannot read");
+        let again = verify_after(state.path(), || {
+            std::fs::remove_dir(file(1)).expect("gone");
+            std::fs::write(file(1), &oldest).expect("back for the Client to drop");
+            let keep_three = Limits {
+                keep_files: 3,
+                ..a_file_per_entry
+            };
+            write_or_warn(state.path(), keep_three, Some(Entry::new("d", "ok")));
+        });
+        assert!(!file(1).exists(), "the Client dropped the oldest file");
+        let after_the_drop = held(again);
+        assert_eq!(after_the_drop.files, 3);
+
+        let last = std::fs::read(file(4)).expect("read");
+        std::fs::write(file(4), &last[..last.len() - 10]).expect("tear");
+        let broken = verify_after(state.path(), || {}).expect_err("a crash left the line torn");
+        assert!(broken.contains("audit.4.jsonl"), "{broken}");
     }
 
     /// An edited line, a removed line, and a torn line no repair follows each break the chain,

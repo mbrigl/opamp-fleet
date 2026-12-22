@@ -68,7 +68,7 @@ x509_query() {
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
 {
@@ -175,7 +175,9 @@ case "$*" in
   "nextest --version")
     if [ -n "${CARGO_NEXTEST_MISSING:-}" ]; then echo "error: no such command: nextest" >&2; exit 101; fi ;;
   "nextest run "*)
-    if [ -n "${CARGO_NEXTEST_FAIL:-}" ]; then echo "error: test run failed" >&2; exit 100; fi ;;
+    if [ -n "${CARGO_NEXTEST_FAIL:-}" ]; then echo "error: test run failed" >&2; exit 100; fi
+    # The tests on a store that skip, as they record themselves.
+    if [ -n "${CARGO_SKIPS:-}" ]; then printf "$CARGO_SKIPS" >> "$FLEET_TEST_SKIPPED"; fi ;;
   "$CARGO_Q_X509_OLD" | "$CARGO_Q_X509_NEW")
     if [ -n "${CARGO_X509_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_X509_EMPTY:-}" ]; then exit 0; fi
@@ -295,7 +297,7 @@ rust() {
   : > "$envs"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
     CARGO_ENVS="$envs" CARGO_NEXTEST_MISSING="${NEXTEST_MISSING:-}" \
-    CARGO_NEXTEST_FAIL="${NEXTEST_FAIL:-}" FLEET_TEST_POSTGRES_URL=pg \
+    CARGO_NEXTEST_FAIL="${NEXTEST_FAIL:-}" CARGO_SKIPS="${SKIPS:-}" FLEET_TEST_POSTGRES_URL=pg \
     FLEET_TEST_POSTGRES_ADDED_LATER=x FLEET_TEST_S3_ENDPOINT=s3 FLEET_TEST_S3_ADDED_LATER=x \
     FLEET_G20_STACK=g20 FLEET_TEST_OTHER=1 CARGO_FAILS="${FAILS:-}" \
     CARGO_UNANSWERED="$work/unanswered" CARGO_Q_GRAPH="$GRAPH_QUERY" CARGO_Q_DEFAULT="$DEFAULT_QUERY" \
@@ -345,8 +347,8 @@ check "the structural tests run first, by member, then the workspace's build" \
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh \
-  scripts/lib/build.sh; do
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
+  scripts/lib/scope.sh scripts/lib/build.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
   check "a change to $path: the check passes" test "$RC" -eq 0
@@ -1018,6 +1020,15 @@ check "the runner without --changed runs the check without it" \
 
 # --- the feature arguments under the real cargo -------------------------------------------------
 
+# The run prints how many tests of each store skipped, as they recorded themselves, and says
+# nothing of a store none of whose tests skipped.
+branch crates/fleet-tools/src/lib.rs
+SKIPS='s3\ta\ns3\tb\n' rust
+check "the run prints how many tests of a store skipped" \
+  grep -qF "2 tests of the s3 store skipped" <<< "$OUT"
+check "the run says nothing of a store none of whose tests skipped" \
+  test -z "$(grep -F "of the postgres store skipped" <<< "$OUT")"
+
 # The stub cannot show how Cargo takes a feature argument. So the check runs once more on a
 # workspace of path crates shaped as this repository's, under the real cargo: each 'cargo tree' it
 # runs is Cargo's, and each build, check, test and lint is resolved by the real 'cargo tree' of
@@ -1053,7 +1064,7 @@ hyper-util = { path = "$ext/hyper-util" }
 TOML
 mkdir -p "$real/scripts/lib" "$real/bin"
 cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/build.sh" \
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
 cp "$ROOT/rust-toolchain.toml" "$real/"

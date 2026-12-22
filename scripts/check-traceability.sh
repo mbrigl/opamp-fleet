@@ -23,10 +23,13 @@
 #      start of a line of a file that is not Markdown, as a function ('fn <name>') or a field
 #      ('<name>:'); a comment defines nothing. A shorter name is not read. Where the text names
 #      the test's file as "`<name>` in `<path>`", or a run of names joined by ',' and 'and'
-#      before ' in `<path>`', line breaks allowed, the name is defined in that file: a tracked
-#      file whose path is the path or ends in '/<path>'. A path is a backticked word with an
-#      extension; a file named elsewhere in the sentence or the item is not read. Each finding
-#      names the ADR's file and the line that names the test.
+#      before ' in `<path>`' or ' (`<path>`)', line breaks allowed, the name is defined in that
+#      file: a tracked file whose path is the path or ends in '/<path>'. So is a name a list item
+#      gives after a path, or a run of paths joined by ',' and 'and', that a colon follows, up to
+#      another path of the item: it is defined in one of them. A path is a backticked word with
+#      an extension, or one ending in '/' for what lies below it, read by its link where it is
+#      one; a file named elsewhere in the sentence or the item is not read. Each finding names the
+#      ADR's file and the line that names the test.
 #
 # A criterion that no marker cites is pending work: the check lists it in its closing line and
 # does not fail — nothing in the specification marks the state, so meeting a goal touches the
@@ -127,9 +130,13 @@ fi
 named_in_enforcement() {
   awk '
     /^## Enforcement/ { inside = 1; first = NR }
-    inside { text = text $0 "\n" }
+    inside {
+      text = text $0 "\n"
+      if ($0 ~ /^[ \t]*([-*+]|[0-9]+\.)([ \t]|$)/ || $0 ~ /^[ \t]*$/ || $0 ~ /^#/) items++
+      item[NR] = items
+    }
     END {
-      line = first; n = 0
+      line = first; n = 0; under = ""; under_item = -1
       while (match(text, /`[^`\n]*`/)) {
         gap = substr(text, 1, RSTART - 1)
         word = substr(text, RSTART + 1, RLENGTH - 2)
@@ -137,15 +144,34 @@ named_in_enforcement() {
         breaks = gap; line += gsub(/\n/, "", breaks); at[n] = line
         test[n] = word ~ /^[a-z][a-z0-9]*_[a-z0-9]+_[a-z0-9]+_[a-z0-9]+(_[a-z0-9]+)*$/
         text = substr(text, RSTART + RLENGTH)
-        if (n > 1 && test[n - 1] && word ~ /^[^ \t]*[^ \t\/]\.[A-Za-z0-9]+$/ \
-            && gap ~ /^[ \t\n]+in[ \t\n]+$/) {
+        is_path = word ~ /^[^ \t]*[^ \t\/]\.[A-Za-z0-9]+$/ || word ~ /^[^ \t]+\/$/
+        if (test[n] && item[line] == under_item) listed[n] = under
+        # A path or a run of paths joined by "," and "and", then a colon: the names after it in
+        # the same item stand in one of them. A path linked to its file is read by its link.
+        if (is_path) {
+          linked = word
+          if (match(text, /^\]\([^)]*\)/)) {
+            linked = substr(text, 3, RLENGTH - 3); sub(/#.*/, "", linked)
+            while (sub(/^\.\.?\//, "", linked)) {}
+          }
+          run = (prev_path && run_item == item[line] \
+                 && gap ~ /^(\]\([^)]*\))?(,|,?[ \t\n]+and)[ \t\n]+\[?$/) ? run "|" linked : linked
+          run_item = item[line]
+          # Another path without a colon leaves the names after it to no path.
+          if (match(text, /^(\]\([^)]*\))?:/)) { under = run; under_item = item[line] }
+          else if (!(gap ~ /^(\]\([^)]*\))?(,|,?[ \t\n]+and)[ \t\n]+\[?$/ && prev_path)) under_item = -1
+        }
+        prev_path = is_path
+        if (n > 1 && test[n - 1] && is_path && gap ~ /^[ \t\n]+(in[ \t\n]+\[?|\()$/) {
           for (k = n - 1; k >= 1 && test[k]; k--) {
-            path[k] = word
+            path[k] = linked
             if (k == 1 || before[k] !~ /^(,|,?[ \t\n]+and)[ \t\n]+$/) break
           }
         }
       }
-      for (k = 1; k <= n; k++) if (test[k]) printf "%d\t%s\t%s\n", at[k], tok[k], path[k]
+      for (k = 1; k <= n; k++) {
+        if (test[k]) printf "%d\t%s\t%s\n", at[k], tok[k], (path[k] != "" ? path[k] : listed[k])
+      }
     }
   ' "$1"
 }
@@ -262,8 +288,16 @@ if ((${#named_tests[@]})); then
     fi
     [[ -n "$path" ]] || continue
     found=0 elsewhere=""
+    IFS='|' read -r -a paths <<< "$path"
     while IFS= read -r file; do
-      [[ "$file" == "$path" || "$file" == */"$path" ]] && { found=1; break; }
+      for one in "${paths[@]}"; do
+        if [[ "$one" == */ ]]; then
+          [[ "$file" == "$one"* || "$file" == */"$one"* ]] && found=1
+        else
+          [[ "$file" == "$one" || "$file" == */"$one" ]] && found=1
+        fi
+      done
+      ((found)) && break
       elsewhere+="${elsewhere:+, }$file"
     done <<< "${defined_in["$test"]%$'\n'}"
     ((found)) \

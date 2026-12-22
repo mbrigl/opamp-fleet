@@ -35,7 +35,10 @@ s3_request() { printf '%s' "HEAD / HTTP/1.0\r\nHost: 127.0.0.1:$1\r\n\r\n 5"; }
 stubs="$work/bin"
 stores="$work/stores"
 mkdir -p "$stubs"
-printf '#!/bin/sh\necho "cargo stub ran: $*"\n' > "$stubs/cargo"
+# The stub records the skips SKIPS names, as the tests that skip do.
+# shellcheck disable=SC2016 # the stub expands its own variables
+printf '#!/bin/sh\necho "cargo stub ran: $*"\n[ -z "$SKIPS" ] || printf "$SKIPS" >> "$FLEET_TEST_SKIPPED"\n' \
+  > "$stubs/cargo"
 # Handed: 10 bash -c <probe> _ <host> <port> <request> <count>.
 cat > "$stubs/timeout" <<'STUB'
 #!/bin/sh
@@ -45,6 +48,19 @@ printf '%s:%s %s %s\n' "$6" "$7" "$8" "$9" >> "$STORES/calls"
 head -c "$9" "$STORES/$7.answer"
 STUB
 chmod +x "$stubs/cargo" "$stubs/timeout"
+
+# skips <name> <store> <needle> [VAR=value...] — run the check on the store, answering, with tests
+# that record the skips the variable SKIPS names: it must fail naming the needle after the tests.
+skips() {
+  local name="$1" store="$2" needle="$3" out rc
+  shift 3
+  out="$(env -i PATH="$stubs:$PATH" HOME="$work" STORES="$stores" FLEET_TEST_PKCS11_MODULE=stub \
+    "$@" bash "$CHECK" "$store" 2>&1)"; rc=$?
+  local ok=0
+  [[ "$rc" -eq 1 && "$out" == *"cargo stub ran"*"$needle"* ]] && ok=1
+  check "$name" test "$ok" -eq 1
+  ((ok)) || while IFS= read -r l; do printf '    %s\n' "$l"; done <<< "$out" >&2
+}
 
 # fresh — no store listens.
 fresh() {
@@ -139,5 +155,38 @@ ran "with PostgreSQL the tests of fleet-server-ha run whole" "test -p fleet-serv
 
 fresh
 expect pass "an https endpoint is not probed" s3 "" "" FLEET_TEST_S3_ENDPOINT=https://s3.example.invalid
+
+# A test that records a skip although its store is named fails the run, named; one of another
+# store does not.
+fresh
+serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
+skips "an S3 test that skips with S3 named fails the run, naming it" s3 \
+  "  - stores::s3::tests::a_put_holds" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
+  SKIPS='postgres\tother\ns3\tstores::s3::tests::a_put_holds\n'
+fresh
+serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
+expect pass "a test of another store that skips does not fail an S3 run" s3 "" \
+  "127.0.0.1:9000 $(s3_request 9000)" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
+  SKIPS='postgres\tother\n'
+
+fresh
+serve 5432 "$PG_REQUEST" "$PG_ANSWER"
+serve 9000 "$(s3_request 9000)" "$S3_ANSWER"
+skips "a PostgreSQL test that skips with PostgreSQL named fails the run, naming it" postgres \
+  "  - instances::a_take_holds" "${PG[@]}" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
+  SKIPS='postgres\tinstances::a_take_holds\n'
+skips "an S3 test that skips in the PostgreSQL run asks for a bucket" postgres \
+  "name a bucket too" "${PG[@]}" FLEET_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
+  SKIPS='s3\tstateless_instance::a_server_without_a_disk\n'
+
+# The count scripts/check-rust.sh prints: each store's skips, and nothing for a store with none.
+# shellcheck source-path=SCRIPTDIR source=lib/store-skips.sh
+source "$ROOT/scripts/lib/store-skips.sh"
+printf 's3\ta\ns3\tb\npostgres\tc\n' > "$work/skips"
+counted="$(store_skips_count "$work/skips")"
+check "the count names each store's skips" test "$counted" = \
+  "2 tests of the s3 store skipped, as no s3 store is named here; scripts/check-store.sh s3 runs them against one."$'\n'"1 test of the postgres store skipped, as no postgres store is named here; scripts/check-store.sh postgres runs them against one."
+: > "$work/skips"
+check "no skips, no count" test -z "$(store_skips_count "$work/skips")"
 
 summary "Store check self-test"

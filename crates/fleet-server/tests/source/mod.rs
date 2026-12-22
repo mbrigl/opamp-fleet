@@ -11,6 +11,40 @@ use syn::punctuated::Punctuated;
 use syn::visit_mut::{self, VisitMut};
 use syn::{Attribute, Expr, ForeignItem, ImplItem, Item, Meta, Stmt, Token, TraitItem};
 
+// --- The crates a check reads --------------------------------------------------------------------
+
+/// What a check that reads sources by path leaves out of the crates under `crates`: each crate it
+/// neither reads nor exempts by name, and each name it exempts that is no crate. Such a check names
+/// every crate, so that one added later, or code moved into it, is not left unread.
+// Each test binary that includes this module uses only some of these.
+#[allow(dead_code)]
+pub fn crates_left_out(crates: &Path, read: &[&str], exempt: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut left = Vec::new();
+    for entry in std::fs::read_dir(crates).expect("the crates") {
+        let path = entry.expect("a crate").path();
+        if path.join("Cargo.toml").is_file() {
+            let name = path
+                .file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned();
+            if !read.contains(&name.as_str()) && !exempt.contains(&name.as_str()) {
+                left.push(format!("{name}: neither read nor exempt"));
+            }
+            found.push(name);
+        }
+    }
+    for name in exempt
+        .iter()
+        .filter(|name| !found.iter().any(|f| f == *name))
+    {
+        left.push(format!("{name}: exempt, and no crate"));
+    }
+    left.sort();
+    left
+}
+
 // --- The production code of a crate -------------------------------------------------------------
 
 /// The production code of the crate whose sources are under `src`, as tokens separated by

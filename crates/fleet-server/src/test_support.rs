@@ -33,6 +33,32 @@ pub fn lines_with(parts: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// The variable that names the file a test which skips for want of a store records itself in.
+pub const SKIPPED_FILE: &str = "FLEET_TEST_SKIPPED";
+
+/// Says why the running test skips, for want of the store `store` (`s3` or `postgres`), and
+/// records it for the runner to count: where [`SKIPPED_FILE`] names a file, the line
+/// `<store><TAB><test>` is appended to it. `scripts/check-rust.sh` prints how many skipped, and
+/// `scripts/check-store.sh` fails naming each that skipped where a store is named. The test is
+/// named by its thread, as the test harness names it.
+pub fn skipped(store: &str, why: &str) {
+    use std::io::Write as _;
+    eprintln!("{why}");
+    let Some(file) = std::env::var_os(SKIPPED_FILE) else {
+        return;
+    };
+    let thread = std::thread::current();
+    let line = format!("{store}\t{}\n", thread.name().unwrap_or("an unnamed test"));
+    let recorded = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&file)
+        .and_then(|mut record| record.write_all(line.as_bytes()));
+    if let Err(e) = recorded {
+        eprintln!("cannot record the skip in {}: {e}", file.to_string_lossy());
+    }
+}
+
 /// A `tracing` writer into a shared buffer.
 struct LogBuffer(Arc<Mutex<Vec<u8>>>);
 

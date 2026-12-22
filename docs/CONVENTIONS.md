@@ -16,6 +16,11 @@ none. Few entries that hold beat many that are skimmed; which go is
   changed; a link or a path that does not fit stands on a line of its own.
   `scripts/check-comment-width.sh` holds the comment lines a change adds; review holds a comment
   after code.
+- **A commit runs the staged checks first** — `scripts/check-staged.sh` reads what is staged, in
+  seconds, for the comment width, the manual, and the role of a new module, since the commit hook
+  runs the documentation check alone. The gate before the push found six such mistakes of
+  `opamp-0-21` instead, each costing a further run of 330 to 770 s (cf33eadeb, b40c3a057,
+  ea3f05165, 222c128a2). A commit that only moves files may skip them, as it may be red alone.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.
@@ -27,11 +32,6 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
   or a process, since a case timed in seconds breaks on a loaded runner, as one of the runner's did
   (#78). A time bound only fails a run that hangs.
-- **A skill points at the runner's sensor line** — a skill reads a sensor from its line in
-  `scripts/check-all.sh --verbose`, and names its script only to pass another option, to run it on
-  instruction, to read its report apart from the runner's, as the plain-rules sensor is (#104), or
-  to read it in a loop where a run of the runner costs many times the sensor's, as the dispatcher
-  reads the frontier once per wave.
 - **A test waits for its event, never for a time** — a test waits for what it needs to see, under a
   deadline only a defect reaches. A sleep or a timed budget that holds on an idle host fails on a
   loaded one, and a race the test meant to provoke goes unprovoked on a fast one. A wait that
@@ -59,7 +59,9 @@ none. Few entries that hold beat many that are skimmed; which go is
   it** — a review round that moves code under such a test revises the test in that commit or an
   earlier one, and puts its fixups in that order before the hand-off. The checks before a push see
   only the tip, so a commit between would be red alone, and a bisect stops on it: 6c6ccc987 was,
-  until 932481ae1 revised the ranks. A new source file of a library crate takes its role in
+  until 932481ae1 revised the ranks. The one exception is a commit that only moves files, so that
+  Git follows them as renames: it may be red alone, and its message says so, as the moves of
+  3a2b3979f and db002a456 were. A new source file of a library crate takes its role in
   `ROLES` of `crates/fleet-core/tests/dependency_direction.rs` in the commit that adds it:
   9efac0df3 and 6e713bd6d each added a module without one, and only the gate found it (cf33eadeb,
   222c128a2).

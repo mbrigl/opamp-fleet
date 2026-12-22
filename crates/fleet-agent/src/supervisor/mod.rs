@@ -912,6 +912,114 @@ mod tests {
             .expect("store");
     }
 
+    /// Absorbs what the Supervisors report until `done` holds, within ten seconds.
+    async fn until(engine: &mut Engine, mut done: impl FnMut() -> bool) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !done() {
+                engine.changed().await;
+            }
+        })
+        .await
+        .expect("in time");
+    }
+
+    /// A Server's set without the package a Supervisor installed reaches that Supervisor's
+    /// Runner: the program and the kind's data are deleted, no tombstone is left, and the Agent
+    /// drops its record of the package (PKG-uninstall-explicit-until-put-back §8 to §12).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
+    #[tokio::test]
+    async fn the_engines_uninstall_reaches_the_runner_which_deletes_the_program() {
+        use crate::supervisor::ports::AgentStorage as _;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_tx, shutdown) = shutdown_channel();
+        let config = two_of_a_type(dir.path());
+        installed(&config, "a", "0.110.0");
+        let a = config.supervisor_dir("a");
+        let program = a.join(crate::config::PROGRAM_DIR).join("managed-agent");
+        std::fs::create_dir_all(program.parent().expect("program/")).expect("program/");
+        std::fs::write(&program, b"agent").expect("the installed program");
+        std::fs::create_dir_all(a.join(host::DATA_DIR)).expect("data/");
+        let mut engine = build_engine(&config, &shutdown, Spawner::Local).expect("build");
+
+        let uid = engine.uids().nth(1).expect("a's Agent");
+        let handled = engine.handle(&hivevm_opamp::proto::ServerToAgent {
+            instance_uid: uid.as_bytes().to_vec(),
+            packages_available: Some(hivevm_opamp::proto::PackagesAvailable {
+                packages: Default::default(),
+                all_packages_hash: b"without".to_vec(),
+            }),
+            ..Default::default()
+        });
+        assert!(handled.package_removal, "the uninstall began");
+        let record = Storage::new(a.clone()).expect("storage");
+        until(&mut engine, || record.load_package().is_none()).await;
+
+        assert!(!program.exists() && !a.join(host::DATA_DIR).exists());
+        assert!(uninstall::uninstalled(&a));
+        let beside: Vec<_> = std::fs::read_dir(config.supervisors_root())
+            .expect("root")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert!(
+            beside.iter().all(|name| name == "a" || name == "b"),
+            "no tombstone is left: {beside:?}"
+        );
+    }
+
+    /// A tombstone an uninstall left is reaped at the next start, and its outcome reaches the
+    /// Agent of its own Supervisor: `b`'s recorded failure ends, and `a`'s, whose Supervisor has
+    /// no tombstone, stands (PKG-uninstall-explicit-until-put-back §9 and §13).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
+    #[tokio::test]
+    async fn the_start_reap_ends_the_failed_uninstall_of_its_own_supervisor() {
+        use crate::supervisor::ports::AgentStorage as _;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_tx, shutdown) = shutdown_channel();
+        let config = two_of_a_type(dir.path());
+        let failed = |name: &str| {
+            installed(&config, name, "0.110.0");
+            Storage::new(config.supervisor_dir(name))
+                .expect("storage")
+                .store_package_echo(&crate::supervisor::ports::PackageEcho {
+                    all_packages_hash_hex: hex::encode(b"without"),
+                    name: "managed-agent".to_string(),
+                    offered_version: String::new(),
+                    offered_hash_hex: String::new(),
+                    error: "data/x: permission denied".to_string(),
+                    uninstall: true,
+                })
+                .expect("the failure recorded");
+        };
+        failed("a");
+        failed("b");
+        let tomb = config
+            .supervisors_root()
+            .join(crate::reconfigure::tombstone_name("b"));
+        std::fs::create_dir_all(tomb.join(host::DATA_DIR)).expect("the tombstone");
+        std::fs::write(tomb.join(host::DATA_DIR).join("x"), b"x").expect("what it held");
+        let echo = |name: &str| {
+            Storage::new(config.supervisor_dir(name))
+                .expect("storage")
+                .load_package_echo()
+        };
+
+        let mut engine = build_engine(&config, &shutdown, Spawner::Local).expect("build");
+        until(&mut engine, || echo("b").is_none()).await;
+
+        assert!(!tomb.exists(), "the reap deleted the tombstone");
+        assert!(
+            echo("a").is_some_and(|echo| echo.uninstall),
+            "a's failure stands"
+        );
+        assert!(
+            Storage::new(config.supervisor_dir("b"))
+                .expect("storage")
+                .load_package()
+                .is_none(),
+            "b has no package any more"
+        );
+    }
+
     /// Offers `version` of `managed-agent` to the Agent at `index`: whether a download was
     /// scheduled, and the refusal it reports.
     fn offer_to(engine: &mut Engine, index: usize, version: &str) -> (bool, String) {

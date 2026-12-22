@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
 mod source;
-use source::production_files;
+use source::{crates_left_out, production_files};
 
 /// The files, below `src/`, where a literal key is a write, not a read: the Server's own resource.
 const WRITES_A_KEY: [&str; 1] = ["stores/audit_export.rs"];
@@ -154,6 +154,24 @@ fn below(src: &Path, path: &Path) -> String {
 // Verifies: CLT-client-measures
 #[test]
 fn the_server_reads_an_agents_type_version_and_keys_through_the_shared_lookups() {
+    // The two crates of the Server are read; every other crate is no Server and exempt by name.
+    let left_out = crates_left_out(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        &["fleet-server", "fleet-server-ha"],
+        &[
+            "fleet-agent",
+            "fleet-core",
+            "fleet-tools",
+            "hivevm-archive",
+            "hivevm-nofollow",
+            "hivevm-opamp",
+            "hivevm-opamp-connect",
+            "hivevm-pki",
+            "hivevm-tls",
+            "hivevm-transport",
+        ],
+    );
+    assert!(left_out.is_empty(), "name each crate: {left_out:#?}");
     let mut found = Vec::new();
     for (src, holds) in [
         ("src", "domain/listing.rs"),

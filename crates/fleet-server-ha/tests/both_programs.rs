@@ -284,6 +284,53 @@ fn server_ha_serves_a_database_under_a_lease() {
     assert_eq!(verified.status.code(), Some(0), "{verified:?}");
 }
 
+/// On PostgreSQL a `server-ha` whose Agent plane's port is taken after it took its lease exits with
+/// code 1 and its reason, and first closes its chain of the audit record and gives the lease back,
+/// which it does only once the chain is closed: no lease is left to lapse, and the chain ends in
+/// its closing entry (SEC-audit-records-chained §11).
+/// Verifies: SEC-audit-records-chained, SRV-ha-server-own-crate
+#[test]
+fn server_ha_that_fails_to_start_closes_its_chain_and_gives_the_lease_back() {
+    let Some(role) = Role::named() else { return };
+    let dir = tempfile::tempdir().expect("tempdir");
+    Pki::new(dir.path());
+    let stores = format!(
+        "[database]\nstore = \"postgres\"\n{}",
+        role.section(dir.path())
+    );
+    let (config, agent, _) = configured(dir.path(), &stores);
+    let taken = std::net::TcpListener::bind(("127.0.0.1", agent)).expect("take the port");
+
+    let output = program("server-ha")
+        .arg("--config")
+        .arg(&config)
+        .output()
+        .expect("run");
+    drop(taken);
+
+    let log = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{log}");
+    assert!(log.contains("cannot bind the Agent plane"), "{log}");
+    assert!(
+        log.contains("took a lease") && log.contains("released the lease"),
+        "{log}"
+    );
+    assert_eq!(role.count("leases"), 0, "the lease is given back:\n{log}");
+    assert_eq!(
+        role.query(
+            "",
+            Some(
+                "SELECT count(*) FROM audit_entries e WHERE e.seq = \
+                 (SELECT max(seq) FROM audit_entries WHERE chain = e.chain) \
+                 AND e.line LIKE '%\"event\":\"audit.chain_closed\"%'"
+                    .to_string()
+            )
+        ),
+        Some(1),
+        "its chain ends in its closing entry:\n{log}"
+    );
+}
+
 /// `server-ha migrate-to-postgres` copies the `data_dir` a `server` left into a database.
 /// Verifies: SRV-ha-server-own-crate
 #[test]

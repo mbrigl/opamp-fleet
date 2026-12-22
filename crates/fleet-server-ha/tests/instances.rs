@@ -160,7 +160,8 @@ impl Schema {
             variable("FLEET_TEST_POSTGRES_USER"),
             variable("FLEET_TEST_POSTGRES_PASSWORD_FILE"),
         ) else {
-            eprintln!(
+            fleet_server::test_support::skipped(
+                "postgres",
                 "skipped: no PostgreSQL is named — set FLEET_TEST_POSTGRES_HOST, \
                  FLEET_TEST_POSTGRES_PORT, FLEET_TEST_POSTGRES_DBNAME, FLEET_TEST_POSTGRES_USER and \
                  FLEET_TEST_POSTGRES_PASSWORD_FILE to run the tests of several instances"

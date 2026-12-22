@@ -190,8 +190,12 @@ enter_build beside
 # shellcheck source-path=SCRIPTDIR source=lib/softhsm.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/softhsm.sh"
 softhsm_env
+# The tests on a store that skip record themselves, and the run prints how many did.
+# shellcheck source-path=SCRIPTDIR source=lib/store-skips.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/store-skips.sh"
+store_skips_file
 log="$(mktemp)"
-trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
+trap 'rm -rf "$log" "$FLEET_TEST_SKIPPED" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 
 # The structural tests, one run each, so the first refusal ends the run after the build of its
 # crate. The crates come in the order of the workspace's members, which lists a crate after those
@@ -419,6 +423,7 @@ with_library() {
 }
 if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
+  store_skips_count "$FLEET_TEST_SKIPPED"
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
 fi
 # hivevm-pki and hivevm-tls without `post-quantum`, which the products' development dependencies
