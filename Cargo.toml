@@ -23,7 +23,7 @@ members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", 
 [workspace.package]
 version = "0.8.17"
 edition = "2021"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "Apache-2.0"
 publish = false
 
