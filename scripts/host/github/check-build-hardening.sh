@@ -23,8 +23,9 @@
 #      (DEV-crates-cut-by-concern §2), not a moving channel name.
 #   6. Release profile: Cargo.toml has a '[profile.release]' with 'overflow-checks = true'.
 #   7. Unsafe code: the crate roots in FORBID_UNSAFE carry '#![forbid(unsafe_code)]'. The roots
-#      not listed (hivevm-nofollow, the Client's library and binaries, the programs `server` and
-#      `server-ha`) hold documented unsafe.
+#      in ALLOW_UNSAFE (hivevm-nofollow, the Client's library and binaries, the programs `server`
+#      and `server-ha`) hold documented unsafe. Every crate root under crates/ ('src/lib.rs',
+#      'src/main.rs', 'src/bin/*.rs') stands in one of the two lists, so a new crate is read.
 #   8. One cargo-deny: every 'cargo-deny@<version>' of the workflows and of
 #      .devcontainer/devcontainer.json names the same version, no workflow installs cargo-deny
 #      without one, and a Dev Container installs one where a workflow does. Otherwise
@@ -63,6 +64,15 @@ FORBID_UNSAFE=(
   crates/fleet-server/src/lib.rs
   crates/fleet-server-ha/src/lib.rs
   crates/fleet-tools/src/main.rs
+)
+ALLOW_UNSAFE=(
+  crates/hivevm-nofollow/src/lib.rs
+  crates/fleet-agent/src/lib.rs
+  crates/fleet-agent/src/main.rs
+  crates/fleet-agent/src/bin/stub_agent.rs
+  crates/fleet-agent/src/bin/stub_crasher.rs
+  crates/fleet-server/src/main.rs
+  crates/fleet-server-ha/src/main.rs
 )
 
 errors=()
@@ -195,6 +205,21 @@ for crate_root in "${FORBID_UNSAFE[@]}"; do
     add_error "$crate_root: does not carry '#![forbid(unsafe_code)]'"
   fi
 done
+for crate_root in "${ALLOW_UNSAFE[@]}"; do
+  [[ -f "$ROOT/$crate_root" ]] \
+    || add_error "$crate_root: not found — the check names the crate roots that may hold unsafe code"
+done
+shopt -s nullglob
+for path in "$ROOT"/crates/*/src/lib.rs "$ROOT"/crates/*/src/main.rs "$ROOT"/crates/*/src/bin/*.rs; do
+  crate_root="${path#"$ROOT"/}"
+  listed=0
+  for named in "${FORBID_UNSAFE[@]}" "${ALLOW_UNSAFE[@]}"; do
+    [[ "$named" == "$crate_root" ]] && listed=1 && break
+  done
+  ((listed)) \
+    || add_error "$crate_root: a crate root the check does not read — name it in FORBID_UNSAFE, or in ALLOW_UNSAFE with its unsafe documented"
+done
+shopt -u nullglob
 
 # 8. One cargo-deny: '<file>:<line>:<version>' for each pin.
 DEVCONTAINER=".devcontainer/devcontainer.json"

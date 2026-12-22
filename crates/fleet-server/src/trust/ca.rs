@@ -2287,7 +2287,8 @@ mod tests {
     /// No code of the Server, of `fleet-core`, of `hivevm-pki` or of the Gateway — its tests
     /// included — reads PEM with a reader of its own but `hivevm_pki::csr::der`: a request is
     /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
-    /// is read by `hivevm_tls::certificates`, which no request reaches.
+    /// is read by `hivevm_tls::certificates`, which no request reaches. Every other crate is exempt
+    /// by name, so that a crate added later is read or exempt.
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn no_code_reads_a_request_through_another_pem_reader() {
@@ -2313,15 +2314,52 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("crates");
-        let the_reader = crates.join("hivevm-pki/src/csr.rs");
-        let mut files = Vec::new();
-        for tree in [
+        const TREES: [&str; 5] = [
             "fleet-server/src",
             "fleet-server-ha/src",
             "fleet-core/src",
             "hivevm-pki/src",
             "fleet-agent/src/gateway",
-        ] {
+        ];
+        // No request reaches these: the TLS crate reads certificates, the rest read no PEM.
+        const EXEMPT: [&str; 7] = [
+            "fleet-tools",
+            "hivevm-archive",
+            "hivevm-nofollow",
+            "hivevm-opamp",
+            "hivevm-opamp-connect",
+            "hivevm-tls",
+            "hivevm-transport",
+        ];
+        let mut left_out = Vec::new();
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(crates).expect("the crates") {
+            let path = entry.expect("a crate").path();
+            if path.join("Cargo.toml").is_file() {
+                let name = path
+                    .file_name()
+                    .expect("a name")
+                    .to_string_lossy()
+                    .into_owned();
+                let read = TREES
+                    .iter()
+                    .any(|tree| tree.split('/').next() == Some(&name));
+                if !read && !EXEMPT.contains(&name.as_str()) {
+                    left_out.push(format!("{name}: neither read nor exempt"));
+                }
+                found.push(name);
+            }
+        }
+        left_out.extend(
+            EXEMPT
+                .iter()
+                .filter(|name| !found.iter().any(|f| f == *name))
+                .map(|name| format!("{name}: exempt, and no crate")),
+        );
+        assert!(left_out.is_empty(), "name each crate: {left_out:#?}");
+        let the_reader = crates.join("hivevm-pki/src/csr.rs");
+        let mut files = Vec::new();
+        for tree in TREES {
             walk(&crates.join(tree), &mut files);
         }
         assert!(files.contains(&the_reader), "{files:#?}");

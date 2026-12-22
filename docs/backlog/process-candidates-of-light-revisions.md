@@ -10,12 +10,6 @@ its evidence and the date of the revision that found it.
 
 The deep revision of 2026-12-13 took up each line before it. Open since:
 
-- 2026-12-20, checks: four checks that read sources by a path written into them did not read
-  `fleet-server-ha`, and passed without the code that had moved there: the crates that forbid unsafe
-  code in `scripts/host/github/check-build-hardening.sh`, `the_stores_declare_no_port`, the one
-  reader of a certificate request in `trust/ca.rs`, and the shared lookups in `attribute_reads.rs`.
-  Only a review saw it (c1dc3debd, fixed in a4a11685f). Such a check could fail on a crate of the
-  workspace that it neither reads nor exempts.
 - 2026-12-20, check: `scripts/check-traceability.sh` reads the file of a test only in "`name` in
   `path`", not in a list that stands under its path. So `SRV-state-stores-contract-pair` still
   places `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone` in

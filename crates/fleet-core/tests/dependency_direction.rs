@@ -4561,13 +4561,32 @@ fn only_the_crate_root_names_the_stores() {
 }
 
 /// `stores` declares no public trait, in either crate of the Server: every storage port, the audit
-/// record's included, is the core's.
+/// record's included, is the core's. Every other crate is exempt by name: none holds the Server's
+/// stores.
 ///
 /// Verifies: SRV-groups-ranked-stores-behind-ports
 #[test]
 fn the_stores_declare_no_port() {
+    const READ: [&str; 2] = ["fleet-server", "fleet-server-ha"];
+    let left_out = source::crates_left_out(
+        &crates_dir(),
+        &READ,
+        &[
+            "fleet-agent",
+            "fleet-core",
+            "fleet-tools",
+            "hivevm-archive",
+            "hivevm-nofollow",
+            "hivevm-opamp",
+            "hivevm-opamp-connect",
+            "hivevm-pki",
+            "hivevm-tls",
+            "hivevm-transport",
+        ],
+    );
+    assert!(left_out.is_empty(), "name each crate: {left_out:#?}");
     let mut found = Vec::new();
-    for krate in ["fleet-server", "fleet-server-ha"] {
+    for krate in READ {
         let src = crates_dir().join(krate).join("src");
         let mut files = Vec::new();
         rust_files(&src, &mut files);
@@ -4584,6 +4603,23 @@ fn the_stores_declare_no_port() {
         }
     }
     assert!(found.is_empty(), "a port among the stores: {found:#?}");
+}
+
+/// A check that reads sources by path finds a crate it neither reads nor exempts, and a name it
+/// exempts that is no crate.
+#[test]
+fn a_check_by_path_names_every_crate() {
+    let crates = tempfile::tempdir().expect("tempdir");
+    for name in ["read", "exempt", "new"] {
+        fs::create_dir(crates.path().join(name)).unwrap();
+        fs::write(crates.path().join(name).join("Cargo.toml"), "").unwrap();
+    }
+    fs::create_dir(crates.path().join("no-crate")).unwrap();
+    assert_eq!(
+        source::crates_left_out(crates.path(), &["read"], &["exempt", "gone"]),
+        ["gone: exempt, and no crate", "new: neither read nor exempt"]
+    );
+    assert!(source::crates_left_out(crates.path(), &["read", "new"], &["exempt"]).is_empty());
 }
 
 /// The checks the two tests above stand on: a group that names `stores`, through a path or a

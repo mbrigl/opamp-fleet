@@ -120,6 +120,13 @@ repo() {
     mkdir -p "$dir/$(dirname "$crate_root")"
     printf '//! A crate.\n\n#![forbid(unsafe_code)]\n\npub mod a;\n' > "$dir/$crate_root"
   done
+  for crate_root in crates/hivevm-nofollow/src/lib.rs crates/fleet-agent/src/lib.rs \
+                    crates/fleet-agent/src/main.rs crates/fleet-agent/src/bin/stub_agent.rs \
+                    crates/fleet-agent/src/bin/stub_crasher.rs crates/fleet-server/src/main.rs \
+                    crates/fleet-server-ha/src/main.rs; do
+    mkdir -p "$dir/$(dirname "$crate_root")"
+    printf '//! A crate whose unsafe is documented.\n\npub mod a;\n' > "$dir/$crate_root"
+  done
   echo "$dir"
 }
 
@@ -288,6 +295,21 @@ expect fail "the attribute in a comment" "$d" "crates/hivevm-opamp/src/lib.rs: d
 d="$(repo crate-root-gone)"
 rm "$d/crates/fleet-tools/src/main.rs"
 expect fail "a named crate root missing" "$d" "crates/fleet-tools/src/main.rs: not found"
+
+d="$(repo allowed-root-gone)"
+rm "$d/crates/fleet-server-ha/src/main.rs"
+expect fail "a crate root allowed unsafe missing" "$d" "crates/fleet-server-ha/src/main.rs: not found"
+
+d="$(repo crate-unread)"
+mkdir -p "$d/crates/fleet-new/src"
+printf '//! A crate.\n\npub mod a;\n' > "$d/crates/fleet-new/src/lib.rs"
+expect fail "a crate the check neither reads nor exempts" "$d" \
+  "crates/fleet-new/src/lib.rs: a crate root the check does not read"
+
+d="$(repo bin-unread)"
+printf '//! A binary.\n\nfn main() {}\n' > "$d/crates/fleet-agent/src/bin/stub_new.rs"
+expect fail "a binary the check neither reads nor exempts" "$d" \
+  "crates/fleet-agent/src/bin/stub_new.rs: a crate root the check does not read"
 
 # --- 8. one cargo-deny ------------------------------------------------------------------------
 
