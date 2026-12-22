@@ -10,11 +10,6 @@ its evidence and the date of the revision that found it.
 
 The deep revision of 2026-12-13 took up each line before it. Open since:
 
-- 2026-12-20, checks: a test that needs S3 returns early without a bucket, and nextest counts it as
-  passed. A log target in `stateless_instance.rs` that the move had changed was still wrong after
-  the last review (fixed in 20c32fa3d), and criteria 3 and 5 of ticket 07 of `ha-server-apart`
-  (#333) rested on CI. `scripts/check-store.sh` fails on a skipped test once a store is named; a run
-  by nextest alone does not say how many it skipped.
 - 2026-12-20, convention: two commits that move files alone do not compile (3a2b3979f, db002a456),
   so that Git follows the files as renames, and a bisect has to skip them.
   [`docs/CONVENTIONS.md`](../CONVENTIONS.md) asks that no commit between be red alone. It could say

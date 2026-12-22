@@ -68,7 +68,7 @@ x509_query() {
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
 {
@@ -345,8 +345,8 @@ check "the structural tests run first, by member, then the workspace's build" \
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh \
-  scripts/lib/build.sh; do
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
+  scripts/lib/scope.sh scripts/lib/build.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
   check "a change to $path: the check passes" test "$RC" -eq 0
@@ -1053,7 +1053,7 @@ hyper-util = { path = "$ext/hyper-util" }
 TOML
 mkdir -p "$real/scripts/lib" "$real/bin"
 cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/build.sh" \
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
 cp "$ROOT/rust-toolchain.toml" "$real/"

@@ -64,7 +64,8 @@ impl Bucket {
             variable("FLEET_TEST_S3_ENDPOINT"),
             variable("FLEET_TEST_S3_BUCKET"),
         ) else {
-            eprintln!(
+            fleet_server::test_support::skipped(
+                "s3",
                 "skipped: no S3 store is named — set FLEET_TEST_S3_ENDPOINT, FLEET_TEST_S3_BUCKET, \
                  FLEET_TEST_S3_ACCESS_KEY_ID and FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE to run the \
                  test of a Server without a disk"
