@@ -105,7 +105,7 @@ impl AgentState {
         local.offered_name = Some(echo.name);
         if echo.uninstall {
             // An uninstall's failure names no offered package
-            // (PKG-uninstall-on-explicit-removal §13).
+            // (PKG-uninstall-explicit-until-put-back §13).
             local.uninstall_error = echo.error;
             return;
         }
@@ -263,7 +263,7 @@ impl AgentState {
     }
 
     /// Deletes a verified artifact this Agent will not install, through its storage: the core
-    /// touches no file itself (PKG-uninstall-on-explicit-removal §12).
+    /// touches no file itself (PKG-uninstall-explicit-until-put-back §12).
     pub fn discard_download(&self, staged: &std::path::Path) {
         self.storage.discard_download(staged);
     }
@@ -365,7 +365,7 @@ impl AgentState {
     pub fn package_applied(&mut self, hash: Vec<u8>, result: Result<String, String>) {
         let local = &mut self.local;
         // What the process adapter applied before an uninstall, or withdrew for it, is deleted by
-        // it: its outcome is the uninstall's (PKG-uninstall-on-explicit-removal §12).
+        // it: its outcome is the uninstall's (PKG-uninstall-explicit-until-put-back §12).
         if local.uninstalling {
             info!(supervisor = %local.instance_name, "an install the uninstall overtakes ends with it");
             return;
@@ -414,7 +414,7 @@ impl AgentState {
         self.protocol.package_status_changed();
     }
 
-    /// Closes an uninstall the process adapter ran (PKG-uninstall-on-explicit-removal §12 and
+    /// Closes an uninstall the process adapter ran (PKG-uninstall-explicit-until-put-back §12 and
     /// §13). `Ok` drops the installed record, so the package is omitted from the statuses, and
     /// echoes the offered aggregate. `Err` reports `UninstallFailed` with the reason, echoes the
     /// aggregate too, and records the failure so a restarted Client reports it again; the
@@ -429,7 +429,8 @@ impl AgentState {
         }
         local.uninstalling = false;
         // A Package offered again while the uninstall ran ends it
-        // (PKG-put-back-ends-pinned-removal): its install reports, and installs over what is left.
+        // (PKG-uninstall-explicit-until-put-back): its install reports, and installs over what is
+        // left.
         if local.installing.is_some() {
             local.uninstall_error.clear();
             match result {
@@ -542,7 +543,7 @@ impl Local {
             .as_ref()
             .filter(|_| self.installing.is_none() && self.package_error.is_empty());
         // An uninstall reports neither an offered version nor an offered hash
-        // (PKG-uninstall-on-explicit-removal §11 and §13).
+        // (PKG-uninstall-explicit-until-put-back §11 and §13).
         // A Package offered again while the uninstall runs is reported as its install is.
         if self.installing.is_none() && (self.uninstalling || !self.uninstall_error.is_empty()) {
             let (status, error_message) = if self.uninstalling {
@@ -657,7 +658,7 @@ impl Local {
             return;
         };
         // A Package offered ends the failure of the uninstall before it
-        // (PKG-uninstall-on-explicit-removal §13).
+        // (PKG-uninstall-explicit-until-put-back §13).
         self.uninstall_error.clear();
         if let Some((second, _)) = top_level.next() {
             error!(
@@ -858,12 +859,12 @@ impl Local {
     }
 
     /// Begins an uninstall where a Supervisor is offered a set without its package and has one
-    /// installed (PKG-uninstall-on-explicit-removal §8 and §11): the package reports
+    /// installed (PKG-uninstall-explicit-until-put-back §8 and §11): the package reports
     /// `Uninstalling`, with the version and hash it had and nothing offered, and the process
     /// adapter is asked to delete it. The aggregate is echoed once the uninstall ends. The same
     /// offer again, while the uninstall runs or after it failed, begins none. The Client's own
     /// Agent, and a Supervisor with nothing installed, begin none
-    /// (PKG-uninstall-on-explicit-removal §14).
+    /// (PKG-uninstall-explicit-until-put-back §14).
     ///
     /// Returns whether an uninstall runs or failed for this offer, so the offer is not echoed
     /// here.

@@ -569,7 +569,8 @@ fn bind(address: SocketAddr, plane: &str) -> std::net::TcpListener {
 
 async fn serve(program: &Program) {
     // The log goes to stderr, so that stdout carries only what a command prints as its result.
-    // On PostgreSQL each line names the instance id of the lease the instance holds (SRV-peer-is-host-or-certificate §1).
+    // On PostgreSQL each line names the instance id of the lease the instance holds
+    // (SRV-instances-share-one-database §1).
     let logged = crate::instance::LoggedId::default();
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -587,13 +588,13 @@ async fn serve(program: &Program) {
     hivevm_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
-    // (SRV-peer-is-host-or-certificate §3),
+    // (SRV-instances-share-one-database §3),
     // handed to the package store and the lease.
     let elapsed = (program.since_boot)().unwrap_or_else(crate::clock::Elapsed::monotonic);
 
     let Layered { config, origin, .. } = load_config(program, parse_args(program));
     // The planes this instance opens; the whole configuration was read and checked as for both
-    // (SRV-peer-is-host-or-certificate §22 and §25).
+    // (SRV-instances-share-one-database §22 and §25).
     let opens = config.planes();
     info!("{}", opens.startup_line());
 
@@ -904,7 +905,7 @@ async fn serve(program: &Program) {
         }
     };
     // With PostgreSQL, a lease before anything is decided and before any listener opens
-    // (SRV-peer-is-host-or-certificate §1–§3):
+    // (SRV-instances-share-one-database §1–§3):
     // the audit chain is the lease's.
     let sink = export.as_ref().map(|export| export.sink());
     let lease = match stores.take_lease(sink.clone()) {
@@ -1046,7 +1047,7 @@ async fn serve(program: &Program) {
     // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and the package
     // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
     // plane's use cases and router are built only where the instance opens that plane
-    // (SRV-peer-is-host-or-certificate §24).
+    // (SRV-instances-share-one-database §24).
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
     // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
     // counts as a failed handshake of its address (SEC-enrolment-bootstrap-or-token §12).
@@ -1097,7 +1098,7 @@ async fn serve(program: &Program) {
         }
     };
     // `[rest.auth]` is read and checked on every instance, the Operator plane open or not
-    // (SRV-peer-is-host-or-certificate §25).
+    // (SRV-instances-share-one-database §25).
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
             // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never crosses a network in clear
@@ -1110,7 +1111,7 @@ async fn serve(program: &Program) {
     stores.serving(&state);
     // A restart whose command was not sent and whose put-back failed is tried again until it
     // holds, on every store
-    // (SRV-peer-is-host-or-certificate §8).
+    // (SRV-instances-share-one-database §8).
     crate::instance::retry_restarts(state.clone());
     // The handlers are installed before any plane is bound and logged as served, so a stop
     // sent as soon as the log says so drains the planes rather than ending the process.
@@ -1180,7 +1181,7 @@ async fn serve(program: &Program) {
     }
     // A new lease that found a schema a newer Server migrated stops the instance as a failed
     // start does, naming both versions
-    // (SRV-peer-is-host-or-certificate §16).
+    // (SRV-instances-share-one-database §16).
     if let Some(refusal) = stores.outdated() {
         eprintln!("{refusal}");
     }
@@ -1188,7 +1189,7 @@ async fn serve(program: &Program) {
     // number, so the ordinary restart restores a fleet without gaps or false silence.
     state.flush_agents();
     // And the presence of every Agent, its sessions ended by the drain, before the lease goes
-    // (SRV-peer-is-host-or-certificate §3).
+    // (SRV-instances-share-one-database §3).
     stores.served(&state).await;
     // What is still queued for the audit record is written before the process, and the writer
     // thread with it, ends (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease

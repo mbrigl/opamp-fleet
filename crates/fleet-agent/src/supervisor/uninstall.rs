@@ -1,9 +1,9 @@
-//! The tombstone an uninstall fills (PKG-uninstall-on-explicit-removal §8 and §9): the installed
-//! program, its kept previous version and the kind's `data` root, moved out of the Supervisor's
-//! directory into a fresh tombstone beside it. The tombstone is filled under a name no gathering
-//! of tombstones takes ([`crate::config::BURYING`]) and renamed to its tombstone name last, so
-//! an apply of the Supervisor set that gathers tombstones meanwhile purges none half filled. What
-//! moves is moved as it is: a link goes as a link, and what it points to stays.
+//! The tombstone an uninstall fills (PKG-uninstall-explicit-until-put-back §8 and §9): the
+//! installed program, its kept previous version and the kind's `data` root, moved out of the
+//! Supervisor's directory into a fresh tombstone beside it. The tombstone is filled under a name no
+//! gathering of tombstones takes ([`crate::config::BURYING`]) and renamed to its tombstone name
+//! last, so an apply of the Supervisor set that gathers tombstones meanwhile purges none half
+//! filled. What moves is moved as it is: a link goes as a link, and what it points to stays.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -215,9 +215,9 @@ mod tests {
     }
 
     /// The fill ends under a tombstone name, holding what was moved, with no name it was
-    /// filled under left; what does not exist is passed over (PKG-uninstall-on-explicit-removal
+    /// filled under left; what does not exist is passed over (PKG-uninstall-explicit-until-put-back
     /// §9).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_filled_tombstone_carries_its_tombstone_name_and_what_moved() {
         let (_dir, supervisor) = supervisor();
@@ -243,7 +243,7 @@ mod tests {
 
     /// A move that fails still names the tombstone, so it is deleted, and answers the failure;
     /// what it did not move keeps the Supervisor from counting as uninstalled.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_failed_move_names_the_tombstone_and_leaves_the_supervisor_installed() {
         let (_dir, supervisor) = supervisor();
@@ -275,8 +275,8 @@ mod tests {
 
     /// What a staging left in `program/` when the Client stopped mid-install, a single program
     /// or a tree, is no installed program: the uninstall does not move it, and it holds no
-    /// failure after a reap that deleted the rest (PKG-uninstall-on-explicit-removal §13).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// failure after a reap that deleted the rest (PKG-uninstall-explicit-until-put-back §13).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn what_a_staging_left_in_program_holds_no_failure() {
         let (_dir, supervisor) = supervisor();
@@ -315,9 +315,9 @@ mod tests {
     }
 
     /// The second service accepts the tombstone an uninstall fills, and removes what a process
-    /// account wrote in it (PKG-uninstall-on-explicit-removal §9): the same check of the
+    /// account wrote in it (PKG-uninstall-explicit-until-put-back §9): the same check of the
     /// tombstone's name and owner as for a removed Supervisor's.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[cfg(unix)]
     #[test]
     fn the_second_service_accepts_an_uninstalls_tombstone() {

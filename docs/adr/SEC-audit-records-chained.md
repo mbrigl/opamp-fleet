@@ -67,13 +67,13 @@ first. Size is the wrong bound for a database. A table has no file to close, and
 how long the record goes back answers in time, not in megabytes.
 
 On PostgreSQL several Server instances write to one database
-([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). Two writers cannot
+([SRV-instances-share-one-database](SRV-instances-share-one-database.md)). Two writers cannot
 extend one chain without serialising every security decision of the fleet on one lock across
 processes. A chain that one process takes up from another's tail mixes two processes' orders into
 one sequence that neither wrote. Every Server on PostgreSQL holds a lease, and takes a new one,
 under a new instance id, after it could not renew the old
-([SRV-peer-is-host-or-certificate §1](SRV-peer-is-host-or-certificate.md),
-[SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). A chain
+([SRV-instances-share-one-database §1](SRV-instances-share-one-database.md),
+[SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)). A chain
 drawn with each lease therefore ends where the lease ends. An instance that takes a new lease does
 not chain on from entries it wrote under a lease another instance may already have closed. A chain
 of a lease opens and ends with the lease. An instance that took a lease without its chain open, or
@@ -149,7 +149,10 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
      - a revocation's entry names its certificate by `authority` and `serial`, a Gateway mark's
        entry its host and whether the mark is set, and a floor's entry its Agent type and version;
      - every refused or throttled operator sign-in;
-   - packages: a rollout, and each package outcome an Agent reports, installed or failed.
+   - packages: a rollout, and each package outcome an Agent reports, as `package.outcome`:
+     installed or failed, and for an uninstall `uninstalled` or `uninstall_failed`;
+   - commands: the end of each command an operator gave an Agent, as `command.outcome`, once per
+     command, with `completed`, `failed` or `unsupported` and the reason the Agent gave.
 
 2. **What a Server entry holds.**
    - `seq`: a counter from 1 within its chain that never repeats there.
@@ -210,8 +213,8 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
      - A run closed by an `audit.chain_broken` that names no `last_whole` fails, and so does a run
        nothing closes.
    - On the PostgreSQL store each lease
-     ([SRV-peer-is-host-or-certificate §1](SRV-peer-is-host-or-certificate.md),
-     [SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)) opens a chain of
+     ([SRV-instances-share-one-database §1](SRV-instances-share-one-database.md),
+     [SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)) opens a chain of
      its own, which ends with the lease.
      - A Server instance draws a random chain identifier with each lease it takes and opens its
        chain. Opening writes a chain record with the identifier, the host name and the time it was
@@ -281,10 +284,10 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
      - At an orderly shutdown the instance writes it into its own chain, with `reason` `shutdown`.
      - For a lease that lapsed, the instance that takes it over writes it into the chain the lease
        names. It writes `reason` `lease_lapsed` and `closed_by`, the identifier of its own chain
-       ([SRV-peer-is-host-or-certificate §18](SRV-peer-is-host-or-certificate.md)).
+       ([SRV-instances-share-one-database §18](SRV-instances-share-one-database.md)).
      - An instance that had to be alone and whose process is gone holds a lease the next instance
        takes over before it lapses
-       ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)). For that
+       ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)). For that
        lease the instance taking over writes `reason` `holder_gone` and `closed_by`, the
        identifier of its own chain.
      - No instance writes any other entry into a chain it did not open.
@@ -305,7 +308,7 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
    - An entry whose decision was taken while the instance held no lease carries `taken_under`
      `none`, in whichever chain it is written into, that of the lease that just lapsed included.
      - The instance holds no lease from the moment its lease is lapsed by the clock it measures it
-       on ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). It
+       on ([SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)). It
        also holds none after it released its lease. Either lasts until it holds a new one.
      - The entries the writer adds of its own carry no `taken_under`. They are the aggregates,
        `audit.resumed`, `audit.chain_broken` and the closing `audit.chain_closed`.
@@ -534,7 +537,7 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
     - An instance checks the label again whenever it takes a new lease after its own lapsed. One
       that finds a differing label stops as at a failed start, as it does on a schema it does not
       understand
-      ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
+      ([SRV-instances-share-one-database §16](SRV-instances-share-one-database.md)).
     - The audit key has no file form (clause 14).
 
 17. **The plain-HTTP peers remembered as recorded are bounded.**
@@ -598,7 +601,7 @@ Clauses 1 to 17 decide the Server's record. Clauses 18 to 23 decide the Client's
 - A REST route to read the record or its checkpoints.
 - Retention by age on the filesystem store.
 - The leases themselves, and how an instance finds one that lapsed
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)).
 - Copying the archived filesystem record into the database, which clause 9 links instead.
 - Where a saved checkpoint is kept and who compares it, which is the operator's.
 - A transparency log or a witness that cosigns checkpoints.

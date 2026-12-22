@@ -125,7 +125,7 @@ impl Handle {
     /// Stops accepting at once and tells each WebSocket session to close at an instant drawn
     /// uniformly over `over`, so the peers come back spread rather than all at once; what is still
     /// open [`SPREAD_GRACE`] after the window is cut. A window of zero tells them all at once.
-    // SRV-peer-is-host-or-certificate §3.
+    // SRV-instances-share-one-database §3.
     pub fn drain_spread(&self, over: Duration) {
         *self.spread.lock().expect("spread lock") =
             (!over.is_zero()).then(|| Instant::now() + over);

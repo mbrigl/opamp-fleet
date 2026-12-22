@@ -17,9 +17,10 @@ struct DeploymentView {
     /// The Configurations it holds, by name, in name order (SRV-deployments-and-pinned-rollouts). Each reaches the Agents of
     /// this channel whose type it fits.
     configurations: Vec<String>,
-    /// The Agent types this channel uninstalls, in name order (PKG-uninstall-on-explicit-removal
-    /// §3): the next press offers its Agents of such a type a package set without the package. A
-    /// type leaves the list when a Package is assigned to it again.
+    /// The Agent types this channel uninstalls, in name order
+    /// (PKG-uninstall-explicit-until-put-back §3): the next press offers its Agents of such a type
+    /// a package set without the package. A type leaves the list when a Package is assigned to it
+    /// again.
     removals: Vec<String>,
     /// Agents this channel claims, and no other does.
     ///
@@ -339,10 +340,10 @@ pub(super) async fn delete_deployment_package(
     }
 }
 
-/// Uninstalls a Package from a Deployment by its agent type (PKG-uninstall-on-explicit-removal §1
-/// to §3): the Deployment names no Package for the type any more and carries a removal mark. **This
-/// distributes nothing**: the next press offers each Agent it moves a package set without the
-/// package, and the hosts delete its program and its data. Marking a type marked already is the
+/// Uninstalls a Package from a Deployment by its agent type (PKG-uninstall-explicit-until-put-back
+/// §1 to §3): the Deployment names no Package for the type any more and carries a removal mark.
+/// **This distributes nothing**: the next press offers each Agent it moves a package set without
+/// the package, and the hosts delete its program and its data. Marking a type marked already is the
 /// same request arriving twice. Refused for the Client's own agent type.
 #[utoipa::path(
     put,

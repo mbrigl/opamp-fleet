@@ -1,9 +1,9 @@
-//! A Server instance on PostgreSQL (SRV-peer-is-host-or-certificate §1–§3, §9 and §10): the lease
+//! A Server instance on PostgreSQL (SRV-instances-share-one-database §1–§3, §9 and §10): the lease
 //! it holds while it serves, and the changes of other instances it takes up. The planes, which are
 //! open only while it holds one, are served by [`fleet_server::instance::serve`].
 //!
 //! An instance takes its lease before it opens a listener of the planes it opens, and renews it
-//! while it serves (SRV-peer-is-host-or-certificate §1). It measures the lease from the moment it
+//! while it serves (SRV-instances-share-one-database §1). It measures the lease from the moment it
 //! sent the last renewal the database confirmed, on a clock that counts a suspend ([`Elapsed`]), so
 //! it deems it lapsed no later than the database and every other instance do. It reads that clock
 //! before each answer ([`Proof`]). Once it cannot prove one, it ends every session it carries and
@@ -153,7 +153,7 @@ impl Lease {
     }
 
     /// The revocation list's version as each renewal reads it
-    /// (SRV-peer-is-host-or-certificate §10),
+    /// (SRV-instances-share-one-database §10),
     /// for [`follow`] to compare with the one the instance holds.
     #[must_use]
     pub fn list_versions(&self) -> watch::Receiver<Option<u64>> {
@@ -267,7 +267,7 @@ pub(crate) struct Taken {
 }
 
 /// The planes no live lease served when the instance last read them, each warned of once until
-/// a live lease serves it again (SRV-peer-is-host-or-certificate §26). Nothing is refused.
+/// a live lease serves it again (SRV-instances-share-one-database §26). Nothing is refused.
 #[derive(Default)]
 struct Unserved {
     agent: bool,
@@ -354,7 +354,7 @@ async fn sleep_until(clock: &Elapsed, at: Duration) {
 /// id, and renews that. Ends, and with it what `held` sends, once the exclusive lock of an
 /// instance that must be alone is lost, or once a new lease finds a schema that needs a newer
 /// Server: such an instance takes it again only when it is started again
-/// (SRV-peer-is-host-or-certificate §2).
+/// (SRV-instances-share-one-database §2).
 async fn renew(lease: &Renewing, taken: Taken) {
     let Renewing {
         database,
@@ -469,7 +469,7 @@ async fn renew(lease: &Renewing, taken: Taken) {
                 }
                 // A schema migrated by a newer Server while this one held no lease, or a live
                 // lease that names another audit key: it stops, as at a failed start
-                // (SRV-peer-is-host-or-certificate §16,
+                // (SRV-instances-share-one-database §16,
                 // and SEC-audit-records-chained §16).
                 Err(e) if database.outdated().is_some() => {
                     error!(
@@ -489,7 +489,7 @@ async fn renew(lease: &Renewing, taken: Taken) {
 }
 
 /// Takes over the leases that lapsed, after a renewal sent at `sent`
-/// (SRV-peer-is-host-or-certificate §18),
+/// (SRV-instances-share-one-database §18),
 /// closing their audit chains; bounded by half a renewal interval, so a database that
 /// does not answer delays the next renewal by no more than that, well inside the lease. Answers
 /// whether it took over any.
@@ -537,12 +537,12 @@ fn lock_lost(lease: &Renewing, instance_id: &str) {
 }
 
 /// Takes up the changes other instances commit
-/// (SRV-peer-is-host-or-certificate §9 and §10):
+/// (SRV-instances-share-one-database §9 and §10):
 /// for each one announced, what its kind concerns is read again. A revocation, a
 /// Host or a register entry has the ledger read again, and the sessions check themselves against it
 /// (SEC-admission-bootstrap-ca-optional §32), and a binding of a Host that changed has the groups of that Host placed
 /// again; a Client Agent first arrived over a Gateway's Host has the Gateway's groups placed again
-/// (SRV-peer-is-host-or-certificate §8);
+/// (SRV-instances-share-one-database §8);
 /// a floor has the floors read again; an enrolment request or the window has the window
 /// and its queue read again, and the connections waiting on them answered; a Configuration, a
 /// Deployment or a Package has its store read again
@@ -558,7 +558,7 @@ fn lock_lost(lease: &Renewing, instance_id: &str) {
 /// notification that was missed without the connection ending, and a notice that was to follow a
 /// commit but was never sent, as when its instance ended between the two, are caught within one
 /// renewal
-/// (SRV-peer-is-host-or-certificate §9 and §10).
+/// (SRV-instances-share-one-database §9 and §10).
 /// The revocation list's version the renewal read is compared with the one
 /// held, and a version that moved is logged.
 pub fn follow(
@@ -639,7 +639,7 @@ fn take_up_held(state: &AppState, due: &Due) -> Result<(), String> {
     }
     // A Package put back through another instance ended the removals pinned through its
     // Deployment in the store, and a release before this one announces no Agent of them
-    // (PKG-uninstall-on-explicit-removal §7).
+    // (PKG-uninstall-explicit-until-put-back §7).
     if due.deployments {
         state.take_up_ended_removals()?;
     }
@@ -670,7 +670,7 @@ pub(crate) fn take_up_held_for(state: &AppState, heard: &[Heard]) -> Result<(), 
 /// (SRV-fleet-record-agents-hosts §4). A batch that fails is logged, and what
 /// it held is written with the next one. A batch written later than its interval after it was
 /// due is logged as a warning naming how late it was
-/// (SRV-peer-is-host-or-certificate §5).
+/// (SRV-instances-share-one-database §5).
 /// The batches run until they are stopped.
 pub fn write_presence(state: Arc<AppState>, held: Held, interval: Duration) -> PresenceBatches {
     let (stop, mut stopped) = tokio::sync::oneshot::channel();
@@ -1303,7 +1303,7 @@ mod tests {
 
     /// A presence batch written later than its interval after it was due is logged as a warning
     /// naming how late it was.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_presence_batch_written_late_is_logged_with_how_late() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1339,7 +1339,7 @@ mod tests {
     }
 
     /// A presence batch written within its interval logs no lateness.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_presence_batch_written_in_time_logs_no_lateness() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1367,7 +1367,7 @@ mod tests {
 
     /// While no live lease serves a plane, the instance warns of it once, naming it; it warns
     /// again only after a live lease served it in between.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_plane_no_live_lease_serves_is_warned_of_once_until_one_serves_it() {
         use fleet_server::config::OpenPlanes;
@@ -1451,8 +1451,8 @@ mod tests {
 
     /// What is heard before a read starts is answered by one read, and each kind has what it
     /// concerns read again and nothing else
-    /// (SRV-peer-is-host-or-certificate §9 and §19).
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// (SRV-instances-share-one-database §9 and §19).
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn what_is_heard_at_once_is_answered_by_one_read_of_what_it_concerns() {
         assert_eq!(
@@ -1574,8 +1574,8 @@ mod tests {
 
     /// A listening connection made again, and a notification of a kind the instance does not
     /// know, have everything read again
-    /// (SRV-peer-is-host-or-certificate §10).
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// (SRV-instances-share-one-database §10).
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_missed_or_unknown_notification_has_everything_read_again() {
         assert_eq!(
@@ -1587,7 +1587,7 @@ mod tests {
 
     /// A read that fails is tried again, each wait longer, until one holds, together with what was
     /// heard meanwhile.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_read_that_fails_is_tried_again_until_one_holds() {
         let (heard, hearing) = tokio::sync::mpsc::unbounded_channel();
@@ -1623,8 +1623,8 @@ mod tests {
 
     /// What is heard while a read runs is folded as it is heard: many notifications of one Agent
     /// wait for the next read as that Agent once, and the next read answers everything heard
-    /// (SRV-peer-is-host-or-certificate §9).
-    /// Verifies: SRV-peer-is-host-or-certificate, Q-2
+    /// (SRV-instances-share-one-database §9).
+    /// Verifies: SRV-instances-share-one-database, Q-2
     #[tokio::test]
     async fn many_notifications_of_one_agent_heard_during_a_read_are_handed_to_the_next_read_once()
     {
@@ -1714,8 +1714,8 @@ mod tests {
 
     /// The reader waits for what is heard and wakes for it, and ends once the last end that hears
     /// is dropped while it waits
-    /// (SRV-peer-is-host-or-certificate §9).
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// (SRV-instances-share-one-database §9).
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn the_reader_waits_for_what_is_heard_and_ends_when_nothing_more_can_be() {
         let within = Duration::from_secs(5);
@@ -1759,8 +1759,8 @@ mod tests {
     }
 
     /// What is heard while a read that fails runs is answered by the read tried again
-    /// (SRV-peer-is-host-or-certificate §9).
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// (SRV-instances-share-one-database §9).
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn what_is_heard_while_a_read_fails_is_answered_by_the_read_tried_again() {
         let (hears, hearing) = Hearing::new();
@@ -1803,7 +1803,7 @@ mod tests {
     /// put-back though the record no longer queues it, delivered through the other instance
     /// meanwhile: the catch-up keeps such a put-back, and the named request still drops it, so
     /// the Agent is not restarted twice.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_request_announced_with_a_missed_notification_drops_a_put_back_its_delivery_left() {
         use fleet_server::domain::agent_store::AgentStore as _;

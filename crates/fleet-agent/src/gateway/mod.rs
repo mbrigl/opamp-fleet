@@ -1422,8 +1422,8 @@ mod tests {
 
     /// A removal the Server offers, a package set without the package under a hash of its own,
     /// reaches the Agent as the Server sent it, and leaves no artifact offered to its host
-    /// (PKG-uninstall-on-explicit-removal §5).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// (PKG-uninstall-explicit-until-put-back §5).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[tokio::test]
     async fn a_removal_offer_passes_the_gateway_unchanged() {
         let dir = tempfile::tempdir().expect("tempdir");

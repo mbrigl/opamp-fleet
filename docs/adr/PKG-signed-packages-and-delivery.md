@@ -1348,7 +1348,7 @@ None.
   3: the Agent uses "an HTTP GET message" with the offered headers. Sections *Packages / Security
   Considerations* and *Security* say nothing about which Agent may fetch which file; this decision
   fills that gap on the Server and changes nothing on the wire.
-- The vendored schema `crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto`: `PackagesAvailable`
+- The vendored schema `crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto`: `PackagesAvailable`
   is the "List of packages that the Server offers to the Agent"; `DownloadableFile` carries
   `download_url`, `content_hash`, `signature` and `headers`.
 - The Baseline's `AgentDescription`: "keys/values are according to OpenTelemetry semantic

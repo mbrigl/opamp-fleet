@@ -74,7 +74,7 @@ impl FollowingB {
 /// A fellow Agent B placed before the binding of its Host's Client Agent through A reached B
 /// inherits the Client Agent's labels in B's memory once the binding's notice reaches B. The
 /// notice is held back from B, as one still on its way is, until the test sends it.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -115,7 +115,7 @@ fn a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives(
 
 /// A fellow Agent behind a Gateway that B placed inherits in B's memory the labels of its
 /// Client Agent that arrives behind the same Gateway through A afterwards.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {

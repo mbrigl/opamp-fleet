@@ -1,7 +1,7 @@
-//! What one instance holds of the Agents it carries on a shared store (SRV-peer-is-host-or-certificate §8): the
-//! take and the release of an Agent, the presence it writes, the re-keys whose
-//! answer was lost, the restarts kept for retry, the take-up of what other instances announced, and
-//! the per-Agent locks. Its entry points are methods of `AppState`.
+//! What one instance holds of the Agents it carries on a shared store
+//! (SRV-instances-share-one-database §8): the take and the release of an Agent, the presence it
+//! writes, the re-keys whose answer was lost, the restarts kept for retry, the take-up of what
+//! other instances announced, and the per-Agent locks. Its entry points are methods of `AppState`.
 //!
 //! It also holds three helpers of the contexts ranked above it
 //! (SRV-groups-ranked-stores-behind-ports):
@@ -56,7 +56,7 @@ pub(super) enum Took {
 
 /// Which connection carries an Agent a WebSocket report arrives for, as the duplicate detection
 /// sees it
-/// (SRV-peer-is-host-or-certificate §8).
+/// (SRV-instances-share-one-database §8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Carried {
     /// None, or the connection the report arrived on.
@@ -303,10 +303,10 @@ impl Kept {
 
     /// Moves what is kept of `old` to `new`, as a re-key moves the stored row whole: what was
     /// written of its presence and a restart kept for retry move, so the retry queues the restart
-    /// on the new identity (SRV-peer-is-host-or-certificate §8). The digest does not: the record is written whole
-    /// under `new` at the report's end. A pending re-key of `old` is the caller's, which knows
-    /// whether this re-key is the one it names: the report that made it drops it, and the read
-    /// back that found it moved marks it so.
+    /// on the new identity (SRV-instances-share-one-database §8). The digest does not: the record
+    /// is written whole under `new` at the report's end. A pending re-key of `old` is the caller's,
+    /// which knows whether this re-key is the one it names: the report that made it drops it, and
+    /// the read back that found it moved marks it so.
     pub(super) fn rekey(&self, old: &InstanceUid, new: InstanceUid) {
         let Kept {
             written,
@@ -392,7 +392,7 @@ impl AppState {
     }
 
     /// Takes up what another instance wrote to the records of Agents this one holds
-    /// (SRV-peer-is-host-or-certificate §8 and §9):
+    /// (SRV-instances-share-one-database §8 and §9):
     /// the record of each Agent of `uids` this instance holds is read again from
     /// the store. Its assignment, its labels and
     /// its queued restart are taken into what is held, its group is placed again for its labels,
@@ -526,7 +526,7 @@ impl AppState {
     }
 
     /// Catches up after a missed notification, which counts as every notification
-    /// (SRV-peer-is-host-or-certificate §10):
+    /// (SRV-instances-share-one-database §10):
     /// what other instances changed of the Agents this instance holds is taken up from
     /// one read of their records and one of their holders, whatever kinds of state it keeps of
     /// them. From these two reads:
@@ -716,7 +716,7 @@ impl AppState {
     /// Re-keys the stored record of `old` to `new`. Where the store answers an error, the move may
     /// have committed all the same, so it is read back before the Agent is answered: moved, it
     /// stands. A read back that fails leaves the pair for the Agent's next report to read back
-    /// (SRV-peer-is-host-or-certificate §10).
+    /// (SRV-instances-share-one-database §10).
     pub(super) fn rekey_reading_back(
         &self,
         old: &InstanceUid,
@@ -865,7 +865,7 @@ impl AppState {
     /// labels go with it (SRV-fleet-record-agents-hosts §21), the old identity leaves its group, and what was
     /// written of its presence moves with the row. A put-back of its restart kept for retry moves
     /// too, so the retry queues the restart on the row's new identity
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub(super) fn rekey_held(
         &self,
         fleet: &mut HashMap<InstanceUid, AgentRecord>,
@@ -886,7 +886,7 @@ impl AppState {
     /// wherever the send is seen to fail. That holds on a lease that lapsed meanwhile too, since
     /// setting it again only restores what the Operator asked for. A put-back the store does not
     /// take is kept and tried again by [`retry_restarts`](Self::retry_restarts)
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub fn unsent(&self, message: &ServerToAgent) {
         let restart = hivevm_opamp::proto::CommandType::Restart as i32;
         if message.command.as_ref().map(|c| c.r#type) != Some(restart) {
@@ -904,7 +904,7 @@ impl AppState {
     /// instance, with a warning naming the Agent. One whose row moved through a re-key of this
     /// instance's own not read back yet waits for the read back. The composition root calls this every second, so
     /// the intervals grow to a minute; a process that ends first loses the restarts still kept
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub fn retry_restarts(&self) -> usize {
         for uid in self.due_restarts() {
             self.put_back(&uid, true);
@@ -934,7 +934,7 @@ impl AppState {
     /// restart; one whose record the store does not hold, forgotten or re-keyed through another
     /// instance, is logged and dropped, and one whose record a re-key of this instance's own whose
     /// answer was lost may have moved stays kept, for the read back to move it
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub(super) fn put_back(&self, uid: &InstanceUid, retry: bool) {
         let _agent = self.agent_lock(uid);
         let mut fleet = self.fleet.lock().expect("fleet lock");
@@ -1005,7 +1005,7 @@ impl AppState {
 
     /// Takes up what another instance announced of the restarts of `uids`: a request there is this
     /// restart now, so a put-back still kept is dropped
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     ///
     /// A request of an Agent held here is read under the Agent's own lock and held: a delivery
     /// clears a restart in the store under that lock before it takes the clear into memory, and a
@@ -1054,7 +1054,7 @@ impl AppState {
 
     /// Drops the put-backs kept for retry of the Agents of `uids`, whose restart another instance
     /// requested: that request is the restart now, whether or not its record still queues it
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub fn drop_kept_restarts(&self, uids: &HashSet<InstanceUid>) {
         let _fleet = self.fleet.lock().expect("fleet lock");
         self.kept
@@ -1066,7 +1066,7 @@ impl AppState {
 
     /// Drops the put-back of `uid`'s restart kept for retry, if one is: what a request, a delivery
     /// and a forget of the Agent do
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     pub(super) fn drop_kept_restart(&self, uid: &InstanceUid) {
         self.kept
             .unput_restarts
@@ -1202,7 +1202,7 @@ impl AppState {
     /// shutdown flush of another instance with a higher sequence number, as of an Agent that started
     /// again, may have written over it, and the next report writes it again. Once a count is
     /// answered, a report that changes nothing durable writes nothing again
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     fn persist(&self, uid: &InstanceUid, persisted: &PersistedAgent) -> Result<bool, String> {
         let digest = persisted.durable_digest();
         let counted = !self.agent_store.is_shared()
@@ -1256,7 +1256,7 @@ impl AppState {
     /// are written again. An Agent whose take's answer was lost and that disconnected since has its
     /// holder and count of takes read first, and its disconnect is written under that count where
     /// the row names `holder` and the Agent was not taken here again since it was looked at
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     /// Read under the fleet lock and written after it is released, so no report waits
     /// for the batch; its answers are kept only of the Agents nothing was kept of anew meanwhile. A
     /// batch that fails is written again with the next one. Answers how many it wrote.
@@ -1352,7 +1352,7 @@ impl AppState {
     /// holder, so that no other instance forgets it as not connected while the next batch is due
     /// (SRV-fleet-record-agents-hosts §11), and so that an instance that
     /// carried it before stops carrying it
-    /// (SRV-peer-is-host-or-certificate §8):
+    /// (SRV-instances-share-one-database §8):
     /// one write per connect, never per heartbeat. A take that makes the Agent's holder
     /// change more than ten times within a minute is logged as a likely duplicate. Without a lease
     /// nothing is written. One that fails is logged, and the next batch writes it, where no other
@@ -1420,7 +1420,7 @@ impl AppState {
 
     /// Stops carrying each Agent of `uids` this instance carries whose
     /// stored presence no longer names this instance as its holder: another instance took it
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     /// It is held as on a closed connection, and its disconnect is not written, since
     /// the row is the other instance's. An Agent the row still names is kept, so of two instances
     /// that take one Agent at once only the one the row does not name stops carrying it. The
@@ -1607,7 +1607,7 @@ mod tests {
     use std::sync::atomic::AtomicU64;
     use std::sync::{Arc, OnceLock};
 
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_restart_whose_send_failed_is_queued_again_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1624,8 +1624,7 @@ mod tests {
         a_restart_request_the_store_refuses_queues_nothing(&state, &failing, &stored);
     }
 
-    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
-    /// Verifies: SRV-status-ends-put-back-restart
+    /// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
     #[test]
     fn a_status_of_a_put_back_restart_clears_it_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1636,7 +1635,7 @@ mod tests {
     /// A kept put-back is one restart with a request made meanwhile, and with a delivery of a
     /// restart another instance queued meanwhile: once that one is delivered, retrying queues no
     /// second.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_kept_put_back_is_dropped_by_a_request_or_a_delivery_meanwhile() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1686,7 +1685,7 @@ mod tests {
 
     /// A kept put-back goes with its Agent's forget, through this instance or one heard of from
     /// another: an Agent that comes back under the same identity is not restarted for it.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_kept_put_back_goes_with_its_agents_forget() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1716,7 +1715,7 @@ mod tests {
 
     /// A try found due is not made once a request and its delivery dropped the put-back before
     /// the try took the fleet lock, so the Agent is not restarted a second time.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_try_found_due_is_not_made_once_a_request_and_its_delivery_dropped_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1745,7 +1744,7 @@ mod tests {
     /// A request through another instance, taken up from its announcement, drops a put-back kept
     /// here, so its delivery there is the one restart; after a missed notification one whose
     /// record shows a restart queued is dropped, and one whose record shows none is kept.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_request_announced_by_another_instance_drops_a_kept_put_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1807,7 +1806,7 @@ mod tests {
     /// A put-back the store does not take is kept and tried again, at intervals that double, until
     /// it holds; the Agent's next connection is then sent the restart. One whose Agent is
     /// forgotten meanwhile is dropped.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_put_back_the_store_refuses_is_tried_again_until_it_holds() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1891,7 +1890,7 @@ mod tests {
     /// nothing of them stays with the old. The digest goes with neither, so the record is written
     /// whole under the new identity, and a pending re-key of the old one is left to the caller,
     /// which knows whether this re-key is the one it names.
-    /// Verifies: SRV-peer-is-host-or-certificate, Q-2
+    /// Verifies: SRV-instances-share-one-database, Q-2
     #[test]
     fn what_is_kept_of_an_agent_moves_whole_with_a_rekey() {
         let (old, new, pending) = (
@@ -1953,7 +1952,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1963,7 +1962,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SRV-peer-is-host-or-certificate, Q-2
+    /// Verifies: SRV-instances-share-one-database, Q-2
     #[test]
     fn a_forgotten_agent_leaves_nothing_behind_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1984,7 +1983,7 @@ mod tests {
         a_forgotten_agent_leaves_nothing_behind(&state, [&hooks.0, &hooks.1, &hooks.2], false);
     }
 
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1994,7 +1993,7 @@ mod tests {
 
     /// A put-back whose Agent was re-keyed through another instance while this one retried finds
     /// its record gone: the restart is not tried again, and a warning names the Agent.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_kept_put_back_whose_row_another_instance_rekeyed_is_logged() {
         crate::test_support::logged();
@@ -2023,7 +2022,7 @@ mod tests {
 
     /// The re-key of a duplicate newcomer moves no row: a put-back kept for the Agent stays with
     /// it, the retry queues the restart on its identity, and the newcomer is sent none.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_kept_put_back_stays_with_its_agent_when_a_duplicate_is_rekeyed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2314,7 +2313,7 @@ mod tests {
     /// connection carries it and the move is logged; a report of the older connection is taken up
     /// and leaves it there, so the older one's close leaves it connected. On a connection of
     /// another host the same identity is a duplicate, re-keyed.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn an_agent_on_a_new_connection_of_its_host_is_carried_by_it_and_not_rekeyed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2407,7 +2406,7 @@ mod tests {
     /// connection's end reached the Server. It keeps its identity and its labels, and the newest
     /// connection carries it. Another certificate that names no host is another peer, so the same
     /// identity on it is a duplicate, re-keyed.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn an_agent_whose_certificate_names_no_host_keeps_its_identity_on_an_early_reconnect() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2475,7 +2474,7 @@ mod tests {
 
     /// A goodbye the older connection of a host delivers while a newer one carries the Agent does
     /// not end the Agent's connection: it stays connected on the newer one.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_goodbye_on_an_older_connection_of_the_host_leaves_the_agent_with_the_newer() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2509,7 +2508,7 @@ mod tests {
 
     /// A queued restart is not sent on an older connection of the host while a newer one carries
     /// the Agent: it stays queued, and the newer connection's next report is sent it.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_queued_restart_is_not_sent_on_an_older_connection_of_the_host() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2541,7 +2540,7 @@ mod tests {
 
     /// A report of an older connection of the host does not use up the demand for the component
     /// map: the newer connection is asked for it.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn an_older_connection_of_the_host_is_not_asked_for_the_component_map() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2611,7 +2610,7 @@ mod tests {
     /// older one is taken by its report there once the newer one has carried none of its reports
     /// for a heartbeat interval: it is asked for its component map there, and its goodbye there
     /// ends it.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_gateway_s_agent_moved_to_an_older_connection_is_taken_there_after_an_interval() {
         crate::test_support::logged();
@@ -2663,7 +2662,7 @@ mod tests {
 
     /// Within a heartbeat interval of the newer connection's last report of an Agent, a report on
     /// an older connection of the same Gateway does not take the Agent back.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn within_an_interval_an_older_connection_of_a_gateway_does_not_take_the_agent_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2705,7 +2704,7 @@ mod tests {
     /// The interval this Server offers decides when a Gateway's newer connection is stale: at an
     /// offered 60 seconds, a report on the older connection 30 seconds after the newer one's last
     /// does not take the Agent, and one 60 seconds after does.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn the_offered_heartbeat_interval_decides_when_a_carrier_is_stale() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2753,7 +2752,7 @@ mod tests {
     /// A newer connection whose report waited on the store for a heartbeat interval is as fresh as
     /// its report once it took the Agent: the older connection's next report does not take the
     /// Agent back.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_carrier_whose_report_waited_an_interval_is_not_stale_once_it_took_the_agent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2828,7 +2827,7 @@ mod tests {
 
     /// A report of an older connection of the host whose newer connection closes while the report
     /// is taken up is not left without a connection: the older one carries the Agent again.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn an_older_connection_takes_the_agent_back_when_the_newer_closes_meanwhile() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2902,7 +2901,7 @@ mod tests {
 
     /// A take-up without the Agent's lock leaves the command held where this instance moved it
     /// when the store still reads it from before, and takes up another command given elsewhere.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_take_up_moves_no_command_back_and_takes_up_another() {
         use crate::domain::commands::{CommandKind, LastCommand};
@@ -2950,7 +2949,7 @@ mod tests {
     /// What another Server wrote to a held record is taken up from the store: a Client Agent's
     /// labels place its Client's other Agent again, so it inherits them, a queued restart is held,
     /// and a record the store no longer holds is dropped.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn what_another_server_wrote_is_taken_up_and_places_the_group_again() {
         let dir = tempfile::tempdir().expect("tempdir");

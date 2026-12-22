@@ -78,7 +78,7 @@ hivevm-pki = { workspace = true, features = ["post-quantum"] }
 rcgen.workspace = true
 tempfile = "3"
 uuid.workspace = true
-# Instances in the test process, some behind a Gateway (SRV-peer-is-host-or-certificate §21).
+# Instances in the test process, some behind a Gateway (SRV-instances-share-one-database §21).
 axum.workspace = true
 base64.workspace = true
 fleet-agent = { path = "../fleet-agent" }

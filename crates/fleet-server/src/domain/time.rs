@@ -13,7 +13,7 @@ pub trait Clock: Send + Sync {
 }
 
 /// The port of the time that has passed, as a lease and a sweep measure it
-/// (SRV-peer-is-host-or-certificate §3, SRV-state-stores-contract-pair §14): a clock that counts
+/// (SRV-instances-share-one-database §3, SRV-state-stores-contract-pair §14): a clock that counts
 /// the time the host was suspended, which the binary hands the lease and the package store (on
 /// Linux `CLOCK_BOOTTIME`). A reading is the time since an origin of the clock's own: two readings
 /// of one clock compare, readings of two clocks do not. The adapters' constructors are in

@@ -81,7 +81,7 @@ pub struct Handled {
     pub dropped_self_update: Option<Vec<u8>>,
     /// The Supervisor is offered a set without its package: its process adapter stops the
     /// Managed Process and deletes the package and the kind's data
-    /// (PKG-uninstall-on-explicit-removal §8). The state machine reports `Uninstalling`.
+    /// (PKG-uninstall-explicit-until-put-back §8). The state machine reports `Uninstalling`.
     pub package_removal: bool,
 }
 
@@ -250,9 +250,9 @@ struct Local {
     /// (CLT-self-update-one-lifecycle §32). An offer of anything else drops it.
     probation_echo: Option<Vec<u8>>,
     /// The Supervisor deletes its package, offered a set without it
-    /// (PKG-uninstall-on-explicit-removal §11): the package reports `Uninstalling`.
+    /// (PKG-uninstall-explicit-until-put-back §11): the package reports `Uninstalling`.
     uninstalling: bool,
-    /// Why the last uninstall failed (PKG-uninstall-on-explicit-removal §13), reported as
+    /// Why the last uninstall failed (PKG-uninstall-explicit-until-put-back §13), reported as
     /// `UninstallFailed` until another uninstall begins or a Package is offered; empty otherwise.
     uninstall_error: String,
 }
@@ -1010,7 +1010,6 @@ mod tests {
     /// every Collector of one distribution would collapse onto one name in the fleet view. Neither
     /// the type nor the name is the process's to state: both stay the Supervisor's (CLT-client-measures).
     /// Verifies: CLT-client-measures
-    // Verifies: CLT-client-measures
     #[test]
     fn a_process_reporting_its_type_does_not_take_the_operators_name_with_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1147,7 +1146,6 @@ mod tests {
     /// `[supervisor.attributes]` is a fallback for keys nothing else reports, so it must not be a
     /// second way to set the two attributes the Supervisor itself owns.
     /// Verifies: CLT-client-measures
-    // Verifies: CLT-client-measures
     #[test]
     fn configured_attributes_cannot_restate_the_type_or_the_instance_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4308,7 +4306,7 @@ mod tests {
     /// A Supervisor offered a set without its package asks its process adapter to delete it, and
     /// reports `Uninstalling` with the version and hash it had and nothing offered; once deleted,
     /// it omits the package, echoes the offered aggregate, and a restart finds nothing installed.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_set_without_its_package_uninstalls_it_and_omits_it_once_deleted() {
         use hivevm_opamp::proto::PackageStatusEnum;
@@ -4343,7 +4341,7 @@ mod tests {
     /// A deletion that fails reports `UninstallFailed` with the reason and nothing offered, and
     /// echoes the aggregate. The failure stands across a restart of the Client, and the same
     /// offer begins no second uninstall; another uninstall, or a Package offered, ends it.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_failed_uninstall_is_reported_across_a_restart_until_a_package_is_offered() {
         use hivevm_opamp::proto::PackageStatusEnum;
@@ -4399,8 +4397,9 @@ mod tests {
     }
 
     /// An uninstalled Supervisor installs the package again when it is offered, and still
-    /// refuses a version below the type's high-water mark (PKG-uninstall-on-explicit-removal §14).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// refuses a version below the type's high-water mark (PKG-uninstall-explicit-until-put-back
+    /// §14).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn an_uninstalled_supervisor_installs_again_above_its_high_water_mark() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4419,8 +4418,8 @@ mod tests {
     /// A set without the package offered while its first install is on its way uninstalls it
     /// too: the download installs nothing, an install the process adapter finished first ends
     /// with the uninstall, and only the deletion echoes the aggregate
-    /// (PKG-uninstall-on-explicit-removal §12).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// (PKG-uninstall-explicit-until-put-back §12).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_removal_offered_during_the_first_install_uninstalls_it() {
         use hivevm_opamp::proto::PackageStatusEnum;
@@ -4459,8 +4458,8 @@ mod tests {
 
     /// A Package offered again while the uninstall runs ends it: the outcome of the deletion,
     /// failed or not, reports nothing of its own, and the offer installs as it would
-    /// (PKG-put-back-ends-pinned-removal).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// (PKG-uninstall-explicit-until-put-back).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_package_offered_again_during_the_uninstall_installs_and_ends_it() {
         use hivevm_opamp::proto::PackageStatusEnum;
@@ -4493,8 +4492,8 @@ mod tests {
     }
 
     /// A failed uninstall a reap at the next start deletes after all ends: the package is
-    /// omitted, and stays so across a further restart (PKG-uninstall-on-explicit-removal §13).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// omitted, and stays so across a further restart (PKG-uninstall-explicit-until-put-back §13).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_reap_that_deletes_a_failed_uninstall_ends_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4516,7 +4515,7 @@ mod tests {
     /// The Client's own Agent, and a Supervisor with nothing installed, take a set without the
     /// package as nothing to do: they echo its aggregate, and the Client's own Agent keeps
     /// reporting the version it runs.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn the_client_agent_and_a_supervisor_with_nothing_installed_only_echo_an_empty_set() {
         use hivevm_opamp::proto::PackageStatusEnum;

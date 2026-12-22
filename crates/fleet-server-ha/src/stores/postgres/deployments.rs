@@ -1,7 +1,7 @@
 //! Deployments in PostgreSQL (SRV-state-stores-contract-pair §6): the PostgreSQL adapter behind
 //! [`DeploymentBackend`](fleet_server::domain::deployments::DeploymentBackend) — one row per
 //! Deployment and one per member, each call one transaction on the rows it names
-//! (SRV-peer-is-host-or-certificate §19).
+//! (SRV-instances-share-one-database §19).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -196,7 +196,7 @@ impl DeploymentBackend for PgDeploymentBackend {
 /// Takes `member` out of every Deployment that holds it inside the transaction that deletes it,
 /// which holds the member's row `FOR UPDATE`: an add that holds that row `FOR KEY SHARE` has
 /// committed before this reads the member rows, and every later one finds the member gone
-/// (SRV-peer-is-host-or-certificate §19).
+/// (SRV-instances-share-one-database §19).
 /// The Deployments' rows are not held, so this takes no lock in the order of an add,
 /// which holds the Deployment's row before the member's.
 pub(super) async fn drop_member_rows(
@@ -283,7 +283,7 @@ async fn change_rows(
                 }));
             }
             // The Package ends the type's removal mark, and the removals pinned through the
-            // Deployment for it (PKG-uninstall-on-explicit-removal §7). Ended here, their rows
+            // Deployment for it (PKG-uninstall-explicit-until-put-back §7). Ended here, their rows
             // locked in the order every batch of presence locks them, and each announced to the
             // instance that holds the Agent; the trigger of migration 27 then finds none.
             let ended: Vec<String> = client
@@ -336,7 +336,7 @@ async fn change_rows(
         }
         Change::UninstallPackage(agent_type) => {
             // Neither a Package of the type nor a mark already: the domain's refusal, decided
-            // before anything is written (PKG-uninstall-on-explicit-removal §3).
+            // before anything is written (PKG-uninstall-explicit-until-put-back §3).
             let held = client
                 .query_one(
                     "SELECT EXISTS (SELECT 1 FROM deployment_packages WHERE deployment = $1 \
@@ -736,7 +736,7 @@ mod tests {
         contract(&|| Box::new(FsDeploymentBackend::open(dir.path()).expect("open")));
     }
 
-    /// Verifies: SRV-state-stores-contract-pair, SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-state-stores-contract-pair, SRV-instances-share-one-database
     #[test]
     fn the_deployment_port_contract_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -747,10 +747,11 @@ mod tests {
         contract(&|| Box::new(PgDeploymentBackend::new(database.clone())));
     }
 
-    /// The removal mark on either store (PKG-uninstall-on-explicit-removal §3 and §7): uninstalling
-    /// a type takes its Package out and marks the type, read back by a store opened anew; marking
-    /// it again is the request arriving twice; a type with neither a Package nor a mark is refused
-    /// and nothing is written; a save keeps the mark; and a Package of the type ends it.
+    /// The removal mark on either store (PKG-uninstall-explicit-until-put-back §3 and §7):
+    /// uninstalling a type takes its Package out and marks the type, read back by a store opened
+    /// anew; marking it again is the request arriving twice; a type with neither a Package nor a
+    /// mark is refused and nothing is written; a save keeps the mark; and a Package of the type
+    /// ends it.
     fn removal_contract(open: &dyn Fn() -> Box<dyn DeploymentBackend>) {
         let store = open();
         put(&*store, &deployment("canary", Some("1.2.3"), &["base"]));
@@ -797,14 +798,14 @@ mod tests {
         assert_eq!(open().load().expect("load"), [again]);
     }
 
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn the_removal_mark_holds_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
         removal_contract(&|| Box::new(FsDeploymentBackend::open(dir.path()).expect("open")));
     }
 
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn the_removal_mark_holds_on_postgres() {
         let Some(test) = TestDatabase::named() else {
@@ -892,7 +893,7 @@ mod tests {
     /// A Deployment created with its member through another instance between the statements of
     /// `load` is read whole or not at all: the members are read in the snapshot the Deployments
     /// were, so none names a Deployment the read did not see, and the load does not fail.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_deployment_committed_between_the_reads_of_load_is_read_whole_or_not_at_all() {
         let Some(test) = TestDatabase::named() else {
@@ -999,7 +1000,7 @@ mod tests {
 
     /// Migration 5 moves the members out of the Deployments' columns into rows of their own, and
     /// the Deployments load as the release before left them.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn the_members_move_out_of_the_deployments_columns() {
         use crate::stores::postgres::schema::{MIGRATIONS, SCHEMA_TABLE};
@@ -1038,7 +1039,7 @@ mod tests {
     /// write, so the second runs exactly then; the gate opens once the second waits for the
     /// Deployment's row, or has reached the gate itself, which only an amendment that took no hold
     /// does.
-    /// Verifies: SRV-peer-is-host-or-certificate, PKG-signed-packages-and-delivery
+    /// Verifies: SRV-instances-share-one-database, PKG-signed-packages-and-delivery
     #[test]
     fn two_packages_of_one_type_added_at_once_add_one() {
         let Some(test) = TestDatabase::named() else {
@@ -1112,7 +1113,7 @@ mod tests {
     /// The deletion of a Configuration or a Package takes it out of every Deployment that holds it
     /// in the transaction that deletes it: nothing the fleet does after, which a crash would cut
     /// off, is needed for no Deployment to name it.
-    /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
+    /// Verifies: SRV-instances-share-one-database, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it() {
         use fleet_server::domain::configs::{ConfigBackend as _, Removal};
@@ -1168,7 +1169,7 @@ mod tests {
     /// A deletion of a Deployment through B while a rollout through A that releases through it
     /// has not yet committed waits for the rollout, and then refuses it from the assignment the
     /// rollout stored: the rollout holds the Deployment's row until it commits.
-    /// Verifies: SRV-peer-is-host-or-certificate, SRV-deployments-and-pinned-rollouts
+    /// Verifies: SRV-instances-share-one-database, SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused() {
         use crate::stores::postgres::agents::PgAgentStore;

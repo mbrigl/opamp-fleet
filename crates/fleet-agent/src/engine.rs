@@ -614,7 +614,7 @@ impl Engine {
             return;
         };
         // An uninstall began while it downloaded: nothing is installed
-        // (PKG-uninstall-on-explicit-removal §12).
+        // (PKG-uninstall-explicit-until-put-back §12).
         if !agent.state.awaits_package() {
             agent.state.discard_download(&staged);
             info!(index, "a download an uninstall withdrew installs nothing");
@@ -1069,7 +1069,7 @@ impl Engine {
             agent.owes_report = true;
         }
         // An uninstall goes to the process adapter too; one that cannot be handed over has failed
-        // (PKG-uninstall-on-explicit-removal §13).
+        // (PKG-uninstall-explicit-until-put-back §13).
         if handled.package_removal {
             let handed = match &agent.commands {
                 Some(commands) => commands.try_send(ProcessCommand::RemovePackage).map_err(|e| {
@@ -1825,8 +1825,8 @@ mod tests {
     }
 
     /// A download an uninstall withdrew installs nothing and leaves no artifact on a Client
-    /// whose self-update is not armed (PKG-uninstall-on-explicit-removal §12).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// whose self-update is not armed (PKG-uninstall-explicit-until-put-back §12).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_withdrawn_download_is_deleted_where_no_self_update_is_armed() {
         let mut updating = super::updating::updating_armed(1, |_| {});
@@ -1835,8 +1835,8 @@ mod tests {
     }
 
     /// The same withdrawal on a Client whose self-update is armed deletes the artifact too
-    /// (PKG-uninstall-on-explicit-removal §12).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// (PKG-uninstall-explicit-until-put-back §12).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_withdrawn_download_is_deleted_where_self_update_is_armed() {
         let mut updating = updating(1);

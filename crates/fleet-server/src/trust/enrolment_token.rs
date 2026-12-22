@@ -40,7 +40,7 @@ pub const DEFAULT_MAX_HOSTS: u32 = 1;
 
 /// The first release that files a request by token. A release before it reads a pending request
 /// by bootstrap certificate alone, so while an instance of one serves the database, requests by
-/// token wait (SRV-peer-is-host-or-certificate §16).
+/// token wait (SRV-instances-share-one-database §16).
 pub const FIRST_RELEASE: &str = "0.8.11";
 
 /// The most days a token lives (SEC-enrolment-bootstrap-or-token §11).

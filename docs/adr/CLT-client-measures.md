@@ -88,7 +88,7 @@ can report own \<signal\> to the destination specified by the Server via
 `ConnectionSettingsOffers.own_*`". The destination is a `TelemetryConnectionSettings` whose
 `destination_endpoint` "MUST be a full URL an OTLP/HTTP/Protobuf receiver with path", and the Agent
 "MAY refuse to send the telemetry if the URL begins with `http://`"
-([`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto)). The Baseline asks
+([`opamp.proto`](../../crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto)). The Baseline asks
 that the `AgentDescription`'s identifying attributes appear in the OTLP Resource, and names process
 metrics ("CPU or RAM usage") as what own metrics are for.
 
@@ -998,7 +998,7 @@ None.
 
 ## Sources / Prior art
 
-- [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto), `AgentDescription`:
+- [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto), `AgentDescription`:
   `service.name` as the type, `service.instance.id` as the identity, and the non-identifying
   clause admitting user-defined attributes.
 - [Bindplane, Bring Your Own
@@ -1051,7 +1051,7 @@ None.
   partition's next rollout, the same mechanism one level up.
 - [OpAMP specification](https://github.com/open-telemetry/opamp-spec/blob/main/specification.md),
   *Own Telemetry Reporting*, and the vendored
-  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto): the three
+  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto): the three
   capability bits, `ConnectionSettingsOffers.own_*` ("If this field is not set then the Agent should
   assume that the settings are unchanged") and `hash`, `TelemetryConnectionSettings` (the
   OTLP/HTTP/Protobuf MUST, the "MAY refuse `http://`", `certificate`'s withdrawal by omission and

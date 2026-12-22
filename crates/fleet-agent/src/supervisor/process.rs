@@ -749,7 +749,7 @@ pub const STAGED: &str = "${staged}";
 pub const AWAITING_CONFIGURATION: &str = "awaiting configuration";
 
 /// The health status of a Supervisor whose program is not installed: before its first package,
-/// and after an uninstall (PKG-uninstall-on-explicit-removal §10).
+/// and after an uninstall (PKG-uninstall-explicit-until-put-back §10).
 pub const NO_PROCESS_INSTALLED: &str = "no process installed";
 
 /// A reading of a version out of what a program printed, shared by every probe of one Supervisor.
@@ -1093,7 +1093,7 @@ impl Runner {
                     Some(ProcessCommand::RemovePackage) => {
                         // A package waiting for the second service is withdrawn with the rest:
                         // what was staged for it goes, and its install is answered, so nothing
-                        // waits for it (PKG-uninstall-on-explicit-removal §9).
+                        // waits for it (PKG-uninstall-explicit-until-put-back §9).
                         if let Some(withdrawn) = s.parked.take() {
                             self.discard(&withdrawn);
                             self.events
@@ -1871,7 +1871,7 @@ impl Runner {
         }
     }
 
-    /// Deletes the installed package and the kind's data (PKG-uninstall-on-explicit-removal §8
+    /// Deletes the installed package and the kind's data (PKG-uninstall-explicit-until-put-back §8
     /// and §9), the Managed Process stopped: the program, its kept previous version with the
     /// marker of its deadline, and the `data` root move into a fresh tombstone beside the
     /// Supervisor's directory. The second service removes what a process account wrote there, as
@@ -1943,7 +1943,7 @@ impl Runner {
         };
         // No program installed, before the first package or after an uninstall: nothing of the
         // kind's data is made again, and the start fails as one of a missing program does
-        // (PKG-uninstall-on-explicit-removal §10).
+        // (PKG-uninstall-explicit-until-put-back §10).
         let uninstalled = self.install.as_ref().map(InstallTarget::live).is_some_and(|live| {
             matches!(std::fs::symlink_metadata(live), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
         });

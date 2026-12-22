@@ -76,7 +76,7 @@ pub enum ProcessCommand {
     /// *current* files. No configuration changed, so no [`ProcessEvent::ConfigApplied`] follows;
     /// the start is answered with [`ProcessEvent::Restarted`].
     Restart,
-    /// The Agent is offered a set without its package (PKG-uninstall-on-explicit-removal §8 and
+    /// The Agent is offered a set without its package (PKG-uninstall-explicit-until-put-back §8 and
     /// §9): stop the Managed Process, move the installed program, its kept previous version and
     /// the kind's `data` root into a fresh tombstone beside the Supervisor's directory, and purge
     /// it. The Plugin is not told and keeps running, and no Managed Process starts until a package
@@ -124,7 +124,7 @@ pub enum ProcessEvent {
     },
     /// Outcome of a [`ProcessCommand::RemovePackage`], or of the reap at the start of a tombstone
     /// an earlier uninstall left: `Ok` once the package and the kind's data are deleted, `Err` with
-    /// the reason they are not (PKG-uninstall-on-explicit-removal §12 and §13).
+    /// the reason they are not (PKG-uninstall-explicit-until-put-back §12 and §13).
     PackageRemoved { result: Result<(), String> },
     /// Outcome of a [`ProcessCommand::Restart`]: `Ok` once the Managed Process runs again, `Err`
     /// with the reason it could not be started (opamp-spec v0.21.0, command status).
@@ -306,7 +306,7 @@ pub struct PackageEcho {
     pub offered_hash_hex: String,
     /// Why the install failed or the offer was refused.
     pub error: String,
-    /// The failure is an uninstall's (PKG-uninstall-on-explicit-removal §13): the status is
+    /// The failure is an uninstall's (PKG-uninstall-explicit-until-put-back §13): the status is
     /// `UninstallFailed`, beside the package the Supervisor still has. Absent from the record of an
     /// install's failure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -409,8 +409,8 @@ pub trait AgentStorage: Send + Sync {
 
     /// Deletes `staged`, a verified artifact downloaded into this Agent's directory that the core
     /// will not install, as one an uninstall withdrew while it downloaded
-    /// (PKG-uninstall-on-explicit-removal §12). An artifact already gone is the state asked for;
-    /// one that cannot be deleted is logged.
+    /// (PKG-uninstall-explicit-until-put-back §12). An artifact already gone is the state asked
+    /// for; one that cannot be deleted is logged.
     fn discard_download(&self, staged: &std::path::Path);
 
     /// The echo of a failed or refused offer, if one was recorded

@@ -847,7 +847,7 @@ impl PackageStore {
 
     /// Reads every Package again from the backend, as another instance created, deleted or
     /// changed one
-    /// (SRV-peer-is-host-or-certificate §12):
+    /// (SRV-instances-share-one-database §12):
     /// what is held is dropped and what is stored taken in its place. It reads under
     /// the lock, so no write of this instance's own lands between the read and the swap. The blobs
     /// are not read: they are the blob store's, which every instance shares.
@@ -1963,7 +1963,7 @@ pub fn reported_agent_type(description: Option<&AgentDescription>) -> Option<&st
     hivevm_opamp::attributes::agent_type(description?)
 }
 
-/// The offer that removes the package of `agent_type` (PKG-uninstall-on-explicit-removal §5): a
+/// The offer that removes the package of `agent_type` (PKG-uninstall-explicit-until-put-back §5): a
 /// set without it, under a hash of its own. The hash is never empty, so it differs from that of no
 /// offer, and an Agent that echoes it is not offered the removal again.
 pub fn removal_offer(agent_type: &str) -> PackagesAvailable {
@@ -2479,7 +2479,7 @@ mod tests {
     /// entry as stored, so the Package read again through it shows the new bytes, and a signature
     /// written again through it is stored. Two stores on one data directory stand in for two
     /// instances.
-    /// Verifies: SRV-peer-is-host-or-certificate, PKG-signed-packages-and-delivery
+    /// Verifies: SRV-instances-share-one-database, PKG-signed-packages-and-delivery
     #[test]
     fn a_signature_on_bytes_another_instance_replaced_is_refused_and_signed_anew() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -252,7 +252,7 @@ pub fn open(opening: Opening<'_>) -> Result<Box<dyn Stores + '_>, String> {
     } = opening;
     // On PostgreSQL the instance id is made as soon as the store is known, so that every line
     // from here on names it, and the first lease is taken under it
-    // (SRV-peer-is-host-or-certificate §1).
+    // (SRV-instances-share-one-database §1).
     let instance_id = match config.database.postgres() {
         Some(_) => Some(postgres::new_instance_id()?),
         None => None,
@@ -374,10 +374,10 @@ impl Stores for Shared<'_> {
     }
 
     /// The revocations, and every other change, of the other instances followed
-    /// (SRV-peer-is-host-or-certificate §9–§11), and the presence of the Agents this instance
+    /// (SRV-instances-share-one-database §9–§11), and the presence of the Agents this instance
     /// carries written in batches under its lease (SRV-fleet-record-agents-hosts §4). Without the
     /// Agent plane the instance carries no Agent and writes no presence
-    /// (SRV-peer-is-host-or-certificate §24).
+    /// (SRV-instances-share-one-database §24).
     fn serving(&mut self, state: &Arc<AppState>) {
         let (Records::Postgres(database), Some(lease)) = (&self.records, &self.lease) else {
             return;
@@ -403,7 +403,7 @@ impl Stores for Shared<'_> {
     }
 
     /// Writes the presence of every Agent once the periodic batches stopped, so none commits after
-    /// it (SRV-peer-is-host-or-certificate §3).
+    /// it (SRV-instances-share-one-database §3).
     async fn served(&mut self, state: &Arc<AppState>) {
         if let Some(presence) = self.presence.take() {
             presence.stop().await;

@@ -442,7 +442,7 @@ fn tombstones(root: &Path) -> Vec<Tomb> {
 /// more. No other orphan is touched (CLT-accounts-network-and-sysusers §25).
 ///
 /// A tombstone an uninstall was still filling when the Client stopped takes its tombstone name
-/// first, and goes with them (PKG-uninstall-on-explicit-removal §9). `reaped` hears the outcome
+/// first, and goes with them (PKG-uninstall-explicit-until-put-back §9). `reaped` hears the outcome
 /// of each, by the name of its Supervisor, on the blocking thread that deleted it: it may read
 /// the disk.
 pub(crate) fn reap_tombstones(
@@ -2228,8 +2228,8 @@ mod tests {
     }
 
     /// A tombstone an uninstall is still filling is no tombstone to a gathering: an apply of the
-    /// Supervisor set meanwhile purges none half filled (PKG-uninstall-on-explicit-removal §9).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Supervisor set meanwhile purges none half filled (PKG-uninstall-explicit-until-put-back §9).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_tombstone_being_filled_is_not_gathered() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2245,8 +2245,8 @@ mod tests {
 
     /// A start finishes what an uninstall stopped by the Client's end left: its tombstone takes
     /// its name and goes, and the Agent of its Supervisor hears it went
-    /// (PKG-uninstall-on-explicit-removal §9 and §13).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// (PKG-uninstall-explicit-until-put-back §9 and §13).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[tokio::test]
     async fn a_start_finishes_an_uninstall_the_clients_end_cut_short() {
         use crate::supervisor::ports::{Plugin, PluginRegistry, Purged};

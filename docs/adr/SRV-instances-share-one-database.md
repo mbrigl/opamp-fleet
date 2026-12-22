@@ -1,9 +1,9 @@
-# SRV-peer-is-host-or-certificate: Several Server instances share one PostgreSQL database, two versions run side by side, a group is placed again when its Client Agent is bound or arrives elsewhere, each instance opens the planes its configuration names, and a certificate that names no host is a peer of its own
+# SRV-instances-share-one-database: Several Server instances share one PostgreSQL database, two versions run side by side, a group is placed again when its Client Agent is bound or arrives elsewhere, each instance opens the planes its configuration names, and a certificate that names no host is a peer of its own, and a status the Agent reports ends a restart put back
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-11
+- **Date:** 2026-12-21
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server-ha/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server-ha/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server-ha/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `crates/fleet-server/src/program.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server-ha/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/ownership.rs`, the duplicate detection in `crates/fleet-server/src/fleet/session.rs`, the sessions in `crates/fleet-server/src/agent_plane/transport.rs` and their guard in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/trust/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/trust/revocation.rs`, the per-instance tables of `crates/fleet-server/src/trust/agent_rate.rs` and `crates/fleet-server/src/trust/throttle.rs`, the package floors in `crates/fleet-server/src/domain/floors.rs` and `crates/fleet-server-ha/src/stores/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server-ha/src/stores/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server-ha/src/instance.rs`, the WebSocket driver in `crates/hivevm-opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/hivevm-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/domain/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/stores/sections.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs` and `crates/fleet-server/src/domain/lease.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listeners/listen.rs` and `crates/fleet-server/src/program.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server-ha/src/stores/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server-ha/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one, and, for a status that ends a restart put back, the take-up of a reported command status in `crates/fleet-server/src/fleet/session.rs`, `LastCommand::is_named_by` in `crates/fleet-server/src/domain/commands.rs`, `AgentStore::clear_restart_of` in `crates/fleet-server/src/domain/agent_store.rs` and its adapters in `crates/fleet-server/src/stores/fs/agents.rs` and `crates/fleet-server-ha/src/stores/postgres/agents.rs`, and the restart row of the operator manual in `docs/manual/server.md`
 
 ## Context
 
@@ -166,12 +166,29 @@ Three things follow the planes an instance opens, each stated here or in the ADR
 - the image's own statement of the probe
   ([OPS-releases-glibc-floor-installers §17](OPS-releases-glibc-floor-installers.md)).
 
+**A status that ends a restart put back.** An instance that delivers a queued restart clears it
+before the send, and puts it back when it sees the send fail (clause 8). A command can reach the
+Agent although the Server saw its send fail. Such a command is sent again and restarts the Managed
+Process twice.
+
+Since 0.8.16 a restart carries an identifier, and an Agent that declares `ReportsCommandStatus`
+reports its status under it (opamp-spec v0.21.0). A Client of 0.8.16 answers a repeat of the
+identifier it handled last with its status and restarts nothing. A Client restarted in between
+has forgotten that identifier and restarts again. The Server meanwhile kept the restart queued
+even after the Agent had reported that it executed or completed it, and sent it on the next
+exchange.
+
+The review of the Server's command status (#346) left this as a doubt. The human chose on
+2026-12-21 that a status the Agent reports for the command ends the restart put back for it
+(clause 8).
+
 ## Decision
 
 We will let any number of Server instances serve one fleet from one PostgreSQL database, each
 holding a lease and the sessions it carries, writing presence in batches, telling the others of
 every change that concerns a live session by one `NOTIFY`, opening the planes the `planes` key of
-its configuration names, and taking a client certificate that names no host for a peer of its own.
+its configuration names, taking a client certificate that names no host for a peer of its own,
+and ending a restart put back once the Agent reports a status for it.
 
 1. **Every Server on PostgreSQL is an instance, and there is no switch for "several".**
    - With `[database] store = "postgres"`
@@ -408,8 +425,23 @@ its configuration names, and taking a client certificate that names no host for 
        send fail, except for such a re-key. A frame lost after the connection took it is not seen.
      - On plain HTTP the answer goes out with the response's head. A poll whose answer is lost is
        not seen either, and the operator requests the restart again.
-     - A command that reached the Agent although its send failed is sent again and restarts the
-       Managed Process twice. The manual says so.
+     - A command that reached the Agent although its send failed is sent again, unless the Agent
+       reports a status for it first. Where it is sent again, it restarts the Managed Process
+       twice. The manual says so.
+   - **A status ends a restart put back.** The instance ends a restart put back for an Agent when
+     that Agent reports a status under the identifier of the restart.
+     - **Which status.** `EXECUTING`, `COMPLETED`, `FAILED` or `UNSUPPORTED`, under the identifier
+       of the Agent's last command. `UNSET` and a status under another identifier end nothing.
+     - **What ends.** The queued restart in what the instance holds and in the store, and a
+       put-back the instance keeps for retry. The status ends them whether or not it moves the
+       command's state, so a repeated status ends them too.
+     - **A newer request stays.** The store clears the restart only while the stored last command
+       carries that identifier. A restart requested meanwhile, through this instance or another,
+       has an identifier of its own and stays queued.
+     - **Nothing else moves.** An Agent that reports no status, one before 0.8.16 or one without
+       `ReportsCommandStatus`, is sent the restart again as before. A clear the store does not
+       take is logged, as the other clears of a restart are.
+     - Commands other than a restart are out of scope; the Server sends no other command.
    - **Effective descriptions across instances.**
      - An effective description
        ([SRV-fleet-record-agents-hosts §18](SRV-fleet-record-agents-hosts.md)) may need the labels
@@ -944,6 +976,15 @@ None.
   memory and pool at the moment G-20 asks the Operator plane to stay usable: when the Agents of a
   lost instance reconnect. A heavy read or a reconnect storm would reach both. Rejected for the
   `planes` key (clause 22).
+- **Send a restart put back again whatever the Agent reported.** A Client of 0.8.16 restarts
+  nothing on the repeat, but one restarted in between restarts again, and the operator sees the
+  restart queued after the Agent reported it completed.
+- **End it only on `COMPLETED`.** `EXECUTING` already tells that the command arrived; waiting for
+  the end leaves the window in which the restart goes out again.
+- **Clear it whatever the stored last command is.** A request made through another instance
+  between the status and the clear would be lost.
+- **A record of its own that narrows clause 8.** The status was first decided so, in an ADR of
+  its own on 2026-12-21, and the normalization of 2026-12-22 folded it into clause 8.
 
 ## Sources / Prior art
 
@@ -974,6 +1015,9 @@ None.
 - Kubernetes, [Configure liveness, readiness and startup
   probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/):
   a TCP probe per container port, which clause 3 sets per role.
+- The OpAMP specification v0.21.0, `CommandStatus` and the capability `ReportsCommandStatus`.
+- The review of the Server's command status (#346), which left the doubt that clause 8's status
+  answers.
 
 ## Consequences
 
@@ -1041,12 +1085,19 @@ None.
   that knows `planes`, and only then may the operator set it (clause 22).
 - Follow-ups: CA keys every instance can reach; a pool of each plane's own, where combined
   instances need it; a health endpoint.
+- Positive: a restart the Agent reported is not sent again, and the operator does not see it
+  queued after it completed (clause 8).
+- Negative / trade-offs of that status:
+  - A status report that ends a put-back writes the store once more, after the fleet lock is let
+    go.
+  - Where that write fails, the instance holds the restart as ended while the store still queues
+    it; a catch-up may deliver it again.
 
 ## Enforcement
 
-The tests of clauses 1 to 21 carry `Verifies: SRV-peer-is-host-or-certificate`. They run against the
-PostgreSQL that the `FLEET_TEST_POSTGRES_*` variables name (
-[SRV-state-stores-contract-pair §25](SRV-state-stores-contract-pair.md)). They run with two
+The tests of clauses 1 to 21 carry `Verifies: SRV-instances-share-one-database`. They run against
+the PostgreSQL that the `FLEET_TEST_POSTGRES_*` variables name
+([SRV-state-stores-contract-pair §25](SRV-state-stores-contract-pair.md)). They run with two
 instances in one test process, or three where a bullet says so. Most stand in
 [`crates/fleet-server-ha/tests/instances.rs`](../../crates/fleet-server-ha/tests/instances.rs),
 [`crates/fleet-server/src/fleet/ownership.rs`](../../crates/fleet-server/src/fleet/ownership.rs) and
@@ -1263,7 +1314,7 @@ They decide:
   `audit-verify` reports B's chain as closed, and the store refuses an entry B appends to it
   afterwards.
 
-Tests that carry `Verifies: SRV-peer-is-host-or-certificate` decide clauses 22 to 26, and
+Tests that carry `Verifies: SRV-instances-share-one-database` decide clauses 22 to 26, and
 what clauses 1 and 3 say of the planes an instance opens:
 
 - The configuration's tests:
@@ -1312,7 +1363,7 @@ what clauses 1 and 3 say of the planes an instance opens:
     it again until one has served it.
   - A lease of a release that records no planes counts as serving both.
 
-**The tests.** Each test below carries `Verifies: SRV-peer-is-host-or-certificate`. Those
+**The tests.** Each test below carries `Verifies: SRV-instances-share-one-database`. Those
 marked Q-2 carry `Verifies: Q-2` besides.
 
 - in `crates/fleet-server/src/agent_plane/agent_cases.rs`:
@@ -1649,3 +1700,16 @@ instance tests above hold that an instance listens on the port of each plane it 
 other. Clause 22 says that the operator must not set `planes` before every instance of the fleet
 runs a release that knows it. The Server cannot decide it. The manual states it, and review holds
 it.
+
+The status that ends a restart put back (clause 8):
+
+- `a_status_of_a_put_back_restart_clears_it_on_files` in
+  `crates/fleet-server/src/fleet/ownership.rs` and
+  `a_status_of_a_put_back_restart_clears_it_on_postgres` in
+  `crates/fleet-server-ha/src/fleet_tests/ownership.rs` decide which status ends it, what ends,
+  and that a refused clear is logged.
+- The agent port contract, `the_agent_port_contract_holds_on_the_filesystem` and
+  `the_agent_port_contract_holds_on_postgres` in
+  `crates/fleet-server-ha/src/stores/postgres/agents.rs`, decides in both stores that a newer
+  request stays.
+

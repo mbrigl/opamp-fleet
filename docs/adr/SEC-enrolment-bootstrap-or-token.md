@@ -262,7 +262,7 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
    - An `[enrolment]` with `token_listen` needs no `bootstrap_ca_file`
      ([SEC-admission-bootstrap-ca-optional §17](SEC-admission-bootstrap-ca-optional.md)).
    - An instance opens the listener exactly when it opens the Agent plane
-     ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). It opens no plane
+     ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)). It opens no plane
      of its own.
    - The listener serves TLS 1.3 with the Agent plane's server certificate and key (`[tls]`). Its
      handshake asks for no client certificate.

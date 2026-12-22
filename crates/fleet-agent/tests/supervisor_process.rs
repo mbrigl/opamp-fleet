@@ -3202,7 +3202,7 @@ mod an_apply_while_the_second_service_is_away {
     }
 }
 
-// ── The uninstall of a package (PKG-uninstall-on-explicit-removal) ──────────────
+// ── The uninstall of a package (PKG-uninstall-explicit-until-put-back) ──────────────
 
 /// The answer to the next removal of the package.
 async fn next_removed(events: &mut mpsc::Receiver<(usize, ProcessEvent)>) -> Result<(), String> {
@@ -3281,7 +3281,7 @@ fn beside(supervisor_dir: &Path) -> Vec<String> {
 /// An uninstall stops the Managed Process and deletes the program, the kept previous version
 /// with its deadline, and the kind's data, whoever wrote it; nothing starts again, and nothing is
 /// left beside the Supervisor's directory.
-/// Verifies: PKG-uninstall-on-explicit-removal, G-10
+/// Verifies: PKG-uninstall-explicit-until-put-back, G-10
 async fn an_uninstall_deletes_program_previous_version_and_data(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut harness, supervisor_dir, binary) = installed_supervisor(via, dir.path(), true);
@@ -3325,7 +3325,7 @@ async fn an_uninstall_deletes_program_previous_version_and_data(via: Via) {
 both!(an_uninstall_deletes_program_previous_version_and_data);
 
 /// A package offered again after an uninstall installs as a first one does, and runs.
-/// Verifies: PKG-uninstall-on-explicit-removal
+/// Verifies: PKG-uninstall-explicit-until-put-back
 async fn a_package_installs_again_after_an_uninstall(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut harness, supervisor_dir, binary) = installed_supervisor(via, dir.path(), true);
@@ -3352,7 +3352,7 @@ async fn a_package_installs_again_after_an_uninstall(via: Via) {
 both!(a_package_installs_again_after_an_uninstall);
 
 /// A `data` root that is a link is deleted as a link: what it points to stays.
-/// Verifies: PKG-uninstall-on-explicit-removal
+/// Verifies: PKG-uninstall-explicit-until-put-back
 #[cfg(unix)]
 async fn a_data_root_that_is_a_link_goes_without_its_target(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");

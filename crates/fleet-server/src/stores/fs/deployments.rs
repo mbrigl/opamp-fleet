@@ -133,8 +133,8 @@ struct DeploymentMeta {
     /// The Configurations it holds, by name (SRV-deployments-and-pinned-rollouts). Absent in a file that holds none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     configurations: Vec<String>,
-    /// The Agent types marked for removal (PKG-uninstall-on-explicit-removal §3). Absent in a file
-    /// that marks none.
+    /// The Agent types marked for removal (PKG-uninstall-explicit-until-put-back §3). Absent in a
+    /// file that marks none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removals: Vec<String>,
 }

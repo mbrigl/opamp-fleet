@@ -27,7 +27,7 @@ is narrow:
 Its report-derived fields are prost-generated protobuf messages without serde. Write frequency is
 the known scale trap: Elastic Fleet persists every check-in and documents the load as a problem.
 Several Server instances may share one PostgreSQL database
-([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). Each then carries
+([SRV-instances-share-one-database](SRV-instances-share-one-database.md)). Each then carries
 only some Agents, and an act through one instance must survive the writes of another.
 
 **What the Server knows about liveness.** `connected` is a fact about a connection, and behind a
@@ -84,7 +84,8 @@ We will hold the fleet record by these rules:
    - what the Agent last reported: `sequence_num`, capabilities, description, health, effective
      configuration, remote-config, connection-settings and package statuses, available components;
    - the transport of the last report, and `last_seen_ms`;
-   - a queued restart (`restart_pending`);
+   - a queued restart (`restart_pending`), and the last command an operator gave the Agent with
+     its identifier and where it stands;
    - the assignments rollout acts wrote
      ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md));
    - its labels, and the Host it last arrived over (clauses 16 and 21);
@@ -139,7 +140,7 @@ We will hold the fleet record by these rules:
        count of takes is still the one it comes with. It therefore never undoes a take made since,
        by this instance or another.
    - `take(uid, holder, last_seen_ms)`: the take at a connecting report of
-     [SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md).
+     [SRV-instances-share-one-database §8](SRV-instances-share-one-database.md).
      - It names `holder`, raises the record's count of takes by one, and answers that count.
      - It answers the holder it replaced, and whether this change of holder is the eleventh within
        a minute, counted on the database's clock.
@@ -157,6 +158,13 @@ We will hold the fleet record by these rules:
        assignments.
      - The instance that delivers a restart clears `restart_pending` only while no later request
        set it again.
+   - `queue_restart(uid, command)`: a restart request in one step. It makes `command` the last
+     command, sets `restart_pending`, and announces the request; both are written or neither.
+   - `clear_restart_of(uid, command_id)`: clears a queued restart only while the last command is
+     the one of `command_id`
+     ([SRV-instances-share-one-database §8](SRV-instances-share-one-database.md)).
+   - `update_command(uid, command)`: writes where the last command stands, only while it is the
+     one of that identifier and has not ended, so its end is written and audited once.
    - `remove(uid)`: forget one record. Removing what is absent is not an error.
    - `rekey(old, new, &PersistedAgent)`: an identity reassignment, one operation, so an adapter
      with atomic rename or transactions can make it one step.
@@ -194,7 +202,7 @@ We will hold the fleet record by these rules:
      `last_seen_ms` and the holding instance. A heartbeat therefore reaches the database at most
      once per interval and Agent.
    - A change of the holding instance and a disconnect are written in the next batch, except as
-     [SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md) says.
+     [SRV-instances-share-one-database §8](SRV-instances-share-one-database.md) says.
    - On graceful shutdown every record and every presence is flushed, so an ordinary restart
      restores current values. On PostgreSQL the flush writes:
      - of the Agents this instance heard report, the records whose stored holder is this instance;
@@ -454,7 +462,7 @@ We will hold the fleet record by these rules:
 - **Every record loaded at startup and answered from memory with any store, connectedness never
   persisted, and the port's writes whole records.** It holds while one Server is the store's only
   writer. Where several instances serve one fleet
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), an instance would
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), an instance would
   answer from a copy another instance has changed and would not know which instance carries an
   Agent. A whole-record write would undo an act committed through another instance. Clauses 2, 3,
   4, 6 and 8 therefore read and write per call on PostgreSQL and persist an Agent's presence there.

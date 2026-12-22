@@ -439,10 +439,10 @@ role nowhere and the test does not exempt it.
   copies its shape and its test ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md),
   [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
 - **Server instances** — on PostgreSQL every Server is an instance, and several share one database
-  and one bucket ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). Each
+  and one bucket ([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)). Each
   opens the planes `planes` names, both by default and always both where it must be alone; every
   instance reads and checks the whole configuration
-  ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). `instance` of
+  ([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)). `instance` of
   `fleet-server-ha` takes a lease, a row of `stores::postgres::lease`, before any listener it opens,
   and renews it; the planes it opens are closed while it cannot prove it. The lease records
   those planes, and each take and renewal warns once of a plane no live lease serves. Each lease it
@@ -500,9 +500,9 @@ role nowhere and the test does not exempt it.
      holds ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)), and the
      act that uninstalls a Package from a Deployment by its agent type, with the end of the removals
      a press pinned once a Package of that type is put back
-     ([PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md),
-     [PKG-put-back-ends-pinned-removal](adr/PKG-put-back-ends-pinned-removal.md)) — are the core
-     module `fleet::delivery`, behind the same `AppState` entry points.
+     ([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md),
+     [PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)) — are
+     the core module `fleet::delivery`, behind the same `AppState` entry points.
   5. Configurations, Deployments and rollouts — the catalogue of Configurations, what a Deployment
      releases, the rollout acts that assign it, what waits for an Agent's next press and the types
      the views show of it and of a Deployment's reach, labels, and the restart an operator requests
@@ -566,7 +566,7 @@ role nowhere and the test does not exempt it.
   the core's values cross unchanged, and the plain answers and the peer's address both endpoints use
   are `answers`. `lib.rs` builds each module over one core, and `program` builds only those of the
   planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
-  presence ([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)). They are
+  presence ([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)). They are
   adapters in the table, since they read certificates and credentials through adapters, and
   [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
   each plane's modules name of the other.
@@ -689,7 +689,7 @@ role nowhere and the test does not exempt it.
   `instance` of `fleet-server-ha`. `clock::Elapsed::monotonic` is the adapter on
   `std::time::Instant`, and `os::since_boot` is `CLOCK_BOOTTIME`, which counts a suspend of the
   host, on Linux
-  ([SRV-peer-is-host-or-certificate §3](adr/SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database §3](adr/SRV-instances-share-one-database.md)).
   The `[connection_offer]` and `[telemetry_offer]` sections become the fleet's offers in
   `config`.
 - **Server configuration** — `config` builds one TOML document from the defaults, `server.toml`
@@ -1023,8 +1023,8 @@ reports `UninstallFailed` with the reason, recorded in `package-echo.json` acros
 Plugin is not told and keeps running; the Client's own Agent only echoes the offer. The Server
 audits each outcome, and putting a Package of that type into the Deployment again ends the mark and
 the removals it pinned
-([PKG-uninstall-on-explicit-removal](adr/PKG-uninstall-on-explicit-removal.md),
-[PKG-put-back-ends-pinned-removal](adr/PKG-put-back-ends-pinned-removal.md)).
+([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md),
+[PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)).
 
 **A restart reports how it went.** `POST /api/v1/agents/{instance_uid}/restart` queues a restart
 command with a fresh identifier, the Agent's last command in the core module `commands`, and
@@ -1080,7 +1080,7 @@ lease, which reads the Agent's record at its first report and takes it as its ho
 instance's lease has lapsed, the instance that removes it closes its audit chain. The others serve
 from what the lost instance committed to the database, the Operator plane included, which
 instances of its own may serve
-([SRV-peer-is-host-or-certificate](adr/SRV-peer-is-host-or-certificate.md)).
+([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)).
 
 **A Supervisor starts its program.** Without a process account the runner starts the Managed
 Process, its version probe and a package's preflight as the Client, and `supervisor::host` every

@@ -19,7 +19,7 @@ use super::{delivering_on, on_postgres, released_through};
 /// An Agent bound to a direct Host that reports over a Gateway since is placed by the Gateway
 /// it arrived over: the list, its view and a rollout to it all inherit the labels of the
 /// Client Agent behind that Gateway.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -223,7 +223,7 @@ fn a_rekey_whose_move_fails_keeps_the_agent_under_its_identity() {
 /// marked closed meanwhile, goes on under the identity it assigned rather than start again
 /// from the message: a next round would mint a second identity and leave the first record
 /// behind. The Agent stays disconnected, as the closed connection left it.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_that_rekeyed_its_agent_does_not_start_again() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -313,7 +313,7 @@ fn lock_probe(
 /// its group's Client Agents another instance carries, the write of what it reported, and a
 /// re-key it asks for with the move of its binding are each made with the lock free, so no
 /// other report waits for them.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -398,7 +398,7 @@ fn a_report_holds_the_fleet_lock_across_no_call_to_the_database() {
 /// A new Agent forgotten through another instance between its creation here and the end of
 /// the report that created it is created anew by a next round of that report, so what is held
 /// is stored.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_new_agent_forgotten_while_its_report_runs_is_created_anew() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -441,7 +441,7 @@ fn a_new_agent_forgotten_while_its_report_runs_is_created_anew() {
 /// delivers, but before it took the clear into memory, is not lost: the take-up of its
 /// announcement waits for the delivery, which holds the Agent's own lock, and then holds the
 /// request, which is sent next.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -502,7 +502,7 @@ fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next() {
 /// The same request taken up after a missed notification, which names no Agent, is not lost
 /// either: the catch-up reads the restart the store queues under the Agent's own lock, waits
 /// for the delivery, and holds the request, which is sent next.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -562,7 +562,7 @@ fn a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_mis
 /// delivers the one queued before is not lost, however the two meet: where the request came
 /// before the delivery's clear, the restart sent is both; where it came after, it stays queued
 /// and is sent next, once the carrying instance takes the announcement up.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -642,7 +642,7 @@ fn a_restart_requested_through_one_instance_while_another_delivers_one_stays_unt
 /// A label set while a report reads the Agent's record from the store, before it holds it, is
 /// not undone by what the read found: the label waits for the report, which holds the Agent's
 /// own lock, and is then taken into the record held.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_label_set_while_a_report_reads_the_record_is_not_undone() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -690,7 +690,7 @@ fn a_label_set_while_a_report_reads_the_record_is_not_undone() {
 /// A report whose Agent leaves memory while it reads and writes the store — forgotten through
 /// another instance — starts again from what the store holds then, and the Agent is held
 /// under a record created anew.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_report_whose_agent_leaves_memory_meanwhile_starts_again() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -733,7 +733,7 @@ fn a_report_whose_agent_leaves_memory_meanwhile_starts_again() {
 
 /// A report whose Agent leaves memory in each of its rounds is answered `Unavailable`, so the
 /// Agent retries, rather than starting again without end.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {

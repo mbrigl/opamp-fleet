@@ -520,7 +520,7 @@ impl Handler for Fleet {
     }
 
     /// A restart command its connection did not take stays queued
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     fn on_unsent(&self, message: &ServerToAgent) {
         self.0.unsent(message);
     }

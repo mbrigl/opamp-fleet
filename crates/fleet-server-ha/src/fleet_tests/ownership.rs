@@ -18,7 +18,7 @@ use hivevm_opamp::uid::InstanceUid;
 
 use super::{delivering_on, on_postgres};
 
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_restart_whose_send_failed_is_queued_again_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -50,8 +50,7 @@ fn a_restart_request_the_store_refuses_queues_nothing_on_postgres() {
     a_restart_request_the_store_refuses_queues_nothing(&state, &failing, &stored);
 }
 
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
-/// Verifies: SRV-status-ends-put-back-restart
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_status_of_a_put_back_restart_clears_it_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -71,7 +70,7 @@ fn a_status_of_a_put_back_restart_clears_it_on_postgres() {
 /// On PostgreSQL the announcement of a request through another instance is what drops a
 /// put-back kept here: once it is taken up, the request's delivery there leaves nothing for a
 /// retry here to restart again.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -115,7 +114,7 @@ fn a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres() {
     );
 }
 
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -132,7 +131,7 @@ fn a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_postgre
     a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity(&state, &failing, &stored);
 }
 
-/// Verifies: SRV-peer-is-host-or-certificate, Q-2
+/// Verifies: SRV-instances-share-one-database, Q-2
 #[test]
 fn a_forgotten_agent_leaves_nothing_behind_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -152,7 +151,7 @@ fn a_forgotten_agent_leaves_nothing_behind_on_postgres() {
     a_forgotten_agent_leaves_nothing_behind(&state, [&hooks.0, &hooks.1, &hooks.2], true);
 }
 
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_postgres() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -172,7 +171,7 @@ fn a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_postgres() {
 /// A kept put-back follows a re-key whose answer was lost and whose read back failed, once a
 /// read again of what is held reads it back as moved: the retry queues the restart on the new
 /// identity.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_kept_put_back_follows_a_rekey_read_back_as_moved() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -184,7 +183,7 @@ fn a_kept_put_back_follows_a_rekey_read_back_as_moved() {
 /// A try of a kept put-back that finds the row gone while a re-key of this instance's own is
 /// not read back yet keeps it, and the read back moves it: the restart is queued on the new
 /// identity, not dropped.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_kept_put_back_tried_before_its_rekey_is_read_back_follows_it() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -245,7 +244,7 @@ fn a_kept_put_back_follows_a_rekey_read_back(
 
 /// An instance on PostgreSQL loads no Agent record when it starts, holds none until one
 /// reports to it, and reads again only the ones it holds when it reads everything again.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-state-stores-contract-pair
+/// Verifies: SRV-instances-share-one-database, SRV-state-stores-contract-pair
 #[test]
 fn an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -354,7 +353,7 @@ fn what_was_written_of_an_agents_presence_leaves_with_it() {
 /// An instance that heard another took an Agent reads its holder under the Agent's own lock: a
 /// take of its own by the Agent's new connection here, made while the holder is read, waits
 /// for the read and keeps the Agent carried.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn an_agent_taken_back_here_while_its_holder_is_read_stays_carried() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -404,7 +403,7 @@ fn an_agent_taken_back_here_while_its_holder_is_read_stays_carried() {
 /// On PostgreSQL a first report here whose read of the stored record failed goes on from the
 /// record another instance created, as it is stored: its labels are held, and a report the
 /// binding then refuses leaves it stored and its Agent carried where it is.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_record_another_instance_created_is_taken_as_stored_and_never_removed() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -459,7 +458,7 @@ fn a_record_another_instance_created_is_taken_as_stored_and_never_removed() {
 /// A label change made on A after A's take-up read the records, before it took the fleet lock,
 /// is not undone by what that read found: what differs is read again under the lock. A never
 /// hears its own announcement, so nothing else would correct it.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_take_up_never_undoes_a_newer_act_of_its_own_instance() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -504,7 +503,7 @@ fn a_take_up_never_undoes_a_newer_act_of_its_own_instance() {
 /// A take-up reads the records of the Agents it holds in one read before the fleet lock, and
 /// what differs again under the lock in one read, however many records differ: neither read
 /// takes one round trip per record.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_take_up_reads_again_what_differs_in_one_read() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -559,7 +558,7 @@ fn a_take_up_reads_again_what_differs_in_one_read() {
 /// carries, which the group inherits, of a Host and behind a Gateway, a requested restart, a
 /// put-back kept for retry, and a take. The Agents behind the Gateway are read once, before the
 /// fleet lock.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_catch_up_reads_the_records_once_and_the_holders_once() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -757,7 +756,7 @@ fn next_millisecond() {
 /// An Agent whose connecting take was written and whose answer was lost, and that disconnects
 /// before the next batch, has its row name no holder after that batch: the batch reads the
 /// row's holder and count first and writes the disconnect under the count it read, once.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_goodbye_of_an_agent_whose_take_lost_its_answer_is_written() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -781,7 +780,7 @@ fn the_goodbye_of_an_agent_whose_take_lost_its_answer_is_written() {
 /// Of two Agents whose takes lost their answers, one B took since is not written by A's batch,
 /// and one A took again after the batch first looked at it and before it read the rows is left
 /// as that take wrote it.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_lost_take_whose_row_was_taken_since_writes_no_goodbye() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -820,7 +819,7 @@ fn a_lost_take_whose_row_was_taken_since_writes_no_goodbye() {
 
 /// An Agent re-keyed on A that disconnects before A's next batch has the row under its new
 /// identity name no holder after that batch: what A wrote of its presence moves with it.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_goodbye_of_an_agent_rekeyed_is_written_under_its_new_identity() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -934,7 +933,7 @@ impl LosingAnswers {
 /// A label set whose commit lands after its call lost its answer is held in the memory of the
 /// instance that carries the Agent once it lands, though its own notification is otherwise
 /// passed over.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_label_whose_answer_was_lost_is_taken_up_once_it_commits() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -962,7 +961,7 @@ fn a_label_whose_answer_was_lost_is_taken_up_once_it_commits() {
 
 /// A floor set whose commit lands after its call lost its answer is served by the instance
 /// that set it once it lands.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_floor_whose_answer_was_lost_is_taken_up_once_it_commits() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -992,7 +991,7 @@ fn a_floor_whose_answer_was_lost_is_taken_up_once_it_commits() {
 
 /// A revocation whose commit lands after its call lost its answer is in the list of the
 /// instance that made it once it lands, renewals aside.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_revocation_whose_answer_was_lost_is_taken_up_once_it_commits() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1015,7 +1014,7 @@ fn a_revocation_whose_answer_was_lost_is_taken_up_once_it_commits() {
 /// A re-key whose commit lands after its call lost its answer is read back under a lock that
 /// waits for it: the Agent is assigned the identity its record moved to, one row names it,
 /// under that identity, and no record is created for the old one when it reports again.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_rekey_whose_answer_was_lost_is_read_back_and_stands() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1086,7 +1085,7 @@ fn a_rekey_whose_answer_was_lost_is_read_back_and_stands() {
 /// A re-key whose answer was lost and whose read back failed is read back at the Agent's next
 /// report, whether it asks again or not, and assigns the identity the record moved to; no other
 /// is minted and no record is created for the old one.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_rekey_whose_read_back_failed_is_read_back_at_the_next_report() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1158,7 +1157,7 @@ fn a_rekey_whose_read_back_failed_is_read_back_at_the_next_report() {
 /// holds moves to the new identity, the Agent's session not ended. A disconnect on that session
 /// under the old identity is written to the new row, and a report under the old identity, on a
 /// new connection, is assigned the new one; one row names the Agent throughout.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_rekey_whose_read_back_failed_is_taken_up_when_its_commit_lands() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1297,7 +1296,7 @@ fn held_by(a: &AppState) -> Vec<String> {
 /// meanwhile has its disconnect written to the row the move landed in, though a batch wrote
 /// it to the old row before, and the next report
 /// under the old identity is assigned the new one.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_rekey_whose_read_back_fails_at_its_notification_keeps_the_agent_until_it_holds() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1337,7 +1336,7 @@ fn a_rekey_whose_read_back_fails_at_its_notification_keeps_the_agent_until_it_ho
 /// A report whose write finds the old row gone, while the re-key that moved it is not known,
 /// keeps the Agent and its session and the pending re-key, and creates nothing; once the
 /// store answers, the next report is assigned the new identity.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_report_that_finds_the_old_row_gone_keeps_a_rekey_not_known() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1371,7 +1370,7 @@ fn a_report_that_finds_the_old_row_gone_keeps_a_rekey_not_known() {
 /// The read back of a take still in flight waits for it: an Agent whose take's answer was lost
 /// and that disconnected has its disconnect written under the count that take commits, so the
 /// row names no holder once the batch ran.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_read_back_of_a_take_waits_for_a_take_still_in_flight() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1419,7 +1418,7 @@ fn the_read_back_of_a_take_waits_for_a_take_still_in_flight() {
 /// comes back through B and reconnects to A, which takes it again, leaves the newer take's count kept, though
 /// the record counts from the start again and the batch answered a greater one: the Agent's
 /// goodbye is then written.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_batch_answered_after_a_newer_take_keeps_that_takes_count() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1457,7 +1456,7 @@ fn a_batch_answered_after_a_newer_take_keeps_that_takes_count() {
 /// An Agent that A took and that B took since does not name A after A's batch: neither once B
 /// wrote its disconnect, before A heard of the take, nor while B, whose lease is not live,
 /// still names itself; A stops carrying both when it hears of the takes.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_batch_names_its_instance_over_no_take_counted_since_its_own() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1500,7 +1499,7 @@ fn a_batch_names_its_instance_over_no_take_counted_since_its_own() {
 /// An Agent that disconnected under a lease A then lost has its record flushed at A's
 /// shutdown, whether or not A wrote a batch under its new lease: the count of takes outlives
 /// the lease it was answered under.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn an_agent_disconnected_under_a_lost_lease_is_flushed_at_shutdown() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1549,7 +1548,7 @@ fn an_agent_disconnected_under_a_lost_lease_is_flushed_at_shutdown() {
 /// An Agent whose row named another holder when A's batch read it, and that connected to A
 /// again before the batch went on, with that take's answer lost too, and disconnected, stays
 /// unsure: A's next batch reads it again and writes its goodbye.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn an_agent_taken_again_after_the_batch_read_its_row_is_read_again() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1586,7 +1585,7 @@ fn live_lease(test: &crate::stores::postgres::testing::TestDatabase, instance_id
 /// not written, is named by A's next batch: a take that failed leaves A no count, so the batch
 /// takes back a row no instance holds whatever its count, and A, which carries the Agent, is
 /// named.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_connect_whose_take_was_not_written_is_named_by_the_next_batch() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1618,7 +1617,7 @@ fn a_connect_whose_take_was_not_written_is_named_by_the_next_batch() {
 /// An Agent whose take on A was not written, and that disconnected before A's next batch, has
 /// its last record written by A's shutdown flush: the batch read a row that names no holder
 /// and no take since, so what A heard of it last is the newest.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_shutdown_flush_writes_an_agent_whose_take_was_not_written() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1657,7 +1656,7 @@ fn the_shutdown_flush_writes_an_agent_whose_take_was_not_written() {
 /// An Agent whose take on A was not written, that B took and let go before A's next batch
 /// read the row, keeps what B flushed of it at A's shutdown flush: the row names no holder,
 /// but B's take counted since the one A was answered.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_shutdown_flush_of_a_lost_take_keeps_a_take_counted_since() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1692,7 +1691,7 @@ fn the_shutdown_flush_of_a_lost_take_keeps_a_take_counted_since() {
 /// An Agent first heard on A, whose record A created and whose take was not written, and that
 /// disconnected before A's next batch, has its last record written by A's shutdown flush: the
 /// record counted no take when A created it.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn the_shutdown_flush_writes_an_agent_created_here_whose_take_was_not_written() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1777,7 +1776,7 @@ fn the_shutdown_flush_keeps_a_newer_carriers_record_whose_take_was_not_written()
 /// An Agent another instance with a live lease holds is not taken by a report of A, whose take
 /// was not written: the report is written, and the holder and its count stay. The holder's
 /// shutdown flush, as it stops, writes no lower sequence number over A's report.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_report_whose_take_was_not_written_takes_no_agent_a_live_instance_holds() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1837,7 +1836,7 @@ fn healthy_report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer {
 /// started again and is carried by A with a take that was not written, has A's record again at
 /// A's next report, though B's shutdown flush wrote its older record over A's: A, answered no
 /// count for the Agent, writes every report of it.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1901,7 +1900,7 @@ fn a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report
 /// An Agent that B, stopping, still holds with a live lease, that started again and is carried
 /// by A with a take that was not written, has A's record again at A's next report, though B's
 /// shutdown flush wrote its older record over A's.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_next_report() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1934,7 +1933,7 @@ fn a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_n
 /// carries with a take that was not written, keeps what A wrote of it at B's shutdown flush:
 /// the count B was answered of the record created again is the one stored, but the row holds
 /// the higher sequence number of A's report.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -1977,7 +1976,7 @@ fn the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again
 
 /// An Agent whose take was written under A's old lease and whose answer was lost is named by
 /// A's batch under its new lease: A keeps no count from before the lost take to refuse it with.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_lost_take_under_an_old_lease_is_named_by_the_batch_under_the_new_one() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2010,7 +2009,7 @@ fn a_lost_take_under_an_old_lease_is_named_by_the_batch_under_the_new_one() {
 /// A batch never names its instance over a live take whose count equals its own: an Agent
 /// forgotten through B and created again there counts its takes from the start, and A, which
 /// has not heard of the forget, writes nothing of it.
-/// Verifies: SRV-fleet-record-agents-hosts, SRV-peer-is-host-or-certificate
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
 #[test]
 fn a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2035,7 +2034,7 @@ fn a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again()
 /// it was answered: the Agent it named anew under the lease before is named again under the
 /// next one. Each batch takes back the row its instance's previous lease, now not live, holds
 /// under the count it was answered.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_batch_that_meets_a_change_of_lease_keeps_the_counts_it_was_answered() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2076,7 +2075,7 @@ fn a_batch_that_meets_a_change_of_lease_keeps_the_counts_it_was_answered() {
 /// Agent in memory stops carrying it once it hears of that take: hearing of it waits for the
 /// report under way here, so it reads the holder after this instance holds the Agent, and the
 /// newest connection keeps the Agent.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_it() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2141,7 +2140,7 @@ fn an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_
 /// a rollout then releases nothing and a restart is refused, since the record names neither a
 /// description nor a capability before the report that created it is written, and what is
 /// held agrees with the store on all three.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2202,7 +2201,7 @@ fn what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held() 
 /// A new Agent's record is held from its creation on but not carried until its report holds
 /// it: a presence batch run meanwhile writes nothing of it, and the Agent is not connected
 /// here until the report ends.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_new_agents_record_is_held_from_its_creation_but_not_carried_before_its_report_ends() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2234,7 +2233,7 @@ fn a_new_agents_record_is_held_from_its_creation_but_not_carried_before_its_repo
 
 /// A new Agent's report that the host register refuses leaves no record, neither stored nor
 /// held: the record its creation made goes from both.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_new_agents_report_the_register_refuses_leaves_no_record_held_or_stored() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {
@@ -2284,7 +2283,7 @@ fn a_new_agents_report_the_register_refuses_leaves_no_record_held_or_stored() {
 /// A re-key an Agent asked for that a read again finds made before the report holds the Agent
 /// under its new identity keeps the Agent: the move is pending until then, so the read again
 /// reads it back and moves what is held, and the session goes on, its labels with it.
-/// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+/// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
 #[test]
 fn a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {

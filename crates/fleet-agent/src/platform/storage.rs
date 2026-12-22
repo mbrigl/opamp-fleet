@@ -414,8 +414,8 @@ impl AgentStorage for Storage {
         }
     }
 
-    /// Deletes a withdrawn download (PKG-uninstall-on-explicit-removal §12). The artifact lies in
-    /// the Agent's own `packages/`, where the transport staged it; a path elsewhere is left.
+    /// Deletes a withdrawn download (PKG-uninstall-explicit-until-put-back §12). The artifact lies
+    /// in the Agent's own `packages/`, where the transport staged it; a path elsewhere is left.
     fn discard_download(&self, staged: &Path) {
         if !staged.starts_with(self.dir.join(crate::config::PACKAGES_DIR)) {
             warn!(path = %staged.display(), "a withdrawn download outside packages/ is left");
@@ -1693,7 +1693,7 @@ mod tests {
     }
 
     /// A withdrawn download is deleted from the Agent's own `packages/`; a file outside it stays.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_withdrawn_download_is_deleted_only_beneath_packages() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -38,8 +38,8 @@ The build has constraints of its own:
 
 The oracle meets three further facts:
 
-- **The oracle and the Baseline can stand at different versions.** `opamp-go` `v0.25.0`, the
-  release the project pins, implements `opamp-spec` `v0.20.0`, the Baseline itself. An oracle
+- **The oracle and the Baseline can stand at different versions.** `opamp-go` `v0.26.0`, the
+  release the project pins, implements `opamp-spec` `v0.21.0`, the Baseline itself. An oracle
   that reads an older specification than the Baseline returns whenever either side moves. So the
   duty to write the gap down stays.
 - **Plaintext runs alone check the endpoint as a test builds it, not as it ships.** They run on the
@@ -67,7 +67,7 @@ The Supervisor Endpoint meets a fourth set of facts
   ([`client-supervisors.md`](../manual/client-supervisors.md)). Nothing checks that the snippet
   works.
 - **The extension lags the oracle.** `otelcol-contrib` `v0.157.0`, the release the Dev Container
-  installs, requires `opamp-go` `v0.23.0`, two releases behind the oracle's `v0.25.0`. The
+  installs, requires `opamp-go` `v0.23.0`, three releases behind the oracle's `v0.26.0`. The
   extension is *alpha* in that release.
 - **The extension meets only plaintext on the loopback.** The Supervisor Endpoint listens on the
   loopback alone and admits by the token its Supervisor hands the process. So the endpoint as it
@@ -90,7 +90,7 @@ We will pin one released `opamp-spec` version as the Protocol Baseline, test bot
   Supervisor of the real Client.
 
 1. **The Baseline is a released version, never a branch.**
-   - All protocol code targets one released `opamp-spec` tag, today `v0.20.0`.
+   - All protocol code targets one released `opamp-spec` tag, today `v0.21.0`.
    - The pin and the list of known upstream changes since it follow upstream *releases* only.
      Nobody tracks, lists, or reconciles against unreleased commits on `main`.
    - Moving the Baseline is a deliberate change. It follows the procedure in
@@ -331,8 +331,8 @@ None.
   - Its release notes give each release's `opamp-spec` version:
     [`v0.24.0`](https://github.com/open-telemetry/opamp-go/releases/tag/v0.24.0) (2026-09-08)
     implements `v0.20.0`, and
-    [`v0.25.0`](https://github.com/open-telemetry/opamp-go/releases/tag/v0.25.0) (2026-09-29) is
-    the release pinned in `interop/go.mod`.
+    [`v0.26.0`](https://github.com/open-telemetry/opamp-go/releases/tag/v0.26.0) (2026-12-18)
+    implements `v0.21.0` and is the release pinned in `interop/go.mod`.
   - Its `StartSettings.TLSConfig` takes a Go `tls.Config` on both the Client and the Server. That
     carries a client certificate and a required-client-certificate policy.
   - Its plain-HTTP Client's `Stop` sends no `agent_disconnect` (`client/httpclient.go`).
