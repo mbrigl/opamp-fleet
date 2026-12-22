@@ -26,12 +26,7 @@ use tokio::sync::mpsc;
 /// The stub that stands in for the agent, built by the same `cargo test` run. It prints a version
 /// the way a real agent does and then sleeps until it is stopped.
 pub fn stub() -> PathBuf {
-    let mut path = std::env::current_exe().expect("test binary");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join(format!("stub_agent{}", std::env::consts::EXE_SUFFIX))
+    PathBuf::from(env!("CARGO_BIN_EXE_stub_agent"))
 }
 
 /// A started kind: its commands, its events, and the Supervisor's directory it runs in.
