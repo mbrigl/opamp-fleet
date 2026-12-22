@@ -325,6 +325,55 @@ fn the_server_signs_its_heads_and_audit_verify_checks_them_against_pki_status() 
     assert!(out.contains("holds the saved checkpoint"), "{out}");
 }
 
+/// A Server whose port is taken after its audit record began exits with code 1 and its reason, and
+/// closes the record first: the record ends in the close's checkpoint, which only the thread that
+/// signs on the token writes, so that thread has ended before the process exits. A token's module
+/// can crash a process that exits while a thread is still in it.
+/// Verifies: SEC-audit-records-chained
+#[test]
+fn a_start_that_fails_on_a_taken_port_closes_the_record_before_it_exits() {
+    let Some(test) = TestToken::named() else {
+        return;
+    };
+    test.generate("audit");
+    let dir = tempfile::tempdir().expect("dir");
+    let config = server_toml(
+        dir.path(),
+        &format!("{}[audit]\nkey_label = \"audit\"\n", test.section()),
+    );
+    let text_of = std::fs::read_to_string(&config).expect("server.toml");
+    let agent = text_of
+        .lines()
+        .find_map(|line| line.strip_prefix("listen = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("the Agent plane's address")
+        .to_string();
+    let taken = std::net::TcpListener::bind(&agent).expect("take the Agent plane's port");
+    let output = Command::new(env!("CARGO_BIN_EXE_server"))
+        .arg("--config")
+        .arg(&config)
+        .env("RUST_LOG", "info")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run the server");
+    drop(taken);
+    let stderr = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("cannot bind the Agent plane"), "{stderr}");
+    let record = dir
+        .path()
+        .join("data")
+        .join(fleet_server::stores::fs::AUDIT);
+    let all = lines(&record);
+    assert!(
+        all.last()
+            .is_some_and(|line| line.contains("\"event\":\"audit.checkpoint\"")),
+        "the record ends in the close's checkpoint: {all:?}"
+    );
+}
+
 /// Without `[audit] key_label` the Server says at startup that the heads are not signed, writes no
 /// checkpoint, and `server audit-verify --audit-key` fails naming the missing checkpoints; without
 /// `--audit-key` it says it checked no signature.

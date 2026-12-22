@@ -557,14 +557,27 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
 /// Bound up front, before either plane starts serving, so a busy port is reported as the message
 /// above rather than as a failure out of a running server — and the TLS case gets that too, which
 /// it did not while it bound lazily inside `serve`.
-fn bind(address: SocketAddr, plane: &str) -> std::net::TcpListener {
-    match std::net::TcpListener::bind(address) {
-        Ok(listener) => listener,
-        Err(e) => {
-            eprintln!("cannot bind {plane} on {address}: {e}");
-            std::process::exit(1);
-        }
+fn bind(address: SocketAddr, plane: &str) -> Result<std::net::TcpListener, String> {
+    std::net::TcpListener::bind(address)
+        .map_err(|e| format!("cannot bind {plane} on {address}: {e}"))
+}
+
+/// Ends a start that failed after the audit record began, as the shutdown ends the record: the
+/// record is closed within five seconds, so the thread that signs is off the token before the
+/// process exits, and a lease is released once the chain is closed. A token's module can crash a
+/// process that exits while a thread is still in it (SEC-audit-records-chained).
+async fn fail_started(
+    stores: &mut dyn Stores,
+    leased: bool,
+    audit_log: &crate::stores::audit_log::AuditLog,
+    message: &str,
+) -> ! {
+    eprintln!("{message}");
+    let closed = audit_log.close(std::time::Duration::from_secs(5));
+    if leased && closed {
+        stores.release().await;
     }
+    std::process::exit(1);
 }
 
 async fn serve(program: &Program) {
@@ -1000,6 +1013,7 @@ async fn serve(program: &Program) {
         config.max_agents,
         clock.clone(),
     ));
+    let leased = lease.is_some();
     let state = match AppState::on(stores.records()) {
         Ok(state) => Arc::new(
             state
@@ -1021,10 +1035,7 @@ async fn serve(program: &Program) {
                 .with_max_agents(config.max_agents)
                 .with_presence_interval(config.database.presence_interval().unwrap_or_default()),
         ),
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, &e).await,
     };
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
@@ -1040,8 +1051,13 @@ async fn serve(program: &Program) {
             "approved enrolment requests whose certificate the register does not hold wait again"
         ),
         Err(e) => {
-            eprintln!("cannot take back an approval whose certificate is not registered: {e}");
-            std::process::exit(1);
+            fail_started(
+                stores.as_mut(),
+                leased,
+                &audit_log,
+                &format!("cannot take back an approval whose certificate is not registered: {e}"),
+            )
+            .await
         }
     }
     // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and the package
@@ -1093,8 +1109,13 @@ async fn serve(program: &Program) {
             ))
         }),
         Err(e) => {
-            eprintln!("{origin}: {e}");
-            std::process::exit(1);
+            fail_started(
+                stores.as_mut(),
+                leased,
+                &audit_log,
+                &format!("{origin}: {e}"),
+            )
+            .await
         }
     };
     // `[rest.auth]` is read and checked on every instance, the Operator plane open or not
@@ -1118,15 +1139,26 @@ async fn serve(program: &Program) {
     let shutdown = shutdown_signal();
     // Every listener the instance opens is bound before any serves, and none other
     // (SEC-tls13-transports-bounded §20).
-    let agent_listener = agents
-        .as_ref()
-        .map(|_| bind(config.listen, "the Agent plane"));
-    let operator_listener = operators
-        .as_ref()
-        .map(|_| bind(config.rest.listen, "the Operator plane"));
-    let enrolment_listener = enrolling
-        .as_ref()
-        .map(|(address, _)| bind(*address, "the enrolment listener"));
+    let bound = (|| {
+        Ok::<_, String>((
+            agents
+                .as_ref()
+                .map(|_| bind(config.listen, "the Agent plane"))
+                .transpose()?,
+            operators
+                .as_ref()
+                .map(|_| bind(config.rest.listen, "the Operator plane"))
+                .transpose()?,
+            enrolling
+                .as_ref()
+                .map(|(address, _)| bind(*address, "the enrolment listener"))
+                .transpose()?,
+        ))
+    })();
+    let (agent_listener, operator_listener, enrolment_listener) = match bound {
+        Ok(bound) => bound,
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, &e).await,
+    };
     if let Some((address, _)) = enrolling.as_ref() {
         info!(listen = %address, "serving enrolment by token over TLS");
     }
