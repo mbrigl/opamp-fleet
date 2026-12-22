@@ -3281,7 +3281,7 @@ fn beside(supervisor_dir: &Path) -> Vec<String> {
 /// An uninstall stops the Managed Process and deletes the program, the kept previous version
 /// with its deadline, and the kind's data, whoever wrote it; nothing starts again, and nothing is
 /// left beside the Supervisor's directory.
-/// Verifies: PKG-uninstall-on-explicit-removal
+/// Verifies: PKG-uninstall-on-explicit-removal, G-10
 async fn an_uninstall_deletes_program_previous_version_and_data(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut harness, supervisor_dir, binary) = installed_supervisor(via, dir.path(), true);

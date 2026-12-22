@@ -166,8 +166,9 @@ Only a normalization renumbers them
    shall send it to that Agent without the Agent asking for it: at once over a WebSocket, and in
    its next reply over plain HTTP. The Agent shall report it applied.
 2. **G-2** — **The Server knows the fleet's state.** The Server shall report through its REST API,
-   for every connected Agent, its identity, its health, the configuration it holds, and whether
-   it accepted or rejected that configuration.
+   for every connected Agent, its identity, its health, the configuration it holds, whether it
+   accepted or rejected that configuration, and the last command an operator gave it with its
+   outcome.
 3. **G-3** — **No redundant reconfiguration.** When an Agent reports the config hash of the
    configuration it should run, the Server shall not send that configuration again.
 4. **G-4** — **A rejected configuration is visible.** When an Agent refuses a configuration, the
@@ -190,7 +191,9 @@ Only a normalization renumbers them
    other Agent shall keep running what it runs, so a change rolls out gradually.
 10. **G-10** — **The Server updates an agent's software, not only its configuration.** When a
     rollout releases a Package, for a Collector or for the Client itself, the Agent shall verify
-    it before applying it, report the outcome, and roll back on failure.
+    it before applying it, report the outcome, and roll back on failure. When an operator
+    uninstalls a Package from a Deployment, each Agent a rollout then moves shall delete the
+    program and its data, and report the outcome. The Client itself is never uninstalled this way.
 11. **G-11** — **The Client runs and updates itself as an OS service, on every platform.** The
     Client shall install and run as a native service on Linux, macOS, and Windows, and when it
     takes a Package of its own, it shall replace its binary in place, survive the service

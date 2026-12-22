@@ -1741,7 +1741,7 @@ async fn a_deployment_without_a_selector_is_refused() {
 /// Deployment without the Package and with the mark, and arriving twice changes nothing more. A
 /// type the Deployment holds nothing for, and the Client's own type, are refused and change
 /// nothing.
-/// Verifies: PKG-uninstall-on-explicit-removal
+/// Verifies: PKG-uninstall-on-explicit-removal, G-10
 #[tokio::test]
 async fn a_package_is_uninstalled_from_a_deployment_by_its_agent_type() {
     let (server, _scratch) = spawn_with_packages().await;
