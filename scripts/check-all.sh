@@ -385,6 +385,10 @@ run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh
 run "Timed waits check" scripts/sensor-timed-waits.sh --require "${range_base[@]}"
 run "Comment width self-test" scripts/test-check-comment-width.sh
 run "Comment width" scripts/check-comment-width.sh "${range_base[@]}"
+# A contributor runs the staged checks before a commit (docs/CONVENTIONS.md); its self-test
+# runs here.
+# On instruction: scripts/check-staged.sh
+run "Staged checks self-test" scripts/test-check-staged.sh
 run "Moved paths self-test" scripts/test-check-moved-paths.sh
 run "Moved paths" scripts/check-moved-paths.sh "${range_base[@]}"
 run "Binding ADRs sensor self-test" scripts/test-sensor-binding-adrs.sh
