@@ -14,11 +14,11 @@ Client cannot tell such a value from a deliberate one, and a host that stays awa
 fleet. Clause 4 therefore caps a named wait, so a Client comes back within a bounded time.
 
 A Server instance opens the Agent plane, the Operator plane or both, as its `planes` key names
-([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)). The listeners
+([SRV-instances-share-one-database](SRV-instances-share-one-database.md)). The listeners
 (clause 20), the one place that builds them (clause 21), the drain (clause 23), the two planes of
 clause 13 and the handshake deadline of clause 22 therefore concern the planes the instance opens.
 Every instance still reads and checks the whole configuration, `[tls]` and `[rest.tls]` included
-([SRV-peer-is-host-or-certificate §25](SRV-peer-is-host-or-certificate.md)), so the clauses on
+([SRV-instances-share-one-database §25](SRV-instances-share-one-database.md)), so the clauses on
 them hold on every instance.
 
 **Two transports.** The Baseline defines two transports: *"Server implementations SHOULD accept
@@ -582,7 +582,7 @@ bound every read, write, silence and named wait.
 20. **The listeners of the planes an instance opens; colliding addresses and a failed bind fail
     at startup.** There is no single-port mode.
     - An instance opens one listener for each plane it opens, and no other
-      ([SRV-peer-is-host-or-certificate §22](SRV-peer-is-host-or-certificate.md)). An instance
+      ([SRV-instances-share-one-database §22](SRV-instances-share-one-database.md)). An instance
       that opens both planes opens two listeners.
     - The Server refuses at load the same port on the same address, or on an address that covers
       every interface (`0.0.0.0:4320` and `127.0.0.1:4320`). Its message names both keys.
@@ -615,7 +615,7 @@ bound every read, write, silence and named wait.
 23. **Shutdown is one bounded drain for the planes an instance opens.** Their listeners share one
     `Handle`. A stop closes every listener the instance opens at once. It tells each WebSocket
     session to close at an instant drawn uniformly over `drain_secs`
-    ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). Whatever has
+    ([SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)). Whatever has
     not ended 2 seconds after that window is cut. The Agent-record flush of
     [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md) runs afterwards.
 
@@ -644,7 +644,7 @@ bound every read, write, silence and named wait.
     - A fleet larger than the default raises the key together with the process's file-descriptor
       limit.
     - Where several instances serve one fleet
-      ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), each
+      ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), each
       connection cap counts the connections of one instance. `max_agents` counts the Agent records
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
@@ -782,7 +782,7 @@ bound every read, write, silence and named wait.
       are public, so that the Gateway's pool derives the same bounds.
     - `hivevm_opamp_connect::client::ws::run_from` is public. It is `run` with every connection
       opened from a local address the caller names
-      ([SRV-peer-is-host-or-certificate §20](SRV-peer-is-host-or-certificate.md)).
+      ([SRV-instances-share-one-database §20](SRV-instances-share-one-database.md)).
     - Both are additions, not breaks under
       [DEV-crates-cut-by-concern §1](DEV-crates-cut-by-concern.md).
     - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 36
@@ -1069,7 +1069,7 @@ The two planes and their certificates:
   both on `listen::plane` and drain them together. An instance could then not serve one audience
   alone, and the Operator plane could not stay usable while the Agents of a lost Agent-plane
   instance reconnect (G-20). The planes an instance opens are its own
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)).
 - **One certificate for both planes, with no per-listener certificates.** Every browser has to
   trust the fleet's server CA, and the UI cannot present the organization's own certificate.
 - **`[rest.tls]` required whenever `[rest] listen` is beyond the loopback.** It would enforce the
@@ -1394,7 +1394,7 @@ An admitted peer's rate:
   - `ServerErrorResponse.retry_info`;
   - *Retrying Messages*.
 - The vendored Baseline schema,
-  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.20.0/opamp/v1/opamp.proto):
+  [`opamp.proto`](../../crates/hivevm-opamp/proto/v0.21.0/opamp/v1/opamp.proto):
   `ServerErrorResponse`, `ServerErrorResponseType`, `RetryInfo`.
 - [RFC 6585 section 4](https://datatracker.ietf.org/doc/html/rfc6585#section-4) (`429`).
 - The code the rate limit builds on:

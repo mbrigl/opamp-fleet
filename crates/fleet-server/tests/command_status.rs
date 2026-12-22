@@ -180,7 +180,7 @@ fn outcomes(entries: &std::sync::Mutex<Vec<fleet_server::domain::audit::Entry>>)
 /// queued, then sent once a poll took it, then each status the Agent reports by that identifier,
 /// and one audit entry records its end. A status of another identifier changes nothing, and
 /// nothing is sent again.
-/// Verifies: SRV-fleet-record-agents-hosts
+/// Verifies: SRV-fleet-record-agents-hosts, G-2
 #[tokio::test]
 async fn a_restart_is_identified_followed_and_audited_once_over_http() {
     let (server, entries) = spawn_recording().await;
@@ -299,7 +299,7 @@ async fn an_end_reported_with_a_health_change_is_audited_once() {
 
 /// Over WebSocket the command is pushed with its identifier and shown sent; a connection lost
 /// before the outcome sends nothing again on the next, and the view keeps what it learned.
-/// Verifies: SRV-fleet-record-agents-hosts
+/// Verifies: SRV-fleet-record-agents-hosts, G-2
 #[tokio::test]
 async fn a_pushed_restart_is_shown_sent_and_not_sent_again_after_a_reconnect() {
     let (server, entries) = spawn_recording().await;

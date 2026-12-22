@@ -1908,8 +1908,9 @@
       let depFormDirty = false;   // an edit in flight — the periodic refresh must not overwrite it
 
       const depPath = (name) => `/api/v1/deployments/${encodeURIComponent(name)}`;
-      // The Client's own agent type, which the Server never uninstalls (PKG-uninstall-on-explicit-removal
-      // §2): fleet_core::attributes::CLIENT_AGENT_TYPE. The button is left off; the Server refuses too.
+      // The Client's own agent type, which the Server never uninstalls
+      // (PKG-uninstall-explicit-until-put-back §2): fleet_core::attributes::CLIENT_AGENT_TYPE. The
+      // button is left off; the Server refuses too.
       const CLIENT_AGENT_TYPE = "supervisor";
       const currentDepView = () => deployments.find((d) => d.name === currentDep) || null;
 
@@ -1953,8 +1954,8 @@
         }).join("");
       }
 
-      // The agent types the channel uninstalls (PKG-uninstall-on-explicit-removal §3), one chip each:
-      // the next press has its hosts delete the program and its data.
+      // The agent types the channel uninstalls (PKG-uninstall-explicit-until-put-back §3), one chip
+      // each: the next press has its hosts delete the program and its data.
       function depRemovalChips(d) {
         return (d && d.removals || []).map((t) =>
           `<span class="pill red dep-removal" title="this channel uninstalls ${esc(t)} — the next rollout act has each of its agents of that type stop it and delete its program and its data. Putting a ${esc(t)} package in again ends it, and at once the uninstall of each agent a rollout act reached.">🗑 uninstalls ${esc(t)}</span>`
@@ -1994,8 +1995,8 @@
           return `<div class="dep-pkg-head"><b>${esc(h.display_name)}</b>`
             + `<span class="pill ${complete ? "green" : "amber"}" title="${complete ? "every entry is signed" : "an unsigned entry is offered to nobody, and the channel is not rolled out while one is left — sign it on the Packages tab"}">${signedCount} of ${entries.length} signed</span>`
             + `<span class="dep-pkg-del" data-type="${esc(h.type)}" data-version="${esc(h.version)}" style="cursor: pointer; font-weight: 700;" title="Take this package out of the channel. Nothing is uninstalled.">✕</span>`
-            // Uninstalling is an act of its own (PKG-uninstall-on-explicit-removal §1), offered on a
-            // saved channel and never for the Client's own type (§2).
+            // Uninstalling is an act of its own (PKG-uninstall-explicit-until-put-back §1), offered
+            // on a saved channel and never for the Client's own type (§2).
             + (d && h.type !== CLIENT_AGENT_TYPE
               ? `<button class="btn btn-ghost btn-sm dep-pkg-uninstall" data-type="${esc(h.type)}" title="Uninstall ${esc(h.type)} from the hosts of this channel: the next rollout act has each of them stop it and delete its program and its data.">Uninstall</button>`
               : "")

@@ -77,7 +77,7 @@ impl AppState {
             .map(|s| s.server_provided_all_packages_hash.as_slice())
             .unwrap_or_default();
         // A removal the press pinned is a set without the package
-        // (PKG-uninstall-on-explicit-removal §5), offered until the Agent echoes its hash.
+        // (PKG-uninstall-explicit-until-put-back §5), offered until the Agent echoes its hash.
         if let Some(agent_type) = record.assigned_removal() {
             let offer = crate::domain::packages::removal_offer(agent_type);
             return (reported != offer.all_packages_hash.as_slice()).then_some(offer);
@@ -222,7 +222,7 @@ impl AppState {
     /// Package in the act that adds it, so one deleted through another instance is `Missing`.
     ///
     /// A Package for an Agent type the channel marked for removal ends the mark, and the removals
-    /// pinned through the channel for that type with it (PKG-uninstall-on-explicit-removal §7):
+    /// pinned through the channel for that type with it (PKG-uninstall-explicit-until-put-back §7):
     /// whichever release presses next, no host deletes what the operator put back.
     ///
     /// A shared store ends them in the act's own transaction and announces each to the instance
@@ -262,9 +262,9 @@ impl AppState {
     }
 
     /// Reads again each Agent this instance holds whose assignment pins a removal its channel no
-    /// longer marks (PKG-uninstall-on-explicit-removal §7): on a shared store a Package put back,
-    /// through this instance or another of any release, ended it in the store, and what is held
-    /// follows. Called after this instance's own put-back and after the Deployments are read
+    /// longer marks (PKG-uninstall-explicit-until-put-back §7): on a shared store a Package put
+    /// back, through this instance or another of any release, ended it in the store, and what is
+    /// held follows. Called after this instance's own put-back and after the Deployments are read
     /// again on another instance's notice.
     ///
     /// # Errors
@@ -345,9 +345,9 @@ impl AppState {
             .remove_package(name, id)
     }
 
-    /// Uninstalls a Package from a channel by its agent type (PKG-uninstall-on-explicit-removal §1
-    /// to §3). Not gated, like every edit of a Deployment: the removal reaches an Agent only by the
-    /// next press, which pins it.
+    /// Uninstalls a Package from a channel by its agent type (PKG-uninstall-explicit-until-put-back
+    /// §1 to §3). Not gated, like every edit of a Deployment: the removal reaches an Agent only by
+    /// the next press, which pins it.
     pub fn uninstall_deployment_package(
         &self,
         name: &str,

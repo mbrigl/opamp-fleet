@@ -779,7 +779,7 @@ async fn front(
             }
             ProcessCommand::Restart => Input::Restart,
             // The core deletes the package; the Plugin is not told, and keeps running
-            // (PKG-uninstall-on-explicit-removal §9).
+            // (PKG-uninstall-explicit-until-put-back §9).
             ProcessCommand::RemovePackage => {
                 if host
                     .runner

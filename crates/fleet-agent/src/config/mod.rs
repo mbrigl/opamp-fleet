@@ -396,7 +396,7 @@ pub(crate) const TOMBSTONE: &str = ".purge-";
 pub(crate) const TOMBSTONE_NONCE: usize = 17;
 
 /// How a tombstone an uninstall fills is named until it is full
-/// (PKG-uninstall-on-explicit-removal §9): no gathering of tombstones takes it, so none purges
+/// (PKG-uninstall-explicit-until-put-back §9): no gathering of tombstones takes it, so none purges
 /// it half filled. It is renamed to its tombstone name, with the same nonce, once full, and a start
 /// renames one a crash left.
 pub(crate) const BURYING: &str = ".burying-";

@@ -1,9 +1,9 @@
 //! The tests that decide G-20: a fleet is served on when one of three Server instances is lost,
 //! killed or frozen; the database carries the presence and the notifications of 100 000 Agents
-//! (SRV-peer-is-host-or-certificate §20 and the Enforcement); and where the planes run on
+//! (SRV-instances-share-one-database §20 and the Enforcement); and where the planes run on
 //! instances of their own, the Operator plane answers each page of the Agents and each revocation
 //! within 2 seconds while the Agents of a killed Agent-plane instance reconnect
-//! (SRV-peer-is-host-or-certificate and its Enforcement).
+//! (SRV-instances-share-one-database and its Enforcement).
 //!
 //! Each runs three `server-ha` processes at the defaults, `max_connections` and `max_agents` raised
 //! for the fleet, on the database the `FLEET_TEST_POSTGRES_*` variables name, in a role and schema
@@ -550,7 +550,7 @@ impl Pki {
     }
 }
 
-/// The planes an instance opens (SRV-peer-is-host-or-certificate §22).
+/// The planes an instance opens (SRV-instances-share-one-database §22).
 #[derive(Clone, Copy, Debug)]
 enum Planes {
     /// Both, with no `planes` key.
@@ -1479,7 +1479,7 @@ fn in_list(uids: impl IntoIterator<Item = InstanceUid>) -> String {
 /// drew; a revocation committed meanwhile ends its session on either instance within
 /// `lease_renew_secs`; no notification is left unread; and a Gateway's ten pool connections from
 /// one address are refused by neither the admission throttle nor the bound on new connections.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 /// Verifies: G-20
 #[test]
 fn g20_a_killed_instance_s_agents_are_carried_by_the_others_within_the_bounds() {
@@ -1490,7 +1490,7 @@ fn g20_a_killed_instance_s_agents_are_carried_by_the_others_within_the_bounds() 
 /// kernel keeps the connections, and its Agents notice it only by the silence of one heartbeat
 /// interval. The same bounds hold as for a killed instance.
 /// Verifies: SEC-tls13-transports-bounded
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 /// Verifies: G-20
 #[test]
 fn g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds() {
@@ -1880,7 +1880,7 @@ fn failover(loss: Loss) {
 /// sent to it every second. Each page is answered `2xx` with its entries within 2 seconds, and each
 /// revocation is committed and answered `2xx` within 2 seconds. At least one whole walk, from the
 /// first page to the last, and one revocation complete inside the window.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 /// Verifies: G-20
 #[test]
 fn g20_the_operator_plane_answers_within_2_s_while_a_killed_agent_plane_instance_s_agents_reconnect(
@@ -2240,7 +2240,7 @@ async fn revoke_each_second(
 /// minute, and a page of the Agents is read every ten seconds: no presence batch is written later
 /// than its interval after it was due, and no notification is left unread. No Agent is re-keyed
 /// as a duplicate, while the fleet connects or after.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 /// Verifies: G-20
 #[test]
 fn g20_three_instances_carry_the_presence_and_notifications_of_100_000_agents() {

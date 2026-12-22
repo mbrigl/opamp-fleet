@@ -30,7 +30,7 @@ use crate::domain::agent_store::Assignment;
 impl AppState {
     /// Reads the Configurations and, where package delivery is armed, the Deployments and the
     /// Packages again from their stores, as another instance changed them
-    /// (SRV-peer-is-host-or-certificate §12).
+    /// (SRV-instances-share-one-database §12).
     /// Each one whose flag is set is dropped and read again whole.
     ///
     /// # Errors
@@ -121,7 +121,7 @@ impl AppState {
                     .cloned()
             });
         // The Deployment marked the Agent's type for removal and holds no Package for it: the
-        // press pins the removal (PKG-uninstall-on-explicit-removal §4). A Package of another
+        // press pins the removal (PKG-uninstall-explicit-until-put-back §4). A Package of another
         // type than the Agent's is never removed.
         let removal = agent_type
             .filter(|agent_type| package.is_none() && deployment.removals.contains(*agent_type))
@@ -589,7 +589,7 @@ impl AppState {
     /// queued again through [`unsent`](Self::unsent). It is handed out only to `conn`, the
     /// WebSocket connection asking, where that connection carries the Agent: an older connection
     /// of its host that still names it leaves the restart to the newer one
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     ///
     /// A delivery holds the Agent's own lock, and clears the restart in the store with the fleet
     /// lock let go.
@@ -820,8 +820,8 @@ pub struct PendingPackageView {
     /// `new` — nothing is assigned for this Agent type; `update` — another version is; `remove` —
     /// the assigned one, which the next press drops; `kept` — the assigned one, while the next
     /// press leaves the Agent with no assignment; `uninstall` — the next press pins its removal,
-    /// and the host deletes it (PKG-uninstall-on-explicit-removal §4), `version` empty where the
-    /// assignment pins none.
+    /// and the host deletes it (PKG-uninstall-explicit-until-put-back §4), `version` empty where
+    /// the assignment pins none.
     pub change: String,
 }
 
@@ -888,8 +888,8 @@ pub(super) fn waiting(
         (None, None) => None,
     };
     // A removal the press would pin, and the assignment does not yet
-    // (PKG-uninstall-on-explicit-removal §4): it names the Package the assignment pins where there
-    // is one, and the type alone where not.
+    // (PKG-uninstall-explicit-until-put-back §4): it names the Package the assignment pins where
+    // there is one, and the type alone where not.
     let pinned_removal = assigned.and_then(|a| a.removal.as_deref());
     let uninstall = release
         .and_then(|a| a.removal.as_deref())
@@ -1374,7 +1374,7 @@ mod tests {
     /// its own, not that of no offer, until it echoes it. An Agent claimed after the press waits
     /// for the next one. A Package of the type assigned again ends the mark and the removals pinned
     /// before, at once, and the next press offers it like a first install.
-    /// Verifies: PKG-uninstall-on-explicit-removal, PKG-put-back-ends-pinned-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn an_uninstall_reaches_the_agents_a_press_moves_until_a_package_is_assigned_again() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1478,7 +1478,7 @@ mod tests {
 
     /// Taking a Package out without the act, or pressing a Deployment that never named one,
     /// offers no Agent a set without the package: the hosts keep their program.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn only_the_uninstall_act_offers_a_set_without_the_package() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1513,7 +1513,7 @@ mod tests {
 
     /// The Client's own agent type is never uninstalled: the act is refused, and the Deployment
     /// keeps its Package.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn the_clients_own_type_is_never_uninstalled() {
         let dir = tempfile::tempdir().expect("tempdir");

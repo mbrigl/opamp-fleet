@@ -282,9 +282,9 @@ async fn the_packages_tab_creates_a_package_and_uploads_an_entry_from_the_file_i
 
 /// The operator uninstalls a Package from a Deployment on the Deployments tab: the button asks
 /// first, then marks the Deployment, which lists no Package for the type and shows that it
-/// uninstalls it (PKG-uninstall-on-explicit-removal §1 and §3). Declining the question changes
+/// uninstalls it (PKG-uninstall-explicit-until-put-back §1 and §3). Declining the question changes
 /// nothing.
-/// Verifies: DEV-tests-nextest-events-chromium, PKG-uninstall-on-explicit-removal
+/// Verifies: DEV-tests-nextest-events-chromium, PKG-uninstall-explicit-until-put-back, G-10
 #[tokio::test]
 async fn the_deployments_tab_uninstalls_a_package_after_asking() {
     let server = support::spawn().await;

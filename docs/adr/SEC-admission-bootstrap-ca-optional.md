@@ -149,10 +149,10 @@ signs two kinds of certificate: as the local client CA it signs every host certi
   a member certificate for any host until the CA is replaced. Nothing in the fleet would tell that
   certificate from a real one.
 - Several Server instances on one PostgreSQL database
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)) each need the CA
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)) each need the CA
   keys. Copying a key file to every instance multiplies the places it can be read from, so an
   instance whose CA key is a file runs alone
-  ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)).
+  ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)).
 - A key on a token is made there by `opamp-fleetctl pki token-init` on the Server host and never
   leaves it ([OPS-operator-program-fleetctl §8](OPS-operator-program-fleetctl.md),
   [OPS-operator-program-fleetctl §12](OPS-operator-program-fleetctl.md)).
@@ -470,9 +470,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - On the filesystem store the one Server holds every session. A revocation reaches them in
       process as it is committed, through the revocation list's subscription.
     - On PostgreSQL a revocation committed on any instance reaches every instance by its
-      notification ([SRV-peer-is-host-or-certificate §9](SRV-peer-is-host-or-certificate.md)).
+      notification ([SRV-instances-share-one-database §9](SRV-instances-share-one-database.md)).
       After a missed notification it arrives by the re-read of
-      [SRV-peer-is-host-or-certificate §10](SRV-peer-is-host-or-certificate.md).
+      [SRV-instances-share-one-database §10](SRV-instances-share-one-database.md).
     - Either way the instance checks it against every open session there at once. A session checks
       itself once more as it starts, so a revocation landing during its admission is not missed.
     - The instance closes a session the revocation concerns with WebSocket close code `1008`
@@ -592,7 +592,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       [OPS-operator-program-fleetctl §12](OPS-operator-program-fleetctl.md) makes it.
 41. **Instances that share the keys reach the same ones.** A key on the token is no file, so an
     instance whose CA keys are named by their labels need not be alone
-    ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)). Instances
+    ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)). Instances
     that sign with shared keys name the same labels on a token every one of them reaches. That
     token is a network HSM all of them reach, or one that the HSM's own replication keeps
     identical on each host.
@@ -779,7 +779,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - **A revocation that reaches the sessions of one Server process alone, and a revocation list
   whose `ETag` is that process's own.** It holds while one Server instance holds every session.
   Where several instances serve one fleet
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), a session another
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), a session another
   instance holds would outlive the revocation, and a Gateway that fetches the list from another
   instance would download it again for an unchanged list. Rejected; clauses 32 and 34 reach every
   instance and give the list one version in the database.
@@ -795,7 +795,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - **PKCS#11 required with the PostgreSQL store.** One Server on PostgreSQL keeps its key on one
   host as a Server on files does; the database does not make a key file more exposed. What needs
   shared keys is several instances, and
-  [SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md) makes an instance
+  [SRV-instances-share-one-database §2](SRV-instances-share-one-database.md) makes an instance
   with a CA key file the only one. Rejected.
 - **Encrypted key files with a passphrase from a file.** It protects a backup, but the passphrase
   sits on the same host as the file, and every instance holds both. Rejected.
@@ -1189,7 +1189,7 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   `bootstrap_serial` that `GET /api/v1/bootstrap-certificates` lists for it.
   `PendingEnrolment` in the OpenAPI document carries the field (the pending list,
   [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
-- The tests that [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) names
+- The tests that [SRV-instances-share-one-database](SRV-instances-share-one-database.md) names
   verify clauses 32 and 34 across instances.
 
 Tests that carry `Verifies: SEC-admission-bootstrap-ca-optional` verify the CA keys on a token

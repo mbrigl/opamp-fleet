@@ -183,7 +183,7 @@ fn the_list_of_agents_filters_sorts_and_pages_alike_on_postgres() {
 /// On PostgreSQL an Agent's view and a rollout to it read the Agent and the Agents bound to its
 /// Host, not the whole fleet, and the view inherits the labels of its Client Agent, which this
 /// instance does not hold either.
-/// Verifies: SRV-peer-is-host-or-certificate
+/// Verifies: SRV-instances-share-one-database
 #[test]
 fn an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet() {
     let Some(test) = crate::stores::postgres::testing::TestDatabase::named() else {

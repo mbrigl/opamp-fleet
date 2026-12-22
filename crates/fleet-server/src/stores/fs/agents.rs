@@ -115,7 +115,8 @@ struct AssignmentMeta {
     package: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     configurations: BTreeMap<String, String>,
-    /// The Agent type whose Package the assignment removes (PKG-uninstall-on-explicit-removal §4).
+    /// The Agent type whose Package the assignment removes (PKG-uninstall-explicit-until-put-back
+    /// §4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     removal: Option<String>,
 }
@@ -662,8 +663,8 @@ mod tests {
     }
 
     /// The removal an assignment pins survives a restart, and one beside a Package it pins is
-    /// refused at the load, naming the record (PKG-uninstall-on-explicit-removal §4).
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// refused at the load, naming the record (PKG-uninstall-explicit-until-put-back §4).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn a_pinned_removal_survives_a_restart() {
         let dir = tempfile::tempdir().expect("tempdir");

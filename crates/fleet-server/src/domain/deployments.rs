@@ -63,9 +63,10 @@ pub struct Deployment {
     /// The Configurations it holds, by name, in any number (SRV-deployments-and-pinned-rollouts §5). A Configuration
     /// may sit in several Deployments, as a Package may; each fits the Agents of its type.
     pub configurations: BTreeSet<String>,
-    /// The Agent types an operator uninstalled the Package of (PKG-uninstall-on-explicit-removal
-    /// §3): the next press pins the removal into the assignment of each Agent of such a type it
-    /// moves. A Package assigned to the type again takes its mark away (§7).
+    /// The Agent types an operator uninstalled the Package of
+    /// (PKG-uninstall-explicit-until-put-back §3): the next press pins the removal into the
+    /// assignment of each Agent of such a type it moves. A Package assigned to the type again takes
+    /// its mark away (§7).
     pub removals: BTreeSet<String>,
 }
 
@@ -77,7 +78,7 @@ impl Deployment {
 
     /// Whether it holds nothing to release — no Package, no Configuration and no removal mark —
     /// which a rollout act refuses (SRV-deployments-and-pinned-rollouts §9,
-    /// PKG-uninstall-on-explicit-removal §4).
+    /// PKG-uninstall-explicit-until-put-back §4).
     pub fn holds_nothing(&self) -> bool {
         self.packages.is_empty() && self.configurations.is_empty() && self.removals.is_empty()
     }
@@ -182,9 +183,9 @@ pub enum Change {
     PutPackage { id: PackageId, replace: bool },
     /// Removes a Package the Deployment holds; one it does not hold is `NotFound`.
     RemovePackage(PackageId),
-    /// Uninstalls the Package held for an Agent type (PKG-uninstall-on-explicit-removal §3): the
-    /// Deployment names none for the type any more, and marks it for removal. A type it holds no
-    /// Package for is `Missing`, unless it is marked already: the request arriving twice.
+    /// Uninstalls the Package held for an Agent type (PKG-uninstall-explicit-until-put-back §3):
+    /// the Deployment names none for the type any more, and marks it for removal. A type it holds
+    /// no Package for is `Missing`, unless it is marked already: the request arriving twice.
     UninstallPackage(String),
     /// Puts a Configuration in; holding it already is the request arriving twice.
     PutConfiguration(String),
@@ -215,7 +216,7 @@ impl Change {
                     .packages
                     .insert(id.agent_type.clone(), id.clone());
                 // A Package for the type again ends its removal
-                // (PKG-uninstall-on-explicit-removal §7).
+                // (PKG-uninstall-explicit-until-put-back §7).
                 deployment.removals.remove(&id.agent_type);
             }
             Change::RemovePackage(id) => {
@@ -382,7 +383,7 @@ impl DeploymentStore {
 
     /// Reads every Deployment again from the backend, as another instance wrote one or changed its
     /// members
-    /// (SRV-peer-is-host-or-certificate §12):
+    /// (SRV-instances-share-one-database §12):
     /// what is held is dropped and what is stored taken in its place. It reads under
     /// the lock, so no write of this instance's own lands between the read and the swap.
     ///
@@ -450,9 +451,9 @@ impl DeploymentStore {
     }
 
     /// Uninstalls the Package a Deployment holds for `agent_type`
-    /// (PKG-uninstall-on-explicit-removal §1 to §3): the Deployment names none for the type, and
-    /// marks it for removal. Refused for the Client's own type (§2), whose program the Client never
-    /// takes out.
+    /// (PKG-uninstall-explicit-until-put-back §1 to §3): the Deployment names none for the type,
+    /// and marks it for removal. Refused for the Client's own type (§2), whose program the Client
+    /// never takes out.
     ///
     /// # Errors
     /// `Invalid` for the Client's own type, `NotFound` or `Missing` as [`Change::apply`] says.

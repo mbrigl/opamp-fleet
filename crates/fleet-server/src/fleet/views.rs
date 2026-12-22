@@ -87,7 +87,7 @@ impl AppState {
 
     /// The REST view of the fleet (`GET /api/v1/agents`), read as [`read_fleet`](Self::read_fleet)
     /// reads it: on a shared store from the database, each Agent connected as its stored presence
-    /// says (SRV-peer-is-host-or-certificate §13).
+    /// says (SRV-instances-share-one-database §13).
     ///
     /// # Errors
     /// Returns an error when the shared store cannot be read.
@@ -547,7 +547,7 @@ pub struct AgentView {
     /// Gateway's.
     pub host: String,
     /// The instance id of the instance that holds it under a live lease
-    /// (SRV-peer-is-host-or-certificate §13);
+    /// (SRV-instances-share-one-database §13);
     /// empty without one, and always on the filesystem store.
     pub holder: String,
     /// The host name that instance's lease records; empty when `holder` is.

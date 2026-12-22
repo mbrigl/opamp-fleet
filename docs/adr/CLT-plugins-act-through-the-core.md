@@ -229,8 +229,8 @@ core grants.
      apply and swap-and-gate as the package install. Before an uninstall the core stops the
      `Runner` with the bounded stop, as at a shutdown (clause 9).
    - The events the core reports for a Supervisor carry description, pid, health, effective
-     configuration and available components. They carry the outcomes of an apply, an install and
-     an uninstall too.
+     configuration and available components. They carry the outcomes of an apply, an install, an
+     uninstall and a restart too.
    - A Plugin that only states a manifest and a process specification is complete. For every
      other input the core applies its defaults.
 

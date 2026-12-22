@@ -11,7 +11,7 @@ The Server must run as one process on one host and as several instances on Kuber
 PostgreSQL and an object store (G-19, G-20). It serves two planes: the Agent plane speaks OpAMP,
 enrols hosts and delivers configurations and packages (G-1, G-10, G-17, G-18). The Operator plane
 serves the REST API and the bundled UI, which any other UI can replace (G-5). An instance may open
-one plane alone ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)).
+one plane alone ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)).
 
 Several concerns are apart in the code:
 
@@ -77,7 +77,7 @@ ADRs that bind a file by their *Applies to* still bind it:
   `Unavailable` reply in `fleet/session.rs` and `fleet/approval.rs`. CLT-modes-and-gateway-bounds
   binds the two constants by `fleet/approval.rs`.
 - `fleet/ownership.rs` holds the persist path `persist_if_dirty`, `end_session` and `take_labels`.
-  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) binds the persist path by
+  [SRV-instances-share-one-database](SRV-instances-share-one-database.md) binds the persist path by
   that file.
 - The module root `fleet.rs` holds `compose_settings_offer`.
   [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md) binds the
@@ -363,7 +363,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
   naming `Revocations`, `Throttle` and `AgentRate` directly — the reach clause 4 removes.
 - **Separate programs per plane**, an OpAMP server and a control server built and released
   apart. It isolates the planes as well as a role per instance does
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), but adds a second
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), but adds a second
   artifact, image and release path, and a separate signing or admission service would add a
   network boundary for no current requirement.
 - **`api.rs` split into routes, views and the OpenAPI document.** A resource's handler and its
@@ -475,7 +475,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
 - Positive: a change to one context of `fleet` can affect only the contexts above it, which a
   reviewer reads from the order, and a cycle between contexts cannot form.
 - Positive: a later decision on state per context, or a split along the planes beyond
-  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md), starts from boundaries
+  [SRV-instances-share-one-database](SRV-instances-share-one-database.md), starts from boundaries
   that hold.
 - Positive: the planes and `listeners` work over every backend by a test, not by habit; a use case
   cannot bind to PostgreSQL by accident.

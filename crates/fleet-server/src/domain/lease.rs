@@ -1,5 +1,5 @@
 //! The lease an instance holds, as the planes and the stores see it
-//! (SRV-peer-is-host-or-certificate §3); [`crate::instance`] takes and renews it.
+//! (SRV-instances-share-one-database §3); [`crate::instance`] takes and renews it.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -15,7 +15,7 @@ pub type Held = watch::Receiver<Option<String>>;
 
 /// Whether the lease is still held by the clock it is measured on, read at the moment of asking:
 /// what each request on either plane and each message of an Agent checks before it is answered
-/// (SRV-peer-is-host-or-certificate §3).
+/// (SRV-instances-share-one-database §3).
 /// The lease thread of `instance` reads the clock only every `CHECKED_EVERY`, and after a
 /// suspend this answers at once.
 #[derive(Clone)]
@@ -56,7 +56,7 @@ fn nanos(time: Duration) -> u64 {
     u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)
 }
 
-/// The planes an instance opens, never none (SRV-peer-is-host-or-certificate §22): what
+/// The planes an instance opens, never none (SRV-instances-share-one-database §22): what
 /// `planes` names, and what a lease records of its instance (clause 26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenPlanes {
@@ -75,7 +75,7 @@ impl Default for OpenPlanes {
 
 impl OpenPlanes {
     /// Both planes: what an instance opens where `planes` is not set, and what a lease written by
-    /// a release that records no planes counts as (SRV-peer-is-host-or-certificate §26).
+    /// a release that records no planes counts as (SRV-instances-share-one-database §26).
     pub const BOTH: OpenPlanes = OpenPlanes {
         agent: true,
         operator: true,
@@ -164,7 +164,7 @@ impl OpenPlanes {
     }
 
     /// What the startup log says of the planes: the ones the instance opens, and any it leaves
-    /// closed (SRV-peer-is-host-or-certificate §25).
+    /// closed (SRV-instances-share-one-database §25).
     #[must_use]
     pub fn startup_line(self) -> String {
         let opened: Vec<&str> = self

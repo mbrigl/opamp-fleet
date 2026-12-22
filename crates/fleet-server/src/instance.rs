@@ -2,7 +2,7 @@
 //! the lease of an instance on stores it shares, the retry of restarts the store did not take, and
 //! the instance id its log names.
 //!
-//! Where an instance holds a lease (SRV-peer-is-host-or-certificate §1 and §3), it reads the
+//! Where an instance holds a lease (SRV-instances-share-one-database §1 and §3), it reads the
 //! lease's clock before each answer ([`Proof`]) and, once the lease is lost, cuts every connection
 //! and closes the listeners it opened; once it holds a new one, it binds the same addresses again.
 //! On the filesystem store there is one Server, no lease, and the planes are served until the
@@ -90,7 +90,7 @@ pub struct Plane {
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
 /// (SEC-tls13-transports-bounded §20,
-/// SRV-peer-is-host-or-certificate §22).
+/// SRV-instances-share-one-database §22).
 pub struct Planes {
     /// The Agent plane, where the instance opens it.
     pub agent: Option<Plane>,
@@ -156,7 +156,7 @@ impl Opened {
 /// With a lease, the planes are open only while it is held: once it is lost, every connection is
 /// cut and the listeners of the planes it opens are closed; once a new one is held, the same
 /// addresses are bound again, and no other
-/// (SRV-peer-is-host-or-certificate §1 and §3).
+/// (SRV-instances-share-one-database §1 and §3).
 /// Each request on a plane it opens is answered `503` while `proof` does not hold ([`gated`]).
 ///
 /// # Errors
@@ -315,7 +315,7 @@ async fn bind_again(
 }
 
 /// The instance id the log names
-/// (SRV-peer-is-host-or-certificate §1):
+/// (SRV-instances-share-one-database §1):
 /// the one the instance makes at startup, once its store is known to be PostgreSQL and
 /// before it takes its first lease under it; then the one of each new lease. Between a lost lease
 /// and the next it names the lost one, so every line names an instance. A line logged before the
@@ -414,7 +414,7 @@ mod tests {
 
     /// A request is served while the lease is held by its clock, and answered `503` once the clock
     /// has jumped past its lapse, as after a suspend, though nothing else has noticed yet.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse() {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -478,8 +478,8 @@ mod tests {
     /// Each line names the instance id of the lease the instance holds, and none while it holds
     /// none; a line that names an instance id of its own names it once, as the lease's take and
     /// takeover do
-    /// (SRV-peer-is-host-or-certificate §1).
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// (SRV-instances-share-one-database §1).
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn each_line_names_the_instance_id_of_the_lease_held() {
         let id = LoggedId::default();
@@ -507,7 +507,7 @@ mod tests {
 
     /// The log follows the lease: the id it holds and each new one, and the last one while the
     /// lease is lost or can be held no more, so every line names an instance.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[tokio::test]
     async fn the_logged_id_follows_the_lease() {
         let (held, watched) = tokio::sync::watch::channel(Some("a1".to_string()));

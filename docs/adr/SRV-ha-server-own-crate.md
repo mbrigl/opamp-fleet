@@ -189,7 +189,7 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 - [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md),
   [SRV-groups-ranked-stores-behind-ports](SRV-groups-ranked-stores-behind-ports.md),
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) and
-  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md), as they stand.
+  [SRV-instances-share-one-database](SRV-instances-share-one-database.md), as they stand.
 - The code at `main` 553482290: the calls of `is_shared()`, the modules that name
   `stores::postgres`, `stores::s3` or `instance`, and the manifest of `fleet-server`.
 

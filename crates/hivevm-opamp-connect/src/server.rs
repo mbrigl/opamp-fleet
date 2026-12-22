@@ -488,7 +488,7 @@ async fn serve_socket<H: Handler, S>(
     }
     // The peer's close is answered only once the handler has seen the connection end, so a Client
     // that reconnects on the answer finds its Agents no longer carried here
-    // (SRV-peer-is-host-or-certificate §8).
+    // (SRV-instances-share-one-database §8).
     if closed {
         socket.answer_close(next_cut(&mut outbound)).await;
     }

@@ -1,6 +1,7 @@
-//! The round of an Agent's report (SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts): a report processed under the Agent's
-//! lock, its record created, taken or settled, the reply it is answered with, the connection
-//! settings it is offered, a goodbye and a forget. Its entry points are methods of `AppState`.
+//! The round of an Agent's report (SRV-instances-share-one-database,
+//! SRV-fleet-record-agents-hosts): a report processed under the Agent's lock, its record created,
+//! taken or settled, the reply it is answered with, the connection settings it is offered, a
+//! goodbye and a forget. Its entry points are methods of `AppState`.
 //!
 //! `approval`, which issues a certificate within the round, ranks below `session` and shares some of
 //! the round's parts (SRV-groups-ranked-stores-behind-ports): the persist path that writes what
@@ -424,7 +425,7 @@ impl AppState {
         // duplicate of itself: the newest connection takes it, and the older one's reports no
         // longer take it back. The peer is the host the checked certificate names, or else that
         // certificate
-        // (SRV-peer-is-host-or-certificate §8).
+        // (SRV-instances-share-one-database §8).
         let checked = self.revocations.as_ref().and(presented);
         let arrived_over = checked.and_then(|p| p.host.clone());
         let certificate = checked.filter(|p| p.host.is_none()).map(|p| p.id.clone());
@@ -768,7 +769,7 @@ impl AppState {
         // Any status of the last command tells the Agent received it, so a restart put back after
         // a send seen to fail is not delivered again: its pending mark is cleared, here and in the
         // store once the fleet lock is let go, and a put-back kept for retry is dropped
-        // (SRV-status-ends-put-back-restart).
+        // (SRV-instances-share-one-database).
         if received.is_some() {
             let kept = self
                 .kept
@@ -878,7 +879,7 @@ impl AppState {
             } else if status.status == P::InstallFailed as i32 {
                 Some("failed")
             } else if status.status == P::UninstallFailed as i32 {
-                // An uninstall that failed (PKG-uninstall-on-explicit-removal §15).
+                // An uninstall that failed (PKG-uninstall-explicit-until-put-back §15).
                 Some("uninstall_failed")
             } else {
                 None
@@ -902,7 +903,7 @@ impl AppState {
             }
         }
         // A package that was uninstalling and is no longer reported is gone: the uninstall
-        // completed (PKG-uninstall-on-explicit-removal §12 and §15).
+        // completed (PKG-uninstall-explicit-until-put-back §12 and §15).
         let uninstalled: Vec<(String, String)> = record
             .package_statuses
             .as_ref()
@@ -1167,7 +1168,7 @@ impl AppState {
     /// On a shared store, loads the record of `uid` from it when this Server does not hold one, as
     /// at an Agent's first report here: another instance may have written it, and its labels, its
     /// assignment and its queued restart are what this report goes on from
-    /// (SRV-peer-is-host-or-certificate §8).
+    /// (SRV-instances-share-one-database §8).
     /// Read before the fleet lock is taken, so no other report waits for it. Answers
     /// whether it loaded one; one that cannot be read is logged, and the report goes on as an
     /// Agent's first.
@@ -1502,7 +1503,7 @@ mod tests {
 
     /// An uninstall that fails writes one audit entry with its reason, however often the Agent
     /// repeats it; one that completes, the package omitted after `Uninstalling`, writes one too.
-    /// Verifies: PKG-uninstall-on-explicit-removal
+    /// Verifies: PKG-uninstall-explicit-until-put-back
     #[test]
     fn an_uninstall_that_completes_or_fails_is_audited_once() {
         use hivevm_opamp::proto::PackageStatusEnum as P;
@@ -2024,7 +2025,7 @@ mod tests {
     /// A queued restart pushed to every connection that named the Agent goes out only on the one
     /// that carries it: an older connection of its host that still names it, its peer likely
     /// gone, is handed none, and the restart stays queued for the newer one.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn a_pushed_restart_goes_out_only_on_the_connection_that_carries_the_agent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2058,7 +2059,7 @@ mod tests {
 
     /// While one Agent's report waits for a call to its store, another Agent's report is answered:
     /// what the fleet lock guards is applied before and after the call, never across it.
-    /// Verifies: SRV-peer-is-host-or-certificate
+    /// Verifies: SRV-instances-share-one-database
     #[test]
     fn another_agents_report_is_answered_while_one_agents_write_waits() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2114,7 +2115,7 @@ mod tests {
     /// A restart requested while a delivery of the one queued before clears it is not lost: the
     /// request waits for the delivery, which holds the Agent's own lock across its clear, and is
     /// queued after it, so the Agent is sent it next.
-    /// Verifies: SRV-peer-is-host-or-certificate, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
     #[test]
     fn a_restart_requested_while_a_delivery_clears_one_stays_queued() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -55,7 +55,7 @@ instances serve one fleet:
 
 Several Server instances on one database or one bucket raise their own questions: presence,
 leases, notifying the other instances.
-[SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) answers them.
+[SRV-instances-share-one-database](SRV-instances-share-one-database.md) answers them.
 
 An installation of the older layout keeps its trust data. Starting empty would lose the revocation
 list, and a revoked certificate would be admitted again. The Server reads no older store shapes.
@@ -90,7 +90,7 @@ the entries in batches. An entry is accepted before the act it records
 
 On PostgreSQL the Server applies its schema itself, and several instances serve one database.
 During a rolling update, instances of a release and of the release after it serve side by side
-([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)). Three facts of
+([SRV-instances-share-one-database §16](SRV-instances-share-one-database.md)). Three facts of
 PostgreSQL bind a change of the schema:
 
 - A column the newer release removes fails every statement of the older one that still names it.
@@ -180,8 +180,8 @@ approved certificate with its decision.
      [SRV-fleet-record-agents-hosts §4](SRV-fleet-record-agents-hosts.md) states.
    - With `store = "postgres"` an instance holds in memory only the Agents it carries.
      - The Operator plane reads the fleet from the database
-       ([SRV-peer-is-host-or-certificate §8](SRV-peer-is-host-or-certificate.md),
-       [SRV-peer-is-host-or-certificate §13](SRV-peer-is-host-or-certificate.md)).
+       ([SRV-instances-share-one-database §8](SRV-instances-share-one-database.md),
+       [SRV-instances-share-one-database §13](SRV-instances-share-one-database.md)).
      - It reads through the port's `get` and `query`
        ([SRV-fleet-record-agents-hosts §2](SRV-fleet-record-agents-hosts.md)) and its `query_page`
        and `reported_values` ([API-lists-paged-by-cursor §9](API-lists-paged-by-cursor.md)).
@@ -246,7 +246,7 @@ approved certificate with its decision.
        end, in `data_dir/enrolment.json` and in the PostgreSQL table
        ([SEC-post-quantum-hybrid §43](SEC-post-quantum-hybrid.md)). The migration that
        adds them to the table names the release before it as the oldest Server that understands it
-       ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
+       ([SRV-instances-share-one-database §16](SRV-instances-share-one-database.md)).
      - A restart keeps an open window open until its end and keeps its requests.
      - A window whose end has passed is closed when it is loaded.
    - When the window closes, the Server closes every enrolment connection.
@@ -363,7 +363,7 @@ approved certificate with its decision.
       - Every instance reads the same version. It is the `ETag` of the Gateways' list
         ([SEC-admission-bootstrap-ca-optional §34](SEC-admission-bootstrap-ca-optional.md)). An
         instance compares it at each renewal of its lease
-        ([SRV-peer-is-host-or-certificate §10](SRV-peer-is-host-or-certificate.md)).
+        ([SRV-instances-share-one-database §10](SRV-instances-share-one-database.md)).
     - A certificate entry is dropped with its register entry once neither the certificate nor any
       renewal of it is valid.
     - With PostgreSQL a register entry is removed only while the database holds no valid
@@ -500,7 +500,7 @@ approved certificate with its decision.
     - With `"s3"` every instance on one database uses the same bucket and prefix.
     - On PostgreSQL every sweep of unreferenced blobs (clause 13) runs under an advisory lock. So
       does every clearing of `<prefix>staging/` (clause 16). So one instance does them at a time
-      ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)).
+      ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)).
     - The lock is taken whatever the blob store.
       - With `"fs"` the instance is alone, and the lock decides nothing.
       - The PostgreSQL record store does not ask which blob store it serves. One rule for every
@@ -524,7 +524,7 @@ approved certificate with its decision.
         renews the time of that blob's mark and finds the mark still there.
       - Before it calls the blob store, the sweep finds that no more than 15 seconds have passed
         since it sent that renewal. It reads the clock that counts a suspend, on which the lease of
-        [SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md) is measured.
+        [SRV-instances-share-one-database §3](SRV-instances-share-one-database.md) is measured.
       - Once any of these checks fails, the sweep deletes nothing more and says so in the log.
       - The sweep passes over a blob whose mark another sweep took away.
       - An upload whose blob is marked is refused, to be uploaded again. The refusal falls in the
@@ -558,7 +558,7 @@ approved certificate with its decision.
       - Under asynchronous replication, a failover may reach a standby the marks had not reached.
         The new primary then lacks them while the old sweep may still be deleting. So the exclusion
         holds across a failover only with the synchronous replication that
-        [SRV-peer-is-host-or-certificate §17](SRV-peer-is-host-or-certificate.md) requires.
+        [SRV-instances-share-one-database §17](SRV-instances-share-one-database.md) requires.
 
       In each case the next start fails on that entry, naming it, and its artifact is uploaded
       again.
@@ -591,7 +591,7 @@ approved certificate with its decision.
       - A key under `<prefix>blobs/` that is not a hash, or any other key under `<prefix>`, fails
         startup, naming the key.
     - `<lease>` is the identifier of the lease of the instance that writes the upload
-      ([SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md)). With the
+      ([SRV-instances-share-one-database §3](SRV-instances-share-one-database.md)). With the
       filesystem record store, which has one Server and no lease, it is `fs`.
     - A staging object is left behind only by an upload that was cut off, or by one whose staging
       object failed to be deleted.
@@ -744,15 +744,16 @@ approved certificate with its decision.
     - A Configuration's revisions, a Package's entries and a Deployment's members are rows of their
       own. A package floor is one row per Agent type.
     - A floor is written under `SELECT … FOR UPDATE`, after the check that it is not lowered
-      ([SRV-peer-is-host-or-certificate §19](SRV-peer-is-host-or-certificate.md)).
+      ([SRV-instances-share-one-database §19](SRV-instances-share-one-database.md)).
 
 22. **The Server applies its own schema.**
     - The schema is embedded in the binary as numbered migrations.
       - At startup the Server applies, in one transaction, every migration the database has not yet
         seen.
       - It records each in a table of its own.
-    - A migration only adds: tables, columns with defaults, indexes, and a default for a column
-      that has none (`ALTER COLUMN … SET DEFAULT`). Such a default changes no stored row.
+    - A migration only adds: tables, columns with defaults, indexes, a default for a column that
+      has none (`ALTER COLUMN … SET DEFAULT`), and triggers with the functions they run. Such a
+      default changes no stored row.
     - A migration changes nothing else, with one exception. A migration may remove a column or a
       table, and only in a release after the one that stopped naming it.
     - Naming counts in every statement that release runs while serving.
@@ -766,7 +767,7 @@ approved certificate with its decision.
         revocation list's version where it was.
       - It therefore refuses the schema once a Server of 0.8.0 has applied them. It does not serve
         beside its instances
-        ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
+        ([SRV-instances-share-one-database §16](SRV-instances-share-one-database.md)).
       - A rollback to 0.7.1 after the upgrade restores the database from its backup.
     - Migration 13 adds the table of the sweeps' marks (clause 14). It names 0.8.0, which reads and
       writes none of them.
@@ -777,6 +778,14 @@ approved certificate with its decision.
       - A new Agent's record is created in one statement, under no other lock. That statement locks
         the count's row and inserts only while the count is below the ceiling.
       - The migration names 0.8.0, whose additions and removals the trigger counts as well.
+    - Migration 27 adds the removal marks, the removal an assignment pins, and two triggers
+      ([PKG-uninstall-explicit-until-put-back §7](PKG-uninstall-explicit-until-put-back.md)).
+      - One ends the mark and the removals pinned through a Deployment when a Package of the type
+        is put into it.
+      - The other ends a removal where an update changes the Agent's Deployment or Package and
+        leaves the removal as it was.
+      - The migration names 0.8.10. A Server of 0.8.10 to 0.8.15 names none of it, and the
+        triggers end what its writes go past.
     - The contract pair has left the schema. It was the Deployments' `packages` and
       `configurations` columns, which mirrored their member tables, and the Hosts' `instance_uids`
       arrays, which the bindings' table replaced. It left in two migrations:
@@ -785,7 +794,7 @@ approved certificate with its decision.
         Server. No statement that release 0.8.5 runs while serving names a column of the pair.
       - Migration 20, of release 0.8.6, drops the three columns and nothing else. It names 0.8.5
         as the oldest Server. So an instance of 0.8.6 refuses to start beside a live lease of 0.8.4
-        or older ([SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md)).
+        or older ([SRV-instances-share-one-database §16](SRV-instances-share-one-database.md)).
       - Migration 20 is the one migration that removes anything.
     - A Server checks its schema only at its own start.
       - A Server of 0.7.1 holds the exclusive lock of clause 23, under the same key, for its whole
@@ -812,11 +821,11 @@ approved certificate with its decision.
     - An instance that cannot renew before its lease lapses ends its sessions and closes its
       listeners.
     - It takes a new lease once the database answers again.
-    - [SRV-peer-is-host-or-certificate §1](SRV-peer-is-host-or-certificate.md) to
-      [SRV-peer-is-host-or-certificate §3](SRV-peer-is-host-or-certificate.md) state the lease.
+    - [SRV-instances-share-one-database §1](SRV-instances-share-one-database.md) to
+      [SRV-instances-share-one-database §3](SRV-instances-share-one-database.md) state the lease.
     - An instance with the filesystem blob store (clause 14) must be the only instance in the
       schema. So must an instance with a CA key in a file
-      ([SRV-peer-is-host-or-certificate §2](SRV-peer-is-host-or-certificate.md)). Such an
+      ([SRV-instances-share-one-database §2](SRV-instances-share-one-database.md)). Such an
       instance acts as follows.
       - It takes an exclusive lock.
       - It fails startup beside another live lease.
@@ -947,7 +956,7 @@ approved certificate with its decision.
 **Out of scope:**
 
 - presence, leases and notifying other instances
-  ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md));
+  ([SRV-instances-share-one-database](SRV-instances-share-one-database.md));
 - copying the archived filesystem audit record into the database, which clause 27 links instead;
 - paging and filtering in the database, which
   [API-lists-paged-by-cursor](API-lists-paged-by-cursor.md) decides;
@@ -1032,7 +1041,7 @@ None.
 - **One Server per database schema, held by an advisory lock, and the whole fleet in memory with
   either record store.** A second Server against the same schema would fail startup, and the
   database would be a durable copy of what one Server holds. Several instances serve one fleet from
-  one database ([SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md)), and a
+  one database ([SRV-instances-share-one-database](SRV-instances-share-one-database.md)), and a
   copy of the fleet in each instance's memory would be stale as soon as another instance writes.
 - **The Server creates its database and role.** It would need a superuser's credentials, and it
   takes a decision that belongs to whoever runs the database.
@@ -1077,7 +1086,7 @@ None.
   a default changes no stored row.
 - **0.8.1 as the oldest Server of migration 19.** It was the technical lower bound: a Server of
   0.8.0 still read an array for an `instance_uid` that no binding held.
-  [SRV-peer-is-host-or-certificate §16](SRV-peer-is-host-or-certificate.md) lets only a release
+  [SRV-instances-share-one-database §16](SRV-instances-share-one-database.md) lets only a release
   and the one after it serve side by side, so the rule names 0.8.4. A rolling update from 0.8.1,
   0.8.2 or 0.8.3 straight to 0.8.5 is refused; such a skip scales the old instances to zero first,
   as the manual asks.
@@ -1495,7 +1504,7 @@ otherwise.
   - `the_commits_kept_for_reads_in_flight_do_not_grow_without_one`;
   - `under_overlapping_reads_the_commits_kept_follow_the_oldest_read_in_flight`.
 - The tests below carry the marker of
-  [SRV-peer-is-host-or-certificate](SRV-peer-is-host-or-certificate.md) beside this record's.
+  [SRV-instances-share-one-database](SRV-instances-share-one-database.md) beside this record's.
   They decide that two writers on the database keep both of what they write. They decide that two
   writers count both writes against a bound. They also decide that instances started together
   apply the migrations once:

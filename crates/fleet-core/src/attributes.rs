@@ -18,7 +18,8 @@ pub const SUPERVISOR_PACKAGE_VERSION: &str = "supervisor.package.version";
 /// The Agent type the Client's own Agent presents as `service.name`: the role it plays on the
 /// host, the Agent that supervises the others. A constant, not the configured instance name —
 /// every Client in a fleet is the same kind of thing. The Server reads it here to refuse what only
-/// a Supervisor's Package may take, such as an uninstall (PKG-uninstall-on-explicit-removal §2).
+/// a Supervisor's Package may take, such as an uninstall (PKG-uninstall-explicit-until-put-back
+/// §2).
 pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 #[cfg(test)]
