@@ -163,8 +163,9 @@ We will hold the fleet record by these rules:
    - `clear_restart_of(uid, command_id)`: clears a queued restart only while the last command is
      the one of `command_id`
      ([SRV-instances-share-one-database §8](SRV-instances-share-one-database.md)).
-   - `update_command(uid, command)`: writes where the last command stands, only while it is the
-     one of that identifier and has not ended, so its end is written and audited once.
+   - `update_command(uid, command)`: writes where the last command stands. It writes only while
+     the last command is the one of that identifier and has not ended, so its end is written and
+     audited once.
    - `remove(uid)`: forget one record. Removing what is absent is not an error.
    - `rekey(old, new, &PersistedAgent)`: an identity reassignment, one operation, so an adapter
      with atomic rename or transactions can make it one step.

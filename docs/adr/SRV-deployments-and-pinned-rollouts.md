@@ -89,8 +89,9 @@ We will release to Agents by these rules:
    - A `PUT` on a resource (a Configuration, a Package, an entry) changes what *could* be rolled
      out and never what *is*.
    - One case differs: a Package put into a Deployment ends the removals pinned through it for its
-     type, and wakes the WebSocket loops so that no Agent is offered them any more
+     type
      ([PKG-uninstall-explicit-until-put-back §7](PKG-uninstall-explicit-until-put-back.md)).
+     It wakes the WebSocket loops, so no Agent is offered them any more.
    - A Selector edit, a label move and an enrolment likewise change only what is proposed. No
      WebSocket loop wakes for any of them.
 
@@ -151,9 +152,10 @@ We will release to Agents by these rules:
      the others when the last reference goes.
    - Editing a Configuration or a Deployment after a rollout changes nothing on any Agent. The
      fleet view shows the change waiting.
-   - The one exception is the put-back of clause 1: it ends the removal an assignment pins
-     through that Deployment, and pins no Package before the next press
+   - The one exception is the put-back of clause 1. It ends the removal an assignment pins
+     through that Deployment
      ([PKG-uninstall-explicit-until-put-back §7](PKG-uninstall-explicit-until-put-back.md)).
+     It pins no Package before the next press.
 
 7. **Offers are composed from assignments only.**
    - The Server computes an Agent's composed config map and its hash, and its package offer and
