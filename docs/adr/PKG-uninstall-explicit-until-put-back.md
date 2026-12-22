@@ -80,7 +80,7 @@ That is the one case in which an edit of a Deployment changes what an Agent is o
 ## Decision
 
 We will uninstall a Package only by an explicit operator act, then delete its program and its
-kind's data on each host, and end the removal at once where the Package is put back.
+kind's data on each host. Putting the Package back ends the removal at once.
 
 1. **An act of its own.** The operator uninstalls a Package from a Deployment by its agent type.
    Removing a Package from a Deployment stays what it is, and never uninstalls.

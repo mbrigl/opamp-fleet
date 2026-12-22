@@ -1,4 +1,4 @@
-# SRV-instances-share-one-database: Several Server instances share one PostgreSQL database, two versions run side by side, a group is placed again when its Client Agent is bound or arrives elsewhere, each instance opens the planes its configuration names, and a certificate that names no host is a peer of its own, and a status the Agent reports ends a restart put back
+# SRV-instances-share-one-database: Several Server instances share one PostgreSQL database, two versions run side by side, a group is placed again when its Client Agent is bound or arrives elsewhere, each instance opens the planes its configuration names, a certificate that names no host is a peer of its own, and a status the Agent reports ends a restart put back
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-21
@@ -184,11 +184,11 @@ The review of the Server's command status (#346) left this as a doubt. The human
 
 ## Decision
 
-We will let any number of Server instances serve one fleet from one PostgreSQL database, each
-holding a lease and the sessions it carries, writing presence in batches, telling the others of
-every change that concerns a live session by one `NOTIFY`, opening the planes the `planes` key of
-its configuration names, taking a client certificate that names no host for a peer of its own,
-and ending a restart put back once the Agent reports a status for it.
+We will let any number of Server instances serve one fleet from one PostgreSQL database. Each holds
+a lease and the sessions it carries, writes presence in batches, and tells the others of every
+change that concerns a live session by one `NOTIFY`. Each opens the planes the `planes` key of its
+configuration names, takes a client certificate that names no host for a peer of its own, and ends
+a restart put back once the Agent reports a status for it.
 
 1. **Every Server on PostgreSQL is an instance, and there is no switch for "several".**
    - With `[database] store = "postgres"`
@@ -1707,9 +1707,9 @@ The status that ends a restart put back (clause 8):
   `crates/fleet-server/src/fleet/ownership.rs` and
   `a_status_of_a_put_back_restart_clears_it_on_postgres` in
   `crates/fleet-server-ha/src/fleet_tests/ownership.rs` decide which status ends it, what ends,
-  and that a refused clear is logged.
+  and what else stays as it was: an Agent that reports no status is sent the restart again, and a
+  refused clear is logged.
 - The agent port contract, `the_agent_port_contract_holds_on_the_filesystem` and
   `the_agent_port_contract_holds_on_postgres` in
   `crates/fleet-server-ha/src/stores/postgres/agents.rs`, decides in both stores that a newer
   request stays.
-

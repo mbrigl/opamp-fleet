@@ -7138,6 +7138,7 @@ async fn a_renewal_request_is_read_from_exactly_one_pem_block() {
 /// An enrolment request read from anything but exactly one PEM block — on an enrolment connection
 /// and through a Gateway — is answered `BadRequest` naming it and queued nowhere.
 /// Verifies: CLT-modes-and-gateway-bounds
+/// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn an_enrolment_request_is_read_from_exactly_one_pem_block() {
     let pki = Pki::new();

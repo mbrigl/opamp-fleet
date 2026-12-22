@@ -231,10 +231,9 @@ We will release to Agents by these rules:
     - The way to delete is to roll those Agents out through a Deployment without it, or to forget
       them ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)).
     - A deleted Configuration or Package leaves every Deployment that held it.
-    - Nothing recalls what an Agent installed: the protocol has no revert, and the Agent keeps
-      running it.
-    - Only the explicit uninstall of a Package from a Deployment removes software from a host
-      ([PKG-uninstall-explicit-until-put-back](PKG-uninstall-explicit-until-put-back.md)).
+    - Apart from the explicit uninstall of a Package from a Deployment
+      ([PKG-uninstall-explicit-until-put-back](PKG-uninstall-explicit-until-put-back.md)), nothing
+      recalls what an Agent installed: the protocol has no revert, and the Agent keeps running it.
     - A rollout that drops a Configuration from an Agent's map and keeps another one is an active
       change: the smaller map is applied. One that keeps nothing for the Agent leaves it with no
       assignment and applies nothing (clause 9).

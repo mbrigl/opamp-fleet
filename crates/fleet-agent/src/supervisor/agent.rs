@@ -1010,6 +1010,7 @@ mod tests {
     /// every Collector of one distribution would collapse onto one name in the fleet view. Neither
     /// the type nor the name is the process's to state: both stay the Supervisor's (CLT-client-measures).
     /// Verifies: CLT-client-measures
+    // Verifies: CLT-client-measures
     #[test]
     fn a_process_reporting_its_type_does_not_take_the_operators_name_with_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1146,6 +1147,7 @@ mod tests {
     /// `[supervisor.attributes]` is a fallback for keys nothing else reports, so it must not be a
     /// second way to set the two attributes the Supervisor itself owns.
     /// Verifies: CLT-client-measures
+    // Verifies: CLT-client-measures
     #[test]
     fn configured_attributes_cannot_restate_the_type_or_the_instance_name() {
         let dir = tempfile::tempdir().expect("tempdir");
