@@ -24,11 +24,6 @@ The deep revision of 2026-12-13 took up each line before it. Open since:
   gate before the push, in tickets 02, 04 and 05 (cf33eadeb, b40c3a057, ea3f05165, 222c128a2), each
   a further gate run of 330 to 770 s. The commit hook runs `scripts/check-docs.sh` alone. The
   template finding `checks-have-no-extension-point` carries the measure.
-- 2026-12-21, tests: no test decides that the Runner asks the second service to purge an
-  uninstall's tombstone, since the in-process service runs under the test's uid; no test runs the
-  chain from the Engine's `RemovePackage` through the Runner, nor the start reap's mapping of a
-  Supervisor to its Agent in `build_engine`; none asserts the health of a failed uninstall
-  ("uninstall failed"). The hand-off of ticket 05 of `opamp-0-21` names them.
 - 2026-12-21, CI: the macOS jobs of #350 were cancelled for want of a runner, and the
   `client-windows` job alone found a test that a Windows rename made pass where it meant to fail
   (5952319ba); the non-unix fill and removal of an uninstall were built through `cargo xwin` and

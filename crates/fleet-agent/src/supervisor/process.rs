@@ -3101,6 +3101,157 @@ mod tests {
         }
     }
 
+    /// A Supervisor directory `otel` under `root` that holds an installed program and the kind's
+    /// data, a Runner installing over that program with nothing to run, its events, and the sender
+    /// of its commands.
+    #[cfg(unix)]
+    #[allow(clippy::type_complexity)]
+    fn installed_runner(
+        root: &std::path::Path,
+        spawner: Spawner,
+    ) -> (
+        PathBuf,
+        Runner,
+        mpsc::Receiver<(usize, ProcessEvent)>,
+        mpsc::Sender<ProcessCommand>,
+    ) {
+        let supervisor_dir = root.join("otel");
+        let live = supervisor_dir
+            .join(crate::config::PROGRAM_DIR)
+            .join("agent");
+        std::fs::create_dir_all(live.parent().expect("program/")).expect("program/");
+        std::fs::write(&live, b"agent").expect("the installed program");
+        let state = supervisor_dir
+            .join(crate::supervisor::host::DATA_DIR)
+            .join("state");
+        std::fs::create_dir_all(&state).expect("data/");
+        std::fs::write(state.join("written"), b"x").expect("what the kind wrote");
+        let (event_tx, events) = mpsc::channel(64);
+        let (commands, command_rx) = mpsc::channel(16);
+        let mut runner = package_runner(live, Duration::ZERO, event_tx, command_rx);
+        runner.build = Box::new(|| None);
+        runner.spawner = spawner;
+        runner.supervisor_dir = supervisor_dir.clone();
+        (supervisor_dir, runner, events, commands)
+    }
+
+    /// Runs `runner`, hands it an uninstall, and answers the health it reports with the
+    /// uninstall's outcome, once the uninstall has ended.
+    #[cfg(unix)]
+    async fn uninstall(
+        runner: Runner,
+        mut events: mpsc::Receiver<(usize, ProcessEvent)>,
+        commands: mpsc::Sender<ProcessCommand>,
+    ) -> (ComponentHealth, Result<(), String>) {
+        let (stop, shutdown) = crate::shutdown::shutdown_channel();
+        let task = tokio::spawn(runner.run(shutdown));
+        commands
+            .send(ProcessCommand::RemovePackage)
+            .await
+            .expect("the uninstall is handed over");
+        let mut health = None;
+        let removed = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                match events.recv().await.expect("an event").1 {
+                    ProcessEvent::Health(reported) => health = Some(reported),
+                    ProcessEvent::PackageRemoved { result } => break result,
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("the uninstall ends");
+        stop.send(true).expect("stop");
+        let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+        (health.expect("a health before the end"), removed)
+    }
+
+    /// An uninstall where the second service starts the programs moves the program and the kind's
+    /// data into a tombstone, asks the service to purge that tombstone for its Supervisor before
+    /// the Client deletes it, and leaves the Supervisor without a program
+    /// (PKG-uninstall-explicit-until-put-back §9).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_uninstall_asks_the_second_service_to_purge_its_tombstone() {
+        use crate::supervisor::channel::{peer, Reply, Request};
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().expect("tempdir");
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = std::sync::Arc::clone(&asked);
+        let peer = peer::connect(move |request| match request {
+            Request::Purge {
+                id,
+                supervisor,
+                dir,
+                shared,
+            } => {
+                let held = dir.join(crate::supervisor::host::DATA_DIR).join("state");
+                heard.lock().expect("lock").push((
+                    supervisor,
+                    dir,
+                    shared,
+                    held.join("written").is_file(),
+                ));
+                vec![Reply::Purged { id, result: Ok(()) }]
+            }
+            _ => Vec::new(),
+        })
+        .await;
+        let (supervisor_dir, runner, events, commands) =
+            installed_runner(root.path(), Spawner::Channel(peer.channel.clone()));
+        // Where the process account's group writes, as it does where one is registered.
+        let state = supervisor_dir
+            .join(crate::supervisor::host::DATA_DIR)
+            .join("state");
+        std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o2770)).expect("chmod");
+
+        let (health, removed) = uninstall(runner, events, commands).await;
+
+        assert_eq!(removed, Ok(()));
+        assert_eq!(health.status, NO_PROCESS_INSTALLED);
+        let asked = asked.lock().expect("lock").clone();
+        let [(supervisor, tomb, shared, held)] = asked.as_slice() else {
+            panic!("one purge is asked: {asked:?}");
+        };
+        assert_eq!(supervisor, "test");
+        assert_eq!(tomb.parent(), Some(root.path()));
+        let name = tomb
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("name");
+        assert_eq!(crate::config::tombstone_of(name), Some("otel"));
+        assert_eq!(shared, &vec![PathBuf::from("data/state")]);
+        assert!(
+            held,
+            "the service is asked while the tombstone still holds the data"
+        );
+        assert!(!tomb.exists(), "the Client deleted the rest");
+        assert!(crate::supervisor::uninstall::uninstalled(&supervisor_dir));
+    }
+
+    /// An uninstall that cannot move the program aside reports the Supervisor's health as
+    /// "uninstall failed", with the reason, and answers the failure
+    /// (PKG-uninstall-explicit-until-put-back §13).
+    /// Verifies: PKG-uninstall-explicit-until-put-back
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_uninstall_reports_uninstall_failed_as_its_health() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let (supervisor_dir, mut runner, events, commands) =
+            installed_runner(root.path(), Spawner::Local);
+        // A Supervisors' root that is gone: the tombstone beside the Supervisor cannot be made.
+        runner.supervisor_dir = root.path().join("gone").join("otel");
+
+        let (health, removed) = uninstall(runner, events, commands).await;
+
+        let error = removed.expect_err("the uninstall failed");
+        assert_eq!(health.status, "uninstall failed");
+        assert_eq!(health.last_error, error);
+        assert!(!health.healthy);
+        assert!(!crate::supervisor::uninstall::uninstalled(&supervisor_dir));
+    }
+
     /// A program in `dir` that exits at once. A script rather than `/bin/true`, which macOS has
     /// only in `/usr/bin`: `/bin/sh` is where every Unix has it.
     #[cfg(unix)]
