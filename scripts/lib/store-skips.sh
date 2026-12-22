@@ -18,7 +18,7 @@ store_skips_count() {
   for store in s3 postgres; do
     n="$(grep -c "^$store"$'\t' "$1" || true)"
     ((n)) || continue
-    echo "$n tests of the $store store skipped, as no $store store is named here;" \
+    echo "$n test$( ((n == 1)) || echo s) of the $store store skipped, as no $store store is named here;" \
       "scripts/check-store.sh $store runs them against one."
   done
 }

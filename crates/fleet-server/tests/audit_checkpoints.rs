@@ -326,9 +326,13 @@ fn the_server_signs_its_heads_and_audit_verify_checks_them_against_pki_status() 
 }
 
 /// A Server whose port is taken after its audit record began exits with code 1 and its reason, and
-/// closes the record first: the record ends in the close's checkpoint, which only the thread that
-/// signs on the token writes, so that thread has ended before the process exits. A token's module
-/// can crash a process that exits while a thread is still in it.
+/// closes the record first: the record ends in a checkpoint over its entries, which the thread
+/// that signs on the token writes at the close, so that thread has ended before the process exits.
+/// A token's module can crash a process that exits while a thread is still in it. Without the
+/// close a start this short leaves its entries unsigned; a checkpoint due at the start could still
+/// land first on a slow host, so the close is decided on PostgreSQL, whose close alone writes the
+/// chain's closing entry:
+/// `server_ha_that_fails_to_start_closes_its_chain_and_gives_the_lease_back`.
 /// Verifies: SEC-audit-records-chained
 #[test]
 fn a_start_that_fails_on_a_taken_port_closes_the_record_before_it_exits() {
@@ -370,7 +374,7 @@ fn a_start_that_fails_on_a_taken_port_closes_the_record_before_it_exits() {
     assert!(
         all.last()
             .is_some_and(|line| line.contains("\"event\":\"audit.checkpoint\"")),
-        "the record ends in the close's checkpoint: {all:?}"
+        "the record ends in a checkpoint over its entries: {all:?}"
     );
 }
 

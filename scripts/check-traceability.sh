@@ -164,7 +164,7 @@ named_in_enforcement() {
         prev_path = is_path
         if (n > 1 && test[n - 1] && is_path && gap ~ /^[ \t\n]+(in[ \t\n]+\[?|\()$/) {
           for (k = n - 1; k >= 1 && test[k]; k--) {
-            path[k] = word
+            path[k] = linked
             if (k == 1 || before[k] !~ /^(,|,?[ \t\n]+and)[ \t\n]+$/) break
           }
         }

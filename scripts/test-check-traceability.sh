@@ -280,6 +280,16 @@ echo "fn one_two_three_four() {}" > "$d/tests/c.rs"
 expect fail "a name listed under a file that does not define it" "$d" \
   "docs/adr/$(adr_id 1).md:14: its Enforcement names 'a_test_that_moved_away' in 'tests/c.rs', which does not define it; tests/t.rs does"
 
+d="$(repo named-test-parenthesised-elsewhere)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' \
+  "Review holds the rest." \
+  "- \`one_two_three_four\` and \`five_six_seven_eight\` (\`tests/c.rs\`) decide it.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn one_two_three_four() {}"; } > "$d/tests/t.rs"
+echo "fn five_six_seven_eight() {}" > "$d/tests/c.rs"
+expect fail "a name placed by (\`<path>\`) in a file that does not define it" "$d" \
+  "[traceability/named-tests:elsewhere] @ one_two_three_four @ tests/c.rs"
+
 d="$(repo named-test-proposed)"
 spec "$d" "**G-1** — it works."
 adr "$d" 0001 "🟡 proposed" "\`a_test_still_to_come\` will decide it."

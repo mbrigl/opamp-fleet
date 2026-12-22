@@ -20,7 +20,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   seconds, for the comment width, the manual, and the role of a new module, since the commit hook
   runs the documentation check alone. The gate before the push found six such mistakes of
   `opamp-0-21` instead, each costing a further run of 330 to 770 s (cf33eadeb, b40c3a057,
-  ea3f05165, 222c128a2).
+  ea3f05165, 222c128a2). A commit that only moves files may skip them, as it may be red alone.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.

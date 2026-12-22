@@ -185,7 +185,7 @@ source "$ROOT/scripts/lib/store-skips.sh"
 printf 's3\ta\ns3\tb\npostgres\tc\n' > "$work/skips"
 counted="$(store_skips_count "$work/skips")"
 check "the count names each store's skips" test "$counted" = \
-  "2 tests of the s3 store skipped, as no s3 store is named here; scripts/check-store.sh s3 runs them against one."$'\n'"1 tests of the postgres store skipped, as no postgres store is named here; scripts/check-store.sh postgres runs them against one."
+  "2 tests of the s3 store skipped, as no s3 store is named here; scripts/check-store.sh s3 runs them against one."$'\n'"1 test of the postgres store skipped, as no postgres store is named here; scripts/check-store.sh postgres runs them against one."
 : > "$work/skips"
 check "no skips, no count" test -z "$(store_skips_count "$work/skips")"
 

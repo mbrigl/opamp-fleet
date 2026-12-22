@@ -42,6 +42,14 @@ repo() {
   echo "$d"
 }
 
+# role <dir> <module> <role> — writes a role for the module into the fixture's ROLES, after
+# 'stores', without staging it.
+role() {
+  local file="$1/crates/fleet-core/tests/dependency_direction.rs"
+  sed "s/(\"stores\", Core),/(\"stores\", Core),\\n            (\"$2\", $3),/" "$file" > "$file.tmp" \
+    && cat "$file.tmp" > "$file" && rm "$file.tmp"
+}
+
 # expect <pass|fail> <name> <dir> [needle] — run the check; a failing case must name the needle.
 expect() {
   local want="$1" name="$2" dir="$3" needle="${4:-}" out rc ok=0
@@ -74,8 +82,7 @@ d="$(repo wide-unstaged)"
 echo "$WIDE" >> "$d/crates/fleet-core/src/stores.rs"
 echo "// Staged." > "$d/crates/fleet-core/src/other.rs"
 git -C "$d" add crates/fleet-core/src/other.rs
-sed -i 's/("stores", Core),/("stores", Core),\n            ("other", Core),/' \
-  "$d/crates/fleet-core/tests/dependency_direction.rs"
+role "$d" other Core
 git -C "$d" add crates/fleet-core/tests/dependency_direction.rs
 expect pass "a wide comment left unstaged is not read" "$d"
 
@@ -98,16 +105,14 @@ d="$(repo role)"
 mkdir -p "$d/crates/fleet-core/src/stores"
 echo "// The files." > "$d/crates/fleet-core/src/stores/fs.rs"
 echo "// Another crate's." > "$d/crates/other/src/lib.rs"
-sed -i 's/("stores", Core),/("stores", Core),\n            ("stores::fs", Adapter),/' \
-  "$d/crates/fleet-core/tests/dependency_direction.rs"
+role "$d" stores::fs Adapter
 git -C "$d" add -A
 expect pass "a new module whose role is staged with it, and a crate ROLES does not list" "$d"
 
 d="$(repo role-unstaged)"
 echo "// The ports." > "$d/crates/fleet-core/src/ports.rs"
 git -C "$d" add -A
-sed -i 's/("stores", Core),/("stores", Core),\n            ("ports", Core),/' \
-  "$d/crates/fleet-core/tests/dependency_direction.rs"
+role "$d" ports Core
 expect fail "a role written but not staged is not read" "$d" "the module 'ports' of fleet-core"
 
 summary "Staged checks self-test"

@@ -562,22 +562,65 @@ fn bind(address: SocketAddr, plane: &str) -> Result<std::net::TcpListener, Strin
         .map_err(|e| format!("cannot bind {plane} on {address}: {e}"))
 }
 
-/// Ends a start that failed after the audit record began, as the shutdown ends the record: the
-/// record is closed within five seconds, so the thread that signs is off the token before the
-/// process exits, and a lease is released once the chain is closed. A token's module can crash a
-/// process that exits while a thread is still in it (SEC-audit-records-chained).
+/// Ends a start that failed after the audit record began, as the shutdown ends the record
+/// ([`close_record`]), and exits with code 1 and `message`. The thread that signs is off the token
+/// before the process exits: a token's module can crash a process that exits while a thread is
+/// still in it (SEC-audit-records-chained).
 async fn fail_started(
     stores: &mut dyn Stores,
     leased: bool,
     audit_log: &crate::stores::audit_log::AuditLog,
+    export: Option<&crate::stores::audit_export::AuditExport>,
     message: &str,
 ) -> ! {
     eprintln!("{message}");
-    let closed = audit_log.close(std::time::Duration::from_secs(5));
-    if leased && closed {
-        stores.release().await;
-    }
+    close_record(stores, leased, audit_log, export).await;
     std::process::exit(1);
+}
+
+/// Ends the audit record, at a shutdown and at a start that failed after it began: what is still
+/// queued is written before the process, and the writer thread with it, ends
+/// (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease released
+/// only once it is, so that a chain left open is closed by the instance that takes over the
+/// lapsed lease (SEC-audit-records-chained §7). The export's count of what it dropped is written
+/// once more before the record closes, and what the record holds then is given its five seconds
+/// to reach the receiver.
+async fn close_record(
+    stores: &mut dyn Stores,
+    leased: bool,
+    audit_log: &crate::stores::audit_log::AuditLog,
+    export: Option<&crate::stores::audit_export::AuditExport>,
+) {
+    if let Some(export) = export {
+        export.report_dropped(audit_log);
+    }
+    let closed = audit_log.close(std::time::Duration::from_secs(5));
+    // What is dropped after the last count, or still waiting when the five seconds run out,
+    // reaches neither the receiver nor a count in the record, which is closed by now; it is logged.
+    if let Some(export) = export {
+        let left = export.finish(std::time::Duration::from_secs(5));
+        if left.dropped > 0 || left.waiting > 0 {
+            error!(
+                dropped = left.dropped,
+                waiting = left.waiting,
+                "audit entries did not reach the export's receiver before shutdown"
+            );
+        }
+    }
+    if leased {
+        if closed {
+            stores.release().await;
+        } else {
+            error!(
+                "the audit chain could not be written out and closed before shutdown; the lease \
+                 is left to lapse, so the instance that takes it over closes the chain"
+            );
+        }
+    } else if !closed {
+        error!(
+            "the audit record could not be written out before shutdown; its last entries are lost"
+        );
+    }
 }
 
 async fn serve(program: &Program) {
@@ -1035,7 +1078,7 @@ async fn serve(program: &Program) {
                 .with_max_agents(config.max_agents)
                 .with_presence_interval(config.database.presence_interval().unwrap_or_default()),
         ),
-        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, &e).await,
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, export.as_deref(), &e).await,
     };
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
@@ -1055,6 +1098,7 @@ async fn serve(program: &Program) {
                 stores.as_mut(),
                 leased,
                 &audit_log,
+                export.as_deref(),
                 &format!("cannot take back an approval whose certificate is not registered: {e}"),
             )
             .await
@@ -1113,6 +1157,7 @@ async fn serve(program: &Program) {
                 stores.as_mut(),
                 leased,
                 &audit_log,
+                export.as_deref(),
                 &format!("{origin}: {e}"),
             )
             .await
@@ -1157,7 +1202,7 @@ async fn serve(program: &Program) {
     })();
     let (agent_listener, operator_listener, enrolment_listener) = match bound {
         Ok(bound) => bound,
-        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, &e).await,
+        Err(e) => fail_started(stores.as_mut(), leased, &audit_log, export.as_deref(), &e).await,
     };
     if let Some((address, _)) = enrolling.as_ref() {
         info!(listen = %address, "serving enrolment by token over TLS");
@@ -1223,42 +1268,7 @@ async fn serve(program: &Program) {
     // And the presence of every Agent, its sessions ended by the drain, before the lease goes
     // (SRV-instances-share-one-database §3).
     stores.served(&state).await;
-    // What is still queued for the audit record is written before the process, and the writer
-    // thread with it, ends (SEC-audit-records-chained); on PostgreSQL the chain is closed then, and the lease
-    // released only once it is, so that a chain left open is closed by the instance that takes
-    // over the lapsed lease (SEC-audit-records-chained §7).
-    // The export's count of what it dropped is written once more before the record closes, and
-    // what the record holds then is given its five seconds to reach the receiver.
-    if let Some(export) = &export {
-        export.report_dropped(audit_log.as_ref());
-    }
-    let closed = audit_log.close(std::time::Duration::from_secs(5));
-    // What is dropped after the last count, or still waiting when the five seconds run out,
-    // reaches neither the receiver nor a count in the record, which is closed by now; it is logged.
-    if let Some(export) = &export {
-        let left = export.finish(std::time::Duration::from_secs(5));
-        if left.dropped > 0 || left.waiting > 0 {
-            error!(
-                dropped = left.dropped,
-                waiting = left.waiting,
-                "audit entries did not reach the export's receiver before shutdown"
-            );
-        }
-    }
-    if lease.is_some() {
-        if closed {
-            stores.release().await;
-        } else {
-            error!(
-                "the audit chain could not be written out and closed before shutdown; the lease \
-                 is left to lapse, so the instance that takes it over closes the chain"
-            );
-        }
-    } else if !closed {
-        error!(
-            "the audit record could not be written out before shutdown; its last entries are lost"
-        );
-    }
+    close_record(stores.as_mut(), leased, &audit_log, export.as_deref()).await;
     // Nothing is recorded after the close: a decision taken since is refused, and counted here
     // (SEC-audit-records-chained §5).
     let unrecorded = audit_log.unrecorded_count();

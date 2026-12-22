@@ -311,6 +311,12 @@ printf '//! A binary.\n\nfn main() {}\n' > "$d/crates/fleet-agent/src/bin/stub_n
 expect fail "a binary the check neither reads nor exempts" "$d" \
   "crates/fleet-agent/src/bin/stub_new.rs: a crate root the check does not read"
 
+d="$(repo bin-dir-unread)"
+mkdir -p "$d/crates/fleet-agent/src/bin/stub_dir"
+printf '//! A binary.\n\nfn main() {}\n' > "$d/crates/fleet-agent/src/bin/stub_dir/main.rs"
+expect fail "a binary in a directory the check neither reads nor exempts" "$d" \
+  "crates/fleet-agent/src/bin/stub_dir/main.rs: a crate root the check does not read"
+
 # --- 8. one cargo-deny ------------------------------------------------------------------------
 
 d="$(repo deny-container-differs)"

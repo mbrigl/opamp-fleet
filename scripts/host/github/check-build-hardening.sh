@@ -25,7 +25,8 @@
 #   7. Unsafe code: the crate roots in FORBID_UNSAFE carry '#![forbid(unsafe_code)]'. The roots
 #      in ALLOW_UNSAFE (hivevm-nofollow, the Client's library and binaries, the programs `server`
 #      and `server-ha`) hold documented unsafe. Every crate root under crates/ ('src/lib.rs',
-#      'src/main.rs', 'src/bin/*.rs') stands in one of the two lists, so a new crate is read.
+#      'src/main.rs', 'src/bin/*.rs', 'src/bin/*/main.rs') stands in one of the two lists, so a new
+#      crate is read.
 #   8. One cargo-deny: every 'cargo-deny@<version>' of the workflows and of
 #      .devcontainer/devcontainer.json names the same version, no workflow installs cargo-deny
 #      without one, and a Dev Container installs one where a workflow does. Otherwise
@@ -210,7 +211,8 @@ for crate_root in "${ALLOW_UNSAFE[@]}"; do
     || add_error "$crate_root: not found — the check names the crate roots that may hold unsafe code"
 done
 shopt -s nullglob
-for path in "$ROOT"/crates/*/src/lib.rs "$ROOT"/crates/*/src/main.rs "$ROOT"/crates/*/src/bin/*.rs; do
+for path in "$ROOT"/crates/*/src/lib.rs "$ROOT"/crates/*/src/main.rs "$ROOT"/crates/*/src/bin/*.rs \
+  "$ROOT"/crates/*/src/bin/*/main.rs; do
   crate_root="${path#"$ROOT"/}"
   listed=0
   for named in "${FORBID_UNSAFE[@]}" "${ALLOW_UNSAFE[@]}"; do
