@@ -15,71 +15,7 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
-## [0.8.16] - 2026-12-21
-
-### Added
-
-- **A restart is followed to its end**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
-  `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the command
-  carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`: `queued`,
-  `sent`, then the status the Agent reports, with its reason and time, in the REST API and on the
-  Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent again
-  for want of a status, and a restart the Server queued again after a send it saw fail is not sent
-  again once the Agent reports a status under its identifier
-  ([SRV-instances-share-one-database](docs/adr/SRV-instances-share-one-database.md)). On PostgreSQL
-  the Agents' table gains the column `last_command` (migration 26, which names 0.8.10 as the oldest
-  Server). **What to do:** nothing; a client that read the empty body of the `202` reads it as
-  before.
-- **The Client reports how a restart went**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
-  Supervisor-backed Agents declare `ReportsCommandStatus` (`opamp-spec` `v0.21.0`,
-  `[Development]`) and report a restart `EXECUTING` once it is handed over, then `COMPLETED` once
-  the Managed Process runs again, or `FAILED` with the reason it could not be started. A restart
-  repeated under the identifier handled last restarts nothing and is answered with its status.
-  **What to do:** nothing; a Server that does not read the status ignores it. A program built on
-  the crate `hivevm-opamp` reads `client::protocol::Received::command` as the whole
-  `ServerToAgentCommand` where it read its type, `command.r#type`.
-- **The operator uninstalls a Package from a Deployment**
-  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)).
-  `PUT /api/v1/deployments/{name}/removals/{agent_type}`, or the **Uninstall** button on the
-  Deployments tab, takes the type's Package out of the channel and marks it; the next press offers
-  each Agent of that type it moves a package set without the package. Taking a Package out of a
-  channel still uninstalls nothing. Putting a Package of the type in again ends the mark, and at
-  once the removal of each Agent a press offered it to, so a host that has not deleted yet keeps
-  its program
-  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)).
-  Each uninstall that completes or fails is recorded in the audit record as `package.outcome`
-  `uninstalled` or `uninstall_failed`. The Client's own type is refused. On PostgreSQL the Server
-  adds the table `deployment_removals` and the Agents' columns `removal_agent_type` and
-  `removal_deployment` (migration 27, which names 0.8.10 as the oldest Server). An instance of an
-  earlier release beside this one names none of them; a Package it puts into a channel ends the
-  channel's mark and the Agents' removals as this release's does, and a press of it that changes an
-  Agent's assignment ends the Agent's removal, all in the database.
-
-  **What to do:** on the file stores, before you go back to an earlier release, put a Package back
-  into every channel that uninstalls a type and press it: an earlier release refuses a Deployment
-  with a mark and an assignment that pins a removal.
-
-- **The Client uninstalls a Package it is no longer offered**
-  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)). A
-  Supervisor offered a package set without its package reports `Uninstalling`, stops the Managed
-  Process, and deletes the program, the version it kept and the kind's `data` directory; the
-  second service deletes what a process account wrote. It then omits the package and reports
-  itself unhealthy, `no process installed`, and starts nothing until a package is installed
-  again. A deletion that fails reports `UninstallFailed` with the reason, kept across a restart,
-  and the next start deletes what was moved aside. The Client's own Agent never uninstalls itself.
-  **What to do:** nothing; a Client uninstalls only where the operator marked a channel.
-
-### Changed
-
-- **The fleet speaks OpAMP `v0.21.0`**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)). The
-  Server and the Client move from `opamp-spec` `v0.20.0`; nothing on the wire changes for a fleet
-  of this release, since neither end declares the new bits yet. The Server now shows a package
-  another agent reports as `Uninstalling` or `UninstallFailed`, with the version it still has and
-  the reason, where it showed `Unknown`. **What to do:** nothing; upgrade the Server and the Clients
-  in any order.
+## [0.8.17]
 
 ### Added
 
@@ -151,6 +87,72 @@ carries a date once its tag exists.
   - **A repack follows no link out of the unpacked packages**
     ([OPS-operator-program-fleetctl §27](docs/adr/OPS-operator-program-fleetctl.md)): one that leads
     out fails it, naming the link.
+
+## [0.8.16] - 2026-12-21
+
+### Added
+
+- **A restart is followed to its end**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the command
+  carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`: `queued`,
+  `sent`, then the status the Agent reports, with its reason and time, in the REST API and on the
+  Agents tab. Its end is recorded in the audit record as `command.outcome`. Nothing is sent again
+  for want of a status, and a restart the Server queued again after a send it saw fail is not sent
+  again once the Agent reports a status under its identifier
+  ([SRV-instances-share-one-database](docs/adr/SRV-instances-share-one-database.md)). On PostgreSQL
+  the Agents' table gains the column `last_command` (migration 26, which names 0.8.10 as the oldest
+  Server). **What to do:** nothing; a client that read the empty body of the `202` reads it as
+  before.
+- **The Client reports how a restart went**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  Supervisor-backed Agents declare `ReportsCommandStatus` (`opamp-spec` `v0.21.0`,
+  `[Development]`) and report a restart `EXECUTING` once it is handed over, then `COMPLETED` once
+  the Managed Process runs again, or `FAILED` with the reason it could not be started. A restart
+  repeated under the identifier handled last restarts nothing and is answered with its status.
+  **What to do:** nothing; a Server that does not read the status ignores it. A program built on
+  the crate `hivevm-opamp` reads `client::protocol::Received::command` as the whole
+  `ServerToAgentCommand` where it read its type, `command.r#type`.
+- **The operator uninstalls a Package from a Deployment**
+  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)).
+  `PUT /api/v1/deployments/{name}/removals/{agent_type}`, or the **Uninstall** button on the
+  Deployments tab, takes the type's Package out of the channel and marks it; the next press offers
+  each Agent of that type it moves a package set without the package. Taking a Package out of a
+  channel still uninstalls nothing. Putting a Package of the type in again ends the mark, and at
+  once the removal of each Agent a press offered it to, so a host that has not deleted yet keeps
+  its program
+  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)).
+  Each uninstall that completes or fails is recorded in the audit record as `package.outcome`
+  `uninstalled` or `uninstall_failed`. The Client's own type is refused. On PostgreSQL the Server
+  adds the table `deployment_removals` and the Agents' columns `removal_agent_type` and
+  `removal_deployment` (migration 27, which names 0.8.10 as the oldest Server). An instance of an
+  earlier release beside this one names none of them; a Package it puts into a channel ends the
+  channel's mark and the Agents' removals as this release's does, and a press of it that changes an
+  Agent's assignment ends the Agent's removal, all in the database.
+
+  **What to do:** on the file stores, before you go back to an earlier release, put a Package back
+  into every channel that uninstalls a type and press it: an earlier release refuses a Deployment
+  with a mark and an assignment that pins a removal.
+
+- **The Client uninstalls a Package it is no longer offered**
+  ([PKG-uninstall-explicit-until-put-back](docs/adr/PKG-uninstall-explicit-until-put-back.md)). A
+  Supervisor offered a package set without its package reports `Uninstalling`, stops the Managed
+  Process, and deletes the program, the version it kept and the kind's `data` directory; the
+  second service deletes what a process account wrote. It then omits the package and reports
+  itself unhealthy, `no process installed`, and starts nothing until a package is installed
+  again. A deletion that fails reports `UninstallFailed` with the reason, kept across a restart,
+  and the next start deletes what was moved aside. The Client's own Agent never uninstalls itself.
+  **What to do:** nothing; a Client uninstalls only where the operator marked a channel.
+
+### Changed
+
+- **The fleet speaks OpAMP `v0.21.0`**
+  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)). The
+  Server and the Client move from `opamp-spec` `v0.20.0`; nothing on the wire changes for a fleet
+  of this release, since neither end declares the new bits yet. The Server now shows a package
+  another agent reports as `Uninstalling` or `UninstallFailed`, with the version it still has and
+  the reason, where it showed `Unknown`. **What to do:** nothing; upgrade the Server and the Clients
+  in any order.
 
 ### Fixed
 
