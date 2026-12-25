@@ -86,8 +86,8 @@ jobs:
           fetch-depth: 0
       - name: Install nuc, which the git hooks hand their work to
         env:
-          NUC_VERSION: 0.9.0
-          NUC_SHA256: 805495ae3d0ee691ec3bc9ffe35099d8aacccc1b939fd7e40e3c0ebf484dabd0
+          NUC_VERSION: 0.11.0
+          NUC_SHA256: 9fc95c5e074018d739f920e76a4a41e2692cbe7cf7cabcba3282fb70e0e8b4f1
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nuc"

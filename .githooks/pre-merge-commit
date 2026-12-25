@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Git pre-merge-commit hook, the reference shim of nuc (API-hook-contract-without-nuc): 'nuc hook
+# Git pre-merge-commit hook, the reference shim of nuc (API-hook-checks-without-runner): 'nuc hook
 # pre-merge-commit' decides from the git state, and this shim has 'nuc gate' run the project's
 # documentation check where nuc answers that it runs.
 #

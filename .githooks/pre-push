@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Git pre-push hook, the reference shim of nuc (API-hook-contract-without-nuc): 'nuc hook pre-push'
+# Git pre-push hook, the reference shim of nuc (API-hook-checks-without-runner): 'nuc hook pre-push'
 # decides from the refs git hands it on the standard input and the git state, and this shim has
 # 'nuc gate' run the project's checks where nuc answers that they run.
 #

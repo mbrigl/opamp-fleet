@@ -37,7 +37,7 @@ The sensors come in three kinds:
 Whichever fits, the ADR names the build, test, and lint commands of the README; the one script
 under `scripts/` that runs them, which `scripts/check-all.sh` invokes with a `run` line; the steps
 that set the toolchain up in the one job of the adapter's CI file, `checks.yml` on GitHub, before
-it calls the runner; and, for each column of the table below, a tool or "none" and why, and where
+it runs the gate; and, for each column of the table below, a tool or "none" and why, and where
 it runs. The project adds no job. Where it needs a matrix, such as one per operating system, the
 job becomes one, and the required checks of `CONTRIBUTING.md` name its check runs,
 `checks (ubuntu-latest)`, and not the job. A matrix runs every template check once per entry, so

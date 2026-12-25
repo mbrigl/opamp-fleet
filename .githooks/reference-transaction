@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Git reference-transaction hook, the reference shim of nuc (API-hook-contract-without-nuc): 'nuc
+# Git reference-transaction hook, the reference shim of nuc (API-hook-checks-without-runner): 'nuc
 # hook reference-transaction' decides from the updates git hands it on the standard input and the
 # git state; this hook runs no check.
 #

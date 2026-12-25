@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Git pre-commit hook, the reference shim of nuc (API-hook-contract-without-nuc): 'nuc hook
+# Git pre-commit hook, the reference shim of nuc (API-hook-checks-without-runner): 'nuc hook
 # pre-commit' decides from the git state, and this shim has 'nuc gate' run the project's checks or
 # its documentation check where nuc answers that one runs.
 #

@@ -10,22 +10,23 @@
 #   github/check-lists
 #      The workflows agree with the local runner and the required checks
 #      (NUC-checks-are-bash §5, NUC-host-is-an-adapter §4). Every job of a workflow under
-#      .github/workflows/ calls scripts/check-all.sh on a one-line 'run: bash
-#      scripts/check-all.sh' step, and runs no other script under scripts/ itself. The required
-#      status checks named between the 'required-checks' markers in CONTRIBUTING.md name the jobs
-#      of .github/workflows/checks.yml. A script a job runs beside the runner is a second list
-#      that drifts from the first, and a job that does not call the runner does work CI does and
-#      the local gate cannot (AGENTS.md, section 5). A toolchain is set up as steps of that job,
-#      which run no script. A workflow check-all.sh names on a '# Not a gate:' line, one that
-#      publishes rather than checks, is exempt, while each script it runs must be one check-all.sh
-#      runs, by a 'run' line or as a script it finds in a subdirectory of scripts/host/. A job
-#      with a matrix reports one check run per entry, so CONTRIBUTING.md names it by those,
-#      '<job> (<values>)', and never by its bare name. A step counts as running a script only on
-#      a line 'run: bash scripts/<name>.sh': a script named in a block scalar ('run: |') or on a
-#      folded continuation line is not seen. A job is seen only where its name stands without
-#      quotes, indented by two spaces, with nothing but a comment after the colon. The rule
-#      docs/check-lists of scripts/check-docs.sh holds the local runner to the scripts under
-#      scripts/.
+#      .github/workflows/ runs the list of scripts/check-all.sh on a one-line 'run: bash
+#      scripts/check-all.sh' step, or on a one-line 'run: nuc gate --ci' step with three variables
+#      in double quotes, '--verbose' before '--ci' or at the end, and runs no other script under
+#      scripts/ itself. The required status checks named between the 'required-checks' markers in
+#      CONTRIBUTING.md name the jobs of .github/workflows/checks.yml. A script a job runs beside
+#      the runner is a second list that drifts from the first, and a job that does not run the
+#      runner's list does work CI does and the local gate cannot (AGENTS.md, section 5). A
+#      toolchain is set up as steps of that job, which run no script. A workflow check-all.sh
+#      names on a '# Not a gate:' line, one that publishes rather than checks, is exempt, while
+#      each script it runs must be one check-all.sh runs, by a 'run' line or as a script it finds
+#      in a subdirectory of scripts/host/. A job with a matrix reports one check run per entry,
+#      so CONTRIBUTING.md names it by those, '<job> (<values>)', and never by its bare name. A
+#      step counts as running a script only on a line 'run: bash scripts/<name>.sh': a script
+#      named in a block scalar ('run: |') or on a folded continuation line is not seen. A job
+#      is seen only where its name stands without quotes, indented by two spaces, with nothing
+#      but a comment after the colon. The rule docs/check-lists of scripts/check-docs.sh holds
+#      the local runner to the scripts under scripts/.
 #   github/template-identity
 #      Setup done: once TEMPLATE-SETUP.md is gone, .github/CODEOWNERS has an active rule and no
 #      longer its TODO (step 1 of the setup), and the issue template
@@ -75,17 +76,18 @@ check_check_lists() {  # github/check-lists
     fi
   done
 
-  # The workflows: the jobs of checks.yml, which alone are the required checks, and the scripts
-  # each job of every workflow runs. A gate job calls the local runner, scripts/check-all.sh, and
-  # runs no other script under scripts/ itself (NUC-host-is-an-adapter §4): a script a job runs
-  # beside the runner is a second list to keep in step, and a job that does not call the runner
-  # is work CI does and the local gate cannot, as a derived project's toolchain job written
-  # inline once left the pre-push hook without the build and the tests. A toolchain is set up as
-  # steps of that job, which run no script. A workflow that publishes rather than checks, such as
-  # a release, builds and uploads with commands of its own that no push could run; the local
-  # runner names it on a line '# Not a gate: .github/workflows/<file>', and its jobs may then run
-  # their own commands and scripts, while each script they run must be one the runner runs.
-  # checks.yml is the gate and cannot be named.
+  # The workflows: the jobs of checks.yml, which alone are the required checks, and the
+  # scripts each job of every workflow runs. A gate job runs the list of the local runner,
+  # scripts/check-all.sh, by the runner or by 'nuc gate --ci', and runs no other script under
+  # scripts/ itself (NUC-host-is-an-adapter §4): a script a job runs beside the runner is a
+  # second list to keep in step, and a job that does not run the runner's list is work CI does
+  # and the local gate cannot, as a derived project's toolchain job written inline once left
+  # the pre-push hook without the build and the tests. A toolchain is set up as steps of that
+  # job, which run no script. A workflow that publishes rather than checks, such as a release,
+  # builds and uploads with commands of its own that no push could run; the local runner names
+  # it on a line '# Not a gate: .github/workflows/<file>', and its jobs may then run their own
+  # commands and scripts, while each script they run must be one the runner runs. checks.yml is
+  # the gate and cannot be named.
   local not_gate=() name
   while IFS= read -r name; do
     if [[ "$ROOT/$name" == "$wf" ]]; then
@@ -97,10 +99,13 @@ check_check_lists() {  # github/check-lists
   done < <(sed -n 's/^#[[:space:]]*Not a gate:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$all")
   local line job="" job_runner=0 in_jobs=0 file rel is_checks is_gate key="" script
   local wf_jobs=() published=() matrix_jobs=()
-  # job_done — report the gate job just parsed when none of its steps called the runner.
+  # The other call of the runner's list: one line 'run: nuc gate --ci' with three variables in
+  # double quotes, '--verbose' before '--ci' or at the end, as nuc reads such a step.
+  local gate_ci='^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]+nuc[[:space:]]+gate([[:space:]]+--verbose)?[[:space:]]+--ci([[:space:]]+"\$[A-Z0-9_]+"){3}([[:space:]]+--verbose)?[[:space:]]*$'
+  # job_done — report the gate job just parsed when none of its steps ran the runner's list.
   job_done() {
     [[ -n "$job" ]] && ((is_gate && job_runner == 0)) \
-      && add_error "$rel: job '$job' does not call $rel_all on a one-line 'run: bash $rel_all' step — the local gate cannot run what it does [github/check-lists:inline]"
+      && add_error "$rel: job '$job' does not run the list of $rel_all on a one-line 'run: bash $rel_all' or 'run: nuc gate --ci' step — the local gate cannot run what it does [github/check-lists:inline]"
     job=""
   }
   for file in "$ROOT"/.github/workflows/*.yml "$ROOT"/.github/workflows/*.yaml; do
@@ -131,13 +136,17 @@ check_check_lists() {  # github/check-lists
           || [[ "$line" =~ ^\ {4}strategy:.*[{,][[:space:]]*matrix: ]]; }; then
         _contains "$job" "${matrix_jobs[@]}" || matrix_jobs+=("$job")
       fi
+      if [[ "$line" =~ $gate_ci ]]; then
+        job_runner=$((job_runner + 1))
+        continue
+      fi
       [[ "$line" =~ run:[[:space:]]+bash[[:space:]]+(scripts/(host/[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+\.sh) ]] \
         || continue
       script="${BASH_REMATCH[1]}"
       if [[ "$script" == "$rel_all" ]]; then
         job_runner=$((job_runner + 1))
       elif ((is_gate)); then
-        add_error "$rel: job '$job' runs $script itself — a gate job calls $rel_all, which runs it [github/check-lists:direct]"
+        add_error "$rel: job '$job' runs $script itself — a gate job runs the list of $rel_all, which runs it [github/check-lists:direct]"
       else
         published+=("$script")
       fi

@@ -82,8 +82,9 @@ through merged pull requests.
 8. **Hand-off.** The hand-off of a branch is a commit with an empty diff at its head.
    - Its trailers `Reviewed-tree:` and `Reviewed-base:` name the tree and the merge base the last
      review saw.
-   - Its `Measures:` line must follow the form of the `review` skill's hand-off, so that
-     `scripts/sensor-work-measures.sh` reads every field.
+   - Its one `Measures:` line must read
+     `- Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`. The
+     line may end in `tokens -` instead. Then `scripts/sensor-work-measures.sh` reads every field.
    - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
      base needs a review of the whole branch.
    - A fix made after the last review needs no further review in two cases. The hand-off must name
