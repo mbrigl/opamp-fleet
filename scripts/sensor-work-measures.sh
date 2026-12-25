@@ -8,12 +8,14 @@
 # for the claim. The rounds come from the Measures line of the branch's hand-off commit, as
 # find_handoff of scripts/lib/git.sh finds it (AGENTS.md, section 5): its 'review rounds <n>', one
 # figure the line's end or a '|' follows, which for a branch that gathers others is their sum.
-# Without one, the rounds are unknown. Its 'repeats <n>', where the line has it, says how many of
-# them read again what an earlier round read, after its fixes: the first round of a ticket is no
-# repeat, nor is the one round of a whole branch after its tickets (review/after-review.md).
-# Each is a field of the line, between '|', that holds its name and one figure and nothing else. A
-# repeats field that holds more, stands twice, or names as many repeats as rounds or more reads
-# as unknown. Its 'tokens <fresh> + <cache reads> cached' names the tokens of the branch and the
+# Without one, the rounds are unknown; 0 rounds are known. Its 'repeats <n>', where the line has
+# it, says how many of them read again what an earlier round read, after its fixes: the first
+# round of a ticket is no repeat, nor is the one round of a whole branch after its tickets
+# (review/after-review.md). Each is a field of the line, between '|', that holds its name and one
+# figure and nothing else. A repeats field that holds more, stands twice, or names as many
+# repeats as rounds or more, but 0, reads as unknown. scripts/ready-for-main.sh refuses such a
+# line on a branch it prepares; a branch that reaches main without it can still carry one.
+# Its 'tokens <fresh> + <cache reads> cached' names the tokens of the branch and the
 # branches it gathers, as nuc measure counts them (review/after-review.md); any other tokens
 # field, 'tokens -' among them, or a second one leaves them unknown. The headline counts the
 # merges read whose tokens are unknown, so a hand-off that skipped them shows on every run.
@@ -86,9 +88,9 @@ for entry in "${merges[@]:0:read_n}"; do
       [[ "$field" =~ ^repeats\ ([0-9]+)$ ]] && repeats="${BASH_REMATCH[1]}"
     fi
   done
-  if [[ -n "$rounds" ]] && ((rounds > 0)); then
-    reviews="$rounds round$( ((rounds == 1)) || echo s) of review"
-    if ((repeat_fields == 1)) && [[ -n "$repeats" ]] && ((repeats < rounds)); then
+  if [[ -n "$rounds" ]]; then
+    reviews="$((10#$rounds)) round$( ((10#$rounds == 1)) || echo s) of review"
+    if ((repeat_fields == 1)) && [[ -n "$repeats" ]] && ((10#$repeats == 0 || 10#$repeats < 10#$rounds)); then
       reviews+=", $repeats of them repeats"
     elif ((repeat_fields > 0)); then reviews+=", repeats unknown"; fi
   else reviews="rounds of review unknown"; fi

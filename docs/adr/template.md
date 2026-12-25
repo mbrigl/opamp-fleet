@@ -33,6 +33,9 @@ and Consequences is the whole record; Enforcement stays. Then delete this paragr
 
 What is the issue, and which forces are at play: requirements from
 [`docs/SPECIFICATION.md`](../SPECIFICATION.md), constraints from other ADRs, technical forces?
+Cite another ADR by its identifier alone, never by its status: that status moves, and this text
+stays once the human flips this ADR
+([NUC-adrs-are-named-by-category §6](NUC-adrs-are-named-by-category.md)).
 
 Interrogate the request with the human before writing this section
 ([NUC-decisions-are-proposed-then-accepted §3](NUC-decisions-are-proposed-then-accepted.md)); the

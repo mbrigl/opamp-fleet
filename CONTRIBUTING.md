@@ -301,9 +301,10 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
 
 1. Start it at the remote's `main`: `git fetch origin`, then
    `git switch -c feat/<topic> origin/main`.
-2. Integrate a reviewed branch linearly. On it, `git rebase feat/<topic>`; then, on the `feat/`
-   branch, `git merge --ff-only <branch>`, which moves it forward to the rebased commits. A
-   rebase that stops on a conflict goes on, once resolved and staged, with
+2. Integrate a reviewed branch linearly. On it, `git -c rebase.backend=merge rebase feat/<topic>`,
+   which keeps its empty hand-off commit whatever the clone sets; then, on the `feat/` branch,
+   `git merge --ff-only <branch>`, which moves it forward to the rebased commits. A rebase that
+   stops on a conflict goes on, once resolved and staged, with
    `git rebase --continue`. The push of step 6 runs the checks. The branch's hand-off commit comes
    along at its head.
 3. Or test it in the pipelines first, so that they run what the local gate cannot, such as
@@ -352,7 +353,8 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
    `tickets 01 and 02 of <spec>`: the revision count reads that form
    ([NUC-design-is-revised §4](docs/adr/NUC-design-is-revised.md)).
    [`scripts/ready-for-main.sh`](scripts/ready-for-main.sh) then refuses a fixup the rework left,
-   and rebases the branch onto the remote's `main` where it lacks it. A rebuild that keeps the
+   a head that is no hand-off commit, and a `Measures:` line that breaks the form of the hand-off.
+   It rebases the branch onto the remote's `main` where it lacks it. A rebuild that keeps the
    reviewed tree and base keeps the review
    ([NUC-main-only-via-pr §8](docs/adr/NUC-main-only-via-pr.md)); one that changes either needs
    the review of step 5, but for a fix that clause exempts. Then run the push the script names, and

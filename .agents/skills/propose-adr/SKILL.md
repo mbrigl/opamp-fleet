@@ -80,7 +80,10 @@ nobody chose is an alternative in the record.
      proposed, it lists each such path.
    - Keep each path the *Decision* still binds. Name each path this one drops in the hand-off,
      with the reason.
-8. Run [`scripts/check-docs.sh`](../../../scripts/check-docs.sh).
+8. Run [`scripts/check-docs.sh`](../../../scripts/check-docs.sh). It fails a sentence of a proposed
+   ADR that cites another ADR and holds the word proposed or accepted. Cite another ADR by its
+   identifier alone
+   ([NUC-adrs-are-named-by-category §6](../../../docs/adr/NUC-adrs-are-named-by-category.md)).
 
 ## 4. Submit
 

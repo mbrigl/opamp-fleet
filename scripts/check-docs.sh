@@ -70,6 +70,10 @@
 #      (NUC-adrs-are-named-by-category §6). docs/SPECIFICATION.md is no exception, and the message
 #      says only a human lands its change. A file .gitattributes marks 'linguist-generated' is
 #      exempt, as from docs/prose-width. Its reason word is 'inactive'.
+#      A proposed ADR fails where a sentence below its header cites another ADR and holds the
+#      word 'proposed' or 'accepted', outside code spans, link targets, fenced code, and the
+#      identifiers: that status moves, and accepted text does not (clause 6). An accepted ADR is
+#      not read, since its text no longer changes. Its reason word is 'status'.
 #   docs/adr-link-targets
 #      ADR link agreement: a Markdown link whose text cites an ADR points at that ADR's own
 #      file — the identifier and the file it links to must name the same decision
@@ -993,6 +997,47 @@ generated_files() {
              | git -C "$ROOT" check-attr --stdin linguist-generated 2>/dev/null)
 }
 
+# status_words <file> <own identifier> — for each sentence of the ADR below its header that cites
+# another ADR and holds the word 'proposed' or 'accepted', '<line><TAB><identifier>': the line the
+# sentence starts on and the first other ADR it cites. A paragraph, a list item, a heading, a table
+# row, and fenced code end a run of prose; a run splits into sentences after '.', '!', or '?' and
+# a space. Code spans, link targets, and the identifiers themselves are not read for the words,
+# so a slug that holds one, as NUC-decisions-are-proposed-then-accepted does, says nothing.
+status_words() {
+  awk -v ref="$ADR_REF_WORD_RE" -v own="$2" \
+    "$ADR_FENCE_AWK"'
+    function flush(  s, end, n, sentence, at) {
+      s = buf; at = start; buf = ""
+      while (s != "") {
+        if (match(s, /[.!?][)"\047]*[ \n]/)) { end = RSTART + RLENGTH - 1 } else end = length(s)
+        sentence = substr(s, 1, end); s = substr(s, end + 1)
+        judge(sentence, at)
+        n = sentence; at += gsub(/\n/, "", n)
+      }
+    }
+    function judge(s, at,  t, id, other, words, pre) {
+      gsub(/`[^`]*`/, " ", s); gsub(/\]\([^)]*\)/, "]", s)
+      t = s; other = ""; words = ""
+      while (match(t, ref)) {
+        pre = substr(t, RSTART, RLENGTH); id = pre
+        sub(/^[^A-Z]/, "", id); sub(/[^a-z0-9]$/, "", id)
+        if (id != own && other == "") other = id
+        words = words substr(t, 1, RSTART) " "
+        t = substr(t, RSTART + RLENGTH - 1)
+      }
+      words = tolower(words t)
+      if (other != "" && words ~ /(^|[^a-z])(proposed|accepted)([^a-z]|$)/) print at "\t" other
+    }
+    { f = fenced($0) }
+    head && !/^## / { next }
+    { head = 0 }
+    f { flush(); next }
+    /^#/ || /^[[:space:]]*\|/ || /^[[:space:]]*$/ { flush(); next }
+    /^[[:space:]]*([-*+]|[0-9]+\.)[[:space:]]/ { flush() }
+    { if (buf == "") { start = NR; buf = $0 } else buf = buf "\n" $0 }
+    END { flush() }' head=1 "$1"
+}
+
 check_adr_refs() {  # docs/adr-refs
   local f files=() lineno line match
   for f in "${TEXT_FILES[@]}"; do
@@ -1033,6 +1078,16 @@ check_adr_refs() {  # docs/adr-refs
       add_error "$rel:$lineno: cites $msg (NUC-adrs-are-named-by-category §6) [docs/adr-refs:inactive]"
     done
   done < <(grep -Hn --null -E "$ADR_REF_RE" "${files[@]}")
+  # A proposed ADR names another by its identifier alone: the status of that one moves, and the
+  # text of an accepted ADR does not (NUC-adrs-are-named-by-category §6).
+  local at id
+  for f in "${ADR_LIST[@]}"; do
+    [[ "${ADR_STATUS["$f"]-}" == *🟡* ]] || continue
+    adr_key_of "$f"
+    while IFS=$'\t' read -r at id; do
+      add_error "${f#"$ROOT"/}:$at: cites $id in a sentence that holds 'proposed' or 'accepted', a status that moves while accepted text does not — cite it by its identifier alone, and move the word to another sentence (NUC-adrs-are-named-by-category §6) [docs/adr-refs:status]"
+    done < <(status_words "$f" "$ADR_ID")
+  done
   # A rule key an ADR in force names of this script is a key of its header (see the header).
   local path keys key
   for f in "${ADR_LIST[@]}"; do

@@ -1,4 +1,4 @@
-0e86d82d840c20b1e6fcc4db83cad0b1a8263d65 NUC-adrs-are-named-by-category.md
+bdf07cb5ea0b3c01fdaf53fe92f171f80799c998 NUC-adrs-are-named-by-category.md
 82fb37e2ae0f11bbde0aeb26d4ddf0970ac6d3d9 NUC-base-is-fixed.md
 e210198f0ff3c5e805e9d22051c421f17517000c NUC-checks-are-bash.md
 3e7d194c9d2233b72db06954ca592eb0a17669ce NUC-container-hides-host-daemon.md
@@ -9,7 +9,7 @@ bc8fe2ed57b183e901d77986531b637aea8e8a77 NUC-design-is-revised.md
 a2f7039c86f62a0333fde08c917e271207de7ed4 NUC-hooks-run-nuc.md
 5fdca7fb23a74992c7dba6ec435ebd082bf7be22 NUC-host-is-an-adapter.md
 3d1fa5f6ac3b02bb589f5f1311d3cbb099203c7d NUC-large-work-is-planned.md
-6167fcf33e36dc95a8695a84061ed8f5fc2af06c NUC-main-only-via-pr.md
+d4350be9c3868b224588467502f2a9ac4ff6086f NUC-main-only-via-pr.md
 e1a690ff34d5523292be8db29566fc6cfc503b3c NUC-procedures-are-skills.md
 2dfe66aac5701674e7d66138aa8c6b9fa7b5de1a NUC-releases-are-semver-tags.md
 1761ef48fb57abf53ce72f7508a89a396f6780bd NUC-rule-text-is-budgeted.md

@@ -179,6 +179,16 @@ expect "a line with no repeat says so" "$d5" 0 \
 expect "repeats without rounds leave the rounds unknown" "$d5" 0 \
   "  - #3 feat/alone: 1 h from its first commit to its merge, rounds of review unknown, tokens unknown"
 
+# No round of review is a known figure, and so is no repeat of it.
+merged "$d5" 4 chore/none "2026-11-04T08:00:00Z" "2026-11-04T09:00:00Z" \
+  '- Measures: checks 36 s | review rounds 0 | repeats 0'
+merged "$d5" 5 chore/bare "2026-11-05T08:00:00Z" "2026-11-05T09:00:00Z" \
+  '- Measures: checks 36 s | review rounds 0'
+expect "0 rounds and 0 repeats read as such" "$d5" 0 \
+  "  - #4 chore/none: 1 h from its first commit to its merge, 0 rounds of review, 0 of them repeats, tokens unknown"
+expect "0 rounds without repeats read as 0" "$d5" 0 \
+  "  - #5 chore/bare: 1 h from its first commit to its merge, 0 rounds of review, tokens unknown"
+
 # A repeats field is its name and one figure: text after the figure, a second field, or as
 # many repeats as rounds or more read as unknown, never as a line without repeats. A word before
 # the name is no repeats field.

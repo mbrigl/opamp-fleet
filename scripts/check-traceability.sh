@@ -80,7 +80,7 @@ CHECKS_ADR="NUC-checks-are-bash"
 IDS_RE="($ID_RE)(([[:space:],]+|[[:space:]]+and[[:space:]]+)($ID_RE))*"
 # What may close a comment after a marker or its continuation: C, HTML, OCaml, Haskell, Lua, Python.
 TRAIL_RE='[[:space:]]*(\*/|-->|\*\)|-\}|\]\]|"""|'"'''"')?[[:space:]]*$'
-# The rest of a marker after its colon, ending in a comma or 'and' (item 3).
+# The rest of a line after the colon of its last marker, ending in a comma or 'and' (item 3).
 SPLIT_RE="^[[:space:]]*$IDS_RE([[:space:]]*,|[[:space:]]+and)$TRAIL_RE"
 # A line of identifiers only, behind a comment mark or none: what continues a split marker.
 LEAD_RE='(#+|//+!?|--+(\[\[)?|;+|/?\*+|%+|!+|'"'"'+|\(\*|<!--|\{-)'
@@ -223,7 +223,7 @@ while IFS= read -r -d '' rel; do
 
   while IFS= read -r hit; do
     lineno="${hit%%:*}"
-    if [[ "${hit#*Verifies:}" =~ $SPLIT_RE ]]; then
+    if [[ "${hit##*Verifies:}" =~ $SPLIT_RE ]]; then
       next="$(sed -n "$((lineno + 1))p" "$f")"
       next="${next%$'\r'}"
       if [[ "$next" =~ $CONTINUED_RE ]]; then

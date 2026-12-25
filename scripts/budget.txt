@@ -8,12 +8,12 @@
 1874 .agents/skills/design-revision/
 1769 .agents/skills/normalize/
 1383 .agents/skills/plan-feature/
-8020 .agents/skills/propose-adr/
-2056 .agents/skills/review/
+8048 .agents/skills/propose-adr/
+2100 .agents/skills/review/
 1008 .agents/skills/setup-project/
 1332 .agents/skills/work-tickets/
 1998 AGENTS.md
-536 docs/adr/NUC-adrs-are-named-by-category.md
+580 docs/adr/NUC-adrs-are-named-by-category.md
 329 docs/adr/NUC-base-is-fixed.md
 986 docs/adr/NUC-checks-are-bash.md
 350 docs/adr/NUC-container-hides-host-daemon.md
@@ -24,7 +24,7 @@
 768 docs/adr/NUC-hooks-run-nuc.md
 371 docs/adr/NUC-host-is-an-adapter.md
 733 docs/adr/NUC-large-work-is-planned.md
-896 docs/adr/NUC-main-only-via-pr.md
+937 docs/adr/NUC-main-only-via-pr.md
 371 docs/adr/NUC-procedures-are-skills.md
 559 docs/adr/NUC-releases-are-semver-tags.md
 278 docs/adr/NUC-rule-text-is-budgeted.md

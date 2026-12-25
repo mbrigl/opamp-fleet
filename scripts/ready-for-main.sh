@@ -8,9 +8,17 @@
 #      (a subject starting 'fixup!', 'squash!', or 'amend!'), since main keeps what it merges.
 #      It refuses as well while the branch carries a merge commit origin/main lacks, since a feat/
 #      branch carries none (NUC-main-only-via-pr §5) and a rebase would flatten it.
-#   2. Takes up origin/main by a rebase onto it, unless the branch already contains it, so that the
-#      branch stays linear (NUC-main-only-via-pr §5). A rebase that stops on a conflict stops this
-#      script; once the rebase is continued to its end, it runs again.
+#   2. Refuses a branch whose head is no hand-off commit, one with a 'Reviewed-tree:' trailer and
+#      an empty diff, and a hand-off whose 'Measures:' line breaks the form of review/handoff.md:
+#      'checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached', or with
+#      'tokens -' where no transcript holds them; the line stands once and names fewer repeats
+#      than rounds, or none, as the first round is no repeat (NUC-main-only-via-pr §8).
+#      scripts/sensor-work-measures.sh reads every field of that form.
+#   3. Takes up origin/main by a rebase onto it, unless the branch already contains it, so that the
+#      branch stays linear (NUC-main-only-via-pr §5). The rebase runs on git's merge backend
+#      whatever the clone sets, since the apply backend stops at the empty hand-off commit. A
+#      rebase that stops on a conflict stops this script; once the rebase is continued to its
+#      end, it runs again.
 #
 # It pushes nothing and touches no pull request: it ends by naming the review again where it
 # rebased, then the push, with --force-with-lease where the branch was reworked or rebased after
@@ -78,12 +86,27 @@ if ((${#merges[@]})); then
   exit 1
 fi
 
-# 2. The remote's main, taken up.
+# 2. The hand-off at the head, and its Measures line in the form the sensor reads.
+handoff="the head of the branch is no hand-off commit; append it as review/after-review.md says (NUC-main-only-via-pr §8)"
+[[ -n "$(git log -1 --format='%(trailers:key=Reviewed-tree,valueonly)' HEAD)" ]] || refuse "$handoff"
+git diff --quiet HEAD~1 HEAD 2> /dev/null || refuse "$handoff"
+mapfile -t measures < <(git log -1 --format=%B HEAD | grep -E '^[-*+][[:space:]]+Measures:')
+form='- Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached'
+((${#measures[@]} == 1)) \
+  || refuse "the hand-off carries ${#measures[@]} Measures: lines, not one: '$form' (review/handoff.md; NUC-main-only-via-pr §8)"
+re='^- Measures: checks [0-9]+ s \| review rounds ([0-9]+) \| repeats ([0-9]+) \| tokens ([0-9]+ \+ [0-9]+ cached|-)$'
+[[ "${measures[0]%$'\r'}" =~ $re ]] \
+  || refuse "the hand-off's '${measures[0]}' breaks the form '$form', or 'tokens -' (review/handoff.md; NUC-main-only-via-pr §8)"
+((10#${BASH_REMATCH[2]} == 0 || 10#${BASH_REMATCH[2]} < 10#${BASH_REMATCH[1]})) \
+  || refuse "the hand-off names ${BASH_REMATCH[2]} repeats of ${BASH_REMATCH[1]} rounds of review; the first round is no repeat (review/after-review.md)"
+
+# 3. The remote's main, taken up. The merge backend keeps the empty hand-off commit; the apply
+# backend, where a clone sets rebase.backend=apply, stops at it.
 review=""
 if git merge-base --is-ancestor origin/main HEAD; then
   echo "ready-for-main: $branch already contains origin/main."
 else
-  git rebase -q origin/main \
+  git -c rebase.backend=merge rebase -q origin/main \
     || refuse "the rebase onto origin/main stopped; resolve, git add, and git rebase --continue, or git rebase --abort, then run this again"
   echo "ready-for-main: $branch is rebased onto origin/main."
   review="review the rebased branch at its head (CONTRIBUTING.md, Integration branches, step 5), then "
