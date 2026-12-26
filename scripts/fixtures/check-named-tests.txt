@@ -1,0 +1,48 @@
+# Cases of scripts/check-named-tests.sh, read by scripts/test-check-named-tests.sh: the cases the
+# rule had in the self-test of the template's scripts/check-traceability.sh.
+#
+# One case per line, four fields separated by ' | ', the fields of
+# scripts/fixtures/check-named-test-markers.txt:
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names, such as the ADR's file and line, the test, and a file. A line of the output
+# ends in '[<key>]', the rule and a reason word, and holds each subject, in that order and with no
+# ASCII letter, digit, hyphen, or underscore beside it; the rest of its wording is free
+# (table_holds of scripts/lib/selftest.sh).
+#
+# The tree is a list of steps separated by ' ;; ', applied in order to a git repository with an
+# empty docs/adr/ and an empty tests/, and nothing else. Every file is staged before the check runs.
+#
+#   adr <id> <status> <lines>  docs/adr/<id>.md, exactly '# <id>: decision\n\n- **Status:**
+#                              <status>\n\n## Decision\n\nWe will.\n\n## Enforcement\n\n<lines>\n',
+#                              the lines of its Enforcement from line 11 on; the status is
+#                              accepted, proposed, rejected, or superseded:<id>
+#   text <file> <lines>        the file, holding the lines, its directories made
+#
+# In the lines, ' ⏎ ' separates two. An identifier is written as in
+# scripts/fixtures/check-named-test-markers.txt: a colon after two to five capital letters, not
+# preceded by a letter, a digit, or '_', and before a letter or a digit, reads as a hyphen.
+
+pass | - | an Enforcement naming a test and a setting that are defined | adr SEC:decision-1 accepted `a_named_test_is_defined` and `a_setting_is_named` decide it. ;; text tests/t.rs     async fn a_named_test_is_defined() {} ;; text tests/c.rs struct C { ⏎     pub a_setting_is_named: u8, ⏎ }
+fail | traceability/named-tests:undefined @ docs/adr/SEC:decision-1.md:11 @ a_test_that_is_gone | an Enforcement naming a test no file defines, a comment or Markdown naming it | adr SEC:decision-1 accepted `a_test_that_is_gone` decides it. ;; text tests/t.rs // fn a_test_that_is_gone() was renamed ;; text tests/c.toml # a_test_that_is_gone = 1 ;; text tests/notes.md fn a_test_that_is_gone() {}
+pass | - | a name of fewer than four words is not read | adr SEC:decision-1 accepted `two_words` and `three_word_name` are no names of tests.
+pass | - | an Enforcement naming tests in the files that define them, a run over lines included | adr SEC:decision-1 accepted - `a_test_in_its_file` in `tests/t.rs` decides it. ⏎ - `one_two_three_four`, `five_six_seven_eight` and ⏎   `nine_ten_eleven_twelve` in ⏎   `t.rs` decide it too. ⏎ - `a_test_defined_twice` in `tests/c.rs`. ;; text tests/t.rs fn a_test_in_its_file() {} ⏎ fn one_two_three_four() {} ⏎ fn five_six_seven_eight() {} ⏎ fn nine_ten_eleven_twelve() {} ⏎ fn a_test_defined_twice() {} ;; text tests/c.rs fn a_test_defined_twice() {}
+fail | traceability/named-tests:elsewhere @ docs/adr/SEC:decision-1.md:12 @ a_test_in_another_file @ tests/c.rs @ tests/t.rs | an Enforcement naming a test in a file that does not define it | adr SEC:decision-1 accepted Review holds the rest. ⏎ - `a_test_in_another_file` in `tests/c.rs` decides it. ;; text tests/t.rs fn a_test_in_another_file() {} ;; text tests/c.rs fn another_test_of_this_file() {}
+fail | traceability/named-tests:elsewhere @ a_test_in_another_file @ tests/c.rs | a paragraph that breaks right after 'in' still names the file | adr SEC:decision-1 accepted The test `a_test_in_another_file` in ⏎ `tests/c.rs` decides it. ;; text tests/t.rs fn a_test_in_another_file() {} ;; text tests/c.rs fn another_test_of_this_file() {}
+fail | traceability/named-tests:elsewhere @ one_two_three_four @ tests/c.rs | the first name of a run joined by 'and' is read in the run's file | adr SEC:decision-1 accepted `one_two_three_four` and `five_six_seven_eight` in `tests/c.rs` decide it. ;; text tests/t.rs fn one_two_three_four() {} ;; text tests/c.rs fn five_six_seven_eight() {}
+
+# Only a run that ends in "in `<path>`" names a file: a name the prose separates from it, a word
+# without an extension, and a file named elsewhere in the item are not read.
+pass | - | a name the text does not join to 'in `<path>`' is read in any file | adr SEC:decision-1 accepted - `one_two_three_four` (clause 1), `five_six_seven_eight` in `tests/c.rs`. ⏎ - `nine_ten_eleven_twelve` runs in `tests/c.rs`; in `tests/c.rs` too. ⏎ - `a_test_beside_a_word` in `tests`. ;; text tests/t.rs fn one_two_three_four() {} ⏎ fn nine_ten_eleven_twelve() {} ⏎ fn a_test_beside_a_word() {} ;; text tests/c.rs fn five_six_seven_eight() {}
+
+# A path, or a run of paths joined by ',' and 'and', then a colon places the names after it in
+# the same list item in one of them; a path linked to its file is read by its link, and a directory
+# holds what lies below it. A name followed by "(`<path>`)" is placed as by "in `<path>`".
+pass | - | names listed under the files that define them | adr SEC:decision-1 accepted - [`c.rs`](../../tests/c.rs#L1): ⏎   `one_two_three_four`, ⏎   `five_six_seven_eight`. ⏎ - ⏎   `a_test_in_no_list` decides it. ⏎ - In `src/` and [`tests/t.rs`](../../tests/t.rs): ⏎   `a_test_below_the_directory` and `a_test_in_the_second_file`; ⏎   `nine_ten_eleven_twelve` (`tests/c.rs`). ⏎ - `tests/t.rs`: `a_test_in_the_second_file`. Beside `tests/c.rs` stands ⏎   `a_test_after_another_path`. ;; text tests/t.rs fn a_test_in_the_second_file() {} ⏎ fn a_test_in_no_list() {} ;; text tests/c.rs fn one_two_three_four() {} ⏎ fn five_six_seven_eight() {} ⏎ fn nine_ten_eleven_twelve() {} ⏎ fn a_test_after_another_path() {} ;; text src/deep/m.rs fn a_test_below_the_directory() {}
+fail | traceability/named-tests:elsewhere @ docs/adr/SEC:decision-1.md:14 @ a_test_that_moved_away @ tests/c.rs @ tests/t.rs | a name listed under a file that does not define it | adr SEC:decision-1 accepted Review holds the rest. ⏎ - [`c.rs`](../../tests/c.rs): ⏎   `one_two_three_four` and ⏎   `a_test_that_moved_away`. ;; text tests/t.rs fn a_test_that_moved_away() {} ;; text tests/c.rs fn one_two_three_four() {}
+fail | traceability/named-tests:elsewhere @ one_two_three_four @ tests/c.rs | a name placed by (`<path>`) in a file that does not define it | adr SEC:decision-1 accepted Review holds the rest. ⏎ - `one_two_three_four` and `five_six_seven_eight` (`tests/c.rs`) decide it. ;; text tests/t.rs fn one_two_three_four() {} ;; text tests/c.rs fn five_six_seven_eight() {}
+pass | - | a proposed ADR may name a test still to come | adr SEC:decision-1 proposed `a_test_still_to_come` will decide it.
+pass | - | a superseded or a rejected ADR may name a test no file defines | adr SEC:decision-1 superseded:SEC:decision-2 `a_test_long_since_gone` decided it. ;; adr SEC:decision-2 rejected `a_test_never_written` would have decided it.
+fail | traceability/named-tests:undefined @ a_test_in_an_ignored_file | a definition in a file git ignores does not count | adr SEC:decision-1 accepted `a_test_in_an_ignored_file` decides it. ;; text .gitignore build/ ;; text build/t.rs fn a_test_in_an_ignored_file() {}

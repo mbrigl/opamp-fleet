@@ -118,5 +118,5 @@ proc-macro2.workspace = true
 # verification_key_ml_dsa` (SEC-post-quantum-hybrid §21).
 ml-dsa = { workspace = true, features = ["getrandom"] }
 # The browser tests run the bundled UI's JavaScript in headless Chromium, the one the Dev
-# Container and the runner install (DEV-tests-nextest-events-chromium §12).
+# Container and the runner install (DEV-tests-nextest-sensor-chromium §12).
 chromiumoxide.workspace = true

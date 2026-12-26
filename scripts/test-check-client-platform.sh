@@ -15,10 +15,10 @@
 # hivevm-tls, with stubs of 'uname', 'rustup' and 'cargo-xwin' first on PATH and a stub 'cargo'
 # that hands 'cargo tree' to the real one and records every other command. They assert the
 # commands the check runs as on macOS, on Windows and on Linux, and its refusal without
-# cargo-nextest. A case reads that the jobs client-windows and client-macos of checks.yml install
+# cargo-nextest. A case reads that the jobs client-windows and client-macos of ci.yml install
 # the cargo-nextest the Dev Container pins.
 #
-# Inputs: scripts/check-client-platform.sh scripts/lib/ .github/workflows/checks.yml .devcontainer/devcontainer.json rust-toolchain.toml crates/
+# Inputs: scripts/check-client-platform.sh scripts/lib/ .github/workflows/ci.yml .devcontainer/devcontainer.json rust-toolchain.toml crates/
 #
 # Usage:
 #     scripts/test-check-client-platform.sh
@@ -29,7 +29,7 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 # The copies here run outside any run of the gate, so none waits for its builds.
-unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
+unset NUC_GATE_LOCK_HOLDER
 
 CHECK="$ROOT/scripts/check-client-platform.sh"
 
@@ -234,7 +234,7 @@ check "a Client that reaches neither hivevm-pki nor hivevm-tls builds neither on
 # it.
 container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
 for job in client-windows client-macos; do
-  job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/checks.yml" \
+  job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/ci.yml" \
     | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
   check "the job $job installs cargo-nextest at the Dev Container's version" \
     test -n "$container_pin" -a "$job_pin" = "$container_pin"

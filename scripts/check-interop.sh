@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Runs the interop scenarios against the two oracles of API-protocol-checked-by-two-oracles: both
+# Runs the interop scenarios against the two oracles of API-protocol-held-by-two-oracles: both
 # ends against opamp-go, on both transports, and the Supervisor Endpoint against a released
-# otelcol-contrib with its opampextension (API-protocol-checked-by-two-oracles §9). Each part
+# otelcol-contrib with its opampextension (API-protocol-held-by-two-oracles §9). Each part
 # builds its test first, so that a compile failure does not read as an interop failure, and then
 # runs it. The 'interop' job of .github/workflows/interop.yml runs it on a schedule;
 # interop/README.md says what the opamp-go part covers and how a red run is triaged.
@@ -17,7 +17,7 @@
 # which nothing else here needs, it says so and skips, except in a CI run (CI=true), where it
 # fails. The Collector part runs the otelcol-contrib that OTELCOL_CONTRIB names, or the first on
 # the PATH, and skips or fails the same way without one
-# (API-protocol-checked-by-two-oracles §21); scripts/lib/otelcol.sh pins it.
+# (API-protocol-held-by-two-oracles §21); scripts/lib/otelcol.sh pins it.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, Go as interop/go.mod names it, and the
 # otelcol-contrib scripts/lib/otelcol.sh pins.
@@ -27,10 +27,17 @@
 # Exit code 0 when everything passes; the first failing command ends the run.
 # It exits 2 on an argument it does not read or a root that is no directory.
 
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
+
 set -euo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/build.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-interop.sh [--root <dir>]"

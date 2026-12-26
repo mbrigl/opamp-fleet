@@ -1,5 +1,5 @@
 //! The Agents tab of the bundled UI, laid out in headless Chromium against the real Operator plane
-//! (DEV-tests-nextest-events-chromium): the heads of the fleet's table at the widths an
+//! (DEV-tests-nextest-sensor-chromium): the heads of the fleet's table at the widths an
 //! operator's browser has.
 
 mod browser;
@@ -16,7 +16,7 @@ const OVERFLOWING_HEADS: &str = "JSON.stringify([...document.querySelectorAll('#
 /// At a desktop browser's widths, every head of the Agents table fits its column, so no label is
 /// written across its neighbour's; from 1440 px on the table fits the page without scrolling,
 /// and below it the table scrolls rather than squeeze its columns.
-/// Verifies: DEV-tests-nextest-events-chromium
+/// Verifies: DEV-tests-nextest-sensor-chromium
 #[tokio::test]
 async fn every_head_of_the_agents_table_fits_its_column() {
     let server = support::spawn().await;
@@ -75,7 +75,7 @@ async fn chips(ui: &Ui) -> Vec<(String, String, String)> {
 /// An Agent reports a package uninstalling, then failing to uninstall (opamp-spec v0.21.0). The
 /// Agents tab says so on the chip itself, apart from an install, and the failure's title names
 /// the status beside its reason.
-/// Verifies: PKG-signed-packages-and-delivery, DEV-tests-nextest-events-chromium
+/// Verifies: PKG-signed-packages-and-delivery, DEV-tests-nextest-sensor-chromium
 #[tokio::test]
 async fn an_uninstall_reads_apart_from_an_install_on_the_agents_tab() {
     use hivevm_opamp::proto::{
@@ -185,7 +185,7 @@ async fn command_chip(ui: &Ui) -> Vec<(String, String, String)> {
 
 /// A restart, queued and then failed (opamp-spec v0.21.0): the Agents tab shows the last command
 /// and where it stands on a chip, and its failure's title names the identifier and the reason.
-/// Verifies: SRV-fleet-record-agents-hosts, DEV-tests-nextest-events-chromium
+/// Verifies: SRV-fleet-record-agents-hosts, DEV-tests-nextest-sensor-chromium
 #[tokio::test]
 async fn the_last_command_and_its_status_show_on_the_agents_tab() {
     use hivevm_opamp::proto::{

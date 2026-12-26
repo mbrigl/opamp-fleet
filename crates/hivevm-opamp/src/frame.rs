@@ -9,7 +9,7 @@
 //! same encoding as the protobuf field tags `prost` already reads and writes, so there is no reason
 //! to risk a second, independent implementation.
 
-// API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded.
+// API-protocol-held-by-two-oracles, SEC-tls13-transports-bounded.
 
 use std::fmt;
 
@@ -114,7 +114,7 @@ mod tests {
     /// The limit is not what these tests are about; they use the recommended default.
     const LIMIT: usize = DEFAULT_MAX_MESSAGE_SIZE;
 
-    /// Verifies: API-protocol-checked-by-two-oracles
+    /// Verifies: API-protocol-held-by-two-oracles
     #[test]
     fn round_trips_a_message() {
         let msg = ServerToAgent {
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(decoded, AgentToServer::default());
     }
 
-    /// Verifies: API-protocol-checked-by-two-oracles
+    /// Verifies: API-protocol-held-by-two-oracles
     #[test]
     fn rejects_a_non_zero_header() {
         // Header varint 1 followed by an empty payload.
@@ -146,7 +146,7 @@ mod tests {
         assert!(matches!(err, FrameError::UnexpectedHeader(1)));
     }
 
-    /// Verifies: API-protocol-checked-by-two-oracles
+    /// Verifies: API-protocol-held-by-two-oracles
     #[test]
     fn rejects_a_truncated_header() {
         // 0x80 has the varint continuation bit set but no following byte.

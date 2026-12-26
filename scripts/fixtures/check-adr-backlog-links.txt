@@ -1,0 +1,39 @@
+# Cases of scripts/check-adr-backlog-links.sh, read by scripts/test-check-adr-backlog-links.sh:
+# the cases the rule had in the fixture table of the template's scripts/check-docs.sh, and those
+# of the fences and code spans it skips.
+#
+# One case per line, four fields separated by ' | ', the fields of
+# scripts/fixtures/check-named-test-markers.txt:
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names, such as a file or a link. A line of the output ends in '[<key>]', the rule
+# and a reason word, and holds each subject, in that order and with no ASCII letter, digit, hyphen,
+# or underscore beside it; the rest of its wording is free (table_holds of scripts/lib/selftest.sh).
+#
+# The tree is a list of steps separated by ' ;; ', applied in order to a directory that holds an
+# empty docs/adr/ and the file docs/backlog/an-entry.md, '# An entry', and nothing else.
+#
+#   adr <id> <status> <lines>   docs/adr/<id>.md, exactly '# <id>: decision\n\n- **Status:**
+#                               <status>\n- **Applies to:** everything\n\n## Decision\n\n<lines>\n',
+#                               the lines from line 8 on; the status is accepted, proposed,
+#                               rejected, or superseded:<id>
+#   text <file> <lines>         the file, holding the lines
+#   rm <path>                   the file or directory removed
+#
+# In the lines, ' ⏎ ' separates two. An identifier is written as in
+# scripts/fixtures/check-named-test-markers.txt: a colon after two to five capital letters, not
+# preceded by a letter, a digit, or '_', and before a letter or a digit, reads as a hyphen.
+
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md @ [entry](../backlog/an-entry.md) | an ADR with a relative link to a backlog entry | adr SEC:x-rule accepted See [entry](../backlog/an-entry.md).
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md @ [backlog](../backlog/) | an ADR with a relative link to the backlog directory | adr SEC:x-rule proposed See [backlog](../backlog/).
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md @ [entry](../backlog/gone.md) | an ADR whose link names an entry already deleted | adr SEC:x-rule accepted See [entry](../backlog/gone.md).
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md:8 @ [entry](../backlog/an-entry.md#why | a link into a docs/backlog/ that is gone, with an anchor and a title | rm docs/backlog ;; adr SEC:x-rule accepted See [entry](../backlog/an-entry.md#why "An entry").
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md:9 @ [entry](./../../docs/backlog/an-entry.md) | a link that reaches docs/backlog/ by a longer way | adr SEC:x-rule accepted Another line. ⏎ See [entry](./../../docs/backlog/an-entry.md).
+fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md @ [entry](</docs/backlog/an-entry.md>) | a link from the root of the repository, in angle brackets | adr SEC:x-rule accepted See [entry](</docs/backlog/an-entry.md>).
+pass | - | an ADR that cites a backlog entry by a permalink or by its path in a code span | adr SEC:x-rule accepted See [entry](https://example.invalid/blob/0123abc/docs/backlog/an-entry.md) ⏎ and `docs/backlog/an-entry.md`, [mail](mailto:a@example.invalid), [up](#decision).
+pass | - | a link in a code span or in fenced code is an illustration | adr SEC:x-rule accepted Not `[entry](../backlog/an-entry.md)`, written as code. ⏎  ⏎ ```markdown ⏎ See [entry](../backlog/an-entry.md). ⏎ ``` ⏎  ⏎ > ~~~ ⏎ > See [entry](../backlog/an-entry.md). ⏎ > ~~~
+pass | - | a superseded or rejected ADR or another document that links a backlog entry | adr SEC:x-rule superseded:SEC:decision-1 See [entry](../backlog/an-entry.md). ;; adr SEC:decision-1 accepted We decide it again. ;; adr SEC:x-rejected rejected See [entry](../backlog/an-entry.md). ;; text README.md See [the entry](docs/backlog/an-entry.md).
+pass | - | a link elsewhere, even into a directory named backlog, passes | adr SEC:x-rule accepted See [spec](../SPECIFICATION.md) and [plan](../plan/backlog/x.md).
+pass | - | a repository without docs/adr/ | rm docs/adr ;; text README.md See [the entry](docs/backlog/an-entry.md).

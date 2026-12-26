@@ -3,7 +3,7 @@
 # Runs the tests of one of the Server's external stores against a real one: 's3' against an
 # S3-compatible object store (SRV-state-stores-contract-pair), 'postgres' against PostgreSQL over TLS (SRV-state-stores-contract-pair). A
 # plain `cargo test` skips them; the 's3-store' and 'postgres-store' jobs of
-# .github/workflows/checks.yml start the store and run this. Locally, the development stack of
+# .github/workflows/ci.yml start the store and run this. Locally, the development stack of
 # observability/compose.yaml provides both; without a store named the check says so and skips,
 # except in a CI run (CI=true), where it fails.
 #
@@ -22,10 +22,17 @@
 # Exit code 0 when every test of the store passed against it, 1 otherwise, 2 on a wrong argument
 # or a root that is no directory.
 
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
+
 set -euo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/build.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-store.sh [--root <dir>] s3|postgres"

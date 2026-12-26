@@ -77,7 +77,7 @@ workflow() {
     echo "    runs-on: ubuntu-latest"
     echo "    steps:"
     printf '      %s\n' "$@"
-    echo "      - run: bash scripts/check-docs.sh"
+    echo "      - run: nuc check"
   } > "$dir/.github/workflows/checks.yml"
 }
 

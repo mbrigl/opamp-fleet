@@ -55,9 +55,11 @@ by category.
    - A row changes in the same commit as its ADR.
 6. **Citations.** Every citation of an ADR must name a file in `docs/adr/`, and in Markdown it
    links that file. An anticipated follow-up is described by its topic. An identifier in a
-   Markdown code span is an example or a plan, not a citation. Outside `docs/adr/`, a citation of a
-   superseded or rejected ADR fails, unless its line also names the successor its status names. A
-   rejected ADR has none. A file marked `linguist-generated` in `.gitattributes` is exempt.
+   Markdown code span is an example or a plan, not a citation. An ADR must not call another ADR it
+   cites proposed or accepted. That status moves, and the text of an accepted ADR does not.
+   Outside `docs/adr/`, a citation of a superseded or rejected ADR fails, unless its line also
+   names the successor its status names. A rejected ADR has none. A file marked
+   `linguist-generated` in `.gitattributes` is exempt.
 
 **Out of scope:**
 
@@ -100,6 +102,8 @@ A project may choose further categories, defined in the category list of its ind
 
 - each identifier's form, file, heading, category, and uniqueness across the history (clauses 1
   and 2);
-- the supersessions, the index rows, and the citations against the ADRs (clauses 4 to 6).
+- the supersessions, the index rows, and the citations against the ADRs (clauses 4 to 6);
+- in a proposed ADR, a sentence that cites another ADR and holds the word proposed or accepted
+  (clause 6).
 
 **Not mechanically decidable:** the review judges whether a slug states the decision (clause 1).

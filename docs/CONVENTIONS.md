@@ -28,7 +28,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   that meets it. A case expects a key, a rule identifier and a reason word that the message ends
   in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that
   rewording a message breaks no port. That a check has a table and its self-test reads it is the
-  rule `docs/check-tables` of `scripts/check-docs.sh`.
+  rule `docs/check-tables`.
 - **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
   or a process, since a case timed in seconds breaks on a loaded runner, as one of the runner's did
   (#78). A time bound only fails a run that hangs.
@@ -39,14 +39,14 @@ none. Few entries that hold beat many that are skimmed; which go is
   line or on a comment line right above it.
   `scripts/sensor-timed-waits.sh --require` fails on a sleep a change adds without one, and
   lists a `Duration` literal without one
-  ([DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md)). Review judges
+  ([DEV-tests-nextest-sensor-chromium](adr/DEV-tests-nextest-sensor-chromium.md)). Review judges
   what the check cannot: whether a reason holds, and whether a listed literal is a wait that needs
   one. Review also catches the waits the sensor misses, a bare `sleep(` after a `use` or a
   `Duration` held in a constant.
 - **A test helper names each bound a dependency waits on** — where a dependency's builder holds
   a timeout by default, the helper sets it under a constant with its `// timed:` reason, as its
   own waits carry theirs
-  ([DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md)). The sensor sees
+  ([DEV-tests-nextest-sensor-chromium](adr/DEV-tests-nextest-sensor-chromium.md)). The sensor sees
   no default, and chromiumoxide's start of 20 seconds turned all four browser tests red in CI
   (f9257a1e6, #299).
 - **A test fails where what it decides is gone** — before a test is handed off, its author asks
@@ -78,7 +78,7 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
   it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address
-  the `client-macos` job of `checks.yml` aliases to `lo0`. It waits for an event that cannot
+  the `client-macos` job of `ci.yml` aliases to `lo0`. It waits for an event that cannot
   reverse, never for a first `Pending`, and states the platforms on which a full buffer holds.
   Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21, f9ca7ac9a,
   e7293c985), or raced under load (97b3f88db, f28bee294). A test that provokes a failed move

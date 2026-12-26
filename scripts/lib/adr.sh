@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034 # the variables are the sourcing script's
 # The header of an ADR, read one way by every script that reads it: a header field is the list
 # item '- **<Name>:** …' that docs/adr/template.md writes (NUC-adrs-are-named-by-category).
-# check-docs.sh fails on a field written in any other form, so every other reader may take the
+# nuc check fails on a field written in any other form, so every other reader may take the
 # list item for granted.
 # The identifier of an ADR is read one way too: '<CAT>-<slug>' in the file '<CAT>-<slug>.md'
 # (NUC-adrs-are-named-by-category §1).
@@ -78,7 +78,7 @@ adr_refs() {
 }
 
 # The names of ADR files: any name of letters before its first hyphen, so that the rule
-# docs/adr-identifiers of check-docs.sh sees a misnamed ADR, such as 'Sec-x.md'. ADR_FILE_RE
+# docs/adr-identifiers of nuc check sees a misnamed ADR, such as 'Sec-x.md'. ADR_FILE_RE
 # matches the same names.
 ADR_GLOB='[A-Za-z]*-*.md'
 ADR_FILE_RE="[A-Za-z]+-[^/]*\\.md"

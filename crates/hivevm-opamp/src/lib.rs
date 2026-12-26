@@ -14,7 +14,7 @@
 //! This crate's version follows the specification's: `0.21.x` is generated from opamp-spec
 //! `v0.21.0`, which [`BASELINE`] states.
 
-// API-protocol-checked-by-two-oracles, DEV-crates-cut-by-concern;
+// API-protocol-held-by-two-oracles, DEV-crates-cut-by-concern;
 // DEV-communication-in-shared-libraries §12.
 
 #![forbid(unsafe_code)]

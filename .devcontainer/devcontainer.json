@@ -42,7 +42,7 @@
     // (NUC-main-only-via-pr §2).
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Rust stable toolchain (rustup + cargo, with rustfmt & clippy) — the project's language
-    // toolchain (DEV-crates-cut-by-concern). The build chain needs no system protoc (API-protocol-checked-by-two-oracles uses the
+    // toolchain (DEV-crates-cut-by-concern). The build chain needs no system protoc (API-protocol-held-by-two-oracles uses the
     // pure-Rust protox), so no extra system packages are required here.
     "ghcr.io/devcontainers/features/rust:1": {},
     // nuc — the binary the git hooks under .githooks/ hand their work to; without it
@@ -55,11 +55,11 @@
   //
   // All are *developer tooling* — nothing shipped depends on them, which is why all but softhsm2
   // and chromium need no ADR (NUC-decisions-are-proposed-then-accepted §2); softhsm2 is
-  // SEC-admission-bootstrap-ca-optional's below, chromium DEV-tests-nextest-events-chromium's —
+  // SEC-admission-bootstrap-ca-optional's below, chromium DEV-tests-nextest-sensor-chromium's —
   // and each earns its place:
   //
-  //   shellcheck  the shell lint, from the base image's signed Debian archive, so the pre-push
-  //             hook runs the lint CI runs; without it the lint skips itself locally.
+  //   shellcheck  the ShellCheck checks of nuc.toml, from the base image's signed Debian archive, so
+  //             the pre-push hook runs the lint CI runs; without it they fail locally.
   //   socat     forwards the host's OpenTelemetry Collector onto this container's loopback, see
   //             `postStartCommand` below.
   //   llvm      `llvm-lib`, without which `cargo xwin` cannot typecheck the Client for Windows.
@@ -74,7 +74,7 @@
   //             (SEC-admission-bootstrap-ca-optional §39).
   //             Without it those tests skip locally.
   //   chromium  the headless browser the tests of the bundled UI drive over the DevTools
-  //             Protocol, as CI's runner carries it (DEV-tests-nextest-events-chromium §16).
+  //             Protocol, as CI's runner carries it (DEV-tests-nextest-sensor-chromium §16).
   //             Without it those tests fail and name this install; they never skip.
   //
   // `xwin` installs cargo-xwin, pinned as release.yml pins its cargo tools, and the Windows target
@@ -86,8 +86,8 @@
   // checks both lockfiles before a push instead of skipping. scripts/host/github/check-build-hardening.sh
   // fails where the versions differ. Each run fetches the advisory database.
   //
-  // `nextest` installs cargo-nextest at the version the `rust` job of checks.yml installs, the
-  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-nextest-events-chromium);
+  // `nextest` installs cargo-nextest at the version the `rust` job of ci.yml installs, the
+  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-nextest-sensor-chromium);
   // scripts/test-check-rust.sh fails where the versions differ.
   "postCreateCommand": {
     "packages": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends shellcheck socat llvm clang lld softhsm2 chromium",

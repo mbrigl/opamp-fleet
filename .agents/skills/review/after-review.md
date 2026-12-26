@@ -26,8 +26,12 @@ How a fix is committed depends on the branch:
     accepts `--autosquash` without `-i` from 2.44 on.
   - Before git 2.44, `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>` folds the same
     without an editor.
-  - Afterwards `git log --oneline <base>.. --grep='^fixup! '` prints nothing. A fixup it prints
-    was not folded: fold it with the form for git before 2.44.
+  - Afterwards `git log --oneline -E --grep='^(fixup|amend)! ' <base>..` prints nothing. A fixup
+    it prints was not folded: fold it with the form for git before 2.44.
+  - A fix that changes what the target's message says is an `amend!` commit, whose message
+    replaces the target's on the autosquash. Write `amend! <the target's subject>` and the
+    corrected message to a file under `.scratch/`, then run
+    `GIT_EDITOR="cp .scratch/<file>" git commit --fixup=amend:<commit>`.
 - A fix that spans commits is a commit of its own.
 - Every fix on any other branch is a commit of its own, since `main` keeps what it merges.
 
@@ -42,10 +46,10 @@ git commit --allow-empty --cleanup=whitespace -F .scratch/<hand-off>.md \
 ```
 
 `<reviewed>` is the commit the last round was handed; `<target>` is `origin/main`, or the `feat/`
-branch a ticket goes into, which `scripts/sensor-review-binding.sh feat/<topic>` then reads.
+branch a ticket goes into, which `nuc sense review-binding feat/<topic>` then reads.
 The commit is appended, never amended
 ([NUC-main-only-via-pr §2](../../../docs/adr/NUC-main-only-via-pr.md)).
-[`scripts/check-all.sh`](../../../scripts/check-all.sh) lists each commit the review did not see;
+`nuc gate` lists each commit the review did not see;
 a fold that keeps the tree and the base keeps the review.
 
 The hand-off records in its *Review* section who reviewed, the findings on both axes, and what

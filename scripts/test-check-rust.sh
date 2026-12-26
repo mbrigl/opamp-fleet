@@ -1,32 +1,33 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
-# Verifies: DEV-tests-nextest-events-chromium
+# Self-test of scripts/check-rust.sh and its changed mode.
+# Verifies: DEV-local-gate-scopes-affected-crates
+# Verifies: DEV-tests-nextest-sensor-chromium
 # Verifies: SEC-post-quantum-hybrid
 #
-# Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates
-# named as this repository's, with the manifests, the tests and the fuzz manifest the check reads,
-# and a stub `cargo` first on PATH. The stub writes each command it receives to a file and answers
-# each 'cargo tree' query of the check by its exact command line, the workspace's graph with a
-# fixed resolve of this repository's crates; it refuses any other query, and a case names each one
-# it refused. A case changes paths on a branch, runs the check, and asserts the commands the stub
+# Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates named
+# as this repository's, with the manifests, the tests and the fuzz manifest the check reads, and a
+# stub `cargo` first on PATH. The stub writes each command it receives to a file and answers each
+# 'cargo tree' query of the check by its exact command line, the workspace's graph with a fixed
+# resolve of this repository's crates; it refuses any other query, and a case names each one it
+# refused. A case changes paths on a branch, runs the check, and asserts the commands the stub
 # received and the first line the check printed. Nothing is built. This self-test alone runs the
-# check: scripts/test-check-all.sh stubs it as a whole. Cases also hold that the check runner
-# passes --changed to the check only in its own changed mode, and that the `checks.yml` workflow
-# runs the check without it. Others hold the structural tests before the build, the runner of the
+# check. Cases also hold that nuc.toml declares the check with --changed, that the rust job of
+# `ci.yml` runs the check without it, and that the check skips where the checks job sets
+# FLEET_GATE_SKIPS_PRODUCT. Others hold the structural tests before the build, the runner of the
 # tests: cargo-nextest without a retry, the doctests under 'cargo test --doc', the store and G-20
-# variables unset for both and every other variable kept, a missing or failing cargo-nextest
-# failing the check, the serial group of .config/nextest.toml, and one cargo-nextest version in
-# the Dev Container, the `rust` job and the check's install hint.
+# variables unset for both and every other variable kept, a missing or failing cargo-nextest failing
+# the check, the serial group of .config/nextest.toml, and one cargo-nextest version in the Dev
+# Container, the `rust` job and the check's install hint.
 #
 # The stub cannot show how Cargo takes a feature argument, so the last cases run the check on a
 # workspace of path crates under the real cargo, with the toolchain of rust-toolchain.toml: its
 # 'cargo tree' queries are Cargo's, and each build, test and lint is resolved by the real
 # 'cargo tree' of the same selection and features. Nothing is built there either.
 #
-# The runner reads the first '# Inputs:' line alone, so the line below names every input at once.
+# The line below names every input at once.
 #
-# Inputs: scripts/check-rust.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml .config/nextest.toml .devcontainer/devcontainer.json rust-toolchain.toml
+# Inputs: scripts/check-rust.sh scripts/lib/ .agents/lib/ nuc.toml .github/workflows/checks.yml .github/workflows/ci.yml .config/nextest.toml .devcontainer/devcontainer.json rust-toolchain.toml
 #
 # Usage:
 #     scripts/test-check-rust.sh
@@ -37,7 +38,7 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 # The copies here run outside any run of the gate, so none waits for its builds.
-unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
+unset NUC_GATE_LOCK_HOLDER
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
 g() {
@@ -66,9 +67,10 @@ x509_query() {
 # fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3). fleet-server-ha,
 # the fourth program, is in the fixture the real cargo resolves alone.
 repo="$work/repo"
-mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
+mkdir -p "$repo/scripts/lib" "$repo/.agents/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
+cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
 {
@@ -347,7 +349,7 @@ check "the structural tests run first, by member, then the workspace's build" \
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
+  .agents/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
   scripts/lib/scope.sh scripts/lib/build.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
@@ -377,7 +379,7 @@ g "$repo" branch -q -m trunk main
 # --- the affected crates ---------------------------------------------------------------------
 
 # The affected crates for a change in each crate, those that depend on it included, in the order
-# of the members: the table of DEV-local-pq-tests-what-differs.
+# of the members: the table of DEV-local-gate-scopes-affected-crates.
 while IFS='|' read -r crate affected; do
   # shellcheck disable=SC2086 # one crate per word
   set -- $affected
@@ -979,8 +981,8 @@ hint_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]"]*' "$ROOT/scripts/check-ru
 check "the Dev Container installs cargo-nextest with cargo install --locked" \
   grep -qF "cargo install --locked $container_pin" "$ROOT/.devcontainer/devcontainer.json"
 check "the Dev Container pins one cargo-nextest" test "$(grep -c . <<< "$container_pin")" -eq 1
-for job in checks rust; do
-  job_pin="$(sed -n "/^  $job:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/checks.yml" \
+for job in checks.yml:checks ci.yml:rust; do
+  job_pin="$(sed -n "/^  ${job#*:}:/,/^  [a-z0-9-]*:\$/p" "$ROOT/.github/workflows/${job%%:*}" \
     | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
   check "the $job job installs cargo-nextest at the Dev Container's version" \
     test "$job_pin" = "$container_pin"
@@ -989,34 +991,18 @@ check "the check names the Dev Container's version" test "$hint_pin" = "$contain
 
 # --- the callers -----------------------------------------------------------------------------
 
-# The checks.yml workflow runs the check without --changed, so CI runs the whole workspace.
-wf="$ROOT/.github/workflows/checks.yml"
-check "checks.yml runs scripts/check-rust.sh, by its line of the runner, and passes no argument" \
-  grep -qE 'run:[[:space:]]+bash scripts/check-all\.sh --only "Build, test and lint"[[:space:]]*$' "$wf"
-
-# The check runner passes --changed to the check in its own changed mode, and only then: a copy of
-# the runner whose scripts are stubs that print their arguments.
-runner="$work/runner"
-mkdir -p "$runner/scripts/lib"
-cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
-cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$ROOT/scripts/lib/host.sh" "$runner/scripts/lib/"
-while IFS= read -r line; do
-  [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
-  printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
-done < "$ROOT/scripts/check-all.sh"
-git -C "$runner" init -q -b main
-g "$runner" add -A
-g "$runner" commit -q -m init
-g "$runner" switch -q -c feature
-out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --changed 2>&1)"
-check "the runner in changed mode passes --changed to the check" \
-  grep -qE 'RAN scripts/check-rust\.sh --changed$' <<< "$out"
-out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" 2>&1)"
-out+=$'\n'"$(env CI=true CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --only "Build, test and lint" 2>&1)"
-check "nor does the runner pass it where CI names the check" \
-  test "$(grep -cE 'RAN scripts/check-rust\.sh $' <<< "$out")" -eq 2
-check "the runner without --changed runs the check without it" \
-  grep -qE 'RAN scripts/check-rust\.sh $' <<< "$out"
+# The rust job of ci.yml runs the check without --changed, so CI runs the whole workspace, and
+# nuc.toml declares it with --changed, so every run of nuc gate is scoped
+# (DEV-local-gate-scopes-affected-crates §1).
+check "the rust job of ci.yml runs scripts/check-rust.sh and passes no argument" \
+  grep -qE '^[[:space:]]+run:[[:space:]]+bash scripts/check-rust\.sh[[:space:]]*$' \
+  <(sed -n '/^  rust:/,/^  [a-z0-9-]*:$/p' "$ROOT/.github/workflows/ci.yml")
+check "nuc.toml declares the check with --changed" \
+  declared "Build, test and lint" bash scripts/check-rust.sh --changed
+check "nuc.toml declares the self-test" declared "Rust check self-test" bash scripts/test-check-rust.sh
+out="$(FLEET_GATE_SKIPS_PRODUCT=1 PATH=/nonexistent "$BASH" "$ROOT/scripts/check-rust.sh" 2>&1)"
+check "the check skips where the checks job runs the gate, before anything else" \
+  test "$out" = "skipped — a job of its own runs it in CI"
 
 # --- the feature arguments under the real cargo -------------------------------------------------
 
@@ -1062,9 +1048,10 @@ system-proxy = ["hyper-util/client-proxy-system"]
 [dependencies]
 hyper-util = { path = "$ext/hyper-util" }
 TOML
-mkdir -p "$real/scripts/lib" "$real/bin"
+mkdir -p "$real/scripts/lib" "$real/.agents/lib" "$real/bin"
 cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
+cp "$ROOT/.agents/lib/root.sh" "$real/.agents/lib/"
+cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/build.sh" \
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
 cp "$ROOT/rust-toolchain.toml" "$real/"

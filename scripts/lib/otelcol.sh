@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034 # the variables are the sourcing script's
-# The one pin of the OpenTelemetry Collector (API-protocol-checked-by-two-oracles §18): its version,
+# The one pin of the OpenTelemetry Collector (API-protocol-held-by-two-oracles §18): its version,
 # and the SHA-256 of every archive the project downloads. No other file names a digest, and no
 # other script names the version; the Collector row of docs/CONFORMANCE.md repeats it as its
 # record. Sourced by scripts/install_tools.sh, which installs both distributions into the Dev
@@ -8,7 +8,7 @@
 #
 # To move the pin: change the version, download each archive, put its digest here
 # (`sha256sum <file>`), and update the Collector row of docs/CONFORMANCE.md in the same change
-# (API-protocol-checked-by-two-oracles §19). Never widen this by skipping the check.
+# (API-protocol-held-by-two-oracles §19). Never widen this by skipping the check.
 
 OTELCOL_VERSION="0.157.0"
 OTELCOL_CONTRIB_SHA256="d33177515a244a2393f03ffd66ab3e68a8fc11a56bc145ec4d0ca2644ee95504"

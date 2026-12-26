@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Comment width check (docs/CONVENTIONS.md, "A comment wraps at 100 columns"): each comment or doc
-# line that a change adds to Rust or shell code fits 100 columns, as docs/prose-width of
-# scripts/check-docs.sh holds Markdown prose, so a diff shows the sentence that changed.
+# line that a change adds to Rust or shell code fits 100 columns, as the rule docs/prose-width
+# of nuc check holds Markdown prose, so a diff shows the sentence that changed.
 #
 # Lists, between a base and a head, each added line of a file '*.rs' or '*.sh' that is
 # a comment line and is wider than 100 columns, and fails on one. The git hooks are not read: they
@@ -12,7 +12,7 @@
 # line that cannot break passes: one whose text after the comment marker holds no space outside a
 # link's text, such as a link or a path that stands on a line of its own. So do the two shell
 # comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
-# scripts/check-all.sh reads the first line alone, and a '# shellcheck' directive. Only what the
+# nuc gate reads the first line alone, and a '# shellcheck' directive. Only what the
 # change adds is read, so the wide comments that stood before it pass:
 #   - a line that a rename or a move carries over, its text unchanged but for the spaces around
 #     it, is not added; a move is read as the timed waits sensor reads one, by a line the diff
@@ -36,14 +36,14 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/bash.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/check-comment-width.sh [--root <dir>] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"

@@ -31,9 +31,9 @@ workflows use first-party actions by major version tag, with Dependabot configur
 A check over every uncommented `uses:` line that fails on the form the ADR excludes, and on a
 missing `github-actions` entry in `.github/dependabot.yml` where Dependabot is part of the
 decision. Either way the check also covers `docker://` images, which carry an explicit tag,
-and exempts local actions (`./…`). `scripts/host/github/sensor-action-refs.sh --require
-major-tag` or `--require sha` is that check; the project runs it with the flag in a check
-`scripts/host/github/check-action-refs.sh` that cites the ADR with a `Verifies:` marker. zizmor's
+and exempts local actions (`./…`). `nuc sense action-refs --require
+major-tag` or `--require sha` is that check; the project declares it with the flag as a `[[check]]`
+table of `nuc.toml`, under a comment that cites the ADR with a `Verifies:` marker. zizmor's
 `unpinned-uses` audit decides the SHA variant by default; since v1.20.0 it flags tag references
 to `actions/*` too, so the tag variant needs a zizmor configuration that allows them.
 

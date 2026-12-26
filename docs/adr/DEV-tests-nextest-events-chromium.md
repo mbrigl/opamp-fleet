@@ -1,6 +1,6 @@
 # DEV-tests-nextest-events-chromium: Tests run under one pinned cargo-nextest, timed waits need reasons, UI tests drive Chromium
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by DEV-tests-nextest-sensor-chromium
 - **Date:** 2026-12-11
 - **Deciders:** Markus Brigl
 - **Applies to:** the test runs of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the installs of cargo-nextest and Chromium in `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, the test commands of `README.md` (*Build, Test & Run*), `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh` with their runs in `scripts/check-all.sh` and `checks.yml`, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, every sleep and `Duration` literal a change adds to a Rust test under `crates/`, every test that runs the JavaScript of `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `[workspace.dependencies]` of `Cargo.toml` and in the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, and every document that says what the local gate needs installed

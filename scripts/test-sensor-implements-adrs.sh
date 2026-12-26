@@ -25,7 +25,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 SENSOR="$ROOT/scripts/sensor-implements-adrs.sh"
 # The identifiers of the fixtures are built here, so that the documentation check, which holds
 # every identifier against docs/adr/, does not read them as references, and a map script leaves
-# them as they are (scripts/test-normalize-remap.sh).
+# them as they are (.agents/skills/normalize/test-remap.sh).
 # id <n> — the identifier SEC-decision-<n>; file <n> — its file name.
 id() { printf '%s-decision-%s' SEC "$1"; }
 file() { printf '%s.md' "$(id "$1")"; }

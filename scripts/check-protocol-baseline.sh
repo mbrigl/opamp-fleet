@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The Protocol Baseline check (API-protocol-checked-by-two-oracles §4, specification G-13): the pinned upstream
+# The Protocol Baseline check (API-protocol-held-by-two-oracles §4, specification G-13): the pinned upstream
 # opamp-spec version all protocol code is written against must stay a deliberate choice, so the pin
 # is compared with upstream's newest release and a divergence is reported rather than discovered.
 #
@@ -20,8 +20,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/check-protocol-baseline.sh [--root <dir>] [conformance file]"
 # A conformance file named by a relative path is read from where the check was started, which
 # enter_root leaves.

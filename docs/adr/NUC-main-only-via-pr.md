@@ -82,6 +82,9 @@ through merged pull requests.
 8. **Hand-off.** The hand-off of a branch is a commit with an empty diff at its head.
    - Its trailers `Reviewed-tree:` and `Reviewed-base:` name the tree and the merge base the last
      review saw.
+   - Its one `Measures:` line must read
+     `- Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`. The
+     line may end in `tokens -` instead. Then `scripts/sensor-work-measures.sh` reads every field.
    - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
      base needs a review of the whole branch.
    - A fix made after the last review needs no further review in two cases. The hand-off must name
@@ -174,7 +177,8 @@ Five self-tests cite this ADR:
   it past `origin/main` (clause 4). It also refuses a merge on a `feat/` branch (clause 5);
 - `scripts/test-ready-for-main.sh` and `scripts/test-drop-merged-branch.sh`: no fixup reaches
   `main`, and the local `main` only takes up the remote's (clause 4). The readiness script also
-  refuses a branch that carries a merge (clause 5);
+  refuses a branch that carries a merge (clause 5). It refuses a branch whose head is no hand-off
+  commit, or whose hand-off breaks the form of its `Measures:` line (clause 8);
 - `scripts/host/github/test-sensor-repo-settings.sh`: the sensor reports each repository setting
   that differs (clause 7);
 - `scripts/test-check-fixups.sh`: a pull request into `main` carries no fixup commit (clause 4).

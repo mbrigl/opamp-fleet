@@ -66,7 +66,7 @@ commit message, echoed by a workflow step, pasted into an ADR) is caught by revi
 [secret scanning with push protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning),
 which is a repository setting (see [**Repository settings**](CONTRIBUTING.md#repository-settings))
 and does nothing until a maintainer enables it. No check in this repository looks for a secret: a
-regex scan in [`scripts/`](scripts/) would be false confidence rather than enforcement, and a
+regex scan written by hand would be false confidence rather than enforcement, and a
 scanning toolchain is a dependency a project adds through an ADR of its own once it has credentials
 the built-in patterns miss.
 

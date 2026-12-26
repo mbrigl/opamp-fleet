@@ -38,8 +38,11 @@ hooks and CI run them from one list, but for the scripts of clause 7.
    what it counts until a decision turns it into a check. Its self-test `test-sensor-<name>.sh`,
    in the same directory, must cite this ADR.
 5. **Three lists.** `scripts/check-all.sh`, the host's CI, and the required checks of
-   `CONTRIBUTING.md` must agree. The CI runs the checks through the runner, in the one job of
+   `CONTRIBUTING.md` must agree. The CI runs the runner's list in the one job of
    [NUC-host-is-an-adapter §4](NUC-host-is-an-adapter.md), and the required checks name that job.
+   The job runs it by `nuc gate --ci`, as the hooks run it by `nuc gate`, or by the runner.
+   `nuc gate --ci` runs each check as its script, but for the ports of clauses 3 and 8. Either way
+   the job runs every self-test the runner would run.
 6. **Local gate.** Where `nuc` is installed, the git hooks run the checks before a commit, a merge,
    and a push. Where it is not, the hooks run no check, and the CI job runs them on the pull request
    ([NUC-hooks-run-nuc §7](NUC-hooks-run-nuc.md)). The hooks' other refusals are
@@ -78,7 +81,7 @@ hooks and CI run them from one list, but for the scripts of clause 7.
 - the language and build of a project's own code, which its `toolchain` role ADR decides
   ([NUC-base-is-fixed §3](NUC-base-is-fixed.md));
 - which test cites a decision ([NUC-decisions-cite-tests](NUC-decisions-cite-tests.md));
-- whether the checks move to a binary in CI too.
+- a template release without the runner, whose list `nuc` would carry.
 
 ## Latitude
 
@@ -102,8 +105,9 @@ The catalogue has no entry for the binary, and choosing it needs an ADR that nar
 - **Hooks that run `scripts/check-all.sh`.** The first form of this ADR. The hooks and CI ran the
   same scripts. The shims of `nuc` run `nuc gate` since its release 0.3.0, so a template that kept
   the runner would need shims of its own.
-- **`nuc gate` in CI too.** One program would decide on both sides, and no second one would show
-  where a port errs. CI keeps the scripts, which need no release of `nuc` to change.
+- **The runner alone in CI.** The first form of clause 5. CI ran no port, so it showed where a port
+  of a sensor errs. The hooks and CI ran different programs, and a release of the template without
+  the runner could not follow, since its CI had nothing to call.
 - **Run the sensor of the repository settings in CI.** The workflow token reads the rules of a
   branch, but the security settings only with admin rights. CI would need a stored token, which
   [NUC-main-only-via-pr §3](NUC-main-only-via-pr.md) forbids, or would report half of them.
@@ -120,8 +124,9 @@ The catalogue has no entry for the binary, and choosing it needs an ADR that nar
 
 - Positive: every check runs on every host with bash and git, before a project picks a toolchain.
 - Positive: the hooks and CI run the same list, so a green push predicts a green pull request.
-- Negative: a port of `nuc` may decide otherwise than its script. `nuc-tools` compares the two, and
-  CI runs the script, so a difference shows on the pull request at the latest.
+- Negative: a port of `nuc` may decide otherwise than its script, and CI runs the same port as the
+  hooks. `nuc-tools` compares the two on pinned trees. Outside clause 3, a check runs as its
+  script unless `nuc.toml` turns on its rules.
 - Positive: each script carries a self-test, so a change to a check shows what it changes.
 - Negative: a contributor on macOS installs a current bash, or works in the Dev Container.
 - Negative: the scripts of clause 7 run only when a human remembers them, such as the sensors of
@@ -131,7 +136,7 @@ The catalogue has no entry for the binary, and choosing it needs an ADR that nar
 - Negative: a pull request that changes no script, skill, or hook runs a self-test by its
   `# Inputs:` line, which no check holds. One that names too little lets a red self-test show
   first on `main`, and so does a fixture that only the self-test repeating the others breaks.
-- Follow-ups: whether the checks move to a binary in CI too.
+- Follow-ups: a template release without the runner, once `nuc` carries its list.
 
 ## Enforcement
 
@@ -144,8 +149,8 @@ The catalogue has no entry for the binary, and choosing it needs an ADR that nar
   that sources the floor to stop below it with its name.
 - `scripts/test-check-all.sh` holds `--changed` and a pull request's self-tests, and
   `scripts/test-git-hooks.sh` every refusal of the hooks (clause 6). The tests of `nuc-tools` hold
-  what `nuc gate` runs as a port, and which self-test it skips (clauses 3 and 6). The enforcement of
-  NUC-hooks-run-nuc holds the hooks to their shims (clause 3).
+  what `nuc gate` runs as a port, and which self-test it skips (clauses 3, 5, and 6). The
+  enforcement of NUC-hooks-run-nuc holds the hooks to their shims (clause 3).
 - `scripts/check-traceability.sh` fails on a sensor, the adapter's included, without its
   self-test, or a self-test that does not cite this ADR (clause 4). It names this ADR's
   identifier, which no normalization moves.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Lints and tests the Client on the platform it runs on: the 'client-windows' and 'client-macos'
-# jobs of .github/workflows/checks.yml run it on Windows and macOS. The Client carries
+# jobs of .github/workflows/ci.yml run it on Windows and macOS. The Client carries
 # platform-specific service paths, the Windows SCM shim and launchd's semantics, that a lint on
 # Linux never compiles (CLT-installed-service-and-layout).
 #
@@ -47,10 +47,17 @@
 # Exit code 0 when everything passes; the first failing command ends the run.
 # It exits 2 on an argument it does not read or a root that is no directory.
 
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
+
 set -euo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/build.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-client-platform.sh [--root <dir>] [--list]"

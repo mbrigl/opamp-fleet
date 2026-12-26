@@ -33,7 +33,7 @@
 # a missing final newline included; a file with a NUL byte, which grep -I takes for binary, is
 # skipped, and so is the map file itself, so that a map shipped in the tree applies as it stands.
 # A file the hooks' blob list pins is skipped as well: it is another repository's file, held by its
-# blob, and its references stay as that repository wrote them (scripts/lib/pin.sh).
+# blob, and its references stay as that repository wrote them (.agents/lib/pin.sh).
 #
 # Pure bash, git, and awk. Usage, anywhere in the repository:
 #     .agents/skills/normalize/remap.sh [--check] <map file>
@@ -49,10 +49,10 @@
 # on stderr, also when exit 1 reports a move.
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/bash.sh"
-# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/pin.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/pin.sh"
+# shellcheck source-path=SCRIPTDIR source=../../lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../../lib/pin.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/pin.sh"
 
 # The script may rewrite its own text, so bash reads all of it before running any: one block.
 {

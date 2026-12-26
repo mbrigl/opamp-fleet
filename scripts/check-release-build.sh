@@ -6,9 +6,9 @@
 # a release would build; the release itself builds in .github/workflows/release.yml. It builds with
 # the post-quantum feature, as the release does (SEC-post-quantum-hybrid §29); the default build is
 # scripts/check-rust.sh's.
-# scripts/check-all.sh runs it for each of them on the local platform.
+# nuc gate runs it for each of them on the local platform.
 #
-# With --changed, which scripts/check-all.sh passes in its own changed mode, it builds the program
+# With --changed, which nuc.toml passes, so nuc gate always does, it builds the program
 # only when the program's crate changed, or a workspace crate the program depends on by a normal or
 # build dependency, transitively, read from 'cargo tree'; a development dependency never enters a
 # release build. A crate is changed as scripts/check-rust.sh reads it, through scripts/lib/scope.sh:
@@ -16,9 +16,9 @@
 # included, or a file one of its sources compiles in. A change to the root Cargo.toml, Cargo.lock,
 # rust-toolchain.toml, a file under .cargo/, this script or a library it sources builds it, as does
 # a run on main or without a merge base. The first line says whether it builds, and why; a skip
-# says that CI builds it (DEV-local-pq-tests-what-differs §8, §9). The 'release-build' job runs
-# it without --changed, so CI builds every program on every pull request. The changed mode needs
-# bash 4, which only the local gate runs it under.
+# says that CI builds it (DEV-local-gate-scopes-affected-crates §8, §9). The 'release-build' job
+# runs it without --changed, so CI builds every program on every pull request. The changed mode
+# needs bash 4, which only the local gate runs it under.
 #
 # Needs the Rust toolchain of rust-toolchain.toml.
 #
@@ -27,10 +27,17 @@
 #         fleet-agent|fleet-server|fleet-server-ha
 # Exit code 0 when the build succeeds, 2 on a wrong argument or a root that is no directory.
 
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
+
 set -euo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/build.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/build.sh"
 usage="scripts/check-release-build.sh [--root <dir>] [--changed] fleet-agent|fleet-server|fleet-server-ha"

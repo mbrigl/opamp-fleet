@@ -1,7 +1,7 @@
 # Interop against opamp-go
 
 This directory holds the Go side of the conformance check of
-[API-protocol-checked-by-two-oracles](../docs/adr/API-protocol-checked-by-two-oracles.md): a small
+[API-protocol-held-by-two-oracles](../docs/adr/API-protocol-held-by-two-oracles.md): a small
 program that puts
 [`opamp-go`](https://github.com/open-telemetry/opamp-go), the OpAMP reference implementation, at the
 far end of a connection with this project's Server or Client. It decides nothing. It reports what
@@ -72,7 +72,7 @@ Triage a failure before calling it a defect. It is one of three things:
 
 The same job runs a second oracle, the released `otelcol-contrib` with its `opampextension`,
 against the Supervisor Endpoint
-([API-protocol-checked-by-two-oracles §9](../docs/adr/API-protocol-checked-by-two-oracles.md)).
+([API-protocol-held-by-two-oracles §9](../docs/adr/API-protocol-held-by-two-oracles.md)).
 It needs no Go: `scripts/lib/otelcol.sh` pins the archive, and
 [`crates/fleet-agent/tests/interop_collector.rs`](../crates/fleet-agent/tests/interop_collector.rs)
 holds the scenario.

@@ -7,7 +7,7 @@
 # stages a change, runs the check, and asserts the exit code and, for a failing case, the line it
 # names. A change left unstaged is not read.
 #
-# Inputs: scripts/check-staged.sh scripts/check-comment-width.sh scripts/check-manual.sh scripts/lib/
+# Inputs: scripts/check-staged.sh scripts/check-comment-width.sh scripts/check-manual.sh scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-check-staged.sh
@@ -29,6 +29,8 @@ repo() {
   cp "$ROOT/scripts/check-staged.sh" "$ROOT/scripts/check-comment-width.sh" \
     "$ROOT/scripts/check-manual.sh" "$d/scripts/"
   cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
+  mkdir -p "$d/.agents/lib"
+  cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
   printf '%s\n' 'const ROLES: &[(&str, &[(&str, Role)])] = &[' '    (' '        "fleet-core",' \
     '        &[' '            ("", Root),' '            ("stores", Core),' '        ],' '    ),' \
     '];' > "$d/crates/fleet-core/tests/dependency_direction.rs"

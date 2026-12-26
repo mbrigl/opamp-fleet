@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
+# Self-test of scripts/check-release-build.sh and its changed mode.
+# Verifies: DEV-local-gate-scopes-affected-crates
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of eleven crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
@@ -10,10 +11,11 @@
 # other, when asked with them. So a skip for a change in a development dependency rests on what the
 # check asks Cargo for. A case changes paths on a branch, runs the check for one program, and asserts
 # whether the stub received the release build and the first line the check printed. Nothing is
-# built. Cases also hold that the check runner passes --changed to the check only in its own
-# changed mode, and that the `ci.yml` workflow runs the check without it.
+# built. Cases also hold that nuc.toml declares the check with --changed, that the
+# `ci.yml` workflow runs it without, and that it skips where the checks job sets
+# FLEET_GATE_SKIPS_PRODUCT.
 #
-# Inputs: scripts/check-release-build.sh scripts/lib/ scripts/check-all.sh .github/workflows/ci.yml
+# Inputs: scripts/check-release-build.sh scripts/lib/ .agents/lib/ nuc.toml .github/workflows/ci.yml
 #
 # Usage:
 #     scripts/test-check-release-build.sh
@@ -24,7 +26,7 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 # The copies here run outside any run of the gate, so none waits for its builds.
-unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
+unset NUC_GATE_LOCK_HOLDER
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
 g() {
@@ -36,10 +38,11 @@ g() {
 GRAPH_QUERY="tree --workspace --locked -e normal,build --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
 
 repo="$work/repo"
-mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
+mkdir -p "$repo/scripts/lib" "$repo/.agents/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" \
-  "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
+cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" \
+  "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -136,7 +139,7 @@ builds "without --changed" fleet-agent
 check "without --changed, the graph is not read" test "$(grep -c -- '--depth 1' <<< "$CALLS")" -eq 0
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml \
-  scripts/check-release-build.sh scripts/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh \
+  scripts/check-release-build.sh .agents/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh \
   scripts/lib/build.sh; do
   branch "$path"
   release --changed fleet-server
@@ -241,38 +244,21 @@ check "--changed with another package exits 2" test "$RC" -eq 2
 
 # --- the callers -----------------------------------------------------------------------------
 
-# The ci.yml workflow runs the check without --changed, so CI builds every program.
+# The release-build job of ci.yml runs the check without --changed, so CI builds every program,
+# and nuc.toml declares it with --changed, so every run of nuc gate is scoped
+# (DEV-local-gate-scopes-affected-crates §1).
 wf="$ROOT/.github/workflows/ci.yml"
-check "ci.yml runs the release builds by their lines of the runner, and passes no argument" \
-  grep -qE 'run:[[:space:]]+bash scripts/check-all\.sh --only "\$\{\{ matrix\.check \}\}"[[:space:]]*$' "$wf"
+check "ci.yml runs the release builds by the crate of each entry, and passes no other argument" \
+  grep -qE 'run:[[:space:]]+bash scripts/check-release-build\.sh "\$\{\{ matrix\.crate \}\}"[[:space:]]*$' "$wf"
+declare -A label=([fleet-agent]="Release build of the Client" [fleet-server]="Release build of the Server"
+  [fleet-server-ha]="Release build of the HA Server")
 for program in fleet-agent fleet-server fleet-server-ha; do
-  label="$(sed -n "s/^run \"\([^\"]*\)\" scripts\/check-release-build\.sh --changed $program\$/\1/p" "$ROOT/scripts/check-all.sh")"
-  check "ci.yml builds $program" grep -qF -- "check: $label, " "$wf"
+  check "ci.yml builds $program" grep -qE -- "crate: ${program}[ ,}]" "$wf"
+  check "nuc.toml declares the build of $program with --changed" \
+    declared "${label[$program]}" bash scripts/check-release-build.sh --changed "$program"
 done
-
-# The check runner passes --changed to the check in its own changed mode, and only then: a copy of
-# the runner whose scripts are stubs that print their arguments.
-runner="$work/runner"
-mkdir -p "$runner/scripts/lib"
-cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
-cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$ROOT/scripts/lib/host.sh" "$runner/scripts/lib/"
-while IFS= read -r line; do
-  [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
-  printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
-done < "$ROOT/scripts/check-all.sh"
-git -C "$runner" init -q -b main
-g "$runner" add -A
-g "$runner" commit -q -m init
-g "$runner" switch -q -c feature
-out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" --changed 2>&1)"
-for program in fleet-agent fleet-server fleet-server-ha; do
-  check "the runner in changed mode passes --changed for $program" \
-    grep -qE "RAN scripts/check-release-build\.sh --changed $program\$" <<< "$out"
-done
-out="$(env -u CI CHECK_ALL_LOCK="$work/lock" bash "$runner/scripts/check-all.sh" 2>&1)"
-for program in fleet-agent fleet-server fleet-server-ha; do
-  check "the runner without --changed builds $program without it" \
-    grep -qE "RAN scripts/check-release-build\.sh $program\$" <<< "$out"
-done
+out="$(FLEET_GATE_SKIPS_PRODUCT=1 PATH=/nonexistent "$BASH" "$ROOT/scripts/check-release-build.sh" fleet-agent 2>&1)"
+check "the check skips where the checks job runs the gate, before anything else" \
+  test "$out" = "skipped — a job of its own runs it in CI"
 
 summary "Release build check self-test"

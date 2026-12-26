@@ -11,9 +11,9 @@
 # file and line; one of 100 columns, one that cannot break, a line of code, and a wide comment that
 # stood before, a rename or a move carries over, or an edit in place keeps, pass. So does
 # a git hook. Last, base and head the same commit, an
-# argument the check does not read, and the lines of scripts/check-all.sh that run it.
+# argument the check does not read, and the tables of nuc.toml that declare it.
 #
-# Inputs: scripts/check-comment-width.sh scripts/lib/ scripts/check-all.sh
+# Inputs: scripts/check-comment-width.sh scripts/lib/ nuc.toml
 #
 # Usage:
 #     scripts/test-check-comment-width.sh
@@ -113,7 +113,7 @@ mkdir -p "$d/crates/x/src" "$d/scripts"
   echo "/// [a link whose text has spaces]($(unbroken 110 "https://example.invalid")),"
 } > "$d/crates/x/src/lib.rs"
 {
-  wide 150 "# Inputs: scripts/a.sh scripts/lib/ scripts/check-all.sh"
+  wide 150 "# Inputs: scripts/a.sh scripts/lib/ nuc.toml"
   wide 130 "# shellcheck disable=SC2016 # the backticks are the comment's own, not a command"
 } > "$d/scripts/a.sh"
 commit "$d" "lines that cannot break"
@@ -187,12 +187,10 @@ d="$(repo extra-argument)"
 out="$(bash "$CHECK" --root "$d" base HEAD extra 2>&1)"; rc=$?
 check "an argument the check does not read exits 2" test "$rc" -eq 2
 
-# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
-check "check-all.sh runs the check, with the base CI hands it" \
-  grep -qxF -- 'run "Comment width" scripts/check-comment-width.sh "${range_base[@]}"' "$ROOT/scripts/check-all.sh"
-check "check-all.sh runs the self-test" \
-  grep -qx -- 'run "Comment width self-test" scripts/test-check-comment-width.sh' \
-  "$ROOT/scripts/check-all.sh"
+check "nuc.toml declares the check, which reads its default base" \
+  declared "Comment width" bash scripts/check-comment-width.sh
+check "nuc.toml declares the self-test" \
+  declared "Comment width self-test" bash scripts/test-check-comment-width.sh
 
 # --- summary ---------------------------------------------------------------------------------
 

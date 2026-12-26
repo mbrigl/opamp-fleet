@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-20, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-26, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date, leaves out those a closed spec covers, and says when
 > the next is due
@@ -639,7 +639,10 @@ role nowhere and the test does not exempt it.
   line and the port `CheckpointSource`; `domain::audit::check` the check of a record against its
   checkpoints, `Check`, with the port `CheckpointKey` its signatures are checked through.
   `audit_log` is the writer that runs them: its thread, its channel and the signing thread, deciding
-  none of the rules itself. An act a restore repeats by its entry — a
+  none of the rules itself. Its close ends the signing and waits for the signing thread within the
+  close's timeout, so no thread is still in the token's module as the process exits. `program`
+  ends the record through one function, `close_record`, at the shutdown and at a start that fails
+  after the record began. An act a restore repeats by its entry — a
   revocation, a Gateway mark, a floor set, a rejection, the window closed — holds a place in the
   writer's channel first, an `domain::audit::Permit`, and writes the entry into it once it has run.
   On PostgreSQL `stores::postgres::audit::PgAuditStore` keeps one chain per lease; the lease's take
@@ -671,7 +674,9 @@ role nowhere and the test does not exempt it.
   unique index and the compare-and-set of the head row of migration 17. `domain::audit::Check`,
   with the check of a signature by the audit key in `stores::checkpoint::AuditKey`, the adapter of
   `CheckpointKey`, is what `server audit-verify --audit-key` runs over either store
-  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)).
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). On the filesystem store,
+  `stores::fs::audit::verify_in` takes no lock and reads a record that breaks once more before it
+  reports the break, since a running Server may be writing its last line or deleting old files.
 - **Server ports beyond storage** — `trust::signing` owns `CertificateSigner`, which the local CA in
   `ca` implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and
   the `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of
@@ -713,7 +718,7 @@ role nowhere and the test does not exempt it.
   the Operator plane's own origin. Its JavaScript is tested in headless Chromium against the real
   Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the helper
   `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
-  [DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md). A new test of
+  [DEV-tests-nextest-sensor-chromium](adr/DEV-tests-nextest-sensor-chromium.md). A new test of
   the UI copies `ui_agents.rs`. The unit tests of `operator_plane::api::ui_contrast` read the
   colours of `ui.css`, light and dark, and compute the contrast of each text, and of the focus
   ring, on the surface it is drawn on.
@@ -906,7 +911,9 @@ role nowhere and the test does not exempt it.
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
   it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
-  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it
+  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes
+  no lock, so a walk that breaks or misses a listed file reads the record once more, as
+  `server audit-verify` does
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `packages::update` is the Client updating itself

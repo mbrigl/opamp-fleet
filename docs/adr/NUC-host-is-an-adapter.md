@@ -38,14 +38,16 @@ adapter, which a project on another host deletes.
 3. **Discovery.** `scripts/check-all.sh` runs each self-test and check of every subdirectory of
    `scripts/host/`, and each sensor there whose header does not say it runs on instruction. It
    names no host.
-4. **One CI job.** The host's CI runs the template's checks in one job that calls
-   `scripts/check-all.sh` with the range of the pull request. A project sets its toolchain up as
-   steps of that job, or makes the job a matrix. The required checks name that job, or its
-   matrix entries.
+4. **One CI job.** The host's CI runs the list of `scripts/check-all.sh` in one job, with the range
+   of the pull request, by `nuc gate --ci` or by the runner itself. A project sets its toolchain
+   up as steps of that job, or makes the job a matrix. The required checks name that job, or its
+   matrix entries. The step that runs the list has no `if:`, `continue-on-error:`, `shell:`, or
+   `working-directory:` of its own, and its job has no `if:`, `continue-on-error:`, or `needs:`. A
+   gate that is skipped, or that fails and still passes, decides nothing.
 5. **Boundary.** A core script must not call the host's CLI or name the adapter's directory. The
    boundary check holds this under its own key.
 6. **Another host.** A project on another host deletes the GitHub adapter. It writes one CI file
-   that installs `nuc` and calls `scripts/check-all.sh`, and protects `main` with its host's
+   that installs `nuc` and holds the job of clause 4, and protects `main` with its host's
    setting. It needs no ADR of its own for that.
 
 **Out of scope:**
@@ -100,4 +102,4 @@ clause 4. `scripts/test-template-setup.sh` runs the core green without the adapt
 
 - that a script belongs to the adapter when it serves the host though it names neither `gh` nor
   `.github/` (clause 2);
-- whether the CI job builds, tests, or lints by its own commands beside the runner (clause 4).
+- whether the CI job builds, tests, or lints by its own commands beside the list (clause 4).

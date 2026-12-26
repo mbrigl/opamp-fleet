@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The scope of a local run of the Cargo checks (DEV-local-pq-tests-what-differs): the paths a
+# The scope of a local run of the Cargo checks (DEV-local-gate-scopes-affected-crates): the paths a
 # branch changed, the whole-workspace inputs among them, the workspace's members and their graph
 # as Cargo resolves it, and the crates the changed paths change. Sourced by scripts/check-rust.sh
 # and scripts/check-release-build.sh, after scripts/lib/git.sh; needs bash 4. The caller decides
@@ -7,11 +7,12 @@
 # program links.
 
 # scope_own_inputs <script> — prints the script, as a path from the root, and each library under
-# scripts/lib/ it sources, read from the shellcheck directive above each 'source'. A change to one
-# of them makes a run whole.
+# scripts/lib/ or .agents/lib/ it sources, read from the shellcheck directive above each 'source'.
+# A change to one of them makes a run whole.
 scope_own_inputs() {
   echo "scripts/$(basename "$1")"
-  sed -n 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' "$1"
+  sed -n -e 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' \
+    -e 's|^[[:space:]]*# shellcheck .*source=\.\./\(\.agents/lib/[A-Za-z0-9_.-]*\).*|\1|p' "$1"
 }
 
 # scope_members — sets MEMBERS to the workspace's member directories, as the root Cargo.toml
@@ -41,7 +42,7 @@ scope_paths() {
     WHOLE="no merge base with origin/main or main"
     return 0
   fi
-  # NUL-separated, as scripts/check-all.sh reads them: on lines, git quotes a special character.
+  # NUL-separated: on lines, git quotes a special character.
   mapfile -d '' -t CHANGED < <(git diff -z --name-only --no-renames "$base" --
     git ls-files -z --others --exclude-standard)
   for path in ${CHANGED[@]+"${CHANGED[@]}"}; do
@@ -85,7 +86,7 @@ scope_graph() {
 # program and returns 0, or why it skips it and returns 1. It builds on a whole run, or when the
 # program's crate or a workspace crate it depends on by a normal or build dependency,
 # transitively, is changed; a development dependency never enters a release build
-# (DEV-local-pq-tests-what-differs §8, §9).
+# (DEV-local-gate-scopes-affected-crates §8, §9).
 scope_release() {
   local program="$2" crate dep member grown hit=""
   local -a own_inputs

@@ -2,7 +2,7 @@
 #
 # Sensor: timed waits added to the Rust tests without a reason (NUC-checks-are-bash §4, the sensors
 # the template ships; docs/CONVENTIONS.md, "A test waits for its event, never for a time"), and
-# with '--require' the check that a sleep carries its reason (DEV-tests-nextest-events-chromium).
+# with '--require' the check that a sleep carries its reason (DEV-tests-nextest-sensor-chromium).
 #
 # Lists, between a base and a head, each added line of a Rust test that waits for a time rather
 # than for its event: a 'thread::sleep(', 'time::sleep(' or 'sleep_until(', and a Duration literal
@@ -10,9 +10,9 @@
 # assertion, which compares a time and waits for none, and no call of the waiter, 'wait_until(' or
 # 'wait_until_within(' of crates/fleet-agent/tests/common/mod.rs. Without '--require' it reports
 # and never fails. With '--require' it fails on a sleep it lists, and a Duration literal it lists
-# stays a report: a literal is often a value and no wait (DEV-tests-nextest-events-chromium). The
+# stays a report: a literal is often a value and no wait (DEV-tests-nextest-sensor-chromium). The
 # section stood in the template's scripts/sensor-tests-kept.sh until the design revision of
-# 2026-11-19 moved it here, so that the template's file is the template's again.
+# 2026-11-19 moved it here, so that the template's file was the template's again.
 #
 # A test is a Rust file under 'crates/*/tests/', a file under 'crates/*/src/' whose path below
 # 'src/' is a test path as the tests-kept sensor reads one, a segment or the basename that
@@ -40,14 +40,14 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/bash.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/sensor-timed-waits.sh [--root <dir>] [--require] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
@@ -63,7 +63,7 @@ if [[ "$(git rev-parse "$base^{commit}")" == "$(git rev-parse "$head^{commit}")"
 fi
 
 # is_test_path <path> — a segment or the basename contains 'test' or 'spec', in any case, as
-# scripts/sensor-tests-kept.sh reads a test path.
+# the template's scripts/sensor-tests-kept.sh read a test path.
 is_test_path() { [[ "${1,,}" =~ (^|/)[^/]*(test|spec)[^/]*(/|$) ]]; }
 
 # timed_candidates prints, for a file as head has it, each line of its test code that would be
@@ -220,7 +220,7 @@ done
 echo "Timed waits sensor ($short_base..$short_head): ${#timed[@]} timed wait(s) added to the tests — each waits for its event instead, or carries its reason on the line as '// timed: <why>' (docs/CONVENTIONS.md, \"A test waits for its event, never for a time\"):"
 printf '  - %s\n' "${listed_lines[@]}"
 if ((require && sleeps > 0)); then
-  echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-tests-nextest-events-chromium)."
+  echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-tests-nextest-sensor-chromium)."
   exit 1
 fi
 if ((require)); then

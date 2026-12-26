@@ -3,7 +3,7 @@
 # Self-test of scripts/sensor-timed-waits.sh.
 #
 # Verifies: NUC-checks-are-bash
-# Verifies: DEV-tests-nextest-events-chromium
+# Verifies: DEV-tests-nextest-sensor-chromium
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
 # applies a change as a later commit, runs the sensor against the pair, and asserts the exit code
@@ -14,9 +14,9 @@
 # that sensor. A move git sees as no rename carries its waits unread; a wait whose text changed is
 # read. Then the cases of '--require': a sleep without its reason fails and is named, a
 # Duration literal is listed and passes, and what no change adds passes. Last, base and head the
-# same commit, and the two lines of scripts/check-all.sh that run the sensor with '--require'.
+# same commit, and the two tables of nuc.toml that declare the sensor with '--require'.
 #
-# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ scripts/check-all.sh
+# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ nuc.toml
 #
 # Usage:
 #     scripts/test-sensor-timed-waits.sh
@@ -359,7 +359,7 @@ commit "$d" "many sleeps"
 expect 0 "2500 sleeps, a list larger than an environment variable holds, are each listed" "$d" \
   "2500 timed wait(s)"
 
-# --- the cases of --require (DEV-tests-nextest-events-chromium)
+# --- the cases of --require (DEV-tests-nextest-sensor-chromium)
 # ------------------------------------
 
 d="$(repo require-sleep)"
@@ -432,13 +432,10 @@ expect 0 "--require: base and head the same commit" "$d" "base and head are the 
 flag=()
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
 
-# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
-check "check-all.sh runs the sensor with --require, and against the base CI hands it" \
-  grep -qxF -- 'run "Timed waits check" scripts/sensor-timed-waits.sh --require "${range_base[@]}"' \
-  "$ROOT/scripts/check-all.sh"
-check "check-all.sh runs the self-test" \
-  grep -qx -- 'run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh' \
-  "$ROOT/scripts/check-all.sh"
+check "nuc.toml declares the sensor with --require, which reads its default base" \
+  declared "Timed waits check" bash scripts/sensor-timed-waits.sh --require
+check "nuc.toml declares the self-test" \
+  declared "Timed waits sensor self-test" bash scripts/test-sensor-timed-waits.sh
 
 # --- summary ---------------------------------------------------------------------------------
 

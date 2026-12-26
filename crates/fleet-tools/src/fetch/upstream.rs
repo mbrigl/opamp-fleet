@@ -10,7 +10,7 @@
 //! file into its targets by its path. That is why this module names nothing of `crate::` and uses
 //! only `std`, `serde_json` and `fleet_core`, which the fuzz crate depends on too. The fuzz
 //! crate's build enforces it: `scripts/check-rust.sh` checks `fuzz/Cargo.toml` on every
-//! `scripts/check-all.sh` run, and `scripts/check-fuzz.sh` builds each target in
+//! run of `nuc gate`, and `scripts/check-fuzz.sh` builds each target in
 //! `.github/workflows/fuzz.yml`. A path of `crate::` resolves in neither.
 
 use std::path::Path;

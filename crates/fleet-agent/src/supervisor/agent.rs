@@ -1751,7 +1751,7 @@ mod tests {
     /// `EXECUTING` once handed over, `COMPLETED` once, or `FAILED` with the reason. A repeat of the
     /// identifier it handled last restarts nothing and is answered with its status; a restart
     /// without an identifier restarts each time. The self-Agent declares and reports nothing.
-    /// Verifies: API-protocol-checked-by-two-oracles
+    /// Verifies: API-protocol-held-by-two-oracles
     #[test]
     fn a_restart_is_reported_executing_then_completed_and_a_repeat_restarts_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");

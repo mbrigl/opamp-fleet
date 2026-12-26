@@ -1,4 +1,4 @@
-//! Interoperability against `opamp-go`, the OpAMP reference implementation (API-protocol-checked-by-two-oracles).
+//! Interoperability against `opamp-go`, the OpAMP reference implementation (API-protocol-held-by-two-oracles).
 //!
 //! The Client and the Server of this project are written from the same reading of the
 //! specification, so a misread MUST is symmetric and the rest of the suite cannot see it. Here
@@ -440,7 +440,7 @@ async fn go_client_takes_an_assigned_identity(scheme: &str) {
     );
 }
 
-// Verifies: API-protocol-checked-by-two-oracles
+// Verifies: API-protocol-held-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_server_over_websocket() {
@@ -448,7 +448,7 @@ async fn opamp_go_client_against_our_server_over_websocket() {
     go_client_takes_an_assigned_identity("ws").await;
 }
 
-// Verifies: API-protocol-checked-by-two-oracles
+// Verifies: API-protocol-held-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_server_over_plain_http() {
@@ -667,14 +667,14 @@ fn our_client_against_go_server(scheme: &str) {
     });
 }
 
-// Verifies: API-protocol-checked-by-two-oracles
+// Verifies: API-protocol-held-by-two-oracles
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_over_websocket() {
     our_client_against_go_server("ws");
 }
 
-// Verifies: API-protocol-checked-by-two-oracles
+// Verifies: API-protocol-held-by-two-oracles
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_over_plain_http() {
@@ -769,7 +769,7 @@ fn our_client_reports_a_restart_to_go_server(scheme: &str) {
     );
 }
 
-// Verifies: API-protocol-checked-by-two-oracles
+// Verifies: API-protocol-held-by-two-oracles
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_reports_a_restart_to_opamp_go_server() {
@@ -1050,7 +1050,7 @@ fn our_client_against_go_tls_server(scheme: &str) {
     );
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
+// Verifies: API-protocol-held-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_tls_and_admission() {
@@ -1138,7 +1138,7 @@ async fn go_client_against_both_chains(scheme: &str) {
     .await;
 }
 
-// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-held-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_server_serving_both_chains() {
@@ -1146,7 +1146,7 @@ async fn opamp_go_client_against_our_server_serving_both_chains() {
     go_client_against_both_chains("https").await;
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
+// Verifies: API-protocol-held-by-two-oracles, SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_requiring_a_client_certificate() {
@@ -1183,7 +1183,7 @@ async fn go_client_over_classical_groups(scheme: &str) {
     .await;
 }
 
-// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-held-by-two-oracles
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_over_classical_groups_against_our_tls_server() {
@@ -1223,7 +1223,7 @@ fn our_client_over_classical_groups(scheme: &str) {
     drop(client);
 }
 
-// Verifies: SEC-post-quantum-hybrid, API-protocol-checked-by-two-oracles
+// Verifies: SEC-post-quantum-hybrid, API-protocol-held-by-two-oracles
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_over_classical_groups() {

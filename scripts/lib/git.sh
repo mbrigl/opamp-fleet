@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# What the checks and sensors ask git the same way. Sourced by scripts/check-all.sh and by the
+# What the checks and sensors ask git the same way. Sourced by the checks and
 # sensors that compare a change with main.
 
 # main_merge_base <head> — the merge base of head with origin/main, else with main, in the

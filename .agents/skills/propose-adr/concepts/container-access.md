@@ -44,7 +44,7 @@ file that starts one container.
 
 ## Sensors
 
-`scripts/check-devcontainer.sh`, which ships with the template.
+The rules `devcontainer/` of the list `nuc` carries, which the template turns on in `nuc.toml`.
 
 ## Alternatives
 
