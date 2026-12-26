@@ -36,7 +36,12 @@ We will keep the procedures of the rule file as Agent Skills, each carrying a ho
 2. **Setup.** While `TEMPLATE-SETUP.md` exists, its walk is the skill `setup-project`. The change
    that deletes the file must delete the skill too.
 3. **Content.** A skill carries the steps of one procedure. It must cite the `AGENTS.md` section,
-   ADR, or setup step that requires the procedure. It must not state a rule.
+   ADR, or setup step that requires the procedure. It must not state a rule. It must read a sensor
+   from its line in `nuc gate --verbose`, unless it:
+   - passes the sensor another option;
+   - runs it on instruction;
+   - reads its report apart from the gate's;
+   - reads it in a loop where a run of the gate costs many times the sensor's.
 4. **Naming.** The rule file and the templates must name the skill instead of its steps.
 5. **Files.** A skill may carry reference files that its procedure reads. It may carry a script
    for a step whose outcome depends on the order of its commands. These files must not hold a
@@ -126,7 +131,8 @@ These rules of `nuc` hold the clauses:
 
 **Not mechanically decidable:** the review holds four judgements:
 
-- whether a skill or its files state a rule (clauses 3 and 5);
+- whether a skill or its files state a rule, and whether a skill reads a sensor from its line in
+  `nuc gate --verbose` (clauses 3 and 5);
 - whether the rule file and the templates name the skill instead of its steps (clause 4);
 - whether a self-test runs each script of a skill (clause 5);
 - whether a pointer directory other than `.claude/skills/` is complete (clause 6).

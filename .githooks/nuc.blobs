@@ -2,12 +2,12 @@
 # nuc: the release of hivevm/nuc-tools the hooks come from, the blob of each hook as that release's
 # shims/ holds it, and each hook/ rule of that release, which nuc.toml turns on. A newer release
 # replaces the hooks and this list in one change.
-release v0.13.0
-1b176c1de6f1339b876085bcb1b632d06506cf04 merge-adr-index
-4f9beae1db2e40151879e8778f04ea4ad2509622 pre-commit
-01b4e8cf79f54e30d708cf2556f17e8b3bfacc3b pre-merge-commit
-dbb36e676cf78bccb12eb5e94ecb67aa6d516c09 pre-push
-4555ddccb7b113b3ad6afbf5f33fb4db463c00d7 reference-transaction
+release v0.15.0
+6fbcbd5c67bac0514f449fc4df32322f18dfe890 merge-adr-index
+552538025282603a8adbc21534708146ba82154e pre-commit
+46a09109290ddfbd9f911df9f32e7ebf631eaebd pre-merge-commit
+d7f3fc08ee3bd6b1db17dc4e40ea0ff5cc893999 pre-push
+50235709125deeb80d2352c2cd714392931d05c6 reference-transaction
 rule hook/commit-docs
 rule hook/commit-on-main
 rule hook/concluded-merge-on-feat

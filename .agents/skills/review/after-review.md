@@ -25,9 +25,7 @@ How a fix is committed depends on the branch:
   - The command needs no editor, so a harness that refuses an interactive flag runs it too. Git
     accepts `--autosquash` without `-i` from 2.44 on.
   - Before git 2.44, `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>` folds the same
-    without an editor.
-  - Afterwards `git log --oneline -E --grep='^(fixup|amend)! ' <base>..` prints nothing. A fixup
-    it prints was not folded: fold it with the form for git before 2.44.
+    without an editor. A fixup still left is refused by `nuc branch ready`, and this form folds it.
   - A fix that changes what the target's message says is an `amend!` commit, whose message
     replaces the target's on the autosquash. Write `amend! <the target's subject>` and the
     corrected message to a file under `.scratch/`, then run

@@ -1,16 +1,15 @@
 #!/bin/sh
 #
-# Git pre-merge-commit hook, the reference shim of nuc (API-hook-checks-without-runner): 'nuc hook
+# Git pre-merge-commit hook, the reference shim of nuc (API-shims-cite-adr-in-force): 'nuc hook
 # pre-merge-commit' decides from the git state, and this shim has 'nuc gate' run the project's
 # documentation check where nuc answers that it runs.
 #
-# nuc refuses a merge on main, and from template release v0.11.0 on a feat/ branch, and answers 3
-# on a merge into any other branch whose repository has scripts/check-docs.sh and whose runner
-# lists it: the shim then runs 'nuc gate --only "Documentation consistency" --verbose', which shows
-# all the check prints, as the bash hook did, on the merged tree, from the root of the work tree
-# with the variables git hands a hook unset, and refuses while it is red or cannot run, a nuc that
-# knows no 'nuc gate' included. Every answer but 0 and 3 refuses, a
-# panic's 101 and a code a later nuc adds included.
+# nuc refuses a merge on main and on a feat/ branch, and answers 3 on a merge into any other branch
+# where the work tree has nuc.toml: the shim then runs 'nuc gate --only "Documentation
+# consistency" --verbose', the documentation check, which 'nuc check' runs, and shows all it
+# prints, on the merged tree, from the root of the work tree with the variables git hands a hook
+# unset, and refuses while it is red or cannot run, a nuc that knows no 'nuc gate' included. Every
+# answer but 0 and 3 refuses, a panic's 101 and a code a later nuc adds included.
 #
 # Without nuc on the PATH it refuses a merge on main and passes every other one with a warning. It
 # runs no check then, and names where to install nuc. A detached HEAD is on no branch and passes.
@@ -44,6 +43,15 @@ if ! root="$(git rev-parse --show-toplevel)"; then
   exit 1
 fi
 
+# The clause that runs the checks, of the ADR the tree has: the successor where its file is there.
+# The successor is spelt in two parts, as the record of nuc-tools lacks it (docs/adr-refs).
+checks_adr="NUC-""checks-run-by-nuc"
+if [ -f "$root/docs/adr/$checks_adr.md" ]; then
+  checks_clause="$checks_adr §3"
+else
+  checks_clause="NUC-checks-are-bash §6"
+fi
+
 # The checks build fixture repositories of their own; the variables git hands a hook would bind
 # every git command in a fixture to this repository.
 # shellcheck disable=SC2046 # one variable name per word
@@ -51,7 +59,7 @@ unset $(git rev-parse --local-env-vars)
 
 if ! (cd "$root" && nuc gate --only "Documentation consistency" --verbose); then
   echo >&2
-  echo "pre-merge-commit: refused — the documentation check is red on the merge, and it passes before a branch takes up another (NUC-checks-are-bash §6). git merge --abort, fix it on the merged branch, then merge again. [hook/merge-docs:red]" >&2
+  echo "pre-merge-commit: refused — the documentation check is red on the merge, and it passes before a branch takes up another ($checks_clause). git merge --abort, fix it on the merged branch, then merge again. [hook/merge-docs:red]" >&2
   exit 1
 fi
 

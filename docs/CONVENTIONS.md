@@ -24,11 +24,6 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.
-- **A check's cases are a table** — a new or changed case goes into the table before the code
-  that meets it. A case expects a key, a rule identifier and a reason word that the message ends
-  in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that
-  rewording a message breaks no port. That a check has a table and its self-test reads it is the
-  rule `docs/check-tables`.
 - **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
   or a process, since a case timed in seconds breaks on a loaded runner, as one of the template's
   did (hivevm/nuc#78). A time bound only fails a run that hangs.
