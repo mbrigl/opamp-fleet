@@ -1,4 +1,4 @@
-//! The Collector as the second oracle (API-protocol-checked-by-two-oracles §9, §18 to §21): a
+//! The Collector as the second oracle (API-protocol-held-by-two-oracles §9, §18 to §21): a
 //! released `otelcol-contrib` with its `opampextension`, run by a Collector Supervisor of the real
 //! Client against the real Server, reports through the Supervisor Endpoint as G-16 asks.
 //!
@@ -128,7 +128,7 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, source: &Path) {
 /// The released Collector, configured as the manual says, reports its `service.*` description, its
 /// health, its effective configuration and its available components through the Supervisor
 /// Endpoint, and they reach the Server on its Supervisor's Agent, which keeps its identity.
-/// Verifies: API-protocol-checked-by-two-oracles
+/// Verifies: API-protocol-held-by-two-oracles
 // Verifies: G-16, CLT-modes-and-gateway-bounds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs the pinned otelcol-contrib; run with --ignored in the interop job"]

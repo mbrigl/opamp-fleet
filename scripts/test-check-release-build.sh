@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
+# Self-test of scripts/check-release-build.sh and its changed mode.
+# Verifies: DEV-local-gate-scopes-affected-crates
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of eleven crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it

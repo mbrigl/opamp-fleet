@@ -65,7 +65,7 @@ rust-toolchain.toml   # the pinned Rust toolchain
 deny.toml             # cargo-deny: advisories, licences, sources and banned crates
 .cargo/config.toml    # what every cargo command in the checkout takes: libcrux's verified code
 .config/nextest.toml  # cargo-nextest, the runner of the workspace's tests: no retry, and the
-                      # serial group DEV-tests-nextest-events-chromium names, empty while no test needs it
+                      # serial group DEV-tests-nextest-sensor-chromium names, empty while no test needs it
 crates/               # the libraries hivevm-opamp, hivevm-opamp-connect, hivevm-transport, hivevm-tls,
                       # hivevm-pki, hivevm-nofollow, hivevm-archive · fleet-core · fleet-server ·
                       # fleet-agent · fleet-tools
@@ -282,7 +282,7 @@ and lints only the affected crates, those the branch changed and those that depe
 when the run is whole: on `main`, without a merge base, or for a change to the root `Cargo.toml`,
 `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the script or a library it sources. CI checks the
 whole workspace and builds every program
-([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
+([DEV-local-gate-scopes-affected-crates](docs/adr/DEV-local-gate-scopes-affected-crates.md)).
 A bypass is a deliberate act, not a default;
 [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md) says when an agent may. Each refusal
 says what to do instead.

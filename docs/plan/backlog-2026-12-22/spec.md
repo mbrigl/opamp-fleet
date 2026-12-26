@@ -99,6 +99,6 @@ Two defects and eight process findings wait in the backlog:
 ## ADR impact
 
 - SEC-audit-records-chained binds tickets 01 and 02. PKG-uninstall-explicit-until-put-back binds
-  ticket 05. DEV-tests-nextest-events-chromium and the toolchain ADRs bind 03, 04 and 06.
+  ticket 05. DEV-tests-nextest-sensor-chromium and the toolchain ADRs bind 03, 04 and 06.
 - No new ADR: each ticket keeps a decision in force, and the conventions are the project's own
   document.

@@ -1,5 +1,5 @@
 //! The Packages tab of the bundled UI, its JavaScript run in headless Chromium against the real
-//! Operator plane (DEV-tests-nextest-events-chromium §20): a Package created and an Entry
+//! Operator plane (DEV-tests-nextest-sensor-chromium §20): a Package created and an Entry
 //! uploaded from the file input, the signing file the page writes, an `opamp-fleet-signing-v1`
 //! and an `opamp-fleet-signing-v2` file imported, and the states of both signatures the page
 //! shows. Each test fails on an error the page recorded (§18).
@@ -218,7 +218,7 @@ async fn import(ui: &Ui, file: &serde_json::Value, pills: &serde_json::Value) ->
 /// the artifact's name fills the agent type, the version and the platform, and OK writes the
 /// Package and `PUT`s the file's bytes, which the Server stores under their SHA-256. The list
 /// then shows the Package from the API, unsigned.
-/// Verifies: DEV-tests-nextest-events-chromium, PKG-signed-packages-and-delivery, G-10
+/// Verifies: DEV-tests-nextest-sensor-chromium, PKG-signed-packages-and-delivery, G-10
 #[tokio::test]
 async fn the_packages_tab_creates_a_package_and_uploads_an_entry_from_the_file_input() {
     let server = support::spawn().await;
@@ -284,7 +284,7 @@ async fn the_packages_tab_creates_a_package_and_uploads_an_entry_from_the_file_i
 /// first, then marks the Deployment, which lists no Package for the type and shows that it
 /// uninstalls it (PKG-uninstall-explicit-until-put-back §1 and §3). Declining the question changes
 /// nothing.
-/// Verifies: DEV-tests-nextest-events-chromium, PKG-uninstall-explicit-until-put-back, G-10
+/// Verifies: DEV-tests-nextest-sensor-chromium, PKG-uninstall-explicit-until-put-back, G-10
 #[tokio::test]
 async fn the_deployments_tab_uninstalls_a_package_after_asking() {
     let server = support::spawn().await;
@@ -364,7 +364,7 @@ async fn the_deployments_tab_uninstalls_a_package_after_asking() {
 /// signed with Ed25519 alone: the entry whose SHA-256 the file names gets its signature, valid,
 /// and an entry of another SHA-256 is skipped and named. No entry carries ML-DSA-65, so no
 /// "no ML-DSA-65" pill shows.
-/// Verifies: DEV-tests-nextest-events-chromium, PKG-signed-packages-and-delivery, G-10
+/// Verifies: DEV-tests-nextest-sensor-chromium, PKG-signed-packages-and-delivery, G-10
 #[tokio::test]
 async fn the_packages_tab_writes_the_signing_file_and_imports_it_signed_with_ed25519() {
     let keys = Keys::new();
@@ -436,7 +436,7 @@ async fn the_packages_tab_writes_the_signing_file_and_imports_it_signed_with_ed2
 /// show the state of each signature, valid or invalid, and a v2 entry without its ML-DSA-65
 /// signature is written with Ed25519 alone, named in the result, and shows the "no ML-DSA-65"
 /// pill now that the fleet uses ML-DSA-65.
-/// Verifies: DEV-tests-nextest-events-chromium, SEC-post-quantum-hybrid, G-10
+/// Verifies: DEV-tests-nextest-sensor-chromium, SEC-post-quantum-hybrid, G-10
 #[tokio::test]
 async fn the_packages_tab_imports_a_v2_signing_file_and_shows_both_signatures_states() {
     let keys = Keys::new();
@@ -518,8 +518,8 @@ async fn the_packages_tab_imports_a_v2_signing_file_and_shows_both_signatures_st
 }
 
 /// With `CHROME` naming a path where no browser is, the start fails and names the command that
-/// installs Chromium; it does not skip (DEV-tests-nextest-events-chromium §17).
-/// Verifies: DEV-tests-nextest-events-chromium
+/// installs Chromium; it does not skip (DEV-tests-nextest-sensor-chromium §17).
+/// Verifies: DEV-tests-nextest-sensor-chromium
 #[tokio::test]
 async fn with_chrome_naming_a_missing_path_the_start_fails_and_names_the_install_command() {
     let dir = tempfile::tempdir().expect("tempdir");

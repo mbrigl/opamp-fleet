@@ -119,13 +119,13 @@ jobs:
       - name: Install SoftHSM2
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
       # The runner of the workspace's tests, at the version the Dev Container installs
-      # (DEV-tests-nextest-events-chromium); scripts/test-check-rust.sh fails where they differ.
+      # (DEV-tests-nextest-sensor-chromium); scripts/test-check-rust.sh fails where they differ.
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.152
       # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
       # found as `chromium` on PATH, so no step installs it
-      # (DEV-tests-nextest-events-chromium §16).
+      # (DEV-tests-nextest-sensor-chromium §16).
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 

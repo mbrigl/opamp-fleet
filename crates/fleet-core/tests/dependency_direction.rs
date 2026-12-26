@@ -21,7 +21,7 @@
 //! crates behind it as a normal or build dependency or requires it of a test target, and production
 //! code passes each capability check the run-time answer of `hivevm-pki` or `hivevm-tls`.
 //!
-//! The driver of DEV-tests-nextest-events-chromium §12: chromiumoxide is a dev-dependency of
+//! The driver of DEV-tests-nextest-sensor-chromium §12: chromiumoxide is a dev-dependency of
 //! `fleet-server` alone, without its default features and without `fetcher`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2160,7 +2160,7 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
 }
 
 /// The features of chromiumoxide that turn on `fetcher`, the download of a browser
-/// (DEV-tests-nextest-events-chromium §12): itself, its optional crate, and each feature that
+/// (DEV-tests-nextest-sensor-chromium §12): itself, its optional crate, and each feature that
 /// names a feature of that crate.
 const CHROMIUMOXIDE_FETCHING: &[&str] = &[
     "fetcher",
@@ -2171,7 +2171,7 @@ const CHROMIUMOXIDE_FETCHING: &[&str] = &[
     "zip8",
 ];
 
-/// What the manifest `manifest` of `krate` breaks of DEV-tests-nextest-events-chromium §12:
+/// What the manifest `manifest` of `krate` breaks of DEV-tests-nextest-sensor-chromium §12:
 /// chromiumoxide named by another crate than `fleet-server` or in another table than its
 /// `[dev-dependencies]`, at the top or for a target, with its default features, or with a feature
 /// of [`CHROMIUMOXIDE_FETCHING`]. A dependency taken with `workspace = true` is read with its
@@ -2236,9 +2236,9 @@ fn chromiumoxide_breaks(krate: &str, manifest: &str, inherited: &toml::Table) ->
 
 /// chromiumoxide is a dev-dependency of `fleet-server` alone, without its default features and
 /// without `fetcher`, so no test downloads a browser and no product links the driver
-/// (DEV-tests-nextest-events-chromium §12). The lockfile holds no `chromiumoxide_fetcher`,
+/// (DEV-tests-nextest-sensor-chromium §12). The lockfile holds no `chromiumoxide_fetcher`,
 /// whichever manifest would turn it on.
-/// Verifies: DEV-tests-nextest-events-chromium
+/// Verifies: DEV-tests-nextest-sensor-chromium
 #[test]
 fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
     let inherited = workspace_dependencies();
@@ -2265,7 +2265,7 @@ fn chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher() {
     );
     assert!(
         broken.is_empty(),
-        "chromiumoxide breaks DEV-tests-nextest-events-chromium §12: {broken:#?}"
+        "chromiumoxide breaks DEV-tests-nextest-sensor-chromium §12: {broken:#?}"
     );
     assert!(
         !locked_crates().contains("chromiumoxide_fetcher"),

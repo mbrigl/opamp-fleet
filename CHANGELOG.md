@@ -38,7 +38,7 @@ carries a date once its tag exists.
 ### Added
 
 - **A restart is followed to its end**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  ([API-protocol-held-by-two-oracles](docs/adr/API-protocol-held-by-two-oracles.md)).
   `POST /api/v1/agents/{instance_uid}/restart` answers `202` with a `command_id`, a UUID the command
   carries as `opamp-spec` `v0.21.0` provides. The Agent's view shows its `last_command`: `queued`,
   `sent`, then the status the Agent reports, with its reason and time, in the REST API and on the
@@ -50,7 +50,7 @@ carries a date once its tag exists.
   Server). **What to do:** nothing; a client that read the empty body of the `202` reads it as
   before.
 - **The Client reports how a restart went**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)).
+  ([API-protocol-held-by-two-oracles](docs/adr/API-protocol-held-by-two-oracles.md)).
   Supervisor-backed Agents declare `ReportsCommandStatus` (`opamp-spec` `v0.21.0`,
   `[Development]`) and report a restart `EXECUTING` once it is handed over, then `COMPLETED` once
   the Managed Process runs again, or `FAILED` with the reason it could not be started. A restart
@@ -92,7 +92,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **The fleet speaks OpAMP `v0.21.0`**
-  ([API-protocol-checked-by-two-oracles](docs/adr/API-protocol-checked-by-two-oracles.md)). The
+  ([API-protocol-held-by-two-oracles](docs/adr/API-protocol-held-by-two-oracles.md)). The
   Server and the Client move from `opamp-spec` `v0.20.0`; nothing on the wire changes for a fleet
   of this release, since neither end declares the new bits yet. The Server now shows a package
   another agent reports as `Uninstalling` or `UninstallFailed`, with the version it still has and
@@ -4435,7 +4435,7 @@ a test dependency updated. **What to do:** nothing.
   is deliberately never gated; the reasons are recorded at the code and in the conformance matrix so
   the non-gate is not mistaken for an omission.
   **What to do:** nothing against this project's Server, which declares what it exercises. This
-  matters for third-party Servers (API-protocol-checked-by-two-oracles): one implementing only the
+  matters for third-party Servers (API-protocol-held-by-two-oracles): one implementing only the
   two mandatory bits now sees a Client that respects that.
 
 - **A refused own-telemetry destination was acknowledged as applied.** A destination the Client

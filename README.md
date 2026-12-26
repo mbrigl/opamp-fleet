@@ -102,7 +102,7 @@ a crate it links changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust
 `.cargo/`, the check itself or a library it sources checks the whole workspace, and so does a run on
 `main` or without a merge base. The first line of the run names the affected crates. CI checks the
 whole workspace and builds all programs on every pull request
-([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
+([DEV-local-gate-scopes-affected-crates](docs/adr/DEV-local-gate-scopes-affected-crates.md)).
 
 - **Build:** `cargo build --workspace`
 - **Test:** `cargo nextest run --workspace --retries 0 && cargo test --workspace --doc`. The tests
@@ -110,11 +110,11 @@ whole workspace and builds all programs on every pull request
   (`cargo install --locked cargo-nextest@0.9.152` elsewhere), each in a process of its own and
   without a retry. cargo-nextest runs no doctests, so `cargo test --doc` runs them.
   [`.config/nextest.toml`](.config/nextest.toml) declares the serial group
-  [DEV-tests-nextest-events-chromium](docs/adr/DEV-tests-nextest-events-chromium.md) names, empty
+  [DEV-tests-nextest-sensor-chromium](docs/adr/DEV-tests-nextest-sensor-chromium.md) names, empty
   while no test needs it. The tests of the bundled UI drive headless Chromium, which the Dev
   Container installs (`sudo apt-get install --no-install-recommends chromium` elsewhere). They start
   `chromium` on `PATH`, or the executable `CHROME` names, and fail without it
-  ([DEV-tests-nextest-events-chromium](docs/adr/DEV-tests-nextest-events-chromium.md)).
+  ([DEV-tests-nextest-sensor-chromium](docs/adr/DEV-tests-nextest-sensor-chromium.md)).
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
 - **Make development certificates:** `scripts/dev-pki.sh` writes them, a `server.toml` and a
   `supervisor.toml` to `.dev-pki/`; `scripts/seed_test_configs.sh --enrol` approves the development
@@ -145,7 +145,7 @@ The checks beyond these, each for what the plain build cannot show:
 | fuzz targets build | `cargo check --manifest-path fuzz/Cargo.toml` | `fuzz/` is a workspace of its own, which `--workspace` never compiles; stable suffices; run by `check-rust.sh` |
 | fuzzing | `cargo +nightly fuzz run <target> fuzz/corpus/<target> fuzz/seeds/<target>` | the targets are in [`fuzz/Cargo.toml`](fuzz/Cargo.toml); needs `cargo install cargo-fuzz` and nightly; the `Fuzz` workflow runs them daily |
 | interop with `opamp-go` | `cargo test -p fleet-agent --test interop_opamp_go -- --ignored --nocapture --test-threads=1` | needs a Go toolchain, which the Dev Container does not ship; the `Interop` workflow runs it weekly; see [`interop/README.md`](interop/README.md) |
-| interop with the Collector | `OTELCOL_CONTRIB=<path> cargo test -p fleet-agent --test interop_collector -- --ignored --nocapture` | needs the `otelcol-contrib` that [`scripts/lib/otelcol.sh`](scripts/lib/otelcol.sh) pins, which `scripts/install_tools.sh` installs on instruction; without `OTELCOL_CONTRIB` the test looks on the `PATH`; `scripts/check-interop.sh` runs it beside `opamp-go`, and the `Interop` workflow weekly (API-protocol-checked-by-two-oracles §21) |
+| interop with the Collector | `OTELCOL_CONTRIB=<path> cargo test -p fleet-agent --test interop_collector -- --ignored --nocapture` | needs the `otelcol-contrib` that [`scripts/lib/otelcol.sh`](scripts/lib/otelcol.sh) pins, which `scripts/install_tools.sh` installs on instruction; without `OTELCOL_CONTRIB` the test looks on the `PATH`; `scripts/check-interop.sh` runs it beside `opamp-go`, and the `Interop` workflow weekly (API-protocol-held-by-two-oracles §21) |
 | the stores | `scripts/check-store.sh s3` and `scripts/check-store.sh postgres` | against a real S3-compatible store and PostgreSQL, named by the `FLEET_TEST_S3_*` and `FLEET_TEST_POSTGRES_*` variables, and `postgres` against a bucket too, for a Server on both; [`observability/`](observability/README.md) provides them; `nuc gate` runs both when they are named, and so do the `s3-store` and `postgres-store` jobs on every pull request |
 | service smoke | `FLEET_SMOKE_THROWAWAY=1 scripts/check-service-smoke.sh` | registers services and accounts, so a throwaway machine only; see [below](#the-service-smoke-test) |
 

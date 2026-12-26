@@ -16,9 +16,9 @@
 # included, or a file one of its sources compiles in. A change to the root Cargo.toml, Cargo.lock,
 # rust-toolchain.toml, a file under .cargo/, this script or a library it sources builds it, as does
 # a run on main or without a merge base. The first line says whether it builds, and why; a skip
-# says that CI builds it (DEV-local-pq-tests-what-differs §8, §9). The 'release-build' job runs
-# it without --changed, so CI builds every program on every pull request. The changed mode needs
-# bash 4, which only the local gate runs it under.
+# says that CI builds it (DEV-local-gate-scopes-affected-crates §8, §9). The 'release-build' job
+# runs it without --changed, so CI builds every program on every pull request. The changed mode
+# needs bash 4, which only the local gate runs it under.
 #
 # Needs the Rust toolchain of rust-toolchain.toml.
 #

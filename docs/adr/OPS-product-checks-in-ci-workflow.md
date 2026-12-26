@@ -1,6 +1,6 @@
 # OPS-product-checks-in-ci-workflow: The checks that build the product are declared in nuc.toml and run in jobs of their own of the ci.yml workflow, which is no gate, while the checks job skips them
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** the `[[check]]` tables of `nuc.toml` that build the product and its `not_gates` key, the jobs `rust`, `client-windows`, `client-macos`, `s3-store`, `postgres-store` and `actions` of `.github/workflows/ci.yml`, the gate step of `.github/workflows/checks.yml`, the scripts those checks run, and the required checks of `CONTRIBUTING.md`

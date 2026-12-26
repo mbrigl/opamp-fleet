@@ -1,6 +1,6 @@
 # API-protocol-checked-by-two-oracles: The protocol is pinned to a released Baseline, compiled from a vendored schema, and checked against opamp-go on the endpoint as it ships and against the Collector's opampextension at the Supervisor Endpoint
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by API-protocol-held-by-two-oracles
 - **Date:** 2026-12-09
 - **Deciders:** Markus Brigl
 - **Applies to:** docs/CONFORMANCE.md, crates/hivevm-opamp/build.rs, crates/hivevm-opamp/proto/, scripts/check-protocol-baseline.sh, interop/, crates/fleet-agent/tests/interop_opamp_go.rs, crates/fleet-agent/tests/interop_collector.rs, scripts/check-interop.sh, scripts/lib/otelcol.sh, scripts/install_tools.sh, .github/workflows/interop.yml, and every change that adds or alters protocol behaviour

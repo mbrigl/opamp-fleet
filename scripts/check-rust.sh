@@ -38,7 +38,7 @@
 # without any: the default build carries every kind, so only these show that a build leaving one
 # out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14). Where
 # fleet-agent declares no kind, the build without any is the workspace pass's, so neither runs
-# (DEV-local-pq-tests-what-differs §6).
+# (DEV-local-gate-scopes-affected-crates §6).
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (SEC-post-quantum-hybrid §29,
@@ -92,7 +92,7 @@
 #
 # The tests run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group
-# DEV-tests-nextest-events-chromium names, empty while no test needs it. The other runs of 'cargo
+# DEV-tests-nextest-sensor-chromium names, empty while no test needs it. The other runs of 'cargo
 # test' stay as they are.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, cargo-nextest at the version the Dev Container
@@ -134,10 +134,10 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
 
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 # The workspace's tests run under cargo-nextest, with no fallback to 'cargo test'
-# (DEV-tests-nextest-events-chromium §6). The version is the one the Dev Container and the 'rust'
+# (DEV-tests-nextest-sensor-chromium §6). The version is the one the Dev Container and the 'rust'
 # job pin.
 if ! cargo nextest --version >/dev/null 2>&1; then
-  echo "cargo-nextest is required (DEV-tests-nextest-events-chromium):" \
+  echo "cargo-nextest is required (DEV-tests-nextest-sensor-chromium):" \
     "cargo install --locked cargo-nextest@0.9.152" >&2
   exit 1
 fi
@@ -248,7 +248,7 @@ for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "
 # In a scope, the other tests that read the tree run too, one run each with the workspace's
 # features as the structural ones: a change outside every crate may break them. One whose crate is
 # affected runs in the test run of the workspace pass below, so not here as well
-# (DEV-local-pq-tests-what-differs §7).
+# (DEV-local-gate-scopes-affected-crates §7).
 if ((scoped)); then
   for file in ${readers[@]+"${readers[@]}"}; do
     in_scope "${NAME_OF[${file%/tests/*}]}" && continue
@@ -410,7 +410,7 @@ if [[ -n "$transport_deps" ]]; then
 fi
 # The tests run under cargo-nextest, a process per test, without a retry, and the
 # doctests, which it does not run, under 'cargo test --doc' on the same selection
-# (DEV-tests-nextest-events-chromium §1 to §3). .config/nextest.toml declares the serial group of
+# (DEV-tests-nextest-sensor-chromium §1 to §3). .config/nextest.toml declares the serial group of
 # §4, empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such
 # as fleet-tools alone, which has no doctest to run.
 # with_library <cargo selection...> — whether the selection names a crate with a library target.
@@ -492,7 +492,7 @@ fi
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
 # Without a kind, the build without any is the workspace pass's, which lints and tests it already
-# (DEV-local-pq-tests-what-differs §6).
+# (DEV-local-gate-scopes-affected-crates §6).
 if in_scope fleet-agent && ((${#kinds[@]})); then
   for feature in "" "${kinds[@]}"; do
     cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings

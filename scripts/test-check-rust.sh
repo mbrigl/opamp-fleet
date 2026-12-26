@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
-# Verifies: DEV-tests-nextest-events-chromium
+# Self-test of scripts/check-rust.sh and its changed mode.
+# Verifies: DEV-local-gate-scopes-affected-crates
+# Verifies: DEV-tests-nextest-sensor-chromium
 # Verifies: SEC-post-quantum-hybrid
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates named
@@ -377,7 +378,7 @@ g "$repo" branch -q -m trunk main
 # --- the affected crates ---------------------------------------------------------------------
 
 # The affected crates for a change in each crate, those that depend on it included, in the order
-# of the members: the table of DEV-local-pq-tests-what-differs.
+# of the members: the table of DEV-local-gate-scopes-affected-crates.
 while IFS='|' read -r crate affected; do
   # shellcheck disable=SC2086 # one crate per word
   set -- $affected

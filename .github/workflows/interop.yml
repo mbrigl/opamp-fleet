@@ -1,6 +1,6 @@
 name: Interop
 
-# Conformance against a second reading of the specification (API-protocol-checked-by-two-oracles). The Client and the Server
+# Conformance against a second reading of the specification (API-protocol-held-by-two-oracles). The Client and the Server
 # share `crates/hivevm-opamp` and were written from the same sentences, so a misread MUST is symmetric and
 # the rest of the suite cannot see it. `crates/fleet-agent/tests/interop_opamp_go.rs` meets each end
 # with `opamp-go`, the reference implementation, pinned in `interop/go.mod`.
@@ -36,7 +36,7 @@ jobs:
           cache-dependency-path: interop/go.sum
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The pinned archive, verified against its digest before it is extracted
-      # (API-protocol-checked-by-two-oracles §18).
+      # (API-protocol-held-by-two-oracles §18).
       - name: Install the pinned otelcol-contrib
         run: |
           source scripts/lib/otelcol.sh

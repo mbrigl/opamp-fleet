@@ -713,7 +713,7 @@ role nowhere and the test does not exempt it.
   the Operator plane's own origin. Its JavaScript is tested in headless Chromium against the real
   Operator plane: the test files `ui_packages.rs` and `ui_agents.rs` drive it through the helper
   `tests/browser/mod.rs`, and `browser_setup.rs` holds the helper and the Dev Container to
-  [DEV-tests-nextest-events-chromium](adr/DEV-tests-nextest-events-chromium.md). A new test of
+  [DEV-tests-nextest-sensor-chromium](adr/DEV-tests-nextest-sensor-chromium.md). A new test of
   the UI copies `ui_agents.rs`. The unit tests of `operator_plane::api::ui_contrast` read the
   colours of `ui.css`, light and dark, and compute the contrast of each text, and of the focus
   ring, on the surface it is drawn on.

@@ -2,7 +2,7 @@
 #
 # Sensor: timed waits added to the Rust tests without a reason (NUC-checks-are-bash §4, the sensors
 # the template ships; docs/CONVENTIONS.md, "A test waits for its event, never for a time"), and
-# with '--require' the check that a sleep carries its reason (DEV-tests-nextest-events-chromium).
+# with '--require' the check that a sleep carries its reason (DEV-tests-nextest-sensor-chromium).
 #
 # Lists, between a base and a head, each added line of a Rust test that waits for a time rather
 # than for its event: a 'thread::sleep(', 'time::sleep(' or 'sleep_until(', and a Duration literal
@@ -10,7 +10,7 @@
 # assertion, which compares a time and waits for none, and no call of the waiter, 'wait_until(' or
 # 'wait_until_within(' of crates/fleet-agent/tests/common/mod.rs. Without '--require' it reports
 # and never fails. With '--require' it fails on a sleep it lists, and a Duration literal it lists
-# stays a report: a literal is often a value and no wait (DEV-tests-nextest-events-chromium). The
+# stays a report: a literal is often a value and no wait (DEV-tests-nextest-sensor-chromium). The
 # section stood in the template's scripts/sensor-tests-kept.sh until the design revision of
 # 2026-11-19 moved it here, so that the template's file was the template's again.
 #
@@ -220,7 +220,7 @@ done
 echo "Timed waits sensor ($short_base..$short_head): ${#timed[@]} timed wait(s) added to the tests — each waits for its event instead, or carries its reason on the line as '// timed: <why>' (docs/CONVENTIONS.md, \"A test waits for its event, never for a time\"):"
 printf '  - %s\n' "${listed_lines[@]}"
 if ((require && sleeps > 0)); then
-  echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-tests-nextest-events-chromium)."
+  echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-tests-nextest-sensor-chromium)."
   exit 1
 fi
 if ((require)); then
