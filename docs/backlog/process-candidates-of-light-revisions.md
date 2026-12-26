@@ -27,3 +27,8 @@ The deep revision of 2026-12-13 took up each line before it, and ticket 07 of
   them by `FLEET_GATE_SKIPS_PRODUCT`, and the ruleset of `main` must name the jobs of `ci.yml` by
   hand (9f8b26a26, OPS-product-checks-in-ci-workflow). Nothing compares the required checks with the
   jobs of `ci.yml`.
+- 2026-12-26, record: no criterion of `docs/SPECIFICATION.md` names what the audit records give an
+  operator. Spec `backlog-2026-12-22` claims Q-1 for them, and SEC-audit-records-chained decides
+  23 clauses on them; of the tests that cite it, five cite Q-2 and one cites Q-6. A goal such as
+  "Q-9 — A security decision leaves a trace" is the human's to draft
+  (NUC-documents-are-fixed §2).
