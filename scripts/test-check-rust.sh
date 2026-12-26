@@ -25,8 +25,6 @@
 # 'cargo tree' queries are Cargo's, and each build, test and lint is resolved by the real
 # 'cargo tree' of the same selection and features. Nothing is built there either.
 #
-# The line below names every input at once.
-#
 # Usage:
 #     scripts/test-check-rust.sh
 # Exit code 0 when every case passes, 1 otherwise.
