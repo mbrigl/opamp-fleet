@@ -4,6 +4,8 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
+use fleet_core::audit_chain::{read_again_on_break, READ_AGAIN_AFTER};
+
 use crate::domain::audit::{line_hash, AuditStore, Held, Tail};
 
 /// `audit-<first seq>.jsonl` files in a directory only the Server's account can enter, each
@@ -278,20 +280,17 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     Ok(placed)
 }
 
-/// How long [`verify_in`] waits before it reads a record again whose chain breaks: longer than a
-/// running Server takes for the one write that ends a line.
-const REREAD_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// The audit record in `dir` as [`verify`](crate::domain::audit::verify) finds it: how many
 /// files it listed, a file a rotation deleted before its read among them, and the chain's [`Held`]
 /// or its first break. It takes no lock, so a running Server may be writing the last line, or
-/// deleting old files, as they are read: a record that breaks is read once more, [`REREAD_AFTER`]
-/// later, and what the second read finds is returned.
+/// deleting old files, as they are read: a record whose chain breaks is read once more,
+/// [`READ_AGAIN_AFTER`] later, by [`read_again_on_break`], and what the second read finds is
+/// returned. A file that cannot be read is no break: it fails without a second read.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
 pub fn verify_in(dir: &Path) -> Result<(usize, Result<Held, String>), String> {
-    verify_after(dir, || std::thread::sleep(REREAD_AFTER))
+    verify_after(dir, || std::thread::sleep(READ_AGAIN_AFTER))
 }
 
 /// [`verify_in`], with `pause` run between the first read and the second.
@@ -304,12 +303,11 @@ fn verify_after(dir: &Path, pause: impl FnOnce()) -> Result<(usize, Result<Held,
             .map(|(place, line)| (place.clone(), line.as_str()));
         Ok((files.len(), crate::domain::audit::verify(lines)))
     };
-    let first = read()?;
-    if first.1.is_ok() {
-        return Ok(first);
-    }
-    pause();
-    read()
+    read_again_on_break(
+        read,
+        |found: &Result<(usize, Result<Held, String>), String>| matches!(found, Ok((_, Err(_)))),
+        pause,
+    )
 }
 
 /// What marks a checkpoint's line: its `event`, the closing quote included, so that

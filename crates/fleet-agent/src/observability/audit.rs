@@ -21,7 +21,9 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use fleet_core::audit_chain::{line_hash, GENESIS};
+use fleet_core::audit_chain::{
+    check_repair, line_hash, read_again_on_break, Repair, RepairFault, GENESIS, READ_AGAIN_AFTER,
+};
 use hivevm_nofollow::{HeldDir, Kind};
 use serde_json::{Map, Value};
 
@@ -497,30 +499,22 @@ pub struct Verified {
     pub entries: u64,
 }
 
-/// How long [`verify`] waits before it reads a record again that broke or missed a file: longer
-/// than a running Client takes for the one write that ends a line.
-const REREAD_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// Walks the record of the state directory `state_dir` from the first file kept
 /// (SEC-audit-records-chained §22). A record not yet written holds, with no entry. It takes no
 /// lock, so a running Client may be writing the last line, or dropping old files, as they are
 /// read: a record that breaks, or that lists a file it then cannot read, is read once more,
-/// [`REREAD_AFTER`] later, and what the second read finds is returned.
+/// [`READ_AGAIN_AFTER`] later, by [`read_again_on_break`], and what the second read finds is
+/// returned.
 ///
 /// # Errors
 /// Names the first file and line that break the chain, or the file that cannot be read.
 pub fn verify(state_dir: &Path) -> Result<Verified, String> {
-    verify_after(state_dir, || std::thread::sleep(REREAD_AFTER))
+    verify_after(state_dir, || std::thread::sleep(READ_AGAIN_AFTER))
 }
 
 /// [`verify`], with `pause` run between the first read and the second.
 fn verify_after(state_dir: &Path, pause: impl FnOnce()) -> Result<Verified, String> {
-    let first = read_and_walk(state_dir);
-    if first.is_ok() {
-        return first;
-    }
-    pause();
-    read_and_walk(state_dir)
+    read_again_on_break(|| read_and_walk(state_dir), Result::is_err, pause)
 }
 
 /// One read of the record of `state_dir`, walked.
@@ -646,21 +640,31 @@ fn walk(files: &[(u64, Vec<u8>)]) -> Result<u64, String> {
                     }
                 }
                 (Some((before, hash)), Some(torn_place)) => {
-                    if read.event != "audit.chain_broken" || read.prev != *hash {
-                        return Err(format!(
-                            "{torn_place}: not an audit entry, and no audit.chain_broken chained \
-                             on {before} follows it"
-                        ));
-                    }
                     let named = read.value.get("last_whole").and_then(Value::as_str);
                     let expected = whole.as_ref().map(|(_, hash)| hash.as_str());
+                    // The Client's record names 64 zeros where audit.1 holds no whole entry
+                    // before the torn line.
                     let expected = expected.or((first_file == 1).then_some(GENESIS));
-                    if expected.is_some() && named != expected {
-                        return Err(format!(
-                            "{place}: last_whole {} is not the last whole entry before the torn \
-                             line {torn_place}",
-                            named.unwrap_or("(none)")
-                        ));
+                    let last_whole = |named: &str| {
+                        format!(
+                            "{place}: last_whole {named} is not the last whole entry before the \
+                             torn line {torn_place}"
+                        )
+                    };
+                    match check_repair(Some(&read.event), &read.prev, hash, named, expected) {
+                        Err(RepairFault::NotARepair) => {
+                            return Err(format!(
+                                "{torn_place}: not an audit entry, and no audit.chain_broken \
+                                 chained on {before} follows it"
+                            ))
+                        }
+                        Err(RepairFault::LastWhole { named }) => return Err(last_whole(&named)),
+                        // The Client's repair always names last_whole (§21), so one that names
+                        // none holds only where nothing is expected.
+                        Ok(Repair::Unlinked) if expected.is_some() => {
+                            return Err(last_whole("(none)"))
+                        }
+                        Ok(_) => {}
                     }
                 }
                 (Some((before, hash)), None) => {

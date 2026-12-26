@@ -10,7 +10,8 @@
 //! (SEC-tls13-transports-bounded, CLT-modes-and-gateway-bounds), where the Server serves
 //! the Gateways' revocation list and the shape of its body (SEC-admission-bootstrap-ca-optional
 //! §34), the URI that names a client certificate's host and its reading (`host`), and the link of
-//! an audit record's hash chain (`audit_chain`). It also holds what only the Client and the
+//! an audit record's hash chain with the read once more and the check of a torn end's repair that
+//! both verify commands share (`audit_chain`). It also holds what only the Client and the
 //! operator tool share: the reading of a password file (`password`) and a bootstrap identity opened
 //! from a PKCS#12 file (`identity`) (DEV-crates-cut-by-concern §4). The protocol is in
 //! `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the connections below it in
