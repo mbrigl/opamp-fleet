@@ -2,7 +2,7 @@
 #
 # Self-test of scripts/check-comment-width.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
 # applies a change as a later commit, runs the check against the pair, and asserts the exit code

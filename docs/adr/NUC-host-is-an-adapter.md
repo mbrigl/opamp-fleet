@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-13
 - **Deciders:** NUC maintainer
-- **Applies to:** `.github/`, the host directory `scripts/host/` and each subdirectory of it, `scripts/check-all.sh` where it runs a host directory, the boundary check, and every script of the core: `scripts/*.sh`, `scripts/lib/`, `.githooks/`, and the scripts under `.agents/skills/`
+- **Applies to:** `.github/` and its scripts under `.github/scripts/`, the `[[check]]` tables of `nuc.toml` that run them, the rule `boundary/core`, and every script of the core: a project's `scripts/*.sh` and `scripts/lib/`, `.githooks/`, the scripts under `.agents/skills/`, and their library `.agents/lib/`
 
 ## Context
 
@@ -29,23 +29,24 @@ it, and every large host offers it.
 We will keep the core of the template free of the host. The host's files and calls go in an
 adapter, which a project on another host deletes.
 
-1. **Core.** The core is the scripts and their library, the git hooks, and the scripts of the
-   skills. It needs git and bash, and no host or its CLI.
-2. **Adapter.** A host's adapter is the directory the host reads its files from and a
-   subdirectory of `scripts/host/` named after the host. For GitHub, they are `.github/` and
-   `scripts/host/github/`. A script that calls the host, or reads the host's files, belongs to the
-   adapter.
-3. **Discovery.** `scripts/check-all.sh` runs each self-test and check of every subdirectory of
-   `scripts/host/`, and each sensor there whose header does not say it runs on instruction. It
-   names no host.
-4. **One CI job.** The host's CI runs the list of `scripts/check-all.sh` in one job, with the range
-   of the pull request, by `nuc gate --ci` or by the runner itself. A project sets its toolchain
-   up as steps of that job, or makes the job a matrix. The required checks name that job, or its
-   matrix entries. The step that runs the list has no `if:`, `continue-on-error:`, `shell:`, or
-   `working-directory:` of its own, and its job has no `if:`, `continue-on-error:`, or `needs:`. A
-   gate that is skipped, or that fails and still passes, decides nothing.
+1. **Core.** The core is a project's scripts under `scripts/`, the git hooks, the scripts of the
+   skills, and their library. It needs git and bash, and no host or its CLI.
+2. **Adapter.** A host's adapter is the directory the host reads its files from, its scripts in a
+   `scripts/` directory of it. For GitHub, it is `.github/`, its scripts under `.github/scripts/`.
+   A script that calls the host, or reads the host's files, belongs to the adapter.
+3. **Declared checks.** Each self-test and check of the adapter is a `[[check]]` table of
+   `nuc.toml` ([NUC-checks-run-by-nuc §2](NUC-checks-run-by-nuc.md)), and a project that deletes
+   the adapter deletes its tables. A sensor of the adapter is one of the list `nuc` carries, or a
+   script of the adapter that runs on instruction
+   ([NUC-checks-run-by-nuc §5](NUC-checks-run-by-nuc.md)).
+4. **One CI job.** The host's CI runs the checks in one job, by `nuc gate --ci` with the range of
+   the pull request. A project sets its toolchain up as steps of that job, or makes the job a
+   matrix. The required checks name that job, or its matrix entries. The step that runs
+   `nuc gate --ci` has no `if:`, `continue-on-error:`, `shell:`, or `working-directory:` of its
+   own, and its job has no `if:`, `continue-on-error:`, or `needs:`. A gate that is skipped, or
+   that fails and still passes, decides nothing.
 5. **Boundary.** A core script must not call the host's CLI or name the adapter's directory. The
-   boundary check holds this under its own key.
+   rule `boundary/core` holds this.
 6. **Another host.** A project on another host deletes the GitHub adapter. It writes one CI file
    that installs `nuc` and holds the job of clause 4, and protects `main` with its host's
    setting. It needs no ADR of its own for that.
@@ -58,8 +59,8 @@ adapter, which a project on another host deletes.
 
 ## Latitude
 
-A project may add an adapter for its host under `scripts/host/<host>/`, and may keep or drop the
-GitHub adapter beside it.
+A project may add an adapter for its host in the directory that host reads, its checks as
+`[[check]]` tables, and may keep or drop the GitHub adapter beside it.
 
 ## Alternatives considered
 
@@ -69,7 +70,8 @@ GitHub adapter beside it.
 - **Jobs by group, each calling the runner with a group.** It keeps CI parallel, but the groups
   must still agree with the required checks.
 - **A host field in `nuc.toml` that names the adapter's scripts.** It needs a parser in bash for
-  what a directory says by being there.
+  what a directory says by being there. `nuc` now reads `nuc.toml`, and its `[[check]]` tables
+  name the adapter's scripts.
 - **An adapter runner that `scripts/check-all.sh` calls as one step.** Two layers of runners for
   what one loop over a directory does.
 
@@ -83,7 +85,7 @@ GitHub adapter beside it.
 
 ## Consequences
 
-- Positive: a check is one `run` line or one file in a host directory, not a line in three lists.
+- Positive: a check is one `run` line or one `[[check]]` table, not a line in three lists.
   A team on another host takes up every gate but the protection of `main`. The core says nothing
   an agent on another host has to skip.
 - Negative / trade-offs: one CI job runs longer than five jobs side by side. A matrix runs every
@@ -93,13 +95,15 @@ GitHub adapter beside it.
 
 ## Enforcement
 
-The boundary check decides clause 5. `scripts/test-check-all.sh` holds clause 3 on a
-fixture host directory. The rule `github/check-lists` of the check in `scripts/host/github/` holds
-clause 4. `scripts/test-template-setup.sh` runs the core green without the adapter and without
-`gh` (clauses 1 and 6). Their self-tests cite this ADR.
+The rule `boundary/core` decides clause 5. The rules `github/check-lists` and `checks/declared`
+hold clause 4. `.github/scripts/test-setup.sh` holds clause 6 on `TEMPLATE-SETUP.md`, and it cites
+this ADR.
 
-**Not mechanically decidable:** the review holds two judgements:
+**Not mechanically decidable:** the review holds these judgements:
 
+- that the core, `.agents/lib/` among it, needs neither the adapter nor `gh`, since
+  `boundary/core` does not read `.agents/lib/` (clauses 1, 5, and 6);
+- whether each self-test and check of the adapter is a `[[check]]` table (clause 3);
 - that a script belongs to the adapter when it serves the host though it names neither `gh` nor
   `.github/` (clause 2);
-- whether the CI job builds, tests, or lints by its own commands beside the list (clause 4).
+- whether the CI job builds, tests, or lints by its own commands beside `nuc gate --ci` (clause 4).

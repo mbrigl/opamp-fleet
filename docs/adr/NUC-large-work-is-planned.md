@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every change larger than one agent session, `docs/plan/`, the spec and ticket templates of the `plan-feature` skill, the `work-tickets` skill and its claim script `.agents/skills/work-tickets/claim.sh`, `scripts/sensor-plan-frontier.sh`, the pull request template, `docs/backlog/`, and `scripts/sensor-backlog.sh`
+- **Applies to:** every change larger than one agent session, `docs/plan/`, the spec and ticket templates of the `plan-feature` skill, the `work-tickets` skill and its claim script `.agents/skills/work-tickets/claim.sh`, `nuc sense plan-frontier`, the pull request template, `docs/backlog/`, and `nuc sense backlog`
 
 ## Context
 
@@ -173,11 +173,10 @@ parallel branches never conflict; the file form of the backlog borrows it.
 
 ## Enforcement
 
-- `scripts/sensor-plan-frontier.sh` lists the open tickets as claimed,
-  blocked, or on the frontier, with their *Mode* (clauses 3 and 4). It fails on a ticket without
-  a *Blocked by* or a *Mode* section. Its self-test cites this ADR.
-- `scripts/sensor-backlog.sh` lists the entries on `main` and on unmerged local branches, and
-  fails nothing (clause 7). Its self-test cites this ADR.
+- `nuc sense plan-frontier` lists the open tickets as claimed, blocked, or on the frontier, with
+  their *Mode* (clauses 3 and 4). It fails on a ticket without a *Blocked by* or a *Mode* section.
+- `nuc sense backlog` lists the entries on `main` and on unmerged local branches, and fails
+  nothing (clause 7).
 
 **Not mechanically decidable:** the review holds whether:
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-timed-waits.sh.
+# Self-test of scripts/report-timed-waits.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 # Verifies: DEV-tests-nextest-sensor-chromium
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
@@ -16,17 +16,17 @@
 # Duration literal is listed and passes, and what no change adds passes. Last, base and head the
 # same commit, and the two tables of nuc.toml that declare the sensor with '--require'.
 #
-# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ nuc.toml
+# Inputs: scripts/report-timed-waits.sh scripts/lib/ nuc.toml
 #
 # Usage:
-#     scripts/test-sensor-timed-waits.sh
+#     scripts/test-report-timed-waits.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-timed-waits.sh"
+SENSOR="$ROOT/scripts/report-timed-waits.sh"
 
 # commit <dir> <message> — stage everything and commit with a fixed identity.
 commit() {
@@ -433,9 +433,9 @@ flag=()
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
 
 check "nuc.toml declares the sensor with --require, which reads its default base" \
-  declared "Timed waits check" bash scripts/sensor-timed-waits.sh --require
+  declared "Timed waits check" bash scripts/report-timed-waits.sh --require
 check "nuc.toml declares the self-test" \
-  declared "Timed waits sensor self-test" bash scripts/test-sensor-timed-waits.sh
+  declared "Timed waits sensor self-test" bash scripts/test-report-timed-waits.sh
 
 # --- summary ---------------------------------------------------------------------------------
 

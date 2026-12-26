@@ -43,8 +43,8 @@ with its files:
   required check.
   `.github/scripts/sensor-repo-settings.sh`,
   run on the maintainer's instruction
-  ([NUC-checks-are-bash §7](../../../docs/adr/NUC-checks-are-bash.md)), reports what differs once
-  the new contributing guide is in.
+  ([NUC-checks-run-by-nuc §5](../../../docs/adr/NUC-checks-run-by-nuc.md)), reports what differs
+  once the new contributing guide is in.
   A ruleset that still requires a check the workflow no longer runs blocks the merge; one that
   lacks a new check lets the merge through while that check fails.
 

@@ -13,7 +13,7 @@
 # ADR. It reports and never fails.
 #
 # Pure bash + git + grep + sed. Usage:
-#     scripts/sensor-implements-adrs.sh [--root <dir>] [base [head]]
+#     scripts/report-implements-adrs.sh [--root <dir>] [base [head]]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # Without a base, the merge base of head with origin/main (else main) is used; CI passes the
@@ -31,7 +31,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/adr.sh"
 
 # shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
-usage="scripts/sensor-implements-adrs.sh [--root <dir>] [base [head]]"
+usage="scripts/report-implements-adrs.sh [--root <dir>] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
 rest_args "${BASH_SOURCE[0]}" "$usage" 2 "$@"

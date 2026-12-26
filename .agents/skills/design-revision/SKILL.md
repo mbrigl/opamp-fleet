@@ -56,7 +56,7 @@ For each module touched, look for what a single change cannot see and a check do
 Take one candidate at a time. Name with each:
 
 - the ADR or convention it offends, or the name of the smell where none does;
-- its evidence: a review finding, a commit that was red alone, a rework, or a cost of step 6.
+- its evidence: a review finding, a rework, or a cost of step 6.
 
 A candidate without evidence goes into the hand-off, not into a ticket
 ([NUC-design-is-revised §3](../../../docs/adr/NUC-design-is-revised.md)).
@@ -138,7 +138,7 @@ The tokens of one session, subagent, or call come from `nuc measure --breakdown`
 [Measuring a session](../../../CONTRIBUTING.md#measuring-a-session), where the human asks.
 
 Look for what cost much and gave little: a merge with several rounds of review, a branch open long,
-a slow check that found nothing in scope, a commit red alone. Name the cause of each. A cause in
+a slow check that found nothing in scope. Name the cause of each. A cause in
 the project's own code, checks, or conventions is a candidate for a ticket of step 7. A cause in
 what the template ships is a finding about the template. What the template ships is a section of
 [`AGENTS.md`](../../../AGENTS.md), a `NUC-` ADR, a script, a skill, or another file the template

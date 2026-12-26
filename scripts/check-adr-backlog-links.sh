@@ -2,7 +2,8 @@
 #
 # No ADR links a backlog entry: this project's own check, the rule it had added to the template's
 # scripts/check-docs.sh until release v0.15.0 took the template's checks into nuc. A check of this
-# repository is a bash script with its self-test (NUC-checks-are-bash).
+# repository is a [[check]] table of nuc.toml, here a bash script with its self-test
+# (NUC-checks-run-by-nuc §2).
 #
 #   docs/adr-backlog-links
 #      A relative Markdown link from an ADR in force into docs/backlog/, or to the directory

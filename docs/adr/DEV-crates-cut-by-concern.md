@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `scripts/host/github/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
+- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `scripts/host/github/check-build-hardening.sh`, `scripts/report-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
 - **Role:** toolchain
 
 ## Context
@@ -550,7 +550,7 @@ None.
   concern.
 - Negative / trade-offs: the rename touched every import in the workspace once: `Cargo.toml`,
   `deny.toml` and `fuzz/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`,
-  `scripts/host/github/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and
+  `scripts/host/github/check-build-hardening.sh`, `scripts/report-changelog.sh` and
   `.github/workflows/release.yml`, `dependency_direction.rs`, and every ADR that names a moved path.
 - Negative / trade-offs: the rustdoc of the libraries loses its citations. Sentences that cite an
   ADR become `//` comments or go. A reader of the code still finds the record through the tests'

@@ -3,6 +3,10 @@
 # Claims a ticket under docs/plan/ by its branch, ticket/<spec>/<NN>-<slug>
 # (NUC-large-work-is-planned §4).
 #
+# On instruction: it creates a branch, and on a remote pushes one, so it changes the repository
+# instead of reporting on it (NUC-checks-run-by-nuc §5). It reads the repository of the working
+# directory, so that a session claims in the checkout it works in.
+#
 # Without a remote, the claim is the local branch, created at main: it holds among the sessions
 # that share this repository, its worktrees included, because git refuses a branch that exists.
 #
@@ -35,6 +39,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/bash.sh"
 # shellcheck source-path=SCRIPTDIR source=../../lib/ticket.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/ticket.sh"
 
+if (( $# > 2 )); then
+  echo "claim: unexpected argument '$3'; usage: claim.sh <ticket> [remote]" >&2
+  exit 1
+fi
 ticket="${1:-}" remote="${2:-}"
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "claim: not inside a git repository" >&2; exit 1; }

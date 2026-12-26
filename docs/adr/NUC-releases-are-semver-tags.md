@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the tags of the template repository, the **Template** section of `README.md`, the rule `docs/template-release` of `scripts/check-docs.sh`, the pull request that lands a release, and the take-up of a release in a derived project
+- **Applies to:** the tags of the template repository, the **Template** section of `README.md`, the rule `docs/template-release` of `nuc`, the pull request that lands a release, and the take-up of a release in a derived project
 
 ## Context
 
@@ -126,9 +126,8 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 
 ## Enforcement
 
-- The rule `docs/template-release` of `scripts/check-docs.sh` fails on a missing or malformed
-  release line (clause 4).
-  Its self-test cites this ADR.
+- The rule `docs/template-release` of `nuc` fails on a missing or malformed release line
+  (clause 4).
 - The same rule fails on each 🟡 proposed `NUC-` ADR when the change moves the version on the
   release line (clause 8). It compares the line with the one at the merge base with
   `origin/main`, else `main`. Such a change cuts a release, or a derived project takes one up.

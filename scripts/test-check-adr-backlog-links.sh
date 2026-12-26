@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-adr-backlog-links.sh. Verifies: NUC-checks-are-bash
+# Self-test of scripts/check-adr-backlog-links.sh. Verifies: NUC-checks-run-by-nuc
 #
 # The cases stand in the table scripts/fixtures/check-adr-backlog-links.txt: each writes a
 # docs/adr/ and a docs/backlog/ of its own under a temporary directory, runs the check against

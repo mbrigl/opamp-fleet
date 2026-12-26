@@ -7,6 +7,7 @@ rules = [
   "boundary/core",
   "budget/list",
   "budget/size",
+  "checks/declared",
   "devcontainer/definition",
   "devcontainer/git-settings",
   "devcontainer/lock",
@@ -147,11 +148,11 @@ run = ["bash", "scripts/check-named-test-markers.sh"]
 
 [[check]]
 label = "Timed waits sensor self-test"
-run = ["bash", "scripts/test-sensor-timed-waits.sh"]
+run = ["bash", "scripts/test-report-timed-waits.sh"]
 
 [[check]]
 label = "Timed waits check"
-run = ["bash", "scripts/sensor-timed-waits.sh", "--require"]
+run = ["bash", "scripts/report-timed-waits.sh", "--require"]
 
 [[check]]
 label = "Comment width self-test"
@@ -179,27 +180,27 @@ run = ["bash", "scripts/check-moved-paths.sh"]
 
 [[check]]
 label = "Cited commits sensor self-test"
-run = ["bash", "scripts/test-sensor-cited-commits.sh"]
+run = ["bash", "scripts/test-report-cited-commits.sh"]
 
 [[check]]
 label = "Cited commits sensor"
-run = ["bash", "scripts/sensor-cited-commits.sh"]
+run = ["bash", "scripts/report-cited-commits.sh"]
 
 [[check]]
 label = "Implements sensor self-test"
-run = ["bash", "scripts/test-sensor-implements-adrs.sh"]
+run = ["bash", "scripts/test-report-implements-adrs.sh"]
 
 [[check]]
 label = "Implements sensor"
-run = ["bash", "scripts/sensor-implements-adrs.sh"]
+run = ["bash", "scripts/report-implements-adrs.sh"]
 
 [[check]]
 label = "Changelog sensor self-test"
-run = ["bash", "scripts/test-sensor-changelog.sh"]
+run = ["bash", "scripts/test-report-changelog.sh"]
 
 [[check]]
 label = "Changelog sensor"
-run = ["bash", "scripts/sensor-changelog.sh"]
+run = ["bash", "scripts/report-changelog.sh"]
 
 [[check]]
 label = "Development PKI self-test"

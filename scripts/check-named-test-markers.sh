@@ -28,7 +28,7 @@
 #     attribute: the macro turns it into tests, as 'both!' does in a Client test.
 #
 # Pure bash + coreutils/grep/sed/awk, plus git to enumerate the repository's files, as
-# scripts/check-named-tests.sh needs (NUC-checks-are-bash §1).
+# scripts/check-named-tests.sh needs (the floor of NUC-checks-run-by-nuc §6).
 #
 # Usage:
 #     scripts/check-named-test-markers.sh [--root <dir>]

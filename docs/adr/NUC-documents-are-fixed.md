@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** `docs/SPECIFICATION.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/GLOSSARY.md`, `docs/CONVENTIONS.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, every per-agent pointer file, the rules `docs/links`, `docs/section-refs`, and `docs/project-layout` of `scripts/check-docs.sh`, `scripts/sensor-plain-rules.sh`, and `scripts/lib/rules.sh`
+- **Applies to:** `docs/SPECIFICATION.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/GLOSSARY.md`, `docs/CONVENTIONS.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, every per-agent pointer file, the rules `docs/links`, `docs/section-refs`, and `docs/project-layout` of `nuc`, and `nuc sense plain-rules`
 
 ## Context
 
@@ -174,20 +174,15 @@ A project may choose:
 
 ## Enforcement
 
-`scripts/check-docs.sh` holds clause 3, and its self-test cites
-this ADR. Its rule `docs/links` fails on a relative link that does not resolve. Its rule
-`docs/section-refs` fails on a section reference that names no section of the rule file.
+The rules `docs/links` and `docs/section-refs` of `nuc` hold clause 3.
 
-`scripts/sensor-plain-rules.sh` holds clause 5 and the
-writing rule of the rule file ([`AGENTS.md` §4](../../AGENTS.md#4-working-style)) on the lines a
-change adds to the rules. Its self-test cites this ADR. It reports each soft modal verb, each
-word an _Avoid:_ list names, and each sentence over 25 words. `scripts/check-all.sh` runs it with
-`--require`, which fails on a project ADR, a long sentence only in a proposed one, under the keys
-`rules/`. Its table
-`scripts/fixtures/plain-rules.txt` holds the cases.
+`nuc sense plain-rules` holds clause 5 and the writing rule of the rule file
+([`AGENTS.md` §4](../../AGENTS.md#4-working-style)) on the lines a change adds to the rules.
+`nuc gate` runs it with `--require`, which fails on a project ADR, a long sentence only in a
+proposed one, under the keys `rules/`.
 
-The rule `docs/project-layout` of `scripts/check-docs.sh` holds the Project Layout of
-`CONTRIBUTING.md` against the tree (clause 8).
+The rule `docs/project-layout` of `nuc` holds the Project Layout of `CONTRIBUTING.md` against the
+tree (clause 8).
 
 On GitHub, `.github/CODEOWNERS` routes a specification change to the owner's review once the
 repository requires it (clause 2).

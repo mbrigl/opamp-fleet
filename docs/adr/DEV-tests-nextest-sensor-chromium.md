@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the test runs of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the installs of cargo-nextest and Chromium in `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/ci.yml`, the test commands of `README.md` (*Build, Test & Run*), `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh` with their `[[check]]` tables in `nuc.toml`, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, every sleep and `Duration` literal a change adds to a Rust test under `crates/`, every test that runs the JavaScript of `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `[workspace.dependencies]` of `Cargo.toml` and in the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, and every document that says what the local gate needs installed
+- **Applies to:** the test runs of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the installs of cargo-nextest and Chromium in `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/ci.yml`, the test commands of `README.md` (*Build, Test & Run*), `scripts/report-timed-waits.sh` and its self-test `scripts/test-report-timed-waits.sh` with their `[[check]]` tables in `nuc.toml`, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, every sleep and `Duration` literal a change adds to a Rust test under `crates/`, every test that runs the JavaScript of `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `[workspace.dependencies]` of `Cargo.toml` and in the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, and every document that says what the local gate needs installed
 - **Supersedes:** [DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)
 
 ## Context
@@ -60,10 +60,10 @@ and macOS install cargo-nextest at the same version for their tests of `hivevm-p
 **The timed waits.** The convention "A test waits for its event, never for a time" of
 [`docs/CONVENTIONS.md`](../CONVENTIONS.md) asks a test to wait for its event under a deadline only
 a defect reaches. A wait that must be timed carries its reason as `// timed: <why>`.
-[`scripts/sensor-timed-waits.sh`](../../scripts/sensor-timed-waits.sh) lists each sleep and each
+[`scripts/report-timed-waits.sh`](../../scripts/report-timed-waits.sh) lists each sleep and each
 `Duration` literal a change adds to a Rust test without such a reason. A sensor fails only where a
-decision turns it into a check ([NUC-checks-are-bash §4](NUC-checks-are-bash.md)). The plain-rules
-sensor took that step by `--require`, decided in the *Enforcement* of
+decision turns it into a check ([NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md)).
+The plain-rules sensor took that step by `--require`, decided in the *Enforcement* of
 [NUC-documents-are-fixed](NUC-documents-are-fixed.md). This ADR takes the same step for the
 timed-waits sensor. It extends no `NUC-` clause, and a project ADR cannot edit a `NUC-` ADR
 ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)).
@@ -243,7 +243,7 @@ browser:
    - Both must name the same version, 0.9.152 when cargo-nextest was adopted.
 6. **Missing runner.** Without cargo-nextest on `PATH`, `scripts/check-rust.sh` must fail and name
    the install command. It must not fall back to `cargo test`.
-7. **The sensor's `--require`.** With `--require`, `scripts/sensor-timed-waits.sh` exits 1 when it
+7. **The sensor's `--require`.** With `--require`, `scripts/report-timed-waits.sh` exits 1 when it
    lists a sleep without its reason. It names each finding by file and line, as it does without
    the flag.
    - A sleep is what the sensor's header names: a call of `thread::sleep(`, `time::sleep(` or
@@ -380,7 +380,7 @@ None.
 - **The reason in the pull request.** It is read once, away from the line, and lost to the next
   reader of the test.
 - **Fail the timed waits in CI alone.** The three lists of
-  [NUC-checks-are-bash §5](NUC-checks-are-bash.md) must name the same checks, so a failure must
+  [NUC-checks-run-by-nuc §3](NUC-checks-run-by-nuc.md) must name the same checks, so a failure must
   show in `nuc gate` first.
 - **Keep the needle tests alone.** They cost nothing. They hold strings, not behaviour, and the
   import of #266 shipped never run.
@@ -427,8 +427,8 @@ None.
 - The golden path for a pinned Cargo tool: cargo-deny in `.devcontainer/devcontainer.json`, in the
   workflows through `taiki-e/install-action`, and clause 8 of
   `scripts/host/github/check-build-hardening.sh`.
-- [NUC-checks-are-bash §4](NUC-checks-are-bash.md) and
-  [NUC-checks-are-bash §5](NUC-checks-are-bash.md): sensors, checks, and the three lists.
+- [NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md) and
+  [NUC-checks-run-by-nuc §3](NUC-checks-run-by-nuc.md): sensors, checks, and the three lists.
 - [NUC-documents-are-fixed](NUC-documents-are-fixed.md), its *Enforcement*: the plain-rules sensor
   turned into a check by `--require`, the model for clauses 7 and 8.
 - The convention "A test waits for its event, never for a time" in
@@ -518,7 +518,7 @@ None.
     [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md), which the workflows already use for
     cargo-deny. It adds no third-party GitHub Action.
   - It extends or narrows no `NUC-` clause. The timed-waits check is the decision that
-    [NUC-checks-are-bash §4](NUC-checks-are-bash.md) waits for.
+    [NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md) waits for.
 - Follow-ups:
   - whether the remaining `cargo test` runs of `scripts/check-rust.sh` move to cargo-nextest;
   - fail on `Duration` literals too, once a sharper heuristic tells a value from a wait;
@@ -541,9 +541,9 @@ The self-test `scripts/test-check-rust.sh` cites `DEV-tests-nextest-sensor-chrom
 - that `.devcontainer/devcontainer.json` and the `rust` job of `ci.yml` install cargo-nextest at
   the same version (clause 5).
 
-[`scripts/test-sensor-timed-waits.sh`](../../scripts/test-sensor-timed-waits.sh) carries
+[`scripts/test-report-timed-waits.sh`](../../scripts/test-report-timed-waits.sh) carries
 `Verifies: DEV-tests-nextest-sensor-chromium` next to its marker for
-[NUC-checks-are-bash](NUC-checks-are-bash.md). Its cases of `--require` decide these:
+[NUC-checks-run-by-nuc](NUC-checks-run-by-nuc.md). Its cases of `--require` decide these:
 
 - With `--require`, a `std::thread::sleep(Duration::from_millis(10))` added to a test without a
   reason exits 1 and names its file and line (clause 7).

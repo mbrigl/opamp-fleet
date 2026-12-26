@@ -50,7 +50,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The scripts need bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
+      # The scripts source the bash floor of 4.4 (NUC-checks-run-by-nuc §6), and macOS ships 3.2.
       - name: Install bash
         if: runner.os == 'macOS'
         run: brew install bash
@@ -458,7 +458,7 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.152
-      # The scripts need bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
+      # The scripts source the bash floor of 4.4 (NUC-checks-run-by-nuc §6), and macOS ships 3.2.
       - name: Install bash
         run: brew install bash
       # macOS configures 127.0.0.1 alone; hivevm-transport's named-address test connects from 127.0.0.7.

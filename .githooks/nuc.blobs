@@ -1,7 +1,7 @@
-# The pin of the git hooks (NUC-hooks-run-nuc §2), read by scripts/check-hooks.sh: the release of
-# hivevm/nuc-tools the hooks come from, the blob of each hook as that release's shims/ holds it,
-# and each hook/ rule of that release, which nuc.toml turns on. A newer release replaces the hooks
-# and this list in one change.
+# The pin of the git hooks (NUC-hooks-run-nuc §2), read by the rules hooks/pin and hooks/toml of
+# nuc: the release of hivevm/nuc-tools the hooks come from, the blob of each hook as that release's
+# shims/ holds it, and each hook/ rule of that release, which nuc.toml turns on. A newer release
+# replaces the hooks and this list in one change.
 release v0.13.0
 1b176c1de6f1339b876085bcb1b632d06506cf04 merge-adr-index
 4f9beae1db2e40151879e8778f04ea4ad2509622 pre-commit

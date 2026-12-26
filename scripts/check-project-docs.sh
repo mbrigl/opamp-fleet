@@ -45,7 +45,7 @@
 #      nor is the template.
 #
 # Pure bash + coreutils/grep/sed/awk/find, plus git to enumerate the repository's files
-# (NUC-checks-are-bash §1).
+# (the floor of NUC-checks-run-by-nuc §6).
 #
 # Usage:
 #     scripts/check-project-docs.sh [--root <dir>]

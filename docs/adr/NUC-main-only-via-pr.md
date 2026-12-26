@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the git hooks under `.githooks/`, the git settings the Dev Container sets for them, every commit, merge, and push, the integration steps on `feat/` branches, the repository settings of the remote, the sections *Git hooks*, *Integration branches*, and *Repository settings* of `CONTRIBUTING.md`, `scripts/ready-for-main.sh`, `scripts/drop-merged-branch.sh`, `scripts/host/github/sensor-repo-settings.sh`, and `scripts/sensor-review-binding.sh`
+- **Applies to:** the git hooks under `.githooks/`, the git settings the Dev Container sets for them, every commit, merge, and push, the integration steps on `feat/` branches, the repository settings of the remote, the sections *Git hooks*, *Integration branches*, and *Repository settings* of `CONTRIBUTING.md`, `nuc branch ready`, `nuc branch drop`, `.github/scripts/sensor-repo-settings.sh`, and `nuc sense review-binding`
 
 ## Context
 
@@ -84,7 +84,7 @@ through merged pull requests.
      review saw.
    - Its one `Measures:` line must read
      `- Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`. The
-     line may end in `tokens -` instead. Then `scripts/sensor-work-measures.sh` reads every field.
+     line may end in `tokens -` instead. Then `nuc sense work-measures` reads every field.
    - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
      base needs a review of the whole branch.
    - A fix made after the last review needs no further review in two cases. The hand-off must name
@@ -171,26 +171,23 @@ The catalogue has no entry for the last two choices, and neither needs an ADR.
 
 ## Enforcement
 
-Five self-tests cite this ADR:
+The rules and commands of `nuc` hold these clauses:
 
-- `scripts/test-git-hooks.sh`: no commit or merge on `main` (clause 1), no push to it or move of
-  it past `origin/main` (clause 4). It also refuses a merge on a `feat/` branch (clause 5);
-- `scripts/test-ready-for-main.sh` and `scripts/test-drop-merged-branch.sh`: no fixup reaches
-  `main`, and the local `main` only takes up the remote's (clause 4). The readiness script also
-  refuses a branch that carries a merge (clause 5). It refuses a branch whose head is no hand-off
-  commit, or whose hand-off breaks the form of its `Measures:` line (clause 8);
-- `scripts/host/github/test-sensor-repo-settings.sh`: the sensor reports each repository setting
-  that differs (clause 7);
-- `scripts/test-check-fixups.sh`: a pull request into `main` carries no fixup commit (clause 4).
+- the rules `hook/commit-on-main`, `hook/merge-on-main`, `hook/push-to-main`, and
+  `hook/main-moves` (clauses 1 and 4), and `hook/merge-on-feat` and
+  `hook/concluded-merge-on-feat` (clause 5);
+- `nuc branch ready` (clauses 4, 5, and 8) and `nuc branch drop` (clause 4);
+- the rule `history/fixups` of `nuc gate --ci` (clause 4).
 
-The ruleset on `main` holds clause 4 on the remote. `scripts/sensor-review-binding.sh` reports
-whether the hand-off commit binds the head (clause 8) and lists a merge on the branch (clause 5).
-It never fails.
+`.github/scripts/test-sensor-repo-settings.sh` cites this ADR. It holds that the sensor reports
+each repository setting that differs (clause 7). The ruleset on `main` holds clause 4 on the
+remote. `nuc sense review-binding` reports whether the hand-off commit binds the head (clause 8)
+and lists a merge on the branch (clause 5). It never fails.
 
 **Not mechanically decidable:** the review holds these:
 
 - clauses 2 and 3;
-- whether a `feat/` branch is folded by topic, beyond the fixups `scripts/check-fixups.sh` fails
+- whether a `feat/` branch is folded by topic, beyond the fixups the rule `history/fixups` fails
   (clause 5);
 - a bypass under clause 6;
 - clause 7 beyond the repository settings;

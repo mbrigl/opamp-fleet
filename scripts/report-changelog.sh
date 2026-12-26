@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Sensor: a change a deployment sees, without a CHANGELOG.md entry (NUC-checks-are-bash §4, the sensors the
-# template ships).
+# Sensor: a change a deployment sees, without a CHANGELOG.md entry (NUC-checks-run-by-nuc §4: it
+# fails on nothing it counts).
 #
 # Lists the commits between a base and a head that a running deployment may have to be told about,
 # when no commit of the change touches CHANGELOG.md. Such a commit has a Conventional Commits
@@ -15,7 +15,7 @@
 # under Documents and decisions (.agents/skills/review/handoff.md). It reports and never fails.
 #
 # Pure bash + git + grep. Usage:
-#     scripts/sensor-changelog.sh [--root <dir>] [base [head]]
+#     scripts/report-changelog.sh [--root <dir>] [base [head]]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # Without a base, the merge base of head with origin/main (else main) is used; CI passes the
@@ -31,7 +31,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
 # shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
-usage="scripts/sensor-changelog.sh [--root <dir>] [base [head]]"
+usage="scripts/report-changelog.sh [--root <dir>] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
 rest_args "${BASH_SOURCE[0]}" "$usage" 2 "$@"

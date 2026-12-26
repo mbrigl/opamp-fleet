@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the `NUC-` ADRs, the `Extends:`, `Narrows:`, and `Role:` fields of project ADRs, the blob list `docs/adr/NUC.blobs`, `AGENTS.md` in a derived project, the rules `docs/adr-supersessions`, `docs/base-blobs`, and `docs/template-identity` of `scripts/check-docs.sh`, and `adr_blobs` of `scripts/lib/adr.sh`
+- **Applies to:** the `NUC-` ADRs, the `Extends:`, `Narrows:`, and `Role:` fields of project ADRs, the blob list `docs/adr/NUC.blobs`, `AGENTS.md` in a derived project, the rules `docs/adr-supersessions`, `docs/base-blobs`, and `docs/template-identity` of `nuc`
 
 ## Context
 
@@ -80,7 +80,8 @@ A project may choose:
 
 ## Enforcement
 
-`scripts/check-docs.sh` holds these clauses, and its self-test cites this ADR:
+The rules `docs/adr-supersessions`, `docs/base-blobs`, and `docs/template-identity` hold these
+clauses:
 
 - no supersession of a `NUC-` ADR, existing `Extends:` and `Narrows:` clauses, and the blob list
   (clauses 1 and 2);

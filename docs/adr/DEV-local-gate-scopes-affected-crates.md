@@ -5,7 +5,7 @@
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/check-rust.sh` and its self-test, `scripts/check-release-build.sh` and its self-test, the libraries under `scripts/lib/` both source for the scope, their `[[check]]` tables in `nuc.toml`, the `rust` and `release-build` jobs of `.github/workflows/ci.yml`, and every document that says what the local gate builds and tests
 - **Supersedes:** [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md)
-- **Narrows:** NUC-checks-are-bash §6
+- **Narrows:** NUC-checks-run-by-nuc §3
 
 ## Context
 
@@ -297,7 +297,7 @@ asserts:
 - that `ci.yml` runs it without `--changed`, and that `nuc.toml` declares it with `--changed`.
 
 `nuc.toml` declares both self-tests, and `nuc gate` and the `checks` job of the `checks.yml`
-workflow run them, as [NUC-checks-are-bash §5](NUC-checks-are-bash.md) asks. CI runs the whole
+workflow run them, as [NUC-checks-run-by-nuc §3](NUC-checks-run-by-nuc.md) asks. CI runs the whole
 workspace and all release builds on every pull request.
 
 **Not mechanically decidable:** the review judges whether a test or a release build reads a file

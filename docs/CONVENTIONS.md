@@ -30,14 +30,14 @@ none. Few entries that hold beat many that are skimmed; which go is
   rewording a message breaks no port. That a check has a table and its self-test reads it is the
   rule `docs/check-tables`.
 - **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
-  or a process, since a case timed in seconds breaks on a loaded runner, as one of the runner's did
-  (#78). A time bound only fails a run that hangs.
+  or a process, since a case timed in seconds breaks on a loaded runner, as one of the template's
+  did (hivevm/nuc#78). A time bound only fails a run that hangs.
 - **A test waits for its event, never for a time** — a test waits for what it needs to see, under a
   deadline only a defect reaches. A sleep or a timed budget that holds on an idle host fails on a
   loaded one, and a race the test meant to provoke goes unprovoked on a fast one. A wait that
   must be timed, such as the waiter's own poll, carries its reason as `// timed: <why>`, on its
   line or on a comment line right above it.
-  `scripts/sensor-timed-waits.sh --require` fails on a sleep a change adds without one, and
+  `scripts/report-timed-waits.sh --require` fails on a sleep a change adds without one, and
   lists a `Duration` literal without one
   ([DEV-tests-nextest-sensor-chromium](adr/DEV-tests-nextest-sensor-chromium.md)). Review judges
   what the check cannot: whether a reason holds, and whether a listed literal is a wait that needs

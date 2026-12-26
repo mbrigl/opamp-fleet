@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the closing of a feature spec, the `Last design revision` line of `docs/ARCHITECTURE.md`, `scripts/sensor-revision-due.sh`, and the `design-revision` skill
+- **Applies to:** the closing of a feature spec, the `Last design revision` line of `docs/ARCHITECTURE.md`, `nuc sense revision-due`, and the `design-revision` skill
 
 ## Context
 
@@ -40,7 +40,6 @@ number of changes without a spec.
 3. **Filing.** The revision files what it finds before it ends. It files a finding about the
    shape of the code only when the finding names its evidence, one of:
    - a review finding of the work in scope;
-   - a commit that was red alone;
    - a rework;
    - a cost a measure of the work shows.
 
@@ -56,8 +55,8 @@ number of changes without a spec.
      rebuild of its branch folds it into the commit it names.
    - The count starts at the commit that set the date of the line.
    - A change that a closed spec covers does not count, since the spec's own revision surveyed it.
-     A spec is closed by the commit that deletes its `spec.md`. The revision-due sensor decides
-     which changes a spec covers, and its self-test holds the cases.
+     A spec is closed by the commit that deletes its `spec.md`. `nuc sense revision-due`
+     decides which changes a spec covers, and the tests of `nuc-tools` hold the cases.
    - The number ships as 50. The project may set it on the line. The sensor must not hold it.
 5. **Reported.** The count is reported and must not block a merge. Once it is reached, a revision
    runs over the modules those changes touched and moves the date.
@@ -126,10 +125,10 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 
 ## Enforcement
 
-`scripts/sensor-revision-due.sh` reads the line of the overview (clause 4).
+`nuc sense revision-due` reads the line of the overview (clause 4).
 It reports the count since the line's date and how many fixups it left out.
 Once the revision is due, it lists the top-level paths the changes touched. It fails only on a
-missing or unreadable line (clause 4), never on the count (clause 5). Its self-test cites this ADR.
+missing or unreadable line (clause 4), never on the count (clause 5).
 
 **Not mechanically decidable:** the review holds whether:
 

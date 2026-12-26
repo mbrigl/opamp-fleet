@@ -14,7 +14,7 @@
 #   - two builds run beside each other, and a check that asks to be alone runs beside none;
 #   - outside a run, and in CI, nothing of it happens.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 # Inputs: scripts/lib/
 #
 # Usage:
