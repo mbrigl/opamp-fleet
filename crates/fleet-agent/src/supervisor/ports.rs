@@ -19,11 +19,13 @@ use tokio::sync::mpsc;
 use crate::shutdown::Shutdown;
 pub use crate::supervisor::port::{parse_settings, KindDefaults, KindTiming, Plugin};
 
-/// The health status a Supervisor reports while the second service cannot be reached (CLT-accounts-network-and-sysusers §17).
+/// The health status a Supervisor reports while the second service cannot be reached
+/// (CLT-service-accounts-sysusers-network §17).
 pub const UNREACHABLE: &str = "the second service cannot be reached";
 
 /// What a Supervisor reports while the second service is reached and refused: another account
-/// serves its socket, it is another build, or it refuses the Client (CLT-accounts-network-and-sysusers §19 and §20).
+/// serves its socket, it is another build, or it refuses the Client
+/// (CLT-service-accounts-sysusers-network §19 and §20).
 /// Not an outage that ends by itself, so it is told apart from [`UNREACHABLE`].
 pub const REFUSED: &str =
     "the second service is refused: another account, another build, or it refuses this Client";
@@ -31,7 +33,7 @@ pub const REFUSED: &str =
 /// Why `health` says that the second service is not reached — [`UNREACHABLE`] or [`REFUSED`] —
 /// or `None` where it says nothing of the kind. While it says so, a configuration that is
 /// `APPLYING` and a package that is `Installing` wait for the service, and the Agent names it as the
-/// reason (CLT-accounts-network-and-sysusers §17).
+/// reason (CLT-service-accounts-sysusers-network §17).
 #[must_use]
 pub fn waiting_reason(health: &ComponentHealth) -> Option<&str> {
     let waits = !health.healthy && (health.status == UNREACHABLE || health.status == REFUSED);
@@ -45,7 +47,7 @@ pub enum ProcessCommand {
     /// to the adapter's [`config_dir`](SupervisorContext::config_dir). Apply it, which for a
     /// process means restarting on the new files, and answer with
     /// [`ProcessEvent::ConfigApplied`] — where the start does not reach the second service, once
-    /// a start does (CLT-accounts-network-and-sysusers §17).
+    /// a start does (CLT-service-accounts-sysusers-network §17).
     ApplyConfig {
         config: AgentRemoteConfig,
         /// The span of the apply this command is one half of (CLT-client-measures). The core opens it when the
@@ -61,7 +63,7 @@ pub enum ProcessCommand {
     /// hash the status refers to; `version` is what the Agent then reports it has. While the
     /// second service cannot be reached, the package is staged and kept, never swapped in, and
     /// the answer follows its swap once a start reaches the service; a newer package replaces it
-    /// unanswered (CLT-accounts-network-and-sysusers §17).
+    /// unanswered (CLT-service-accounts-sysusers-network §17).
     ApplyPackage {
         staged: PathBuf,
         version: String,
@@ -265,19 +267,21 @@ impl InstallTarget {
     }
 }
 
-/// The process account's primary group, where a process account is registered (CLT-accounts-network-and-sysusers §21).
+/// The process account's primary group, where a process account is registered
+/// (CLT-service-accounts-sysusers-network §21).
 /// What the Client shares with the Managed Processes belongs to this group, and nothing else does.
 ///
 /// Resolved from the `--process-uid` of the Client's command line when it starts, never from the
 /// configuration file: the registration that names the process account is the only place it is
-/// stated (CLT-accounts-network-and-sysusers §6).
+/// stated (CLT-service-accounts-sysusers-network §6).
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessAccountGroup(pub u32);
 
 /// On Windows the process account itself, by its SID, from the `--process-sid` of the Client's
 /// command line: what the Client shares with the Managed Processes is granted to it by ACL, where
-/// Unix gives it to the account's group (CLT-accounts-network-and-sysusers §21). Made once per run.
+/// Unix gives it to the account's group (CLT-service-accounts-sysusers-network §21). Made once per
+/// run.
 #[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessAccountGroup(pub &'static str);
@@ -507,7 +511,8 @@ pub struct SupervisorContext {
     /// configured. Client-wide, like the package verification key.
     pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// The process account's primary group, where a process account is registered: what the
-    /// Supervisor shares with its Managed Process belongs to it (CLT-accounts-network-and-sysusers §21).
+    /// Supervisor shares with its Managed Process belongs to it
+    /// (CLT-service-accounts-sysusers-network §21).
     pub process_account_group: Option<ProcessAccountGroup>,
     /// The plugin-specific keys of the block, for the strict second-stage parse.
     pub settings: toml::Table,
@@ -522,7 +527,8 @@ pub type Purged<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Result<(), String>>> + Send + 'a>>;
 
 /// The plugins a run starts its Supervisors with (CLT-plugins-act-through-the-core §14), as the composition root
-/// made them: every one starts its Managed Process the way the run does (CLT-accounts-network-and-sysusers §18). The
+/// made them: every one starts its Managed Process the way the run does
+/// (CLT-service-accounts-sysusers-network §18). The
 /// Engine keeps it, so a Supervisor that a Supervisor-set apply starts later is started the same
 /// way as those started with the Client.
 pub trait PluginRegistry: Send + Sync {
@@ -543,7 +549,8 @@ pub trait PluginRegistry: Send + Sync {
 
     /// Removes what the Managed Processes wrote in each of `removed` — a Supervisor's name and its
     /// directory — that the Client cannot remove itself, before the purge deletes the rest
-    /// (PKG-versions-high-water-mark-floor §13, CLT-accounts-network-and-sysusers §20), all of them within one wait (CLT-accounts-network-and-sysusers §17).
+    /// (PKG-versions-high-water-mark-floor §13, CLT-service-accounts-sysusers-network §20), all of
+    /// them within one wait (CLT-service-accounts-sysusers-network §17).
     /// Nothing where the Client starts its programs itself.
     ///
     /// # Errors

@@ -14,7 +14,8 @@ pub(super) fn agents_socket_dir() -> PathBuf {
 pub const AGENTS_STOP_TIMEOUT_SECS: u32 = 30;
 
 /// What `service-manager` is handed as the unit's text: the Client's own systemd **system** unit
-/// (CLT-accounts-network-and-sysusers §7) where systemd is the native manager, and nothing — the
+/// (CLT-service-accounts-sysusers-network §7) where systemd is the native manager, and nothing —
+/// the
 /// crate's own rendering — for the user scope and every other manager.
 pub(super) fn unit_contents(spec: &InstallSpec, systemd: bool) -> Result<Option<String>, String> {
     if !systemd || spec.level != ServiceLevel::System {
@@ -23,12 +24,14 @@ pub(super) fn unit_contents(spec: &InstallSpec, systemd: bool) -> Result<Option<
     systemd_unit(spec, spec.run_as.as_deref().unwrap_or(ROOT)).map(Some)
 }
 
-/// What every system unit carries (CLT-accounts-network-and-sysusers §8): `/sys/fs/cgroup` becomes
+/// What every system unit carries (CLT-service-accounts-sysusers-network §8): `/sys/fs/cgroup`
+/// becomes
 /// read-only. It does not imply `NoNewPrivileges=`, and no supported agent writes the cgroup tree
 /// itself.
 pub(super) const EVERY_SYSTEM_UNIT: &[&str] = &["ProtectControlGroups=yes"];
 
-/// What a unit that runs as root carries on top (CLT-accounts-network-and-sysusers §8). Root holds
+/// What a unit that runs as root carries on top (CLT-service-accounts-sysusers-network §8). Root
+/// holds
 /// `CAP_SYS_ADMIN`, so none of these implies `no_new_privs` there; under any other account each one
 /// would, and `sudo` and every setuid helper a Managed Process uses would stop working.
 pub(super) const ROOT_UNIT: &[&str] = &[
@@ -37,7 +40,8 @@ pub(super) const ROOT_UNIT: &[&str] = &[
     "RestrictRealtime=yes",
 ];
 
-/// The systemd system unit the Client registers for `account` (CLT-accounts-network-and-sysusers §7
+/// The systemd system unit the Client registers for `account`
+/// (CLT-service-accounts-sysusers-network §7
 /// and §8).
 ///
 /// `ExecStart=` quotes the program and every argument, so any absolute path reaches the program as
@@ -56,12 +60,14 @@ pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String>
     let mut unit = String::new();
     let _ = writeln!(unit, "[Unit]");
     let _ = writeln!(unit, "Description={}", service_name());
-    // A boot starts the Client once the network is up (CLT-accounts-network-and-sysusers §7): its
+    // A boot starts the Client once the network is up (CLT-service-accounts-sysusers-network §7):
+    // its
     // first connections would otherwise fail into a growing backoff. The second service opens no
     // connection, so its unit waits for nothing.
     let _ = writeln!(unit, "Wants=network-online.target");
     let _ = writeln!(unit, "After=network-online.target");
-    // The second service is started first (CLT-accounts-network-and-sysusers §17): `After=` orders
+    // The second service is started first (CLT-service-accounts-sysusers-network §17): `After=`
+    // orders
     // both, and `Wants=` pulls it in at boot and on every start of the Client. Not `Requires=`: a
     // second service that fails, or is stopped on its own, leaves the Client running — it still
     // reports to the Server, its Supervisors report that their programs do not start, and it
@@ -87,13 +93,13 @@ pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String>
     Ok(unit)
 }
 
-/// The second service's systemd system unit (CLT-accounts-network-and-sysusers §17): the same
+/// The second service's systemd system unit (CLT-service-accounts-sysusers-network §17): the same
 /// program as the Client's, under the process account, with the directives
-/// CLT-accounts-network-and-sysusers §8 sets for that account.
+/// CLT-service-accounts-sysusers-network §8 sets for that account.
 ///
 /// `RuntimeDirectory=` is where its socket lives: systemd creates it for the process account at
 /// every start, `0750`, so only that account and its group — the Client's account is in it
-/// (CLT-accounts-network-and-sysusers §21) — reach the socket, and removes it at the stop.
+/// (CLT-service-accounts-sysusers-network §21) — reach the socket, and removes it at the stop.
 /// `TimeoutStopSec=` outlasts the service's own stop of its programs.
 ///
 /// # Errors
@@ -116,7 +122,7 @@ pub fn agents_unit(spec: &InstallSpec, agents: &Agents) -> Result<String, String
     let _ = writeln!(unit, "RuntimeDirectory={name}");
     let _ = writeln!(unit, "RuntimeDirectoryMode=0750");
     let _ = writeln!(unit, "TimeoutStopSec={AGENTS_STOP_TIMEOUT_SECS}");
-    // Never root (CLT-accounts-network-and-sysusers §16), so never the root tier.
+    // Never root (CLT-service-accounts-sysusers-network §16), so never the root tier.
     for directive in EVERY_SYSTEM_UNIT {
         let _ = writeln!(unit, "{directive}");
     }
@@ -288,7 +294,8 @@ pub(super) fn systemd_main_pid(show: &str) -> Option<u32> {
     show.trim().parse::<u32>().ok().filter(|pid| *pid != 0)
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// The process the service manager runs as the second service
+/// (CLT-service-accounts-sysusers-network
 /// §19): systemd the unit's `MainPID`, through its system bus. `None` where it runs none.
 ///
 /// # Errors
@@ -360,7 +367,7 @@ mod tests {
     /// The unit the Client writes holds what `service-manager` rendered before, in the Client's own
     /// text: the product's name as `Description`, a quoted `ExecStart` with the marker and absolute
     /// paths, the restart policy, the account, and the target.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_system_unit_is_the_clients_own_text() {
         let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "opamp-fleet").expect("unit");
@@ -389,7 +396,7 @@ mod tests {
     /// systemd splits `ExecStart=` at spaces and expands `%` and `$`, so a root holding any of them
     /// named the wrong program or the wrong file. Quoted and escaped, it reaches the program as it
     /// was given.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn exec_start_survives_spaces_percent_and_dollar() {
         let unit =
@@ -415,7 +422,7 @@ mod tests {
 
     /// Under an account, the unit sets nothing that implies `no_new_privs`, because that would
     /// break `sudo` and every setuid helper the agents use; it carries `ProtectControlGroups=`.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn an_account_unit_sets_nothing_that_implies_no_new_privs() {
         let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "opamp-fleet").expect("unit");
@@ -448,7 +455,7 @@ mod tests {
 
     /// Under root the three directives that would imply `no_new_privs` for an account imply
     /// nothing, and the unit carries them.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_root_unit_carries_the_root_tier() {
         let unit = systemd_unit(&system_spec("/opt/opamp-fleet"), "root").expect("unit");
@@ -469,7 +476,7 @@ mod tests {
     /// No unit, under any account, carries a directive that takes from a supported agent what it
     /// needs: writing the system for a package install, `/home` for a log receiver, a socket under
     /// `/tmp`, or root's capabilities.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn no_unit_carries_what_breaks_a_supported_agent() {
         for account in ["root", "opamp-fleet"] {
@@ -499,7 +506,7 @@ mod tests {
 
     /// The Client writes the systemd **system** unit only; the user scope and every other manager
     /// keep `service-manager`'s rendering.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_user_unit_is_left_to_service_manager() {
         let mut spec = system_spec("/opt/opamp-fleet");
@@ -520,10 +527,11 @@ mod tests {
 
     /// The second service runs the same program under the process account, as `run --agents`
     /// serving the Client's uid, with its socket in a runtime directory only the account and its
-    /// group reach, and the directives CLT-accounts-network-and-sysusers §8 gives a unit that is
+    /// group reach, and the directives CLT-service-accounts-sysusers-network §8 gives a unit that
+    /// is
     /// not root. Not on Windows, which registers no second service: the socket is a Unix path, and
     /// a Windows build joins it with its own separator.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_second_services_unit_runs_the_program_under_the_process_account() {
@@ -570,7 +578,7 @@ mod tests {
 
     /// A re-registration keeps the process account the second service's unit names: what the
     /// Client writes there, it reads back.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_second_services_account_is_read_back_from_its_unit() {
@@ -580,7 +588,7 @@ mod tests {
 
     /// systemd waits longer for the second service to stop than the service gives its programs,
     /// so a stop ends them through the service.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_second_service_stops_before_systemd_kills_it() {
@@ -600,7 +608,7 @@ mod tests {
     /// The Client's unit waits for the network at boot, with or without a process account, and the
     /// second service's unit waits for nothing.
     /// Not on Windows, for the reason the second service's own unit is not.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_clients_unit_waits_for_the_network_and_the_second_does_not() {
@@ -619,7 +627,7 @@ mod tests {
     /// after it, and its command line names the socket and the process account's uid; the CLI
     /// takes both lines as written.
     /// Not on Windows, for the reason the second service's own unit is not.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_clients_unit_names_the_second_service() {
@@ -670,7 +678,7 @@ mod tests {
 
     /// A re-registration reads the account from the unit the Client wrote: the last `User=` in
     /// `[Service]`, as systemd reads it.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_units_account_is_its_last_service_user() {
         let unit = "[Unit]\nDescription=opamp-fleet\n\n[Service]\nExecStart=/x\n\

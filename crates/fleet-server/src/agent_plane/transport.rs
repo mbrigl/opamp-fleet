@@ -5,7 +5,7 @@
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline
 //! describes. The communication is `hivevm_opamp_connect::server`'s, shared with the Gateway and
-//! the Supervisor Endpoint (DEV-communication-in-shared-libraries); what is the Server's is the
+//! the Supervisor Endpoint (DEV-shared-communication-libraries); what is the Server's is the
 //! [`Fleet`] handler, which hands every decoded report to [`AgentCases`], so transport is carriage,
 //! never semantics. Every route of the plane reaches state through [`AgentCases`] alone
 //! (SRV-groups-ranked-stores-behind-ports §4).
@@ -35,7 +35,7 @@ use crate::listeners::tls::Peer;
 
 /// The endpoint path the Baseline names as the default, and the protobuf media type it requires —
 /// both from the shared crate, because the Gateway serves the same endpoint
-/// (DEV-communication-in-shared-libraries).
+/// (DEV-shared-communication-libraries).
 pub use hivevm_opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 
 /// What a message is refused with while the instance holds no lease it can prove.

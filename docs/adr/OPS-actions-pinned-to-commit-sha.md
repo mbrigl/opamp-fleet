@@ -1,6 +1,6 @@
 # OPS-actions-pinned-to-commit-sha: A third-party GitHub Action is pinned to a commit SHA with its version in a comment, a first-party one to its major tag, and Dependabot keeps both current
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/host/github/check-action-refs.sh` and `scripts/host/github/test-check-action-refs.sh`, the `actions` job of `.github/workflows/ci.yml`, and the section *Actions in the workflows* of `SECURITY.md`

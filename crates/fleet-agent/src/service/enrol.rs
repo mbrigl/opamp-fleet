@@ -54,7 +54,7 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
 /// `config` is the configuration the service will run with, its `state_dir` the service's.
 /// `written` is what this run asked and wrote: the bootstrap identity it enrols with, an endpoint
 /// and trust it answered, which replace the file's, and an endpoint named over a kept file, which
-/// holds the file to it (CLT-accounts-network-and-sysusers §28).
+/// holds the file to it (CLT-service-accounts-sysusers-network §28).
 /// `roots` are the data root and the layout root. The CA file and the bootstrap pair are read
 /// once, before anything connects; one in a root or the state directory, which the service's
 /// account owns, is read through that directory, never through a link at its name.
@@ -213,7 +213,8 @@ async fn until_issued(
     }
 }
 
-/// `service install --no-wait` (CLT-install-and-uninstall §13): where `written` holds a bootstrap
+/// `service install --no-wait` (CLT-install-uninstall-scripts §13): where `written` holds a
+/// bootstrap
 /// identity to enrol with, reads it as [`run`] reads it — a `bootstrap.p12` was opened under its
 /// password already — and leaves its certificate and key in the state directory, with the access
 /// of the Client's own key, for the service to enrol with when it starts. Never the password, and
@@ -235,7 +236,7 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
     let dir = crate::connection::csr::held(&config.state_dir)?;
     // The key first: a cut-short leave leaves no certificate, and the service then finds nothing.
     // Owner-only, through a temporary name and a rename, never through a link at either name, as
-    // the Client writes its own key (CLT-accounts-network-and-sysusers §15).
+    // the Client writes its own key (CLT-service-accounts-sysusers-network §15).
     for (name, contents) in [
         (
             crate::connection::tls::LEFT_KEY_FILE,
@@ -287,7 +288,8 @@ pub fn leave_token(
     Ok(copy)
 }
 
-/// The bootstrap identity `service install --no-wait` left the service (CLT-install-and-uninstall
+/// The bootstrap identity `service install --no-wait` left the service
+/// (CLT-install-uninstall-scripts
 /// §14), read once into memory and bounded as a `bootstrap.p12` is
 /// (SEC-enrolment-bootstrap-or-token §26), where this Client is not enrolled. An enrolled
 /// Client ignores it and deletes it. `None` where nothing was left.
@@ -337,7 +339,8 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     ))
 }
 
-/// The service's enrolment with the identity [`take_left`] read (CLT-install-and-uninstall §14):
+/// The service's enrolment with the identity [`take_left`] read (CLT-install-uninstall-scripts
+/// §14):
 /// the request and the wait of the install's, the key fingerprint logged, and the identity left
 /// deleted once the issued certificate is stored. `false` where `shutdown` ended the wait first,
 /// which leaves it.
@@ -407,7 +410,7 @@ pub async fn with_token(config: ClientConfig, shutdown: Shutdown) -> Result<bool
     Ok(issued)
 }
 
-/// `service uninstall` (CLT-install-and-uninstall §14, SEC-enrolment-bootstrap-or-token §31):
+/// `service uninstall` (CLT-install-uninstall-scripts §14, SEC-enrolment-bootstrap-or-token §31):
 /// deletes the bootstrap identity and the copy of the enrolment token an install left in
 /// `state_dir`, and keeps everything else there. A link at any of these names is removed as a link,
 /// its target kept. A state directory that is gone holds nothing to delete; one that is a link is
@@ -457,9 +460,10 @@ fn forget_in(dir: &HeldDir, names: &[&str]) -> Result<bool, String> {
 }
 
 /// `config` as the enrolment connects with it: what the run answered in place of what the file
-/// says (CLT-accounts-network-and-sysusers §28),
+/// says (CLT-service-accounts-sysusers-network §28),
 /// and the CA file and the bootstrap pair read once, before anything connects, never again by a
-/// path the account gave (CLT-accounts-network-and-sysusers §11). `None` where `written` holds no bootstrap identity,
+/// path the account gave (CLT-service-accounts-sysusers-network §11). `None` where `written` holds
+/// no bootstrap identity,
 /// and so nothing to enrol with.
 fn prepare(
     config: &ClientConfig,
@@ -478,7 +482,8 @@ fn prepare(
     }
     holds_to_named(&config, written)?;
     // A run that answered nothing kept the file, and each `[tls]` path in it is the file's word,
-    // which the service's account may have written, not the administrator's (CLT-accounts-network-and-sysusers §11).
+    // which the service's account may have written, not the administrator's
+    // (CLT-service-accounts-sysusers-network §11).
     let offered = match &written.answered {
         None => Offered::of(&config),
         Some(_) => written.offered.clone(),
@@ -489,7 +494,7 @@ fn prepare(
 
 /// Refuses the enrolment where `--endpoint` named, over a file the install kept, another endpoint
 /// than the file's: such a run answered nothing, and the file stands for the service
-/// (CLT-accounts-network-and-sysusers §28).
+/// (CLT-service-accounts-sysusers-network §28).
 ///
 /// # Errors
 /// Returns an error naming both endpoints.
@@ -506,7 +511,7 @@ pub fn holds_to_named(config: &ClientConfig, written: &Written) -> Result<(), St
 
 /// Puts what the run answered in place of what `config` read from the file: the endpoint, and the
 /// CA copy with the certificates written into it, or no CA where none was answered
-/// (CLT-accounts-network-and-sysusers §28).
+/// (CLT-service-accounts-sysusers-network §28).
 fn take_answered(config: &mut ClientConfig, answered: &Answered) {
     config.endpoint.clone_from(&answered.endpoint);
     let ca_file = answered.ca.as_ref().map(|(copy, _)| copy.clone());
@@ -532,7 +537,8 @@ fn take_answered(config: &mut ClientConfig, answered: &Answered) {
 ///
 /// `service install` and `service config` run as root or an Administrator, and these paths come
 /// from answers whose defaults `supervisor.toml` gives, a file the service's account can rewrite
-/// (CLT-accounts-network-and-sysusers §11). So each is read as [`hivevm_nofollow::read_privileged`] reads it: a path
+/// (CLT-service-accounts-sysusers-network §11). So each is read as
+/// [`hivevm_nofollow::read_privileged`] reads it: a path
 /// the questionnaire offered from the file and the answer kept, through no link at its name; any
 /// other as an administrator's path. A file that is no certificate or no key is named.
 fn read_once(
@@ -560,7 +566,7 @@ fn read_once(
     }
     // The proxy's password, where the run holds none yet: `password_file` is the file's word,
     // which the service's account may have written, and a link at its name is refused wherever
-    // it lies (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §11).
+    // it lies (CLT-proxy-tunnel-in-fleet-transport §10, CLT-service-accounts-sysusers-network §11).
     if let Some(proxy) = &mut config.proxy {
         proxy.read_password_by(|path, limit| {
             hivevm_nofollow::read_privileged(
@@ -659,7 +665,7 @@ mod tests {
 
     /// A `[tls]` path that names a device is refused, naming it, without reading it: the CA file
     /// and either file of the bootstrap pair alike (HARDENING.md H21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_device_a_tls_path_names_is_refused_unread() {
@@ -701,7 +707,7 @@ mod tests {
     }
 
     /// A `[tls]` file over the bound is refused, naming it.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_tls_file_over_the_bound_is_refused() {
         let account = tempfile::tempdir().expect("account");
@@ -722,7 +728,7 @@ mod tests {
 
     /// A link the account placed at the CA copy in the data root is not followed, even to a file
     /// of certificates (HARDENING.md H21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_the_ca_copy_is_not_followed() {
@@ -744,7 +750,7 @@ mod tests {
 
     /// A file beneath a directory of the account's but not directly in it is refused, naming it,
     /// since a directory between could be a link.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_tls_path_deeper_in_the_account_s_directory_is_refused() {
         let account = tempfile::tempdir().expect("account");
@@ -766,7 +772,7 @@ mod tests {
     /// A directory of the root's that the account swapped for a link to a directory elsewhere
     /// carries no read past the root: the path is refused as lying deeper beneath it, as it is
     /// while the directory is a real one.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_in_place_of_a_directory_of_the_root_s_is_not_read_through() {
@@ -815,7 +821,7 @@ mod tests {
     /// A file the administrator named outside the account's directories may be reached through a
     /// link, as a distribution's CA bundle often is; where the link leads is judged again, so one
     /// that leads to a link at the CA copy is refused.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn an_administrator_s_link_outside_the_account_s_directories_is_followed() {
@@ -855,7 +861,7 @@ mod tests {
     /// The bootstrap pair the questionnaire offers from `[tls] cert_file` and `key_file`, which
     /// the service's account may write, is refused where a link stands at either name, outside
     /// the account's directories too; the same links the administrator typed are followed.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_an_offered_bootstrap_pair_file_is_refused_and_not_read() {
@@ -920,7 +926,7 @@ mod tests {
     /// A run that asked nothing kept the file, so a link at the `[tls] ca_file` it names is
     /// refused, outside the account's directories too; the same path on a run that answered
     /// another CA is not read at all.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_a_kept_file_s_ca_file_is_refused_on_a_run_that_asked_nothing() {
@@ -959,8 +965,9 @@ mod tests {
     }
 
     /// A state directory the account swapped for a link is not read through: a file named in it
-    /// is refused, though the link leads to a plain directory (CLT-accounts-network-and-sysusers §12).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// is refused, though the link leads to a plain directory
+    /// (CLT-service-accounts-sysusers-network §12).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_state_directory_that_is_a_link_is_not_read_through() {
@@ -985,7 +992,7 @@ mod tests {
 
     /// A file directly in a real state directory beneath a root, the default layout, is read
     /// through the state directory.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_file_in_the_state_directory_beneath_a_root_is_read() {
         let account = tempfile::tempdir().expect("account");
@@ -1009,7 +1016,7 @@ mod tests {
 
     /// A path that reaches a root through a link outside it is read as a file of that root: a
     /// link at the CA copy is refused however the path spells the directory.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_path_through_a_link_to_a_root_is_held_to_the_root() {
@@ -1032,7 +1039,7 @@ mod tests {
 
     /// What the enrolment connects with is read once, into memory: once read, the files can go
     /// and the connection's TLS is still built.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_enrolment_s_trust_and_identity_are_read_once_into_memory() {
         let account = tempfile::tempdir().expect("account");
@@ -1061,7 +1068,7 @@ mod tests {
     /// The run that answered enrols with its answers: a `supervisor.toml` rewritten after the
     /// write, to another endpoint and another CA, changes neither the endpoint the enrolment
     /// connects to nor the trust it connects with, and the rewritten CA is not read at all.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_run_that_answered_enrols_with_its_answers_whatever_the_file_says_by_now() {
         let account = tempfile::tempdir().expect("account");
@@ -1137,7 +1144,7 @@ mod tests {
 
     /// A run that answered nothing takes the endpoint and the CA from the file: the residual the
     /// decision names.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_run_that_answered_nothing_enrols_with_what_the_file_says() {
         let account = tempfile::tempdir().expect("account");
@@ -1160,7 +1167,7 @@ mod tests {
 
     /// `--endpoint` over a kept file that names another endpoint refuses the enrolment, naming
     /// both; where the two are the same, the run enrols with what the file says.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn an_endpoint_named_over_a_kept_file_that_names_another_refuses_the_enrolment() {
         let account = tempfile::tempdir().expect("account");
@@ -1234,7 +1241,7 @@ mod tests {
     /// opened to in the state directory, owner-only. It connects to nothing — the endpoint names a
     /// port nothing listens on, and it returns. No file it leaves holds the password, and the
     /// fleet's files stay where they are.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn leaving_writes_the_opened_identity_and_no_password_and_returns() {
         let account = tempfile::tempdir().expect("account");
@@ -1313,7 +1320,7 @@ mod tests {
 
     /// A run with no bootstrap identity to enrol with leaves nothing, and the state directory is
     /// not made for it.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn a_run_with_no_bootstrap_identity_leaves_nothing() {
         let account = tempfile::tempdir().expect("account");
@@ -1326,7 +1333,7 @@ mod tests {
     /// The service takes up what the install left as the identity it was opened to, and the
     /// connection presents it while the Client is not enrolled; an enrolled Client deletes it
     /// unread, and takes up nothing.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn a_left_identity_is_taken_up_until_enrolled_and_then_deleted() {
         let account = tempfile::tempdir().expect("account");
@@ -1380,7 +1387,7 @@ mod tests {
     }
 
     /// A left file over the bound of a `bootstrap.p12` is refused, naming it, and not taken up.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn a_left_identity_over_the_bound_is_refused() {
         let account = tempfile::tempdir().expect("account");
@@ -1415,7 +1422,7 @@ mod tests {
     /// `service uninstall` deletes the identity an install left and keeps everything else in the
     /// state directory. A link at a name of it goes as a link, and what it leads to stays. A state
     /// directory that is gone holds nothing to delete.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn an_uninstall_deletes_the_left_identity_and_keeps_the_rest() {
         let account = tempfile::tempdir().expect("account");
@@ -1506,7 +1513,7 @@ mod tests {
 
     /// A run that answered a proxy enrols through it, Basic and its no-proxy list included,
     /// whatever the file says by then; one that answered no proxy enrols directly
-    /// (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §28).
+    /// (CLT-proxy-tunnel-in-fleet-transport §10, CLT-service-accounts-sysusers-network §28).
     /// Verifies: CLT-proxy-tunnel-in-fleet-transport
     #[test]
     fn a_run_that_answered_a_proxy_enrols_through_it_whatever_the_file_says() {
@@ -1560,8 +1567,8 @@ mod tests {
     /// A run that answered nothing enrols through the file's proxy, and reads the password file
     /// it names once, as the file's word: a link at its name is refused wherever it lies, and its
     /// target is not read (CLT-proxy-tunnel-in-fleet-transport §10,
-    /// CLT-accounts-network-and-sysusers §11).
-    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, CLT-accounts-network-and-sysusers
+    /// CLT-service-accounts-sysusers-network §11).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_kept_file_s_proxy_password_is_read_once_through_no_link() {
@@ -1601,7 +1608,7 @@ mod tests {
     /// The token an install answered lands in the state directory as `enrolment-token`, its line
     /// alone, readable by its owner alone, and over a link at the name the link goes and its
     /// target stays as it was (SEC-enrolment-bootstrap-or-token §31,
-    /// CLT-accounts-network-and-sysusers §15).
+    /// CLT-service-accounts-sysusers-network §15).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_answered_token_is_left_in_the_state_directory_owner_only() {

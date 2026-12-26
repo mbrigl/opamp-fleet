@@ -9,7 +9,8 @@
 //! (`StartServiceCtrlDispatcher` fails with error 1063 when the process was *not* SCM-launched,
 //! which is why the path is a marker, not auto-detection).
 //!
-//! The second service (CLT-accounts-network-and-sysusers) enters the same shim through `run --agents`, which only its
+//! The second service (CLT-service-accounts-sysusers-network) enters the same shim through `run
+//! --agents`, which only its
 //! registration writes: it serves the Client on its named pipe until the SCM stops it.
 
 use std::ffi::OsString;
@@ -29,7 +30,7 @@ use super::runtime::{self, RunSpec};
 
 /// The own-process service name handed to the dispatcher. For an `OWN_PROCESS` service the SCM
 /// does not match on this string — the installed service is registered under the product's name
-/// (CLT-accounts-network-and-sysusers §17) — so it only needs to be stable.
+/// (CLT-service-accounts-sysusers-network §17) — so it only needs to be stable.
 const SERVICE_NAME: &str = "supervisor";
 const SERVICE_TYPE: ServiceType = ServiceType::OWN_PROCESS;
 
@@ -61,7 +62,7 @@ pub fn run_agents_as_service(
 /// The second service's SCM entry point.
 fn agents_main(_arguments: Vec<OsString>) {
     // The thread the SCM starts for the service closes itself to the process account first, as
-    // every thread of its runtime does (CLT-accounts-network-and-sysusers).
+    // every thread of its runtime does (CLT-service-accounts-sysusers-network).
     crate::supervisor::channel::windows::close_this_thread();
     let served = under_the_scm(|mut shutdown| {
         let (pipe, client) = AGENTS

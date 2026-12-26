@@ -37,7 +37,7 @@ fn printed(script: &str) -> Vec<&str> {
 /// startup rule (`ClientConfig::transport`, which `ClientConfig::load` applies) refuses plaintext
 /// off the loopback literals, so a `ws://` or `http://localhost` example would teach a value the
 /// service then refuses. A placeholder host stands in for the operator's Server.
-/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network
 #[test]
 fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
     let script = post_install();
@@ -65,8 +65,8 @@ fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
 /// to start. The `--endpoint` it does print is the scripted form, with `--fleet-files`, where the
 /// install finds the bootstrap identity it enrols with. The manual alternative names the identity,
 /// `[tls] cert_file` and `key_file`, and nothing the Client does not read; a password it names is
-/// a `bootstrap.p12`'s, never a credential (CLT-accounts-network-and-sysusers §9).
-/// Verifies: SEC-enrolment-bootstrap-or-token, CLT-accounts-network-and-sysusers
+/// a `bootstrap.p12`'s, never a credential (CLT-service-accounts-sysusers-network §9).
+/// Verifies: SEC-enrolment-bootstrap-or-token, CLT-service-accounts-sysusers-network
 /// Verifies: CLT-installed-service-and-layout
 #[test]
 fn the_post_install_steps_ask_for_the_client_identity() {
@@ -152,7 +152,7 @@ fn commands(script: &str) -> Vec<String> {
 
 /// The account exists before the first `service install` runs, created as a system account with
 /// no password and no login shell, its home the data root.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn the_post_install_creates_the_account_before_it_registers() {
     let commands = commands(&post_install());
@@ -189,7 +189,7 @@ fn the_post_install_creates_the_account_before_it_registers() {
 
 /// `--run-as opamp-fleet` is passed only where no unit is registered; a re-registration runs
 /// `service install` without it, which keeps the account the unit names.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn the_post_install_names_the_account_only_where_no_unit_is_registered() {
     let commands = commands(&post_install());
@@ -214,7 +214,7 @@ fn the_post_install_names_the_account_only_where_no_unit_is_registered() {
 }
 
 /// The account outlives the package: no hook removes it or its group, on removal or on purge.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn no_maintainer_script_removes_the_account() {
     for name in ["postinst", "prerm", "postrm", "posttrans"] {
@@ -230,7 +230,7 @@ fn no_maintainer_script_removes_the_account() {
 /// An upgrade — dpkg's `upgrade`, `failed-upgrade` and `deconfigure`, and any rpm count above 0,
 /// which says how many instances stay — falls straight through, or an `apt upgrade` or an
 /// `rpm -U` beside a second instance would leave the Client stopped.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[cfg(unix)]
 #[test]
 fn the_pre_removal_acts_only_on_a_real_removal() {
@@ -285,10 +285,11 @@ fn the_pre_removal_acts_only_on_a_real_removal() {
     }
 }
 
-/// A removal runs `service stop`, then `service uninstall` (CLT-accounts-network-and-sysusers §4), and stops nothing
+/// A removal runs `service stop`, then `service uninstall` (CLT-service-accounts-sysusers-network
+/// §4), and stops nothing
 /// by its unit name: the stop takes down the second service too, where a process account is
-/// registered (CLT-accounts-network-and-sysusers).
-/// Verifies: CLT-accounts-network-and-sysusers
+/// registered (CLT-service-accounts-sysusers-network).
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn the_pre_removal_stops_both_services_before_it_deregisters() {
     let commands = commands(&maintainer_script("prerm"));
@@ -387,7 +388,7 @@ fn run_post_install(sysusers: Option<u8>, account_exists: bool) -> (Vec<String>,
 
 /// Where `systemd-sysusers` is present, the post-install applies the packaged entry before it
 /// checks for the account, so the check finds the account and `useradd` never runs.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[cfg(unix)]
 #[test]
 fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
@@ -419,7 +420,7 @@ fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
 
 /// Without `systemd-sysusers`, the post-install creates the account with `useradd` as before, and
 /// a first registration names it.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[cfg(unix)]
 #[test]
 fn the_post_install_falls_back_to_useradd_without_sysusers() {
@@ -441,7 +442,7 @@ fn the_post_install_falls_back_to_useradd_without_sysusers() {
 
 /// A `systemd-sysusers` that fails does not abort the post-install: it warns on stderr, and the
 /// account is created with `useradd` before the first registration, as without it.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[cfg(unix)]
 #[test]
 fn a_failing_sysusers_warns_and_falls_back_to_useradd() {
@@ -465,7 +466,7 @@ fn a_failing_sysusers_warns_and_falls_back_to_useradd() {
 /// The `.deb` and the `.rpm` both carry the account's declaration at
 /// `/usr/lib/sysusers.d/opamp-fleet.conf`, from the file the post-install applies, and that file
 /// declares the account `useradd` would create.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn the_packages_ship_the_sysusers_entry() {
     const SOURCE: &str = "../../packaging/linux/sysusers.conf";

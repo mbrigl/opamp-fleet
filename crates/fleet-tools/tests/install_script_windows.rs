@@ -1,4 +1,4 @@
-//! The Windows install script of a release (CLT-install-and-uninstall), read as the release
+//! The Windows install script of a release (CLT-install-uninstall-scripts), read as the release
 //! renders it.
 //!
 //! PowerShell is not on every machine that runs this suite, so these tests read the rendered text.
@@ -52,8 +52,8 @@ fn rendered() -> (String, String) {
 }
 
 /// The release run writes its version, its URL and the `.msi`'s SHA-256 into the script, and a
-/// release without the `.msi`'s checksum renders nothing (CLT-install-and-uninstall §6).
-// Verifies: CLT-install-and-uninstall
+/// release without the `.msi`'s checksum renders nothing (CLT-install-uninstall-scripts §6).
+// Verifies: CLT-install-uninstall-scripts
 #[test]
 fn the_rendered_script_names_the_release_and_its_checksum() {
     let (script, msi) = rendered();
@@ -89,8 +89,8 @@ fn the_rendered_script_names_the_release_and_its_checksum() {
 
 /// At the top level the script only binds its parameters, assigns string literals and defines one
 /// function, which its last line calls. A script cut off anywhere earlier runs nothing
-/// (CLT-install-and-uninstall §10).
-// Verifies: CLT-install-and-uninstall
+/// (CLT-install-uninstall-scripts §10).
+// Verifies: CLT-install-uninstall-scripts
 #[test]
 fn the_body_is_one_function_called_on_the_last_line() {
     let (script, _) = rendered();
@@ -147,8 +147,8 @@ fn parameters(script: &str) -> Vec<String> {
 
 /// The script takes the fleet's files and the password file as paths, `-FleetFiles <dir>` and
 /// `-BootstrapPasswordFile <file>`, beside `-Endpoint` and `-NoSelfUpdate`, and hands each to its
-/// one function; it takes no password (CLT-install-and-uninstall §12 and §15).
-// Verifies: CLT-install-and-uninstall
+/// one function; it takes no password (CLT-install-uninstall-scripts §12 and §15).
+// Verifies: CLT-install-uninstall-scripts
 #[test]
 fn the_rendered_script_declares_the_fleet_files_and_the_password_file() {
     let (script, _) = rendered();

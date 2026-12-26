@@ -10,8 +10,8 @@
 //! crate reads no file and no configuration format. What a report carries and what a reply means is
 //! `hivevm-opamp`'s, which this crate names by its own path.
 
-// DEV-communication-in-shared-libraries §12; DEV-communication-in-shared-libraries §5;
-// DEV-communication-in-shared-libraries §3.
+// DEV-shared-communication-libraries §12; DEV-shared-communication-libraries §5;
+// DEV-shared-communication-libraries §3.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -28,7 +28,7 @@ mod tests {
     /// The endpoint's socket is built by `hivevm-transport`'s paced upgrade, and the client's is
     /// opened by `hivevm-transport`; that both take `websocket_config` is held by the scan of the
     /// same name there, and what it configures by that function's own test
-    /// (DEV-communication-in-shared-libraries §11). The endpoint goes through that upgrade, and the
+    /// (DEV-shared-communication-libraries §11). The endpoint goes through that upgrade, and the
     /// sources here build no configuration of their own. This is the half of the configuration's
     /// test that reads the sources of this crate.
     /// Verifies: SEC-tls13-transports-bounded

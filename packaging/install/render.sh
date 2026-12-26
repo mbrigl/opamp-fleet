@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Renders packaging/install/install.sh, a template that is itself valid sh, into the install
-# script of one release (CLT-install-and-uninstall §1): the version, the release's download
+# script of one release (CLT-install-uninstall-scripts §1): the version, the release's download
 # URL, and the SHA-256 of its four Linux packages, read from checksum lines in the `sha256sum`
 # format.
 #

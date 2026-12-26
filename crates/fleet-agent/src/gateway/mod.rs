@@ -20,7 +20,7 @@
 //! counts what each downstream host sends against a bucket of its own
 //! (CLT-modes-and-gateway-bounds). The endpoint's communication is
 //! `hivevm_opamp_connect::server`'s, the one the Server sits on too
-//! (DEV-communication-in-shared-libraries); what is the Gateway's is the [`Forwarding`] handler
+//! (DEV-shared-communication-libraries); what is the Gateway's is the [`Forwarding`] handler
 //! behind it.
 
 pub mod cache;

@@ -124,11 +124,13 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
-    /// (CLT-accounts-network-and-sysusers §11): while set, they are the trust, and the file is not read again. Set by
+    /// (CLT-service-accounts-sysusers-network §11): while set, they are the trust, and the file is
+    /// not read again. Set by
     /// the install, never by the file.
     #[serde(skip)]
     pub ca_pem: Option<Vec<u8>>,
-    /// The process account's primary group, where a process account is registered (CLT-accounts-network-and-sysusers §21):
+    /// The process account's primary group, where a process account is registered
+    /// (CLT-service-accounts-sysusers-network §21):
     /// what the Client shares with the Managed Processes belongs to it. Set by the run
     /// from the `--process-uid` its registration names, never by the file.
     #[serde(skip)]
@@ -270,7 +272,8 @@ pub struct Program {
     pub path: PathBuf,
 }
 
-/// Resolves the program path of a `[[supervisor]]` block (CLT-accounts-network-and-sysusers §24, as amended by
+/// Resolves the program path of a `[[supervisor]]` block (CLT-service-accounts-sysusers-network
+/// §24, as amended by
 /// CLT-plugins-act-through-the-core).
 ///
 /// `key` is the block's own name for it (`binary`, `command`) so the error names what the operator
@@ -361,7 +364,7 @@ pub(crate) const WINDOWS_RESERVED: [&str; 22] = [
 
 /// The only way to build an [`InstanceName`]: validated against the grammar above. `pub` because
 /// callers outside this module need to construct one and there is nothing else to do it with
-/// (DEV-programs-on-tokio-and-axum widens visibility by need).
+/// (DEV-programs-run-on-tokio-axum widens visibility by need).
 ///
 /// # Errors
 /// Returns an error naming the rule the value breaks.
@@ -1032,7 +1035,7 @@ pub struct GatewayTlsConfig {
 }
 
 impl GatewayConfig {
-    /// Loud validation (DEV-programs-on-tokio-and-axum): a pool of zero would carry nothing, and
+    /// Loud validation (DEV-programs-run-on-tokio-axum): a pool of zero would carry nothing, and
     /// the pool is a WebSocket pool — a polling upstream cannot carry the Server's pushes to the
     /// Agents behind it.
     fn check(&self, endpoint: &str) -> Result<(), String> {
@@ -1120,7 +1123,7 @@ impl ProxyConfig {
     /// proxy, a list without one, an inline password, half of Basic, or Basic to a proxy off the
     /// loopback fails the start, naming the key. It reads no file: a privileged step loads the
     /// configuration too, and never reads a file the service's account could have put a link at
-    /// (CLT-accounts-network-and-sysusers §11).
+    /// (CLT-service-accounts-sysusers-network §11).
     pub(crate) fn resolve(&mut self) -> Result<(), String> {
         let Some(proxy) = self.url.take() else {
             if self.no_proxy.is_some() {
@@ -1202,7 +1205,7 @@ impl ProxyConfig {
     /// Reads the password `password_file` names with `read`, which is handed the path and the
     /// most the file may hold, and sets it as [`ProxyConfig::take_password`] does; without
     /// `username`, or with the password already held, nothing. A privileged step passes a read
-    /// that follows no link the service's account can place (CLT-accounts-network-and-sysusers
+    /// that follows no link the service's account can place (CLT-service-accounts-sysusers-network
     /// §11).
     ///
     /// # Errors
@@ -1309,7 +1312,7 @@ impl EnrolmentConfig {
     /// Checks the section: `token_file` and `endpoint` stand together, the endpoint is held to the
     /// transport rule (SEC-tls13-transports-bounded), and a token never stands beside a
     /// bootstrap pair. It reads no file: a privileged step loads the configuration too
-    /// (CLT-accounts-network-and-sysusers §11).
+    /// (CLT-service-accounts-sysusers-network §11).
     fn check(&self, tls: Option<&TlsConfig>) -> Result<(), String> {
         let endpoint = match (&self.token_file, &self.endpoint) {
             (Some(_), Some(endpoint)) => endpoint,
@@ -1392,7 +1395,7 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
-    /// Loud validation (DEV-programs-on-tokio-and-axum): half an identity is a configuration error,
+    /// Loud validation (DEV-programs-run-on-tokio-axum): half an identity is a configuration error,
     /// not a fallback to none — a Server demanding mutual TLS would refuse the connection with no
     /// hint why.
     fn check(&self) -> Result<(), String> {
@@ -2273,9 +2276,10 @@ mod tests {
 
     /// A privileged load reads no `[proxy] password_file`: one that is a link, or missing, neither
     /// is read nor fails the load. The running Client's own read refuses a link at the file's
-    /// name, and fails on a missing file, naming the key (CLT-accounts-network-and-sysusers §11,
+    /// name, and fails on a missing file, naming the key (CLT-service-accounts-sysusers-network
+    /// §11,
     /// CLT-proxy-tunnel-in-fleet-transport §7).
-    /// Verifies: CLT-accounts-network-and-sysusers, CLT-proxy-tunnel-in-fleet-transport
+    /// Verifies: CLT-service-accounts-sysusers-network, CLT-proxy-tunnel-in-fleet-transport
     #[cfg(unix)]
     #[test]
     fn no_load_reads_the_proxy_password_and_the_running_clients_read_follows_no_link() {
@@ -2929,7 +2933,7 @@ mod tests {
         ClientConfig::load(&path).expect("plaintext on a loopback literal loads");
     }
 
-    /// Verifies: SEC-tls13-transports-bounded, DEV-programs-on-tokio-and-axum
+    /// Verifies: SEC-tls13-transports-bounded, DEV-programs-run-on-tokio-axum
     #[test]
     fn rejects_an_unknown_scheme_and_unknown_keys() {
         let cfg = ClientConfig {
@@ -3347,8 +3351,8 @@ mod tests {
     /// Where `supervisor_dir` is the state directory, no Supervisor takes the name of an entry the
     /// Client keeps there, and the refusal names the Supervisor and the entry; under the default
     /// root the same names are Supervisors like any other. A Supervisor's directory is never the
-    /// state directory or one that holds it (CLT-accounts-network-and-sysusers §21 and §24).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// state directory or one that holds it (CLT-service-accounts-sysusers-network §21 and §24).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_supervisor_never_takes_a_directory_of_the_clients() {
         let state = Path::new("/var/lib/opamp-fleet/state");
@@ -3428,8 +3432,9 @@ mod tests {
     }
 
     /// Only the nonce a tombstone name is made with marks one: a directory an operator named
-    /// alike is no tombstone, so neither a start nor a purge removes it (CLT-accounts-network-and-sysusers §25).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// alike is no tombstone, so neither a start nor a purge removes it
+    /// (CLT-service-accounts-sysusers-network §25).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_directory_named_alike_is_no_tombstone() {
         for name in [

@@ -83,9 +83,10 @@ fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Res
         ));
     }
     // Whole or not at all, through a temporary name and a rename in the held directory, so a link
-    // the service's account put at either name is replaced rather than written through (CLT-accounts-network-and-sysusers).
+    // the service's account put at either name is replaced rather than written through
+    // (CLT-service-accounts-sysusers-network).
     // Owner-only, as every file of the Client's in a state directory the process account's group
-    // may pass through (CLT-accounts-network-and-sysusers §21).
+    // may pass through (CLT-service-accounts-sysusers-network §21).
     held(state_dir)?
         .write(PENDING_CERT_FILE, cert_pem, 0o600)
         .map_err(|e| format!("cannot store the issued certificate: {e}"))?;
@@ -100,7 +101,7 @@ fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Res
 }
 
 /// The state directory, held without following a link at its name: an install enrols as root in a
-/// directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
+/// directory that belongs to the service's account (CLT-service-accounts-sysusers-network).
 pub(crate) fn held(state_dir: &Path) -> Result<HeldDir, String> {
     HeldDir::open(state_dir).map_err(|e| format!("cannot open {}: {e}", state_dir.display()))
 }
@@ -357,7 +358,8 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
 
     // Held without following a link at its name, and each file written whole over a link at its
     // own: an install enrols as root in a directory that belongs to the service's account
-    // (CLT-accounts-network-and-sysusers). Passed through by the process group where one is registered (CLT-accounts-network-and-sysusers §21).
+    // (CLT-service-accounts-sysusers-network). Passed through by the process group where one is
+    // registered (CLT-service-accounts-sysusers-network §21).
     crate::platform::storage::create_shared_dir(
         &config.state_dir,
         &config.state_dir,
@@ -378,7 +380,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     )
     .map_err(|e| format!("cannot store the private key: {e}"))?;
     // Owner-only, as every file of the Client's in a state directory the process account's group
-    // may pass through (CLT-accounts-network-and-sysusers §21).
+    // may pass through (CLT-service-accounts-sysusers-network §21).
     dir.write(PENDING_CSR_FILE, csr.as_bytes(), 0o600)
         .map_err(|e| format!("cannot store the certificate request: {e}"))?;
     // What the operator matches in the enrolment queue (SEC-enrolment-bootstrap-or-token §16): the same SHA-256 the
@@ -437,7 +439,7 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     }
     let identity = crate::connection::tls::client_tls(config).ok()?.identity?;
     // Read here only to sign, from a buffer wiped on drop
-    // (DEV-communication-in-shared-libraries §3).
+    // (DEV-shared-communication-libraries §3).
     let certificate = hivevm_tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;
     let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;
@@ -538,7 +540,7 @@ mod tests {
 
     /// Where a process account is registered, its group passes through the state directory, and
     /// the request and the certificate are the Client's alone: `0600`, beside the key.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn with_a_process_account_the_request_and_the_certificate_are_owner_only() {

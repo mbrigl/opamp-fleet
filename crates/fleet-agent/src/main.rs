@@ -19,11 +19,11 @@ fn main() {
     // before its command line is parsed, before its log is set up, and before it reads a secret
     // (SEC-client-secrets-kept-close). Not dumpable on Linux, so no process of its account reaches
     // into it either; the second service does not listen where that mark is not set
-    // (CLT-accounts-network-and-sysusers §19). What fails is logged once the log is up, below.
+    // (CLT-service-accounts-sysusers-network §19). What fails is logged once the log is up, below.
     fleet_agent::platform::process_marks::mark();
     // On Windows the second service closes its process and its threads to the process account
     // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask about it and wait for it
-    // (CLT-accounts-network-and-sysusers). `run` does not listen where one differs.
+    // (CLT-service-accounts-sysusers-network). `run` does not listen where one differs.
     #[cfg(windows)]
     if fleet_agent::supervisor::channel::runs_the_second_service(std::env::args_os().skip(1)) {
         fleet_agent::supervisor::channel::windows::close_this_process(
@@ -145,7 +145,8 @@ fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), Stri
 /// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-and-layout). The runtime (or
 /// the shim) owns the tokio runtime; `main` stays synchronous.
 fn run_command(spec: RunSpec, args: cli::RunArgs) -> Result<(), String> {
-    // The second service (CLT-accounts-network-and-sysusers): it reads neither the configuration nor the state directory.
+    // The second service (CLT-service-accounts-sysusers-network): it reads neither the
+    // configuration nor the state directory.
     if let Some((socket, client)) = args.agents_service() {
         return agents_service(&socket, client);
     }
@@ -158,7 +159,7 @@ fn run_command(spec: RunSpec, args: cli::RunArgs) -> Result<(), String> {
 }
 
 /// `run --agents`: the second service, which starts the Managed Processes under the process
-/// account (CLT-accounts-network-and-sysusers). Its channel is a Unix socket.
+/// account (CLT-service-accounts-sysusers-network). Its channel is a Unix socket.
 #[cfg(unix)]
 fn agents_service(socket: &Path, client_uid: u32) -> Result<(), String> {
     use fleet_agent::supervisor::channel::{run_service, Served};
@@ -199,10 +200,10 @@ fn service_command(
                 }
             }
             // Found while the registration still names the configuration and the state directory,
-            // and guarded before anything is stopped (CLT-install-and-uninstall §29).
+            // and guarded before anything is stopped (CLT-install-uninstall-scripts §29).
             let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
             // Where a bootstrap identity an install left may lie, found while the registration
-            // still names it (CLT-install-and-uninstall §14).
+            // still names it (CLT-install-uninstall-scripts §14).
             // One that cannot be found stops no uninstall.
             let left_in =
                 manager::installed_state_dir(args, config_named.then_some(config_path), state_dir)
@@ -278,7 +279,7 @@ fn service_command(
 }
 
 /// Completes the withdrawal `pending` recorded in `store` but for the accounts `kept`, naming in a
-/// warning what each walk passed over (CLT-accounts-network-and-sysusers §16 and §21).
+/// warning what each walk passed over (CLT-service-accounts-sysusers-network §16 and §21).
 #[cfg(windows)]
 fn complete_withdrawal(
     store: &dyn fleet_agent::service::withdrawal::Store,
@@ -414,7 +415,7 @@ fn uninstall(level: ServiceLevel) -> Result<(), String> {
 
 /// `service install`: write the configuration if asked to (CLT-installed-service-and-layout), validate it, lay out the
 /// versioned install at the chosen root, and register the service against the `current` pointer
-/// (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
+/// (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network).
 fn install(
     config_path: &Path,
     config_named: bool,
@@ -460,10 +461,12 @@ fn install(
         layout: layout_root.clone(),
     };
 
-    // The account, decided and resolved with the same before-anything-is-written rule (CLT-accounts-network-and-sysusers §1):
+    // The account, decided and resolved with the same before-anything-is-written rule
+    // (CLT-service-accounts-sysusers-network §1):
     // `--run-as`, else the account the existing unit, plist or SCM entry names, else the
     // owner of a data root that unit lost its account on, else root — on Windows the service's own
-    // virtual account (CLT-accounts-network-and-sysusers). A name that does not exist, or a Windows form that would need a
+    // virtual account (CLT-service-accounts-sysusers-network). A name that does not exist, or a
+    // Windows form that would need a
     // password, fails here.
     let registered = manager::registration(level)?;
     let registered_agents = manager::agents_registration(level)?;
@@ -475,7 +478,8 @@ fn install(
         manager::service_name(),
     )?;
     let run_as = account.run_as;
-    // The process account, decided and checked by the same rule (CLT-accounts-network-and-sysusers §16):
+    // The process account, decided and checked by the same rule
+    // (CLT-service-accounts-sysusers-network §16):
     // `--process-account`, else the account the second service's unit names, else none — and then
     // no second service, and nothing changes.
     let process = run_as::decide_process_account(
@@ -485,7 +489,8 @@ fn install(
         run_as.as_ref(),
         manager::agents_supported(level),
     )?;
-    // What a former account was granted is withdrawn from it on Windows (CLT-accounts-network-and-sysusers §16 and §21):
+    // What a former account was granted is withdrawn from it on Windows
+    // (CLT-service-accounts-sysusers-network §16 and §21):
     // a process account dropped or replaced, and a Client's account replaced. Each is resolved
     // here, before anything changes — one that cannot be found fails the install now, not after
     // the SCM has forgotten it — and a withdrawal an earlier install left undone is read with
@@ -519,7 +524,7 @@ fn install(
         formers
     };
     // The second service's socket lives in a directory of the process account's, which no root
-    // may be (CLT-accounts-network-and-sysusers §7).
+    // may be (CLT-service-accounts-sysusers-network §7).
     #[cfg(unix)]
     if process.is_some() {
         manager::check_roots_apart(&[&layout_root, &data_root], &manager::agents_socket())?;
@@ -538,7 +543,7 @@ fn install(
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
     // or in the directory `--fleet-files` names (SEC-enrolment-bootstrap-or-token §25).
     // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
-    // (CLT-install-and-uninstall §11).
+    // (CLT-install-uninstall-scripts §11).
     let beside = match &args.fleet_files {
         Some(dir) => config::init::Beside::in_named_dir(&absolute(dir)?)?,
         None => config::init::Beside::the_program(),
@@ -583,7 +588,8 @@ fn install(
         ));
     }
     // Held from the first write to the last, so the account cannot swap the data root for a link
-    // while this privileged run writes into it (CLT-accounts-network-and-sysusers). The layout root
+    // while this privileged run writes into it (CLT-service-accounts-sysusers-network). The layout
+    // root
     // likewise: every step beneath it goes through the one handle held here
     // (CLT-installed-service-and-layout).
     let mut held_root = hold_data_root(&data_root)?;
@@ -691,7 +697,8 @@ fn install(
     let supervisors_root_ours =
         layout::beneath(&supervisors_root, &[&data_root, &layout_root, &state_dir]).is_ok();
     // Nor is it the install's to grant the process account anything in, or to withdraw a former
-    // one's rights from (CLT-accounts-network-and-sysusers §21); Windows names it where it plans the restrictions.
+    // one's rights from (CLT-service-accounts-sysusers-network §21); Windows names it where it
+    // plans the restrictions.
     #[cfg(unix)]
     if let Some(warning) = run_as::supervisors_root_left(
         &supervisors_root,
@@ -730,7 +737,9 @@ fn install(
     // Nothing may run under an account whose rights this install changes or takes away, nor under
     // a registration it rewrites: on Windows every install stops both services here, and waits
     // until their processes have ended — the second service's programs with them — before the
-    // restriction, the take-over, the withdrawal and the switch of the SCM (CLT-accounts-network-and-sysusers §16, §19 and §21). What runs is recorded first, with the withdrawal due, in one write: a stop is never
+    // restriction, the take-over, the withdrawal and the switch of the SCM
+    // (CLT-service-accounts-sysusers-network §16, §19 and §21). What runs is recorded first, with
+    // the withdrawal due, in one write: a stop is never
     // left unrecorded, and an install that fails after it — or an MSI that rolls back — leaves the
     // next install to start again what ran. A record that cannot be written stops nothing; where
     // the stop fails, what is to run again is set from what the SCM reports then.
@@ -773,7 +782,8 @@ fn install(
     // On Linux and macOS an install that changes an account — the process account named anew or
     // dropped, or another account for the Client — stops the Client and then the second service
     // first, and waits until their processes have ended, so nothing runs under an account whose
-    // files it re-owns (CLT-accounts-network-and-sysusers §26). Where one cannot be stopped, what was stopped is
+    // files it re-owns (CLT-service-accounts-sysusers-network §26). Where one cannot be stopped,
+    // what was stopped is
     // started again and nothing more is changed. Unix keeps no record: what ran is started again
     // once the install has succeeded, and an install that fails leaves it stopped, and says so.
     #[cfg(unix)]
@@ -793,7 +803,8 @@ fn install(
         None
     };
     let finished = (|| -> Result<(PathBuf, bool, bool), String> {
-        // What the process account owns there is its own, and left as it is (CLT-accounts-network-and-sysusers §1).
+        // What the process account owns there is its own, and left as it is
+        // (CLT-service-accounts-sysusers-network §1).
         #[cfg(windows)]
         let process_sid = process.as_ref().map(|p| p.sid().to_string());
         #[cfg(not(windows))]
@@ -813,7 +824,8 @@ fn install(
         }
         // Before anything is staged or registered (CLT-installed-service-and-layout §26): an enrolment that is stopped
         // leaves the answered file and nothing else. With `--no-wait` the identity opened is left in
-        // the state directory instead, and the service enrols with it (CLT-install-and-uninstall §13).
+        // the state directory instead, and the service enrols with it
+        // (CLT-install-uninstall-scripts §13).
         let left = if args.no_wait {
             enrol::leave(&config, &written, &[&data_root, &layout_root])?
         } else {
@@ -822,7 +834,8 @@ fn install(
         };
         // The token this run answered goes into the state directory, after the cut on Windows
         // and before the hand-over. The install starts no service for it
-        // (CLT-accounts-network-and-sysusers §9, CLT-install-and-uninstall §13): the service enrols
+        // (CLT-service-accounts-sysusers-network §9, CLT-install-uninstall-scripts §13): the
+        // service enrols
         // with it once the operator starts it (SEC-enrolment-bootstrap-or-token §31).
         if let Some(token) = &written.enrolment_token {
             let copy = enrol::leave_token(&config, token)?;
@@ -835,7 +848,8 @@ fn install(
         }
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
-        // the service refuses to run until the file names one (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers). Said loudly
+        // the service refuses to run until the file names one (CLT-installed-service-and-layout,
+        // CLT-service-accounts-sysusers-network). Said loudly
         // here. A Client left a bootstrap identity holds one once the service has enrolled.
         if left {
             println!(
@@ -860,13 +874,15 @@ fn install(
             run_as: run_as.as_ref().map(|r| r.account().to_string()),
             agents: agents_spec(process.as_ref(), run_as.as_ref()),
         })?;
-        // Dropped (CLT-accounts-network-and-sysusers §16): the Client's unit no longer names the second service, which
+        // Dropped (CLT-service-accounts-sysusers-network §16): the Client's unit no longer names
+        // the second service, which
         // is stopped and deregistered after it.
         let dropped = args.no_process_account && manager::remove_agents(level)?;
 
         // What a former account was granted on Windows is withdrawn from it now that the SCM names
         // it no more, and what it owns given to the Administrators, as a change of owner withdraws
-        // it on Unix (CLT-accounts-network-and-sysusers §16 and §21); it is struck from the record once all of it is
+        // it on Unix (CLT-service-accounts-sysusers-network §16 and §21); it is struck from the
+        // record once all of it is
         // done. Before the hand-over and the share of the layout, which grant what the accounts
         // named now are to hold.
         #[cfg(windows)]
@@ -880,12 +896,14 @@ fn install(
             complete_withdrawal(&withdrawal, &mut pending, &kept)?;
         }
 
-        // The handover (CLT-accounts-network-and-sysusers §1), on every registration that runs under an account — a
+        // The handover (CLT-service-accounts-sysusers-network §1), on every registration that runs
+        // under an account — a
         // kept one and root included: both roots belong to it — config and state because the
         // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout because the
         // self-update that stages into it *is* the service (CLT-self-update-one-lifecycle). The state directory is
         // created first: the daemon must not need rights on its parent to begin. Where a process
-        // account is registered, what it keeps there stays its own (CLT-accounts-network-and-sysusers §1): every
+        // account is registered, what it keeps there stays its own
+        // (CLT-service-accounts-sysusers-network §1): every
         // package upgrade re-registers.
         if let Some(run_as) = &run_as {
             layout::create_state_dir(&state_dir, &[&data_root, &layout_root])?;
@@ -893,7 +911,7 @@ fn install(
             let mut skipped =
                 run_as.hand_over(&[&layout_root, &data_root, &state_dir, &config_path], kept)?;
             // A Supervisors' root this install created and cut on Windows is the service's to
-            // write too (CLT-accounts-network-and-sysusers §24); none is created on Unix.
+            // write too (CLT-service-accounts-sysusers-network §24); none is created on Unix.
             skipped.extend(
                 run_as.hand_over(
                     &created_outside
@@ -911,13 +929,14 @@ fn install(
             }
         }
         // The second service runs from the layout, which a root taken over or cut off on Windows
-        // grants the process account nothing of (CLT-accounts-network-and-sysusers §17).
+        // grants the process account nothing of (CLT-service-accounts-sysusers-network §17).
         #[cfg(windows)]
         if let Some(process) = &process {
             process.share_layout(&held_layout.layout().versions_dir())?;
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
-        // A Client left a bootstrap identity starts, to enrol with it (CLT-install-and-uninstall
+        // A Client left a bootstrap identity starts, to enrol with it
+        // (CLT-install-uninstall-scripts
         // §13).
         #[cfg(unix)]
         if halted.is_some() || left {
@@ -1018,7 +1037,8 @@ fn install(
     Ok(())
 }
 
-/// The second service a registration names, where a process account was decided (CLT-accounts-network-and-sysusers): it
+/// The second service a registration names, where a process account was decided
+/// (CLT-service-accounts-sysusers-network): it
 /// serves the Client's account, and the Client accepts the process account as its peer.
 #[cfg(unix)]
 fn agents_spec(
@@ -1035,7 +1055,8 @@ fn agents_spec(
     })
 }
 
-/// The second service a registration names on Windows (CLT-accounts-network-and-sysusers): it serves the Client's SID on
+/// The second service a registration names on Windows (CLT-service-accounts-sysusers-network): it
+/// serves the Client's SID on
 /// its named pipe, and the Client accepts the process account's SID as the pipe's owner.
 #[cfg(windows)]
 fn agents_spec(
@@ -1080,7 +1101,7 @@ fn configure(
         data_root.join(config::init::FILE_NAME)
     };
     // Held while this privileged run writes into it, as `install` holds it
-    // (CLT-accounts-network-and-sysusers), and the layout root with it, where a state directory
+    // (CLT-service-accounts-sysusers-network), and the layout root with it, where a state directory
     // beneath it is written (CLT-installed-service-and-layout).
     let _held_root = hold_data_root(&data_root)?;
     let _held_layout = hold_layout(&roots.layout)?;
@@ -1098,7 +1119,8 @@ fn configure(
         println!("copied the enrolment token to {}", copy.display());
     }
     // What this run created belongs to whoever owns the configuration — the service's account when
-    // it runs as one (CLT-accounts-network-and-sysusers §1) — not to the administrator who ran it.
+    // it runs as one (CLT-service-accounts-sysusers-network §1) — not to the administrator who ran
+    // it.
     let mut created = enrol::written(&state_dir);
     created.extend(written.ca_copy().map(Path::to_path_buf));
     let skipped = run_as::match_owner(
@@ -1151,7 +1173,8 @@ fn ask(
 ///
 /// On Windows the service's account holds Modify, delete included, on the data root itself, so it
 /// could rename the root away and put a junction at its name: a root that is a reparse point is
-/// refused, and the held handle keeps it in place (CLT-accounts-network-and-sysusers). On Unix the root's name lies
+/// refused, and the held handle keeps it in place (CLT-service-accounts-sysusers-network). On Unix
+/// the root's name lies
 /// in a directory only root writes, and holding it costs nothing.
 fn hold_data_root(data_root: &Path) -> Result<Option<hivevm_nofollow::HeldDir>, String> {
     match hivevm_nofollow::HeldDir::open_root(data_root) {

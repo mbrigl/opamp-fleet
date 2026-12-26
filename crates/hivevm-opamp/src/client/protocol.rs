@@ -11,7 +11,7 @@
 //! brings its own I/O can drive it directly; the drivers of `hivevm-opamp-connect` are built on top
 //! of it.
 
-// DEV-communication-in-shared-libraries §6.
+// DEV-shared-communication-libraries §6.
 
 use std::time::Duration;
 
@@ -54,7 +54,7 @@ pub struct Received<'a> {
     /// The server assigned an identity that is not one, and it was ignored; for the caller's log.
     pub malformed_uid: bool,
     /// The message of an error the server reported, for the caller's log. The core logs nothing.
-    // DEV-communication-in-shared-libraries §6.
+    // DEV-shared-communication-libraries §6.
     pub server_error: Option<&'a str>,
     /// The server asked for the full components map; the application has it or not.
     pub components_requested: bool,
@@ -585,7 +585,7 @@ mod tests {
 
     /// An `Unavailable` whose `retry_info` names a day is handed on as the day: the floor and the
     /// cap of the wait are the driver's, whose test holds them
-    /// (DEV-communication-in-shared-libraries §6).
+    /// (DEV-shared-communication-libraries §6).
     #[test]
     fn an_unavailable_of_a_day_is_handed_on_as_named() {
         let mut agent = protocol();
@@ -629,7 +629,7 @@ mod tests {
     }
 
     /// A server-assigned identity that is not one is ignored, and the caller is told so to log
-    /// it (DEV-communication-in-shared-libraries §6).
+    /// it (DEV-shared-communication-libraries §6).
     #[test]
     fn a_malformed_identity_is_ignored_and_reported() {
         let mut agent = protocol();

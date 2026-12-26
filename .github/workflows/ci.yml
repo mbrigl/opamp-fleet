@@ -3,7 +3,7 @@ name: CI
 # The checks that build the product, each in a job of its own (OPS-product-checks-in-ci-workflow):
 # release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
 # Linux build against glibc 2.28 that hosts receive — and of both Servers on Linux only
-# (docs/SPECIFICATION.md), on the stack of DEV-programs-on-tokio-and-axum; the workspace built,
+# (docs/SPECIFICATION.md), on the stack of DEV-programs-run-on-tokio-axum; the workspace built,
 # tested and linted as a whole; the Client checked and tested on Windows and macOS; the stores'
 # tests against a real S3 and PostgreSQL; and the release tag of each pinned action. Each job runs
 # its script as nuc.toml declares it, without the variable FLEET_GATE_SKIPS_PRODUCT by which the
@@ -158,7 +158,7 @@ jobs:
       - name: Clippy and test
         shell: bash
         run: bash scripts/check-client-platform.sh
-      # CLT-install-and-uninstall: install.ps1, rendered as a release renders it, against a
+      # CLT-install-uninstall-scripts: install.ps1, rendered as a release renders it, against a
       # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
       # A third names the dummy's checksum and a plain-HTTP base: a run that got past the elevation
       # check is refused there, before any download.
@@ -181,7 +181,7 @@ jobs:
       # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
-      # Verifies: CLT-install-and-uninstall
+      # Verifies: CLT-install-uninstall-scripts
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell
         run: |
@@ -337,7 +337,7 @@ jobs:
             }
           }
 
-          # CLT-install-and-uninstall: -FleetFiles and -BootstrapPasswordFile, each refused before
+          # CLT-install-uninstall-scripts: -FleetFiles and -BootstrapPasswordFile, each refused before
           # any download, by the check its message names: without -Endpoint, the password file
           # without -FleetFiles, with a quote, a line break or another control character, as a
           # relative path that exists from the working directory, or where it names nothing of

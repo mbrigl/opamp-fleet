@@ -52,7 +52,7 @@ pub const WITHOUT_HEARTBEAT: Duration = Duration::from_secs(30);
 /// The bounds of a silent connection with the heartbeat `heartbeat`, as `hivevm-transport`'s
 /// `Silence` holds them: the end after one interval, the ping after half of one. What a heartbeat
 /// interval means is OpAMP's, so this stays here.
-// SEC-tls13-transports-bounded; DEV-communication-in-shared-libraries §11.
+// SEC-tls13-transports-bounded; DEV-shared-communication-libraries §11.
 #[must_use]
 pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
     let end_after = heartbeat

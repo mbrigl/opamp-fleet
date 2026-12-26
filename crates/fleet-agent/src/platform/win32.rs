@@ -1,5 +1,6 @@
 //! What the second service and its registration need of Windows that neither the standard library,
-//! `tokio` nor `windows-service` offers (CLT-accounts-network-and-sysusers): security identifiers, the security descriptor
+//! `tokio` nor `windows-service` offers (CLT-service-accounts-sysusers-network): security
+//! identifiers, the security descriptor
 //! of the named pipe, the identity of a pipe's client and of its server, and job objects.
 //!
 //! The SID text and the pipe's SDDL are plain string logic, compiled on every platform so that
@@ -9,7 +10,7 @@
 //! does not take.
 
 /// The SID of `LocalSystem`, which never runs the second service and is never the Client's account
-/// where a process account is registered (CLT-accounts-network-and-sysusers §16).
+/// where a process account is registered (CLT-service-accounts-sysusers-network §16).
 pub const LOCAL_SYSTEM: &str = "S-1-5-18";
 
 /// `NT AUTHORITY\LocalService`.
@@ -113,7 +114,8 @@ pub fn virtual_account_sid(service: &str) -> Option<Sid> {
 }
 
 /// The SID of an account named in one of the passwordless forms a service may run under
-/// (CLT-accounts-network-and-sysusers §1 and §16), where it can be known without asking the system:
+/// (CLT-service-accounts-sysusers-network §1 and §16), where it can be known without asking the
+/// system:
 /// a virtual account `NT SERVICE\<name>`, `LocalSystem`, and the two built-in service accounts. A
 /// group-managed service account (`name$`) is the domain's and is looked up instead; `None` for it
 /// and for every other name.
@@ -145,7 +147,8 @@ pub fn known_account_sid(account: &str) -> Option<Sid> {
 /// would let the Client's account serve the pipe itself (Named Pipe Security and Access Rights).
 pub const PIPE_CLIENT_ACCESS: u32 = 0x0012_0089 | 0x0000_0002;
 
-/// The security descriptor of the second service's named pipe, in SDDL (CLT-accounts-network-and-sysusers §19): owned
+/// The security descriptor of the second service's named pipe, in SDDL
+/// (CLT-service-accounts-sysusers-network §19): owned
 /// by the account the second service runs as, which the Client checks it for, and a protected DACL
 /// that grants the Client's account [`PIPE_CLIENT_ACCESS`] — nothing to create an instance — and
 /// the second service's own account all access, which it needs to create the pipe's next instance
@@ -159,11 +162,11 @@ pub fn pipe_sddl(own: &Sid, client: &Sid) -> String {
 
 /// What the process account and the Client's account may do with the second service's process:
 /// `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION`, to wait for it and ask about it, and
-/// nothing else (CLT-accounts-network-and-sysusers).
+/// nothing else (CLT-service-accounts-sysusers-network).
 pub const PROCESS_ASK_AND_WAIT: u32 = 0x0010_0000 | 0x0000_1000;
 
 /// What the process account may do with a thread of the second service: `SYNCHRONIZE` and
-/// `THREAD_QUERY_LIMITED_INFORMATION` (CLT-accounts-network-and-sysusers).
+/// `THREAD_QUERY_LIMITED_INFORMATION` (CLT-service-accounts-sysusers-network).
 pub const THREAD_ASK_AND_WAIT: u32 = 0x0010_0000 | 0x0000_0800;
 
 /// `PROCESS_ALL_ACCESS` and `THREAD_ALL_ACCESS`, which are the same mask: what `GA` maps to on a
@@ -171,7 +174,8 @@ pub const THREAD_ASK_AND_WAIT: u32 = 0x0010_0000 | 0x0000_0800;
 /// object says what was set, however the system stores a generic right.
 const ALL_ACCESS: u32 = 0x001f_ffff;
 
-/// The protected DACL of the second service's process, in SDDL (CLT-accounts-network-and-sysusers): the process account
+/// The protected DACL of the second service's process, in SDDL
+/// (CLT-service-accounts-sysusers-network): the process account
 /// `own` and the Client's account `client` may ask about it and wait for it, its owner may read its
 /// security descriptor and nothing more (`OWNER RIGHTS`, which takes the owner's implicit
 /// `WRITE_DAC`), and `LocalSystem` and the Administrators hold full access.
@@ -183,7 +187,8 @@ pub fn process_sddl(own: &Sid, client: &Sid) -> String {
     )
 }
 
-/// The protected DACL of each thread of the second service, in SDDL (CLT-accounts-network-and-sysusers): the process
+/// The protected DACL of each thread of the second service, in SDDL
+/// (CLT-service-accounts-sysusers-network): the process
 /// account `own` may ask about it and wait for it, its owner may read its security descriptor, and
 /// `LocalSystem` and the Administrators hold full access.
 #[must_use]
@@ -517,7 +522,8 @@ mod system {
     }
 
     /// The owner of the named pipe `handle` names: the account of the server that created it
-    /// (CLT-accounts-network-and-sysusers §19). The handle must carry `READ_CONTROL` (GetSecurityInfo), which a client
+    /// (CLT-service-accounts-sysusers-network §19). The handle must carry `READ_CONTROL`
+    /// (GetSecurityInfo), which a client
     /// that opened the pipe for reading holds.
     ///
     /// # Errors
@@ -1001,7 +1007,7 @@ mod system {
     }
 
     /// The process that serves the named pipe the client end `pipe` is connected to
-    /// (GetNamedPipeServerProcessId; CLT-accounts-network-and-sysusers §19).
+    /// (GetNamedPipeServerProcessId; CLT-service-accounts-sysusers-network §19).
     ///
     /// # Errors
     /// Returns why it could not be read.
@@ -1784,7 +1790,8 @@ mod system {
     }
 
     /// A job object whose processes all end when its last handle closes
-    /// (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`): one per program the second service starts (CLT-accounts-network-and-sysusers §19).
+    /// (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`): one per program the second service starts
+    /// (CLT-service-accounts-sysusers-network §19).
     /// Every process the program starts belongs to it too, unless it breaks away, which
     /// the job does not allow.
     pub struct Job(OwnedHandle);
@@ -1919,7 +1926,7 @@ mod system {
     const GONE: i32 = 87;
 
     /// Sets the DACL of the kernel object `handle` names to the one `sddl` describes, protected,
-    /// on the object's own handle (SetSecurityInfo, CLT-accounts-network-and-sysusers).
+    /// on the object's own handle (SetSecurityInfo, CLT-service-accounts-sysusers-network).
     ///
     /// # Errors
     /// Returns why `sddl` carries no DACL, or why it could not be set.
@@ -2050,7 +2057,7 @@ mod system {
 
     /// The process `pid` opened to ask about it and wait for it (`SYNCHRONIZE |
     /// PROCESS_QUERY_LIMITED_INFORMATION`): while the handle is open, the id names that process
-    /// and no other (CLT-accounts-network-and-sysusers).
+    /// and no other (CLT-service-accounts-sysusers-network).
     ///
     /// # Errors
     /// Returns why it could not be opened: one that has ended among them.
@@ -2065,7 +2072,7 @@ mod tests {
     use super::*;
 
     /// A SID is read as the system writes it, and anything else is refused.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_sid_is_read_canonically() {
         assert_eq!(Sid::parse("S-1-5-18").expect("sid").as_str(), "S-1-5-18");
@@ -2093,7 +2100,7 @@ mod tests {
     /// The virtual account of a service has the SID the system gives it, which no service of that
     /// name needs to exist for: the well-known SID of `NT SERVICE\TrustedInstaller`, whatever case
     /// the name is written in.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_virtual_accounts_sid_is_derived_from_its_services_name() {
         const TRUSTED_INSTALLER: &str =
@@ -2128,8 +2135,9 @@ mod tests {
     }
 
     /// The pipe is owned by the second service's account and grants the Client's account reading
-    /// and writing, the service's own everything, and nobody else anything (CLT-accounts-network-and-sysusers §19).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// and writing, the service's own everything, and nobody else anything
+    /// (CLT-service-accounts-sysusers-network §19).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_pipe_admits_the_clients_account_alone() {
         let own = Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid");
@@ -2153,8 +2161,8 @@ mod tests {
     /// The second service's process leaves the process account and the Client's account the right
     /// to ask about it and wait for it, its owner the right to read its DACL, and `LocalSystem` and
     /// the Administrators everything; each thread the same, without the Client's account
-    /// (CLT-accounts-network-and-sysusers).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// (CLT-service-accounts-sysusers-network).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_second_services_process_and_threads_leave_its_account_only_asking_and_waiting() {
         let own = Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid");
@@ -2180,7 +2188,7 @@ mod tests {
     }
 
     /// On Windows the derivation agrees with the system's own answer for an account that exists.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]
     fn the_derived_sid_is_the_one_the_system_looks_up() {
@@ -2194,7 +2202,7 @@ mod tests {
     /// Two DACLs that say the same are the same however they are written — an alias or its SID,
     /// a mask's alias or its number, with or without automatic inheritance — and two that differ
     /// in a SID, a right, a flag, the order of their ACEs or their protection are not.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]
     fn a_dacl_is_compared_by_what_it_says() {
@@ -2234,7 +2242,7 @@ mod tests {
     }
 
     /// A job ends what it holds; the SDDL of the pipe is one the system reads.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]
     fn a_job_ends_the_process_it_holds() {
@@ -2368,10 +2376,11 @@ mod lock_tests {
     /// The install lock a `LocalSystem` process holds — in session 0, under a logon session of
     /// its own, as an MSI's custom action runs — keeps out this elevated process in another, and
     /// is taken once it is let go: a private namespace bounded by the Administrators excludes
-    /// across logon sessions (CLT-accounts-network-and-sysusers §16 and §17). The `LocalSystem` process is a scheduled
+    /// across logon sessions (CLT-service-accounts-sysusers-network §16 and §17). The `LocalSystem`
+    /// process is a scheduled
     /// task running this test binary's helper above; the test fails where the task cannot be
     /// created or run.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_install_lock_excludes_across_logon_sessions() {
         let dir = tempfile::tempdir().expect("tempdir");

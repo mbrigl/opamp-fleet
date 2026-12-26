@@ -1,12 +1,12 @@
 //! The password a password file holds, read the way the Client's own setup reads one; the operator
 //! tool reads the operator's password files with it too. The program hands in how the file is
 //! read, so this module opens no file itself: the Client and the tool read it through no link
-//! (CLT-accounts-network-and-sysusers §11).
+//! (CLT-service-accounts-sysusers-network §11).
 
 use std::path::Path;
 
 /// The most bytes a password file may hold: a file of more is refused
-/// (CLT-accounts-network-and-sysusers §11).
+/// (CLT-service-accounts-sysusers-network §11).
 pub const MAX_FILE_BYTES: u64 = 4096;
 
 /// The password a password file holds: its first line, without its `\n` or `\r\n` and without a

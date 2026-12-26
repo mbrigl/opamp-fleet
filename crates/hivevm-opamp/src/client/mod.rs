@@ -10,7 +10,7 @@
 //! What the Agents report and what is done with a reply is the application's: it implements
 //! [`Session`], and a driver calls it.
 
-// DEV-communication-in-shared-libraries §6, DEV-communication-in-shared-libraries §12.
+// DEV-shared-communication-libraries §6, DEV-shared-communication-libraries §12.
 
 use std::future::Future;
 use std::time::Duration;

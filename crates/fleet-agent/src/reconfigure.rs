@@ -168,7 +168,8 @@ async fn apply_inner(
         let purge = tracing::info_span!("purge", removed = removed.len());
         // Moved aside first, so nothing that goes on removing from them reaches a Supervisor added
         // again under the same name. What the process account wrote and the Client cannot remove
-        // goes next, through the second service (CLT-accounts-network-and-sysusers §20); the Client then deletes the
+        // goes next, through the second service (CLT-service-accounts-sysusers-network §20); the
+        // Client then deletes the
         // rest.
         let tombs = purge.in_scope(|| entomb(config, &removed));
         release_removed(engine.plugins().as_deref(), &tombs)
@@ -388,7 +389,8 @@ enum Aside {
 /// the same name, which gets a fresh directory (PKG-versions-high-water-mark-floor §13). A link where a directory
 /// should be is removed, never followed (CLT-supervisor-set-and-log-level §13). What cannot be moved is a warning,
 /// and stays an orphan (CLT-supervisor-set-and-log-level §14). The tombstones earlier purges could not delete go with
-/// them: their names record that the Client meant to remove them (CLT-accounts-network-and-sysusers §25), and no other
+/// them: their names record that the Client meant to remove them
+/// (CLT-service-accounts-sysusers-network §25), and no other
 /// orphan is taken.
 fn entomb(config: &ClientConfig, removed: &[String]) -> Vec<Tomb> {
     if removed.is_empty() {
@@ -434,12 +436,14 @@ fn tombstones(root: &Path) -> Vec<Tomb> {
 }
 
 /// Removes again the tombstones beneath `root` that earlier purges could not delete, the way a
-/// purge removes its own (CLT-accounts-network-and-sysusers §25): what the process account wrote through `plugins` —
+/// purge removes its own (CLT-service-accounts-sysusers-network §25): what the process account
+/// wrote through `plugins` —
 /// the second service, within the purge's deadline, reaching it included — and the rest by the
-/// Client. It runs beside the start and never holds it up (CLT-accounts-network-and-sysusers §17): the work is
+/// Client. It runs beside the start and never holds it up (CLT-service-accounts-sysusers-network
+/// §17): the work is
 /// spawned, and tried once. A tombstone that is still not gone — the second service was not
 /// reached, or a file will not delete — is a warning, and the next start or purge tries it once
-/// more. No other orphan is touched (CLT-accounts-network-and-sysusers §25).
+/// more. No other orphan is touched (CLT-service-accounts-sysusers-network §25).
 ///
 /// A tombstone an uninstall was still filling when the Client stopped takes its tombstone name
 /// first, and goes with them (PKG-uninstall-explicit-until-put-back §9). `reaped` hears the outcome
@@ -567,7 +571,9 @@ fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
 }
 
 /// Asks `plugins` — the second service, where a process account is registered — to remove what
-/// the Managed Processes wrote in each tomb and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20). What is left is a warning, and the purge leaves it an orphan (CLT-supervisor-set-and-log-level §14).
+/// the Managed Processes wrote in each tomb and the Client cannot remove itself
+/// (CLT-service-accounts-sysusers-network §20). What is left is a warning, and the purge leaves it
+/// an orphan (CLT-supervisor-set-and-log-level §14).
 async fn release_removed(
     plugins: Option<&dyn crate::supervisor::ports::PluginRegistry>,
     tombs: &[Tomb],
@@ -598,7 +604,7 @@ async fn release_removed(
 /// set from the old file, which needs the data intact. A directory that will not delete is a
 /// warning, never a `FAILED` apply — the set the Server asked for is running; the tombstone left
 /// is reported and removed again at the next start and with the next purge (CLT-supervisor-set-and-log-level §14,
-/// CLT-accounts-network-and-sysusers §25).
+/// CLT-service-accounts-sysusers-network §25).
 ///
 /// Answers the outcome of each tomb, in the order of `tombs`: one already gone is deleted.
 fn bury(tombs: &[Tomb]) -> Vec<Result<(), String>> {
@@ -653,7 +659,8 @@ fn start(
 ) -> Result<(), String> {
     let index = engine.next_index();
     // The plugins the startup started its Supervisors with, so this one starts its Managed
-    // Process the same way (CLT-accounts-network-and-sysusers §18). An Engine without them is not told who starts a
+    // Process the same way (CLT-service-accounts-sysusers-network §18). An Engine without them is
+    // not told who starts a
     // program, and guessing the Client itself would start one outside the process account.
     let plugins = engine.plugins().ok_or_else(|| {
         format!(
@@ -950,7 +957,8 @@ fn reads_back_as(text: &str, blocks: &[SupervisorBlock]) -> Result<(), String> {
 /// `[packages] archive_key` in cleartext and is created `0600`, and an operator's own mode, widened
 /// or narrowed deliberately, is kept (CLT-supervisor-set-and-log-level §10). A file that does not exist yet takes
 /// `0600`, the floor `config::init::write_new` uses. The apply runs as the service's own account in
-/// a directory that account owns (CLT-accounts-network-and-sysusers §21), so the owner is left as the account makes
+/// a directory that account owns (CLT-service-accounts-sysusers-network §21), so the owner is left
+/// as the account makes
 /// it.
 fn replace_file(path: &Path, new_text: Zeroizing<String>) -> Result<Zeroizing<String>, String> {
     #[cfg(unix)]
@@ -1051,7 +1059,7 @@ mod tests {
     }
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
-    /// strictness DEV-programs-on-tokio-and-axum asks of the file.
+    /// strictness DEV-programs-run-on-tokio-axum asks of the file.
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_malformed_block_names_its_entry() {
@@ -1374,8 +1382,8 @@ mod tests {
 
     /// A Supervisor a set apply adds starts its Managed Process through the Spawner the Engine was
     /// built with — here the second service's channel — as every Supervisor of the startup does
-    /// (CLT-accounts-network-and-sysusers §18).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// (CLT-service-accounts-sysusers-network §18).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn a_supervisor_a_set_apply_adds_starts_through_the_engines_spawner() {
@@ -1440,8 +1448,9 @@ mod tests {
     }
 
     /// An Engine that was not told who starts its programs starts no Supervisor at all, rather
-    /// than the Client starting the program itself outside the process account (CLT-accounts-network-and-sysusers §18).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// than the Client starting the program itself outside the process account
+    /// (CLT-service-accounts-sysusers-network §18).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn an_engine_without_its_plugins_starts_no_supervisor() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1536,8 +1545,9 @@ mod tests {
     /// keeps there fails startup, and an offered set carrying one is refused whole, naming the
     /// Supervisor and the entry, before anything stops or the file changes: a Supervisor `logs`
     /// would share the Client's log directory with the process account's group, and its purge
-    /// would delete it (CLT-accounts-network-and-sysusers §21, CLT-supervisor-set-and-log-level §2).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// would delete it (CLT-service-accounts-sysusers-network §21, CLT-supervisor-set-and-log-level
+    /// §2).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_supervisor_named_after_an_entry_of_the_clients_is_refused() {
         use hivevm_opamp::proto::RemoteConfigStatuses;
@@ -1915,7 +1925,7 @@ mod tests {
     /// An apply goes through the one replacement of `supervisor.toml`: the operator's own mode is
     /// kept (CLT-supervisor-set-and-log-level §10), and a link at the temporary name is replaced, never written
     /// through, as an install's rewrite replaces it.
-    /// Verifies: CLT-supervisor-set-and-log-level, CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-supervisor-set-and-log-level, CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn an_apply_keeps_the_operators_mode_and_writes_through_no_link() {
@@ -2013,9 +2023,10 @@ mod tests {
     /// Where a process account is registered, the purge first has the second service remove what
     /// the removed Supervisor's Managed Processes wrote — a directory an agent made `0755`, as Go's
     /// `MkdirAll` does, a read-only one inside it — and then deletes the rest: nothing is left
-    /// (CLT-accounts-network-and-sysusers §20, PKG-versions-high-water-mark-floor §13). The in-process service runs as this test's uid, so
+    /// (CLT-service-accounts-sysusers-network §20, PKG-versions-high-water-mark-floor §13). The
+    /// in-process service runs as this test's uid, so
     /// the read-only directory is what the Client could not remove without it.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn the_purge_has_the_second_service_remove_what_the_processes_wrote() {
@@ -2033,7 +2044,8 @@ mod tests {
         let cache = made.join("cache");
         std::fs::create_dir_all(&cache).expect("mkdir");
         std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-        // A data directory the Client shares for writing (CLT-accounts-network-and-sysusers §21).
+        // A data directory the Client shares for writing (CLT-service-accounts-sysusers-network
+        // §21).
         std::fs::set_permissions(gone.join("data"), std::fs::Permissions::from_mode(0o2770))
             .expect("chmod");
         std::fs::write(cache.join("module"), b"x").expect("write");
@@ -2075,8 +2087,8 @@ mod tests {
 
     /// One apply waits for the second service once, however many Supervisors it removes: two
     /// removed Supervisors and a service that never answers hold it [`PURGE_ANSWER`], not twice
-    /// that (CLT-accounts-network-and-sysusers §17).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// that (CLT-service-accounts-sysusers-network §17).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn an_apply_waits_for_a_service_that_does_not_answer_once() {
@@ -2098,8 +2110,9 @@ mod tests {
 
     /// A second service that cannot be reached holds one apply [`PURGE_ANSWER`] for all its
     /// removed Supervisors, and the next apply in the same outage tries once rather than waiting
-    /// again: the wait the deadline cut short counts as given up on (CLT-accounts-network-and-sysusers §17).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// again: the wait the deadline cut short counts as given up on
+    /// (CLT-service-accounts-sysusers-network §17).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn an_apply_waits_for_a_service_that_cannot_be_reached_once_per_outage() {
@@ -2130,8 +2143,9 @@ mod tests {
     /// What goes on being removed after the purge gave up never reaches a Supervisor added again
     /// under the same name: the second service answers past the purge's deadline and only then
     /// removes what the process account wrote, while `gone` has been purged and added again in
-    /// between; the new `gone` keeps its data (PKG-versions-high-water-mark-floor §13, CLT-accounts-network-and-sysusers §17).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// between; the new `gone` keeps its data (PKG-versions-high-water-mark-floor §13,
+    /// CLT-service-accounts-sysusers-network §17).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn what_a_purge_removes_after_its_deadline_misses_a_supervisor_added_again() {
@@ -2176,8 +2190,8 @@ mod tests {
 
     /// A tombstone an earlier purge could not delete goes with the next purge, its name recording
     /// that the Client meant to remove it; every other orphan stays — a directory no block names,
-    /// and one that only looks like a tombstone (CLT-accounts-network-and-sysusers §25).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// and one that only looks like a tombstone (CLT-service-accounts-sysusers-network §25).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_next_purge_removes_a_tombstone_left_behind() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2301,8 +2315,9 @@ mod tests {
 
     /// What a start removes again: the tombstones alone, each named to the second service by its
     /// Supervisor and asked once, the Client's part only after the service answered — beside the
-    /// start, which does not wait for the answer (CLT-accounts-network-and-sysusers §17, §20 and §25).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// start, which does not wait for the answer (CLT-service-accounts-sysusers-network §17, §20
+    /// and §25).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_start_removes_the_tombstones_again_beside_it() {
         use crate::supervisor::ports::{Plugin, PluginRegistry, Purged};
@@ -2382,7 +2397,7 @@ mod tests {
     /// A Supervisors' root reached through a link of the Client's own account — one beneath a data
     /// root the hand-over gave the Client, or `~/.local` → `/data` for `--user` — is purged
     /// through it: the link is the Client's, in a directory only the Client writes (PKG-versions-high-water-mark-floor §13,
-    /// CLT-accounts-network-and-sysusers §21).
+    /// CLT-service-accounts-sysusers-network §21).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[cfg(unix)]
     #[test]

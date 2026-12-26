@@ -1,6 +1,6 @@
 # DEV-communication-in-shared-libraries: Both ends communicate through shared libraries: the OpAMP protocol without input or output in `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the listener and the connect in `hivevm-transport`, and the TLS in `hivevm-tls`
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by DEV-shared-communication-libraries
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/hivevm-opamp/` (its manifest, `build.rs` and `src/`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/` and `tests/`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`

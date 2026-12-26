@@ -13,7 +13,7 @@
 //! What a listener writes is held to the same floor: while bytes wait for the peer, it must take
 //! [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the connection ends.
 
-// SEC-tls13-transports-bounded §24; DEV-communication-in-shared-libraries §4;
+// SEC-tls13-transports-bounded §24; DEV-shared-communication-libraries §4;
 // SEC-tls13-transports-bounded §27.
 
 use std::collections::HashMap;
@@ -1722,7 +1722,7 @@ mod tests {
     /// A message is in flight from the first byte of its first data frame until its final frame
     /// has arrived whole, and only its data counts as progress; control frames between its
     /// fragments change neither.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn data_frames_carry_a_message_and_control_frames_do_not() {
         // A masked binary frame without FIN carrying 3 bytes, then a masked Ping with a payload.
@@ -1744,7 +1744,7 @@ mod tests {
     }
 
     /// A socket that only pings has no message in flight.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn pings_alone_put_no_message_in_flight() {
         let ping = full_ping();

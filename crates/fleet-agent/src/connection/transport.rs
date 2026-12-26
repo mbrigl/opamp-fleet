@@ -1,5 +1,5 @@
 //! The Client's upstream connection (SEC-tls13-transports-bounded,
-//! DEV-communication-in-shared-libraries). The connection itself — the transport, its TLS, backoff,
+//! DEV-shared-communication-libraries). The connection itself — the transport, its TLS, backoff,
 //! heartbeat, framing, limits, throttling, the goodbye — is `hivevm_opamp::client`'s. What is the
 //! Client's is which material it is built from, in [`connection`], and [`Upstream`]: the session
 //! over the [`Engine`], with the flows that follow a reply.
@@ -167,7 +167,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 }
 
 /// The Client's own flows after a reply, the same for both transports
-/// (DEV-communication-in-shared-libraries): what the reply left to do, in one order.
+/// (DEV-shared-communication-libraries): what the reply left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
 ///    connection; an offer applied in place owes its acknowledgement now.

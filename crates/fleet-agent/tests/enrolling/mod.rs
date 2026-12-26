@@ -338,7 +338,8 @@ impl Served {
 
     /// The real Client with no client certificate in its `supervisor.toml`, over `wss`, and the
     /// bootstrap pair left in its state directory as `service install --no-wait` leaves it
-    /// (CLT-install-and-uninstall §13), with `settings` after its top-level keys. What it writes
+    /// (CLT-install-uninstall-scripts §13), with `settings` after its top-level keys. What it
+    /// writes
     /// to stdout and stderr goes to `output`.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
     pub fn client_left_an_identity(&self, settings: &str, output: &Path) -> ClientUnderTest {

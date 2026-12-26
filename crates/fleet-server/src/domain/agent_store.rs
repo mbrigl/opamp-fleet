@@ -338,7 +338,7 @@ pub enum Silenced {
 pub trait AgentStore: Send + Sync {
     /// Every persisted record, once, at startup. A record that cannot be read fails loudly — a
     /// fleet that silently lost members is worse than one that refuses to start
-    /// (DEV-programs-on-tokio-and-axum).
+    /// (DEV-programs-run-on-tokio-axum).
     fn load(&self) -> Result<HashMap<InstanceUid, PersistedAgent>, String>;
 
     /// The record of `uid` as stored now, `None` when none is: what an instance reads again when

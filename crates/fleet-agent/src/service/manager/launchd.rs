@@ -12,7 +12,7 @@ pub(super) fn agents_socket_dir() -> PathBuf {
 /// How long launchd waits for a job to exit after `SIGTERM` before it kills it, where its plist
 /// names no `ExitTimeOut` — as the second service's, which `service-manager` renders, does not:
 /// launchd's default, which exceeds the time the second service takes to stop what it started
-/// (CLT-accounts-network-and-sysusers §7).
+/// (CLT-service-accounts-sysusers-network §7).
 #[cfg(any(target_os = "macos", all(test, unix)))]
 pub(super) const LAUNCHD_EXIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -22,7 +22,8 @@ pub(super) const LAUNCHD_POLL: std::time::Duration = std::time::Duration::from_m
 
 /// Creates the directory of the second service's socket, or takes the one there, and gives it to
 /// the process account and its group, `0750`: only the process account writes it, and the Client's
-/// account, a member of that group (CLT-accounts-network-and-sysusers §21), reaches the socket. On
+/// account, a member of that group (CLT-service-accounts-sysusers-network §21), reaches the socket.
+/// On
 /// macOS `service install` does this, as root, for what systemd's `RuntimeDirectory=` does for the
 /// unit.
 ///
@@ -164,7 +165,8 @@ pub(super) fn launchd_pid(print: &str) -> Option<u32> {
     })
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// The process the service manager runs as the second service
+/// (CLT-service-accounts-sysusers-network
 /// §19): launchd the job's `pid`, read from `launchctl print`, whose output launchd does not
 /// promise as an interface. `None` where launchd holds no such job (`launchctl` exits 113, "Could
 /// not find service"), or holds it without a process.
@@ -270,7 +272,7 @@ pub(super) fn load_removed_job(level: ServiceLevel, label: &ServiceLabel) -> Res
 }
 
 /// Stops and deregisters a launchd job, and waits until launchd holds it no more
-/// (CLT-accounts-network-and-sysusers §16).
+/// (CLT-service-accounts-sysusers-network §16).
 ///
 /// A failed stop is passed over only where launchd holds no such job — one registered `Disabled`
 /// and never started is not loaded, and `launchctl stop` does not know it; a loaded job that
@@ -395,7 +397,7 @@ mod tests {
     /// the service takes to stop what it started: the grace its programs have to end, and the
     /// drain of their output after it. A stop ends them through the service, not through launchd.
     /// Not on Windows, which has no second service's channel to read the grace from.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn launchds_default_exit_timeout_outlasts_the_second_services_stop() {
@@ -407,7 +409,7 @@ mod tests {
     /// A re-registration reads the process account back from the plist as `service-manager`
     /// writes it — through the `plist` crate, which escapes what XML must — and as its `start`
     /// rewrites it without `Disabled`: a name with markup in it comes back as it was given.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_process_account_is_read_back_from_the_plist_service_manager_writes() {
         use plist::{Dictionary, Value};
@@ -441,7 +443,7 @@ mod tests {
     /// the Client's account reaches the socket through its group. One already there is taken and
     /// given the same; a link at its name is not followed. Run unprivileged, the test's own
     /// account and group stand in for the process account's.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_sockets_directory_is_the_process_accounts() {
@@ -484,7 +486,7 @@ mod tests {
     /// job, and holds the removal done only once launchd holds it no more, waiting for that a
     /// while. `Recording` refuses to stop the Client's label, which stands for a job that cannot
     /// be stopped; the second service's it stops.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_launchd_job_is_removed_only_once_launchd_holds_it_no_more() {
         let within = std::time::Duration::from_secs(5);
@@ -554,7 +556,7 @@ mod tests {
     /// The socket's directory goes with the second service: the socket first — a link at its
     /// name as a link — then the directory; one the process account left anything else in stays,
     /// and is named.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_sockets_directory_goes_with_the_second_service() {
@@ -584,7 +586,7 @@ mod tests {
     /// The socket's directory is made and removed only in a parent no other account can write: in
     /// one writable by others, where another account could swap the directory or put a link at
     /// its name, neither is done.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_sockets_directory_is_touched_only_in_a_parent_no_other_account_writes() {
@@ -606,7 +608,7 @@ mod tests {
     }
 
     /// The plist's `UserName`, in the XML `service-manager` writes.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_plists_user_name_is_kept() {
         let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \

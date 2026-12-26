@@ -1,4 +1,5 @@
-//! `service install` against a `supervisor.toml` the service's account rewrote (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers §1):
+//! `service install` against a `supervisor.toml` the service's account rewrote
+//! (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network §1):
 //! driven through the real command line, because the refusal is only worth anything
 //! if it comes before the install has created, restricted or handed over a thing.
 //!
@@ -30,7 +31,7 @@ fn install(config: &Path, root: &Path, home: &Path) -> Output {
 
 /// A state directory the file names outside the install's roots is refused, naming it and
 /// `--state-dir`, and the install has created nothing: not the root, not that directory.
-/// Verifies: CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network
 #[test]
 fn an_install_refuses_a_state_directory_the_file_names_outside_its_roots_before_any_change() {
     let dir = tempfile::tempdir().expect("tempdir");

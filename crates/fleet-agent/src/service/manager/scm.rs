@@ -1,6 +1,6 @@
 //! The Windows SCM backend of the service lifecycle (CLT-installed-service-and-layout): what the
 //! SCM is asked and reports, its command line, and the machine `Path` entry of a system install
-//! (CLT-install-and-uninstall).
+//! (CLT-install-uninstall-scripts).
 
 use super::*;
 
@@ -85,7 +85,7 @@ pub(super) fn command_line_arguments(line: &str) -> Vec<String> {
 }
 
 /// The `Path` entry a system registration put in place: the directory of the registered program,
-/// where that is the layout's `current` (CLT-install-and-uninstall). `None` where no
+/// where that is the layout's `current` (CLT-install-uninstall-scripts). `None` where no
 /// registration exists, and where it names another program.
 ///
 /// # Errors
@@ -104,7 +104,7 @@ pub(super) fn registered_path_entry(level: ServiceLevel) -> Result<Option<PathBu
         .map(Path::to_path_buf))
 }
 
-/// The machine `Path`, read and written as one value (CLT-install-and-uninstall).
+/// The machine `Path`, read and written as one value (CLT-install-uninstall-scripts).
 #[cfg(any(windows, test))]
 pub trait MachinePath {
     /// The value as stored.
@@ -120,7 +120,7 @@ pub trait MachinePath {
 }
 
 /// Adds `entry` to the machine `Path` where no entry equals it
-/// (CLT-install-and-uninstall §20).
+/// (CLT-install-uninstall-scripts §20).
 /// Returns a warning that names the entry where the change failed, and never fails itself: the
 /// service is registered all the same.
 #[cfg(any(windows, test))]
@@ -136,7 +136,7 @@ pub fn add_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
 }
 
 /// Removes every entry of the machine `Path` that equals `entry`, and nothing else
-/// (CLT-install-and-uninstall §21).
+/// (CLT-install-uninstall-scripts §21).
 /// Returns a warning that names the entry where the change failed, and never fails itself.
 #[cfg(any(windows, test))]
 #[must_use]
@@ -241,7 +241,8 @@ pub(super) fn user_registered_arguments() -> Result<Option<Vec<String>>, String>
 }
 
 /// Stops the Client, then the second service, and waits until each has stopped and its process has
-/// ended — the second service's programs with it (CLT-accounts-network-and-sysusers §19) — so that
+/// ended — the second service's programs with it (CLT-service-accounts-sysusers-network §19) — so
+/// that
 /// nothing runs under an account whose rights an install is about to change or take away, or a
 /// registration it is about to rewrite. Returns which ran.
 ///
@@ -264,7 +265,8 @@ pub fn halt_for_change(level: ServiceLevel) -> Result<Halted, HaltError> {
     )
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// The process the service manager runs as the second service
+/// (CLT-service-accounts-sysusers-network
 /// §19): the SCM the service's process id (`QueryServiceStatusEx`). `None` where it runs none.
 ///
 /// # Errors
@@ -382,8 +384,8 @@ mod tests {
     /// `\\.\pipe\<PRODUCT_NAME>-agents`: its command line names the pipe and the SID of the
     /// Client's account it serves, the Client's names the pipe and the process account's SID, and
     /// both are registered through the same `service-manager` call as on the other platforms,
-    /// the logon account set afterwards (CLT-accounts-network-and-sysusers §6 and §17).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// the logon account set afterwards (CLT-service-accounts-sysusers-network §6 and §17).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]
     fn on_windows_both_command_lines_name_the_pipe_and_a_sid() {
@@ -482,7 +484,7 @@ mod tests {
 
     const CURRENT: &str = r"C:\ProgramData\opamp-fleet\current";
 
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn the_path_gains_current_once() {
         let entry = Path::new(CURRENT);
@@ -524,7 +526,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn the_uninstall_removes_only_its_own_path_entry() {
         let entry = Path::new(CURRENT);
@@ -563,7 +565,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn a_failed_path_change_is_a_warning() {
         let entry = Path::new(CURRENT);

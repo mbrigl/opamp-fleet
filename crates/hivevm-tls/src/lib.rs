@@ -14,7 +14,7 @@
 //!   on the key of `hivevm-pki`, and `x25519_mlkem768` the hybrid key exchange.
 //!   [`offers_x25519mlkem768`] answers whether the provider offers it.
 
-// DEV-communication-in-shared-libraries §3, DEV-communication-in-shared-libraries §10,
+// DEV-shared-communication-libraries §3, DEV-shared-communication-libraries §10,
 // DEV-crates-cut-by-concern §9; SEC-post-quantum-hybrid; SEC-post-quantum-hybrid;
 // SEC-post-quantum-hybrid §4.
 
@@ -60,7 +60,7 @@ pub const fn offers_x25519mlkem768() -> bool {
 /// takes its configuration from [`server_builder`]. The provider also verifies ML-DSA-65
 /// under `0x0905` beside `ring`'s algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form,
 /// handing every other key to `ring`.
-// DEV-communication-in-shared-libraries; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
+// DEV-shared-communication-libraries; SEC-tls13-transports-bounded §6; SEC-post-quantum-hybrid
 // §11; SEC-post-quantum-hybrid §32.
 #[must_use]
 pub fn provider() -> CryptoProvider {
@@ -170,7 +170,7 @@ pub struct Identity {
     /// The certificate, followed by any intermediates.
     pub cert_pem: Vec<u8>,
     /// The private key of the first certificate, wiped when the identity is dropped.
-    // DEV-communication-in-shared-libraries.
+    // DEV-shared-communication-libraries.
     pub key_pem: Zeroizing<Vec<u8>>,
 }
 
@@ -255,7 +255,7 @@ mod tests {
         (cert.pem(), key.serialize_pem())
     }
 
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn reads_a_certificate_and_a_key() {
         let (cert_pem, key_pem) = pair();
@@ -265,7 +265,7 @@ mod tests {
 
     /// A bundle is several anchors in one file, and all of them have to arrive — a CA file read as
     /// its first certificate alone would silently stop trusting the rest of the fleet's issuers.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn reads_every_certificate_of_a_bundle_in_order() {
         let (first, _) = pair();
@@ -277,7 +277,7 @@ mod tests {
     }
 
     /// Fail closed: a file with no certificate in it is not an empty trust store.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn a_file_holding_no_certificate_is_an_error() {
         assert!(certificates(b"").is_err());
@@ -290,7 +290,7 @@ mod tests {
     }
 
     /// A CA file's authority is its first certificate, wherever a key stands beside it.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn the_first_certificate_of_a_file_is_its_first_certificate_block() {
         let (first, key_pem) = pair();
@@ -319,7 +319,7 @@ mod tests {
 
     /// The key of an identity is held in a buffer wiped when it is dropped: were it a plain buffer
     /// again, this would not compile.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn the_key_of_an_identity_is_held_in_a_zeroizing_buffer() {
         fn key_of(identity: Identity) -> Zeroizing<Vec<u8>> {
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// Verifies: DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded
+    /// Verifies: DEV-shared-communication-libraries, SEC-tls13-transports-bounded
     /// Verifies: SEC-connection-settings-never-plaintext, Q-3
     #[test]
     fn the_provider_offers_tls_1_3_suites_alone() {
@@ -476,7 +476,7 @@ mod tests {
     }
 
     /// A key file that holds no key is an error, not an empty identity.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn a_file_holding_no_key_is_an_error() {
         assert!(private_key(b"").is_err());

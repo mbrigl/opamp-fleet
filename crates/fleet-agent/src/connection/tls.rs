@@ -1,6 +1,6 @@
 //! Which TLS material the Client uses (SEC-tls13-transports-bounded,
 //! SEC-admission-bootstrap-ca-optional), read from disk and handed to `hivevm-opamp` as
-//! [`ClientTls`] (DEV-communication-in-shared-libraries).
+//! [`ClientTls`] (DEV-shared-communication-libraries).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
 //! identity in force — the one the Server issued, else the one the operator configured. Building a
@@ -30,7 +30,8 @@ pub const PENDING_CERT_FILE: &str = "client-cert.pending.pem";
 /// request by its public key (SEC-enrolment-bootstrap-or-token §14).
 pub const PENDING_CSR_FILE: &str = "client-csr.pending.pem";
 /// The certificate of the bootstrap identity `service install --no-wait` opened and left the
-/// service to enrol with (CLT-install-and-uninstall §13), deleted once the issued certificate is
+/// service to enrol with (CLT-install-uninstall-scripts §13), deleted once the issued certificate
+/// is
 /// stored.
 pub const LEFT_CERT_FILE: &str = "bootstrap-cert.left.pem";
 /// The private key of [`LEFT_CERT_FILE`], with the access of [`ISSUED_KEY_FILE`].
@@ -174,7 +175,8 @@ pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, St
 
 /// A file `[tls]` names, read by its path: the run-time Client's own files, which its operator
 /// may reach through a link. A privileged enrolment reads them through
-/// [`hivevm_nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
+/// [`hivevm_nofollow::read_privileged`] instead, and never by this path
+/// (CLT-service-accounts-sysusers-network §11).
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     read_bounded(path)
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -219,7 +221,7 @@ fn not_regular() -> String {
 }
 
 /// A file of the state directory, never read through a link: an install reads it as root, and the
-/// directory belongs to the service's account (CLT-accounts-network-and-sysusers).
+/// directory belongs to the service's account (CLT-service-accounts-sysusers-network).
 fn state_file(path: &Path) -> Result<Vec<u8>, String> {
     hivevm_nofollow::read(path, MAX_PEM_BYTES)
         .map(|mut bytes| std::mem::take(&mut *bytes))

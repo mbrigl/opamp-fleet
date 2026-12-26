@@ -13,8 +13,8 @@
 //! `hivevm_opamp::client::Session`, and a driver calls it. Which material a connection uses is the
 //! application's too: it fills in a [`Connection`], and this module builds the rest.
 
-// DEV-communication-in-shared-libraries §6, DEV-communication-in-shared-libraries §7,
-// DEV-communication-in-shared-libraries §12; DEV-communication-in-shared-libraries §6.
+// DEV-shared-communication-libraries §6, DEV-shared-communication-libraries §7,
+// DEV-shared-communication-libraries §12; DEV-shared-communication-libraries §6.
 
 pub mod connection;
 pub mod http;

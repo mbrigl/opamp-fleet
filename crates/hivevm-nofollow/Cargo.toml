@@ -21,7 +21,7 @@ zeroize.workspace = true
 thiserror.workspace = true
 
 # The file operations that follow no link go through the `*at` system calls on Unix
-# (CLT-accounts-network-and-sysusers).
+# (CLT-service-accounts-sysusers-network).
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 

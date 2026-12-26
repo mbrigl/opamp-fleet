@@ -63,7 +63,7 @@ than anywhere else, and none beats one that has stopped being true.
 - **The service manager** starts the Client and restarts it after a self-update
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   Where a process account is registered, it also runs the second service, which starts the Managed
-  Processes under that account (CLT-accounts-network-and-sysusers).
+  Processes under that account (CLT-service-accounts-sysusers-network).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
   [`CONFORMANCE.md`](CONFORMANCE.md) fixes the wire format.
 
@@ -77,8 +77,8 @@ Twelve crates in one workspace
 ([DEV-crates-cut-by-concern](adr/DEV-crates-cut-by-concern.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
-  ([DEV-communication-in-shared-libraries §1](adr/DEV-communication-in-shared-libraries.md),
-  [DEV-communication-in-shared-libraries §12](adr/DEV-communication-in-shared-libraries.md)). It has
+  ([DEV-shared-communication-libraries §1](adr/DEV-shared-communication-libraries.md),
+  [DEV-shared-communication-libraries §12](adr/DEV-shared-communication-libraries.md)). It has
   no feature and depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the
   framing of a WebSocket message behind its varint header (`frame`), and the endpoint's body rules.
   `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use. `client::protocol`
@@ -93,7 +93,7 @@ Twelve crates in one workspace
   Server, the Gateway and the Supervisor Endpoint call it. The crate reads no clock, sets no
   timer, opens no socket and names neither `tokio` nor `tracing`.
 - **`hivevm-opamp-connect`** — the drivers of the protocol, publishable on its own
-  ([DEV-communication-in-shared-libraries §12](adr/DEV-communication-in-shared-libraries.md)).
+  ([DEV-shared-communication-libraries §12](adr/DEV-shared-communication-libraries.md)).
   Behind `client`, the two transports — `client::http`, one POST per exchange, and `client::ws`, one
   connection for every Agent of the session — and `client::connection`, which builds a connection
   and its headers from a `Connection` the application fills in, with its TLS and its HTTP client
@@ -127,7 +127,7 @@ Twelve crates in one workspace
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
   `hivevm-tls` ([DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md),
-  [DEV-communication-in-shared-libraries §11](adr/DEV-communication-in-shared-libraries.md)). In
+  [DEV-shared-communication-libraries §11](adr/DEV-shared-communication-libraries.md)). In
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
   `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
   `https://` anywhere and `ws://` and `http://` only to those literals, and a host name is never
@@ -136,7 +136,7 @@ Twelve crates in one workspace
   listener and the connection description of `hivevm-opamp-connect` all check through it. Behind
   `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's two
   planes, the Gateway's downstream endpoint and the Supervisor Endpoint
-  ([DEV-communication-in-shared-libraries §5](adr/DEV-communication-in-shared-libraries.md)), with
+  ([DEV-shared-communication-libraries §5](adr/DEV-shared-communication-libraries.md)), with
   its TLS from `hivevm-tls` and its bounds — among them a cap on the connections it holds and the
   new ones it takes a second, a deadline on the TLS handshake, one timeout on the time to a
   connection's first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and
@@ -203,7 +203,7 @@ Twelve crates in one workspace
 - **`hivevm-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
-  ([DEV-communication-in-shared-libraries §10](adr/DEV-communication-in-shared-libraries.md),
+  ([DEV-shared-communication-libraries §10](adr/DEV-shared-communication-libraries.md),
   [DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md)). Its root reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it:
@@ -265,18 +265,18 @@ Twelve crates in one workspace
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
-- **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
-  named by nothing of this project, naming no workspace crate
+- **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and named
+  by nothing of this project, naming no workspace crate
   ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
-  [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)): a directory held
-  by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
-  rename, the reads of an administrator's file (`read_privileged` with `Named`), and
-  `create_private_dir`, the one creation of an owner-only directory, which narrows an existing one
-  only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
-  operator tool create their private directories through it. The Unix `*at` system calls are
-  wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
-  The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
-  each of the Client's `*at` calls is in one of the two.
+  [CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)): a
+  directory held by its handle (`HeldDir`), files read within a bound into a wiped buffer and
+  written whole by a rename, the reads of an administrator's file (`read_privileged` with `Named`),
+  and `create_private_dir`, the one creation of an owner-only directory, which narrows an existing
+  one only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
+  operator tool create their private directories through it. The Unix `*at` system calls are wrapped
+  once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too. The calls
+  only the Client makes stay in its `platform::storage::handle`, and a test decides that each of the
+  Client's `*at` calls is in one of the two.
 - **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
   nothing of this project, naming no workspace crate
   ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
@@ -740,7 +740,7 @@ role nowhere and the test does not exempt it.
   Supervisors' root as an absolute path too. When a failed process is started again or held is
   `supervisor::restart`'s decision; the runner reads the clock and starts it. Who starts the
   program is the runner's `Spawner`: the Client itself, or the second service of
-  [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md),
+  [CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md),
   `supervisor run --agents`, through `supervisor::channel`, which holds the private protocol, the
   service and the Client's end of its socket — on Windows of its named pipe, in
   `supervisor::channel::windows`, which runs each program in a job object. The Windows system
@@ -784,7 +784,7 @@ role nowhere and the test does not exempt it.
   directory held open without following a link at its name, read from and written to by name, each
   file written whole and renamed into place, because a privileged install works in directories the
   service's account owns
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). It reads
+  ([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)). It reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). A path
@@ -819,12 +819,12 @@ role nowhere and the test does not exempt it.
   directory, owner-only, and starts the service. The service's start reads it back once, at most
   64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
   (`with_left`), and deletes it once the certificate is stored
-  ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). What else runs under the
+  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)). What else runs under the
   Client's or the process account — the self-update's and a Supervisor's program staging through
   `packages::install`, the Gateway's package cache, and the second service's purge on Windows, which
   goes by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-programs-on-tokio-and-axum](adr/DEV-programs-on-tokio-and-axum.md));
+  ([DEV-programs-run-on-tokio-axum](adr/DEV-programs-run-on-tokio-axum.md));
   `config::file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
@@ -836,7 +836,7 @@ role nowhere and the test does not exempt it.
   (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
   (`supervisor::endpoint`) use the same `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`
   and `hivevm-tls` building blocks
-  ([DEV-communication-in-shared-libraries](adr/DEV-communication-in-shared-libraries.md)). The
+  ([DEV-shared-communication-libraries](adr/DEV-shared-communication-libraries.md)). The
   Gateway's `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)), and its `floors` fetches
   both floors routes and hands the hosts behind it, on each, what it last fetched from that route,
@@ -876,46 +876,43 @@ role nowhere and the test does not exempt it.
   which `observability::logging` writes while it runs as a service. `logging` writes `logs/` through
   `CappedFile`, which keeps the parts within days, a size per part and a total size
   ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). Its panic hook,
-  installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
-  The next run reports and counts it
-  ([CLT-panic-logged-ended-reported](adr/CLT-panic-logged-ended-reported.md)). `RemoteLevel`
-  holds a log level an offer raised until its time runs out
-  ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)).
-  On Windows `service::windows` is the SCM
-  runtime shim: it reports the service running and runs the same daemon body as the foreground.
-  `service::manager` registers, starts, stops and deregisters the Client's
-  service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
-  it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). What it asks
-  of each manager stands in a module of that manager: `service::manager::systemd`,
-  `service::manager::launchd` and `service::manager::scm`.
-  `service uninstall --purge` then stops both services, deregisters them and removes the layout
-  and data roots. A guard refuses roots that do not look like the registered install
-  ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)).
-  `service::layout` holds the layout root on Windows from the first write to the last
+  installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process. The
+  next run reports and counts it
+  ([CLT-panic-logged-ended-reported](adr/CLT-panic-logged-ended-reported.md)). `RemoteLevel` holds a
+  log level an offer raised until its time runs out
+  ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)). On Windows
+  `service::windows` is the SCM runtime shim: it reports the service running and runs the same
+  daemon body as the foreground. `service::manager` registers, starts, stops and deregisters the
+  Client's service and, where a process account is named, the second service `<PRODUCT_NAME>-agents`
+  beside it, and writes both systemd units, or both launchd plists, itself
+  ([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)). What it
+  asks of each manager stands in a module of that manager: `service::manager::systemd`,
+  `service::manager::launchd` and `service::manager::scm`. `service uninstall --purge` then stops
+  both services, deregisters them and removes the layout and data roots. A guard refuses roots that
+  do not look like the registered install
+  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)). `service::layout` holds
+  the layout root on Windows from the first write to the last
   ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). `service::run_as`
-  decides and checks the Client's account and the process account, and hands the roots over,
-  leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
-  accounts, recovery actions and required privileges, and puts `<root>\current` on the machine
-  `Path` ([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)),
-  `service::windows_rights` restricts the data
-  root, `service::run_as` also grants the process account its share of the layout and withdraws a
-  former account's grants, and `service::withdrawal` keeps the record
-  of what an install left to finish — the former accounts to withdraw and the services to start
-  again — under `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises
-  `service install`, `uninstall`, `start` and `stop` is in `platform::win32`.
-  `platform::process_marks` keeps every process of the program out of core dumps from its first
-  line, and gives a Managed Process back the soft core limit it found
+  decides and checks the Client's account and the process account, and hands the roots over, leaving
+  what the process account owns. On Windows `service::windows_config` sets the SCM's accounts,
+  recovery actions and required privileges, and puts `<root>\current` on the machine `Path`
+  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)), `service::windows_rights`
+  restricts the data root, `service::run_as` also grants the process account its share of the layout
+  and withdraws a former account's grants, and `service::withdrawal` keeps the record of what an
+  install left to finish — the former accounts to withdraw and the services to start again — under
+  `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises `service
+  install`, `uninstall`, `start` and `stop` is in `platform::win32`. `platform::process_marks` keeps
+  every process of the program out of core dumps from its first line, and gives a Managed Process
+  back the soft core limit it found
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). `platform::locked` keeps
   the Client's long-lived secrets in buffers locked against swap
-  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
-  counts the locked buffers on each page and unlocks a page with its last one. The core names it as
-  it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
-  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes
-  no lock, so a walk that breaks or misses a listed file reads the record once more, as
-  `server audit-verify` does
-  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that
-  take a decision write its entry; a core module hands its decision to the adapter that calls it.
+  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It counts the locked
+  buffers on each page and unlocks a page with its last one. The core names it as it names
+  `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own security
+  decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes no lock, so
+  a walk that breaks or misses a listed file reads the record once more, as `server audit-verify`
+  does ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that take a
+  decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `packages::update` is the Client updating itself
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   It owns the port
@@ -1102,26 +1099,26 @@ alone by the peer's credentials or the pipe client's token, and stops every prog
 process group on Unix, by job object on Windows — when that connection closes. Before it writes
 anything, the Client accepts the connection only from the process the service manager runs as the
 second service, which `service::manager::agents_process` asks of systemd, launchd or the SCM
-([CLT-accounts-network-and-sysusers §19](adr/CLT-accounts-network-and-sysusers.md)).
+([CLT-service-accounts-sysusers-network §19](adr/CLT-service-accounts-sysusers-network.md)).
 Both ends refuse a peer of another build, and the one that `current` no longer names exits so its
 service manager starts it from the new version. While the second service is away, a delivered
 package is staged and
 waits, and the Supervisor retries with backoff
-([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)).
 
 **A release is built.** One run of `release.yml` builds the Linux archives against glibc 2.28,
 the `.deb`, `.rpm` and `.msi` from `packaging/`, and an image of each
 Server program, `server` and `server-ha`
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
-([CLT-install-and-uninstall](adr/CLT-install-and-uninstall.md)). Both scripts fetch
+([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)). Both scripts fetch
 the release through the proxy their `--proxy` or `-Proxy` names. `install.sh` passes the proxy
 options on to `service install`; `install.ps1` passes them to the `.msi` as `PROXY`, `NOPROXY`,
 `PROXYUSERNAME` and `PROXYPASSWORDFILE`, which the `.msi` hands to `service install`
 ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)). The Linux
 packages
 ship `sysusers.conf`, which declares the service's account to `systemd-sysusers`
-([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)).
 
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
 domain and owner-only: `configurations/`, `deployments/`, `packages/` (metadata) and `blobs/` (the
@@ -1154,4 +1151,4 @@ and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed
 Client runs from
 `versions/<version>/` through the `current` pointer
-([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)).

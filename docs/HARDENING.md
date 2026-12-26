@@ -64,7 +64,7 @@ has:
 - Message size limits enforced in both directions on both transports, and at the Supervisor
   Endpoint.
 - **TLS 1.3 alone, on every connection of both ends**
-  (DEV-communication-in-shared-libraries,
+  (DEV-shared-communication-libraries,
   SEC-tls13-transports-bounded): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
   peer offering only TLS 1.2 fails the handshake. The suites with a 256-bit key come first,
@@ -128,8 +128,8 @@ has:
   (SEC-admission-bootstrap-ca-optional §7, CLT-installed-service-and-layout §25): on Unix the
   private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
-  one is registered (CLT-accounts-network-and-sysusers). On Windows a system-scope install gives the
-  default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
+  one is registered (CLT-service-accounts-sysusers-network). On Windows a system-scope install gives
+  the default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
   right in it that the install does not grant, cuts it off from the read right every local user
   inherits there, and leaves it to LocalSystem, the Administrators and the service account. A data
   root named with `--root` or `--data-root`, a state directory outside the data root, and a
@@ -139,7 +139,7 @@ has:
   warning, and protecting it is the operator's. A local user acting while the install runs is not
   covered.
 - **On Windows the Client runs under its own virtual account unless an operator names
-  `LocalSystem`** (CLT-accounts-network-and-sysusers): a first registration, the MSI's included,
+  `LocalSystem`** (CLT-service-accounts-sysusers-network): a first registration, the MSI's included,
   registers `NT SERVICE\<PRODUCT_NAME>`, to which the install grants its roots and no group or
   privilege. Without a process account that account is the bound of what a Server-delivered
   configuration reaches on the host. A re-registration keeps the account the SCM holds;
@@ -148,19 +148,19 @@ has:
   `LocalSystem` stays so until an operator moves it, and macOS runs the Client as root unless
   `--run-as` names an account.
 - **A Managed Process can be kept from the Client's key and program**
-  (CLT-accounts-network-and-sysusers): where the operator registers a process account, every program
-  a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under
-  it, started by a second service over a Unix socket or named pipe that admits the Client's account
-  alone. It reads its own `program/` and `config/` and writes its data directories, and nothing else
-  of the Client's: not the private key, the certificates, `supervisor.toml`, the logs or the
-  environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone, so no
-  `SeImpersonatePrivilege`, and runs in a job that ends with the Client's connection. An install
-  that drops or changes the account withdraws what the former one was granted. Residual: the
+  (CLT-service-accounts-sysusers-network): where the operator registers a process account, every
+  program a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs
+  under it, started by a second service over a Unix socket or named pipe that admits the Client's
+  account alone. It reads its own `program/` and `config/` and writes its data directories, and
+  nothing else of the Client's: not the private key, the certificates, `supervisor.toml`, the logs
+  or the environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone,
+  so no `SeImpersonatePrivilege`, and runs in a job that ends with the Client's connection. An
+  install that drops or changes the account withdraws what the former one was granted. Residual: the
   separation is opt-in, and a host without a process account runs every Managed Process as the
   Client; all Managed Processes share the one account, so they read one another's `config/`.
 - **A Managed Process cannot take the second service's place by its socket or pipe, nor, on
   Linux and Windows, reach into it once it has closed itself**
-  (CLT-accounts-network-and-sysusers §19): before the Client writes anything
+  (CLT-service-accounts-sysusers-network §19): before the Client writes anything
   on a new connection it reads the process at the other end — `SO_PEERPIDFD` on Linux,
   `LOCAL_PEERPID` on macOS, `GetNamedPipeServerProcessId` on Windows — and accepts it only where
   systemd, launchd or the SCM runs that process as the second service. A Managed Process that
@@ -191,7 +191,7 @@ has:
   away; where the service manager cannot be asked — no system bus, a `launchctl print` that fails —
   no Managed Process starts until it answers again.
 - **An install acts only on directories an administrator named or its roots hold**
-  (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers §1): `supervisor.toml`
+  (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network §1): `supervisor.toml`
   belongs to the service's account, and `service install` and `service config` run as root or an
   Administrator. The state directory comes from `--state-dir`, else from the registration an earlier
   install wrote, and only then from the file, and from that only beneath the data root or the layout
@@ -209,7 +209,7 @@ has:
   `PYTHONHOME`, `PERLLIB`, `PERL5DB`, `RUBYLIB`) and new values that start with a path under the
   Supervisors' root.
 - **A privileged install follows no link the service's account placed**
-  (CLT-accounts-network-and-sysusers): `service install` and `service config` run as root or an
+  (CLT-service-accounts-sysusers-network): `service install` and `service config` run as root or an
   Administrator and write into the state directory and the layout root, which belong to the account.
   Each file there is read without following a link and written whole to a new name, then renamed
   over its own, so a link at the name is replaced and never written through. A state directory,
@@ -234,7 +234,7 @@ has:
   A test holds the modules these steps run in to no path-based read, write, removal, rename or mode
   change outside a justified list (`privileged_steps_follow_no_link.rs`).
 - **A privileged enrolment connects where its own run answered**
-  ([CLT-accounts-network-and-sysusers §28](adr/CLT-accounts-network-and-sysusers.md)):
+  ([CLT-service-accounts-sysusers-network §28](adr/CLT-service-accounts-sysusers-network.md)):
   a run that answered the questionnaire or `--endpoint` enrols with the endpoint and the CA
   certificates it answered, held in memory, and does not read them back from `supervisor.toml`,
   which the service's account can rewrite meanwhile. An answer without a CA leaves the built-in
@@ -321,14 +321,14 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
     `max_package_size_bytes` and the whole store, uploads still arriving included, to
     `max_total_package_bytes` · ✅ capped, HTTP/2-bounded and throttled as above
 - **Client → Server**, outbound (`hivevm_opamp_connect::client::connection`,
-  DEV-communication-in-shared-libraries).
+  DEV-shared-communication-libraries).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
     ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
     names capped at 300 s (SEC-tls13-transports-bounded)
 - **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway-bounds).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1), from the listener every OpAMP endpoint
     is served on
-    (DEV-communication-in-shared-libraries)
+    (DEV-shared-communication-libraries)
     · ✅ message size, gzip after decompression, per-hop exchange timeout,
     `max_carried_agents` · ✅ no downstream `Authorization` forwarded; every upstream connection
     carries the Gateway's own certificate alone (CLT-modes-and-gateway-bounds)
@@ -438,29 +438,25 @@ through seven channels. It **can** write any files into a Supervisor's own `conf
 restart its process, except for a Supervisor the host lists in `[supervisors]
 remote_config_disabled`, whose Agent takes no remote configuration and whose delivered block must
 repeat the one it runs (CLT-supervisor-set-and-log-level); add, change, purge and restart
-Supervisors
-of the compiled-in kinds, each running a program from its own `program/` directory, except on a host
-that sets `[supervisors] server_manages_set = false`, whose own Agent takes no Supervisor set
-(CLT-supervisor-set-and-log-level); install any package signed with the operator's key into a
-Supervisor, and a newer signed Client build into the Client itself; move the
-fleet to another TLS endpoint its trust accepts, install a certificate for
-the key the Client generated, and set its telemetry destinations; restart a Managed Process; and
-re-key an Agent's `instance_uid`. What an Agent's own configuration language allows — a command it
-names, a receiver bound to any port — it allows as the process's account; that is the product.
-The switch of CLT-supervisor-set-and-log-level binds a name: while the Server manages the set,
-it can remove a listed Supervisor and deliver the same agent under a name that is not listed, whose
-configuration is then the Server's again. A host that also sets `server_manages_set = false` closes
-that: the Server can neither remove the listed Supervisor nor add another
-(CLT-supervisor-set-and-log-level). Both keys hold against the Server only while every
-Supervisor whose
-configuration language can run commands as the Client's account — a command an agent's configuration
-names, the configuration a `command` kind's program reads — is in `remote_config_disabled`;
-otherwise the Server can configure such a Supervisor to rewrite `supervisor.toml`, and the keys
-change at the next start. Where a process account
-is registered (CLT-accounts-network-and-sysusers), such a command runs under it, and it cannot write
-`supervisor.toml`. A signed Client
-build can still replace the program that reads them where `[packages] self_update` consents
-(CLT-self-update-one-lifecycle).
+Supervisors of the compiled-in kinds, each running a program from its own `program/` directory,
+except on a host that sets `[supervisors] server_manages_set = false`, whose own Agent takes no
+Supervisor set (CLT-supervisor-set-and-log-level); install any package signed with the operator's
+key into a Supervisor, and a newer signed Client build into the Client itself; move the fleet to
+another TLS endpoint its trust accepts, install a certificate for the key the Client generated, and
+set its telemetry destinations; restart a Managed Process; and re-key an Agent's `instance_uid`.
+What an Agent's own configuration language allows — a command it names, a receiver bound to any port
+— it allows as the process's account; that is the product. The switch of
+CLT-supervisor-set-and-log-level binds a name: while the Server manages the set, it can remove a
+listed Supervisor and deliver the same agent under a name that is not listed, whose configuration is
+then the Server's again. A host that also sets `server_manages_set = false` closes that: the Server
+can neither remove the listed Supervisor nor add another (CLT-supervisor-set-and-log-level). Both
+keys hold against the Server only while every Supervisor whose configuration language can run
+commands as the Client's account — a command an agent's configuration names, the configuration a
+`command` kind's program reads — is in `remote_config_disabled`; otherwise the Server can configure
+such a Supervisor to rewrite `supervisor.toml`, and the keys change at the next start. Where a
+process account is registered (CLT-service-accounts-sysusers-network), such a command runs under it,
+and it cannot write `supervisor.toml`. A signed Client build can still replace the program that
+reads them where `[packages] self_update` consents (CLT-self-update-one-lifecycle).
 
 It **cannot**: write outside a Supervisor's `config/` (entry names are sanitized), or store there an
 entry Windows cannot hold or two entries in one file (such an offer is refused); name a program

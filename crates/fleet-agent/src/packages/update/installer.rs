@@ -1,4 +1,5 @@
-//! The Client replacing its own binary on the CLT-accounts-network-and-sysusers version directories (CLT-self-update-one-lifecycle): the
+//! The Client replacing its own binary on the CLT-service-accounts-sysusers-network version
+//! directories (CLT-self-update-one-lifecycle): the
 //! [`SelfUpdater`] adapter and the start-up check of the process that comes after it.
 //!
 //! Updating a Managed Process is done by a Supervisor that outlives it (PKG-signed-packages-and-delivery): stop, swap,
@@ -6,7 +7,8 @@
 //! package is the process that has to exit for the install to take effect. So the work is split
 //! across the restart, and this module owns both halves:
 //!
-//! **Before.** [`install`] stages the new version *beside* the running one in the CLT-accounts-network-and-sysusers layout,
+//! **Before.** [`install`] stages the new version *beside* the running one in the
+//! CLT-service-accounts-sysusers-network layout,
 //! proves it by running it (`client self-check`), records an [`UpdateMarker`], and moves the
 //! `current` pointer. Nothing is overwritten, so the version being replaced is still on disk and
 //! the rollback is a pointer move rather than a download.
@@ -405,7 +407,7 @@ fn remove_in(dir: &HeldDir, name: &str) {
 /// Replaces the self-update record in `state_dir` with `record`, whole: written to a temporary
 /// file beside it, synced, renamed over it, and the directory synced. An empty record removes the
 /// file (CLT-self-update-one-lifecycle §18). Only the Client's account may read it
-/// (CLT-accounts-network-and-sysusers §21).
+/// (CLT-service-accounts-sysusers-network §21).
 ///
 /// # Errors
 /// Returns an error when the record cannot be written; the record on disk is then as it was.
@@ -674,7 +676,8 @@ impl SelfUpdater for Installer {
 /// # Errors
 /// Returns an error — with the previous version still current and still running — when the
 /// offered version is not SemVer, orders below the running build or below `floor`, or `floor` is
-/// unreadable; when this executable is not in an CLT-accounts-network-and-sysusers layout; when the artifact cannot be
+/// unreadable; when this executable is not in an CLT-service-accounts-sysusers-network layout; when
+/// the artifact cannot be
 /// staged; or when the staged binary does not answer for itself.
 // Each argument is one fact of the offer or of the host; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
@@ -688,7 +691,8 @@ pub fn install(
     archive_key: Option<&str>,
     floor: Result<Option<String>, String>,
 ) -> Result<SelfInstall, String> {
-    // The version is Server-controlled and becomes an on-disk directory name below (CLT-accounts-network-and-sysusers).
+    // The version is Server-controlled and becomes an on-disk directory name below
+    // (CLT-service-accounts-sysusers-network).
     // Refuse anything that is not a well-formed version *before* it names a path: a value carrying
     // `..` or a separator would otherwise stage the (hash-verified) binary outside `versions/` and
     // repoint `current` at it — an escape the content hash and signature never cover, because they
@@ -900,7 +904,7 @@ fn probation_stands(record: &SelfUpdateRecord, version: &str) -> Result<(), Stri
 }
 
 /// Unpacks the artifact into the version directory `name` as this platform's binary and writes the
-/// CLT-accounts-network-and-sysusers manifest, creating the directory beneath the held root
+/// CLT-service-accounts-sysusers-network manifest, creating the directory beneath the held root
 /// (CLT-installed-service-and-layout).
 fn stage(
     held: &HeldLayout,
@@ -1567,7 +1571,7 @@ mod tests {
 
     /// The self-update record is the Client's alone, `0600`: the state directory it lies in is
     /// passed through by the process account's group where one is registered.
-    /// Verifies: CLT-accounts-network-and-sysusers, CLT-self-update-one-lifecycle
+    /// Verifies: CLT-service-accounts-sysusers-network, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn the_self_update_record_is_owner_only() {
