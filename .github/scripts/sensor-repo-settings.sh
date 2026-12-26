@@ -4,7 +4,7 @@
 #
 # Some rules of this project only the GitHub repository can enforce (NUC-main-only-via-pr §7);
 # CONTRIBUTING.md lists them under 'Repository settings'. This sensor reads them through the
-# GitHub CLI and reports each one that differs from that list (NUC-checks-are-bash §7):
+# GitHub CLI and reports each one that differs from that list (NUC-checks-run-by-nuc §5):
 #
 #   1. The rules in effect on main, from every ruleset that targets it: a pull request required,
 #      merge commit the only merge method, with no linear history required and a merge queue,
@@ -20,8 +20,8 @@
 # harness ADR names.
 #
 # On instruction: the workflow token cannot read every setting, and a gate on the network would
-# refuse work for a reason the work does not have (NUC-checks-are-bash §7). So neither
-# the check runner nor CI runs it. It reports and never fails. Its self-test,
+# refuse work for a reason the work does not have (NUC-checks-run-by-nuc §5). So neither
+# `nuc gate` nor CI runs it. It reports and never fails. Its self-test,
 # test-sensor-repo-settings.sh beside it, runs it on fixture responses: GH names the command that
 # stands in for gh.
 #

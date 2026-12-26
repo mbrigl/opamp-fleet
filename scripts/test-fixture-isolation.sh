@@ -11,7 +11,7 @@
 # The inputs are the self-tests it runs, and what each of them reads: its check or sensor, the
 # libraries, the fixture tables, and the files of the tree they copy or read.
 #
-# Inputs: scripts/test-sensor-changelog.sh scripts/test-sensor-implements-adrs.sh scripts/test-sensor-cited-commits.sh scripts/test-sensor-timed-waits.sh scripts/test-check-moved-paths.sh scripts/test-check-comment-width.sh scripts/test-check-named-tests.sh scripts/sensor-changelog.sh scripts/sensor-implements-adrs.sh scripts/sensor-cited-commits.sh scripts/sensor-timed-waits.sh scripts/check-moved-paths.sh scripts/check-comment-width.sh scripts/check-named-tests.sh scripts/lib/ scripts/fixtures/ .agents/skills/review/handoff.md
+# Inputs: scripts/test-report-changelog.sh scripts/test-report-implements-adrs.sh scripts/test-report-cited-commits.sh scripts/test-report-timed-waits.sh scripts/test-check-moved-paths.sh scripts/test-check-comment-width.sh scripts/test-check-named-tests.sh scripts/report-changelog.sh scripts/report-implements-adrs.sh scripts/report-cited-commits.sh scripts/report-timed-waits.sh scripts/check-moved-paths.sh scripts/check-comment-width.sh scripts/check-named-tests.sh scripts/lib/ scripts/fixtures/ .agents/skills/review/handoff.md
 #
 # Usage:
 #     scripts/test-fixture-isolation.sh
@@ -27,8 +27,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The project's own self-tests that build throwaway git repositories; those of the template left
 # with its scripts/ at template release v0.15.0.
 SELF_TESTS=(
-  test-sensor-changelog.sh test-sensor-implements-adrs.sh test-sensor-cited-commits.sh
-  test-sensor-timed-waits.sh test-check-moved-paths.sh test-check-comment-width.sh
+  test-report-changelog.sh test-report-implements-adrs.sh test-report-cited-commits.sh
+  test-report-timed-waits.sh test-check-moved-paths.sh test-check-comment-width.sh
   test-check-named-tests.sh
 )
 

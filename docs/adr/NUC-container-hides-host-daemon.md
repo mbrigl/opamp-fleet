@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** `.devcontainer/`, `.vscode/settings.json`, `scripts/check-devcontainer.sh`, `scripts/test-check-devcontainer.sh`, and `scripts/fixtures/check-devcontainer.txt`
+- **Applies to:** `.devcontainer/`, `.vscode/settings.json`, and the rules `devcontainer/` of `nuc`
 
 ## Context
 
@@ -50,7 +50,7 @@ project under a path of its own.
 - work outside the container;
 - hardening the container;
 - refreshing the lock;
-- the local gate, which [NUC-checks-are-bash §6](NUC-checks-are-bash.md) decides.
+- the local gate, which [NUC-checks-run-by-nuc §3](NUC-checks-run-by-nuc.md) decides.
 
 ## Latitude
 
@@ -100,21 +100,15 @@ Only the way to the containers has a catalogue entry. The other choices need no 
 
 ## Enforcement
 
-`scripts/check-devcontainer.sh` holds clauses 1 to 6. Its self-test cites
-this ADR. The check fails when:
+These rules of `nuc` hold clauses 1 to 6:
 
-- a `.devcontainer/` holds no `devcontainer.json` (clause 1);
-- the definition mounts a host socket or adds a Feature that would (clause 2);
-- a Feature lacks a bare major version tag, or the lock is missing or names other Features
-  (clause 3);
-- a tree with `.vscode/` lacks the host-side pin in `.vscode/settings.json` (clause 4);
-- `workspaceFolder` or the `workspaceMount` target is not
-  `/workspaces/${localWorkspaceFolderBasename}` (clause 5);
-- `postStartCommand` does not set `core.hooksPath`, `merge.ff`, `pull.ff`, and
-  `merge.adr-index.driver` (clause 6).
+- `devcontainer/definition` (clause 1);
+- `devcontainer/socket` (clause 2);
+- `devcontainer/lock` (clause 3);
+- `devcontainer/settings` (clause 4);
+- `devcontainer/mount-path` (clause 5);
+- `devcontainer/git-settings` (clause 6).
 
-Without `.devcontainer/`, the check passes and says that nothing binds (clause 1).
-
-**Not mechanically decidable:** the check reads only the default definition and builds nothing.
+**Not mechanically decidable:** the rules read only the default definition and build nothing.
 The review holds variants (clause 2), current lock digests (clause 3), and a compose file's mount
 (clause 5).

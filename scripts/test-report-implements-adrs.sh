@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-implements-adrs.sh.
+# Self-test of scripts/report-implements-adrs.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory with ADRs under
 # docs/adr/, adds commits on a branch whose messages say what they implement, runs the sensor
@@ -12,17 +12,17 @@
 # to identifiers, a commit that implements nothing, an ADR named outside an Implements line,
 # nothing to compare, a base that does not resolve, and an ADR larger than a pipe's buffer.
 #
-# Inputs: scripts/sensor-implements-adrs.sh scripts/lib/
+# Inputs: scripts/report-implements-adrs.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-sensor-implements-adrs.sh
+#     scripts/test-report-implements-adrs.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-implements-adrs.sh"
+SENSOR="$ROOT/scripts/report-implements-adrs.sh"
 # The identifiers of the fixtures are built here, so that the documentation check, which holds
 # every identifier against docs/adr/, does not read them as references, and a map script leaves
 # them as they are (.agents/skills/normalize/test-remap.sh).

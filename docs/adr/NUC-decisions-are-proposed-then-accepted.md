@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every ADR under `docs/adr/`, `scripts/sensor-review-binding.sh`, `scripts/sensor-binding-adrs.sh`, `scripts/test-normalize-remap.sh`, `scripts/test-normalize-tree.sh`, the map script `.agents/skills/normalize/remap.sh`, and the skills `propose-adr` and `normalize`
+- **Applies to:** every ADR under `docs/adr/`, `nuc sense review-binding`, `nuc sense binding-adrs`, the map script `.agents/skills/normalize/remap.sh` and its self-test, and the skills `propose-adr` and `normalize`
 
 ## Context
 
@@ -50,7 +50,7 @@ accepts it.
    - A commit that changes the text of an ADR must change nothing outside `docs/adr/`.
    - A normalization may carry the restated ADRs together with the text that cites them.
    - The template repository's correction of its own `NUC-` ADRs may carry the corrected ADRs
-     together with the text that cites them and their lines of `scripts/budget.txt`.
+     together with the text that cites them and their lines of `docs/budget.txt`.
    - Findings return as revisions, each a commit of ADRs only.
    - The hand-off must name the commit of ADRs that the human reviewed.
 5. **Status.** Only a human may change the status of an ADR. The flip to accepted changes the
@@ -58,7 +58,8 @@ accepts it.
    nobody may violate or work around it.
 6. **Immutability.** Outside a normalization, nobody may rewrite or delete an accepted project
    ADR. A project changes one only by superseding it
-   ([NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md)). The template
+   ([NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md)). A rewrap of a line a
+   map or a check of the template lengthened, with no word changed, is no rewrite. The template
    repository corrects its own `NUC-` ADRs in place, and a release ships the correction.
    - A take-up of a release may move each citation of a `NUC-` clause in an accepted project ADR,
      as the map of the release says.
@@ -124,18 +125,18 @@ None.
 
 ## Enforcement
 
-`scripts/test-normalize-remap.sh` and `scripts/test-normalize-tree.sh` cite this ADR. They hold
-that a map moves every reference exactly once (clause 8).
+`.agents/skills/normalize/test-remap.sh` cites this ADR. It holds that a map moves every
+reference exactly once (clause 8).
 
-These scripts fail nothing:
+These sensors fail nothing:
 
-- `scripts/sensor-review-binding.sh` lists each commit that changes the text of an ADR and a path
-  outside `docs/adr/` (clause 4). It passes over the template's correction of accepted ADRs with
-  their lines of `scripts/budget.txt`.
-- `scripts/sensor-binding-adrs.sh` lists the ADRs in force whose *Applies to* names a path the
-  change touches or the session names (clause 5). For each proposed ADR with `Supersedes:`, it
-  lists each path of a predecessor's *Applies to* that the successor does not name. The reviewer
-  judges each drop. Its self-test cites this ADR.
+- `nuc sense review-binding` lists each commit that changes the text of an ADR and a path outside
+  `docs/adr/` (clause 4). It passes over the template's correction of accepted ADRs with their
+  lines of `docs/budget.txt`.
+- `nuc sense binding-adrs` lists the ADRs in force whose *Applies to* names a path the change
+  touches or the session names (clause 5). For each proposed ADR with `Supersedes:`, it lists each
+  path of a predecessor's *Applies to* that the successor does not name. The reviewer judges each
+  drop.
 
 **Not mechanically decidable:** the review judges these (clauses 1 to 4, 8):
 

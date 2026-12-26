@@ -5,7 +5,7 @@
 # line names it in its hand-off, for the human to accept; a change that cuts lowers the line with
 # it. The file belongs to the template, and a take-up replaces it.
 
-1871 .agents/skills/design-revision/
+1861 .agents/skills/design-revision/
 1772 .agents/skills/normalize/
 1387 .agents/skills/plan-feature/
 8072 .agents/skills/propose-adr/
@@ -13,19 +13,20 @@
 1033 .agents/skills/setup-project/
 1332 .agents/skills/work-tickets/
 2005 AGENTS.md
-580 docs/adr/NUC-adrs-are-named-by-category.md
-329 docs/adr/NUC-base-is-fixed.md
+578 docs/adr/NUC-adrs-are-named-by-category.md
+328 docs/adr/NUC-base-is-fixed.md
 1035 docs/adr/NUC-checks-are-bash.md
-350 docs/adr/NUC-container-hides-host-daemon.md
-950 docs/adr/NUC-decisions-are-proposed-then-accepted.md
-364 docs/adr/NUC-decisions-cite-tests.md
-562 docs/adr/NUC-design-is-revised.md
-818 docs/adr/NUC-documents-are-fixed.md
-768 docs/adr/NUC-hooks-run-nuc.md
-420 docs/adr/NUC-host-is-an-adapter.md
-733 docs/adr/NUC-large-work-is-planned.md
-956 docs/adr/NUC-main-only-via-pr.md
-371 docs/adr/NUC-procedures-are-skills.md
-559 docs/adr/NUC-releases-are-semver-tags.md
-278 docs/adr/NUC-rule-text-is-budgeted.md
-639 docs/adr/NUC-template-learns-from-projects.md
+906 docs/adr/NUC-checks-run-by-nuc.md
+277 docs/adr/NUC-container-hides-host-daemon.md
+968 docs/adr/NUC-decisions-are-proposed-then-accepted.md
+372 docs/adr/NUC-decisions-cite-tests.md
+554 docs/adr/NUC-design-is-revised.md
+764 docs/adr/NUC-documents-are-fixed.md
+630 docs/adr/NUC-hooks-run-nuc.md
+454 docs/adr/NUC-host-is-an-adapter.md
+727 docs/adr/NUC-large-work-is-planned.md
+914 docs/adr/NUC-main-only-via-pr.md
+345 docs/adr/NUC-procedures-are-skills.md
+554 docs/adr/NUC-releases-are-semver-tags.md
+277 docs/adr/NUC-rule-text-is-budgeted.md
+587 docs/adr/NUC-template-learns-from-projects.md

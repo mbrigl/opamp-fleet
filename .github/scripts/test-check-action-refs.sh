@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/host/github/check-action-refs.sh. Verifies: OPS-actions-pinned-to-commit-sha
+# Self-test of .github/scripts/check-action-refs.sh.
+# Verifies: OPS-actions-pinned-to-commit-sha NUC-checks-run-by-nuc
 #
 # Each case builds a fixture under a temporary directory — one workflow with one 'uses:' line and
 # a dependabot.yml with the github-actions ecosystem — runs the check against it, and asserts the
@@ -9,16 +10,19 @@
 # in a form the check
 # has to read like the plain one.
 #
-# Inputs: scripts/host/github/check-action-refs.sh scripts/lib/
+# Inputs: .github/scripts/check-action-refs.sh scripts/lib/
 #
 # Usage:
-#     scripts/host/github/test-check-action-refs.sh
+#     .github/scripts/test-check-action-refs.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-CHECK="$ROOT/scripts/host/github/check-action-refs.sh"
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/bash.sh"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CHECK="$ROOT/.github/scripts/check-action-refs.sh"
 
 # sed_in <file> <sed script> — edit a fixture file in place, the same way on GNU and BSD sed.
 sed_in() {

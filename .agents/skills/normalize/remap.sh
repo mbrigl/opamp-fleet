@@ -4,6 +4,9 @@
 # (NUC-decisions-are-proposed-then-accepted §8, NUC-releases-are-semver-tags §7), and the citations
 # of the ADRs a newly accepted ADR supersedes (section 5 of the propose-adr skill).
 #
+# On instruction: it rewrites the tracked files, so it changes the repository instead of reporting
+# on it (NUC-checks-run-by-nuc §5). It reads the repository of the working directory.
+#
 # The map is a reviewed file of lines 'OLD NEW'. Blank lines and lines starting with '#' are
 # ignored. An identifier is '<CAT>-<slug>'; a clause is written without a space, '<CAT>-<slug>§n'.
 #
@@ -28,7 +31,7 @@
 # map of criteria is one pass. The script never edits a criterion in docs/SPECIFICATION.md, nor
 # docs/adr/, whose record the normalization writes.
 #
-# The files are the ones git tracks plus new ones it does not ignore, as check-docs.sh reads
+# The files are the ones git tracks plus new ones it does not ignore, as git ls-files lists
 # them. A file is written only when the map changes its text, and then keeps every other byte,
 # a missing final newline included; a file with a NUL byte, which grep -I takes for binary, is
 # skipped, and so is the map file itself, so that a map shipped in the tree applies as it stands.

@@ -36,16 +36,19 @@
 # way.
 #
 # Pure bash + coreutils/grep/sed, and git for --resolve. Usage:
-#     scripts/host/github/check-action-refs.sh [--root <dir>] [--resolve]
-# The root defaults to this repository; scripts/host/github/test-check-action-refs.sh passes
+#     .github/scripts/check-action-refs.sh [--root <dir>] [--resolve]
+# The root defaults to this repository; .github/scripts/test-check-action-refs.sh passes
 # fixtures and a stub git. Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it
 # does not read or a root that is no directory.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../../../.agents/lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../.agents/lib/root.sh"
-usage="scripts/host/github/check-action-refs.sh [--root <dir>] [--resolve]"
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/bash.sh"
+
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/root.sh"
+usage=".github/scripts/check-action-refs.sh [--root <dir>] [--resolve]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
 RESOLVE=0

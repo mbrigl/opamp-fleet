@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/host/github/check-build-hardening.sh. Verifies: DEV-crates-cut-by-concern
+# Self-test of .github/scripts/check-build-hardening.sh.
+# Verifies: DEV-crates-cut-by-concern NUC-checks-run-by-nuc
 #
 # Each case builds a fixture under a temporary directory — a release workflow, a second workflow,
 # rust-toolchain.toml, Cargo.toml and the crate roots the check names — runs the check against
@@ -8,16 +9,19 @@
 # The baseline passes; every other case loosens one thing the check holds, or writes it in a form
 # the check has to read like the plain one.
 #
-# Inputs: scripts/host/github/check-build-hardening.sh scripts/lib/
+# Inputs: .github/scripts/check-build-hardening.sh scripts/lib/
 #
 # Usage:
-#     scripts/host/github/test-check-build-hardening.sh
+#     .github/scripts/test-check-build-hardening.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-CHECK="$ROOT/scripts/host/github/check-build-hardening.sh"
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/bash.sh"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CHECK="$ROOT/.github/scripts/check-build-hardening.sh"
 
 # sed_in <file> <sed script> — edit a fixture file in place, the same way on GNU and BSD sed.
 sed_in() {

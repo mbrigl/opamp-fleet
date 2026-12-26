@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of scripts/dev-pki.sh --repoint.
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case writes a development set by hand under a temporary directory, as scripts/dev-pki.sh
 # leaves it: server/ and offline/ with a stand-in for each key, the two fragments, server.toml and

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-changelog.sh.
+# Self-test of scripts/report-changelog.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory with a crate and a
 # CHANGELOG.md on main, adds commits on a branch, runs the sensor against the branch, and asserts
@@ -14,17 +14,17 @@
 # does not resolve. Last, the hand-off form's 'CHANGELOG.md:' line and the two tables of
 # nuc.toml that declare the sensor.
 #
-# Inputs: scripts/sensor-changelog.sh scripts/lib/ nuc.toml .agents/skills/review/handoff.md
+# Inputs: scripts/report-changelog.sh scripts/lib/ nuc.toml .agents/skills/review/handoff.md
 #
 # Usage:
-#     scripts/test-sensor-changelog.sh
+#     scripts/test-report-changelog.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-changelog.sh"
+SENSOR="$ROOT/scripts/report-changelog.sh"
 
 # git_in <dir> <args...> — git in the fixture, with an author.
 git_in() {
@@ -163,8 +163,8 @@ check "the hand-off form has a 'CHANGELOG.md:' line under Documents and decision
   grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Documents and decisions/,/^## /p' \
     "$ROOT/.agents/skills/review/handoff.md")
 check "nuc.toml declares the sensor, which reads its default base" \
-  declared "Changelog sensor" bash scripts/sensor-changelog.sh
+  declared "Changelog sensor" bash scripts/report-changelog.sh
 check "nuc.toml declares the self-test" \
-  declared "Changelog sensor self-test" bash scripts/test-sensor-changelog.sh
+  declared "Changelog sensor self-test" bash scripts/test-report-changelog.sh
 
 summary "Changelog sensor self-test"

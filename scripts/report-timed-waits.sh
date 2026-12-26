@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Sensor: timed waits added to the Rust tests without a reason (NUC-checks-are-bash §4, the sensors
-# the template ships; docs/CONVENTIONS.md, "A test waits for its event, never for a time"), and
+# Sensor: timed waits added to the Rust tests without a reason (NUC-checks-run-by-nuc §4;
+# docs/CONVENTIONS.md, "A test waits for its event, never for a time"), and
 # with '--require' the check that a sleep carries its reason (DEV-tests-nextest-sensor-chromium).
 #
 # Lists, between a base and a head, each added line of a Rust test that waits for a time rather
@@ -29,7 +29,7 @@
 # statement ends only at a line that ends in ';', '{' or '}', or at a blank line.
 #
 # Pure bash + git + awk. Usage:
-#     scripts/sensor-timed-waits.sh [--root <dir>] [--require] [base [head]]
+#     scripts/report-timed-waits.sh [--root <dir>] [--require] [base [head]]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # Without a base, the merge base of head with origin/main (else main) is used; CI passes the
@@ -48,7 +48,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
 # shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
-usage="scripts/sensor-timed-waits.sh [--root <dir>] [--require] [base [head]]"
+usage="scripts/report-timed-waits.sh [--root <dir>] [--require] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
 require=0

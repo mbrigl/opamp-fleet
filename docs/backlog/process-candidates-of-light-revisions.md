@@ -4,7 +4,7 @@
 
 **Observed.** A light design revision files a ticket only for a finding that prevents a defect of
 the product
-([DEV-design-revision-light-by-default §1](../adr/DEV-design-revision-light-by-default.md)).
+([DEV-design-revisions-mostly-light §1](../adr/DEV-design-revisions-mostly-light.md)).
 Each finding about a check, a convention, a script, CI, or the record goes here as one line, with
 its evidence and the date of the revision that found it.
 

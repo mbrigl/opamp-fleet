@@ -2,7 +2,7 @@
 #
 # Self-test of scripts/check-comment-width.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
 # applies a change as a later commit, runs the check against the pair, and asserts the exit code
@@ -96,13 +96,15 @@ expect 0 "100 columns, an em dash counted once, code and a comment after code pa
   "no comment line added over 100 columns"
 
 d="$(repo shell-wide)"
-mkdir -p "$d/scripts" "$d/.githooks"
+mkdir -p "$d/scripts" "$d/.githooks" "$d/.agents/skills/x"
 { echo '#!/usr/bin/env bash'; wide 105 "  # A shell comment"; echo 'true'; } > "$d/scripts/a.sh"
 { echo '#!/usr/bin/env bash'; wide 101 "# A hook's comment"; } > "$d/.githooks/pre-push"
+{ echo '#!/usr/bin/env bash'; wide 101 "# A skill's comment"; } > "$d/.agents/skills/x/x.sh"
 wide 140 "# Not code at all" > "$d/notes.txt"
 commit "$d" "wide shell comments"
 expect 1 "a wide comment added to a shell script fails" "$d" "scripts/a.sh:2: 105 columns"
-expect 1 "a hook, and a file neither Rust nor shell, are not read" "$d" "1 comment line(s)"
+expect 1 "a hook, a script of a skill, and a file neither Rust nor shell, are not read" "$d" \
+  "1 comment line(s)"
 
 d="$(repo unbreakable)"
 mkdir -p "$d/crates/x/src" "$d/scripts"

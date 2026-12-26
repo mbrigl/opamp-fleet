@@ -3,7 +3,7 @@
 # A test an accepted record names exists: this project's own check, the fifth part of the
 # template's scripts/check-traceability.sh until release v0.15.0 took the template's checks into
 # nuc, whose port does not carry it (NUC-decisions-cite-tests). A check of this repository is a
-# bash script with its self-test (NUC-checks-are-bash).
+# [[check]] table of nuc.toml, here a bash script with its self-test (NUC-checks-run-by-nuc §2).
 #
 #   traceability/named-tests
 #      Every name an accepted ADR's '## Enforcement' section gives in backticks that reads as a

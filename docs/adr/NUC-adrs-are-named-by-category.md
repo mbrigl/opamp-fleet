@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every ADR under `docs/adr/`, the ADR index `docs/adr/README.md`, the ADR template `docs/adr/template.md`, the rules `docs/adr-index`, `docs/adr-identifiers`, `docs/adr-refs`, `docs/adr-link-targets`, `docs/adr-header`, and `docs/adr-supersessions` of `scripts/check-docs.sh`, and the ADR readers of `scripts/lib/adr.sh`
+- **Applies to:** every ADR under `docs/adr/`, the ADR index `docs/adr/README.md`, the ADR template `docs/adr/template.md`, the rules `docs/adr-index`, `docs/adr-identifiers`, `docs/adr-refs`, `docs/adr-link-targets`, `docs/adr-header`, and `docs/adr-supersessions` of `nuc`
 
 ## Context
 
@@ -98,7 +98,7 @@ A project may choose further categories, defined in the category list of its ind
 
 ## Enforcement
 
-`scripts/check-docs.sh` holds these clauses, and its self-test cites this ADR:
+The rules `docs/adr-` of `nuc` hold these clauses:
 
 - each identifier's form, file, heading, category, and uniqueness across the history (clauses 1
   and 2);

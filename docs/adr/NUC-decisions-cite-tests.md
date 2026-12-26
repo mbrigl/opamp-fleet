@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every accepted ADR and its *Enforcement*, the Goals and Quality Goals of `docs/SPECIFICATION.md`, every `Verifies:` marker, `scripts/check-traceability.sh`, and `scripts/test-check-traceability.sh`
+- **Applies to:** every accepted ADR and its *Enforcement*, the Goals and Quality Goals of `docs/SPECIFICATION.md`, every `Verifies:` marker, and the rules `traceability/` of `nuc`
 
 ## Context
 
@@ -51,7 +51,9 @@ specification that no test cites.
 - whether the tests pass, and the test framework, layout, and kinds, which the `toolchain` role
   ADR decides ([NUC-base-is-fixed §3](NUC-base-is-fixed.md));
 - the form of an identifier ([NUC-adrs-are-named-by-category §1](NUC-adrs-are-named-by-category.md))
-  and the language of the checks ([NUC-checks-are-bash](NUC-checks-are-bash.md)).
+  and the language of the checks
+  ([NUC-checks-run-by-nuc §1](NUC-checks-run-by-nuc.md) and
+  [NUC-checks-run-by-nuc §6](NUC-checks-run-by-nuc.md)).
 
 ## Latitude
 
@@ -108,8 +110,8 @@ The catalogue has no entry for the second choice, and it needs no ADR.
 
 ## Enforcement
 
-`scripts/check-traceability.sh` holds these clauses. `scripts/check-all.sh` runs it, locally and in
-CI. Its self-test `scripts/test-check-traceability.sh` cites this ADR.
+The rules `traceability/criteria` (clause 1), `traceability/citations` (clauses 2 and 6), and
+`traceability/coverage` (clauses 3 to 5) of `nuc` hold the Decision.
 
 **Not mechanically decidable:** the review holds three judgements:
 

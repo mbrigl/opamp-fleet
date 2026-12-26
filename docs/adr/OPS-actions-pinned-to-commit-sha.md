@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
-- **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `scripts/host/github/check-action-refs.sh` and `scripts/host/github/test-check-action-refs.sh`, the `actions` job of `.github/workflows/ci.yml`, and the section *Actions in the workflows* of `SECURITY.md`
+- **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `.github/scripts/check-action-refs.sh` and `.github/scripts/test-check-action-refs.sh`, the `actions` job of `.github/workflows/ci.yml`, and the section *Actions in the workflows* of `SECURITY.md`
 - **Supersedes:** [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)
 
 ## Context
@@ -181,7 +181,7 @@ None.
     failure is the signal clause 4 exists for.
   - The comment grammar `vX.Y.Z` excludes an action whose tags carry no leading `v`. Taking one on
     means changing this decision.
-- Negative / trade-offs: `scripts/host/github/check-action-refs.sh` and its self-test differ from
+- Negative / trade-offs: `.github/scripts/check-action-refs.sh` and its self-test differ from
   the template's. A template release that changes them is merged by hand. The template's major-tag
   rule does not apply here, whatever the template does with it.
 - Follow-ups: whether Dependabot *alerts*, as opposed to version updates, match a SHA-pinned action
@@ -190,7 +190,7 @@ None.
 
 ## Enforcement
 
-[`scripts/host/github/check-action-refs.sh`](../../scripts/host/github/check-action-refs.sh) runs in
+[`.github/scripts/check-action-refs.sh`](../../.github/scripts/check-action-refs.sh) runs in
 the job `actions` of [`ci.yml`](../../.github/workflows/ci.yml). It reads every uncommented
 `uses:` line of the workflows and fails on any of these:
 
@@ -204,7 +204,7 @@ With `--resolve`, which the `actions` job passes, it also runs `git ls-remote` o
 repository. It fails when the commented tag does not exist or does not peel to the pinned SHA
 (clause 4).
 
-[`scripts/host/github/test-check-action-refs.sh`](../../scripts/host/github/test-check-action-refs.sh)
+[`.github/scripts/test-check-action-refs.sh`](../../.github/scripts/test-check-action-refs.sh)
 carries a `Verifies:` marker for this ADR. It covers these cases:
 
 - A third-party SHA with its comment passes.

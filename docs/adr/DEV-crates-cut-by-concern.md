@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `scripts/host/github/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
+- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave or enter it, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `.github/scripts/check-build-hardening.sh`, `scripts/report-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
 - **Role:** toolchain
 
 ## Context
@@ -550,7 +550,7 @@ None.
   concern.
 - Negative / trade-offs: the rename touched every import in the workspace once: `Cargo.toml`,
   `deny.toml` and `fuzz/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`,
-  `scripts/host/github/check-build-hardening.sh`, `scripts/sensor-changelog.sh` and
+  `.github/scripts/check-build-hardening.sh`, `scripts/report-changelog.sh` and
   `.github/workflows/release.yml`, `dependency_direction.rs`, and every ADR that names a moved path.
 - Negative / trade-offs: the rustdoc of the libraries loses its citations. Sentences that cite an
   ADR become `//` comments or go. A reader of the code still finds the record through the tests'
@@ -632,7 +632,7 @@ The tests below carry `Verifies: DEV-crates-cut-by-concern`.
 - The workspace manifest lists the members (clause 2). Cargo refuses a dependency cycle, so
   `fleet-agent` cannot come to depend on `fleet-tools` (clause 6).
 -
-  [`scripts/host/github/check-build-hardening.sh`](../../scripts/host/github/check-build-hardening.sh)
+  [`.github/scripts/check-build-hardening.sh`](../../.github/scripts/check-build-hardening.sh)
   fails when `rust-toolchain.toml` pins no exact compiler version (clause 2). It holds every crate
   root to `#![forbid(unsafe_code)]` but these, which hold documented unsafe:
   - `hivevm-nofollow`, whose `*at` system calls go through `libc`;
@@ -640,7 +640,7 @@ The tests below carry `Verifies: DEV-crates-cut-by-concern`.
   - the binaries of the two Server programs.
 
   Its self-test
-  [`scripts/host/github/test-check-build-hardening.sh`](../../scripts/host/github/test-check-build-hardening.sh)
+  [`.github/scripts/test-check-build-hardening.sh`](../../.github/scripts/test-check-build-hardening.sh)
   carries the marker.
 - `crates/fleet-core/tests/pkcs11_written_once.rs`
   `every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none` fails when a token user

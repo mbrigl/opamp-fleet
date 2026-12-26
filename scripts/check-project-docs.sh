@@ -42,10 +42,10 @@
 #      before a number and after an identifier, and 'clause N of' an identifier. The base's own text
 #      is the template's, and only its clause numbers are read. An identifier that names no ADR is
 #      the rule docs/adr-refs' of nuc check. Superseded and rejected ADRs are not read,
-#      nor is the template.
+#      nor is the template, nor are the git hooks, pinned as nuc ships them (NUC-hooks-run-nuc §2).
 #
 # Pure bash + coreutils/grep/sed/awk/find, plus git to enumerate the repository's files
-# (NUC-checks-are-bash §1).
+# (the floor of NUC-checks-run-by-nuc §6).
 #
 # Usage:
 #     scripts/check-project-docs.sh [--root <dir>]
@@ -204,7 +204,7 @@ declare -A DECISION_CLAUSES=()
 check_clause_citations() {  # docs/clause-citations
   local files=() f
   for f in "${TEXT_FILES[@]}"; do
-    [[ "$f" == "$ADR_DIR/template.md" ]] && continue
+    [[ "$f" == "$ADR_DIR/template.md" || "$f" == "$ROOT/.githooks/"* ]] && continue
     is_inactive_adr "$f" || files+=("$f")
   done
   ((${#files[@]})) || return 0

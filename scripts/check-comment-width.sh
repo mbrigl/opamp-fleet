@@ -6,12 +6,13 @@
 #
 # Lists, between a base and a head, each added line of a file '*.rs' or '*.sh' that is
 # a comment line and is wider than 100 columns, and fails on one. The git hooks are not read: they
-# are pinned as nuc ships them (NUC-hooks-run-nuc §2). A comment line starts, after its indent,
-# with '//' in a Rust file and with '#' in a shell file; a comment after code on the same line is
-# not read. Characters are counted, not bytes, so an em dash is one column. A
-# line that cannot break passes: one whose text after the comment marker holds no space outside a
-# link's text, such as a link or a path that stands on a line of its own. So do the two shell
-# comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
+# are pinned as nuc ships them (NUC-hooks-run-nuc §2). Nor are the template's scripts under
+# .agents/, which a take-up writes as the release ships them (NUC-base-is-fixed §1). A comment
+# line starts, after its indent, with '//' in a Rust file and with '#' in a shell file; a comment
+# after code on the same line is not read. Characters are counted, not bytes, so an em dash is one
+# column. A line that cannot break passes: one whose text after the comment marker holds no space
+# outside a link's text, such as a link or a path that stands on a line of its own. So do the two
+# shell comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
 # nuc gate reads the first line alone, and a '# shellcheck' directive. Only what the
 # change adds is read, so the wide comments that stood before it pass:
 #   - a line that a rename or a move carries over, its text unchanged but for the spaces around
@@ -61,7 +62,7 @@ fi
 diffs="$(mktemp)"
 trap 'rm -f "$diffs"' EXIT
 git -c core.quotePath=false diff -M -U0 --no-color "$base" "$head" \
-  -- '*.rs' '*.sh' > "$diffs"
+  -- '*.rs' '*.sh' ':!.agents/' > "$diffs"
 wide=()
 while IFS= read -r hit; do
   wide+=("$hit")

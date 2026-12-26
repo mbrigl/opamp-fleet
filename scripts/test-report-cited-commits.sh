@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/sensor-cited-commits.sh.
+# Self-test of scripts/report-cited-commits.sh.
 #
-# Verifies: NUC-checks-are-bash
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory, writes hashes into a
 # ticket under docs/plan/ or an entry under docs/backlog/, runs the sensor against it, and
@@ -11,17 +11,17 @@
 # one on another branch, one that resolves to no commit, words that only look like hashes, and a
 # head that does not resolve.
 #
-# Inputs: scripts/sensor-cited-commits.sh scripts/lib/
+# Inputs: scripts/report-cited-commits.sh scripts/lib/
 #
 # Usage:
-#     scripts/test-sensor-cited-commits.sh
+#     scripts/test-report-cited-commits.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-SENSOR="$ROOT/scripts/sensor-cited-commits.sh"
+SENSOR="$ROOT/scripts/report-cited-commits.sh"
 
 # git_in <dir> <args...> — git in the fixture, with an author.
 git_in() {

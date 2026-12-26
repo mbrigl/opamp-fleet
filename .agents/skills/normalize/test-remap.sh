@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of the map script of the normalize skill, .agents/skills/normalize/remap.sh.
-# Verifies: NUC-decisions-are-proposed-then-accepted NUC-checks-are-bash
+# Verifies: NUC-decisions-are-proposed-then-accepted NUC-checks-run-by-nuc
 #
 # Each case builds a throwaway git repository under a temporary directory, writes a map, runs the
 # script in it, and asserts the exit code and the files afterwards. The cases cover an ADR moved to
@@ -16,8 +16,6 @@
 #
 # The identifiers in the fixtures are assembled at run time: a literal one would be a reference
 # that the rules docs/adr-refs and traceability/citations hold against this repository.
-#
-# Inputs: .agents/skills/normalize/ .agents/lib/
 #
 # Usage:
 #     .agents/skills/normalize/test-remap.sh

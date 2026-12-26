@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The bash floor of the checks (NUC-checks-are-bash §1), sourced as the first act of every script
+# The bash floor of the scripts (NUC-checks-run-by-nuc §6), sourced as the first act of each script
 # a person or an agent runs: below bash 4.4, such as the bash macOS ships, the script stops with a
 # message that names the version it needs, instead of failing on a construct its bash lacks. It is
 # written for bash 3.2. BASH_GUARD_VERSION stands in for the version found, for the self-tests.
@@ -18,7 +18,7 @@ bash_guard_major="${bash_guard_found%%.*}"
 bash_guard_minor="${bash_guard_found#*.}"
 bash_guard_minor="${bash_guard_minor%%.*}"
 if ((bash_guard_major < 4 || (bash_guard_major == 4 && bash_guard_minor < 4))); then
-  echo "${0##*/}: the checks need bash 4.4 or later (NUC-checks-are-bash §1); this is bash $bash_guard_found — run them in the Dev Container, or install a current bash" >&2
+  echo "${0##*/}: this script needs bash 4.4 or later (NUC-checks-run-by-nuc §6); this is bash $bash_guard_found — run it in the Dev Container, or install a current bash" >&2
   exit 2
 fi
 unset bash_guard_found bash_guard_major bash_guard_minor

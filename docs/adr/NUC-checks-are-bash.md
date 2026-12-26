@@ -1,7 +1,7 @@
 # NUC-checks-are-bash: The checks and sensors the template ships are bash scripts under `scripts/`, each held by its self-test and run from one list by the hooks and CI
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-11-08
+- **Status:** ⚪ superseded by NUC-checks-run-by-nuc
+- **Date:** 2026-12-26
 - **Deciders:** NUC maintainer
 - **Applies to:** the checks and sensors and their self-tests under `scripts/`, the scripts `scripts/check-all.sh` names as run on instruction, the root and the arguments of every script `scripts/*.sh` or `scripts/host/<host>/*.sh` through `scripts/lib/root.sh`, the checks the git hooks under `.githooks/` run, the workflows under `.github/workflows/`, and the required checks of `CONTRIBUTING.md`
 

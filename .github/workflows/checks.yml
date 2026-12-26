@@ -1,17 +1,16 @@
 name: Checks
 
 # Enforces the repository's rules as CI, in one job that runs the checks by 'nuc gate --ci', as the
-# git hooks run them locally by 'nuc gate' (NUC-host-is-an-adapter §4). nuc runs the list it
-# carries for the template release, and the checks nuc.toml declares, the project's own among
-# them. The rule github/check-lists holds that this workflow has that one job, and that the
-# required checks named in CONTRIBUTING.md name it; the rule checks/declared holds that its gate
-# step stands for every declared check.
+# git hooks run them locally by 'nuc gate' (NUC-host-is-an-adapter §4, NUC-checks-run-by-nuc §3).
+# nuc runs the list it carries for the template release, and the checks nuc.toml declares, the
+# project's own among them. The rule github/check-lists holds that this workflow has that one job,
+# and that the required checks named in CONTRIBUTING.md name it; the rule checks/declared holds
+# that its gate step stands for every declared check.
 #
 # The gate step sets FLEET_GATE_SKIPS_PRODUCT, so each check that builds the product says it is
 # skipped here: each runs in a job of its own of ci.yml, or of the workflow of its topic, on the
-# platform and beside the store it needs (OPS-product-checks-in-ci-workflow). On a pull request
-# that changes a path under scripts/, .agents/skills/, or .githooks/, and on main, nuc gate runs
-# every self-test of its list; on any other pull request a self-test by its inputs. It shows all
+# platform and beside the store it needs (OPS-product-checks-in-ci-workflow). nuc gate runs every
+# declared check, the self-tests among them, on every run (NUC-checks-run-by-nuc §2). It shows all
 # each check and sensor printed, with --verbose, for the reviewer.
 #
 # ShellCheck, which the ShellCheck checks need, ships preinstalled on the GitHub-hosted runner

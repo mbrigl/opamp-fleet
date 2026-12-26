@@ -51,7 +51,7 @@ const JOBS: [(&str, &str); 6] = [
     ),
     (
         "actions",
-        "run: bash scripts/host/github/check-action-refs.sh --resolve",
+        "run: bash .github/scripts/check-action-refs.sh --resolve",
     ),
 ];
 

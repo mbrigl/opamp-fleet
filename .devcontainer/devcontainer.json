@@ -83,7 +83,7 @@
   // Windows SDK, under Microsoft's licence terms, which the maintainer accepted for the project.
   //
   // `deny` installs cargo-deny at the version the workflows install, so scripts/check-deny.sh
-  // checks both lockfiles before a push instead of skipping. scripts/host/github/check-build-hardening.sh
+  // checks both lockfiles before a push instead of skipping. .github/scripts/check-build-hardening.sh
   // fails where the versions differ. Each run fetches the advisory database.
   //
   // `nextest` installs cargo-nextest at the version the `rust` job of ci.yml installs, the

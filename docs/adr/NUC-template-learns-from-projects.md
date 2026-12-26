@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-14
 - **Deciders:** NUC maintainer
-- **Applies to:** the `design-revision` skill, `.github/ISSUE_TEMPLATE/template-finding.md`, `TEMPLATE-SETUP.md`, `scripts/test-template-setup.sh`, the rule `docs/template-identity` of `scripts/check-docs.sh`, the rules `github/template-identity` and `github/opens-no-issue` of the check in `scripts/host/github/`, and every file of the template, its skills, scripts, hooks, and workflows (clause 4)
+- **Applies to:** the `design-revision` skill, `.github/ISSUE_TEMPLATE/template-finding.md`, `TEMPLATE-SETUP.md`, the adapter's setup self-test `.github/scripts/test-setup.sh`, the rules `docs/template-identity`, `github/template-identity`, `docs/opens-no-issue`, and `github/opens-no-issue` of `nuc`, and every file of the template, its skills, scripts, hooks, and workflows (clause 4)
 
 ## Context
 
@@ -12,13 +12,13 @@ finds anything. A rule is misread the same way by every session. A skill sends a
 a path that costs a review round. Today that knowledge stays in the project. It reaches the
 template only when its human remembers it and writes to the maintainer.
 
-The template measures its own work since v0.10.0. `scripts/check-all.sh` names the time of each
-check. The hand-off carries the line
+The template measures its own work since v0.10.0; today `nuc gate` names the time of each check.
+The hand-off carries the line
 `Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`.
-`scripts/sensor-work-measures.sh` reports the hours, the rounds of review, their repeats, and the
-tokens per merge, and counts the merges without tokens, and
-`scripts/sensor-red-commits.sh` the commits that were red alone. A derived project has the same
-measures. Its design
+`nuc sense work-measures` reports the hours, the rounds of review, their repeats, and the tokens
+per merge, and counts the merges without tokens. Before v0.15.0, `scripts/sensor-red-commits.sh`
+also reported the commits that were red alone; v0.15.0 removed it, and nothing took its place.
+A derived project has the same measures. Its design
 revision ([NUC-design-is-revised](NUC-design-is-revised.md)) is the moment it reads them.
 
 Several forces bound the answer:
@@ -149,15 +149,11 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 
 ## Enforcement
 
-The rule `github/template-identity` of the check in `scripts/host/github/` fails a derived
-project whose setup is done and which still carries `.github/ISSUE_TEMPLATE/template-finding.md`
-(clause 6). Its self-test cites this ADR with a `Verifies:` marker. The case of
-`scripts/test-template-setup.sh` that closes the setup asserts that the file is gone.
+The rule `github/template-identity` of `nuc` holds clause 6. The adapter's setup self-test
+`.github/scripts/test-setup.sh` cites this ADR. Its case that closes the setup asserts that the
+file is gone.
 
-The rule `docs/opens-no-issue` of `scripts/check-docs.sh` fails a file under `scripts/`,
-`.githooks/`, or `.agents/` that opens an issue on its own, while `TEMPLATE-SETUP.md` exists
-(clause 4). Its self-test, `scripts/test-check-docs.sh`, holds its cases. The rule
-`github/opens-no-issue` of the check in `scripts/host/github/` does the same for `.github/`.
+The rules `docs/opens-no-issue` and `github/opens-no-issue` of `nuc` hold clause 4.
 
 **Not mechanically decidable:** the review and the human hold these judgements, each for its
 reason:
