@@ -2,7 +2,7 @@
 # the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of it, none
 # of which a project removes, and each rule of the list nuc carries for the template release.
 # 0.13.0 is the first nuc that reads not_gates.
-minimum = "0.13.0"
+minimum = "0.15.0"
 rules = [
   "boundary/core",
   "budget/list",
@@ -71,10 +71,6 @@ not_gates = [
 # under .agents/ and .github/scripts/, and ShellCheck on those scripts.
 
 [[check]]
-label = "Claim self-test"
-run = ["bash", ".agents/skills/work-tickets/test-claim.sh"]
-
-[[check]]
 label = "Normalize map self-test (skill)"
 run = ["bash", ".agents/skills/normalize/test-remap.sh"]
 
@@ -87,9 +83,7 @@ label = "ShellCheck"
 run = [
   "shellcheck", "-x",
   ".agents/lib/bash.sh", ".agents/lib/pin.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
-  ".agents/lib/ticket.sh",
   ".agents/skills/normalize/remap.sh", ".agents/skills/normalize/test-remap.sh",
-  ".agents/skills/work-tickets/claim.sh", ".agents/skills/work-tickets/test-claim.sh",
   ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
 ]
 

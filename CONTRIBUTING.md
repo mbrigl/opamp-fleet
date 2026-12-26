@@ -39,7 +39,10 @@ Authority runs **specification → accepted ADRs → task**
    `ln -s` makes a link there under
    `MSYS=winsymlinks:nativestrict`; without such a setting it copies, and the documentation check
    refuses the copy.
-3. **Open a pull request** against `main` and fill in the PR template.
+3. **Open a pull request** against `main` and fill in the PR template. Its body and its commits
+   name an issue with a closing keyword of the host, such as `Closes #12`, only where the merge
+   settles the issue whole, since the host closes it at the merge; one settled in part, or closed
+   by hand after a tag, is named without such a keyword.
 
 ## Project Layout
 
@@ -353,7 +356,10 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
    the commit that changes `AGENTS.md`, so that neither commit is red alone. Each topic's message
    names the work it folds, such as the reviewed branches and the tickets, as
    `ticket 03 of <spec>` or `tickets 01 and 02 of <spec>`: the revision count reads that form
-   ([NUC-design-is-revised §4](docs/adr/NUC-design-is-revised.md)).
+   ([NUC-design-is-revised §4](docs/adr/NUC-design-is-revised.md)). A rebuild that writes its
+   topic commits anew rather than by the rebase gives the first of them the author date of the
+   branch's earliest commit, by `git commit --date=<date>`, since the work measures sensor reads a
+   branch's hours from the author date of its first commit to its merge.
    `nuc branch ready` then refuses a fixup the rework left,
    a head that is no hand-off commit, and a `Measures:` line that breaks the form of the hand-off.
    It rebases the branch onto the remote's `main` where it lacks it. A rebuild that keeps the
