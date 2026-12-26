@@ -138,8 +138,14 @@ mod tests {
             check_repair(broken, "t", "t", Some("w"), Some("w")),
             Ok(Repair::Linked)
         );
-        assert_eq!(check_repair(broken, "t", "t", Some("x"), None), Ok(Repair::Linked));
-        assert_eq!(check_repair(broken, "t", "t", None, Some("w")), Ok(Repair::Unlinked));
+        assert_eq!(
+            check_repair(broken, "t", "t", Some("x"), None),
+            Ok(Repair::Linked)
+        );
+        assert_eq!(
+            check_repair(broken, "t", "t", None, Some("w")),
+            Ok(Repair::Unlinked)
+        );
         assert_eq!(
             check_repair(broken, "t", "t", Some("x"), Some("w")),
             Err(RepairFault::LastWhole {
