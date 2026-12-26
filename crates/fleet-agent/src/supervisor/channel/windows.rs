@@ -658,8 +658,8 @@ mod tests {
     }
 
     /// Only the Client's account is served, and the service runs as neither `LocalSystem` nor the
-    /// Client's account, nor serves `LocalSystem` (CLT-service-accounts-sysusers-network §16 and
-    /// §19).
+    /// Client's account, nor serves `LocalSystem`
+    /// (CLT-service-accounts-sysusers-network §16 and §19).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn only_the_clients_account_is_admitted_and_never_local_system() {
@@ -902,8 +902,8 @@ mod tests {
     }
 
     /// Closing the Client's connection ends every program it started, and what that program
-    /// started and left running: the job holds them all (CLT-service-accounts-sysusers-network
-    /// §19).
+    /// started and left running: the job holds them all
+    /// (CLT-service-accounts-sysusers-network §19).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn closing_the_connection_ends_the_whole_job() {

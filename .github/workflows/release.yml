@@ -511,7 +511,8 @@ jobs:
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
           rpm -qp --requires "$STEM.rpm" | grep -q '^/usr/sbin/useradd'
-          # CLT-service-accounts-sysusers-network §4: both packages carry the account's declaration, and
+          # CLT-service-accounts-sysusers-network §4: both packages carry the account's declaration,
+          # and
           # the post-install applies it.
           grep -q 'systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf' <<<"$scripts"
           rpm -qpl "$STEM.rpm" | grep -qx '/usr/lib/sysusers.d/opamp-fleet.conf'

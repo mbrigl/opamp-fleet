@@ -272,8 +272,8 @@ pub struct Program {
     pub path: PathBuf,
 }
 
-/// Resolves the program path of a `[[supervisor]]` block (CLT-service-accounts-sysusers-network
-/// §24, as amended by
+/// Resolves the program path of a `[[supervisor]]` block
+/// (CLT-service-accounts-sysusers-network §24, as amended by
 /// CLT-plugins-act-through-the-core).
 ///
 /// `key` is the block's own name for it (`binary`, `command`) so the error names what the operator
@@ -2276,8 +2276,8 @@ mod tests {
 
     /// A privileged load reads no `[proxy] password_file`: one that is a link, or missing, neither
     /// is read nor fails the load. The running Client's own read refuses a link at the file's
-    /// name, and fails on a missing file, naming the key (CLT-service-accounts-sysusers-network
-    /// §11,
+    /// name, and fails on a missing file, naming the key
+    /// (CLT-service-accounts-sysusers-network §11,
     /// CLT-proxy-tunnel-in-fleet-transport §7).
     /// Verifies: CLT-service-accounts-sysusers-network, CLT-proxy-tunnel-in-fleet-transport
     #[cfg(unix)]

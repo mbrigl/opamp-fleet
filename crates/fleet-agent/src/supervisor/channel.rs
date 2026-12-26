@@ -1465,8 +1465,8 @@ struct Shared {
     /// Whether `current` names a version other than the one this Client runs from.
     superseded: fn() -> bool,
     /// Set once the second service is another build and `current` no longer names this Client's
-    /// version: the self-update left this Client behind (CLT-service-accounts-sysusers-network
-    /// §17).
+    /// version: the self-update left this Client behind
+    /// (CLT-service-accounts-sysusers-network §17).
     left_behind: tokio::sync::watch::Sender<bool>,
 }
 

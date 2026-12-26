@@ -439,8 +439,8 @@ fn tombstones(root: &Path) -> Vec<Tomb> {
 /// purge removes its own (CLT-service-accounts-sysusers-network §25): what the process account
 /// wrote through `plugins` —
 /// the second service, within the purge's deadline, reaching it included — and the rest by the
-/// Client. It runs beside the start and never holds it up (CLT-service-accounts-sysusers-network
-/// §17): the work is
+/// Client. It runs beside the start and never holds it up
+/// (CLT-service-accounts-sysusers-network §17): the work is
 /// spawned, and tried once. A tombstone that is still not gone — the second service was not
 /// reached, or a file will not delete — is a warning, and the next start or purge tries it once
 /// more. No other orphan is touched (CLT-service-accounts-sysusers-network §25).
@@ -1545,8 +1545,8 @@ mod tests {
     /// keeps there fails startup, and an offered set carrying one is refused whole, naming the
     /// Supervisor and the entry, before anything stops or the file changes: a Supervisor `logs`
     /// would share the Client's log directory with the process account's group, and its purge
-    /// would delete it (CLT-service-accounts-sysusers-network §21, CLT-supervisor-set-and-log-level
-    /// §2).
+    /// would delete it (CLT-service-accounts-sysusers-network §21,
+    /// CLT-supervisor-set-and-log-level §2).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_supervisor_named_after_an_entry_of_the_clients_is_refused() {
@@ -2044,8 +2044,8 @@ mod tests {
         let cache = made.join("cache");
         std::fs::create_dir_all(&cache).expect("mkdir");
         std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-        // A data directory the Client shares for writing (CLT-service-accounts-sysusers-network
-        // §21).
+        // A data directory the Client shares for writing
+        // (CLT-service-accounts-sysusers-network §21).
         std::fs::set_permissions(gone.join("data"), std::fs::Permissions::from_mode(0o2770))
             .expect("chmod");
         std::fs::write(cache.join("module"), b"x").expect("write");
@@ -2315,8 +2315,8 @@ mod tests {
 
     /// What a start removes again: the tombstones alone, each named to the second service by its
     /// Supervisor and asked once, the Client's part only after the service answered — beside the
-    /// start, which does not wait for the answer (CLT-service-accounts-sysusers-network §17, §20
-    /// and §25).
+    /// start, which does not wait for the answer
+    /// (CLT-service-accounts-sysusers-network §17, §20 and §25).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_start_removes_the_tombstones_again_beside_it() {

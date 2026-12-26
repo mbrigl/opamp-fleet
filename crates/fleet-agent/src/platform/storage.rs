@@ -1246,8 +1246,8 @@ pub(crate) mod handle {
 
     /// Gives every directory and regular file under `dir` to `group`, each at the mode it has
     /// without the group's and others' write bits: what an unpacked package holds, read and run
-    /// by the process account through its group (CLT-service-accounts-sysusers-network §21 and
-    /// §23). A link, which no
+    /// by the process account through its group
+    /// (CLT-service-accounts-sysusers-network §21 and §23). A link, which no
     /// unpacked tree holds, and a file with a second hard link are left as they are.
     ///
     /// # Errors
@@ -2301,8 +2301,8 @@ mod tests {
 
     /// An enrolment keeps a state directory a Client with a process account laid out as it is —
     /// `0710`, in the process account's group — and writes its records `0600`; any other state
-    /// directory it narrows to the Client alone, as before (CLT-service-accounts-sysusers-network
-    /// §21).
+    /// directory it narrows to the Client alone, as before
+    /// (CLT-service-accounts-sysusers-network §21).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]

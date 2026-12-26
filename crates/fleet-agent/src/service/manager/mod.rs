@@ -178,8 +178,8 @@ pub const WINDOWS_DESCRIPTION: &str =
     "Places this machine under OpAMP management: connects to a Server, supervises the Agents \
      configured for this host, and updates them and itself from packages the Server offers.";
 
-/// The second service's name in the Windows services list (CLT-service-accounts-sysusers-network
-/// §17).
+/// The second service's name in the Windows services list
+/// (CLT-service-accounts-sysusers-network §17).
 #[must_use]
 pub fn agents_display_name() -> String {
     format!("{PRODUCT_TITLE} Managed Processes")

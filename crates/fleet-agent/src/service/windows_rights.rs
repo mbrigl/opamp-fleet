@@ -503,8 +503,8 @@ mod tests {
         );
     }
 
-    /// `supervisor.toml` is the service account's to rewrite (CLT-service-accounts-sysusers-network
-    /// §1). A Supervisors'
+    /// `supervisor.toml` is the service account's to rewrite
+    /// (CLT-service-accounts-sysusers-network §1). A Supervisors'
     /// root it places outside every root of the install is never created, cut or handed over by
     /// the install — not even when it does not exist yet — or the account would choose where an
     /// Administrator makes a directory and grants it Modify.

@@ -265,18 +265,19 @@ Twelve crates in one workspace
   products to the record's *Enforcement*: no code switch on the feature, no post-quantum crate in
   a manifest, and the run-time answer passed to each check that takes `ml_dsa_65`
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
-- **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and named
-  by nothing of this project, naming no workspace crate
+- **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
+  named by nothing of this project, naming no workspace crate
   ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
   [CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)): a
-  directory held by its handle (`HeldDir`), files read within a bound into a wiped buffer and
-  written whole by a rename, the reads of an administrator's file (`read_privileged` with `Named`),
-  and `create_private_dir`, the one creation of an owner-only directory, which narrows an existing
-  one only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
-  operator tool create their private directories through it. The Unix `*at` system calls are wrapped
-  once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too. The calls
-  only the Client makes stay in its `platform::storage::handle`, and a test decides that each of the
-  Client's `*at` calls is in one of the two.
+  directory held
+  by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
+  rename, the reads of an administrator's file (`read_privileged` with `Named`), and
+  `create_private_dir`, the one creation of an owner-only directory, which narrows an existing one
+  only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
+  operator tool create their private directories through it. The Unix `*at` system calls are
+  wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
+  The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
+  each of the Client's `*at` calls is in one of the two.
 - **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
   nothing of this project, naming no workspace crate
   ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
@@ -876,43 +877,47 @@ role nowhere and the test does not exempt it.
   which `observability::logging` writes while it runs as a service. `logging` writes `logs/` through
   `CappedFile`, which keeps the parts within days, a size per part and a total size
   ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). Its panic hook,
-  installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process. The
-  next run reports and counts it
-  ([CLT-panic-logged-ended-reported](adr/CLT-panic-logged-ended-reported.md)). `RemoteLevel` holds a
-  log level an offer raised until its time runs out
-  ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)). On Windows
-  `service::windows` is the SCM runtime shim: it reports the service running and runs the same
-  daemon body as the foreground. `service::manager` registers, starts, stops and deregisters the
-  Client's service and, where a process account is named, the second service `<PRODUCT_NAME>-agents`
-  beside it, and writes both systemd units, or both launchd plists, itself
+  installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
+  The next run reports and counts it
+  ([CLT-panic-logged-ended-reported](adr/CLT-panic-logged-ended-reported.md)). `RemoteLevel`
+  holds a log level an offer raised until its time runs out
+  ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)).
+  On Windows `service::windows` is the SCM
+  runtime shim: it reports the service running and runs the same daemon body as the foreground.
+  `service::manager` registers, starts, stops and deregisters the Client's
+  service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
+  it, and writes both systemd units, or both launchd plists, itself
   ([CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)). What it
-  asks of each manager stands in a module of that manager: `service::manager::systemd`,
-  `service::manager::launchd` and `service::manager::scm`. `service uninstall --purge` then stops
-  both services, deregisters them and removes the layout and data roots. A guard refuses roots that
-  do not look like the registered install
-  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)). `service::layout` holds
-  the layout root on Windows from the first write to the last
+  asks
+  of each manager stands in a module of that manager: `service::manager::systemd`,
+  `service::manager::launchd` and `service::manager::scm`.
+  `service uninstall --purge` then stops both services, deregisters them and removes the layout
+  and data roots. A guard refuses roots that do not look like the registered install
+  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)).
+  `service::layout` holds the layout root on Windows from the first write to the last
   ([CLT-installed-service-and-layout](adr/CLT-installed-service-and-layout.md)). `service::run_as`
-  decides and checks the Client's account and the process account, and hands the roots over, leaving
-  what the process account owns. On Windows `service::windows_config` sets the SCM's accounts,
-  recovery actions and required privileges, and puts `<root>\current` on the machine `Path`
-  ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)), `service::windows_rights`
-  restricts the data root, `service::run_as` also grants the process account its share of the layout
-  and withdraws a former account's grants, and `service::withdrawal` keeps the record of what an
-  install left to finish — the former accounts to withdraw and the services to start again — under
-  `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises `service
-  install`, `uninstall`, `start` and `stop` is in `platform::win32`. `platform::process_marks` keeps
-  every process of the program out of core dumps from its first line, and gives a Managed Process
-  back the soft core limit it found
+  decides and checks the Client's account and the process account, and hands the roots over,
+  leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
+  accounts, recovery actions and required privileges, and puts `<root>\current` on the machine
+  `Path` ([CLT-install-uninstall-scripts](adr/CLT-install-uninstall-scripts.md)),
+  `service::windows_rights` restricts the data
+  root, `service::run_as` also grants the process account its share of the layout and withdraws a
+  former account's grants, and `service::withdrawal` keeps the record
+  of what an install left to finish — the former accounts to withdraw and the services to start
+  again — under `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises
+  `service install`, `uninstall`, `start` and `stop` is in `platform::win32`.
+  `platform::process_marks` keeps every process of the program out of core dumps from its first
+  line, and gives a Managed Process back the soft core limit it found
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). `platform::locked` keeps
   the Client's long-lived secrets in buffers locked against swap
-  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It counts the locked
-  buffers on each page and unlocks a page with its last one. The core names it as it names
-  `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own security
-  decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes no lock, so
-  a walk that breaks or misses a listed file reads the record once more, as `server audit-verify`
-  does ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that take a
-  decision write its entry; a core module hands its decision to the adapter that calls it.
+  ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
+  counts the locked buffers on each page and unlocks a page with its last one. The core names it as
+  it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
+  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes
+  no lock, so a walk that breaks or misses a listed file reads the record once more, as
+  `server audit-verify` does
+  ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that
+  take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `packages::update` is the Client updating itself
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   It owns the port

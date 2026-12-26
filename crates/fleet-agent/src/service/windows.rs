@@ -9,8 +9,8 @@
 //! (`StartServiceCtrlDispatcher` fails with error 1063 when the process was *not* SCM-launched,
 //! which is why the path is a marker, not auto-detection).
 //!
-//! The second service (CLT-service-accounts-sysusers-network) enters the same shim through `run
-//! --agents`, which only its
+//! The second service (CLT-service-accounts-sysusers-network) enters the same shim through
+//! `run --agents`, which only its
 //! registration writes: it serves the Client on its named pipe until the SCM stops it.
 
 use std::ffi::OsString;

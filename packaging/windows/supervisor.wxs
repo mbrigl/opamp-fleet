@@ -121,7 +121,8 @@
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" Secure="yes" />
 
     <!--
-      The fleet's files for a rollout that enrols the host in one step (CLT-install-uninstall-scripts).
+      The fleet's files for a rollout that enrols the host in one step
+      (CLT-install-uninstall-scripts).
       No dialog asks for either; a rollout names them on the command line beside ENDPOINT:
 
           msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
@@ -328,7 +329,8 @@
         does and for the same reason (CLT-service-accounts-sysusers-network §9): a Client with no configuration
         dials the development default and manages nothing, and an installer must not manufacture
         that state on every host it touches. An install that was given an ENDPOINT alone still does
-        not start — the client identity is not in yet (CLT-service-accounts-sysusers-network). One given
+        not start — the client identity is not in yet (CLT-service-accounts-sysusers-network). One
+        given
         FLEETFILES with a bootstrap identity in it does: `service install` starts the service it
         left that identity, to enrol with it (CLT-install-uninstall-scripts).
       -->

@@ -645,8 +645,8 @@ mod tests {
     /// The services a stop left stopped are recorded with the withdrawal, and an install that
     /// fails after the stop leaves them recorded: the next install, whose own stop finds them
     /// stopped, starts again what ran before the first. They are struck once they run, after the
-    /// withdrawal, and the record goes with them (CLT-service-accounts-sysusers-network §16 and
-    /// §17).
+    /// withdrawal, and the record goes with them
+    /// (CLT-service-accounts-sysusers-network §16 and §17).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn what_a_failed_install_stopped_is_started_by_the_next() {

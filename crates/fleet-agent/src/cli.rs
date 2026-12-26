@@ -792,8 +792,8 @@ mod tests {
 
     /// On Windows the second service is the pipe and the Client's SID, and the Client is told the
     /// pipe and the process account's SID; each half needs the other, a SID is read as the system
-    /// writes it, and the two ends are never one run (CLT-service-accounts-sysusers-network
-    /// §17–§19).
+    /// writes it, and the two ends are never one run
+    /// (CLT-service-accounts-sysusers-network §17–§19).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]

@@ -637,8 +637,7 @@ async fn a_swapped_binary_is_probed_again_for_its_version(via: Via) {
 }
 both!(a_swapped_binary_is_probed_again_for_its_version);
 
-// ── The second service (CLT-service-accounts-sysusers-network)
-// ────────────────────────────────────────────
+// ── The second service (CLT-service-accounts-sysusers-network) ───────────────────────────────────
 
 /// The shipped program is the second service under `run --agents`. It will not serve its own
 /// account as the Client's (CLT-service-accounts-sysusers-network §16); serving another, it refuses
@@ -2229,8 +2228,7 @@ async fn the_phases_of_an_install_hang_off_the_span_that_came_with_it() {
     let _ = harness.task.await;
 }
 
-// ── An apply while the second service is away (CLT-service-accounts-sysusers-network §17)
-// ───────────
+// ── An apply while the second service is away (CLT-service-accounts-sysusers-network §17) ────────
 
 /// An apply that does not reach the second service, or whose program goes with the service during
 /// the apply grace, is neither applied nor failed: nothing is reported, a package is neither

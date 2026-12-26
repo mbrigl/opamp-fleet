@@ -46,8 +46,8 @@ fn handed_token(
 }
 
 /// Starts the Supervisor `ctx` describes on `plugin`: makes its instance, the `Runner` of its
-/// Managed Process with programs started through `spawner` (CLT-service-accounts-sysusers-network
-/// §18),
+/// Managed Process with programs started through `spawner`
+/// (CLT-service-accounts-sysusers-network §18),
 /// and the tasks that feed the instance its inputs and carry out its host functions.
 ///
 /// # Errors

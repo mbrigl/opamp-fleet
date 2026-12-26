@@ -899,8 +899,8 @@ fn heal_torn_pointer() {
 }
 
 /// The primary group of the process account `uid` names, from the password database: the group
-/// the Client shares what the Managed Processes read with (CLT-service-accounts-sysusers-network
-/// §21). The registration
+/// the Client shares what the Managed Processes read with
+/// (CLT-service-accounts-sysusers-network §21). The registration
 /// names the account by its uid alone.
 ///
 /// # Errors

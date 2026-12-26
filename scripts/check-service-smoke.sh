@@ -11,8 +11,9 @@
 # On Linux and macOS the test runs as root through `sudo -E`, the toolchain's PATH kept; on
 # Windows the runner's shell is already elevated. On Linux two tests run as root besides: no link
 # of root's beneath the Client's directories is followed
-# (CLT-service-accounts-sysusers-network §21), and the second service follows the Client's links
-# above the Supervisors' root, not its own (CLT-service-accounts-sysusers-network §20).
+# (CLT-service-accounts-sysusers-network §21), and the second
+# service follows the Client's links above the Supervisors' root, not its own
+# (CLT-service-accounts-sysusers-network §20).
 #
 # Needs the Rust toolchain of rust-toolchain.toml, and passwordless sudo on Linux and macOS.
 #

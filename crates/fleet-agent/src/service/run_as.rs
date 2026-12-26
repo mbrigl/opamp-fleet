@@ -35,8 +35,8 @@ use std::path::{Path, PathBuf};
 use super::manager::Registration;
 use super::ServiceLevel;
 
-/// Where the account a registration runs under came from (CLT-service-accounts-sysusers-network
-/// §1).
+/// Where the account a registration runs under came from
+/// (CLT-service-accounts-sysusers-network §1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     /// `--run-as`.
@@ -1630,8 +1630,8 @@ fn windows_account_form(account: &str, service: &str) -> Result<(), String> {
 }
 
 /// The warning an install gives where the process account's rights are granted or withdrawn and
-/// the Supervisors' root lies outside the roots it acts on (CLT-service-accounts-sysusers-network
-/// §21): that root is the
+/// the Supervisors' root lies outside the roots it acts on
+/// (CLT-service-accounts-sysusers-network §21): that root is the
 /// operator's (CLT-installed-service-and-layout §16), left as it is. `None` where it is beneath them, or where no
 /// process account is named and none was.
 #[must_use]

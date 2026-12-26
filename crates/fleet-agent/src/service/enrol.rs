@@ -339,8 +339,8 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     ))
 }
 
-/// The service's enrolment with the identity [`take_left`] read (CLT-install-uninstall-scripts
-/// §14):
+/// The service's enrolment with the identity [`take_left`] read
+/// (CLT-install-uninstall-scripts §14):
 /// the request and the wait of the install's, the key fingerprint logged, and the identity left
 /// deleted once the issued certificate is stored. `false` where `shutdown` ended the wait first,
 /// which leaves it.

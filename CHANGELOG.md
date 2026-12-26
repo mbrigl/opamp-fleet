@@ -602,11 +602,12 @@ carries a date once its tag exists.
 
 - **On Windows, a process account the system writes by alias is granted and withdrawn once**
   ([CLT-service-accounts-sysusers-network §1](docs/adr/CLT-service-accounts-sysusers-network.md)).
-  The system writes some accounts in a DACL by an alias, `LA` for the built-in Administrator, `LG`
-  for the Guest, and the domain aliases. The Client compared the account as written, so for such a
-  process account it added a new entry beside the old one on every start and never found the grant
-  in place, and a withdrawal left the account's entries behind. It now reads an alias as the account
-  it names. **What to do:** nothing.
+  The
+  system writes some accounts in a DACL by an alias, `LA` for the built-in Administrator, `LG` for
+  the Guest, and the domain aliases. The Client compared the account as written, so for such a
+  process account it added a new entry beside the old one on every start and never found the
+  grant in place, and a withdrawal left the account's entries behind. It now reads an alias as the
+  account it names. **What to do:** nothing.
 
 - **`server audit-verify` on the record of a running Server passes over a file its rotation
   deleted** ([SEC-audit-records-chained](docs/adr/SEC-audit-records-chained.md)). The files
@@ -856,12 +857,13 @@ a test dependency updated. **What to do:** nothing.
   body does not count, so a slow download that breaks after 30 minutes of transfer still resumes.
 - **The Client's service waits for the network, and the packages declare its account**
   ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)). At
-  boot the Client could start before the network was up. Its first connections failed, and its
-  backoff grew before the network came. Now its systemd unit holds `Wants=` and
-  `After=network-online.target`; the second service's unit does not. The next `service install` or
-  package upgrade writes it. The `.deb` and the `.rpm` now ship
-  `/usr/lib/sysusers.d/opamp-fleet.conf` for the account `opamp-fleet`. Where `systemd-sysusers` is
-  present, the post-install applies that file; elsewhere it runs `useradd` as before. A failing
+  boot
+  the Client could start before the network was up. Its first connections failed, and its backoff
+  grew before the network came. Now its systemd unit holds `Wants=` and
+  `After=network-online.target`; the second service's unit does not. The next `service install`
+  or package upgrade writes it. The `.deb` and the `.rpm` now ship
+  `/usr/lib/sysusers.d/opamp-fleet.conf` for the account `opamp-fleet`. Where `systemd-sysusers`
+  is present, the post-install applies that file; elsewhere it runs `useradd` as before. A failing
   `systemd-sysusers` warns on stderr and falls back to `useradd`.
 - **A locally edited Supervisor set is reported at start, and the Server's set wins**
   ([CLT-supervisor-set-and-log-level](docs/adr/CLT-supervisor-set-and-log-level.md)).
@@ -1063,13 +1065,14 @@ a test dependency updated. **What to do:** nothing.
   nothing. The fix lies in the new version, so it holds for an update to 0.8.8 or later.
 - **A Client that cannot read its identity no longer becomes a new Agent**
   ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)). Any
-  failure to read `instance-uid`, such as a denied access or an I/O error, made the Client write a
-  fresh identity, and the Server then listed the host twice. So did a file that held no identity.
-  Only a missing file, or a link at its name, now makes a fresh identity. Any other failure stops
-  the start and names the file. **What to do:** if a Client refuses to start on `instance-uid`, find
+  failure
+  to read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
+  identity, and the Server then listed the host twice. So did a file that held no identity. Only a
+  missing file, or a link at its name, now makes a fresh identity. Any other failure stops the
+  start and names the file. **What to do:** if a Client refuses to start on `instance-uid`, find
   what holds or damaged the file: its access, the disk, or on Windows a scanner or backup tool that
-  keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make the
-  host a new Agent.
+  keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make
+  the host a new Agent.
 - **A changed own-telemetry offer takes effect without a restart**
   ([CLT-client-measures §41](docs/adr/CLT-client-measures.md)). The Client
   rebuilt its exporters only when an offered endpoint changed. A rotated header in
@@ -2331,13 +2334,14 @@ a test dependency updated. **What to do:** nothing.
 - **`service config` and `service install --interactive` copy only certificates beside the
   configuration**
   ([CLT-service-accounts-sysusers-network §11](docs/adr/CLT-service-accounts-sysusers-network.md)).
-  The copy `server-ca.pem` is handed to the service's account, which owns the data root and could
-  put a link where the file names its CA: a root-only file behind it was read and handed over. The
-  copy now holds the CA file's certificates, encoded again, and a file that holds none is refused
-  before anything is written. The configuration and the copy are written through the held data root,
-  synced before the rename; a state directory an install creates beneath a root, and the `current`
-  pointer it switches, are reached without following a link. Upgrade: nothing to do; a
-  `server-ca.pem` that is no PEM certificate file fails the next `service config` with its name.
+  The copy
+  `server-ca.pem` is handed to the service's account, which owns the data root and could put a link
+  where the file names its CA: a root-only file behind it was read and handed over. The copy now
+  holds the CA file's certificates, encoded again, and a file that holds none is refused before
+  anything is written. The configuration and the copy are written through the held data root, synced
+  before the rename; a state directory an install creates beneath a root, and the `current` pointer
+  it switches, are reached without following a link. Upgrade: nothing to do; a `server-ca.pem` that
+  is no PEM certificate file fails the next `service config` with its name.
 
 - **On Windows a first install runs the Client under its own virtual account, not `LocalSystem`**
   ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
@@ -2794,17 +2798,18 @@ a test dependency updated. **What to do:** nothing.
   ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   Every packaged Linux host ran the Client, and every command a Server-delivered configuration
   names, as root. A host installed with `--run-as` went back to root at its next package upgrade,
-  without a word, because the post-install re-registered without the flag. The `.deb` and the `.rpm`
-  now create the system account `opamp-fleet` where it is missing (no password, `/usr/sbin/nologin`,
-  home `/var/lib/opamp-fleet`) and run a first installation under it. A `service install` without
-  `--run-as` keeps the account its unit or plist names; a unit that lost its account, on a data root
-  an account owns, gets that owner back. A kept account that no longer exists stops the install
-  before it writes anything, naming the unit. No package removal deletes the account. **What to
-  do:** an existing root install stays root, and the account is created on it but unused. Move such
-  a host with `sudo opamp-fleet service install --run-as opamp-fleet` and `sudo systemctl restart
-  opamp-fleet`, after checking that its Agents work without root (GLPI Agent's inventory and Deploy,
-  Telegraf inputs that need `sudo`, ports below 1024, logs readable only by `adm`). A file the
-  service reads outside the data root must be readable by the account.
+  without a word, because the post-install re-registered without the flag. The `.deb` and the
+  `.rpm` now create the system account `opamp-fleet` where it is missing (no password,
+  `/usr/sbin/nologin`, home `/var/lib/opamp-fleet`) and run a first installation under it. A
+  `service install` without `--run-as` keeps the account its unit or plist names; a unit that lost
+  its account, on a data root an account owns, gets that owner back. A kept account that no longer
+  exists stops the install before it writes anything, naming the unit. No package removal deletes
+  the account. **What to do:** an existing root install stays root, and the account is created on
+  it but unused. Move such a host with
+  `sudo opamp-fleet service install --run-as opamp-fleet` and
+  `sudo systemctl restart opamp-fleet`, after checking that its Agents work without root (GLPI
+  Agent's inventory and Deploy, Telegraf inputs that need `sudo`, ports below 1024, logs readable
+  only by `adm`). A file the service reads outside the data root must be readable by the account.
 
 - **A third-party GitHub Action is pinned to a commit SHA**
   ([OPS-actions-pinned-to-commit-sha](docs/adr/OPS-actions-pinned-to-commit-sha.md)). The workflows

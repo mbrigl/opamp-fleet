@@ -129,7 +129,8 @@ has:
   private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
   one is registered (CLT-service-accounts-sysusers-network). On Windows a system-scope install gives
-  the default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
+  the
+  default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
   right in it that the install does not grant, cuts it off from the read right every local user
   inherits there, and leaves it to LocalSystem, the Administrators and the service account. A data
   root named with `--root` or `--data-root`, a state directory outside the data root, and a
@@ -149,13 +150,14 @@ has:
   `--run-as` names an account.
 - **A Managed Process can be kept from the Client's key and program**
   (CLT-service-accounts-sysusers-network): where the operator registers a process account, every
-  program a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs
-  under it, started by a second service over a Unix socket or named pipe that admits the Client's
-  account alone. It reads its own `program/` and `config/` and writes its data directories, and
-  nothing else of the Client's: not the private key, the certificates, `supervisor.toml`, the logs
-  or the environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone,
-  so no `SeImpersonatePrivilege`, and runs in a job that ends with the Client's connection. An
-  install that drops or changes the account withdraws what the former one was granted. Residual: the
+  program
+  a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under
+  it, started by a second service over a Unix socket or named pipe that admits the Client's account
+  alone. It reads its own `program/` and `config/` and writes its data directories, and nothing else
+  of the Client's: not the private key, the certificates, `supervisor.toml`, the logs or the
+  environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone, so no
+  `SeImpersonatePrivilege`, and runs in a job that ends with the Client's connection. An install
+  that drops or changes the account withdraws what the former one was granted. Residual: the
   separation is opt-in, and a host without a process account runs every Managed Process as the
   Client; all Managed Processes share the one account, so they read one another's `config/`.
 - **A Managed Process cannot take the second service's place by its socket or pipe, nor, on
@@ -438,25 +440,30 @@ through seven channels. It **can** write any files into a Supervisor's own `conf
 restart its process, except for a Supervisor the host lists in `[supervisors]
 remote_config_disabled`, whose Agent takes no remote configuration and whose delivered block must
 repeat the one it runs (CLT-supervisor-set-and-log-level); add, change, purge and restart
-Supervisors of the compiled-in kinds, each running a program from its own `program/` directory,
-except on a host that sets `[supervisors] server_manages_set = false`, whose own Agent takes no
-Supervisor set (CLT-supervisor-set-and-log-level); install any package signed with the operator's
-key into a Supervisor, and a newer signed Client build into the Client itself; move the fleet to
-another TLS endpoint its trust accepts, install a certificate for the key the Client generated, and
-set its telemetry destinations; restart a Managed Process; and re-key an Agent's `instance_uid`.
-What an Agent's own configuration language allows — a command it names, a receiver bound to any port
-— it allows as the process's account; that is the product. The switch of
-CLT-supervisor-set-and-log-level binds a name: while the Server manages the set, it can remove a
-listed Supervisor and deliver the same agent under a name that is not listed, whose configuration is
-then the Server's again. A host that also sets `server_manages_set = false` closes that: the Server
-can neither remove the listed Supervisor nor add another (CLT-supervisor-set-and-log-level). Both
-keys hold against the Server only while every Supervisor whose configuration language can run
-commands as the Client's account — a command an agent's configuration names, the configuration a
-`command` kind's program reads — is in `remote_config_disabled`; otherwise the Server can configure
-such a Supervisor to rewrite `supervisor.toml`, and the keys change at the next start. Where a
-process account is registered (CLT-service-accounts-sysusers-network), such a command runs under it,
-and it cannot write `supervisor.toml`. A signed Client build can still replace the program that
-reads them where `[packages] self_update` consents (CLT-self-update-one-lifecycle).
+Supervisors
+of the compiled-in kinds, each running a program from its own `program/` directory, except on a host
+that sets `[supervisors] server_manages_set = false`, whose own Agent takes no Supervisor set
+(CLT-supervisor-set-and-log-level); install any package signed with the operator's key into a
+Supervisor, and a newer signed Client build into the Client itself; move the
+fleet to another TLS endpoint its trust accepts, install a certificate for
+the key the Client generated, and set its telemetry destinations; restart a Managed Process; and
+re-key an Agent's `instance_uid`. What an Agent's own configuration language allows — a command it
+names, a receiver bound to any port — it allows as the process's account; that is the product.
+The switch of CLT-supervisor-set-and-log-level binds a name: while the Server manages the set,
+it can remove a listed Supervisor and deliver the same agent under a name that is not listed, whose
+configuration is then the Server's again. A host that also sets `server_manages_set = false` closes
+that: the Server can neither remove the listed Supervisor nor add another
+(CLT-supervisor-set-and-log-level). Both keys hold against the Server only while every
+Supervisor whose
+configuration language can run commands as the Client's account — a command an agent's configuration
+names, the configuration a `command` kind's program reads — is in `remote_config_disabled`;
+otherwise the Server can configure such a Supervisor to rewrite `supervisor.toml`, and the keys
+change at the next start. Where a process account
+is registered (CLT-service-accounts-sysusers-network), such a command runs under it, and it cannot
+write
+`supervisor.toml`. A signed Client
+build can still replace the program that reads them where `[packages] self_update` consents
+(CLT-self-update-one-lifecycle).
 
 It **cannot**: write outside a Supervisor's `config/` (entry names are sanitized), or store there an
 entry Windows cannot hold or two entries in one file (such an offer is refused); name a program

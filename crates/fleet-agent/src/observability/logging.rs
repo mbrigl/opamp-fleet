@@ -1322,8 +1322,8 @@ mod tests {
 
     /// Where the Supervisors' root is the state directory itself, the default log directory
     /// `<state_dir>/logs` is the Client's and narrowed, unless a Supervisor is named `logs`; a
-    /// Supervisor's directory there is refused as anywhere (CLT-service-accounts-sysusers-network
-    /// §21).
+    /// Supervisor's directory there is refused as anywhere
+    /// (CLT-service-accounts-sysusers-network §21).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_default_log_directory_is_kept_where_the_supervisors_root_is_the_state_directory() {

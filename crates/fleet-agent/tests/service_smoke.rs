@@ -1078,8 +1078,8 @@ fn a_managed_process_runs_under_the_process_account_and_reaches_only_what_it_run
     assert_eq!(user_of(&again["pid"]), process_account.0, "{again:?}");
 
     // Re-registered without either flag, as every package upgrade does: both accounts are kept,
-    // and the hand-over leaves the process account its data (CLT-service-accounts-sysusers-network
-    // §1).
+    // and the hand-over leaves the process account its data
+    // (CLT-service-accounts-sysusers-network §1).
     let again_pid: u32 = again["pid"].parse().expect("a pid");
     client(&["service", "stop"], &config).expect("stop the service");
     let reinstalled = client(&["service", "install", "--root", &root_arg], &config)
@@ -1106,8 +1106,8 @@ fn a_managed_process_runs_under_the_process_account_and_reaches_only_what_it_run
     assert_eq!(upgraded["key"], "denied", "{upgraded:?}");
 
     // Dropped while both run: the install stops them before it re-owns, and starts the Client
-    // again once it has succeeded, with no `service start` (CLT-service-accounts-sysusers-network
-    // §26). The Client then
+    // again once it has succeeded, with no `service start`
+    // (CLT-service-accounts-sysusers-network §26). The Client then
     // starts its program itself again, under its own account.
     let again_pid: u32 = upgraded["pid"].parse().expect("a pid");
     let dropping = client(

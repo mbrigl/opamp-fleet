@@ -389,8 +389,8 @@ struct OwedConfig {
 struct Parked {
     staged: Staged,
     /// Whether the preflight has run on it. One that did not reach the second service is run by
-    /// the start that reaches it, before the swap (CLT-service-accounts-sysusers-network §17 and
-    /// §18).
+    /// the start that reaches it, before the swap
+    /// (CLT-service-accounts-sysusers-network §17 and §18).
     checked: bool,
     version: String,
     hash: Vec<u8>,
@@ -1249,8 +1249,8 @@ impl Runner {
     /// Swaps a staged package in, starts it and gates it (PKG-signed-packages-and-delivery), and reports the outcome;
     /// a package that fails is rolled back to its predecessor, which is started again.
     ///
-    /// Swapped in only once the second service is reached (CLT-service-accounts-sysusers-network
-    /// §17): until then the
+    /// Swapped in only once the second service is reached
+    /// (CLT-service-accounts-sysusers-network §17): until then the
     /// package waits in `parked`, and what ran before stays in place, its retained predecessor
     /// with it, so no package is live before a start that can run it — and a Client that ends
     /// meanwhile, however it ends, leaves the program the record names. Where the service goes
@@ -3960,8 +3960,8 @@ mod tests {
     }
 
     /// The retention marker is the Client's alone, `0600`, whatever the umask: it stands in
-    /// `program/`, which the process account's group reads (CLT-service-accounts-sysusers-network
-    /// §21).
+    /// `program/`, which the process account's group reads
+    /// (CLT-service-accounts-sysusers-network §21).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
@@ -4439,8 +4439,8 @@ mod tests {
 
     /// A preflight that does not reach the second service refuses nothing, however long the wait
     /// for the service takes: that wait is no program failing to answer in time, and the package
-    /// waits for the service instead of being refused (CLT-service-accounts-sysusers-network §17
-    /// and §18).
+    /// waits for the service instead of being refused
+    /// (CLT-service-accounts-sysusers-network §17 and §18).
     /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test(start_paused = true)]

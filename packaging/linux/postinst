@@ -1,5 +1,6 @@
 #!/bin/sh
-# Post-install for the `.deb` and the `.rpm` alike (CLT-service-accounts-sysusers-network §4 and §9).
+# Post-install for the `.deb` and the `.rpm` alike
+# (CLT-service-accounts-sysusers-network §4 and §9).
 #
 # The package delivered `/usr/libexec/opamp-fleet/supervisor` and the account's declaration,
 # `/usr/lib/sysusers.d/opamp-fleet.conf`, and nothing else. The install itself —
@@ -48,7 +49,8 @@ if command -v systemctl >/dev/null 2>&1 &&
 fi
 
 # The packaged declaration creates the account first where `systemd-sysusers` is present
-# (CLT-service-accounts-sysusers-network §3). The check below then finds it, and `useradd` stays for a
+# (CLT-service-accounts-sysusers-network §3). The check below then finds it, and `useradd` stays for
+# a
 # host without `systemd-sysusers`. A failure of it, as on a read-only or locked `/etc/passwd`,
 # warns and falls through to that check, rather than aborting the configuration under `set -e`.
 if command -v systemd-sysusers >/dev/null 2>&1; then

@@ -285,8 +285,8 @@ fn the_pre_removal_acts_only_on_a_real_removal() {
     }
 }
 
-/// A removal runs `service stop`, then `service uninstall` (CLT-service-accounts-sysusers-network
-/// §4), and stops nothing
+/// A removal runs `service stop`, then `service uninstall`
+/// (CLT-service-accounts-sysusers-network §4), and stops nothing
 /// by its unit name: the stop takes down the second service too, where a process account is
 /// registered (CLT-service-accounts-sysusers-network).
 /// Verifies: CLT-service-accounts-sysusers-network

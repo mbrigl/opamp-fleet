@@ -735,8 +735,8 @@ mod tests {
         }
     }
 
-    /// `supervisor.toml` is the service account's to rewrite (CLT-service-accounts-sysusers-network
-    /// §1), and the install
+    /// `supervisor.toml` is the service account's to rewrite
+    /// (CLT-service-accounts-sysusers-network §1), and the install
     /// that reads it runs as root or an Administrator and hands the state directory over to that
     /// account. With nothing registered and no `--state-dir`, a state directory the file names
     /// outside the data root and the layout root, or one that leaves them by `..`, is refused, so
