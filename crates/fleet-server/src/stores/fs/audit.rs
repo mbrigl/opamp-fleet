@@ -4,6 +4,8 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
+use fleet_core::audit_chain::{read_again_on_break, READ_AGAIN_AFTER};
+
 use crate::domain::audit::{line_hash, AuditStore, Held, Tail};
 
 /// `audit-<first seq>.jsonl` files in a directory only the Server's account can enter, each
@@ -282,16 +284,13 @@ pub fn read_lines(files: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
 /// files it listed, a file a rotation deleted before its read among them, and the chain's [`Held`]
 /// or its first break. It takes no lock, so a running Server may be writing the last line, or
 /// deleting old files, as they are read: a record whose chain breaks is read once more,
-/// [`READ_AGAIN_AFTER`](fleet_core::audit_chain::READ_AGAIN_AFTER) later, by
-/// [`read_again_on_break`](fleet_core::audit_chain::read_again_on_break), and what the second read
-/// finds is returned. A file that cannot be read is no break: it fails without a second read.
+/// [`READ_AGAIN_AFTER`] later, by [`read_again_on_break`], and what the second read finds is
+/// returned. A file that cannot be read is no break: it fails without a second read.
 ///
 /// # Errors
 /// Returns an error when the files cannot be read.
 pub fn verify_in(dir: &Path) -> Result<(usize, Result<Held, String>), String> {
-    verify_after(dir, || {
-        std::thread::sleep(fleet_core::audit_chain::READ_AGAIN_AFTER);
-    })
+    verify_after(dir, || std::thread::sleep(READ_AGAIN_AFTER))
 }
 
 /// [`verify_in`], with `pause` run between the first read and the second.
@@ -304,7 +303,7 @@ fn verify_after(dir: &Path, pause: impl FnOnce()) -> Result<(usize, Result<Held,
             .map(|(place, line)| (place.clone(), line.as_str()));
         Ok((files.len(), crate::domain::audit::verify(lines)))
     };
-    fleet_core::audit_chain::read_again_on_break(
+    read_again_on_break(
         read,
         |found: &Result<(usize, Result<Held, String>), String>| matches!(found, Ok((_, Err(_)))),
         pause,

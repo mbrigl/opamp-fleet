@@ -39,10 +39,10 @@ pub fn read_again_on_break<T>(
 }
 
 /// The event of the entry that closes a torn end.
-pub const CHAIN_BROKEN: &str = "audit.chain_broken";
+const CHAIN_BROKEN: &str = "audit.chain_broken";
 
 /// How the entry after a run of torn lines closes it, as [`check_repair`] finds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Repair {
     /// It names the expected `last_whole`, or names one where none is expected.
     Linked,
@@ -52,7 +52,7 @@ pub enum Repair {
 }
 
 /// Why the entry after a run of torn lines does not close it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum RepairFault {
     /// It is no `audit.chain_broken` chained on the last torn line by its `prev`.
     NotARepair,
