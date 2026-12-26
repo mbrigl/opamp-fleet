@@ -9,8 +9,6 @@
 # every other case but the last leaves one of them out of one place. The last ones write a seed:
 # one that '.gitattributes' marks binary passes, and one git would convert fails, named.
 #
-# Inputs: .github/scripts/check-fuzz-targets.sh scripts/lib/
-#
 # Usage:
 #     .github/scripts/test-check-fuzz-targets.sh
 # Exit code 0 when every case passes, 1 otherwise.

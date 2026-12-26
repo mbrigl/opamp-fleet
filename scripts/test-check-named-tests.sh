@@ -8,8 +8,6 @@
 # runs the check against it, and asserts the exit code, the rule key, and the ADR's file and line,
 # the test, and the files the finding names. Last, the arguments the check refuses.
 #
-# Inputs: scripts/check-named-tests.sh scripts/fixtures/ scripts/lib/
-#
 # Usage:
 #     scripts/test-check-named-tests.sh
 # Exit code 0 when every case passes, 1 otherwise.

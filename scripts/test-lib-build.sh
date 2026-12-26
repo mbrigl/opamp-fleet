@@ -15,7 +15,6 @@
 #   - outside a run, and in CI, nothing of it happens.
 #
 # Verifies: NUC-checks-run-by-nuc
-# Inputs: scripts/lib/
 #
 # Usage:
 #     scripts/test-lib-build.sh

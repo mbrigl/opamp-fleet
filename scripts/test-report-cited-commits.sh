@@ -11,8 +11,6 @@
 # one on another branch, one that resolves to no commit, words that only look like hashes, and a
 # head that does not resolve.
 #
-# Inputs: scripts/report-cited-commits.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-report-cited-commits.sh
 # Exit code 0 when every case passes, 1 otherwise.

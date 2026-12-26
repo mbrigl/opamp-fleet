@@ -10,8 +10,6 @@
 # in a form the check
 # has to read like the plain one.
 #
-# Inputs: .github/scripts/check-action-refs.sh scripts/lib/
-#
 # Usage:
 #     .github/scripts/test-check-action-refs.sh
 # Exit code 0 when every case passes, 1 otherwise.

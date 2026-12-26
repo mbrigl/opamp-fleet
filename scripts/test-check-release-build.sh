@@ -15,8 +15,6 @@
 # `ci.yml` workflow runs it without, and that it skips where the checks job sets
 # FLEET_GATE_SKIPS_PRODUCT.
 #
-# Inputs: scripts/check-release-build.sh scripts/lib/ .agents/lib/ nuc.toml .github/workflows/ci.yml
-#
 # Usage:
 #     scripts/test-check-release-build.sh
 # Exit code 0 when every case passes, 1 otherwise.

@@ -12,8 +12,6 @@
 # to identifiers, a commit that implements nothing, an ADR named outside an Implements line,
 # nothing to compare, a base that does not resolve, and an ADR larger than a pipe's buffer.
 #
-# Inputs: scripts/report-implements-adrs.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-report-implements-adrs.sh
 # Exit code 0 when every case passes, 1 otherwise.

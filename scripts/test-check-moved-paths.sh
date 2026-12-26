@@ -11,8 +11,6 @@
 # and an old path written anew pass.
 # Last, an argument the check does not read, and the tables of nuc.toml that declare it.
 #
-# Inputs: scripts/check-moved-paths.sh scripts/lib/ nuc.toml
-#
 # Usage:
 #     scripts/test-check-moved-paths.sh
 # Exit code 0 when every case passes, 1 otherwise.

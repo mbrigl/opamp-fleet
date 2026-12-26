@@ -10,8 +10,6 @@
 # into this repository. Last, the rule keys in the script's header and functions, and the two tables
 # of nuc.toml that declare the check.
 #
-# Inputs: scripts/check-project-docs.sh scripts/fixtures/ scripts/lib/ nuc.toml
-#
 # Usage:
 #     scripts/test-check-project-docs.sh
 # Exit code 0 when every case passes, 1 otherwise.

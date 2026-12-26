@@ -7,8 +7,6 @@
 # it, and asserts the exit code, the rule key, and the ADR's file and the link the finding names.
 # Last, the arguments the check refuses.
 #
-# Inputs: scripts/check-adr-backlog-links.sh scripts/fixtures/ scripts/lib/
-#
 # Usage:
 #     scripts/test-check-adr-backlog-links.sh
 # Exit code 0 when every case passes, 1 otherwise.

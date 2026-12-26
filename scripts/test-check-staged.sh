@@ -7,8 +7,6 @@
 # stages a change, runs the check, and asserts the exit code and, for a failing case, the line it
 # names. A change left unstaged is not read.
 #
-# Inputs: scripts/check-staged.sh scripts/check-comment-width.sh scripts/check-manual.sh scripts/lib/ .agents/lib/
-#
 # Usage:
 #     scripts/test-check-staged.sh
 # Exit code 0 when every case passes, 1 otherwise.

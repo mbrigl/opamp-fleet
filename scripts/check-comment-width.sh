@@ -11,10 +11,9 @@
 # line starts, after its indent, with '//' in a Rust file and with '#' in a shell file; a comment
 # after code on the same line is not read. Characters are counted, not bytes, so an em dash is one
 # column. A line that cannot break passes: one whose text after the comment marker holds no space
-# outside a link's text, such as a link or a path that stands on a line of its own. So do the two
-# shell comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
-# nuc gate reads the first line alone, and a '# shellcheck' directive. Only what the
-# change adds is read, so the wide comments that stood before it pass:
+# outside a link's text, such as a link or a path that stands on a line of its own. So does a
+# '# shellcheck' directive, which ShellCheck reads as one line. Only what the change adds is read,
+# so the wide comments that stood before it pass:
 #   - a line that a rename or a move carries over, its text unchanged but for the spaces around
 #     it, is not added; a move is read as the timed waits sensor reads one, by a line the diff
 #     removes elsewhere, one for each;
@@ -86,7 +85,7 @@ done < <(LC_ALL=C awk '
     text = substr($0, 2); at = line++; plus++
     body = bare(text)
     if (file ~ /\.rs$/) { if (!sub(/^\/\/[\/!]?/, "", body)) next }
-    else if (body ~ /^# (Inputs:|shellcheck )/ || !sub(/^#+/, "", body)) next
+    else if (body ~ /^# shellcheck / || !sub(/^#+/, "", body)) next
     columns = width(text)
     if (columns <= 100) next
     # A line that a hunk of as many lines as it replaces puts in the place of one already wider

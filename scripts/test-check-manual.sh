@@ -7,8 +7,6 @@
 # manual that cites nothing passes; every other case cites the record in one of the forms a
 # citation takes.
 #
-# Inputs: scripts/check-manual.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-check-manual.sh
 # Exit code 0 when every case passes, 1 otherwise.

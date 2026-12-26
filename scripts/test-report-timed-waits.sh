@@ -16,8 +16,6 @@
 # Duration literal is listed and passes, and what no change adds passes. Last, base and head the
 # same commit, and the two tables of nuc.toml that declare the sensor with '--require'.
 #
-# Inputs: scripts/report-timed-waits.sh scripts/lib/ nuc.toml
-#
 # Usage:
 #     scripts/test-report-timed-waits.sh
 # Exit code 0 when every case passes, 1 otherwise.
